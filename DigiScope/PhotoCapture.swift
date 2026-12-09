@@ -1,0 +1,86 @@
+//
+// File: DigiScope/PhotoCapture.swift
+// Description: Photo capture plumbing: per-shot delegate (processed photo and optional RAW)
+//              and saving to Photos (RAW attached as the alternate of its processed photo).
+//              Image processing lives in PhotoTools.swift.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
+// Created: 2026-12-09
+//
+
+import AVFoundation
+import Photos
+import UniformTypeIdentifiers
+
+struct CapturedPhoto {
+    var processed: Data?
+    var raw: Data?
+}
+
+enum CaptureError: LocalizedError {
+    case noData
+    var errorDescription: String? { "the camera returned no image data" }
+}
+
+/// Delegate for one capture request. With RAW on, iOS delivers two photos (RAW + processed).
+final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
+    private var result = CapturedPhoto()
+    private var firstError: Error?
+    private let completion: (Result<CapturedPhoto, Error>) -> Void
+
+    init(completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        if let error {
+            firstError = firstError ?? error
+            return
+        }
+        if photo.isRawPhoto {
+            result.raw = photo.fileDataRepresentation()
+        } else {
+            result.processed = photo.fileDataRepresentation()
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        if let error = error ?? firstError {
+            completion(.failure(error))
+        } else if result.processed == nil && result.raw == nil {
+            completion(.failure(CaptureError.noData))
+        } else {
+            completion(.success(result))
+        }
+    }
+}
+
+enum PhotoLibrary {
+    /// Saves each shot as one Photos item (RAW attached as the alternate when present).
+    /// Returns nil on success, or a message for the user.
+    static func save(_ shots: [CapturedPhoto]) async -> String? {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            return "Allow Photos access in Settings to save pictures"
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                for shot in shots {
+                    let request = PHAssetCreationRequest.forAsset()
+                    let rawOptions = PHAssetResourceCreationOptions()
+                    rawOptions.uniformTypeIdentifier = UTType.rawImage.identifier
+                    if let processed = shot.processed {
+                        request.addResource(with: .photo, data: processed, options: nil)
+                        if let raw = shot.raw {
+                            request.addResource(with: .alternatePhoto, data: raw, options: rawOptions)
+                        }
+                    } else if let raw = shot.raw {
+                        request.addResource(with: .photo, data: raw, options: rawOptions)
+                    }
+                }
+            }
+            return nil
+        } catch {
+            return "Save failed: \(error.localizedDescription)"
+        }
+    }
+}
