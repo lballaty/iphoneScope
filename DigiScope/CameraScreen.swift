@@ -20,6 +20,7 @@ struct CameraScreen: View {
     @AppStorage("nightMode") private var nightMode = false
     @State private var loupe = false
     @State private var tapPoint: CGPoint?
+    @State private var fullScreen = false
 
     var body: some View {
         content
@@ -82,7 +83,7 @@ struct CameraScreen: View {
 
     private var cameraScreen: some View {
         VStack(spacing: 0) {
-            topBar
+            if !fullScreen { topBar }
             ZStack {
                 ZStack {
                     CameraPreview(session: camera.session) { point, devicePoint in
@@ -144,13 +145,23 @@ struct CameraScreen: View {
                             .font(.footnote)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(.black.opacity(0.7), in: Capsule())
-                            .padding(.bottom, 8)
+                            .padding(.bottom, fullScreen ? 96 : 8)
                     }
                     .allowsHitTesting(false)
                 }
+                if fullScreen {
+                    VStack {
+                        Spacer()
+                        FullScreenControls(state: camera.snapshot, loupe: $loupe,
+                                           onShutter: { camera.shutter(delay: timerSeconds) },
+                                           onExit: { fullScreen = false })
+                    }
+                }
             }
-            ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
-                .padding()
+            if !fullScreen {
+                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
+                    .padding()
+            }
         }
     }
 
@@ -165,6 +176,7 @@ struct CameraScreen: View {
                     .accessibilityLabel("Remote connected: \(peer)")
             }
             Spacer()
+            FullScreenButton { fullScreen = true }
             Button {
                 loupe.toggle()
             } label: {

@@ -18,10 +18,11 @@ struct RemoteScreen: View {
     @AppStorage("nightMode") private var nightMode = false
     @State private var loupe = false
     @State private var showReview = false
+    @State private var fullScreen = false
 
     var body: some View {
         VStack(spacing: 8) {
-            topBar
+            if !fullScreen { topBar }
             if let state = link.remoteState, link.connectedPeer != nil {
                 RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe,
                               clipMask: exposureWarnings ? link.exposure?.clipMask : nil) { p in
@@ -36,7 +37,7 @@ struct RemoteScreen: View {
                             .font(.footnote)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(.black.opacity(0.7), in: Capsule())
-                            .padding(.bottom, 8)
+                            .padding(.bottom, fullScreen ? 96 : 8)
                     }
                 }
                 .overlay {
@@ -60,11 +61,20 @@ struct RemoteScreen: View {
                             .allowsHitTesting(false)
                     }
                 }
-                badges(state)
-                ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
-                             reviewThumbnail: link.review?.overview,
-                             onShowReview: { showReview = true })
-                    .padding(.horizontal)
+                .overlay(alignment: .bottom) {
+                    if fullScreen {
+                        FullScreenControls(state: state, loupe: $loupe,
+                                           onShutter: { link.send(.shutter(delay: timerSeconds)) },
+                                           onExit: { fullScreen = false })
+                    }
+                }
+                if !fullScreen {
+                    badges(state)
+                    ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
+                                 reviewThumbnail: link.review?.overview,
+                                 onShowReview: { showReview = true })
+                        .padding(.horizontal)
+                }
             } else {
                 Spacer()
                 ProgressView()
@@ -75,7 +85,7 @@ struct RemoteScreen: View {
                 Spacer()
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, fullScreen ? 0 : 8)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
@@ -96,6 +106,8 @@ struct RemoteScreen: View {
         .onChange(of: link.connectedPeer) { _, _ in
             // A fresh connection starts without loupe on the camera side.
             loupe = false
+            // Losing the camera must not leave the remote stuck without its top bar.
+            fullScreen = false
         }
     }
 
@@ -110,6 +122,8 @@ struct RemoteScreen: View {
                 Text("DigiScope Remote").font(.headline)
             }
             Spacer()
+            FullScreenButton { fullScreen = true }
+                .disabled(link.connectedPeer == nil)
             Button {
                 loupe.toggle()
             } label: {

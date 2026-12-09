@@ -1,6 +1,7 @@
 //
 // File: DigiScope/ControlPanel.swift
-// Description: Shared control panel (Focus / Exposure / Colour / Zoom tabs + timer and shutter).
+// Description: Shared control panel (Focus / Exposure / Colour / Zoom / Shoot tabs + timer and shutter),
+//              plus the shutter button and the full-screen controls used on both screens.
 //              Used both on the camera phone and on the remote phone; it only reads a RemoteState
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
@@ -243,27 +244,7 @@ struct ControlPanel: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: .infinity)
-            Button {
-                send(.shutter(delay: timerSeconds))
-            } label: {
-                ZStack {
-                    Circle().strokeBorder(.white, lineWidth: 4)
-                    Circle().fill(state.isBusy ? Color.gray : Color.white).padding(6)
-                    Group {
-                        if let n = state.countdown {
-                            Text("\(n)").font(.title.bold())
-                        } else if state.isWaitingForSteady {
-                            Image(systemName: "hand.raised.fill").font(.title2)
-                        } else if let shot = state.burstProgress {
-                            Text("\(shot)").font(.title2.bold())
-                        }
-                    }
-                    .foregroundStyle(.black)
-                }
-                .frame(width: 64, height: 64)
-            }
-            .disabled(state.isBusy)
-            .accessibilityLabel("Shutter")
+            ShutterButton(state: state) { send(.shutter(delay: timerSeconds)) }
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {
@@ -282,6 +263,79 @@ struct ControlPanel: View {
             }
             .frame(width: 44, height: 44)
         }
+    }
+}
+
+/// Round shutter button; shows the countdown, a hand while waiting for steady, or the burst count.
+struct ShutterButton: View {
+    let state: RemoteState
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().strokeBorder(.white, lineWidth: 4)
+                Circle().fill(state.isBusy ? Color.gray : Color.white).padding(6)
+                Group {
+                    if let n = state.countdown {
+                        Text("\(n)").font(.title.bold())
+                    } else if state.isWaitingForSteady {
+                        Image(systemName: "hand.raised.fill").font(.title2)
+                    } else if let shot = state.burstProgress {
+                        Text("\(shot)").font(.title2.bold())
+                    }
+                }
+                .foregroundStyle(.black)
+            }
+            .frame(width: 64, height: 64)
+        }
+        .disabled(state.isBusy)
+        .accessibilityLabel("Shutter")
+    }
+}
+
+/// Controls floating over the picture in full-screen view: leave full screen, loupe, shutter.
+struct FullScreenControls: View {
+    let state: RemoteState
+    @Binding var loupe: Bool
+    let onShutter: () -> Void
+    let onExit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onExit) {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.55), in: Circle())
+            }
+            .accessibilityLabel("Leave full screen")
+            Button { loupe.toggle() } label: {
+                Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
+                    .foregroundStyle(loupe ? Color.yellow : Color.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.55), in: Circle())
+            }
+            .accessibilityLabel("Loupe")
+            Spacer()
+            ShutterButton(state: state, action: onShutter)
+        }
+        .font(.title3)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+    }
+}
+
+/// Button in the top bar that switches to full-screen view.
+struct FullScreenButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel("Full screen")
     }
 }
 

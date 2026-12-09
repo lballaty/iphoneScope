@@ -53,6 +53,7 @@ From top to bottom:
 | **AE** / **M** | **AE** turns yellow when exposure is locked. It changes to **M** when exposure is set by hand. |
 | **WB** | Turns yellow when the colour (white balance) is locked or set by hand. |
 | Green antenna | A remote phone is connected. |
+| Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
 | **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off, and **Use this phone as remote**. |
 
@@ -169,6 +170,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
 - **Tap the picture** to focus and set the exposure at that spot.
 - **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
+- **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.
 - The **status line** shows whether focus, exposure and colour are locked, plus the shutter speed, ISO and colour temperature.
 - The **control panel** is the same as on the camera: Focus, Expo, Colour, Zoom, Shoot, timer and shutter.
