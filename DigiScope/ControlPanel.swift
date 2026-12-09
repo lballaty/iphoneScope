@@ -197,7 +197,7 @@ struct ControlPanel: View {
                 Text("Mode").frame(width: 60, alignment: .leading)
                 Picker("Mode", selection: Binding(get: { state.burstEnabled }, set: { send(.setBurst($0)) })) {
                     Text("Single").tag(false)
-                    Text("Burst \(CameraModel.burstCount) → best \(CameraModel.burstKeep)").tag(true)
+                    Text("Burst").tag(true)
                 }
                 .pickerStyle(.segmented)
             }
@@ -215,14 +215,15 @@ struct ControlPanel: View {
             Text(shootNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .lineLimit(3)
                 .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var shootNote: String {
         if !state.rawSupported { return "RAW isn't available on this camera." }
-        if state.burstEnabled { return "Burst saves normal photos only. Haze reduction applies to them." }
+        if state.burstEnabled { return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst." }
         if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Haze reduction applies to the normal photo only." }
         return "Haze reduction is applied to saved photos and shown on the remote's live picture."
     }
@@ -231,17 +232,17 @@ struct ControlPanel: View {
 
     private var shutterRow: some View {
         HStack(spacing: 8) {
+            // The timer takes whatever width is left, so the row fits any screen, including
+            // Display Zoom (320 pt wide). "Steady" is a hand symbol, the same one the shutter
+            // shows while it waits; the word does not fit its segment on a 390 pt phone.
             Picker("Timer", selection: $timerSeconds) {
                 Text("Off").tag(0)
                 Text("2s").tag(2)
                 Text("5s").tag(5)
-                Text("Steady").tag(CameraModel.steadyDelay)
+                Image(systemName: "hand.raised").tag(CameraModel.steadyDelay).accessibilityLabel("Steady")
             }
             .pickerStyle(.segmented)
-            // Segments share the width equally; "Steady" needs ~54 pt of the 216.
-            // 216 + shutter 72 + thumbnail 44 + 3 gaps of 8 = 356 pt, inside the 358 pt panel of a 390 pt phone.
-            .frame(width: 216)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity)
             Button {
                 send(.shutter(delay: timerSeconds))
             } label: {
@@ -259,7 +260,7 @@ struct ControlPanel: View {
                     }
                     .foregroundStyle(.black)
                 }
-                .frame(width: 72, height: 72)
+                .frame(width: 64, height: 64)
             }
             .disabled(state.isBusy)
             .accessibilityLabel("Shutter")
@@ -281,7 +282,6 @@ struct ControlPanel: View {
             }
             .frame(width: 44, height: 44)
         }
-        .frame(maxWidth: .infinity)
     }
 }
 

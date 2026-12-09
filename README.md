@@ -124,7 +124,7 @@ Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch
 | Setting | What it does |
 |---|---|
 | **Mode: Single** | One photo per press. |
-| **Mode: Burst 10 → best 3** | Takes 10 photos in quick succession, measures how sharp each one is, and keeps only the **3 sharpest**. Best against heat shimmer, wind and scope vibration. The shutter shows the shot count while it runs. |
+| **Mode: Burst** | Takes 10 photos in quick succession, measures how sharp each one is, and keeps only the **3 sharpest**. Best against heat shimmer, wind and scope vibration. The shutter shows the shot count while it runs. |
 | **Haze: Off / Low / High** | Reduces haze in saved photos: removes the grey-blue veil that humidity and sea air put over distant subjects, and restores contrast. **Low** suits most days; **High** suits heavy haze. The remote's live picture shows the effect roughly. Photo details (time, exposure, location) are kept. |
 | **RAW (DNG) too** | Saves a RAW file alongside each photo, for editing later in Lightroom, Photos or similar. RAW keeps far more detail in bright and dark areas. It is the **full, unzoomed, unprocessed** frame, so haze reduction and zoom don't apply to it. Not used in burst mode. |
 
@@ -133,7 +133,7 @@ Tip for haze: turn on **RAW** as well. You then get the haze-reduced photo strai
 ### Timer and shutter
 
 - **Off / 2s / 5s:** the delay between pressing the shutter and the photo being taken. Use 2s or 5s whenever you touch the camera phone, so the scope stops shaking first. A large countdown appears on screen.
-- **Steady:** after you press the shutter, the camera phone uses its motion sensor and waits until the scope has **stopped moving** (still for about half a second), then shoots. This is usually faster and more reliable than a fixed timer. A hand symbol shows on the shutter while it waits. If things never settle, it shoots anyway after 15 seconds and tells you.
+- **Steady** (the ✋ hand symbol, last in the timer): after you press the shutter, the camera phone uses its motion sensor and waits until the scope has **stopped moving** (still for about half a second), then shoots. This is usually faster and more reliable than a fixed timer. The same hand symbol shows on the shutter while it waits. If things never settle, it shoots anyway after 15 seconds and tells you.
 - **Shutter button:** takes the photo. It turns grey while busy (counting down, waiting for steady, taking a burst or saving).
 - **Volume buttons** also act as the shutter, and so do cheap Bluetooth shutter clickers, which press "volume up". The timer applies.
 - Photos are saved to **Photos** at the camera's full resolution, with the flash always off.
@@ -148,7 +148,7 @@ A routine that works well:
 4. Turn on the **loupe** and check the focus. If it isn't sharp, use the **Focus slider** or **−/+** to fine-tune.
 5. If the picture is too bright or dark, adjust **EV**. For moving subjects, use **Manual** with a faster shutter.
 6. Optionally **Lock** the colour.
-7. Turn the loupe off and shoot with the timer set to **Steady**, using the volume button or the remote.
+7. Turn the loupe off and shoot with the timer set to **Steady** (✋), using the volume button or the remote.
 8. For distant subjects, use **Burst** so the app keeps the sharpest shots, and set **Haze** to Low or High.
 9. On the remote, tap the **last-photo thumbnail** and check **Centre 100%** to confirm it's sharp before moving on.
 
