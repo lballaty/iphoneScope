@@ -25,6 +25,12 @@ enum RemoteCommand: Codable, Equatable {
     case lockWhiteBalance
     case setWhiteBalance(temperature: Float, tint: Float)
     case setZoom(Double)
+    /// Focus + meter at a point given in portrait picture coordinates (0...1, origin top-left).
+    case focusAt(x: Double, y: Double)
+    /// Remote asks for a full-resolution centre crop (loupe) instead of the whole frame.
+    case setPreviewLoupe(Bool)
+    /// Remote received a preview frame; camera may send the next one.
+    case frameAck
 }
 
 enum WhiteBalanceMode: String, Codable, CaseIterable {
@@ -68,6 +74,14 @@ final class RemoteLink: NSObject, ObservableObject {
 
     @Published private(set) var connectedPeer: String?
     @Published var remoteState: RemoteState?
+    /// Remote side: latest live picture from the camera phone.
+    @Published private(set) var frame: UIImage?
+
+    /// Message kinds on the wire: first byte of every message.
+    private enum Kind: UInt8 {
+        case packet = 1
+        case jpegFrame = 2
+    }
 
     /// Camera side: called on the main thread for each command received.
     var onCommand: ((RemoteCommand) -> Void)?
@@ -111,6 +125,12 @@ final class RemoteLink: NSObject, ObservableObject {
         lastSentState = nil
         connectedPeer = nil
         remoteState = nil
+        frame = nil
+    }
+
+    /// Camera side: send one JPEG preview frame. Safe to call from any thread.
+    func sendFrame(_ jpeg: Data) {
+        send(kind: .jpegFrame, payload: jpeg)
     }
 
     func send(_ command: RemoteCommand) {
@@ -141,9 +161,18 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     private func send(_ packet: Packet) {
-        guard let session, !session.connectedPeers.isEmpty else { return }
         do {
-            let data = try JSONEncoder().encode(packet)
+            send(kind: .packet, payload: try JSONEncoder().encode(packet))
+        } catch {
+            log.error("Encode failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func send(kind: Kind, payload: Data) {
+        guard let session, !session.connectedPeers.isEmpty else { return }
+        var data = Data([kind.rawValue])
+        data.append(payload)
+        do {
             try session.send(data, toPeers: session.connectedPeers, with: .reliable)
         } catch {
             log.error("Send failed: \(error.localizedDescription, privacy: .public)")
@@ -158,12 +187,27 @@ extension RemoteLink: MCSessionDelegate {
         DispatchQueue.main.async {
             guard session === self.session else { return }
             self.connectedPeer = name
-            if name == nil { self.remoteState = nil }
+            if name == nil {
+                self.remoteState = nil
+                self.frame = nil
+            }
         }
     }
 
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        guard let packet = try? JSONDecoder().decode(Packet.self, from: data) else {
+        guard let first = data.first, let kind = Kind(rawValue: first) else {
+            log.error("Unknown message from \(peerID.displayName, privacy: .public)")
+            return
+        }
+        let payload = data.dropFirst()
+        if kind == .jpegFrame {
+            // Acknowledge straight away so the camera can send the next frame.
+            send(.frameAck)
+            let image = UIImage(data: payload)
+            DispatchQueue.main.async { self.frame = image }
+            return
+        }
+        guard let packet = try? JSONDecoder().decode(Packet.self, from: payload) else {
             log.error("Undecodable packet from \(peerID.displayName, privacy: .public)")
             return
         }

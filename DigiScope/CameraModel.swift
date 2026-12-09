@@ -9,6 +9,8 @@
 //
 
 import AVFoundation
+import CoreImage
+import ImageIO
 import Photos
 import os
 
@@ -57,6 +59,22 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Longest manual shutter offered; longer makes the preview unusable.
     private static let longestShutter = 1.0
+
+    // Live preview stream for a remote phone. All of these are used only on frameQueue.
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let frameQueue = DispatchQueue(label: "DigiScope.frames")
+    private let ciContext = CIContext()
+    private var streamEnabled = false
+    private var streamLoupe = false
+    private var awaitingAck = false
+    private var lastFrameSent = Date.distantPast
+    /// Called on a background queue with each JPEG preview frame to send.
+    var frameSink: ((Data) -> Void)?
+
+    /// Width in pixels of streamed preview frames (portrait).
+    private static let streamWidth: CGFloat = 540
+    /// Upper bound on streamed frames per second.
+    private static let streamMaxFPS = 12.0
 
     // MARK: - Lifecycle
 
@@ -109,6 +127,13 @@ final class CameraModel: NSObject, ObservableObject {
                 photoOutput.maxPhotoDimensions = largest
             }
             photoOutput.maxPhotoQualityPrioritization = .quality
+            if session.canAddOutput(videoOutput) {
+                session.addOutput(videoOutput)
+                videoOutput.alwaysDiscardsLateVideoFrames = true
+                videoOutput.setSampleBufferDelegate(self, queue: frameQueue)
+            } else {
+                log.error("Video data output unavailable; remote live picture disabled")
+            }
             session.commitConfiguration()
 
             self.device = device
@@ -424,6 +449,22 @@ final class CameraModel: NSObject, ObservableObject {
         case .lockWhiteBalance: lockWhiteBalance()
         case .setWhiteBalance(let t, let ti): setWhiteBalance(temperature: t, tint: ti)
         case .setZoom(let value): setZoom(CGFloat(value))
+        case .focusAt(let x, let y):
+            // Portrait picture point -> camera sensor point (back camera, sensor is landscape).
+            focusAndLock(atDevicePoint: CGPoint(x: y, y: 1 - x))
+        case .setPreviewLoupe(let on):
+            frameQueue.async { self.streamLoupe = on }
+        case .frameAck:
+            frameQueue.async { self.awaitingAck = false }
+        }
+    }
+
+    /// Start or stop streaming the live picture to a connected remote.
+    func setStreaming(_ on: Bool) {
+        frameQueue.async {
+            self.streamEnabled = on
+            self.awaitingAck = false
+            if !on { self.streamLoupe = false }
         }
     }
 
@@ -445,6 +486,41 @@ final class CameraModel: NSObject, ObservableObject {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if message == text { message = nil }
         }
+    }
+}
+
+extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
+    /// Runs on frameQueue. Sends at most one frame in flight (waits for the remote's ack,
+    /// or 1 s if an ack was lost), so the remote picture never lags behind a slow link.
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        guard streamEnabled, let sink = frameSink else { return }
+        let now = Date()
+        let sinceLast = now.timeIntervalSince(lastFrameSent)
+        if awaitingAck && sinceLast < 1.0 { return }
+        if sinceLast < 1.0 / Self.streamMaxFPS { return }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        // Sensor frames are landscape; rotate to the portrait the app uses.
+        var image = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+        let full = image.extent
+        if streamLoupe {
+            // Centre quarter at full sensor resolution, for judging focus.
+            let w = full.width / 4, h = full.height / 4
+            image = image.cropped(to: CGRect(x: full.midX - w / 2, y: full.midY - h / 2, width: w, height: h))
+        }
+        let scale = min(1, Self.streamWidth / image.extent.width)
+        image = image
+            .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let colourSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let jpeg = ciContext.jpegRepresentation(
+                of: image, colorSpace: colourSpace,
+                options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.5])
+        else { return }
+        awaitingAck = true
+        lastFrameSent = now
+        sink(jpeg)
     }
 }
 

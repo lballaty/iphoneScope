@@ -25,6 +25,8 @@ struct CameraScreen: View {
                 UIApplication.shared.isIdleTimerDisabled = true
                 let model = camera
                 link.onCommand = { [weak model] command in model?.handle(command) }
+                let remoteLink = link
+                camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 link.start(role: .camera)
                 camera.start()
             }
@@ -32,12 +34,15 @@ struct CameraScreen: View {
                 // The link is restarted (not stopped) by the next screen's start(role:),
                 // since onDisappear can fire after the next screen's onAppear.
                 link.onCommand = nil
+                camera.frameSink = nil
+                camera.setStreaming(false)
                 camera.stop()
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
             }
-            .onChange(of: link.connectedPeer) { _, _ in
+            .onChange(of: link.connectedPeer) { _, peer in
+                camera.setStreaming(peer != nil)
                 link.publish(camera.snapshot, force: true)
             }
             .onCameraCaptureEvent { event in

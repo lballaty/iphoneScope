@@ -25,8 +25,10 @@
 ## Remote mode (second iPhone)
 
 Install the app on both phones. On the phone that will be the remote, tap **⋯ → Use this phone as remote**.
-The phones find each other over Bluetooth or a direct Wi-Fi link, so no network is needed. The remote has shutter, focus (with fine +/− steps), ∞, AF centre, Auto, zoom, EV and timer.
-It shows the camera's settings but not the live picture yet.
+The phones find each other through Apple's MultipeerConnectivity, which uses peer-to-peer Wi-Fi and Bluetooth. No network is needed, but keep both Wi-Fi and Bluetooth switched on.
+The remote shows the camera's live picture (about 10 frames per second, 540 px wide, one frame in flight at a time so it never lags).
+Tapping the picture focuses and meters there. The magnifier asks the camera for a full-resolution crop of the centre, for judging focus.
+Every control in the panel (focus, exposure, colour, zoom, timer, shutter) works from the remote, so the phone on the scope never has to be touched.
 Any nearby phone running DigiScope in Remote mode can connect, one at a time.
 
 ## Requirements

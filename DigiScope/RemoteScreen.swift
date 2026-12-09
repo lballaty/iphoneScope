@@ -1,8 +1,8 @@
 //
 // File: DigiScope/RemoteScreen.swift
-// Description: Remote-control screen for a second iPhone. Shows the same control panel as the
-//              camera phone, so focus, exposure, colour, zoom and shutter can be driven without
-//              touching the scope.
+// Description: Remote-control screen for a second iPhone: the camera phone's live picture
+//              (tap to focus, loupe, grid) plus the same control panel as the camera phone,
+//              so the phone on the scope never has to be touched.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 //
@@ -13,48 +13,115 @@ struct RemoteScreen: View {
     @ObservedObject var link: RemoteLink
     var switchToCamera: () -> Void
     @AppStorage("remoteTimerSeconds") private var timerSeconds = 0
+    @AppStorage("showGrid") private var showGrid = true
+    @State private var loupe = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                Text("DigiScope Remote").font(.headline)
-                Spacer()
-                Button("Camera mode", action: switchToCamera).buttonStyle(.bordered)
-            }
-
-            if let state = link.remoteState, let peer = link.connectedPeer {
-                Label("Connected to \(peer)", systemImage: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(.green)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(status(state))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer()
-                if let message = state.message {
-                    Text(message).font(.footnote)
+        VStack(spacing: 8) {
+            topBar
+            if let state = link.remoteState, link.connectedPeer != nil {
+                RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe) { p in
+                    // In loupe mode the picture is the centre quarter of the frame.
+                    let x = loupe ? 0.5 + (p.x - 0.5) / 4 : p.x
+                    let y = loupe ? 0.5 + (p.y - 0.5) / 4 : p.y
+                    link.send(.focusAt(x: x, y: y))
                 }
+                .overlay(alignment: .bottom) {
+                    if let message = state.message {
+                        Text(message)
+                            .font(.footnote)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.black.opacity(0.7), in: Capsule())
+                            .padding(.bottom, 8)
+                    }
+                }
+                .overlay {
+                    if let n = state.countdown {
+                        Text("\(n)")
+                            .font(.system(size: 100, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .allowsHitTesting(false)
+                    }
+                }
+                badges(state)
                 ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds)
+                    .padding(.horizontal)
             } else {
                 Spacer()
                 ProgressView()
-                Text("Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close.")
+                Text("Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
+                    .padding()
                 Spacer()
             }
         }
-        .padding()
+        .padding(.bottom, 8)
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .statusBarHidden()
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             link.start(role: .remote)
         }
+        .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
+        .onChange(of: link.connectedPeer) { _, _ in
+            // A fresh connection starts without loupe on the camera side.
+            loupe = false
+        }
     }
 
-    private func status(_ s: RemoteState) -> String {
-        let af = s.isFocusLocked ? "AF locked" : "AF auto"
-        let ae = s.isManualExposure ? "Manual" : (s.isExposureLocked ? "AE locked" : "AE auto")
-        return "\(af) · \(ae) \(formatShutter(s.exposureDuration)) ISO \(Int(s.iso)) · WB \(s.whiteBalance.rawValue) \(Int(s.temperature))K"
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            if let peer = link.connectedPeer {
+                Label(peer, systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.caption)
+                    .lineLimit(1)
+                    .foregroundStyle(.green)
+            } else {
+                Text("DigiScope Remote").font(.headline)
+            }
+            Spacer()
+            Button {
+                loupe.toggle()
+            } label: {
+                Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
+            }
+            .buttonStyle(.bordered)
+            .tint(loupe ? .yellow : nil)
+            .disabled(link.connectedPeer == nil)
+            Menu {
+                Toggle("Grid", isOn: $showGrid)
+                Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
+            } label: {
+                Image(systemName: "ellipsis.circle").imageScale(.large)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 6)
+    }
+
+    private func badges(_ s: RemoteState) -> some View {
+        HStack(spacing: 8) {
+            badge("AF", on: s.isFocusLocked)
+            badge(s.isManualExposure ? "M" : "AE", on: s.isManualExposure || s.isExposureLocked)
+            badge("WB", on: s.whiteBalance != .auto)
+            Text("\(formatShutter(s.exposureDuration))  ISO \(Int(s.iso))  \(Int(s.temperature))K")
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal)
+    }
+
+    private func badge(_ text: String, on: Bool) -> some View {
+        Text(text)
+            .font(.caption.bold())
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(on ? .black : .white)
+            .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
     }
 }
