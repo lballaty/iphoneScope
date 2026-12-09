@@ -1,0 +1,15 @@
+//
+// File: Config/Base.xcconfig
+// Description: Shared build settings for the DigiScope app target. Personal signing settings
+//              (team, bundle id) live in Config/Local.xcconfig, which is not committed.
+//              Copy Config/Local.example.xcconfig to Config/Local.xcconfig and fill it in.
+// Author: Libor Ballaty (github.com/lballaty), with Claude Opus 5.5 (iphonescope lead-364b67)
+// Created: 2026-12-09
+//
+
+// Defaults, used when Config/Local.xcconfig doesn't exist.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.digiscope
+DEVELOPMENT_TEAM =
+
+// Optional: personal overrides (ignored by git).
+#include? "Local.xcconfig"

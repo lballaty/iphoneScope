@@ -9,3 +9,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .mailbox
+
+# Personal signing settings (team ID, bundle id) stay on this Mac only.
+Config/Local.xcconfig

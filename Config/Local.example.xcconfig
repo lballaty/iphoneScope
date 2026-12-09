@@ -1,0 +1,13 @@
+//
+// File: Config/Local.example.xcconfig
+// Description: Template for personal signing settings. Copy to Config/Local.xcconfig
+//              (ignored by git) and fill in your own values.
+// Author: Libor Ballaty (github.com/lballaty), with Claude Opus 5.5 (iphonescope lead-364b67)
+// Created: 2026-12-09
+//
+
+// Your Apple developer Team ID (Xcode → Settings → Accounts, or developer.apple.com → Membership details).
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Any unique reverse-domain identifier.
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.digiscope

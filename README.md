@@ -190,9 +190,13 @@ DigiScope isn't in the App Store. You build it from this source code with Xcode 
 
 **Requirements:** a Mac with Xcode 26 or later, and an Apple developer account. A free account works, but apps signed with it expire after 7 days; with a paid account they last a year.
 
-1. Download or clone this repository, then double-click **`DigiScope.xcodeproj`** to open it in Xcode.
-2. Click **DigiScope** at the top of the left sidebar, select the **DigiScope** target, and open **Signing & Capabilities**.
-3. Under **Team**, choose your own team. If Xcode says the bundle identifier is taken, change `com.example.digiscope` to something unique, such as `com.yourname.digiscope`.
+1. Download or clone this repository.
+2. Set up your signing details. These stay on your Mac and are never committed:
+   - Copy `Config/Local.example.xcconfig` to `Config/Local.xcconfig`.
+   - In it, set `DEVELOPMENT_TEAM` to your Apple Team ID. Find it at developer.apple.com → Account → **Membership details**.
+   - Set `PRODUCT_BUNDLE_IDENTIFIER` to something unique, such as `com.yourname.digiscope`.
+   - Alternatively, skip this file and choose your team in Xcode under **Signing & Capabilities**. Xcode then saves the team into the project file, so don't commit that change if you share the code.
+3. Double-click **`DigiScope.xcodeproj`** to open it in Xcode.
 4. On the iPhone, turn on **Developer Mode**: Settings → Privacy & Security → Developer Mode → On, then restart and confirm.
 5. Connect the iPhone with a cable, unlock it, and tap **Trust** if it asks.
 6. Choose the iPhone in Xcode's device menu at the top of the window, and press **Run** (▶).
