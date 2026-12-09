@@ -1,0 +1,11 @@
+# File: .gitignore
+# Description: Ignore Xcode build output and per-user state for DigiScope.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
+# Created: 2026-12-09
+
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.mailbox

@@ -1,0 +1,185 @@
+//
+// File: DigiScope/CameraScreen.swift
+// Description: Camera-phone screen: preview with focus loupe and grid, status badges, shared control panel.
+//              Volume buttons (and Bluetooth remote shutters that send volume-up) fire the shutter.
+//              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
+// Created: 2026-12-09
+//
+
+import AVKit
+import SwiftUI
+
+struct CameraScreen: View {
+    @StateObject private var camera = CameraModel()
+    @ObservedObject var link: RemoteLink
+    var switchToRemote: () -> Void
+    @AppStorage("timerSeconds") private var timerSeconds = 2
+    @AppStorage("showGrid") private var showGrid = true
+    @State private var loupe = false
+    @State private var tapPoint: CGPoint?
+
+    var body: some View {
+        content
+            .onAppear {
+                UIApplication.shared.isIdleTimerDisabled = true
+                let model = camera
+                link.onCommand = { [weak model] command in model?.handle(command) }
+                link.start(role: .camera)
+                camera.start()
+            }
+            .onDisappear {
+                // The link is restarted (not stopped) by the next screen's start(role:),
+                // since onDisappear can fire after the next screen's onAppear.
+                link.onCommand = nil
+                camera.stop()
+            }
+            .onChange(of: camera.snapshot) { _, state in
+                link.publish(state)
+            }
+            .onChange(of: link.connectedPeer) { _, _ in
+                link.publish(camera.snapshot, force: true)
+            }
+            .onCameraCaptureEvent { event in
+                if event.phase == .ended {
+                    camera.shutter(delay: timerSeconds)
+                }
+            }
+    }
+
+    private var content: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            switch camera.status {
+            case .starting:
+                ProgressView().tint(.white)
+            case .denied:
+                notice("Camera access is off.\nTurn it on in Settings → DigiScope.")
+            case .failed(let text):
+                notice(text)
+            case .running:
+                cameraScreen
+            }
+        }
+        .preferredColorScheme(.dark)
+        .statusBarHidden()
+    }
+
+    private var cameraScreen: some View {
+        VStack(spacing: 0) {
+            topBar
+            ZStack {
+                CameraPreview(session: camera.session) { point, devicePoint in
+                    tapPoint = loupe ? nil : point
+                    camera.focusAndLock(atDevicePoint: devicePoint)
+                }
+                // Loupe: magnify the centre of the preview to judge focus (does not affect the photo).
+                .scaleEffect(loupe ? 4 : 1)
+                .clipped()
+
+                if showGrid { GridOverlay().allowsHitTesting(false) }
+                if let tapPoint, !loupe {
+                    Rectangle()
+                        .stroke(Color.yellow, lineWidth: 1.5)
+                        .frame(width: 70, height: 70)
+                        .position(tapPoint)
+                        .allowsHitTesting(false)
+                }
+                if loupe {
+                    VStack {
+                        Text("LOUPE 4× — preview only").font(.caption.bold())
+                            .padding(4).background(.black.opacity(0.6))
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                }
+                if let n = camera.countdown {
+                    Text("\(n)")
+                        .font(.system(size: 120, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .allowsHitTesting(false)
+                }
+                if let message = camera.message {
+                    VStack {
+                        Spacer()
+                        Text(message)
+                            .font(.footnote)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.black.opacity(0.7), in: Capsule())
+                            .padding(.bottom, 8)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
+                .padding()
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            badge("AF", on: camera.isFocusLocked)
+            badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
+            badge("WB", on: camera.whiteBalance != .auto)
+            if let peer = link.connectedPeer {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(.green)
+                    .accessibilityLabel("Remote connected: \(peer)")
+            }
+            Spacer()
+            Button {
+                loupe.toggle()
+            } label: {
+                Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
+            }
+            .buttonStyle(.bordered)
+            .tint(loupe ? .yellow : nil)
+            Menu {
+                Toggle("Grid", isOn: $showGrid)
+                Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
+                    switchToRemote()
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle").imageScale(.large)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+    }
+
+    private func badge(_ text: String, on: Bool) -> some View {
+        Text(text)
+            .font(.caption.bold())
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(on ? .black : .white)
+            .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(text)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.white)
+            .padding()
+    }
+}
+
+/// Rule-of-thirds lines plus a centre crosshair for aiming through the scope.
+struct GridOverlay: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            Path { p in
+                for f in [1.0 / 3, 2.0 / 3] {
+                    p.move(to: CGPoint(x: w * f, y: 0)); p.addLine(to: CGPoint(x: w * f, y: h))
+                    p.move(to: CGPoint(x: 0, y: h * f)); p.addLine(to: CGPoint(x: w, y: h * f))
+                }
+            }
+            .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+            Path { p in
+                p.move(to: CGPoint(x: w / 2 - 12, y: h / 2)); p.addLine(to: CGPoint(x: w / 2 + 12, y: h / 2))
+                p.move(to: CGPoint(x: w / 2, y: h / 2 - 12)); p.addLine(to: CGPoint(x: w / 2, y: h / 2 + 12))
+            }
+            .stroke(Color.white.opacity(0.7), lineWidth: 1)
+        }
+    }
+}
