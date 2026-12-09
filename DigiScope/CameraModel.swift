@@ -61,6 +61,11 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - Lifecycle
 
     func start() {
+        #if targetEnvironment(simulator)
+        // No camera in the Simulator: show the controls anyway so the layout can be checked.
+        status = .running
+        return
+        #endif
         Task { @MainActor in
             let granted = await AVCaptureDevice.requestAccess(for: .video)
             guard granted else {

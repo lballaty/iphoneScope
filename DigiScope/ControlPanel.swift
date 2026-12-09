@@ -62,6 +62,7 @@ struct ControlPanel: View {
                 Button("Auto") { send(.unlock) }
             }
             .buttonStyle(.bordered)
+            .controlSize(.small)
         }
     }
 
@@ -104,11 +105,14 @@ struct ControlPanel: View {
                     Text("\(formatShutter(state.exposureDuration))  ISO \(Int(state.iso))")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    Spacer()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
                     Button("EV 0") { send(.setExposureBias(0)) }
                     Button(state.isExposureLocked ? "Unlock AE" : "Lock AE") { send(.toggleExposureLock) }
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
             }
         }
     }
@@ -173,24 +177,28 @@ struct ControlPanel: View {
                 ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
                     Button(String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)) { send(.setZoom(z)) }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             .buttonStyle(.bordered)
+            .controlSize(.small)
         }
     }
 
     // MARK: Shutter
 
+    // Shutter centred; timer picker on the left. ZStack so the row can never be wider than the screen.
     private var shutterRow: some View {
-        HStack {
-            Picker("Timer", selection: $timerSeconds) {
-                Text("Off").tag(0)
-                Text("2s").tag(2)
-                Text("5s").tag(5)
+        ZStack {
+            HStack {
+                Picker("Timer", selection: $timerSeconds) {
+                    Text("Off").tag(0)
+                    Text("2s").tag(2)
+                    Text("5s").tag(5)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 120)
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.segmented)
-            .frame(width: 140)
-            Spacer()
             Button {
                 send(.shutter(delay: timerSeconds))
             } label: {
@@ -204,8 +212,8 @@ struct ControlPanel: View {
                 .frame(width: 72, height: 72)
             }
             .disabled(state.isCapturing || state.countdown != nil)
-            Spacer().frame(width: 140)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
