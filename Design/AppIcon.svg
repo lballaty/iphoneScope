@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  File: Design/AppIcon.svg
+  Description: Source artwork for the DigiScope app icon: the front of a spotting scope seen
+               head-on (lens hood, barrel, coated objective lens) with a globe in the glass.
+               Render: rsvg-convert -w 1024 -h 1024 Design/AppIcon.svg -o DigiScope/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
+  Created: 2026-12-09
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B4B5A"/>
+      <stop offset="1" stop-color="#07161D"/>
+    </linearGradient>
+    <!-- Rubber-armoured lens hood -->
+    <linearGradient id="hood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4C5A4F"/>
+      <stop offset="0.5" stop-color="#2A332C"/>
+      <stop offset="1" stop-color="#121714"/>
+    </linearGradient>
+    <!-- Metal barrel lip -->
+    <linearGradient id="lip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C9D1D6"/>
+      <stop offset="0.5" stop-color="#5E6870"/>
+      <stop offset="1" stop-color="#1D2429"/>
+    </linearGradient>
+    <!-- Coated glass -->
+    <radialGradient id="glass" cx="0.45" cy="0.4" r="0.65">
+      <stop offset="0" stop-color="#16314F"/>
+      <stop offset="0.7" stop-color="#0B1630"/>
+      <stop offset="1" stop-color="#1E0F33"/>
+    </radialGradient>
+    <!-- Globe ocean -->
+    <radialGradient id="ocean" cx="0.38" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#5FB4E8"/>
+      <stop offset="0.6" stop-color="#1F6FAE"/>
+      <stop offset="1" stop-color="#0C3560"/>
+    </radialGradient>
+    <radialGradient id="globeShade" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+    </radialGradient>
+    <clipPath id="globeClip">
+      <circle cx="512" cy="512" r="206"/>
+    </clipPath>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- Lens hood (front of the scope) -->
+  <circle cx="512" cy="512" r="430" fill="url(#hood)"/>
+  <circle cx="512" cy="512" r="430" fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="6"/>
+  <!-- Hood inner wall, going into the barrel -->
+  <circle cx="512" cy="512" r="384" fill="#0A0E0C"/>
+  <circle cx="512" cy="512" r="384" fill="none" stroke="#3A463D" stroke-width="3"/>
+  <!-- Metal lip around the objective -->
+  <circle cx="512" cy="512" r="338" fill="url(#lip)"/>
+  <circle cx="512" cy="512" r="318" fill="#05080B"/>
+
+  <!-- Objective glass -->
+  <circle cx="512" cy="512" r="306" fill="url(#glass)"/>
+
+  <!-- Globe seen in the glass -->
+  <circle cx="512" cy="512" r="206" fill="url(#ocean)"/>
+  <g clip-path="url(#globeClip)">
+    <!-- Simplified land masses -->
+    <g fill="#5DB36A">
+      <path d="M396 372 C 430 340, 486 342, 506 372 C 520 394, 498 418, 504 446 C 510 474, 470 488, 450 470 C 430 452, 438 428, 414 418 C 390 408, 376 392, 396 372 Z"/>
+      <path d="M470 500 C 500 490, 528 506, 524 536 C 520 568, 534 600, 512 640 C 496 668, 474 650, 476 618 C 478 590, 456 570, 458 540 C 460 518, 456 506, 470 500 Z"/>
+      <path d="M560 360 C 600 344, 660 360, 690 392 C 712 418, 700 452, 668 456 C 640 460, 630 440, 604 446 C 580 452, 556 434, 552 410 C 548 390, 542 368, 560 360 Z"/>
+      <path d="M600 520 C 628 508, 668 520, 676 548 C 684 576, 652 596, 626 586 C 600 576, 580 540, 600 520 Z"/>
+    </g>
+    <!-- Meridians and parallels -->
+    <g fill="none" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="3">
+      <ellipse cx="512" cy="512" rx="206" ry="206"/>
+      <ellipse cx="512" cy="512" rx="140" ry="206"/>
+      <ellipse cx="512" cy="512" rx="70" ry="206"/>
+      <line x1="512" y1="306" x2="512" y2="718"/>
+      <line x1="306" y1="512" x2="718" y2="512"/>
+      <line x1="332" y1="412" x2="692" y2="412"/>
+      <line x1="332" y1="612" x2="692" y2="612"/>
+    </g>
+    <circle cx="512" cy="512" r="206" fill="url(#globeShade)"/>
+  </g>
+
+  <!-- Lens coating reflections over the glass -->
+  <path d="M286 420 A 240 240 0 0 1 430 270" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="16" stroke-linecap="round"/>
+  <path d="M262 500 A 262 262 0 0 1 280 410" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="8" stroke-linecap="round"/>
+  <path d="M700 700 A 270 270 0 0 1 610 768" fill="none" stroke="#C04CFF" stroke-opacity="0.45" stroke-width="14" stroke-linecap="round"/>
+  <path d="M770 560 A 262 262 0 0 1 735 660" fill="none" stroke="#3CFFB0" stroke-opacity="0.35" stroke-width="10" stroke-linecap="round"/>
+  <!-- Small bright glint -->
+  <circle cx="372" cy="356" r="14" fill="#FFFFFF" opacity="0.8"/>
+
+  <!-- Highlight on the hood rim -->
+  <path d="M170 360 A 370 370 0 0 1 360 150" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="10" stroke-linecap="round"/>
+</svg>

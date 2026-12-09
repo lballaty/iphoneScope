@@ -7,6 +7,9 @@
 // Created: 2026-12-09
 //
 
+// App icon (DigiScope/Assets.xcassets/AppIcon.appiconset, drawn from Design/AppIcon.svg).
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+
 // Defaults, used when Config/Local.xcconfig doesn't exist.
 PRODUCT_BUNDLE_IDENTIFIER = com.example.digiscope
 DEVELOPMENT_TEAM =
