@@ -14,13 +14,17 @@ struct RemoteScreen: View {
     var switchToCamera: () -> Void
     @AppStorage("remoteTimerSeconds") private var timerSeconds = 0
     @AppStorage("showGrid") private var showGrid = true
+    @AppStorage("exposureWarnings") private var exposureWarnings = false
+    @AppStorage("nightMode") private var nightMode = false
     @State private var loupe = false
+    @State private var showReview = false
 
     var body: some View {
         VStack(spacing: 8) {
             topBar
             if let state = link.remoteState, link.connectedPeer != nil {
-                RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe) { p in
+                RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe,
+                              clipMask: exposureWarnings ? link.exposure?.clipMask : nil) { p in
                     // In loupe mode the picture is the centre quarter of the frame.
                     let x = loupe ? 0.5 + (p.x - 0.5) / 4 : p.x
                     let y = loupe ? 0.5 + (p.y - 0.5) / 4 : p.y
@@ -41,10 +45,25 @@ struct RemoteScreen: View {
                             .font(.system(size: 100, weight: .bold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.85))
                             .allowsHitTesting(false)
+                    } else if let status = progressText(state) {
+                        Text(status)
+                            .font(.headline)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(.black.opacity(0.7), in: Capsule())
+                            .allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if exposureWarnings, let analysis = link.exposure {
+                        HistogramView(analysis: analysis)
+                            .padding(8)
+                            .allowsHitTesting(false)
                     }
                 }
                 badges(state)
-                ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds)
+                ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
+                             reviewThumbnail: link.review?.overview,
+                             onShowReview: { showReview = true })
                     .padding(.horizontal)
             } else {
                 Spacer()
@@ -60,10 +79,19 @@ struct RemoteScreen: View {
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
+        .nightMode(nightMode)
+        .sheet(isPresented: $showReview) {
+            if let review = link.review {
+                ReviewView(review: review, nightMode: nightMode)
+            }
+        }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
         }
+        .onDisappear { link.exposureAnalysisEnabled = false }
+        .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
         .onChange(of: link.connectedPeer) { _, _ in
             // A fresh connection starts without loupe on the camera side.
@@ -92,6 +120,8 @@ struct RemoteScreen: View {
             .disabled(link.connectedPeer == nil)
             Menu {
                 Toggle("Grid", isOn: $showGrid)
+                Toggle("Exposure warnings", isOn: $exposureWarnings)
+                Toggle("Night mode (red)", isOn: $nightMode)
                 Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
@@ -99,6 +129,12 @@ struct RemoteScreen: View {
         }
         .padding(.horizontal)
         .padding(.top, 6)
+    }
+
+    private func progressText(_ s: RemoteState) -> String? {
+        if s.isWaitingForSteady { return "Waiting until steady…" }
+        if let shot = s.burstProgress { return "Burst \(shot) of \(CameraModel.burstCount)" }
+        return nil
     }
 
     private func badges(_ s: RemoteState) -> some View {

@@ -54,7 +54,15 @@ From top to bottom:
 | **WB** | Turns yellow when the colour (white balance) is locked or set by hand. |
 | Green antenna | A remote phone is connected. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
-| **⋯** menu | **Grid** on/off, and **Use this phone as remote**. |
+| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off, and **Use this phone as remote**. |
+
+**Exposure warnings** (⋯ menu)
+- A small **brightness graph** (histogram) at the top right: dark tones on the left, bright on the right.
+- Areas that are **blown out** (pure white, no detail left) are marked **red** on the picture, and the graph says how much, e.g. "Blown 2.4%". Lower EV or the shutter speed until the red disappears from your subject. Watch for this on white birds, sunlit water, snow and the Moon.
+
+**Night mode** (⋯ menu)
+- Turns the whole screen a dim red, so your eyes stay adjusted to the dark. Each phone has its own setting.
+- For the whole phone, not just this app, iOS can do the same: Settings → Accessibility → Display & Text Size → Colour Filters → Colour Tint (red).
 
 **Picture**
 
@@ -66,7 +74,7 @@ From top to bottom:
 
 ## The control panel
 
-The panel has four tabs. The **timer** and **shutter** sit underneath and are always visible.
+The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** and **Shoot**. The **timer** and **shutter** sit underneath and are always visible.
 
 ### Focus
 
@@ -111,10 +119,22 @@ Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch
 - **Zoom slider** from 1× up to the camera's limit (at most 15×), plus **1×, 1.5×, 2×, 3×, 4×** buttons.
 - Zoom in just far enough to remove the dark ring (vignette) from the eyepiece. This is a digital crop: every extra step of zoom costs detail, so use no more than you need.
 
+### Shoot
+
+| Setting | What it does |
+|---|---|
+| **Mode: Single** | One photo per press. |
+| **Mode: Burst 10 → best 3** | Takes 10 photos in quick succession, measures how sharp each one is, and keeps only the **3 sharpest**. Best against heat shimmer, wind and scope vibration. The shutter shows the shot count while it runs. |
+| **Haze: Off / Low / High** | Reduces haze in saved photos: removes the grey-blue veil that humidity and sea air put over distant subjects, and restores contrast. **Low** suits most days; **High** suits heavy haze. The remote's live picture shows the effect roughly. Photo details (time, exposure, location) are kept. |
+| **RAW (DNG) too** | Saves a RAW file alongside each photo, for editing later in Lightroom, Photos or similar. RAW keeps far more detail in bright and dark areas. It is the **full, unzoomed, unprocessed** frame, so haze reduction and zoom don't apply to it. Not used in burst mode. |
+
+Tip for haze: turn on **RAW** as well. You then get the haze-reduced photo straight away, and an untouched RAW file if you want to redo it by hand.
+
 ### Timer and shutter
 
 - **Off / 2s / 5s:** the delay between pressing the shutter and the photo being taken. Use 2s or 5s whenever you touch the camera phone, so the scope stops shaking first. A large countdown appears on screen.
-- **Shutter button:** takes the photo. It turns grey while a photo is being saved.
+- **Steady:** after you press the shutter, the camera phone uses its motion sensor and waits until the scope has **stopped moving** (still for about half a second), then shoots. This is usually faster and more reliable than a fixed timer. A hand symbol shows on the shutter while it waits. If things never settle, it shoots anyway after 15 seconds and tells you.
+- **Shutter button:** takes the photo. It turns grey while busy (counting down, waiting for steady, taking a burst or saving).
 - **Volume buttons** also act as the shutter, and so do cheap Bluetooth shutter clickers, which press "volume up". The timer applies.
 - Photos are saved to **Photos** at the camera's full resolution, with the flash always off.
 
@@ -128,8 +148,9 @@ A routine that works well:
 4. Turn on the **loupe** and check the focus. If it isn't sharp, use the **Focus slider** or **−/+** to fine-tune.
 5. If the picture is too bright or dark, adjust **EV**. For moving subjects, use **Manual** with a faster shutter.
 6. Optionally **Lock** the colour.
-7. Turn the loupe off, wait for the scope to settle, and shoot: with the timer, the volume button, or the remote.
-8. Take several shots. Heat shimmer and tiny vibrations vary from frame to frame, so keep the sharpest.
+7. Turn the loupe off and shoot with the timer set to **Steady**, using the volume button or the remote.
+8. For distant subjects, use **Burst** so the app keeps the sharpest shots, and set **Haze** to Low or High.
+9. On the remote, tap the **last-photo thumbnail** and check **Centre 100%** to confirm it's sharp before moving on.
 
 ## Using a second iPhone as a remote
 
@@ -150,9 +171,11 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.
 - The **status line** shows whether focus, exposure and colour are locked, plus the shutter speed, ISO and colour temperature.
-- The **control panel** is the same as on the camera: Focus, Exposure, Colour, Zoom, timer and shutter.
-- The remote's timer starts at **Off**, because pressing the remote doesn't shake the scope.
-- Messages such as **"Saved to Photos"** appear on the remote too. The photo is saved on the **camera phone**.
+- The **control panel** is the same as on the camera: Focus, Expo, Colour, Zoom, Shoot, timer and shutter.
+- The remote's timer starts at **Off**, because pressing the remote doesn't shake the scope. **Steady** works from the remote too: the camera phone waits until it is still.
+- **Last photo:** after each shot, a thumbnail appears next to the shutter. Tap it to see the photo. **Whole photo** shows all of it; **Centre 100%** shows the middle at full resolution (drag to look around), so you can check sharpness without touching the scope phone. For a burst, it shows the sharpest shot.
+- **Exposure warnings** and **Night mode** in the ⋯ menu work on the remote's picture too.
+- Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone**.
 
 **Connection notes**
 
@@ -167,9 +190,20 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Focus the scope by eye first**, then fine-tune with the app.
 - **Let things settle.** Use the timer or the remote, and wait a moment after touching the scope.
 - **Use faster shutter speeds** (1/250 s or faster) for birds and wind. Raise ISO to keep the picture bright enough.
-- **Heat shimmer** over warm ground ruins sharpness at long range. Shoot early in the day, and take bursts of shots.
+- **Heat shimmer** over warm ground or sea ruins sharpness at long range. Shoot early in the day and use **Burst**.
 - **Lock colour** at the start of a session so a series of shots matches.
 - **The screen stays on** while DigiScope is open, so carry a power bank on long sessions.
+
+**Tropics, ocean and islands**
+- **Haze** is strongest in the afternoon and over warm water. Mornings are clearest. Use **Haze: Low** routinely and **High** for distant islands and ridges.
+- **Bright sea and sand** fool the meter. Turn on **Exposure warnings** and lower **EV** until white birds and surf aren't marked red.
+- **Salt spray and humidity:** wipe the scope's front lens and the phone lens often with a microfibre cloth. A film of salt looks exactly like haze and no software removes it.
+- **Moving from air-conditioning into humid heat** fogs lenses for several minutes. Let the gear warm up before shooting.
+
+**Night: Moon, planets and stars**
+- Apps can't use the iPhone's Night mode, and the longest single exposure is about 1 second (the Shutter slider shows your phone's limit). Through a scope, the realistic targets are the **Moon, planets and bright stars**.
+- Use **Manual** exposure: the Moon needs a **fast** shutter and low ISO (it's sunlit and easily blown out; check with Exposure warnings). Planets are tiny; use Zoom and the loupe.
+- Turn on **Night mode** to keep your eyes adapted.
 
 ## Troubleshooting
 
@@ -222,5 +256,12 @@ For developers. The source is in `DigiScope/`:
 | `RemoteLink.swift` | Phone-to-phone link using MultipeerConnectivity: commands, state and JPEG preview frames. |
 | `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. |
 | `CameraPreview.swift` | Camera preview layer with tap handling. |
+| `PhotoCapture.swift` | Capture delegate (processed photo + optional RAW) and saving to Photos (RAW attached as the alternate). |
+| `PhotoTools.swift` | Burst sharpness score (average edge strength over the central half), haze reduction that keeps metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |
+| `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |
+| `ExposureAnalysis.swift` | Histogram and blown-highlight mask from a 240 px copy of the live picture. |
+| `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, red night mode, last-photo review on the remote. |
+
+Shoot-when-steady uses Core Motion: the phone counts as still when rotation is under 0.02 rad/s and acceleration under 0.015 g for 0.6 s. These thresholds are a first guess and may need tuning in the field.
 
 The live picture is sent as portrait JPEGs, 540 px wide, at up to 12 frames per second. Only one frame is in flight at a time: the camera waits for the remote to acknowledge each frame, so the picture never lags behind on a slow link. In loupe mode the camera sends the centre quarter of the frame at full sensor resolution.

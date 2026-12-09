@@ -12,6 +12,8 @@ struct RemotePreview: View {
     let image: UIImage?
     let showGrid: Bool
     let loupe: Bool
+    /// Blown-highlight marks for the current picture (exposure warnings).
+    var clipMask: CGImage? = nil
     var onTap: (CGPoint) -> Void
 
     @State private var tapMark: CGPoint?
@@ -31,6 +33,14 @@ struct RemotePreview: View {
                         ProgressView()
                         Text("Waiting for picture…").font(.caption).foregroundStyle(.secondary)
                     }
+                }
+                if image != nil, let clipMask {
+                    Image(decorative: clipMask, scale: 1)
+                        .resizable()
+                        .interpolation(.none)
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .allowsHitTesting(false)
                 }
                 if showGrid {
                     GridOverlay()

@@ -31,6 +31,9 @@ enum RemoteCommand: Codable, Equatable {
     case setPreviewLoupe(Bool)
     /// Remote received a preview frame; camera may send the next one.
     case frameAck
+    case setRaw(Bool)
+    case setBurst(Bool)
+    case setHaze(HazeLevel)
 }
 
 enum WhiteBalanceMode: String, Codable, CaseIterable {
@@ -56,9 +59,25 @@ struct RemoteState: Codable, Equatable {
     var tint: Float
     var zoom: Double
     var maxZoom: Double
+    var rawSupported: Bool
+    var rawEnabled: Bool
+    var burstEnabled: Bool
+    var haze: HazeLevel
     var countdown: Int?
+    var isWaitingForSteady: Bool
+    var burstProgress: Int?
     var isCapturing: Bool
     var message: String?
+
+    var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
+}
+
+/// The last photo, as reviewed on the remote phone.
+struct ReviewImages {
+    var overview: UIImage
+    /// Centre of the photo at full resolution (one image pixel per screen pixel when shown at 100%).
+    var centre: UIImage
+    var received: Date
 }
 
 private struct Packet: Codable {
@@ -76,11 +95,22 @@ final class RemoteLink: NSObject, ObservableObject {
     @Published var remoteState: RemoteState?
     /// Remote side: latest live picture from the camera phone.
     @Published private(set) var frame: UIImage?
+    /// Remote side: the last photo taken (overview + full-resolution centre).
+    @Published private(set) var review: ReviewImages?
+    /// Remote side: exposure warnings computed from the live picture (when enabled).
+    @Published private(set) var exposure: ExposureAnalysis?
+    /// Remote side: whether to compute exposure warnings for incoming frames. Any thread.
+    var exposureAnalysisEnabled = false {
+        didSet { if !exposureAnalysisEnabled { DispatchQueue.main.async { self.exposure = nil } } }
+    }
+    private let analysisContext = CIContext()
+    private var lastAnalysis = Date.distantPast
 
     /// Message kinds on the wire: first byte of every message.
     private enum Kind: UInt8 {
         case packet = 1
         case jpegFrame = 2
+        case review = 3
     }
 
     /// Camera side: called on the main thread for each command received.
@@ -133,6 +163,11 @@ final class RemoteLink: NSObject, ObservableObject {
         send(kind: .jpegFrame, payload: jpeg)
     }
 
+    /// Camera side: send the review of the photo just taken. Safe to call from any thread.
+    func sendReview(_ payload: Data) {
+        send(kind: .review, payload: payload)
+    }
+
     func send(_ command: RemoteCommand) {
         send(Packet(command: command, state: nil))
     }
@@ -168,6 +203,18 @@ final class RemoteLink: NSObject, ObservableObject {
         }
     }
 
+    /// [4-byte big-endian length][overview JPEG][centre JPEG], as built by PhotoTools.reviewPayload.
+    private static func decodeReview(_ data: Data) -> ReviewImages? {
+        guard data.count > 4 else { return nil }
+        let length = data.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        let start = data.startIndex + 4
+        guard length > 0, data.count >= 4 + length,
+              let overview = UIImage(data: data[start ..< start + length]),
+              let centre = UIImage(data: data[(start + length)...])
+        else { return nil }
+        return ReviewImages(overview: overview, centre: centre, received: Date())
+    }
+
     private func send(kind: Kind, payload: Data) {
         guard let session, !session.connectedPeers.isEmpty else { return }
         var data = Data([kind.rawValue])
@@ -200,12 +247,32 @@ extension RemoteLink: MCSessionDelegate {
             return
         }
         let payload = data.dropFirst()
-        if kind == .jpegFrame {
+        switch kind {
+        case .jpegFrame:
             // Acknowledge straight away so the camera can send the next frame.
             send(.frameAck)
             let image = UIImage(data: payload)
-            DispatchQueue.main.async { self.frame = image }
+            var analysis: ExposureAnalysis?
+            let now = Date()
+            if exposureAnalysisEnabled, now.timeIntervalSince(lastAnalysis) >= 0.2,
+               let ciImage = CIImage(data: payload) {
+                lastAnalysis = now
+                analysis = ExposureAnalysis.analyze(ciImage, context: analysisContext)
+            }
+            DispatchQueue.main.async {
+                self.frame = image
+                if let analysis, self.exposureAnalysisEnabled { self.exposure = analysis }
+            }
             return
+        case .review:
+            guard let review = Self.decodeReview(Data(payload)) else {
+                log.error("Undecodable review from \(peerID.displayName, privacy: .public)")
+                return
+            }
+            DispatchQueue.main.async { self.review = review }
+            return
+        case .packet:
+            break
         }
         guard let packet = try? JSONDecoder().decode(Packet.self, from: payload) else {
             log.error("Undecodable packet from \(peerID.displayName, privacy: .public)")

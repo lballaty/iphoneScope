@@ -16,6 +16,8 @@ struct CameraScreen: View {
     var switchToRemote: () -> Void
     @AppStorage("timerSeconds") private var timerSeconds = 2
     @AppStorage("showGrid") private var showGrid = true
+    @AppStorage("exposureWarnings") private var exposureWarnings = false
+    @AppStorage("nightMode") private var nightMode = false
     @State private var loupe = false
     @State private var tapPoint: CGPoint?
 
@@ -27,6 +29,8 @@ struct CameraScreen: View {
                 link.onCommand = { [weak model] command in model?.handle(command) }
                 let remoteLink = link
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
+                camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
+                camera.setExposureAnalysis(exposureWarnings)
                 link.start(role: .camera)
                 camera.start()
             }
@@ -35,8 +39,13 @@ struct CameraScreen: View {
                 // since onDisappear can fire after the next screen's onAppear.
                 link.onCommand = nil
                 camera.frameSink = nil
+                camera.reviewSink = nil
                 camera.setStreaming(false)
+                camera.setExposureAnalysis(false)
                 camera.stop()
+            }
+            .onChange(of: exposureWarnings) { _, on in
+                camera.setExposureAnalysis(on)
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
@@ -68,21 +77,45 @@ struct CameraScreen: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
+        .nightMode(nightMode)
     }
 
     private var cameraScreen: some View {
         VStack(spacing: 0) {
             topBar
             ZStack {
-                CameraPreview(session: camera.session) { point, devicePoint in
-                    tapPoint = loupe ? nil : point
-                    camera.focusAndLock(atDevicePoint: devicePoint)
+                ZStack {
+                    CameraPreview(session: camera.session) { point, devicePoint in
+                        tapPoint = loupe ? nil : point
+                        camera.focusAndLock(atDevicePoint: devicePoint)
+                    }
+                    if exposureWarnings, let mask = camera.exposure?.clipMask {
+                        ClipMaskView(mask: mask)
+                    }
                 }
                 // Loupe: magnify the centre of the preview to judge focus (does not affect the photo).
                 .scaleEffect(loupe ? 4 : 1)
                 .clipped()
 
                 if showGrid { GridOverlay().allowsHitTesting(false) }
+                if exposureWarnings, let analysis = camera.exposure {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            HistogramView(analysis: analysis)
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                    .allowsHitTesting(false)
+                }
+                if let status = progressText {
+                    Text(status)
+                        .font(.headline)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.black.opacity(0.7), in: Capsule())
+                        .allowsHitTesting(false)
+                }
                 if let tapPoint, !loupe {
                     Rectangle()
                         .stroke(Color.yellow, lineWidth: 1.5)
@@ -141,6 +174,8 @@ struct CameraScreen: View {
             .tint(loupe ? .yellow : nil)
             Menu {
                 Toggle("Grid", isOn: $showGrid)
+                Toggle("Exposure warnings", isOn: $exposureWarnings)
+                Toggle("Night mode (red)", isOn: $nightMode)
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
@@ -150,6 +185,12 @@ struct CameraScreen: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 6)
+    }
+
+    private var progressText: String? {
+        if camera.isWaitingForSteady { return "Waiting until steady…" }
+        if let shot = camera.burstProgress { return "Burst \(shot) of \(CameraModel.burstCount)" }
+        return nil
     }
 
     private func badge(_ text: String, on: Bool) -> some View {

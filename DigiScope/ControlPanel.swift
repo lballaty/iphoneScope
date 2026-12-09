@@ -12,14 +12,18 @@ import SwiftUI
 struct ControlPanel: View {
     enum Tab: String, CaseIterable {
         case focus = "Focus"
-        case exposure = "Exposure"
+        case exposure = "Expo"
         case colour = "Colour"
         case zoom = "Zoom"
+        case shoot = "Shoot"
     }
 
     let state: RemoteState
     let send: (RemoteCommand) -> Void
     @Binding var timerSeconds: Int
+    /// Remote only: thumbnail of the last photo, shown next to the shutter.
+    var reviewThumbnail: UIImage? = nil
+    var onShowReview: (() -> Void)? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
 
@@ -36,6 +40,7 @@ struct ControlPanel: View {
                 case .exposure: exposurePanel
                 case .colour: colourPanel
                 case .zoom: zoomPanel
+                case .shoot: shootPanel
                 }
             }
             .frame(minHeight: 120, alignment: .top)
@@ -184,34 +189,97 @@ struct ControlPanel: View {
         }
     }
 
-    // MARK: Shutter
+    // MARK: Shoot (capture options)
 
-    // Shutter centred; timer picker on the left. ZStack so the row can never be wider than the screen.
-    private var shutterRow: some View {
-        ZStack {
+    private var shootPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Picker("Timer", selection: $timerSeconds) {
-                    Text("Off").tag(0)
-                    Text("2s").tag(2)
-                    Text("5s").tag(5)
+                Text("Mode").frame(width: 60, alignment: .leading)
+                Picker("Mode", selection: Binding(get: { state.burstEnabled }, set: { send(.setBurst($0)) })) {
+                    Text("Single").tag(false)
+                    Text("Burst \(CameraModel.burstCount) → best \(CameraModel.burstKeep)").tag(true)
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 120)
-                Spacer(minLength: 0)
             }
+            HStack {
+                Text("Haze").frame(width: 60, alignment: .leading)
+                Picker("Haze", selection: Binding(get: { state.haze }, set: { send(.setHaze($0)) })) {
+                    ForEach(HazeLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
+                Text("RAW (DNG) too")
+            }
+            .disabled(!state.rawSupported || state.burstEnabled)
+            Text(shootNote)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    private var shootNote: String {
+        if !state.rawSupported { return "RAW isn't available on this camera." }
+        if state.burstEnabled { return "Burst saves normal photos only. Haze reduction applies to them." }
+        if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Haze reduction applies to the normal photo only." }
+        return "Haze reduction is applied to saved photos and shown on the remote's live picture."
+    }
+
+    // MARK: Shutter
+
+    private var shutterRow: some View {
+        HStack(spacing: 8) {
+            Picker("Timer", selection: $timerSeconds) {
+                Text("Off").tag(0)
+                Text("2s").tag(2)
+                Text("5s").tag(5)
+                Text("Steady").tag(CameraModel.steadyDelay)
+            }
+            .pickerStyle(.segmented)
+            // Segments share the width equally; "Steady" needs ~54 pt of the 216.
+            // 216 + shutter 72 + thumbnail 44 + 3 gaps of 8 = 356 pt, inside the 358 pt panel of a 390 pt phone.
+            .frame(width: 216)
+            Spacer(minLength: 0)
             Button {
                 send(.shutter(delay: timerSeconds))
             } label: {
                 ZStack {
                     Circle().strokeBorder(.white, lineWidth: 4)
-                    Circle().fill(state.isCapturing ? Color.gray : Color.white).padding(6)
-                    if let n = state.countdown {
-                        Text("\(n)").font(.title.bold()).foregroundStyle(.black)
+                    Circle().fill(state.isBusy ? Color.gray : Color.white).padding(6)
+                    Group {
+                        if let n = state.countdown {
+                            Text("\(n)").font(.title.bold())
+                        } else if state.isWaitingForSteady {
+                            Image(systemName: "hand.raised.fill").font(.title2)
+                        } else if let shot = state.burstProgress {
+                            Text("\(shot)").font(.title2.bold())
+                        }
                     }
+                    .foregroundStyle(.black)
                 }
                 .frame(width: 72, height: 72)
             }
-            .disabled(state.isCapturing || state.countdown != nil)
+            .disabled(state.isBusy)
+            .accessibilityLabel("Shutter")
+            // Last-photo thumbnail (remote) or an empty slot of the same width.
+            Group {
+                if let reviewThumbnail, let onShowReview {
+                    Button(action: onShowReview) {
+                        Image(uiImage: reviewThumbnail)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.6), lineWidth: 1))
+                    }
+                    .accessibilityLabel("Last photo")
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 44, height: 44)
         }
         .frame(maxWidth: .infinity)
     }

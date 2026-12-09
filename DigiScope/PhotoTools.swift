@@ -1,0 +1,88 @@
+//
+// File: DigiScope/PhotoTools.swift
+// Description: Image processing for captured photos (Core Image / ImageIO only, so it can be
+//              tested on a Mac): sharpness scoring for bursts, haze reduction that keeps photo
+//              metadata, and the review images sent to the remote phone.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
+// Created: 2026-12-09
+//
+
+import CoreImage
+import ImageIO
+
+enum PhotoTools {
+    /// Decoded photo, rotated upright, with its origin at (0, 0).
+    static func uprightImage(_ data: Data) -> CIImage? {
+        guard let image = CIImage(data: data, options: [.applyOrientationProperty: true]) else { return nil }
+        let e = image.extent
+        return image.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+    }
+
+    /// Higher = sharper. Average edge strength over the central half of the photo.
+    static func sharpness(_ data: Data, context: CIContext) -> Float {
+        guard let image = uprightImage(data) else { return 0 }
+        let e = image.extent
+        let centre = CGRect(x: e.width / 4, y: e.height / 4, width: e.width / 2, height: e.height / 2)
+        let edges = image.cropped(to: centre)
+            .applyingFilter("CIEdges", parameters: [kCIInputIntensityKey: 1.0])
+        let average = edges.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: centre)])
+        var pixel = [Float](repeating: 0, count: 4)
+        context.render(average, toBitmap: &pixel, rowBytes: 16,
+                       bounds: CGRect(x: average.extent.minX, y: average.extent.minY, width: 1, height: 1),
+                       format: .RGBAf, colorSpace: nil)
+        return pixel[0] + pixel[1] + pixel[2]
+    }
+
+    /// Re-encodes a processed photo with haze reduced, keeping its metadata (EXIF, location).
+    static func dehazed(_ data: Data, level: HazeLevel, context: CIContext) -> Data? {
+        guard level != .off,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source),
+              var properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let image = uprightImage(data)
+        else { return nil }
+        let filtered = HazeFilter.apply(image, level: level, context: context)
+        let colourSpace = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let cgImage = context.createCGImage(filtered, from: image.extent, format: .RGBA8, colorSpace: colourSpace)
+        else { return nil }
+
+        // Orientation is already applied to the pixels.
+        properties[kCGImagePropertyOrientation] = 1
+        if var tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            tiff[kCGImagePropertyTIFFOrientation] = 1
+            properties[kCGImagePropertyTIFFDictionary] = tiff
+        }
+        properties[kCGImagePropertyPixelWidth] = nil
+        properties[kCGImagePropertyPixelHeight] = nil
+        properties[kCGImageDestinationLossyCompressionQuality] = 0.9
+
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, type, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
+    }
+
+    /// Review for the remote: [4-byte big-endian length][overview JPEG][centre crop JPEG].
+    /// Overview is at most 1280 px on the long side; the centre crop is 1024 px square at full resolution.
+    static func reviewPayload(_ data: Data, context: CIContext) -> Data? {
+        guard let image = uprightImage(data),
+              let colourSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let e = image.extent
+        let scale = min(1, 1280 / max(e.width, e.height))
+        let overview = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let side = min(1024, min(e.width, e.height))
+        let x0 = ((e.width - side) / 2).rounded(), y0 = ((e.height - side) / 2).rounded()
+        let centre = image.cropped(to: CGRect(x: x0, y: y0, width: side, height: side))
+            .transformed(by: CGAffineTransform(translationX: -x0, y: -y0))
+        let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+        guard let o = context.jpegRepresentation(of: overview, colorSpace: colourSpace, options: [quality: 0.8]),
+              let c = context.jpegRepresentation(of: centre, colorSpace: colourSpace, options: [quality: 0.85])
+        else { return nil }
+        var length = UInt32(o.count).bigEndian
+        var payload = Data(bytes: &length, count: 4)
+        payload.append(o)
+        payload.append(c)
+        return payload
+    }
+}

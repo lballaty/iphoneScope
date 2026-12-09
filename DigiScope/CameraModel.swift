@@ -3,13 +3,16 @@
 // Description: Capture session and manual camera controls for digiscoping.
 //              Uses only the physical 1x wide camera (no lens switching, no auto macro).
 //              Manual focus, manual exposure (shutter + ISO) or auto with EV, white balance
-//              (auto / locked / manual temperature + tint), zoom, delayed shutter, save to Photos.
+//              (auto / locked / manual temperature + tint), zoom, timer or shoot-when-steady,
+//              single shot (optionally with RAW) or burst keeping the sharpest, haze reduction,
+//              exposure analysis, live picture + photo review for a remote phone.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 //
 
 import AVFoundation
 import CoreImage
+import CoreMotion
 import ImageIO
 import Photos
 import os
@@ -21,6 +24,12 @@ final class CameraModel: NSObject, ObservableObject {
         case denied
         case failed(String)
     }
+
+    /// Shutter delay value meaning "wait until the phone is steady".
+    static let steadyDelay = -1
+    /// Burst: shots taken, and how many of the sharpest are kept.
+    static let burstCount = 10
+    static let burstKeep = 3
 
     let session = AVCaptureSession()
 
@@ -45,36 +54,58 @@ final class CameraModel: NSObject, ObservableObject {
     // Zoom
     @Published var zoom: CGFloat = 1.0
     @Published var maxZoom: CGFloat = 10.0
-    // Capture
+    // Capture options
+    @Published var rawSupported = false
+    @Published var rawEnabled = false
+    @Published var burstEnabled = false
+    @Published var haze: HazeLevel = .off
+    // Capture progress
     @Published var countdown: Int?
+    @Published var isWaitingForSteady = false
+    @Published var burstProgress: Int?
     @Published var isCapturing = false
     @Published var message: String?
+    /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
+    @Published var exposure: ExposureAnalysis?
 
     private let sessionQueue = DispatchQueue(label: "DigiScope.session")
     private let photoOutput = AVCapturePhotoOutput()
     private let log = Logger(subsystem: "DigiScope", category: "camera")
+    private let motion = CMMotionManager()
     private var device: AVCaptureDevice?
+    private var rawFormat: OSType?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var observations: [NSKeyValueObservation] = []
+    /// In-flight capture delegates, keyed by settings id (sessionQueue only).
+    private var processors: [Int64: PhotoCaptureProcessor] = [:]
+    /// Context for photo processing off the main thread.
+    private let processingContext = CIContext()
 
     /// Longest manual shutter offered; longer makes the preview unusable.
     private static let longestShutter = 1.0
 
-    // Live preview stream for a remote phone. All of these are used only on frameQueue.
+    // Frame processing (remote stream + exposure analysis). Used only on frameQueue.
     private let videoOutput = AVCaptureVideoDataOutput()
     private let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
     private var streamLoupe = false
+    private var streamHaze: HazeLevel = .off
     private var awaitingAck = false
     private var lastFrameSent = Date.distantPast
+    private var analysisEnabled = false
+    private var lastAnalysis = Date.distantPast
     /// Called on a background queue with each JPEG preview frame to send.
     var frameSink: ((Data) -> Void)?
+    /// Called on a background queue with a review payload after each saved photo.
+    var reviewSink: ((Data) -> Void)?
 
     /// Width in pixels of streamed preview frames (portrait).
     private static let streamWidth: CGFloat = 540
     /// Upper bound on streamed frames per second.
     private static let streamMaxFPS = 12.0
+    /// Exposure analysis rate.
+    private static let analysisInterval = 0.2
 
     // MARK: - Lifecycle
 
@@ -82,6 +113,7 @@ final class CameraModel: NSObject, ObservableObject {
         #if targetEnvironment(simulator)
         // No camera in the Simulator: show the controls anyway so the layout can be checked.
         status = .running
+        rawSupported = true
         return
         #endif
         Task { @MainActor in
@@ -136,6 +168,11 @@ final class CameraModel: NSObject, ObservableObject {
             }
             session.commitConfiguration()
 
+            // Standard Bayer RAW (DNG); ProRAW is not used.
+            rawFormat = photoOutput.availableRawPhotoPixelFormatTypes.first {
+                AVCapturePhotoOutput.isBayerRAWPixelFormat($0)
+            }
+
             self.device = device
             rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
             observe(device)
@@ -148,6 +185,7 @@ final class CameraModel: NSObject, ObservableObject {
             let maxD = min(format.maxExposureDuration.seconds, Self.longestShutter)
             let minI = format.minISO
             let maxI = format.maxISO
+            let raw = rawFormat != nil
             DispatchQueue.main.async {
                 self.maxZoom = maxZ
                 self.lensPosition = lens
@@ -155,6 +193,7 @@ final class CameraModel: NSObject, ObservableObject {
                 self.maxDuration = maxD
                 self.minISO = minI
                 self.maxISO = maxI
+                self.rawSupported = raw
                 self.status = .running
             }
         } catch {
@@ -350,60 +389,179 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - Capture
+    // MARK: - Capture options
 
-    /// Shutter with optional delay (seconds) so pressing doesn't shake the scope.
+    func setRaw(_ on: Bool) {
+        rawEnabled = on && rawSupported
+    }
+
+    func setBurst(_ on: Bool) {
+        burstEnabled = on
+    }
+
+    func setHaze(_ level: HazeLevel) {
+        haze = level
+        frameQueue.async { self.streamHaze = level }
+    }
+
+    /// Exposure warnings on this phone (histogram + blown-highlight overlay).
+    func setExposureAnalysis(_ on: Bool) {
+        frameQueue.async { self.analysisEnabled = on }
+        if !on { exposure = nil }
+    }
+
+    // MARK: - Shutter
+
+    var isBusy: Bool {
+        countdown != nil || isWaitingForSteady || isCapturing
+    }
+
+    /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
-        guard countdown == nil, !isCapturing, case .running = status else { return }
-        guard delay > 0 else {
-            capture()
+        guard !isBusy, case .running = status else { return }
+        Task { @MainActor in
+            if delay == Self.steadyDelay {
+                await waitUntilSteady()
+            } else if delay > 0 {
+                for remaining in stride(from: delay, to: 0, by: -1) {
+                    countdown = remaining
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+                countdown = nil
+            }
+            await runCapture()
+        }
+    }
+
+    /// Waits until the motion sensors report the phone has been still for 0.6 s (max 15 s).
+    @MainActor
+    private func waitUntilSteady() async {
+        guard motion.isDeviceMotionAvailable else {
+            show("No motion sensor; shooting now")
             return
         }
-        Task { @MainActor in
-            for remaining in stride(from: delay, to: 0, by: -1) {
-                countdown = remaining
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+        isWaitingForSteady = true
+        defer {
+            motion.stopDeviceMotionUpdates()
+            isWaitingForSteady = false
+        }
+        let start = Date()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var calmSince: Date?
+            var finished = false
+            motion.deviceMotionUpdateInterval = 1.0 / 50
+            motion.startDeviceMotionUpdates(to: .main) { data, _ in
+                guard !finished, let data else { return }
+                let r = data.rotationRate, a = data.userAcceleration
+                let rotation = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)          // rad/s
+                let acceleration = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)      // g
+                let now = Date()
+                if rotation < 0.02 && acceleration < 0.015 {
+                    if calmSince == nil { calmSince = now }
+                } else {
+                    calmSince = nil
+                }
+                let settled = calmSince.map { now.timeIntervalSince($0) >= 0.6 } ?? false
+                let timedOut = now.timeIntervalSince(start) > 15
+                if settled || timedOut {
+                    finished = true
+                    if !settled { self.show("Never fully steady; shot anyway") }
+                    continuation.resume()
+                }
             }
-            countdown = nil
-            capture()
         }
     }
 
-    private func capture() {
+    @MainActor
+    private func runCapture() async {
         isCapturing = true
-        sessionQueue.async {
-            if let connection = self.photoOutput.connection(with: .video),
-               let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
-               connection.isVideoRotationAngleSupported(angle) {
-                connection.videoRotationAngle = angle
+        defer {
+            isCapturing = false
+            burstProgress = nil
+        }
+        do {
+            if burstEnabled {
+                var shots: [CapturedPhoto] = []
+                for i in 1...Self.burstCount {
+                    burstProgress = i
+                    shots.append(try await takePhoto(raw: false, fast: true))
+                }
+                burstProgress = nil
+                show("Picking the sharpest…")
+                let context = processingContext
+                let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
+                    shots
+                        .map { shot in (shot, shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0) }
+                        .sorted { $0.1 > $1.1 }
+                        .map(\.0)
+                }.value
+                await finishAndSave(Array(ranked.prefix(Self.burstKeep)),
+                                    success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
+            } else {
+                let shot = try await takePhoto(raw: rawEnabled && rawFormat != nil, fast: false)
+                await finishAndSave([shot], success: rawEnabled ? "Saved photo + RAW" : "Saved to Photos")
             }
-            let settings = AVCapturePhotoSettings()
-            settings.flashMode = .off
-            settings.photoQualityPrioritization = .quality
-            settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
-            self.photoOutput.capturePhoto(with: settings, delegate: self)
+        } catch {
+            log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+            show("Capture failed: \(error.localizedDescription)")
         }
     }
 
-    private func save(_ data: Data) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
-            guard auth == .authorized || auth == .limited else {
-                self.finishCapture("Allow Photos access in Settings to save pictures")
-                return
+    /// Applies haze reduction, sends a review to the remote, saves to Photos.
+    @MainActor
+    private func finishAndSave(_ shots: [CapturedPhoto], success: String) async {
+        let level = haze
+        let context = processingContext
+        let sink = reviewSink
+        let outcome = await Task.detached(priority: .userInitiated) { () -> String? in
+            var output = shots
+            if level != .off {
+                for i in output.indices {
+                    if let processed = output[i].processed,
+                       let dehazed = PhotoTools.dehazed(processed, level: level, context: context) {
+                        output[i].processed = dehazed
+                    }
+                }
             }
-            PHPhotoLibrary.shared().performChanges({
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
-            }) { ok, error in
-                self.finishCapture(ok ? "Saved to Photos" : "Save failed: \(error?.localizedDescription ?? "unknown")")
+            if let best = output.first?.processed,
+               let review = PhotoTools.reviewPayload(best, context: context) {
+                sink?(review)
             }
+            return await PhotoLibrary.save(output)
+        }.value
+        if let outcome {
+            log.error("\(outcome, privacy: .public)")
         }
+        show(outcome ?? success)
     }
 
-    private func finishCapture(_ text: String) {
-        log.info("\(text, privacy: .public)")
-        DispatchQueue.main.async {
-            self.isCapturing = false
-            self.show(text)
+    private func takePhoto(raw: Bool, fast: Bool) async throws -> CapturedPhoto {
+        try await withCheckedThrowingContinuation { continuation in
+            sessionQueue.async {
+                if let connection = self.photoOutput.connection(with: .video),
+                   let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
+                   connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+                let settings: AVCapturePhotoSettings
+                if raw, let rawFormat = self.rawFormat {
+                    let codec: AVVideoCodecType = self.photoOutput.availablePhotoCodecTypes.contains(.hevc) ? .hevc : .jpeg
+                    settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat,
+                                                      processedFormat: [AVVideoCodecKey: codec])
+                } else {
+                    settings = AVCapturePhotoSettings()
+                }
+                settings.flashMode = .off
+                settings.photoQualityPrioritization = fast ? .speed : (raw ? .balanced : .quality)
+                settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
+                let id = settings.uniqueID
+                let processor = PhotoCaptureProcessor { result in
+                    self.sessionQueue.async { self.processors[id] = nil }
+                    continuation.resume(with: result)
+                }
+                self.processors[id] = processor
+                self.photoOutput.capturePhoto(with: settings, delegate: processor)
+            }
         }
     }
 
@@ -428,7 +586,13 @@ final class CameraModel: NSObject, ObservableObject {
             tint: tint,
             zoom: Double(zoom),
             maxZoom: Double(maxZoom),
+            rawSupported: rawSupported,
+            rawEnabled: rawEnabled,
+            burstEnabled: burstEnabled,
+            haze: haze,
             countdown: countdown,
+            isWaitingForSteady: isWaitingForSteady,
+            burstProgress: burstProgress,
             isCapturing: isCapturing,
             message: message
         )
@@ -456,6 +620,9 @@ final class CameraModel: NSObject, ObservableObject {
             frameQueue.async { self.streamLoupe = on }
         case .frameAck:
             frameQueue.async { self.awaitingAck = false }
+        case .setRaw(let on): setRaw(on)
+        case .setBurst(let on): setBurst(on)
+        case .setHaze(let level): setHaze(level)
         }
     }
 
@@ -483,26 +650,41 @@ final class CameraModel: NSObject, ObservableObject {
     private func show(_ text: String) {
         message = text
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
             if message == text { message = nil }
         }
     }
 }
 
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
-    /// Runs on frameQueue. Sends at most one frame in flight (waits for the remote's ack,
-    /// or 1 s if an ack was lost), so the remote picture never lags behind a slow link.
+    /// Runs on frameQueue for every preview frame.
+    /// - Exposure analysis: ~5 times a second while warnings are on.
+    /// - Remote stream: at most one frame in flight (waits for the remote's ack, or 1 s if an ack
+    ///   was lost), so the remote picture never lags behind a slow link.
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard streamEnabled, let sink = frameSink else { return }
         let now = Date()
+        let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let sinceLast = now.timeIntervalSince(lastFrameSent)
-        if awaitingAck && sinceLast < 1.0 { return }
-        if sinceLast < 1.0 / Self.streamMaxFPS { return }
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let wantStream = streamEnabled && frameSink != nil
+            && !(awaitingAck && sinceLast < 1.0)
+            && sinceLast >= 1.0 / Self.streamMaxFPS
+        guard wantAnalysis || wantStream,
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
-        var image = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+        let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        if wantAnalysis {
+            lastAnalysis = now
+            let analysis = ExposureAnalysis.analyze(frame, context: ciContext)
+            DispatchQueue.main.async {
+                if self.analysisEnabled { self.exposure = analysis }
+            }
+        }
+
+        guard wantStream, let sink = frameSink else { return }
+        var image = frame
         let full = image.extent
         if streamLoupe {
             // Centre quarter at full sensor resolution, for judging focus.
@@ -513,6 +695,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         image = image
             .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        if streamHaze != .off {
+            image = HazeFilter.apply(image, level: streamHaze, context: ciContext)
+        }
         guard let colourSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let jpeg = ciContext.jpegRepresentation(
                 of: image, colorSpace: colourSpace,
@@ -521,21 +706,5 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         awaitingAck = true
         lastFrameSent = now
         sink(jpeg)
-    }
-}
-
-extension CameraModel: AVCapturePhotoCaptureDelegate {
-    func photoOutput(_ output: AVCapturePhotoOutput,
-                     didFinishProcessingPhoto photo: AVCapturePhoto,
-                     error: Error?) {
-        if let error {
-            finishCapture("Capture failed: \(error.localizedDescription)")
-            return
-        }
-        guard let data = photo.fileDataRepresentation() else {
-            finishCapture("Capture failed: no image data")
-            return
-        }
-        save(data)
     }
 }
