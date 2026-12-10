@@ -6,7 +6,7 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Original/Enhanced live picture, status row (shake/REC/ARMED)
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): Setups button and sheet (framings and configurations)
 //
 
 import SwiftUI
@@ -25,6 +25,7 @@ struct RemoteScreen: View {
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     @AppStorage("remoteLoupe") private var loupe = false
     @State private var showReview = false
+    @State private var showSetups = false
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
@@ -71,6 +72,13 @@ struct RemoteScreen: View {
             } else {
                 Spacer()
                 ProgressView()
+                if let other = link.unreadablePeer {
+                    // Connected, but its messages can't be read: the phones run different versions.
+                    Text("Connected to \(other), but it runs a different version of DigiScope.\nUpdate DigiScope on both devices.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal)
+                }
                 if let other = link.cameraBusyWith {
                     // The camera phone takes one remote at a time and has turned this one away.
                     Text("The camera phone is connected to another remote (\(other)).\nClose DigiScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
@@ -78,12 +86,14 @@ struct RemoteScreen: View {
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
                 }
-                Text(DeviceKind.isPad
-                     ? "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
-                     : "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                    .padding()
+                if link.unreadablePeer == nil {
+                    Text(DeviceKind.isPad
+                         ? "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
+                         : "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding()
+                }
                 Spacer()
             }
         }
@@ -92,6 +102,19 @@ struct RemoteScreen: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .nightMode(nightMode)
+        .sheet(isPresented: $showSetups) {
+            SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode) { link.send(.setups($0)) }
+        }
+        .onChange(of: showSetups) { _, open in
+            CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
+        }
+        .onChange(of: link.connectedPeer) { _, peer in
+            // The sheet shows the camera phone's lists; without a camera there is nothing to show.
+            if peer == nil, showSetups {
+                showSetups = false
+                CaptureDiagnostics.mark("setups sheet closed: camera phone disconnected")
+            }
+        }
         .sheet(isPresented: $showReview) {
             if let review = link.review {
                 ReviewView(review: review, nightMode: nightMode)
@@ -102,9 +125,15 @@ struct RemoteScreen: View {
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
             battery.start()
+            SetupsRemoteTest.startIfRequested(link: link)
+            if SetupsDiagnostics.openOnLaunch {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showSetups = true }
+            }
             if CaptureDiagnostics.fakeRemote {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    link.injectDiagnosticsSample(state: CameraModel().snapshot,
+                    let sampleCamera = CameraModel()
+                    if SetupsTest.phase == "sample" { sampleCamera.setupsTestSample() }
+                    link.injectDiagnosticsSample(state: sampleCamera.snapshot,
                                                  frame: Self.sampleFrame(), peer: "Sample camera")
                 }
             }
@@ -188,7 +217,26 @@ struct RemoteScreen: View {
         }
     }
 
+    /// One row when it fits; on a narrow phone the Setups button (current framing) gets its own
+    /// row below, as on the camera phone.
     private var topBar: some View {
+        ViewThatFits(in: .horizontal) {
+            topBarRow(withSetups: true)
+            VStack(alignment: .leading, spacing: 4) {
+                topBarRow(withSetups: false)
+                setupsButton(maxWidth: 280)
+                    .padding(.horizontal)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    private func setupsButton(maxWidth: CGFloat) -> some View {
+        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth) { showSetups = true }
+            .disabled(link.connectedPeer == nil || link.remoteState == nil)
+    }
+
+    private func topBarRow(withSetups: Bool) -> some View {
         HStack(spacing: 8) {
             if let peer = link.connectedPeer {
                 Label(peer, systemImage: "antenna.radiowaves.left.and.right")
@@ -198,7 +246,8 @@ struct RemoteScreen: View {
             } else {
                 Text("DigiScope Remote").font(.headline)
             }
-            Spacer()
+            Spacer(minLength: 4)
+            if withSetups { setupsButton(maxWidth: DeviceKind.isPad ? 260 : 120) }
             FullScreenButton { fullScreenChoice = true }
                 .disabled(link.connectedPeer == nil)
             Button {
@@ -229,7 +278,6 @@ struct RemoteScreen: View {
             }
         }
         .padding(.horizontal)
-        .padding(.top, 6)
     }
 
     /// Diagnostics sample picture: a scope-like circle on black, the camera's 3:4 portrait shape.

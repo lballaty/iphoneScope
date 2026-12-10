@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-10
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-setups): framings and configurations (Setups)
 
 DigiScope is a camera app built for one job: taking sharp photos with an iPhone held to the eyepiece of a spotting scope or telescope.
 
@@ -33,6 +33,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
   - [Picture adjustments](#picture-adjustments)
   - [Repeat](#repeat)
 - [Taking a photo](#taking-a-photo)
+- [Framings and configurations (Setups)](#framings-and-configurations-setups)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
 - [Digiscoping tips](#digiscoping-tips)
@@ -73,6 +74,7 @@ From top to bottom:
 | **AE** / **M** | **AE** turns yellow when exposure is locked. It changes to **M** when exposure is set by hand. |
 | **WB** | Turns yellow when the colour (white balance) is locked or set by hand. |
 | Green antenna | A remote phone is connected. |
+| **Setups** button (stacked rectangles) | Shows the name of the framing in use (or **Setups**), with an orange dot when a setting has changed since its configuration was loaded. Opens the [Setups](#framings-and-configurations-setups) sheet. On a narrow screen it sits on its own line under the top bar. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
 | **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Screen off (tap to show)**, and **Use this phone as remote**. |
@@ -235,6 +237,29 @@ A routine that works well:
 
 **A series or timelapse** (activity at a nest, light changing, the Moon rising): frame and focus, set **Repeat** (for example every 10 s, 60 photos, timelapse on), set the timer to **Steady** so each shot waits for the scope to be still, and press the shutter once. Press it again (now a red square) to stop early.
 
+## Framings and configurations (Setups)
+
+Save your settings once and bring them back with one tap, for each scope, eyepiece and phone adapter you use.
+
+- A **configuration** is a named copy of every setting the camera phone keeps: zoom, focus, exposure, EV, white balance, mode, RAW, Stabilize video, the trigger and Armed, all Repeat settings, picture adjustments, Enhanced/Original and night mode. Screen off is not included, nor per-phone choices such as grid, exposure warnings, timer, loupe and full screen.
+- A **framing** describes a physical setup: a name, five details (by default **Scope**, **Eyepiece**, **Magnification**, **Adapter** and **Notes**) and the configuration it uses. Several framings can use the same configuration.
+
+Tap **Setups** in the top bar, on the camera phone or the remote. The sheet shows:
+
+| Section | What you can do |
+|---|---|
+| **In use** | The framing and configuration in use, the framing's details, and **changed** (with what changed) if you've changed a setting since the configuration was loaded. Problems show here in orange, for example a framing whose configuration no longer exists. |
+| **Framings** | Tap a framing to use it: its details show on both phones and its configuration is loaded. **⋯** → **Edit…** (name, details, configuration) or **Delete…**. **New framing…** adds one, linked to the configuration in use. |
+| **Configurations** | Tap one to load it. **Save current settings as new…** saves everything under a new name; the configuration in use stays as it is. **⋯** → **Save current settings here…** (asks first), **Rename…** or **Delete…**. |
+| **Framing fields** | Rename the five details for every framing (for example **Magnification** → **Power**). Each framing keeps its values. |
+
+Good to know:
+- Loading a configuration changes nothing that's saved. Change a setting afterwards and the configuration stays as it was; the sheet shows **changed** until you save over it or load another.
+- Renaming a configuration updates the framings that use it. Deleting one keeps its framings; they show **"… not found"** and load nothing until you pick another configuration.
+- After loading, DigiScope checks the camera really took every setting. If not, it says which one (for example **"the camera did not take focus"**); load it again.
+- Loading waits while a photo, video or Repeat run is in progress.
+- Both lists are kept on the camera phone, so they are the same whichever remote you use, and they survive app updates.
+
 ## Using a second iPhone as a remote
 
 With a remote, you do everything from a second iPhone, including watching a live picture, so the phone on the scope is never touched.
@@ -278,7 +303,7 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 
 - Install DigiScope on the iPad the same way as on a phone (TestFlight link, or build it yourself). It opens straight into the remote screen; it never asks for camera access and has no "Use this phone as camera" option.
 - Open DigiScope on the camera iPhone, keep the iPad close with **Wi-Fi and Bluetooth on**, and it connects as a phone remote does.
-- Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
+- Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, Setups (framings and configurations), video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
 - The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of DigiScope.
 
 ## Digiscoping tips
@@ -316,6 +341,7 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 | Picture is too soft | Use the loupe and adjust Focus by hand. Keep zoom at 3–4×: more only enlarges. Try a faster shutter (1/250 s or faster) and **Steady** or **Burst**. Then add a little **Detail** (Colour → Picture). |
 | Picture is grainy | Use **Stack** (Shoot tab) on still subjects, or a lower ISO with a steadier setup. |
 | Remote shows an error or won't connect after an update | Both phones must run the **same version**. Update both from TestFlight. |
+| **"… runs a different version of DigiScope"** | The phones are connected but run different versions, so the remote can't read the camera phone. Update DigiScope on both. |
 | Dark ring around the picture | Zoom in a little more, or re-centre the phone on the eyepiece. |
 | Volume buttons don't take photos | They only work while DigiScope is open on the camera screen. |
 | "Untrusted Developer" when opening | Settings → General → VPN & Device Management → your developer account → **Trust**. |
@@ -356,7 +382,10 @@ For developers. The source is in `DigiScope/`:
 | `CameraScreen.swift` | Camera phone UI: preview, adjusted-view overlay, Original/Enhanced chip, loupe, grid, badges, volume-button shutter (`onCameraCaptureEvent`). |
 | `ControlPanel.swift` | The shared Focus / Exposure / Colour / Zoom / Shoot panel (Colour has White balance and Picture views), plus the Original/Enhanced chip. It only reads a `RemoteState` and sends `RemoteCommand`s, so the camera and remote screens use the same code. |
 | `PictureFilter.swift` | Picture adjustments: haze (via `HazeFilter`), shadows/highlights (global, no halos), contrast around mid-grey in perceptual space, and detail (light noise reduction then luminance-only sharpening, radius scaled to image size). Core Image only, so it can be tested on a Mac. |
-| `RemoteLink.swift` | Phone-to-phone link using MultipeerConnectivity: commands, state and JPEG preview frames. |
+| `RemoteLink.swift` | Phone-to-phone link using MultipeerConnectivity: commands, state and JPEG preview frames. A message that can't be read (different app versions) is logged and shown on both phones. |
+| `Setups.swift` | Framings and configurations. A configuration is `SavedCameraSettings` plus picture, Repeat, Stabilize, Enhanced and night mode; a framing is a name, 5 field values and a configuration name. Both lists, the field labels and the selection are saved on the camera phone (`setupLibrary`) and reach the remote in `RemoteState.setups`; every action is a `RemoteCommand.setups(SetupAction)`, so both phones use one path. Loading goes through `applySavedSettings` (the same path as the start-up restore) and then reads the camera back (`checkLoadedConfiguration`); a mismatch is logged and shown. |
+| `SetupsView.swift` | The Setups button and sheet (lists, framing editor, field names), shared by the camera phone and the remote. |
+| `SetupsDeviceTest.swift` | Diagnostics-only device test: `-diagSetupsTest run` (save/load/rename/delete/framing, each load read back from the camera), `check` (lists after relaunch or update), `remote` (the same from the remote), `sample` (sample lists for layout checks); `-diagOpenSetups YES` opens the sheet at launch. Run `-diagSettingsTest backup` first and `restore` after: the backup includes the lists. |
 | `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. On iPad the controls keep a readable width (`padReadableWidth`). A diagnostics-only launch switch (`-diagCapture YES -diagFakeRemote YES`) shows a sample camera state and picture, for checking the remote layout without a camera phone. |
 | `ContentView.swift` | Chooses Camera or Remote mode on iPhone; an iPad is always the remote (`DeviceKind.isPad`) and never creates the camera. Logs the device, role and screen size at launch (diagnostics). |
 | `CameraPreview.swift` | Camera preview layer with tap handling, and the adjusted live view drawn over it. |
@@ -364,7 +393,7 @@ For developers. The source is in `DigiScope/`:
 | `PhotoTools.swift` | Burst/stack sharpness score (average edge strength over the central half), one encoder for adjusted and stacked photos that keeps the original's file type and metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |
 | `PhotoStacker.swift` | Stack mode: drops the blurriest frames, aligns the rest to the sharpest with Vision translational registration (coarse on a 1024 px copy, then fine on a full-resolution centre crop; measured error under 0.4 px), leaves out frames shifted more than 5% of the width, and averages in Core Image. Core Image + Vision only, so it can be tested on a Mac. |
 | `MotionMonitor.swift` | One continuous Core Motion feed (30 Hz) while the camera runs: shake level (still / settling / shaking), shoot-when-steady, and the peak rotation during each capture. |
-| `VideoRecorder.swift` | Video mode: AVAssetWriter fed from the live frames (so the remote picture keeps working), HEVC or H.264, frames scaled to at most 1920 px, picture adjustments per frame (switched off for the rest of a recording if they are too slow for 15 frames in a row, rather than dropping frames). AVFoundation + Core Image only, so it can be tested on a Mac. |
+| `VideoRecorder.swift` | Video mode: AVAssetWriter fed from the live frames (so the remote picture keeps working), HEVC or H.264, frames scaled to at most 1920 px, picture adjustments per frame (switched off for the rest of a recording if they are too slow for 15 frames in a row, rather than dropping frames). The writer is made when recording starts, and up to 6 frames may wait for the encoder, so a single slow frame doesn't cause skips; skipped frames are logged with their frame number and time, with the slowest frame and the deepest queue. AVFoundation + Core Image only, so it can be tested on a Mac. |
 | `RepeatRun.swift` | Repeat settings (interval, count/time limits, battery stop, timelapse rate) with clamping and the summary/clock text. The run itself is in `CameraModel` (a main-actor loop: limits checked before each shot and once a second while waiting; each saved photo kept as a temporary file for the timelapse). |
 | `TimelapseWriter.swift` | Joins a run's photos into an HEVC (or H.264) .mov: each photo decoded upright straight at ≤ 1920 px (ImageIO thumbnail decode, one at a time), fitted onto a fixed canvas, one frame each. AVFoundation + Core Image only, so it can be tested on a Mac. |
 | `SceneMotionDetector.swift` | Motion trigger: the centre 70% of each frame reduced to a 48×64 grey grid, normalised by its mean brightness, lined up with a slowly updated background (whole-picture shift found by search; 2 cells or more = phone/scope moved, start afresh), a sudden 3% change in overall brightness = light changed, start afresh; a cell changes when it differs from the background cell and its neighbours, and only cells in a solid patch count; changed cells keep their background (up to 5 s) so a new object doesn't fade. Fires when that fraction is over the sensitivity on 2 checks in a row (about 5 a second). Tested on the operator's scope photo: bumps up to 40 px, ±6 px wobble and a ±1.5 EV ramp never fire; a 150×120 px object fires at Med and High, an 80×60 px one at High. Core Image only. |

@@ -1,0 +1,410 @@
+//
+// File: DigiScope/SetupsView.swift
+// Description: The Setups button (top bar of both phones, shows the current framing) and the
+//              Setups sheet: current framing and configuration, the Framings list (select,
+//              new, edit, delete), the Configurations list (load, save as new, save over, rename,
+//              delete) and the framing field names. The same views on the camera phone and the
+//              remote: they show SetupsState and send SetupAction, so every action works from both.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
+// Created: 2026-12-10
+//
+
+import SwiftUI
+
+/// Top-bar button: the current framing's name, or "Setups".
+struct SetupsButton: View {
+    let state: SetupsState?
+    var maxWidth: CGFloat = 120
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "rectangle.stack")
+                Text(title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if state?.configurationChanged == true {
+                    Circle().fill(.orange).frame(width: 6, height: 6)
+                }
+            }
+            .font(.caption.bold())
+            .frame(maxWidth: maxWidth)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel("Setups: \(title)")
+    }
+
+    private var title: String { state?.selectedFraming ?? "Setups" }
+}
+
+/// Diagnostics only: -diagOpenSetups YES opens the sheet on launch (layout checks).
+enum SetupsDiagnostics {
+    static var openOnLaunch: Bool { CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagOpenSetups") }
+}
+
+struct SetupsSheet: View {
+    /// nil: the camera phone runs an older version without setups.
+    let state: SetupsState?
+    let nightMode: Bool
+    let send: (SetupAction) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var editing: FramingDraft?
+    @State private var newConfigurationName = ""
+    @State private var askingNewConfiguration = false
+    @State private var renaming: String?
+    @State private var renameText = ""
+    @State private var confirmOverwrite: String?
+    @State private var confirmDeleteConfiguration: String?
+    @State private var confirmDeleteFraming: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let state {
+                    list(state)
+                } else {
+                    Text("The camera phone runs an older version of DigiScope without setups. Update it to use framings and configurations.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding()
+                }
+            }
+            .navigationTitle("Setups")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(item: $editing) { draft in
+                FramingEditor(draft: draft, state: state, nightMode: nightMode) { original, framing in
+                    send(.saveFraming(original: original, framing: framing))
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .nightMode(nightMode)
+        .alert("Save current settings as a new configuration", isPresented: $askingNewConfiguration) {
+            TextField("Name", text: $newConfigurationName)
+            Button("Save") {
+                send(.saveConfigurationAsNew(name: newConfigurationName))
+                newConfigurationName = ""
+            }
+            Button("Cancel", role: .cancel) { newConfigurationName = "" }
+        } message: {
+            Text("The selected configuration is not changed.")
+        }
+        .alert("Rename configuration", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Rename") {
+                if let old = renaming { send(.renameConfiguration(from: old, to: renameText)) }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        } message: {
+            Text("Framings that use it follow the new name.")
+        }
+        .alert("Save the current settings into “\(confirmOverwrite ?? "")”?",
+               isPresented: Binding(get: { confirmOverwrite != nil }, set: { if !$0 { confirmOverwrite = nil } })) {
+            Button("Save over it", role: .destructive) {
+                if let name = confirmOverwrite { send(.overwriteConfiguration(name: name)) }
+                confirmOverwrite = nil
+            }
+            Button("Cancel", role: .cancel) { confirmOverwrite = nil }
+        } message: {
+            Text("Its saved settings are replaced by the ones in use now.")
+        }
+        .alert("Delete configuration “\(confirmDeleteConfiguration ?? "")”?",
+               isPresented: Binding(get: { confirmDeleteConfiguration != nil }, set: { if !$0 { confirmDeleteConfiguration = nil } })) {
+            Button("Delete", role: .destructive) {
+                if let name = confirmDeleteConfiguration { send(.deleteConfiguration(name: name)) }
+                confirmDeleteConfiguration = nil
+            }
+            Button("Cancel", role: .cancel) { confirmDeleteConfiguration = nil }
+        } message: {
+            Text("Framings that use it are kept and show it as not found.")
+        }
+        .alert("Delete framing “\(confirmDeleteFraming ?? "")”?",
+               isPresented: Binding(get: { confirmDeleteFraming != nil }, set: { if !$0 { confirmDeleteFraming = nil } })) {
+            Button("Delete", role: .destructive) {
+                if let name = confirmDeleteFraming { send(.deleteFraming(name: name)) }
+                confirmDeleteFraming = nil
+            }
+            Button("Cancel", role: .cancel) { confirmDeleteFraming = nil }
+        } message: {
+            Text("Its configuration is kept.")
+        }
+    }
+
+    private func list(_ s: SetupsState) -> some View {
+        List {
+            Section("In use") {
+                LabeledContent("Framing", value: s.selectedFraming ?? "None")
+                if let framing = s.currentFraming {
+                    ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
+                        if let value = framing.fields[safe: i], !value.isEmpty {
+                            LabeledContent(s.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], value: value).font(.callout)
+                        }
+                    }
+                    if let config = framing.configuration, !s.hasConfiguration(config) {
+                        Label("Configuration “\(config)” not found", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                LabeledContent("Configuration") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(s.selectedConfiguration ?? "None")
+                        if s.configurationChanged {
+                            Text("changed: \(s.changedItems.joined(separator: ", "))")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                }
+                if let notice = s.notice {
+                    Label(notice, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Section {
+                ForEach(s.framings) { framing in
+                    framingRow(framing, s)
+                }
+                Button("New framing…", systemImage: "plus") {
+                    editing = FramingDraft(original: nil, framing: Framing(name: "", configuration: s.selectedConfiguration))
+                }
+            } header: {
+                Text("Framings")
+            } footer: {
+                Text("Tap a framing to use it: its configuration is loaded on the camera phone.")
+            }
+
+            Section {
+                ForEach(s.configurations) { config in
+                    configurationRow(config, s)
+                }
+                Button("Save current settings as new…", systemImage: "square.and.arrow.down") {
+                    askingNewConfiguration = true
+                }
+            } header: {
+                Text("Configurations")
+            } footer: {
+                Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
+            }
+
+            Section("Framing fields") {
+                NavigationLink("Field names: \(s.fieldLabels.joined(separator: ", "))") {
+                    FieldLabelsEditor(labels: s.fieldLabels, nightMode: nightMode) { send(.setFieldLabels($0)) }
+                }
+                .font(.callout)
+            }
+        }
+    }
+
+    private func framingRow(_ framing: Framing, _ s: SetupsState) -> some View {
+        HStack {
+            Button {
+                send(.selectFraming(name: framing.name))
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(framing.name).foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if framing.name == s.selectedFraming {
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                    }
+                    if let config = framing.configuration {
+                        if s.hasConfiguration(config) {
+                            Text(config).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("“\(config)” not found").font(.caption).foregroundStyle(.orange)
+                        }
+                    } else {
+                        Text("No configuration").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Menu {
+                Button("Use", systemImage: "checkmark.circle") { send(.selectFraming(name: framing.name)) }
+                Button("Edit…", systemImage: "pencil") { editing = FramingDraft(original: framing.name, framing: framing) }
+                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteFraming = framing.name }
+            } label: {
+                Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
+            }
+            .accessibilityLabel("More for framing \(framing.name)")
+        }
+    }
+
+    private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState) -> some View {
+        HStack {
+            Button {
+                send(.loadConfiguration(name: config.name))
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(config.name).foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if config.name == s.selectedConfiguration {
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                            if s.configurationChanged {
+                                Text("changed").font(.caption).foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                    Text(config.summary)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Menu {
+                Button("Load", systemImage: "arrow.down.circle") { send(.loadConfiguration(name: config.name)) }
+                Button("Save current settings here…", systemImage: "square.and.arrow.down") { confirmOverwrite = config.name }
+                Button("Rename…", systemImage: "pencil") { renameText = config.name; renaming = config.name }
+                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteConfiguration = config.name }
+            } label: {
+                Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
+            }
+            .accessibilityLabel("More for configuration \(config.name)")
+        }
+    }
+}
+
+/// A framing being added (original nil) or edited.
+struct FramingDraft: Identifiable {
+    var original: String?
+    var framing: Framing
+    let id = UUID()
+}
+
+struct FramingEditor: View {
+    let draft: FramingDraft
+    let state: SetupsState?
+    let nightMode: Bool
+    let save: (_ original: String?, _ framing: Framing) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var framing: Framing
+
+    init(draft: FramingDraft, state: SetupsState?, nightMode: Bool,
+         save: @escaping (_ original: String?, _ framing: Framing) -> Void) {
+        self.draft = draft
+        self.state = state
+        self.nightMode = nightMode
+        self.save = save
+        var f = draft.framing
+        while f.fields.count < SetupLibrary.fieldCount { f.fields.append("") }
+        _framing = State(initialValue: f)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $framing.name)
+                    if let problem = nameProblem {
+                        Text(problem).font(.caption).foregroundStyle(.orange)
+                    }
+                }
+                Section("Details") {
+                    ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
+                        let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
+                        LabeledContent(label) {
+                            TextField(label, text: $framing.fields[i])
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                }
+                Section {
+                    Picker("Configuration", selection: Binding(get: { framing.configuration ?? "" },
+                                                               set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
+                        Text("None").tag("")
+                        ForEach(state?.configurations ?? []) { c in
+                            Text(c.name).tag(c.name)
+                        }
+                        // A linked configuration that no longer exists stays visible until changed.
+                        if let c = framing.configuration, state?.hasConfiguration(c) != true {
+                            Text("\(c) (not found)").tag(c)
+                        }
+                    }
+                } footer: {
+                    Text("Using this framing loads this configuration.")
+                }
+            }
+            .navigationTitle(draft.original == nil ? "New framing" : "Edit framing")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save(draft.original, framing)
+                        dismiss()
+                    }
+                    .disabled(nameProblem != nil)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .nightMode(nightMode)
+    }
+
+    /// Checked here as well as on the camera phone, so the sheet can say why Save is off.
+    private var nameProblem: String? {
+        let name = SetupLibrary.clean(framing.name)
+        if name.isEmpty { return "Give the framing a name" }
+        let others = (state?.framings ?? []).map(\.name).filter { $0 != draft.original }
+        if others.contains(where: { SetupLibrary.sameName($0, name) }) { return "A framing called “\(name)” already exists" }
+        return nil
+    }
+}
+
+struct FieldLabelsEditor: View {
+    let nightMode: Bool
+    let save: ([String]) -> Void
+    @State private var labels: [String]
+    @Environment(\.dismiss) private var dismiss
+
+    init(labels: [String], nightMode: Bool, save: @escaping ([String]) -> Void) {
+        self.nightMode = nightMode
+        self.save = save
+        _labels = State(initialValue: SetupLibrary.cleanLabels(labels))
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
+                    TextField(SetupLibrary.defaultLabels[i], text: $labels[i])
+                }
+            } footer: {
+                Text("Names of the 5 fields every framing has. Renaming keeps each framing's values; an empty name goes back to the default.")
+            }
+            Section {
+                Button("Back to defaults") { labels = SetupLibrary.defaultLabels }
+            }
+        }
+        .navigationTitle("Field names")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    save(labels)
+                    dismiss()
+                }
+            }
+        }
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

@@ -6,7 +6,7 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): enhanced live view, status row (shake/REC/ARMED); auto-shoot via the shutter path
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): Setups button and sheet (framings and configurations)
 //
 
 import AVKit
@@ -25,6 +25,7 @@ struct CameraScreen: View {
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (question: String, command: RemoteCommand)?
+    @State private var showSetups = SetupsDiagnostics.openOnLaunch
 
     var body: some View {
         content
@@ -95,6 +96,18 @@ struct CameraScreen: View {
                 Button("Cancel", role: .cancel) { volumePreflight = nil }
             } message: {
                 Text("The phone may stop recording or fail to save.")
+            }
+            .sheet(isPresented: $showSetups) {
+                SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode) {
+                    camera.handle(.setups($0))
+                }
+            }
+            .onChange(of: link.unreadablePeer) { _, peer in
+                // A remote on another app version: its buttons would seem to do nothing.
+                if let peer { camera.show("Remote \(peer) runs a different version of DigiScope – update both") }
+            }
+            .onChange(of: showSetups) { _, open in
+                CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (camera phone)")
             }
     }
 
@@ -219,7 +232,21 @@ struct CameraScreen: View {
         }
     }
 
+    /// One row when it fits; on a narrow phone (320 pt with Display Zoom) the Setups button gets
+    /// its own row below, so the current framing's name is never cut to nothing.
     private var topBar: some View {
+        ViewThatFits(in: .horizontal) {
+            topBarRow(withSetups: true)
+            VStack(alignment: .leading, spacing: 4) {
+                topBarRow(withSetups: false)
+                SetupsButton(state: camera.snapshot.setups, maxWidth: 280) { showSetups = true }
+                    .padding(.horizontal)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func topBarRow(withSetups: Bool) -> some View {
         HStack(spacing: 8) {
             badge("AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
@@ -229,7 +256,10 @@ struct CameraScreen: View {
                     .foregroundStyle(.green)
                     .accessibilityLabel("Remote connected: \(peer)")
             }
-            Spacer()
+            Spacer(minLength: 4)
+            if withSetups {
+                SetupsButton(state: camera.snapshot.setups) { showSetups = true }
+            }
             FullScreenButton { fullScreen = true }
             Button {
                 loupe.toggle()
@@ -255,7 +285,6 @@ struct CameraScreen: View {
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 6)
     }
 
     /// Whether this phone's live view is showing the adjusted picture.
