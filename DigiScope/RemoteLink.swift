@@ -5,6 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture settings, capture mode
 //
 
 import MultipeerConnectivity
@@ -32,11 +33,18 @@ enum RemoteCommand: Codable, Equatable {
     /// Remote received a preview frame; camera may send the next one.
     case frameAck
     case setRaw(Bool)
-    case setBurst(Bool)
+    case setCaptureMode(CaptureMode)
     /// Picture adjustments (haze, detail, contrast, shadows, highlights) for saved photos.
     case setPicture(PictureSettings)
     /// Remote's own live picture: true = with picture adjustments, false = original.
     case setPreviewEnhanced(Bool)
+}
+
+/// Shoot tab mode: one photo, burst keeping the sharpest, or a stack combined into one photo.
+enum CaptureMode: String, Codable, CaseIterable {
+    case single = "Single"
+    case burst = "Burst"
+    case stack = "Stack"
 }
 
 enum WhiteBalanceMode: String, Codable, CaseIterable {
@@ -64,15 +72,24 @@ struct RemoteState: Codable, Equatable {
     var maxZoom: Double
     var rawSupported: Bool
     var rawEnabled: Bool
-    var burstEnabled: Bool
+    var captureMode: CaptureMode
     var picture: PictureSettings
     var countdown: Int?
     var isWaitingForSteady: Bool
+    /// Frame number while a burst or stack is being taken.
     var burstProgress: Int?
     var isCapturing: Bool
     var message: String?
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
+
+    /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
+    var frameProgressText: String? {
+        guard let n = burstProgress else { return nil }
+        return captureMode == .stack
+            ? "Stack \(n) of \(CameraModel.stackCount)"
+            : "Burst \(n) of \(CameraModel.burstCount)"
+    }
 }
 
 /// The last photo, as reviewed on the remote phone.

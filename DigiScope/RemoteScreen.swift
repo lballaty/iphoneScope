@@ -158,7 +158,7 @@ struct RemoteScreen: View {
 
     private func progressText(_ s: RemoteState) -> String? {
         if s.isWaitingForSteady { return "Waiting until steady…" }
-        if let shot = s.burstProgress { return "Burst \(shot) of \(CameraModel.burstCount)" }
+        if let text = s.frameProgressText { return text }
         return nil
     }
 

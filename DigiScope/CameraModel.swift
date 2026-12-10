@@ -4,12 +4,13 @@
 //              Uses only the physical 1x wide camera (no lens switching, no auto macro).
 //              Manual focus, manual exposure (shutter + ISO) or auto with EV, white balance
 //              (auto / locked / manual temperature + tint), zoom, timer or shoot-when-steady,
-//              single shot (optionally with RAW) or burst keeping the sharpest, picture adjustments
+//              single shot (optionally with RAW), burst keeping the sharpest, or stack (frames held at
+//              the same focus/exposure/colour, aligned and averaged into one photo), picture adjustments
 //              (haze, detail, contrast, shadows, highlights) on saved photos and optionally on the
 //              live view of either phone, exposure analysis, live picture + photo review for a remote phone.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode
 //
 
 import AVFoundation
@@ -32,6 +33,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// Burst: shots taken, and how many of the sharpest are kept.
     static let burstCount = 10
     static let burstKeep = 3
+    /// Stack: frames taken, and how many of the sharpest are combined.
+    static let stackCount = 12
+    static let stackKeep = 9
 
     let session = AVCaptureSession()
 
@@ -59,7 +63,7 @@ final class CameraModel: NSObject, ObservableObject {
     // Capture options
     @Published var rawSupported = false
     @Published var rawEnabled = false
-    @Published var burstEnabled = false
+    @Published var captureMode: CaptureMode = .single
     /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
     @Published var picture: PictureSettings = CameraModel.loadPicture()
     // Capture progress
@@ -410,8 +414,8 @@ final class CameraModel: NSObject, ObservableObject {
         rawEnabled = on && rawSupported
     }
 
-    func setBurst(_ on: Bool) {
-        burstEnabled = on
+    func setCaptureMode(_ mode: CaptureMode) {
+        captureMode = mode
     }
 
     func setPicture(_ settings: PictureSettings) {
@@ -511,7 +515,10 @@ final class CameraModel: NSObject, ObservableObject {
             burstProgress = nil
         }
         do {
-            if burstEnabled {
+            switch captureMode {
+            case .stack:
+                try await runStack()
+            case .burst:
                 var shots: [CapturedPhoto] = []
                 for i in 1...Self.burstCount {
                     burstProgress = i
@@ -528,13 +535,110 @@ final class CameraModel: NSObject, ObservableObject {
                 }.value
                 await finishAndSave(Array(ranked.prefix(Self.burstKeep)),
                                     success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
-            } else {
+            case .single:
                 let shot = try await takePhoto(raw: rawEnabled && rawFormat != nil, fast: false)
                 await finishAndSave([shot], success: rawEnabled ? "Saved photo + RAW" : "Saved to Photos")
             }
         } catch {
             log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
             show("Capture failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// Stack: takes stackCount frames with focus, exposure and white balance held, combines the
+    /// sharpest stackKeep (aligned and averaged), applies the picture adjustments, saves one photo.
+    @MainActor
+    private func runStack() async throws {
+        let held = await holdCameraSettings()
+        var shots: [CapturedPhoto] = []
+        do {
+            for i in 1...Self.stackCount {
+                burstProgress = i
+                shots.append(try await takePhoto(raw: false, fast: true))
+            }
+        } catch {
+            restoreCameraSettings(held)
+            throw error
+        }
+        restoreCameraSettings(held)
+        burstProgress = nil
+
+        let frames = shots.compactMap(\.processed)
+        show("Combining \(min(Self.stackKeep, frames.count)) frames…")
+        let settings = picture
+        let context = processingContext
+        let sink = reviewSink
+        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int) in
+            let images = frames.compactMap { PhotoTools.uprightImage($0) }
+            guard images.count == frames.count else { return (nil, 0, 0) }
+            let scores = frames.map { PhotoTools.sharpness($0, context: context) }
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0) }
+            let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
+            let data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
+            if let data, let review = PhotoTools.reviewPayload(data, context: context) {
+                sink?(review)
+            }
+            return (data, result.used, Self.stackCount - result.used)
+        }.value
+        guard let data = outcome.data else {
+            log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
+            show("Stack failed: the frames could not be combined")
+            return
+        }
+        let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+        if let saveError {
+            log.error("\(saveError, privacy: .public)")
+        }
+        show(saveError ?? "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
+    }
+
+    /// Focus, exposure and white balance modes before a stack, so they can be restored.
+    private struct HeldModes {
+        var focus: AVCaptureDevice.FocusMode
+        var exposure: AVCaptureDevice.ExposureMode
+        var whiteBalance: AVCaptureDevice.WhiteBalanceMode
+    }
+
+    /// Locks focus, exposure and white balance where they are continuous, so every frame of a stack
+    /// matches. Runs before the first frame (same serial queue as the captures).
+    private func holdCameraSettings() async -> HeldModes? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<HeldModes?, Never>) in
+            sessionQueue.async {
+                guard let d = self.device else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let held = HeldModes(focus: d.focusMode, exposure: d.exposureMode, whiteBalance: d.whiteBalanceMode)
+                do {
+                    try d.lockForConfiguration()
+                    if d.focusMode == .continuousAutoFocus, d.isFocusModeSupported(.locked) { d.focusMode = .locked }
+                    if d.exposureMode == .continuousAutoExposure, d.isExposureModeSupported(.locked) { d.exposureMode = .locked }
+                    if d.whiteBalanceMode == .continuousAutoWhiteBalance, d.isWhiteBalanceModeSupported(.locked) {
+                        d.whiteBalanceMode = .locked
+                    }
+                    d.unlockForConfiguration()
+                } catch {
+                    self.report("Camera settings could not be held for the stack: \(error.localizedDescription)")
+                }
+                continuation.resume(returning: held)
+            }
+        }
+    }
+
+    /// Puts back only the modes that were continuous before the stack. One-shot (tap) focus and
+    /// exposure, manual exposure and anything already locked stay as they are.
+    private func restoreCameraSettings(_ held: HeldModes?) {
+        guard let held else { return }
+        withDevice { d in
+            if held.focus == .continuousAutoFocus, d.isFocusModeSupported(.continuousAutoFocus) {
+                d.focusMode = .continuousAutoFocus
+            }
+            if held.exposure == .continuousAutoExposure, d.isExposureModeSupported(.continuousAutoExposure) {
+                d.exposureMode = .continuousAutoExposure
+            }
+            if held.whiteBalance == .continuousAutoWhiteBalance, d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                d.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
         }
     }
 
@@ -624,7 +728,7 @@ final class CameraModel: NSObject, ObservableObject {
             maxZoom: Double(maxZoom),
             rawSupported: rawSupported,
             rawEnabled: rawEnabled,
-            burstEnabled: burstEnabled,
+            captureMode: captureMode,
             picture: picture,
             countdown: countdown,
             isWaitingForSteady: isWaitingForSteady,
@@ -657,7 +761,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .frameAck:
             frameQueue.async { self.awaitingAck = false }
         case .setRaw(let on): setRaw(on)
-        case .setBurst(let on): setBurst(on)
+        case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setPicture(let settings): setPicture(settings)
         case .setPreviewEnhanced(let on):
             frameQueue.async { self.streamEnhanced = on }

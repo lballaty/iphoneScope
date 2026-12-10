@@ -39,7 +39,8 @@ struct CameraScreen: View {
                 camera.setLocalEnhanced(showAdjusted)
                 link.start(role: .camera)
                 camera.start()
-                CaptureDiagnostics.scheduleAutoShoot { [weak model] in model?.shutter(delay: 0) }
+                CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
+                                                     shoot: { [weak model] in model?.shutter(delay: 0) })
             }
             .onDisappear {
                 // The link is restarted (not stopped) by the next screen's start(role:),
@@ -224,7 +225,7 @@ struct CameraScreen: View {
 
     private var progressText: String? {
         if camera.isWaitingForSteady { return "Waiting until steady…" }
-        if let shot = camera.burstProgress { return "Burst \(shot) of \(CameraModel.burstCount)" }
+        if let text = camera.snapshot.frameProgressText { return text }
         return nil
     }
 

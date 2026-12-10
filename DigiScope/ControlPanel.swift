@@ -257,16 +257,15 @@ struct ControlPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Mode").frame(width: 60, alignment: .leading)
-                Picker("Mode", selection: Binding(get: { state.burstEnabled }, set: { send(.setBurst($0)) })) {
-                    Text("Single").tag(false)
-                    Text("Burst").tag(true)
+                Picker("Mode", selection: Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) })) {
+                    ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
             Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
                 Text("RAW (DNG) too")
             }
-            .disabled(!state.rawSupported || state.burstEnabled)
+            .disabled(!state.rawSupported || state.captureMode != .single)
             Text(shootNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -277,8 +276,15 @@ struct ControlPanel: View {
     }
 
     private var shootNote: String {
+        switch state.captureMode {
+        case .burst:
+            return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
+        case .stack:
+            return "Stack takes \(CameraModel.stackCount) photos, lines up the \(CameraModel.stackKeep) sharpest and combines them into one with much less grain. Still subjects only. No RAW."
+        case .single:
+            break
+        }
         if !state.rawSupported { return "RAW isn't available on this camera." }
-        if state.burstEnabled { return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst." }
         if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Picture adjustments apply to the normal photo only." }
         return "Picture adjustments (Colour → Picture) are applied to every saved photo."
     }
@@ -320,7 +326,7 @@ struct ControlPanel: View {
     }
 }
 
-/// Round shutter button; shows the countdown, a hand while waiting for steady, or the burst count.
+/// Round shutter button; shows the countdown, a hand while waiting for steady, or the burst/stack frame count.
 struct ShutterButton: View {
     let state: RemoteState
     let action: () -> Void

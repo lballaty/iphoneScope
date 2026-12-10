@@ -1,10 +1,11 @@
 //
 // File: DigiScope/PhotoTools.swift
 // Description: Image processing for captured photos (Core Image / ImageIO only, so it can be
-//              tested on a Mac): sharpness scoring for bursts, picture adjustments that keep photo
-//              metadata, and the review images sent to the remote phone.
+//              tested on a Mac): sharpness scoring for bursts and stacks, encoding adjusted or
+//              stacked photos with the original's metadata, and the review images sent to the remote.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shared encode for stacks
 //
 
 import CoreImage
@@ -33,17 +34,23 @@ enum PhotoTools {
         return pixel[0] + pixel[1] + pixel[2]
     }
 
-    /// Re-encodes a processed photo with the picture adjustments applied, keeping its metadata (EXIF, location).
+    /// Re-encodes a processed photo with the picture adjustments applied, keeping its metadata.
     static func adjusted(_ data: Data, settings: PictureSettings, context: CIContext) -> Data? {
-        guard !settings.isNeutral,
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
+        guard !settings.isNeutral, let image = uprightImage(data) else { return nil }
+        return encode(PictureFilter.apply(image, settings: settings, context: context),
+                      likeOriginal: data, context: context)
+    }
+
+    /// Encodes an upright image (origin 0,0, same size as the original once upright) in the original's
+    /// file type, with the original's metadata. Used for adjusted photos and for stacks.
+    static func encode(_ image: CIImage, likeOriginal data: Data, context: CIContext) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source),
               var properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let image = uprightImage(data)
+              let original = uprightImage(data)
         else { return nil }
-        let filtered = PictureFilter.apply(image, settings: settings, context: context)
-        let colourSpace = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let cgImage = context.createCGImage(filtered, from: image.extent, format: .RGBA8, colorSpace: colourSpace)
+        let colourSpace = original.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let cgImage = context.createCGImage(image, from: original.extent, format: .RGBA8, colorSpace: colourSpace)
         else { return nil }
 
         // Orientation is already applied to the pixels.
