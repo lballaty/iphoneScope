@@ -279,6 +279,21 @@ final class RemoteLink: NSObject, ObservableObject {
         browser.invitePeer(peer, to: session, withContext: nil, timeout: Self.inviteTimeout)
     }
 
+    /// A diagnostics sample is on screen (diagnostics only).
+    private var showingDiagnosticsSample = false
+
+    /// Diagnostics only (-diagFakeRemote YES): show a sample camera state and picture as if a camera
+    /// phone were connected, so the remote layout can be checked without one (Simulator, iPad).
+    func injectDiagnosticsSample(state: RemoteState, frame: UIImage, peer: String) {
+        guard CaptureDiagnostics.fakeRemote else { return }
+        CaptureDiagnostics.mark("remote: showing a diagnostics sample camera state (\(peer))")
+        // Connection events (e.g. a failed invitation) must not clear the sample.
+        showingDiagnosticsSample = true
+        remoteState = state
+        self.frame = frame
+        connectedPeer = peer
+    }
+
     func stop() {
         retryTimer?.invalidate()
         retryTimer = nil
@@ -428,7 +443,7 @@ extension RemoteLink: MCSessionDelegate {
         let name = session.connectedPeers.first?.displayName
         log.info("Peer \(peerID.displayName, privacy: .public) state \(state.rawValue)")
         DispatchQueue.main.async {
-            guard session === self.session else { return }
+            guard session === self.session, !self.showingDiagnosticsSample else { return }
             let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
             CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
             // Connected, or the invitation ended without connecting: either way none is pending.

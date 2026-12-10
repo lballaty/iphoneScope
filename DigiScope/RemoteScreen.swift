@@ -1,8 +1,9 @@
 //
 // File: DigiScope/RemoteScreen.swift
-// Description: Remote-control screen for a second iPhone: the camera phone's live picture
+// Description: Remote-control screen for a second iPhone or an iPad: the camera phone's live picture
 //              (tap to focus, loupe, grid, Original/Enhanced) plus the same control panel as the
-//              camera phone, so the phone on the scope never has to be touched.
+//              camera phone, so the phone on the scope never has to be touched. On iPad the
+//              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Original/Enhanced live picture, status row (shake/REC/ARMED)
@@ -78,15 +79,19 @@ struct RemoteScreen: View {
                 }
                 if !fullScreen {
                     badges(state)
+                        .padReadableWidth()
                     ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
                                  reviewThumbnail: link.review?.overview,
                                  onShowReview: { showReview = true })
                         .padding(.horizontal)
+                        .padReadableWidth()
                 }
             } else {
                 Spacer()
                 ProgressView()
-                Text("Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
+                Text(DeviceKind.isPad
+                     ? "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
+                     : "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .padding()
@@ -107,6 +112,12 @@ struct RemoteScreen: View {
             UIApplication.shared.isIdleTimerDisabled = true
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
+            if CaptureDiagnostics.fakeRemote {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    link.injectDiagnosticsSample(state: CameraModel().snapshot,
+                                                 frame: Self.sampleFrame(), peer: "Sample camera")
+                }
+            }
         }
         .onDisappear { link.exposureAnalysisEnabled = false }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
@@ -146,13 +157,31 @@ struct RemoteScreen: View {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: $nightMode)
-                Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
+                // An iPad is the remote only.
+                if !DeviceKind.isPad {
+                    Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
+                }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
         }
         .padding(.horizontal)
         .padding(.top, 6)
+    }
+
+    /// Diagnostics sample picture: a scope-like circle on black, the camera's 3:4 portrait shape.
+    private static func sampleFrame() -> UIImage {
+        let size = CGSize(width: 1128, height: 1504)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let d = size.width * 0.8
+            let circle = CGRect(x: (size.width - d) / 2, y: (size.height - d) / 2, width: d, height: d)
+            UIColor(red: 0.35, green: 0.55, blue: 0.35, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: circle)
+            UIColor(red: 0.8, green: 0.4, blue: 0.25, alpha: 1).setFill()
+            context.cgContext.fill(CGRect(x: circle.midX - d * 0.2, y: circle.midY - d * 0.15, width: d * 0.4, height: d * 0.2))
+        }
     }
 
     private func progressText(_ s: RemoteState) -> String? {

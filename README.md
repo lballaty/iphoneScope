@@ -34,6 +34,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
   - [Repeat](#repeat)
 - [Taking a photo](#taking-a-photo)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
+- [Using an iPad as the remote](#using-an-ipad-as-the-remote)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
 - [Building and installing](#building-and-installing)
@@ -43,7 +44,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 
 - An iPhone on iOS 18 or later. It's tested on an iPhone 12 (iOS 26) and an iPhone 13 (iOS 27).
 - A phone adapter that holds the iPhone's main camera centred on the eyepiece. This is strongly recommended; hand-holding works but is much harder.
-- A second iPhone if you want the remote (optional).
+- A second iPhone, or an iPad, if you want the remote (optional). An iPad works as the remote only.
 - The TestFlight app, to install DigiScope from the [public beta](#install-with-testflight). Or, to build it yourself, a Mac with Xcode and an Apple developer account. See [Building and installing](#building-and-installing).
 
 ## Quick start
@@ -266,6 +267,15 @@ With a remote, you do everything from a second iPhone, including watching a live
 - The range is similar to AirDrop, roughly 10–30 m in the open.
 - One remote can be connected at a time. Any nearby phone running DigiScope as a remote can connect, so close the app on phones you don't want connected.
 
+## Using an iPad as the remote
+
+An iPad works as the **remote only**: its larger screen gives a big live picture for watching and framing. The camera is always an iPhone on the scope.
+
+- Install DigiScope on the iPad the same way as on a phone (TestFlight link, or build it yourself). It opens straight into the remote screen; it never asks for camera access and has no "Use this phone as camera" option.
+- Open DigiScope on the camera iPhone, keep the iPad close with **Wi-Fi and Bluetooth on**, and it connects as a phone remote does.
+- Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
+- The iPad runs in **portrait** (either way up) and full screen. Both devices must run the **same version** of DigiScope.
+
 ## Digiscoping tips
 
 - **Align the camera first.** Most dark rings and blurry edges come from the main lens being off-centre on the eyepiece. An adapter fixes this; zoom then removes what's left.
@@ -342,7 +352,8 @@ For developers. The source is in `DigiScope/`:
 | `ControlPanel.swift` | The shared Focus / Exposure / Colour / Zoom / Shoot panel (Colour has White balance and Picture views), plus the Original/Enhanced chip. It only reads a `RemoteState` and sends `RemoteCommand`s, so the camera and remote screens use the same code. |
 | `PictureFilter.swift` | Picture adjustments: haze (via `HazeFilter`), shadows/highlights (global, no halos), contrast around mid-grey in perceptual space, and detail (light noise reduction then luminance-only sharpening, radius scaled to image size). Core Image only, so it can be tested on a Mac. |
 | `RemoteLink.swift` | Phone-to-phone link using MultipeerConnectivity: commands, state and JPEG preview frames. |
-| `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. |
+| `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. On iPad the controls keep a readable width (`padReadableWidth`). A diagnostics-only launch switch (`-diagCapture YES -diagFakeRemote YES`) shows a sample camera state and picture, for checking the remote layout without a camera phone. |
+| `ContentView.swift` | Chooses Camera or Remote mode on iPhone; an iPad is always the remote (`DeviceKind.isPad`) and never creates the camera. Logs the device, role and screen size at launch (diagnostics). |
 | `CameraPreview.swift` | Camera preview layer with tap handling, and the adjusted live view drawn over it. |
 | `PhotoCapture.swift` | Capture delegate (processed photo + optional RAW) and saving to Photos (RAW attached as the alternate). |
 | `PhotoTools.swift` | Burst/stack sharpness score (average edge strength over the central half), one encoder for adjusted and stacked photos that keeps the original's file type and metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |

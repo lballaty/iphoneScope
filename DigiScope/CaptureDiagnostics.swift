@@ -137,6 +137,10 @@ enum CaptureDiagnostics {
     /// Start with "RAW (DNG) too" on (-diagRaw YES), diagnostics only.
     static var startWithRaw: Bool { isEnabled && UserDefaults.standard.bool(forKey: "diagRaw") }
 
+    /// Remote shows a sample camera state and picture without a camera phone (-diagFakeRemote YES),
+    /// for checking the remote layout in the Simulator and on iPad. Diagnostics only.
+    static var fakeRemote: Bool { isEnabled && UserDefaults.standard.bool(forKey: "diagFakeRemote") }
+
     /// Capture mode to start in (-diagCaptureMode single|burst|stack), diagnostics only.
     static var startMode: String? {
         isEnabled ? UserDefaults.standard.string(forKey: "diagCaptureMode") : nil

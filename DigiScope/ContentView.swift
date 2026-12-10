@@ -1,21 +1,50 @@
 //
 // File: DigiScope/ContentView.swift
 // Description: Chooses between Camera mode (phone on the scope) and Remote mode (second phone).
+//              An iPad is always the remote: it never opens the camera (no camera prompt), and
+//              the stored mode is left untouched.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): iPad is remote only
 //
 
 import SwiftUI
+import UIKit
+
+/// What kind of device the app runs on.
+enum DeviceKind {
+    /// iPads are supported as the remote only (operator, 2026-12-10).
+    static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+}
 
 struct ContentView: View {
     @AppStorage("isRemoteMode") private var isRemoteMode = false
     @StateObject private var link = RemoteLink()
 
     var body: some View {
-        if isRemoteMode {
-            RemoteScreen(link: link) { isRemoteMode = false }
+        Group {
+            if DeviceKind.isPad {
+                RemoteScreen(link: link) {}
+            } else if isRemoteMode {
+                RemoteScreen(link: link) { isRemoteMode = false }
+            } else {
+                CameraScreen(link: link) { isRemoteMode = true }
+            }
+        }
+        .onAppear {
+            let screen = UIScreen.main.bounds.size
+            CaptureDiagnostics.mark("device: \(UIDevice.current.model), \(DeviceKind.isPad ? "iPad: remote only" : "iPhone: \(isRemoteMode ? "remote" : "camera")"), screen \(Int(screen.width))x\(Int(screen.height)) pt, iOS \(UIDevice.current.systemVersion)")
+        }
+    }
+}
+
+extension View {
+    /// On iPad, keeps controls at a readable width, centred; on iPhone the view is unchanged.
+    @ViewBuilder func padReadableWidth() -> some View {
+        if DeviceKind.isPad {
+            frame(maxWidth: 560).frame(maxWidth: .infinity)
         } else {
-            CameraScreen(link: link) { isRemoteMode = true }
+            self
         }
     }
 }
