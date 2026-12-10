@@ -33,7 +33,10 @@ enum RemoteCommand: Codable, Equatable {
     case frameAck
     case setRaw(Bool)
     case setBurst(Bool)
-    case setHaze(HazeLevel)
+    /// Picture adjustments (haze, detail, contrast, shadows, highlights) for saved photos.
+    case setPicture(PictureSettings)
+    /// Remote's own live picture: true = with picture adjustments, false = original.
+    case setPreviewEnhanced(Bool)
 }
 
 enum WhiteBalanceMode: String, Codable, CaseIterable {
@@ -62,7 +65,7 @@ struct RemoteState: Codable, Equatable {
     var rawSupported: Bool
     var rawEnabled: Bool
     var burstEnabled: Bool
-    var haze: HazeLevel
+    var picture: PictureSettings
     var countdown: Int?
     var isWaitingForSteady: Bool
     var burstProgress: Int?

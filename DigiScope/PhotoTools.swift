@@ -1,7 +1,7 @@
 //
 // File: DigiScope/PhotoTools.swift
 // Description: Image processing for captured photos (Core Image / ImageIO only, so it can be
-//              tested on a Mac): sharpness scoring for bursts, haze reduction that keeps photo
+//              tested on a Mac): sharpness scoring for bursts, picture adjustments that keep photo
 //              metadata, and the review images sent to the remote phone.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
@@ -33,15 +33,15 @@ enum PhotoTools {
         return pixel[0] + pixel[1] + pixel[2]
     }
 
-    /// Re-encodes a processed photo with haze reduced, keeping its metadata (EXIF, location).
-    static func dehazed(_ data: Data, level: HazeLevel, context: CIContext) -> Data? {
-        guard level != .off,
+    /// Re-encodes a processed photo with the picture adjustments applied, keeping its metadata (EXIF, location).
+    static func adjusted(_ data: Data, settings: PictureSettings, context: CIContext) -> Data? {
+        guard !settings.isNeutral,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source),
               var properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let image = uprightImage(data)
         else { return nil }
-        let filtered = HazeFilter.apply(image, level: level, context: context)
+        let filtered = PictureFilter.apply(image, settings: settings, context: context)
         let colourSpace = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard let cgImage = context.createCGImage(filtered, from: image.extent, format: .RGBA8, colorSpace: colourSpace)
         else { return nil }

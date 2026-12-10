@@ -1,10 +1,11 @@
 //
 // File: DigiScope/RemoteScreen.swift
 // Description: Remote-control screen for a second iPhone: the camera phone's live picture
-//              (tap to focus, loupe, grid) plus the same control panel as the camera phone,
-//              so the phone on the scope never has to be touched.
+//              (tap to focus, loupe, grid, Original/Enhanced) plus the same control panel as the
+//              camera phone, so the phone on the scope never has to be touched.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Original/Enhanced live picture
 //
 
 import SwiftUI
@@ -16,6 +17,8 @@ struct RemoteScreen: View {
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     @AppStorage("nightMode") private var nightMode = false
+    /// This phone's live picture shows the picture adjustments (Enhanced) or not (Original).
+    @AppStorage("remoteViewEnhanced") private var viewEnhanced = true
     @State private var loupe = false
     @State private var showReview = false
     @State private var fullScreen = false
@@ -52,6 +55,12 @@ struct RemoteScreen: View {
                             .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(.black.opacity(0.7), in: Capsule())
                             .allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if !state.picture.isNeutral {
+                        EnhancedViewChip(enhanced: $viewEnhanced)
+                            .padding(8)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -103,9 +112,11 @@ struct RemoteScreen: View {
         .onDisappear { link.exposureAnalysisEnabled = false }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
-        .onChange(of: link.connectedPeer) { _, _ in
-            // A fresh connection starts without loupe on the camera side.
+        .onChange(of: viewEnhanced) { _, on in link.send(.setPreviewEnhanced(on)) }
+        .onChange(of: link.connectedPeer) { _, peer in
+            // A fresh connection starts without loupe, and with the enhanced picture, on the camera side.
             loupe = false
+            if peer != nil { link.send(.setPreviewEnhanced(viewEnhanced)) }
             // Losing the camera must not leave the remote stuck without its top bar.
             fullScreen = false
         }
@@ -170,6 +181,8 @@ struct RemoteScreen: View {
     private func badge(_ text: String, on: Bool) -> some View {
         Text(text)
             .font(.caption.bold())
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
             .foregroundStyle(on ? .black : .white)
             .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))

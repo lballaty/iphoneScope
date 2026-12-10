@@ -1,10 +1,12 @@
 //
 // File: DigiScope/CameraScreen.swift
-// Description: Camera-phone screen: preview with focus loupe and grid, status badges, shared control panel.
+// Description: Camera-phone screen: preview with focus loupe and grid, status badges, shared control panel,
+//              and an Original/Enhanced chip that shows the live view with or without picture adjustments.
 //              Volume buttons (and Bluetooth remote shutters that send volume-up) fire the shutter.
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): enhanced live view
 //
 
 import AVKit
@@ -18,6 +20,8 @@ struct CameraScreen: View {
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     @AppStorage("nightMode") private var nightMode = false
+    /// Live view shows the picture adjustments (Enhanced) or not (Original).
+    @AppStorage("viewEnhanced") private var viewEnhanced = true
     @State private var loupe = false
     @State private var tapPoint: CGPoint?
     @State private var fullScreen = false
@@ -32,6 +36,7 @@ struct CameraScreen: View {
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
                 camera.setExposureAnalysis(exposureWarnings)
+                camera.setLocalEnhanced(showAdjusted)
                 link.start(role: .camera)
                 camera.start()
             }
@@ -43,10 +48,14 @@ struct CameraScreen: View {
                 camera.reviewSink = nil
                 camera.setStreaming(false)
                 camera.setExposureAnalysis(false)
+                camera.setLocalEnhanced(false)
                 camera.stop()
             }
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
+            }
+            .onChange(of: showAdjusted) { _, on in
+                camera.setLocalEnhanced(on)
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
@@ -90,6 +99,9 @@ struct CameraScreen: View {
                         tapPoint = loupe ? nil : point
                         camera.focusAndLock(atDevicePoint: devicePoint)
                     }
+                    if showAdjusted {
+                        AdjustedPreview(camera: camera).allowsHitTesting(false)
+                    }
                     if exposureWarnings, let mask = camera.exposure?.clipMask {
                         ClipMaskView(mask: mask)
                     }
@@ -99,6 +111,11 @@ struct CameraScreen: View {
                 .clipped()
 
                 if showGrid { GridOverlay().allowsHitTesting(false) }
+                if !camera.picture.isNeutral {
+                    EnhancedViewChip(enhanced: $viewEnhanced)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
                 if exposureWarnings, let analysis = camera.exposure {
                     VStack {
                         HStack {
@@ -199,6 +216,11 @@ struct CameraScreen: View {
         .padding(.vertical, 6)
     }
 
+    /// Whether this phone's live view is showing the adjusted picture.
+    private var showAdjusted: Bool {
+        viewEnhanced && !camera.picture.isNeutral
+    }
+
     private var progressText: String? {
         if camera.isWaitingForSteady { return "Waiting until steady…" }
         if let shot = camera.burstProgress { return "Burst \(shot) of \(CameraModel.burstCount)" }
@@ -208,6 +230,8 @@ struct CameraScreen: View {
     private func badge(_ text: String, on: Bool) -> some View {
         Text(text)
             .font(.caption.bold())
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
             .foregroundStyle(on ? .black : .white)
             .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))

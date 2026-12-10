@@ -1,11 +1,14 @@
 //
 // File: DigiScope/ControlPanel.swift
 // Description: Shared control panel (Focus / Exposure / Colour / Zoom / Shoot tabs + timer and shutter),
-//              plus the shutter button and the full-screen controls used on both screens.
+//              plus the shutter button, the full-screen controls and the Original/Enhanced chip used
+//              on both screens. The Colour tab has two views: White balance, and Picture (haze,
+//              detail, contrast, shadows, highlights).
 //              Used both on the camera phone and on the remote phone; it only reads a RemoteState
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Picture view in Colour tab
 //
 
 import SwiftUI
@@ -27,6 +30,13 @@ struct ControlPanel: View {
     var onShowReview: (() -> Void)? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
+
+    enum ColourView: String, CaseIterable {
+        case whiteBalance = "White balance"
+        case picture = "Picture"
+    }
+
+    @AppStorage("colourView") private var colourView: ColourView = .whiteBalance
 
     var body: some View {
         VStack(spacing: 10) {
@@ -139,6 +149,57 @@ struct ControlPanel: View {
 
     private var colourPanel: some View {
         VStack(spacing: 10) {
+            Picker("Colour view", selection: $colourView) {
+                ForEach(ColourView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            switch colourView {
+            case .whiteBalance: whiteBalanceView
+            case .picture: pictureView
+            }
+        }
+    }
+
+    /// Picture adjustments: applied to saved photos, and to a live view set to Enhanced.
+    private var pictureView: some View {
+        let p = state.picture
+        func update(_ change: (inout PictureSettings) -> Void) {
+            var next = p
+            change(&next)
+            if next != p { send(.setPicture(next)) }
+        }
+        return VStack(spacing: 6) {
+            HStack {
+                Text("Haze").frame(width: 76, alignment: .leading)
+                Picker("Haze", selection: Binding(get: { p.haze }, set: { level in update { $0.haze = level } })) {
+                    ForEach(HazeLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            stepSlider("Detail", p.detail, PictureSettings.detailRange, signed: false) { v in update { $0.detail = v } }
+            stepSlider("Contrast", p.contrast, PictureSettings.contrastRange, signed: true) { v in update { $0.contrast = v } }
+            stepSlider("Shadows", p.shadows, PictureSettings.shadowsRange, signed: false) { v in update { $0.shadows = v } }
+            stepSlider("Highlights", p.highlights, PictureSettings.highlightsRange, signed: false) { v in update { $0.highlights = v } }
+        }
+    }
+
+    /// Slider in whole steps (sends only when the step changes).
+    private func stepSlider(_ title: String, _ value: Int, _ range: ClosedRange<Int>, signed: Bool,
+                            onChange: @escaping (Int) -> Void) -> some View {
+        ValueSlider(title: title, value: Double(value),
+                    range: Double(range.lowerBound)...Double(range.upperBound),
+                    label: { v in
+                        let n = Int(v.rounded())
+                        return signed && n > 0 ? "+\(n)" : "\(n)"
+                    },
+                    titleWidth: 76, labelWidth: 30) { v in
+            onChange(Int(v.rounded()))
+        }
+    }
+
+    private var whiteBalanceView: some View {
+        VStack(spacing: 10) {
             Picker("White balance", selection: Binding(
                 get: { state.whiteBalance },
                 set: { mode in
@@ -202,13 +263,6 @@ struct ControlPanel: View {
                 }
                 .pickerStyle(.segmented)
             }
-            HStack {
-                Text("Haze").frame(width: 60, alignment: .leading)
-                Picker("Haze", selection: Binding(get: { state.haze }, set: { send(.setHaze($0)) })) {
-                    ForEach(HazeLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-            }
             Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
                 Text("RAW (DNG) too")
             }
@@ -225,8 +279,8 @@ struct ControlPanel: View {
     private var shootNote: String {
         if !state.rawSupported { return "RAW isn't available on this camera." }
         if state.burstEnabled { return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst." }
-        if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Haze reduction applies to the normal photo only." }
-        return "Haze reduction is applied to saved photos and shown on the remote's live picture."
+        if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Picture adjustments apply to the normal photo only." }
+        return "Picture adjustments (Colour → Picture) are applied to every saved photo."
     }
 
     // MARK: Shutter
@@ -326,6 +380,28 @@ struct FullScreenControls: View {
     }
 }
 
+/// Chip in the corner of the live picture: tap to switch this phone's view between the
+/// picture adjustments (Enhanced) and the unadjusted camera image (Original).
+/// Saved photos always get the adjustments, whichever is shown.
+struct EnhancedViewChip: View {
+    @Binding var enhanced: Bool
+
+    var body: some View {
+        Button { enhanced.toggle() } label: {
+            Label(enhanced ? "Enhanced" : "Original",
+                  systemImage: enhanced ? "wand.and.stars" : "camera")
+                .font(.caption.bold())
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .foregroundStyle(enhanced ? Color.black : Color.white)
+                .background(enhanced ? Color.yellow : Color.black.opacity(0.6), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(enhanced ? 0 : 0.6), lineWidth: 1))
+        }
+        .accessibilityLabel("Live view")
+        .accessibilityValue(enhanced ? "Enhanced" : "Original")
+        .accessibilityHint("Switches between the adjusted and the original picture")
+    }
+}
+
 /// Button in the top bar that switches to full-screen view.
 struct FullScreenButton: View {
     let action: () -> Void
@@ -351,6 +427,8 @@ struct ValueSlider: View {
     let value: Double
     let range: ClosedRange<Double>
     let label: (Double) -> String
+    var titleWidth: CGFloat = 60
+    var labelWidth: CGFloat = 64
     let onChange: (Double) -> Void
 
     @State private var local: Double?
@@ -358,7 +436,10 @@ struct ValueSlider: View {
     var body: some View {
         let shown = min(max(local ?? value, range.lowerBound), range.upperBound)
         HStack {
-            Text(title).frame(width: 60, alignment: .leading)
+            Text(title)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: titleWidth, alignment: .leading)
             Slider(
                 value: Binding(get: { shown }, set: { local = $0; onChange($0) }),
                 in: range,
@@ -373,7 +454,7 @@ struct ValueSlider: View {
             )
             Text(label(shown))
                 .monospacedDigit()
-                .frame(width: 64, alignment: .trailing)
+                .frame(width: labelWidth, alignment: .trailing)
         }
     }
 }

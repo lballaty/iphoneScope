@@ -1,8 +1,10 @@
 //
 // File: DigiScope/CameraPreview.swift
-// Description: Live camera preview with tap handling (reports screen point and camera point).
+// Description: Live camera preview with tap handling (reports screen point and camera point),
+//              and the adjusted live view drawn over it when the view is set to Enhanced.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): adjusted live view
 //
 
 import AVFoundation
@@ -54,4 +56,25 @@ struct CameraPreview: UIViewRepresentable {
             }
         }
     }
+}
+
+/// Adjusted live view: shows frames from CameraModel.localFrameSink, fitted exactly like the
+/// camera preview underneath (whole frame, aspect fit), so it lines up with taps and overlays.
+/// Draws nothing until the first frame arrives (the original shows through); touches pass
+/// through to the preview. CameraScreen turns the frame processing on and off.
+struct AdjustedPreview: UIViewRepresentable {
+    let camera: CameraModel
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.layer.contentsGravity = .resizeAspect
+        camera.localFrameSink = { [weak view] image in
+            DispatchQueue.main.async { view?.layer.contents = image }
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }

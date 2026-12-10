@@ -30,6 +30,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Quick start](#quick-start)
 - [The camera screen](#the-camera-screen)
 - [The control panel](#the-control-panel)
+  - [Picture adjustments](#picture-adjustments)
 - [Taking a photo](#taking-a-photo)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Digiscoping tips](#digiscoping-tips)
@@ -83,6 +84,7 @@ From top to bottom:
 - Shows exactly what the photo will contain.
 - **Tap** anywhere to focus and set the exposure at that spot. A yellow square marks the spot, and focus and exposure stay locked until you change them.
 - The **grid** shows rule-of-thirds lines and a crosshair in the centre, for aiming.
+- **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image.
 
 **Control panel** — see below.
 
@@ -118,6 +120,10 @@ Tip: switching to Manual starts from whatever Auto was using, so let Auto find a
 
 ### Colour
 
+The Colour tab has two views. Switch between them with **White balance | Picture** at the top.
+
+#### White balance
+
 Choose **Auto**, **Lock** or **Manual**.
 
 | Mode | What it does |
@@ -127,6 +133,22 @@ Choose **Auto**, **Lock** or **Manual**.
 | **Manual** | **Temp** sets the colour temperature in kelvin: lower is bluer, higher is warmer/yellower. **Tint** shifts the colour between green (−) and magenta (+). |
 
 Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch to **Lock**, and every shot in the session will match.
+
+#### Picture adjustments
+
+These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (time, exposure, location) are kept.
+
+| Setting | What it does |
+|---|---|
+| **Haze: Off / Low / High** | Removes the grey-blue veil that humidity and sea air put over distant subjects, and restores contrast. **Low** suits most days; **High** suits heavy haze. |
+| **Detail** (0–10) | Sharpens fine detail, with a matching amount of noise reduction so grain isn't sharpened too. Start around 3–5. It can't recover detail the scope or the air never delivered (see [Troubleshooting](#troubleshooting) for soft photos). |
+| **Contrast** (−5 to +5) | More or less difference between dark and bright. |
+| **Shadows** (0–10) | Brightens dark areas, such as a bird in shade, without brightening the sky as much. |
+| **Highlights** (0–10) | Pulls back bright areas, such as sky, white feathers or sunlit water, to bring back detail. |
+
+Set everything back to 0 and Haze to Off to save photos untouched. If you also want an untouched copy of each adjusted photo, turn on **RAW** in the Shoot tab.
+
+Sharpening shows best in the photo itself: check it on the remote's last-photo review at **Centre 100%**. On the live picture it looks only roughly right.
 
 ### Zoom
 
@@ -139,10 +161,9 @@ Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch
 |---|---|
 | **Mode: Single** | One photo per press. |
 | **Mode: Burst** | Takes 10 photos in quick succession, measures how sharp each one is, and keeps only the **3 sharpest**. Best against heat shimmer, wind and scope vibration. The shutter shows the shot count while it runs. |
-| **Haze: Off / Low / High** | Reduces haze in saved photos: removes the grey-blue veil that humidity and sea air put over distant subjects, and restores contrast. **Low** suits most days; **High** suits heavy haze. The remote's live picture shows the effect roughly. Photo details (time, exposure, location) are kept. |
-| **RAW (DNG) too** | Saves a RAW file alongside each photo, for editing later in Lightroom, Photos or similar. RAW keeps far more detail in bright and dark areas. It is the **full, unzoomed, unprocessed** frame, so haze reduction and zoom don't apply to it. Not used in burst mode. |
+| **RAW (DNG) too** | Saves a RAW file alongside each photo, for editing later in Lightroom, Photos or similar. RAW keeps far more detail in bright and dark areas. It is the **full, unzoomed, unprocessed** frame, so picture adjustments and zoom don't apply to it. Not used in burst mode. |
 
-Tip for haze: turn on **RAW** as well. You then get the haze-reduced photo straight away, and an untouched RAW file if you want to redo it by hand.
+Haze and the other picture adjustments are in **Colour → Picture**. Tip: turn on **RAW** as well. You then get the adjusted photo straight away, and an untouched RAW file if you want to redo it by hand.
 
 ### Timer and shutter
 
@@ -163,7 +184,7 @@ A routine that works well:
 5. If the picture is too bright or dark, adjust **EV**. For moving subjects, use **Manual** with a faster shutter.
 6. Optionally **Lock** the colour.
 7. Turn the loupe off and shoot with the timer set to **Steady** (✋), using the volume button or the remote.
-8. For distant subjects, use **Burst** so the app keeps the sharpest shots, and set **Haze** to Low or High.
+8. For distant subjects, use **Burst** so the app keeps the sharpest shots, and set **Haze** (Colour → Picture) to Low or High.
 9. On the remote, tap the **last-photo thumbnail** and check **Centre 100%** to confirm it's sharp before moving on.
 
 ## Using a second iPhone as a remote
@@ -183,6 +204,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
 - **Tap the picture** to focus and set the exposure at that spot.
 - **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
+- **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the **remote's** live picture between the adjusted and the plain image. It is separate from the camera phone's own chip.
 - **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.
 - The **status line** shows whether focus, exposure and colour are locked, plus the shutter speed, ISO and colour temperature.
@@ -210,7 +232,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **The screen stays on** while DigiScope is open, so carry a power bank on long sessions.
 
 **Tropics, ocean and islands**
-- **Haze** is strongest in the afternoon and over warm water. Mornings are clearest. Use **Haze: Low** routinely and **High** for distant islands and ridges.
+- **Haze** is strongest in the afternoon and over warm water. Mornings are clearest. Use **Haze: Low** (Colour → Picture) routinely and **High** for distant islands and ridges.
 - **Bright sea and sand** fool the meter. Turn on **Exposure warnings** and lower **EV** until white birds and surf aren't marked red.
 - **Salt spray and humidity:** wipe the scope's front lens and the phone lens often with a microfibre cloth. A film of salt looks exactly like haze and no software removes it.
 - **Moving from air-conditioning into humid heat** fogs lenses for several minutes. Let the gear warm up before shooting.
@@ -228,7 +250,8 @@ With a remote, you do everything from a second iPhone, including watching a live
 | Photos don't save | Settings → DigiScope → **Photos** → choose **Add Photos Only** or **Full Access**. |
 | Remote stays on "Looking for a phone…" | Check that Wi-Fi and Bluetooth are on for both phones. Check that both phones run the **same version** of DigiScope. Check Settings → Privacy & Security → **Local Network** → DigiScope is on, on both phones. Then switch the remote to camera and back to remote. |
 | Remote is connected but has no picture | Wait a few seconds. If nothing appears, switch the remote to camera and back. |
-| Picture is too soft | Use the loupe and adjust Focus by hand. Reduce zoom. Try a faster shutter. |
+| Picture is too soft | Use the loupe and adjust Focus by hand. Reduce zoom: above 1× it is a digital crop, so each step loses real detail. Try a faster shutter (1/250 s or faster) and **Steady** or **Burst**. Then add a little **Detail** (Colour → Picture). |
+| Remote shows an error or won't connect after an update | Both phones must run the **same version**. Update both from TestFlight. |
 | Dark ring around the picture | Zoom in a little more, or re-centre the phone on the eyepiece. |
 | Volume buttons don't take photos | They only work while DigiScope is open on the camera screen. |
 | "Untrusted Developer" when opening | Settings → General → VPN & Device Management → your developer account → **Trust**. |
@@ -265,14 +288,15 @@ For developers. The source is in `DigiScope/`:
 
 | File | Purpose |
 |---|---|
-| `CameraModel.swift` | Capture session on the physical 1x wide camera only (`builtInWideAngleCamera`, so iOS can't switch lenses or turn on auto macro). Handles focus, exposure, white balance, zoom, capture and saving, plus encoding the preview frames streamed to the remote. |
-| `CameraScreen.swift` | Camera phone UI: preview, loupe, grid, badges, volume-button shutter (`onCameraCaptureEvent`). |
-| `ControlPanel.swift` | The shared Focus / Exposure / Colour / Zoom panel. It only reads a `RemoteState` and sends `RemoteCommand`s, so the camera and remote screens use the same code. |
+| `CameraModel.swift` | Capture session on the physical 1x wide camera only (`builtInWideAngleCamera`, so iOS can't switch lenses or turn on auto macro). Handles focus, exposure, white balance, zoom, capture and saving, plus encoding the preview frames streamed to the remote and rendering the camera phone's adjusted (Enhanced) live view. |
+| `CameraScreen.swift` | Camera phone UI: preview, adjusted-view overlay, Original/Enhanced chip, loupe, grid, badges, volume-button shutter (`onCameraCaptureEvent`). |
+| `ControlPanel.swift` | The shared Focus / Exposure / Colour / Zoom / Shoot panel (Colour has White balance and Picture views), plus the Original/Enhanced chip. It only reads a `RemoteState` and sends `RemoteCommand`s, so the camera and remote screens use the same code. |
+| `PictureFilter.swift` | Picture adjustments: haze (via `HazeFilter`), shadows/highlights (global, no halos), contrast around mid-grey in perceptual space, and detail (light noise reduction then luminance-only sharpening, radius scaled to image size). Core Image only, so it can be tested on a Mac. |
 | `RemoteLink.swift` | Phone-to-phone link using MultipeerConnectivity: commands, state and JPEG preview frames. |
 | `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. |
-| `CameraPreview.swift` | Camera preview layer with tap handling. |
+| `CameraPreview.swift` | Camera preview layer with tap handling, and the adjusted live view drawn over it. |
 | `PhotoCapture.swift` | Capture delegate (processed photo + optional RAW) and saving to Photos (RAW attached as the alternate). |
-| `PhotoTools.swift` | Burst sharpness score (average edge strength over the central half), haze reduction that keeps metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |
+| `PhotoTools.swift` | Burst sharpness score (average edge strength over the central half), picture adjustments that keep metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |
 | `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |
 | `ExposureAnalysis.swift` | Histogram and blown-highlight mask from a 240 px copy of the live picture. |
 | `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, red night mode, last-photo review on the remote. |

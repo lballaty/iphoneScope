@@ -4,10 +4,12 @@
 //              Uses only the physical 1x wide camera (no lens switching, no auto macro).
 //              Manual focus, manual exposure (shutter + ISO) or auto with EV, white balance
 //              (auto / locked / manual temperature + tint), zoom, timer or shoot-when-steady,
-//              single shot (optionally with RAW) or burst keeping the sharpest, haze reduction,
-//              exposure analysis, live picture + photo review for a remote phone.
+//              single shot (optionally with RAW) or burst keeping the sharpest, picture adjustments
+//              (haze, detail, contrast, shadows, highlights) on saved photos and optionally on the
+//              live view of either phone, exposure analysis, live picture + photo review for a remote phone.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view
 //
 
 import AVFoundation
@@ -58,7 +60,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var rawSupported = false
     @Published var rawEnabled = false
     @Published var burstEnabled = false
-    @Published var haze: HazeLevel = .off
+    /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
+    @Published var picture: PictureSettings = CameraModel.loadPicture()
     // Capture progress
     @Published var countdown: Int?
     @Published var isWaitingForSteady = false
@@ -90,7 +93,15 @@ final class CameraModel: NSObject, ObservableObject {
     private let ciContext = CIContext()
     private var streamEnabled = false
     private var streamLoupe = false
-    private var streamHaze: HazeLevel = .off
+    /// Adjustments applied to live frames (copy of `picture` for frameQueue).
+    private var framePicture = CameraModel.loadPicture()
+    /// Remote's live picture shows the adjustments (set by the remote).
+    private var streamEnhanced = true
+    /// This phone's own live view shows the adjustments.
+    private var localEnhanced = false
+    private var lastLocalFrame = Date.distantPast
+    /// Called on frameQueue with each adjusted live-view frame for this phone's screen.
+    var localFrameSink: ((CGImage) -> Void)?
     private var awaitingAck = false
     private var lastFrameSent = Date.distantPast
     private var analysisEnabled = false
@@ -106,6 +117,10 @@ final class CameraModel: NSObject, ObservableObject {
     private static let streamMaxFPS = 12.0
     /// Exposure analysis rate.
     private static let analysisInterval = 0.2
+    /// Long side in pixels of this phone's adjusted live view, and its frame-rate cap.
+    private static let localLongSide: CGFloat = 1440
+    private static let localMaxFPS = 30.0
+    private static let pictureKey = "pictureSettings"
 
     // MARK: - Lifecycle
 
@@ -399,9 +414,25 @@ final class CameraModel: NSObject, ObservableObject {
         burstEnabled = on
     }
 
-    func setHaze(_ level: HazeLevel) {
-        haze = level
-        frameQueue.async { self.streamHaze = level }
+    func setPicture(_ settings: PictureSettings) {
+        let value = settings.clamped
+        guard value != picture else { return }
+        picture = value
+        frameQueue.async { self.framePicture = value }
+        if let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: Self.pictureKey)
+        }
+    }
+
+    private static func loadPicture() -> PictureSettings {
+        guard let data = UserDefaults.standard.data(forKey: pictureKey),
+              let value = try? JSONDecoder().decode(PictureSettings.self, from: data) else { return PictureSettings() }
+        return value.clamped
+    }
+
+    /// This phone's own live view: adjusted frames are delivered to localFrameSink while on.
+    func setLocalEnhanced(_ on: Bool) {
+        frameQueue.async { self.localEnhanced = on }
     }
 
     /// Exposure warnings on this phone (histogram + blown-highlight overlay).
@@ -507,19 +538,19 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    /// Applies haze reduction, sends a review to the remote, saves to Photos.
+    /// Applies the picture adjustments, sends a review to the remote, saves to Photos.
     @MainActor
     private func finishAndSave(_ shots: [CapturedPhoto], success: String) async {
-        let level = haze
+        let settings = picture
         let context = processingContext
         let sink = reviewSink
         let outcome = await Task.detached(priority: .userInitiated) { () -> String? in
             var output = shots
-            if level != .off {
+            if !settings.isNeutral {
                 for i in output.indices {
                     if let processed = output[i].processed,
-                       let dehazed = PhotoTools.dehazed(processed, level: level, context: context) {
-                        output[i].processed = dehazed
+                       let adjusted = PhotoTools.adjusted(processed, settings: settings, context: context) {
+                        output[i].processed = adjusted
                     }
                 }
             }
@@ -589,7 +620,7 @@ final class CameraModel: NSObject, ObservableObject {
             rawSupported: rawSupported,
             rawEnabled: rawEnabled,
             burstEnabled: burstEnabled,
-            haze: haze,
+            picture: picture,
             countdown: countdown,
             isWaitingForSteady: isWaitingForSteady,
             burstProgress: burstProgress,
@@ -622,7 +653,9 @@ final class CameraModel: NSObject, ObservableObject {
             frameQueue.async { self.awaitingAck = false }
         case .setRaw(let on): setRaw(on)
         case .setBurst(let on): setBurst(on)
-        case .setHaze(let level): setHaze(level)
+        case .setPicture(let settings): setPicture(settings)
+        case .setPreviewEnhanced(let on):
+            frameQueue.async { self.streamEnhanced = on }
         }
     }
 
@@ -631,7 +664,10 @@ final class CameraModel: NSObject, ObservableObject {
         frameQueue.async {
             self.streamEnabled = on
             self.awaitingAck = false
-            if !on { self.streamLoupe = false }
+            if !on {
+                self.streamLoupe = false
+                self.streamEnhanced = true
+            }
         }
     }
 
@@ -658,18 +694,21 @@ final class CameraModel: NSObject, ObservableObject {
 
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Runs on frameQueue for every preview frame.
-    /// - Exposure analysis: ~5 times a second while warnings are on.
+    /// - Exposure analysis: ~5 times a second while warnings are on (always on the original frame).
+    /// - This phone's adjusted live view: up to 30 frames a second while it is on.
     /// - Remote stream: at most one frame in flight (waits for the remote's ack, or 1 s if an ack
     ///   was lost), so the remote picture never lags behind a slow link.
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         let now = Date()
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
+        let wantLocal = localEnhanced && localFrameSink != nil && !framePicture.isNeutral
+            && now.timeIntervalSince(lastLocalFrame) >= 1.0 / Self.localMaxFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / Self.streamMaxFPS
-        guard wantAnalysis || wantStream,
+        guard wantAnalysis || wantLocal || wantStream,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
@@ -680,6 +719,19 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             let analysis = ExposureAnalysis.analyze(frame, context: ciContext)
             DispatchQueue.main.async {
                 if self.analysisEnabled { self.exposure = analysis }
+            }
+        }
+
+        if wantLocal, let localSink = localFrameSink {
+            lastLocalFrame = now
+            let e = frame.extent
+            let scale = min(1, Self.localLongSide / max(e.width, e.height))
+            let small = frame
+                .transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+                .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            let adjusted = PictureFilter.apply(small, settings: framePicture, context: ciContext)
+            if let image = ciContext.createCGImage(adjusted, from: small.extent) {
+                localSink(image)
             }
         }
 
@@ -695,8 +747,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         image = image
             .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        if streamHaze != .off {
-            image = HazeFilter.apply(image, level: streamHaze, context: ciContext)
+        if streamEnhanced {
+            image = PictureFilter.apply(image, settings: framePicture, context: ciContext)
         }
         guard let colourSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let jpeg = ciContext.jpegRepresentation(
