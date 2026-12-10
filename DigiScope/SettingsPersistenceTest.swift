@@ -9,6 +9,7 @@
 //              exposure lock, white-balance lock). Every result is a "settings test:" mark.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): backup/restore include the saved setups
 //
 
 import Foundation
@@ -20,7 +21,9 @@ extension CameraModel {
     private static let expectedKey = "diagSettingsExpected"
     /// Everything the camera phone saves (screen options are saved by the views).
     private static let savedKeys = ["cameraSettings", "pictureSettings", "repeatSettings",
-                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark"]
+                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark",
+                                    // Saved framings and configurations (setups device test).
+                                    "setupLibrary"]
 
     private struct Expected: Codable {
         var camera: SavedCameraSettings
@@ -62,6 +65,8 @@ extension CameraModel {
         setViewEnhanced(defaults.object(forKey: "viewEnhanced") as? Bool ?? true)
         setNightMode(defaults.bool(forKey: "nightMode"))
         setScreenDark(defaults.bool(forKey: "cameraScreenDark"))
+        setups = SetupLibrary.load()
+        CaptureDiagnostics.mark("settings test: restore – setups: \(setups.configurations.count) configurations, \(setups.framings.count) framings")
         CaptureDiagnostics.mark("settings test: restore – the user's settings are back")
     }
 

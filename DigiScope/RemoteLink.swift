@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture settings, capture mode, shake level, video and motion-trigger state
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): setups command and state (framings and configurations)
 //
 
 import MultipeerConnectivity
@@ -57,6 +57,8 @@ enum RemoteCommand: Codable, Equatable {
     case setNightMode(Bool)
     /// Camera phone's screen off (black, lowest brightness) to save battery; the camera keeps working.
     case setScreenDark(Bool)
+    /// Saved framings and configurations: save, load, rename, delete, select (Setups.swift).
+    case setups(SetupAction)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
@@ -149,6 +151,9 @@ struct RemoteState: Codable, Equatable {
     var nightMode: Bool
     /// The camera phone's screen is off (black) to save battery; set from either phone.
     var screenDark: Bool
+    /// Saved framings and configurations, held by the camera phone. Optional: a camera phone on
+    /// an older build sends none, and the remote says so instead of failing to read the state.
+    var setups: SetupsState? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -262,6 +267,9 @@ final class RemoteLink: NSObject, ObservableObject {
     private static let busyRetryInterval = 10.0
     /// Remote side: the camera phone is connected to another remote, named here (main).
     @Published private(set) var cameraBusyWith: String?
+    /// The connected phone sends messages this version cannot read (different app versions), by
+    /// name; shown on screen so a connected-but-silent link is explained (main).
+    @Published private(set) var unreadablePeer: String?
     private var lastSentState: RemoteState?
     private var pendingState: RemoteState?
     private var lastPublish = Date.distantPast
@@ -537,6 +545,7 @@ extension RemoteLink: MCSessionDelegate {
             if name == nil {
                 self.remoteState = nil
                 self.frame = nil
+                self.unreadablePeer = nil
             }
         }
     }
@@ -574,11 +583,20 @@ extension RemoteLink: MCSessionDelegate {
         case .packet:
             break
         }
-        guard let packet = try? JSONDecoder().decode(Packet.self, from: payload) else {
+        let packet: Packet
+        do {
+            packet = try JSONDecoder().decode(Packet.self, from: payload)
+        } catch {
+            // Usually the two phones run different app versions (a command or state this build
+            // does not know); logged so a remote button that "does nothing" can be explained.
             log.error("Undecodable packet from \(peerID.displayName, privacy: .public)")
+            CaptureDiagnostics.mark("link: could not read a message from \(peerID.displayName) (\(payload.count) bytes) – different app versions? \(error)")
+            let name = peerID.displayName
+            DispatchQueue.main.async { if self.unreadablePeer != name { self.unreadablePeer = name } }
             return
         }
         DispatchQueue.main.async {
+            if self.unreadablePeer != nil { self.unreadablePeer = nil }
             if let busy = packet.busyWith {
                 if self.cameraBusyWith != busy {
                     CaptureDiagnostics.mark("remote: camera phone is connected to another remote (\(busy)); asking again every \(Int(Self.busyRetryInterval)) s")

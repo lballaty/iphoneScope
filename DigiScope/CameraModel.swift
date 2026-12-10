@@ -14,7 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode, shake meter, video mode, motion trigger, repeat
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): saved framings and configurations (applySavedSettings shared with the start-up restore)
 //
 
 import AVFoundation
@@ -150,6 +150,15 @@ final class CameraModel: NSObject, ObservableObject {
     }
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
+    /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
+    @Published var setups = SetupLibrary.load() {
+        didSet { if setups != oldValue { setups.save() } }
+    }
+    /// Last problem with a setups action (name taken, configuration not found, camera did not
+    /// take a loaded setting), shown in the Setups sheet on both phones until the next action.
+    @Published var setupsNotice: String?
+    /// After a configuration load, "changed" is not shown until the camera has settled (main).
+    var configurationSettleUntil = Date.distantPast
 
     private let sessionQueue = DispatchQueue(label: "DigiScope.session")
     private let photoOutput = AVCapturePhotoOutput()
@@ -242,10 +251,24 @@ final class CameraModel: NSObject, ObservableObject {
     private let recordingPending = OSAllocatedUnfairLock(initialState: 0)
     /// Encoding time for the current recording (recordingQueue).
     private var recordingWork: (total: Double, frames: Int) = (0, 0)
+    /// Slowest frame encode (ms, frame number) and the writer's set-up time (recordingQueue), to
+    /// tell a slow start from slow frames when the encoder falls behind.
+    private var recordingSlowest: (ms: Double, frame: Int) = (0, 0)
+    private var recordingWriterSetupMs = 0.0
     /// Haze black levels reused across recording frames (recordingQueue).
     private var recordingHazeBlack: HazeFilter.BlackLevels?
     /// Frames are being fed to the recording (frameQueue only).
     private var recordingActive = false
+    /// Size of the latest camera frame (frameQueue), so the writer can be made when recording
+    /// starts instead of on its first frame.
+    private var lastFrameSize: (width: Int, height: Int)?
+    /// Most frames waiting for the encoder at once during the current recording (any queue).
+    private let recordingPendingMax = OSAllocatedUnfairLock(initialState: 0)
+    /// Frames allowed to wait for the encoder. Was 3: single encode stalls of ~120 ms (seen at
+    /// frame 42, iPhone 12, 2026-12-10) then skipped frames in 4 of 5 clips at 30 fps ("Video
+    /// skipped 4 frames"). 6 frames absorbs a 200 ms stall; if the camera itself runs short of
+    /// buffers, iOS discards frames instead, which is counted and reported the same way.
+    private static let recordingQueueLimit = 6
     /// The writer (recordingQueue only).
     private var recorder: VideoRecorder?
     /// Set by stopRecording on the main thread and read by every frame, so the next frame ends the
@@ -265,6 +288,12 @@ final class CameraModel: NSObject, ObservableObject {
         var dropped = 0
         /// Frames skipped because the encoder was 3 frames behind.
         var encoderBusy = 0
+        /// Frames offered to the recording so far, the first one's time, and where the first
+        /// skips happened ("#frame +ms since the first frame"), to see whether they cluster at
+        /// the start (writer setup) or spread through the clip (2026-12-10: 4 of 146 skipped).
+        var offered = 0
+        var firstOffered: CFTimeInterval?
+        var skipPlaces: [String] = []
         /// Time spent on this phone's adjusted live view.
         var localViewTotal = 0.0
 
@@ -280,6 +309,7 @@ final class CameraModel: NSObject, ObservableObject {
             return String(format: "frames handled %d, mean %.1f ms (live view %.1f), longest %.1f ms, over 33 ms %d, discarded by iOS %d, encoder busy %d",
                           count, total / n * 1000, localViewTotal / n * 1000,
                           longest * 1000, over33ms, dropped, encoderBusy)
+                + (skipPlaces.isEmpty ? "" : " at \(skipPlaces.joined(separator: ", "))")
         }
     }
     /// Adjustments applied to the recording, fixed when recording starts.
@@ -351,6 +381,7 @@ final class CameraModel: NSObject, ObservableObject {
         if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
             captureMode = mode
         }
+        setupsTestAfterRestore()
         MainActor.assumeIsolated {
             warningMonitor.start()
             // No saves in the Simulator: show the save-failed warning directly, for layout checks.
@@ -492,41 +523,10 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("mode \(mode.rawValue) (diagnostics)")
             }
             settingsTestAfterRestore()
+            setupsTestAfterRestore()
         }
         if let s = SavedCameraSettings.load() {
-            setZoom(CGFloat(s.zoom))
-            if s.whiteBalance == .locked, let g = s.lockedGains, g.count == 3 {
-                // The camera's own colour values: going through temperature and tint came
-                // back ~90 K off (iPhone 12, 2026-12-10), and a lock should match exactly.
-                whiteBalance = .locked
-                withDevice { d in
-                    guard d.isWhiteBalanceModeSupported(.locked) else { return }
-                    let m = d.maxWhiteBalanceGain
-                    let gains = AVCaptureDevice.WhiteBalanceGains(redGain: max(1, min(m, g[0])),
-                                                                  greenGain: max(1, min(m, g[1])),
-                                                                  blueGain: max(1, min(m, g[2])))
-                    d.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
-                }
-            } else if s.whiteBalance != .auto {
-                setWhiteBalance(temperature: s.temperature, tint: s.tint)
-                whiteBalance = s.whiteBalance
-            }
-            if let d = s.manualDuration, let i = s.manualISO {
-                setManualExposure(duration: d, iso: i)
-            } else if s.exposureLocked == true {
-                // Lock once auto exposure has settled on the current light.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    guard !self.isExposureLocked, !self.isManualExposure else { return }
-                    self.toggleExposureLock()
-                    CaptureDiagnostics.mark("settings restored: exposure locked again after settling")
-                }
-            }
-            if s.exposureBias != 0 { setExposureBias(s.exposureBias) }
-            if let lens = s.lockedLensPosition { setLensPosition(lens) }
-            setRaw(s.raw)
-            setCaptureMode(s.captureMode)
-            setMotionTrigger(s.motionTrigger)
-            if s.armed == true { setArmed(true) }
+            applySavedSettings(s, resetOthers: false)
             CaptureDiagnostics.mark("settings restored: \(s.summary)")
             if s.raw && !rawSupported {
                 CaptureDiagnostics.mark("settings restored: RAW was on but this camera has no RAW")
@@ -540,13 +540,68 @@ final class CameraModel: NSObject, ObservableObject {
         // Nothing is saved while the camera settles: for a moment after start it reports the
         // exposure lock (put back after 1.5 s) and focus lock as off, and saving then lost the
         // user's exposure lock (iPhone 12 settings test, 2026-12-10).
+        holdSettingsSave()
+        settingsSaver = objectWillChange
+            .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in self?.saveSettingsIfChanged() }
+    }
+
+    /// Main. Sets the camera to `s`: the path that puts the saved settings back at start, also
+    /// used to load a configuration (Setups.swift). At start everything not in `s` is already auto;
+    /// with `resetOthers` (loading over other settings) focus, exposure, white balance, EV and
+    /// the armed trigger are first returned to what `s` says even when that is auto or off.
+    func applySavedSettings(_ s: SavedCameraSettings, resetOthers: Bool) {
+        if resetOthers {
+            // Focus first: unlock() also returns exposure to auto, so it must come before the
+            // exposure below (both queue on the session queue, in order).
+            if s.lockedLensPosition == nil, isFocusLocked || isManualFocus { unlock() }
+            if s.manualDuration == nil, isManualExposure || isExposureLocked { setAutoExposure() }
+            if s.whiteBalance == .auto, whiteBalance != .auto { setAutoWhiteBalance() }
+            if s.exposureBias != exposureBias { setExposureBias(s.exposureBias) }
+            if s.armed != true, isArmed { setArmed(false) }
+        }
+        setZoom(CGFloat(s.zoom))
+        if s.whiteBalance == .locked, let g = s.lockedGains, g.count == 3 {
+            // The camera's own colour values: going through temperature and tint came
+            // back ~90 K off (iPhone 12, 2026-12-10), and a lock should match exactly.
+            whiteBalance = .locked
+            withDevice { d in
+                guard d.isWhiteBalanceModeSupported(.locked) else { return }
+                let m = d.maxWhiteBalanceGain
+                let gains = AVCaptureDevice.WhiteBalanceGains(redGain: max(1, min(m, g[0])),
+                                                              greenGain: max(1, min(m, g[1])),
+                                                              blueGain: max(1, min(m, g[2])))
+                d.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+            }
+        } else if s.whiteBalance != .auto {
+            setWhiteBalance(temperature: s.temperature, tint: s.tint)
+            whiteBalance = s.whiteBalance
+        }
+        if let d = s.manualDuration, let i = s.manualISO {
+            setManualExposure(duration: d, iso: i)
+        } else if s.exposureLocked == true {
+            // Lock once auto exposure has settled on the current light.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard !self.isExposureLocked, !self.isManualExposure else { return }
+                self.toggleExposureLock()
+                CaptureDiagnostics.mark("settings \(resetOthers ? "applied" : "restored"): exposure locked again after settling")
+            }
+        }
+        if !resetOthers, s.exposureBias != 0 { setExposureBias(s.exposureBias) }
+        if let lens = s.lockedLensPosition { setLensPosition(lens) }
+        setRaw(s.raw)
+        setCaptureMode(s.captureMode)
+        setMotionTrigger(s.motionTrigger)
+        if s.armed == true { setArmed(true) }
+    }
+
+    /// Main. No automatic save of the settings until the camera has settled (after a restore or a
+    /// configuration load: the exposure lock comes back 1.5 s later), then one check.
+    func holdSettingsSave() {
         settingsSettleUntil = Date().addingTimeInterval(Self.settingsSettleTime)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.settingsSettleTime + 0.1) {
             self.saveSettingsIfChanged()
         }
-        settingsSaver = objectWillChange
-            .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
-            .sink { [weak self] _ in self?.saveSettingsIfChanged() }
     }
 
     // MARK: - Load logging
@@ -1091,9 +1146,16 @@ final class CameraModel: NSObject, ObservableObject {
             self.recordingPicture = settings
             self.frameStats = FrameStats()
             // Queued before any frame of this recording, so it runs first on recordingQueue.
+            let size = self.lastFrameSize
+            self.recordingPendingMax.withLock { $0 = 0 }
             self.recordingQueue.async {
                 self.recordingFinished = false
                 self.recordingWork = (0, 0)
+                self.recordingSlowest = (0, 0)
+                self.recordingWriterSetupMs = 0
+                // The writer is made now, not on the first frame: its set-up (30-70 ms on an
+                // iPhone 12) on the first frame let frames pile up behind it.
+                if self.recorder == nil, let size { _ = self.makeRecorder(width: size.width, height: size.height, when: "at start") }
                 self.recordingHazeBlack = nil
             }
             self.recordingActive = true
@@ -1126,7 +1188,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func endRecording(reportIfEmpty: Bool) {
         let wasActive = recordingActive
         recordingActive = false
-        let summary = frameStats.summary
+        let summary = frameStats.summary + ", most waiting \(recordingPendingMax.withLock { $0 }) of \(Self.recordingQueueLimit)"
         let skipped = frameStats.encoderBusy + frameStats.dropped
         recordingQueue.async {
             self.finishRecording(reportIfEmpty: reportIfEmpty && wasActive, frameSummary: summary,
@@ -1146,7 +1208,8 @@ final class CameraModel: NSObject, ObservableObject {
         self.recorder = nil
         let encodeMean = recordingWork.frames > 0 ? recordingWork.total / Double(recordingWork.frames) * 1000 : 0
         let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
-            + String(format: ", encode mean %.1f ms", encodeMean)
+            + String(format: ", encode mean %.1f ms, slowest %.1f ms (frame %d), writer set-up %.1f ms",
+                     encodeMean, recordingSlowest.ms, recordingSlowest.frame, recordingWriterSetupMs)
         log.info("Video finished: \(stats, privacy: .public); \(frameSummary, privacy: .public)")
         CaptureDiagnostics.mark("recording finished: \(stats); \(frameSummary)")
         if recorder.adjustmentsDisabled {
@@ -1180,32 +1243,44 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// Makes the video writer for frames of this size (recordingQueue). false = could not start.
+    private func makeRecorder(width: Int, height: Int, when: String) -> Bool {
+        let setupStarted = CACurrentMediaTime()
+        defer { recordingWriterSetupMs = (CACurrentMediaTime() - setupStarted) * 1000 }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DigiScope-\(UUID().uuidString).mov")
+        do {
+            // Back camera frames are landscape; rotate 90° for the portrait app.
+            let made = try VideoRecorder(url: url, sourceWidth: width, sourceHeight: height,
+                                         transform: CGAffineTransform(rotationAngle: .pi / 2))
+            recorder = made
+            CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), made \(when)")
+            return true
+        } catch {
+            frameQueue.async { self.recordingActive = false }
+            log.error("Video could not start: \(error.localizedDescription, privacy: .public)")
+            CaptureDiagnostics.mark("recording writer failed (\(when)): \(error.localizedDescription)")
+            DispatchQueue.main.async {
+                self.isRecording = false
+                self.show("Video could not start: \(error.localizedDescription)")
+            }
+            return false
+        }
+    }
+
     /// One live frame into the recording (recordingQueue).
     private func recordFrame(_ pixelBuffer: CVPixelBuffer, time: CMTime, settings: PictureSettings) {
         let started = CACurrentMediaTime()
         defer {
-            recordingWork.total += CACurrentMediaTime() - started
+            let spent = CACurrentMediaTime() - started
+            recordingWork.total += spent
             recordingWork.frames += 1
+            if spent * 1000 > recordingSlowest.ms { recordingSlowest = (spent * 1000, recordingWork.frames) }
         }
         if recorder == nil {
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("DigiScope-\(UUID().uuidString).mov")
-            do {
-                // Back camera frames are landscape; rotate 90° for the portrait app.
-                recorder = try VideoRecorder(url: url,
-                                             sourceWidth: CVPixelBufferGetWidth(pixelBuffer),
-                                             sourceHeight: CVPixelBufferGetHeight(pixelBuffer),
-                                             transform: CGAffineTransform(rotationAngle: .pi / 2))
-                CaptureDiagnostics.mark("recording writer \(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)) -> \(recorder!.width)x\(recorder!.height) \(recorder!.codec.rawValue)")
-            } catch {
-                frameQueue.async { self.recordingActive = false }
-                log.error("Video could not start: \(error.localizedDescription, privacy: .public)")
-                DispatchQueue.main.async {
-                    self.isRecording = false
-                    self.show("Video could not start: \(error.localizedDescription)")
-                }
-                return
-            }
+            // Normally made at start; here only if no frame size was known then.
+            guard makeRecorder(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer),
+                               when: "on the first frame") else { return }
         }
         let context = recordingContext
         recorder?.append(pixelBuffer, time: time, context: context,
@@ -1885,7 +1960,8 @@ final class CameraModel: NSObject, ObservableObject {
             viewEnhanced: viewEnhanced,
             viewEnhancementPaused: viewEnhancementPaused,
             nightMode: nightMode,
-            screenDark: screenDark
+            screenDark: screenDark,
+            setups: setupsState
         )
     }
 
@@ -1963,6 +2039,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setPreviewEnhanced(let on): setViewEnhanced(on)
         case .setNightMode(let on): setNightMode(on)
         case .setScreenDark(let on): setScreenDark(on)
+        case .setups(let action): handleSetup(action)
         }
     }
 
@@ -1989,7 +2066,7 @@ final class CameraModel: NSObject, ObservableObject {
         DispatchQueue.main.async { self.show(text) }
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         message = text
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -2022,6 +2099,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     private func handleFrame(_ sampleBuffer: CMSampleBuffer) {
+        if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            lastFrameSize = (CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb))
+        }
         if recordingActive {
             if recordingStopFlag.withLock({ $0 }) {
                 endRecording(reportIfEmpty: false)
@@ -2029,10 +2109,17 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 // At most 3 frames waiting for the encoder; beyond that the camera's buffer pool
                 // would run dry, so skip the frame (counted) rather than stall the camera.
                 let accepted = recordingPending.withLock { pending -> Bool in
-                    guard pending < 3 else { return false }
+                    guard pending < Self.recordingQueueLimit else { return false }
                     pending += 1
                     return true
                 }
+                if accepted {
+                    let depth = recordingPending.withLock { $0 }
+                    recordingPendingMax.withLock { $0 = max($0, depth) }
+                }
+                let now = CACurrentMediaTime()
+                frameStats.offered += 1
+                if frameStats.firstOffered == nil { frameStats.firstOffered = now }
                 if accepted {
                     let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
                     let settings = recordingPicture
@@ -2042,6 +2129,10 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                     }
                 } else {
                     frameStats.encoderBusy += 1
+                    if frameStats.skipPlaces.count < 20 {
+                        let ms = (now - (frameStats.firstOffered ?? now)) * 1000
+                        frameStats.skipPlaces.append(String(format: "#%d +%.0f ms", frameStats.offered, ms))
+                    }
                 }
             }
         }

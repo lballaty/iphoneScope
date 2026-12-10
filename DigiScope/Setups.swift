@@ -1,0 +1,436 @@
+//
+// File: DigiScope/Setups.swift
+// Description: Saved framings and configurations (design: Design/Framings-and-Configurations.md).
+//              A configuration is a named snapshot of everything the camera phone saves (camera,
+//              capture, Repeat, picture, view) except screen off. A framing is a name, values for
+//              5 fields whose labels the user names, and the name of one configuration. Both lists
+//              are held and saved on the camera phone and shown and edited from either phone
+//              through RemoteCommand.setups / RemoteState.setups. Loading a configuration uses the
+//              same path as the start-up restore and then reads the camera back to check it.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
+// Created: 2026-12-10
+//
+
+import Foundation
+
+/// Everything the camera phone saves today, except the camera-phone screen off (a power state,
+/// operator-confirmed 2026-12-10) and per-phone screen options (grid, warnings, timer, loupe).
+struct CameraConfiguration: Codable, Equatable {
+    var camera: SavedCameraSettings
+    var picture: PictureSettings
+    var repeatSettings: RepeatSettings
+    var stabilizeVideo: Bool
+    var viewEnhanced: Bool
+    var nightMode: Bool
+
+    /// One line for the list and the log.
+    var summary: String {
+        var parts = [camera.summary]
+        parts.append(picture.isNeutral ? "picture neutral" : "picture adjusted")
+        parts.append(repeatSettings.enabled ? "Repeat every \(repeatSettings.interval) s" : "Repeat off")
+        if camera.captureMode == .video { parts.append("stabilize \(stabilizeVideo ? "on" : "off")") }
+        parts.append(viewEnhanced ? "view Enhanced" : "view Original")
+        if nightMode { parts.append("night mode") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The settings that differ from `other`, with the camera's own small deviations allowed
+    /// (the lens, shutter and colour come back a little off what was asked). Empty = same.
+    func differences(from other: CameraConfiguration) -> [String] {
+        var out: [String] = []
+        let a = camera, b = other.camera
+        func near<T: BinaryFloatingPoint>(_ x: T?, _ y: T?, _ tolerance: T) -> Bool {
+            switch (x, y) {
+            case (nil, nil): return true
+            case let (p?, q?): return abs(p - q) <= tolerance
+            default: return false
+            }
+        }
+        if !near(a.zoom, b.zoom, 0.02) { out.append("zoom") }
+        if !near(a.lockedLensPosition, b.lockedLensPosition, 0.02) { out.append("focus") }
+        if !near(a.manualDuration, b.manualDuration, (b.manualDuration ?? 0) * 0.03)
+            || !near(a.manualISO, b.manualISO, 2) { out.append("exposure") }
+        if (a.exposureLocked == true) != (b.exposureLocked == true) { out.append("exposure lock") }
+        if !near(a.exposureBias, b.exposureBias, 0.05) { out.append("EV") }
+        if a.whiteBalance != b.whiteBalance
+            || (a.whiteBalance != .auto && !(near(a.temperature, b.temperature, 100) && near(a.tint, b.tint, 3))) {
+            out.append("white balance")
+        }
+        if a.raw != b.raw { out.append("RAW") }
+        if a.captureMode != b.captureMode { out.append("mode") }
+        if a.motionTrigger != b.motionTrigger { out.append("trigger") }
+        if (a.armed == true) != (b.armed == true) { out.append("armed") }
+        if picture != other.picture { out.append("picture adjustments") }
+        if repeatSettings != other.repeatSettings { out.append("Repeat") }
+        if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }
+        if viewEnhanced != other.viewEnhanced { out.append("Enhanced/Original") }
+        if nightMode != other.nightMode { out.append("night mode") }
+        return out
+    }
+}
+
+struct NamedConfiguration: Codable, Equatable {
+    var name: String
+    var configuration: CameraConfiguration
+}
+
+/// A physical setup: name, the 5 field values, and the configuration it loads (by name).
+struct Framing: Codable, Equatable, Identifiable {
+    var name: String
+    var fields: [String] = Array(repeating: "", count: SetupLibrary.fieldCount)
+    /// Name of the linked configuration; nil = none. Kept when that configuration is deleted,
+    /// so the framing can show it as missing.
+    var configuration: String?
+    var id: String { name }
+}
+
+/// Both lists, the field labels and the current selection (camera phone, saved).
+struct SetupLibrary: Codable, Equatable {
+    static let fieldCount = 5
+    /// Operator, 2026-12-10: "ok since they are configurable/changeable".
+    static let defaultLabels = ["Scope", "Eyepiece", "Magnification", "Adapter", "Notes"]
+    static let key = "setupLibrary"
+    static let nameLimit = 40
+
+    var configurations: [NamedConfiguration] = []
+    var framings: [Framing] = []
+    var fieldLabels: [String] = SetupLibrary.defaultLabels
+    var selectedFraming: String?
+    var selectedConfiguration: String?
+
+    static func load() -> SetupLibrary {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return SetupLibrary() }
+        do {
+            return try JSONDecoder().decode(SetupLibrary.self, from: data)
+        } catch {
+            // Never silently start empty over the user's lists: keep the unreadable copy.
+            UserDefaults.standard.set(data, forKey: key + ".unreadable")
+            CaptureDiagnostics.mark("setups: saved lists could not be read (\(data.count) bytes, kept as \(key).unreadable): \(error)")
+            return SetupLibrary()
+        }
+    }
+
+    func save() {
+        do {
+            UserDefaults.standard.set(try JSONEncoder().encode(self), forKey: Self.key)
+        } catch {
+            CaptureDiagnostics.mark("setups: lists could not be saved: \(error)")
+        }
+    }
+
+    func configuration(named name: String?) -> NamedConfiguration? {
+        guard let name else { return nil }
+        return configurations.first { $0.name == name }
+    }
+
+    func framing(named name: String?) -> Framing? {
+        guard let name else { return nil }
+        return framings.first { $0.name == name }
+    }
+
+    /// Trimmed and shortened; empty = not a usable name.
+    static func clean(_ name: String) -> String {
+        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(nameLimit))
+    }
+
+    static func sameName(_ a: String, _ b: String) -> Bool {
+        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
+    static func sortedByName<T>(_ items: [T], _ name: (T) -> String) -> [T] {
+        items.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+    }
+
+    /// Five labels, blanks back to their defaults.
+    static func cleanLabels(_ labels: [String]) -> [String] {
+        (0..<fieldCount).map { i in
+            let l = i < labels.count ? clean(labels[i]) : ""
+            return l.isEmpty ? defaultLabels[i] : l
+        }
+    }
+}
+
+/// What the remote phone sees and edits (configuration contents stay on the camera phone).
+struct SetupsState: Codable, Equatable {
+    struct ConfigurationInfo: Codable, Equatable, Identifiable {
+        var name: String
+        var summary: String
+        var id: String { name }
+    }
+    var configurations: [ConfigurationInfo]
+    var framings: [Framing]
+    var fieldLabels: [String]
+    var selectedFraming: String?
+    var selectedConfiguration: String?
+    /// A setting was changed after the selected configuration was loaded or saved.
+    var configurationChanged: Bool
+    /// Which settings differ from the selected configuration.
+    var changedItems: [String]
+    var notice: String?
+
+    func hasConfiguration(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return configurations.contains { $0.name == name }
+    }
+
+    var currentFraming: Framing? {
+        guard let name = selectedFraming else { return nil }
+        return framings.first { $0.name == name }
+    }
+}
+
+/// Every action on the lists, from either phone.
+enum SetupAction: Codable, Equatable {
+    /// Current settings under a new name; never changes the selected configuration or any other.
+    case saveConfigurationAsNew(name: String)
+    /// Current settings into an existing configuration (the phones ask first).
+    case overwriteConfiguration(name: String)
+    case loadConfiguration(name: String)
+    case renameConfiguration(from: String, to: String)
+    case deleteConfiguration(name: String)
+    /// New framing (original nil) or an edit of one (original = its name before the edit).
+    case saveFraming(original: String?, framing: Framing)
+    case selectFraming(name: String)
+    case deleteFraming(name: String)
+    case setFieldLabels([String])
+}
+
+extension CameraModel {
+    /// The settings as a configuration (main).
+    func currentConfiguration() -> CameraConfiguration {
+        CameraConfiguration(camera: currentSettings(), picture: picture, repeatSettings: repeatSettings,
+                            stabilizeVideo: stabilizeVideo, viewEnhanced: viewEnhanced, nightMode: nightMode)
+    }
+
+    /// For RemoteState (main).
+    var setupsState: SetupsState {
+        let lib = setups
+        var changed: [String] = []
+        if let selected = lib.configuration(named: lib.selectedConfiguration), Date() >= configurationSettleUntil {
+            changed = currentConfiguration().differences(from: selected.configuration)
+        }
+        return SetupsState(
+            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.summary) },
+            framings: lib.framings, fieldLabels: lib.fieldLabels,
+            selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
+            configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice)
+    }
+
+    func handleSetup(_ action: SetupAction) {
+        let from = commandSource
+        setupsNotice = nil
+        switch action {
+        case .saveConfigurationAsNew(let raw):
+            let name = SetupLibrary.clean(raw)
+            guard validNewName(name, existing: setups.configurations.map(\.name), kind: "configuration") else { return }
+            let config = currentConfiguration()
+            setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config)], \.name)
+            // The selected configuration stays selected (operator: "saved under a new name not
+            // affecting the current one"); with none selected, the new one becomes the selection.
+            if setups.selectedConfiguration == nil { setups.selectedConfiguration = name }
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" saved as new, from the \(from) (selected stays \(setups.selectedConfiguration.map { "\"\($0)\"" } ?? "none")): \(config.summary)")
+            show("Configuration “\(name)” saved")
+
+        case .overwriteConfiguration(let name):
+            guard let i = setups.configurations.firstIndex(where: { $0.name == name }) else {
+                setupsProblem("Configuration “\(name)” not found – nothing saved", from: from)
+                return
+            }
+            let config = currentConfiguration()
+            setups.configurations[i].configuration = config
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" overwritten with the current settings, from the \(from): \(config.summary)")
+            show("Configuration “\(name)” updated")
+
+        case .loadConfiguration(let name):
+            loadConfiguration(named: name, from: from, reason: "loaded")
+
+        case .renameConfiguration(let oldName, let raw):
+            let name = SetupLibrary.clean(raw)
+            guard let i = setups.configurations.firstIndex(where: { $0.name == oldName }) else {
+                setupsProblem("Configuration “\(oldName)” not found – not renamed", from: from)
+                return
+            }
+            guard name != oldName else { return }
+            guard validNewName(name, existing: setups.configurations.map(\.name).filter { $0 != oldName }, kind: "configuration") else { return }
+            var lib = setups
+            lib.configurations[i].name = name
+            lib.configurations = SetupLibrary.sortedByName(lib.configurations, \.name)
+            // Framings linked to it follow the new name (operator-confirmed 2026-12-10).
+            var linked: [String] = []
+            for j in lib.framings.indices where lib.framings[j].configuration == oldName {
+                lib.framings[j].configuration = name
+                linked.append(lib.framings[j].name)
+            }
+            if lib.selectedConfiguration == oldName { lib.selectedConfiguration = name }
+            setups = lib
+            CaptureDiagnostics.mark("setups: configuration \"\(oldName)\" renamed \"\(name)\", from the \(from); framings updated: \(linked.isEmpty ? "none" : linked.joined(separator: ", "))")
+
+        case .deleteConfiguration(let name):
+            guard setups.configuration(named: name) != nil else {
+                setupsProblem("Configuration “\(name)” not found – nothing deleted", from: from)
+                return
+            }
+            var lib = setups
+            lib.configurations.removeAll { $0.name == name }
+            if lib.selectedConfiguration == name { lib.selectedConfiguration = nil }
+            setups = lib
+            // Framings keep the name and show it as missing.
+            let orphaned = lib.framings.filter { $0.configuration == name }.map(\.name)
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" deleted, from the \(from); framings now without it: \(orphaned.isEmpty ? "none" : orphaned.joined(separator: ", "))")
+
+        case .saveFraming(let original, var framing):
+            framing.name = SetupLibrary.clean(framing.name)
+            framing.fields = (0..<SetupLibrary.fieldCount).map { i in
+                i < framing.fields.count ? String(framing.fields[i].trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) : ""
+            }
+            if let c = framing.configuration, SetupLibrary.clean(c).isEmpty { framing.configuration = nil }
+            let others = setups.framings.map(\.name).filter { $0 != original }
+            guard validNewName(framing.name, existing: others, kind: "framing") else { return }
+            var lib = setups
+            if let original, let i = lib.framings.firstIndex(where: { $0.name == original }) {
+                lib.framings[i] = framing
+                if lib.selectedFraming == original { lib.selectedFraming = framing.name }
+            } else {
+                lib.framings.append(framing)
+            }
+            lib.framings = SetupLibrary.sortedByName(lib.framings, \.name)
+            setups = lib
+            let link = framing.configuration.map { "\"\($0)\"\(setups.configuration(named: $0) == nil ? " (not found)" : "")" } ?? "none"
+            CaptureDiagnostics.mark("setups: framing \"\(framing.name)\" \(original == nil ? "added" : "edited\(original != framing.name ? " (was \"\(original!)\")" : "")"), from the \(from); configuration \(link); fields \(framing.fields)")
+
+        case .selectFraming(let name):
+            guard let framing = setups.framing(named: name) else {
+                setupsProblem("Framing “\(name)” not found", from: from)
+                return
+            }
+            setups.selectedFraming = name
+            guard let config = framing.configuration else {
+                CaptureDiagnostics.mark("setups: framing \"\(name)\" selected, from the \(from); it has no configuration, nothing loaded")
+                return
+            }
+            guard setups.configuration(named: config) != nil else {
+                CaptureDiagnostics.mark("setups: link not found – framing \"\(name)\" selected, from the \(from); its configuration \"\(config)\" does not exist, nothing loaded")
+                setupsNotice = "Configuration “\(config)” not found – nothing loaded"
+                show(setupsNotice!)
+                return
+            }
+            CaptureDiagnostics.mark("setups: framing \"\(name)\" selected, from the \(from); loading its configuration \"\(config)\"")
+            loadConfiguration(named: config, from: from, reason: "loaded for framing \"\(name)\"")
+
+        case .deleteFraming(let name):
+            guard setups.framing(named: name) != nil else {
+                setupsProblem("Framing “\(name)” not found – nothing deleted", from: from)
+                return
+            }
+            var lib = setups
+            lib.framings.removeAll { $0.name == name }
+            if lib.selectedFraming == name { lib.selectedFraming = nil }
+            setups = lib
+            CaptureDiagnostics.mark("setups: framing \"\(name)\" deleted, from the \(from)")
+
+        case .setFieldLabels(let labels):
+            let clean = SetupLibrary.cleanLabels(labels)
+            CaptureDiagnostics.mark("setups: field labels \(setups.fieldLabels) -> \(clean), from the \(from) (framing values kept)")
+            setups.fieldLabels = clean
+        }
+    }
+
+    /// Main. Applies a configuration through the start-up restore path, then reads the camera
+    /// back: settings applied at the wrong moment have silently reverted on the camera before
+    /// while the app showed them (2026-12-10).
+    private func loadConfiguration(named name: String, from: String, reason: String) {
+        guard let named = setups.configuration(named: name) else {
+            setupsProblem("Configuration “\(name)” not found – nothing loaded", from: from)
+            return
+        }
+        if isCapturing || isRecording || isRepeating || countdown != nil {
+            let what = isRecording ? "recording" : (isRepeating ? "Repeat is running" : "taking a photo")
+            setupsProblem("Not loaded while \(what) – try again after it", from: from)
+            return
+        }
+        let c = named.configuration
+        configurationSettleUntil = Date().addingTimeInterval(3)
+        holdSettingsSave()
+        applySavedSettings(c.camera, resetOthers: true)
+        setPicture(c.picture)
+        setRepeat(c.repeatSettings)
+        setStabilizeVideo(c.stabilizeVideo)
+        setViewEnhanced(c.viewEnhanced)
+        setNightMode(c.nightMode)
+        setups.selectedConfiguration = name
+        CaptureDiagnostics.mark("setups: configuration \"\(name)\" \(reason), from the \(from): \(c.summary)")
+        if c.camera.raw && !rawSupported {
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" has RAW on but this camera has no RAW")
+        }
+        show("Configuration “\(name)” loaded")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
+            self?.checkLoadedConfiguration(named: name, expected: c) { _ in }
+        }
+    }
+
+    /// Main. Compares the app's settings and the camera itself with a loaded configuration;
+    /// logs the result and tells the user if the camera did not take something.
+    func checkLoadedConfiguration(named name: String, expected c: CameraConfiguration,
+                                  completion: @escaping @MainActor ([String]) -> Void) {
+        var failed = currentConfiguration().differences(from: c).map { "app: \($0)" }
+        deviceReadback { [weak self] text, d in
+            guard let self else { return }
+            if let d {
+                let e = c.camera
+                if abs(d.zoom - e.zoom) > 0.02 { failed.append("camera: zoom \(d.zoom)") }
+                if let lens = e.lockedLensPosition {
+                    if !d.focusLocked || abs(d.lens - lens) > 0.02 { failed.append("camera: focus \(d.focusLocked ? "locked" : "auto") \(d.lens)") }
+                } else if d.focusLocked {
+                    failed.append("camera: focus still locked")
+                }
+                if let dur = e.manualDuration, let iso = e.manualISO {
+                    if d.exposure != "manual" || abs(d.duration - dur) > dur * 0.03 || abs(d.iso - iso) > 2 {
+                        failed.append("camera: exposure \(d.exposure) \(d.duration) s ISO \(d.iso)")
+                    }
+                } else if e.exposureLocked == true {
+                    if d.exposure != "locked" { failed.append("camera: exposure \(d.exposure), not locked") }
+                } else if d.exposure == "manual" || d.exposure == "locked" {
+                    failed.append("camera: exposure still \(d.exposure)")
+                }
+                if abs(d.bias - e.exposureBias) > 0.05 { failed.append("camera: EV \(d.bias)") }
+                if e.whiteBalance != .auto {
+                    if d.whiteBalance != "locked" || abs(d.temperature - e.temperature) > 100 {
+                        failed.append("camera: white balance \(d.whiteBalance) \(Int(d.temperature)) K")
+                    }
+                } else if d.whiteBalance == "locked" {
+                    failed.append("camera: white balance still locked")
+                }
+            }
+            if failed.isEmpty {
+                CaptureDiagnostics.mark("setups: configuration \"\(name)\" check PASS – the camera has it (\(text))")
+            } else {
+                CaptureDiagnostics.mark("setups: configuration \"\(name)\" check FAIL – \(failed.joined(separator: "; ")) (\(text))")
+                // Shown on both phones: the user must not believe a setting is on when it is not.
+                // "camera: exposure manual 0.01 s ISO 80" -> "exposure"
+                let items = failed.map { $0.split(separator: ":").last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? $0 }
+                    .map { $0.split(separator: " ").first.map(String.init) ?? $0 }
+                self.setupsNotice = "“\(name)”: the camera did not take \(Array(Set(items)).sorted().joined(separator: ", ")) – load it again"
+                self.show(self.setupsNotice!)
+            }
+            completion(failed)
+        }
+    }
+
+    private func validNewName(_ name: String, existing: [String], kind: String) -> Bool {
+        if name.isEmpty {
+            setupsProblem("Give the \(kind) a name", from: commandSource)
+            return false
+        }
+        if existing.contains(where: { SetupLibrary.sameName($0, name) }) {
+            setupsProblem("A \(kind) called “\(name)” already exists", from: commandSource)
+            return false
+        }
+        return true
+    }
+
+    private func setupsProblem(_ text: String, from: String) {
+        CaptureDiagnostics.mark("setups: refused, from the \(from): \(text)")
+        setupsNotice = text
+        show(text)
+    }
+}
