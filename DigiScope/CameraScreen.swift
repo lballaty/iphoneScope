@@ -113,11 +113,9 @@ struct CameraScreen: View {
                 .clipped()
 
                 if showGrid { GridOverlay().allowsHitTesting(false) }
-                if !camera.picture.isNeutral {
-                    EnhancedViewChip(enhanced: $viewEnhanced)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
+                PictureStatusRow(state: camera.snapshot, enhanced: $viewEnhanced)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if exposureWarnings, let analysis = camera.exposure {
                     VStack {
                         HStack {

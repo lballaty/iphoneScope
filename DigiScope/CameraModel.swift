@@ -7,10 +7,11 @@
 //              single shot (optionally with RAW), burst keeping the sharpest, or stack (frames held at
 //              the same focus/exposure/colour, aligned and averaged into one photo), picture adjustments
 //              (haze, detail, contrast, shadows, highlights) on saved photos and optionally on the
-//              live view of either phone, exposure analysis, live picture + photo review for a remote phone.
+//              live view of either phone, exposure analysis, live picture + photo review for a remote phone,
+//              shake meter and "moved during the shot" from one continuous motion feed (MotionMonitor).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode, shake meter
 //
 
 import AVFoundation
@@ -69,6 +70,8 @@ final class CameraModel: NSObject, ObservableObject {
     // Capture progress
     @Published var countdown: Int?
     @Published var isWaitingForSteady = false
+    /// Shake meter: how much the phone is moving right now.
+    @Published var shake: ShakeLevel = .still
     @Published var burstProgress: Int?
     @Published var isCapturing = false
     @Published var message: String?
@@ -78,7 +81,15 @@ final class CameraModel: NSObject, ObservableObject {
     private let sessionQueue = DispatchQueue(label: "DigiScope.session")
     private let photoOutput = AVCapturePhotoOutput()
     private let log = Logger(subsystem: "DigiScope", category: "camera")
-    private let motion = CMMotionManager()
+    private let motionMonitor = MotionMonitor()
+    /// Recent motion samples (main only): time, rotation rad/s.
+    private var recentRotation: [(Date, Double)] = []
+    /// Since when the phone has been still (main only).
+    private var calmSince: Date?
+    /// Resumed when the phone has been still for steadyHold (main only).
+    private var steadyWaiter: CheckedContinuation<Bool, Never>?
+    private var steadyWaitID = 0
+    private static let steadyHold = 0.6
     private var device: AVCaptureDevice?
     private var rawFormat: OSType?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
@@ -141,13 +152,46 @@ final class CameraModel: NSObject, ObservableObject {
                 status = .denied
                 return
             }
+            startMotion()
             sessionQueue.async { self.configureSession() }
         }
     }
 
     func stop() {
+        motionMonitor.stop()
         sessionQueue.async {
             if self.session.isRunning { self.session.stopRunning() }
+        }
+    }
+
+    // MARK: - Motion (shake meter, steady)
+
+    private func startMotion() {
+        motionMonitor.onSample = { [weak self] rotation, acceleration in
+            self?.handleMotion(rotation: rotation, acceleration: acceleration)
+        }
+        motionMonitor.start()
+    }
+
+    /// Main queue, ~30 times a second.
+    private func handleMotion(rotation: Double, acceleration: Double) {
+        let now = Date()
+        recentRotation.append((now, rotation))
+        recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
+        // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
+        let peak = recentRotation.map(\.1).max() ?? rotation
+        let level: ShakeLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
+            ? .still : peak < MotionMonitor.settlingRotation ? .settling : .shaking
+        if level != shake { shake = level }
+
+        if rotation < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration {
+            if calmSince == nil { calmSince = now }
+        } else {
+            calmSince = nil
+        }
+        if let calmSince, now.timeIntervalSince(calmSince) >= Self.steadyHold, let waiter = steadyWaiter {
+            steadyWaiter = nil
+            waiter.resume(returning: true)
         }
     }
 
@@ -476,42 +520,29 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// Waits until the motion sensors report the phone has been still for 0.6 s (max 15 s).
+    /// Uses the shared motion feed (handleMotion resumes the waiter).
     @MainActor
     private func waitUntilSteady() async {
-        guard motion.isDeviceMotionAvailable else {
+        guard motionMonitor.isAvailable else {
             show("No motion sensor; shooting now")
             return
         }
+        if let calmSince, Date().timeIntervalSince(calmSince) >= Self.steadyHold { return }
         isWaitingForSteady = true
-        defer {
-            motion.stopDeviceMotionUpdates()
-            isWaitingForSteady = false
-        }
-        let start = Date()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            var calmSince: Date?
-            var finished = false
-            motion.deviceMotionUpdateInterval = 1.0 / 50
-            motion.startDeviceMotionUpdates(to: .main) { data, _ in
-                guard !finished, let data else { return }
-                let r = data.rotationRate, a = data.userAcceleration
-                let rotation = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)          // rad/s
-                let acceleration = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)      // g
-                let now = Date()
-                if rotation < 0.02 && acceleration < 0.015 {
-                    if calmSince == nil { calmSince = now }
-                } else {
-                    calmSince = nil
-                }
-                let settled = calmSince.map { now.timeIntervalSince($0) >= 0.6 } ?? false
-                let timedOut = now.timeIntervalSince(start) > 15
-                if settled || timedOut {
-                    finished = true
-                    if !settled { self.show("Never fully steady; shot anyway") }
-                    continuation.resume()
+        defer { isWaitingForSteady = false }
+        steadyWaitID += 1
+        let waitID = steadyWaitID
+        let settled = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            steadyWaiter = continuation
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if self.steadyWaitID == waitID, let waiter = self.steadyWaiter {
+                    self.steadyWaiter = nil
+                    waiter.resume(returning: false)
                 }
             }
         }
+        if !settled { show("Never fully steady; shot anyway") }
     }
 
     @MainActor
@@ -536,7 +567,10 @@ final class CameraModel: NSObject, ObservableObject {
                 let context = processingContext
                 let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
                     shots
-                        .map { shot in (shot, shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0) }
+                        .map { shot in
+                            let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                            return (shot, Self.motionAdjusted(sharpness, moved: shot.moved))
+                        }
                         .sorted { $0.1 > $1.1 }
                         .map(\.0)
                 }.value
@@ -544,7 +578,9 @@ final class CameraModel: NSObject, ObservableObject {
                                     success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
             case .single:
                 let shot = try await takePhoto(raw: rawEnabled && rawFormat != nil, fast: false)
-                await finishAndSave([shot], success: rawEnabled ? "Saved photo + RAW" : "Saved to Photos")
+                let success = rawEnabled ? "Saved photo + RAW" : "Saved to Photos"
+                await finishAndSave([shot], success: shot.moved
+                                    ? "Moved during the shot – may be blurred" : success)
             }
         } catch {
             log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
@@ -573,8 +609,10 @@ final class CameraModel: NSObject, ObservableObject {
         restoreCameraSettings(held)
         burstProgress = nil
 
-        let frames = shots.compactMap(\.processed)
-        CaptureDiagnostics.mark("combining start")
+        let withData = shots.filter { $0.processed != nil }
+        let frames = withData.compactMap(\.processed)
+        let moved = withData.map(\.moved)
+        CaptureDiagnostics.mark("combining start (\(moved.filter { $0 }.count) frames moved)")
         show("Combining \(min(Self.stackKeep, frames.count)) frames…")
         let settings = picture
         let context = processingContext
@@ -582,7 +620,9 @@ final class CameraModel: NSObject, ObservableObject {
         let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int) in
             let images = frames.compactMap { PhotoTools.uprightImage($0) }
             guard images.count == frames.count else { return (nil, 0, 0) }
-            let scores = frames.map { PhotoTools.sharpness($0, context: context) }
+            let scores = zip(frames, moved).map { frame, moved in
+                Self.motionAdjusted(PhotoTools.sharpness(frame, context: context), moved: moved)
+            }
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             let data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
@@ -603,6 +643,11 @@ final class CameraModel: NSObject, ObservableObject {
             log.error("\(saveError, privacy: .public)")
         }
         show(saveError ?? "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
+    }
+
+    /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone moved.
+    static func motionAdjusted(_ sharpness: Float, moved: Bool) -> Float {
+        moved ? sharpness * 0.5 : sharpness
     }
 
     /// Focus, exposure and white balance modes before a stack, so they can be restored.
@@ -744,9 +789,16 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 let settings = self.photoSettings(raw: raw, fast: fast)
                 let id = settings.uniqueID
+                let motionToken = self.motionMonitor.beginPeak()
                 let processor = PhotoCaptureProcessor { result in
                     self.sessionQueue.async { self.processors[id] = nil }
-                    continuation.resume(with: result)
+                    let peak = self.motionMonitor.endPeak(motionToken)
+                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s", id, peak))
+                    continuation.resume(with: result.map { shot in
+                        var shot = shot
+                        shot.motionPeak = peak
+                        return shot
+                    })
                 }
                 self.processors[id] = processor
                 self.photoOutput.capturePhoto(with: settings, delegate: processor)
@@ -781,6 +833,7 @@ final class CameraModel: NSObject, ObservableObject {
             picture: picture,
             countdown: countdown,
             isWaitingForSteady: isWaitingForSteady,
+            shake: shake,
             burstProgress: burstProgress,
             isCapturing: isCapturing,
             message: message

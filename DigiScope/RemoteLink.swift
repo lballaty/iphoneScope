@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture settings, capture mode
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture settings, capture mode, shake level
 //
 
 import MultipeerConnectivity
@@ -76,6 +76,8 @@ struct RemoteState: Codable, Equatable {
     var picture: PictureSettings
     var countdown: Int?
     var isWaitingForSteady: Bool
+    /// Shake meter on the camera phone.
+    var shake: ShakeLevel
     /// Frame number while a burst or stack is being taken.
     var burstProgress: Int?
     var isCapturing: Bool

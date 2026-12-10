@@ -6,7 +6,7 @@
 //              (CaptureDiagnostics.swift), the camera's bytes and the saved bytes are recorded.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): capture diagnostics hooks
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): capture diagnostics hooks, motion peak per shot
 //
 
 import AVFoundation
@@ -16,6 +16,10 @@ import UniformTypeIdentifiers
 struct CapturedPhoto {
     var processed: Data?
     var raw: Data?
+    /// Peak rotation of the phone (rad/s) while this photo was being taken.
+    var motionPeak: Double = 0
+
+    var moved: Bool { motionPeak > MotionMonitor.movedRotation }
 }
 
 enum CaptureError: LocalizedError {

@@ -1,12 +1,62 @@
 //
 // File: DigiScope/Overlays.swift
 // Description: Shared on-screen overlays: brightness histogram with blown-highlight warning,
-//              and the red night mode that keeps eyes adapted to the dark.
+//              the red night mode that keeps eyes adapted to the dark, and the status row at the
+//              top left of the live picture (shake dot, Enhanced/Original chip).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shake dot and status row
 //
 
 import SwiftUI
+
+/// Top-left row over the live picture, the same on the camera and the remote phone.
+struct PictureStatusRow: View {
+    let state: RemoteState
+    @Binding var enhanced: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ShakeDot(level: state.shake)
+            if !state.picture.isNeutral {
+                EnhancedViewChip(enhanced: $enhanced)
+            }
+        }
+    }
+}
+
+/// Shake meter: green = still, amber = settling, red = shaking.
+struct ShakeDot: View {
+    let level: ShakeLevel
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 14, height: 14)
+            .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1))
+            .padding(6)
+            .background(.black.opacity(0.45), in: Circle())
+            .accessibilityElement()
+            .accessibilityLabel("Steadiness")
+            .accessibilityValue(label)
+    }
+
+    private var color: Color {
+        switch level {
+        case .still: return .green
+        case .settling: return .orange
+        case .shaking: return .red
+        }
+    }
+
+    private var label: String {
+        switch level {
+        case .still: return "Still"
+        case .settling: return "Settling"
+        case .shaking: return "Shaking"
+        }
+    }
+}
 
 /// Small brightness histogram (dark on the left, bright on the right).
 struct HistogramView: View {

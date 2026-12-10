@@ -58,10 +58,8 @@ struct RemoteScreen: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    if !state.picture.isNeutral {
-                        EnhancedViewChip(enhanced: $viewEnhanced)
-                            .padding(8)
-                    }
+                    PictureStatusRow(state: state, enhanced: $viewEnhanced)
+                        .padding(8)
                 }
                 .overlay(alignment: .topTrailing) {
                     if exposureWarnings, let analysis = link.exposure {
