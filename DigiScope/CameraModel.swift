@@ -218,6 +218,18 @@ final class CameraModel: NSObject, ObservableObject {
     /// Recording number, so a timed stop (motion trigger) only stops its own recording (main only).
     private var recordingID = 0
     private var interruptionObserver: NSObjectProtocol?
+    /// Interruption-ended, runtime-error and thermal-state observers (logging).
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
+    private static func thermalName(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
 
     // Scene-motion trigger (frameQueue only, except where noted).
     private var detector = SceneMotionDetector()
@@ -367,17 +379,46 @@ final class CameraModel: NSObject, ObservableObject {
             self.device = device
             rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
             observe(device)
+            // Start-up configuration, recorded before the steps that have crashed before (a crash
+            // in prepareCapture on 2026-12-10 left no trace of what it was configuring).
+            let dims = photoOutput.maxPhotoDimensions
+            CaptureDiagnostics.mark("configuring: \(device.localizedName), format \(device.activeFormat.formatDescription.dimensions.width)x\(device.activeFormat.formatDescription.dimensions.height), max photo \(dims.width)x\(dims.height), RAW \(rawFormat.map { String($0) } ?? "none"), codecs \(photoOutput.availablePhotoCodecTypes.map(\.rawValue))")
             session.startRunning()
+            CaptureDiagnostics.mark("session running: \(session.isRunning)")
             prepareCapture()
             warmUpProcessing()
             applyVideoStabilization()
             // Losing the camera (call, another app, background) ends and saves a recording.
             interruptionObserver = NotificationCenter.default.addObserver(
                 forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
-            ) { [weak self] _ in
+            ) { [weak self] note in
+                let reason = (note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int)
+                    .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+                self?.log.error("Camera interrupted: \(String(describing: reason), privacy: .public)")
+                CaptureDiagnostics.mark("camera interrupted: \(reason.map { String(describing: $0) } ?? "unknown")")
                 self?.stopRecording()
                 self?.stopRepeat(reason: "camera interrupted")
             }
+            lifecycleObservers = [
+                NotificationCenter.default.addObserver(
+                    forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main
+                ) { _ in
+                    CaptureDiagnostics.mark("camera interruption ended")
+                },
+                NotificationCenter.default.addObserver(
+                    forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main
+                ) { [weak self] note in
+                    let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
+                    self?.log.error("Camera runtime error: \(error?.localizedDescription ?? "unknown", privacy: .public)")
+                    CaptureDiagnostics.mark("camera runtime error: \(error?.localizedDescription ?? "unknown")")
+                },
+                NotificationCenter.default.addObserver(
+                    forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
+                ) { _ in
+                    CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
+                },
+            ]
+            CaptureDiagnostics.mark("thermal state: \(Self.thermalName(ProcessInfo.processInfo.thermalState))")
 
             let format = device.activeFormat
             let maxZ = min(device.maxAvailableVideoZoomFactor, 15)
@@ -396,6 +437,10 @@ final class CameraModel: NSObject, ObservableObject {
                 self.maxISO = maxI
                 self.rawSupported = raw
                 self.status = .running
+                if CaptureDiagnostics.startWithRaw, raw {
+                    self.rawEnabled = true
+                    CaptureDiagnostics.mark("RAW on (diagnostics)")
+                }
                 if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
                     self.captureMode = mode
                 }

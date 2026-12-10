@@ -85,8 +85,15 @@ enum CaptureDiagnostics {
         settings.limitTime = false
         settings.timelapse = UserDefaults.standard.object(forKey: "diagRepeatTimelapse") == nil
             || UserDefaults.standard.bool(forKey: "diagRepeatTimelapse")
+        // -diagRepeatBattery P: stop level in percent (0 = off), to test the battery stop.
+        if UserDefaults.standard.object(forKey: "diagRepeatBattery") != nil {
+            settings.batteryStop = UserDefaults.standard.integer(forKey: "diagRepeatBattery")
+        }
         return settings
     }
+
+    /// Start with "RAW (DNG) too" on (-diagRaw YES), diagnostics only.
+    static var startWithRaw: Bool { isEnabled && UserDefaults.standard.bool(forKey: "diagRaw") }
 
     /// Capture mode to start in (-diagCaptureMode single|burst|stack), diagnostics only.
     static var startMode: String? {
