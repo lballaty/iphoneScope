@@ -106,22 +106,43 @@ enum PhotoLibrary {
             CaptureDiagnostics.record(stage: "saved", id: stamp + Int64(i), data: shot.processed)
         }
         let rawCount = shots.filter { $0.raw != nil }.count
+        // RAW goes to Photos as a .dng file, as in Apple's AVCam sample. Added as in-memory data
+        // Photos rejected every Single + RAW save with PHPhotosErrorDomain 3300 (iPhone 12,
+        // 2026-12-10), with either the generic camera-RAW type or the DNG type declared.
+        var rawFiles: [URL?] = []
+        do {
+            for shot in shots {
+                if let raw = shot.raw {
+                    let url = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("DigiScope-\(UUID().uuidString).dng")
+                    try raw.write(to: url)
+                    rawFiles.append(url)
+                } else {
+                    rawFiles.append(nil)
+                }
+            }
+        } catch {
+            rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
+            CaptureDiagnostics.mark("photo save FAILED: RAW temp file \(error.localizedDescription)")
+            return "Save failed: \(error.localizedDescription)"
+        }
+        defer {
+            // Moved into the library on success; anything left over is removed.
+            rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
+        }
         do {
             try await PHPhotoLibrary.shared().performChanges {
-                for shot in shots {
+                for (shot, rawFile) in zip(shots, rawFiles) {
                     let request = PHAssetCreationRequest.forAsset()
                     let rawOptions = PHAssetResourceCreationOptions()
-                    // The RAW file's own type (DNG: com.adobe.raw-image). Declaring the generic
-                    // public.camera-raw-image made Photos reject every Single + RAW save with
-                    // PHPhotosErrorDomain 3300 (iPhone 12, 2026-12-10).
-                    rawOptions.uniformTypeIdentifier = shot.raw.flatMap(Self.imageType) ?? "com.adobe.raw-image"
+                    rawOptions.shouldMoveFile = true
                     if let processed = shot.processed {
                         request.addResource(with: .photo, data: processed, options: nil)
-                        if let raw = shot.raw {
-                            request.addResource(with: .alternatePhoto, data: raw, options: rawOptions)
+                        if let rawFile {
+                            request.addResource(with: .alternatePhoto, fileURL: rawFile, options: rawOptions)
                         }
-                    } else if let raw = shot.raw {
-                        request.addResource(with: .photo, data: raw, options: rawOptions)
+                    } else if let rawFile {
+                        request.addResource(with: .photo, fileURL: rawFile, options: rawOptions)
                     }
                 }
             }
