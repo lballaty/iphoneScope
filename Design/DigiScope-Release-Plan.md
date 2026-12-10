@@ -1,0 +1,89 @@
+# DigiScope release plan
+
+## Launch decision
+
+- Release DigiScope as a free download. Prepare an optional one-time tip at the App Store price point closest to €3. Keep the camera and remote fully usable whether a tip is paid, cancelled, or unavailable. Put the tip under **Support DigiScope**, away from first launch and the shooting controls.
+- Working assumption for the initial release is voluntary support for personal and commercial users. If a commercial fee is required from day one, settle the terms before submitting the public release. The proposed alternative is €15 once per operator, covering their scope phone and companion remote, including replacement devices. Define paid client assignments and work done for a business as commercial. Allow ordinary hobby use and incidental print sales under the personal terms.
+- The GitHub repository is already public and the current checkout has no root software license. Decide source redistribution and derivative-work terms separately from app pricing. If upstream submission and attribution remain requirements, have those terms reviewed before adding a source license. Do not promise fork or redistribution rights in release materials before that decision.
+- The operator confirmed that TestFlight approval has already been requested. The fleet lead reports that build 1 was sent to beta review and build 2 was uploaded. Check the current status of both builds in App Store Connect. Public App Store review is a separate submission.
+
+## Prepared for review
+
+Initial listing subtitle — **Camera for spotting scopes**.
+
+Initial description — Use your iPhone to photograph birds, wildlife, and the Moon through a spotting scope or telescope. Keep the camera on one lens and control focus and exposure yourself. Use a second iPhone or an iPad as a remote with a live view so you can shoot without touching the phone on the scope.
+
+Screenshot set — camera and manual focus, remote live view, and capture options. Capture these from the selected release build and verify that the listing reflects the features actually shipping. Check the available App Store display name early. Another developer already lists an app called [DigiScope Camera](https://apps.apple.com/us/app/digiscope-camera/id6759603277).
+
+Review notes draft — Camera mode requires an iPhone. The remote runs on a second iPhone or iPad. To try the remote, grant local-network access on both devices, open camera mode on the first iPhone and choose **Use this phone as remote** on the second device. To try capture, grant camera permission on the first iPhone and allow it to add photos to the Photos library when prompted. A scope adapter is useful outdoors, but reviewers can test capture and remote pairing without one. Describe and verify the support purchase in the final notes if included.
+
+Privacy starting point — The inspected checkout uses camera access, Photos add-only access, on-device settings, and encrypted nearby pairing. The privacy manifest declares no tracking and no collected data. Verify the actual release build and any Apple purchase or off-app payment processing before publishing a privacy policy or completing App Privacy. Reuse an existing support or privacy URL if it is current and app-specific.
+
+## Execution
+
+Steps with browser or device actions name the screen and action explicitly. Record the selected build number, product approval and launch checks as they happen. Release prep can continue while app enhancements and beta review are in progress. Coordinate any Swift or Xcode edits in a separate worktree and reserve the paths before changing them.
+
+```yaml
+plan:
+  title: Release DigiScope with optional support on the App Store and an EU GitHub channel
+  goal_validation:
+    - The approved App Store version is free to install and its camera and remote work without purchase.
+    - The optional support payment is verified where offered.
+    - The EU release installs through AltStore PAL using the package hosted on GitHub Releases.
+  steps:
+    - id: inventory
+      description: Establish the checkout, GitHub visibility, and existing beta submission baseline.
+      command: gh repo view lballaty/iphoneScope --json visibility,defaultBranchRef; git ls-files 'LICENSE*' 'PRIVACY*' '*StoreKit*'; plutil -lint DigiScope/PrivacyInfo.xcprivacy
+      validation: Repository visibility, current branch baseline and tracked policy and StoreKit files are recorded, and existing beta submission is noted from the operator.
+      depends_on: []
+      fatal_on_failure: true
+    - id: check-beta
+      description: Confirm the status of the existing TestFlight submission and the build available to external testers.
+      command: App Store Connect > Apps > DigiScope > TestFlight > iOS Builds > view current build status and external testing group.
+      validation: Record the build number and exact status. Test install via the current public link once Apple allows external testing.
+      depends_on: []
+      fatal_on_failure: false
+    - id: prepare-listing
+      description: Prepare store metadata, support and privacy details, and reviewer instructions.
+      command: App Store Connect > Apps > DigiScope > App Information and the iOS version page > verify name availability and enter reviewed metadata, screenshots, support URL, privacy policy URL, and review notes.
+      validation: The preview matches the selected build, URLs load publicly, and a reviewer can follow the two-device pairing instructions.
+      depends_on: [inventory]
+      fatal_on_failure: true
+    - id: prepare-tip
+      description: Configure and verify the optional one-time tip using Apple In-App Purchase.
+      command: App Store Connect > Business > Agreements > verify Paid Apps agreement and payment setup, then Apps > DigiScope > In-App Purchases > create a Consumable named Support DigiScope at the selected local price point.
+      validation: Confirm the product loads in StoreKit and test successful payment, cancellation, and unavailability in the sandbox. Repeat capture and pairing without any purchase, and submit the first purchase with the app version if included.
+      depends_on: [inventory]
+      fatal_on_failure: false
+    - id: submit-app-store
+      description: Submit the tested free release build and any included purchase for public review.
+      command: App Store Connect > Apps > DigiScope > iOS version > select the tested build, set the price to Free, select manual release, add for review, and submit when the release owner authorizes submission.
+      validation: Record the exact build and submission status, then verify the public listing and a fresh install after release.
+      depends_on: [prepare-listing]
+      fatal_on_failure: true
+    - id: package-eu
+      description: Register AltStore PAL as a marketplace and prepare the notarized alternative distribution package.
+      command: AltStore developer dashboard > register the Apple Developer ID and obtain the marketplace token, then App Store Connect > add AltStore PAL for DigiScope and submit the selected build for notarization.
+      validation: Confirm the notarized package downloads and matches the selected version and build.
+      depends_on: [inventory]
+      fatal_on_failure: false
+    - id: publish-eu
+      description: Offer the EU build through GitHub Releases and verify it installs via AltStore PAL.
+      command: GitHub > lballaty/iphoneScope > Releases > draft a release with the notarized assets, then configure the AltStore source and its assetURLs and publish when the release owner authorizes it.
+      validation: On an eligible EU device, install through AltStore PAL, launch, capture a photo, and pair the remote. Verify any optional support link leads to the correct page and has no access requirement.
+      depends_on: [package-eu]
+      fatal_on_failure: false
+```
+
+The tip and EU distribution paths can proceed independently from the public App Store listing prep. If the tip is unfinished when the app is ready, submit the free app and add the tip in a later update. A GitHub release containing the EU package serves as the download host, with AltStore PAL handling installation.
+
+## Baseline checked
+
+- GitHub reports the repository as public with `main` as its default branch.
+- The inspected project identifies version 1.0, build 2. That is a local project value and does not establish which build Apple is reviewing.
+- No tracked root license, standalone privacy policy or StoreKit configuration was found in the inspected checkout.
+- The public App Store release, tip account setup and EU release remain pending.
+
+## References
+
+[Apple TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) · [App Review and in-app tips](https://developer.apple.com/app-store/review/guidelines/#payments) · [Apple app privacy requirements](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/) · [AltStore developer guide](https://developer.altstore.io/) · [GitHub Releases asset hosting for AltStore PAL](https://github.com/altstoreio/FAQ/blob/main/developers/make-a-source.md#asseturls-dictionary-of-strings)
