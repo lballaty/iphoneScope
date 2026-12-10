@@ -1,7 +1,7 @@
 # Framings and configurations (design for build 3)
 
 **File:** Design/Framings-and-Configurations.md
-**Description:** Design for saved framings and configurations, agreed with the operator on 2026-12-10, to be built and device-tested before TestFlight build 3. Status: design awaiting the operator's confirmation of the points marked "Confirm".
+**Description:** Design for saved framings and configurations, agreed with the operator on 2026-12-10, to be built and device-tested before TestFlight build 3. Status: **confirmed by the operator 2026-12-10**; ready to build.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-10
 **Last Updated:** 2026-12-10
@@ -13,6 +13,8 @@
 - **Configuration content:** "our present configuration that is persistent should be part of the configuration profile".
 - **Framing details:** "Maybe 5 fields which the user can name and then use those as standard for their setups."
 - **Relationship:** "framing and configuration are explicitly separate until they are linked by the names".
+- **Clarified:** "the framing is a list of 5 the configuration is everything we save and is persistent today not a list of 5".
+- **Confirmed:** (1) screen off stays out of configurations: "agree"; (2) renaming a configuration updates the framings linked to it: "yes, also current configuration can always be saved under a new name not affecting the current one"; (3) default field labels Scope, Eyepiece, Magnification, Adapter, Notes: "ok since they are configurable/changeable".
 - Background: the release plan (worker-c76746, branch `release/releaseplan`): a framing owns the name, the physical setup details and a link to one configuration; the configuration owns phone zoom and capture settings; several framings may share one configuration, and one physical setup may appear in several framings with different configurations.
 
 ## Model
@@ -27,8 +29,7 @@
 | Picture | picture adjustments (haze, detail, contrast, shadows, highlights) |
 | View | Enhanced/Original, night mode |
 
-Not in a configuration: camera-phone screen off (a power state; loading it would black out the screen), per-phone screen options (grid, exposure warnings, timer, loupe, full screen, open tab).
-**Confirm:** screen off stays out.
+Not in a configuration: camera-phone screen off (a power state; loading it would black out the screen; confirmed), per-phone screen options (grid, exposure warnings, timer, loupe, full screen, open tab).
 
 **Framing** — a name, values for the 5 framing fields, and the name of one configuration (or none).
 
@@ -37,10 +38,10 @@ Not in a configuration: camera-phone screen off (a power state; loading it would
 ## Behaviour
 
 - Configurations and framings are separate lists, each with unique names, held and saved on the camera phone; the remote shows and edits them through the link (same as every other setting).
-- **Save configuration:** saves the current settings under a new name, or overwrites a named one (asks first). Nothing is saved into a configuration automatically.
+- **Save configuration:** the current settings can always be saved under a new name ("Save as new"); this never changes the currently selected configuration or any other. Overwriting a named configuration is a separate action and asks first. Nothing is saved into a configuration automatically.
 - **Load configuration:** applies it (same path as restoring saved settings at start, so the camera itself is set, verified by reading the camera back).
 - **Select framing:** shows its 5 fields on both phones and loads its linked configuration. A framing whose configuration was deleted or renamed away shows "configuration not found" and loads nothing.
-- Rename and delete for both lists. Deleting a configuration does not delete framings; they show it as missing. **Confirm:** renaming a configuration updates the framings linked to it (otherwise every link breaks on rename).
+- Rename and delete for both lists. Deleting a configuration does not delete framings; they show it as missing. Renaming a configuration updates the framings linked to it (confirmed).
 - After loading, changing a setting does not change the configuration; the selected names stay shown with "changed" until saved or another is loaded.
 - Current selection (framing and configuration names) is shown on both phones and remembered.
 
