@@ -261,11 +261,19 @@ struct ControlPanel: View {
                     ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .disabled(state.isRecording)
             }
-            Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
-                Text("RAW (DNG) too")
+            if state.captureMode == .video {
+                Toggle(isOn: Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) })) {
+                    Text("Stabilize video")
+                }
+                .disabled(state.isRecording)
+            } else {
+                Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
+                    Text("RAW (DNG) too")
+                }
+                .disabled(!state.rawSupported || state.captureMode != .single)
             }
-            .disabled(!state.rawSupported || state.captureMode != .single)
             Text(shootNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -281,6 +289,8 @@ struct ControlPanel: View {
             return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
         case .stack:
             return "Stack takes \(CameraModel.stackCount) photos, lines up the \(CameraModel.stackKeep) sharpest and combines them into one with much less grain. Still subjects only. No RAW."
+        case .video:
+            return "The shutter starts and stops a video (no sound). Picture adjustments are applied. Stabilizing smooths shake but crops slightly."
         case .single:
             break
         }
@@ -327,6 +337,7 @@ struct ControlPanel: View {
 }
 
 /// Round shutter button; shows the countdown, a hand while waiting for steady, or the burst/stack frame count.
+/// In video mode the centre is red, and becomes a red stop square while recording.
 struct ShutterButton: View {
     let state: RemoteState
     let action: () -> Void
@@ -335,7 +346,12 @@ struct ShutterButton: View {
         Button(action: action) {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
-                Circle().fill(state.isBusy ? Color.gray : Color.white).padding(6)
+                if state.isRecording {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
+                } else {
+                    Circle().fill(state.isBusy ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
+                        .padding(6)
+                }
                 Group {
                     if let n = state.countdown {
                         Text("\(n)").font(.title.bold())
@@ -350,7 +366,7 @@ struct ShutterButton: View {
             .frame(width: 64, height: 64)
         }
         .disabled(state.isBusy)
-        .accessibilityLabel("Shutter")
+        .accessibilityLabel(state.isRecording ? "Stop recording" : (state.captureMode == .video ? "Record" : "Shutter"))
     }
 }
 

@@ -65,6 +65,27 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
 }
 
 enum PhotoLibrary {
+    /// Saves a recorded video file to Photos (the file is moved into the library; deleted if saving
+    /// fails). Returns nil on success, or a message for the user.
+    static func saveVideo(_ url: URL) async -> String? {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            try? FileManager.default.removeItem(at: url)
+            return "Allow Photos access in Settings to save videos"
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let options = PHAssetResourceCreationOptions()
+                options.shouldMoveFile = true
+                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: options)
+            }
+            return nil
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            return "Saving the video failed: \(error.localizedDescription)"
+        }
+    }
+
     /// Saves each shot as one Photos item (RAW attached as the alternate when present).
     /// Returns nil on success, or a message for the user.
     static func save(_ shots: [CapturedPhoto]) async -> String? {

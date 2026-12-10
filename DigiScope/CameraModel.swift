@@ -65,6 +65,11 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var rawSupported = false
     @Published var rawEnabled = false
     @Published var captureMode: CaptureMode = .single
+    /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
+    @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
+    // Video recording
+    @Published var isRecording = false
+    @Published var recordingSeconds = 0
     /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
     @Published var picture: PictureSettings = CameraModel.loadPicture()
     // Capture progress
@@ -136,6 +141,16 @@ final class CameraModel: NSObject, ObservableObject {
     private static let localLongSide: CGFloat = 1440
     private static let localMaxFPS = 30.0
     private static let pictureKey = "pictureSettings"
+    private static let stabilizeKey = "stabilizeVideo"
+
+    // Video recording (frameQueue only).
+    private var recordingActive = false
+    private var recorder: VideoRecorder?
+    /// Adjustments applied to the recording, fixed when recording starts.
+    private var recordingPicture = PictureSettings()
+    /// Recording number, so a timed stop (motion trigger) only stops its own recording (main only).
+    private var recordingID = 0
+    private var interruptionObserver: NSObjectProtocol?
 
     // MARK: - Lifecycle
 
@@ -144,6 +159,9 @@ final class CameraModel: NSObject, ObservableObject {
         // No camera in the Simulator: show the controls anyway so the layout can be checked.
         status = .running
         rawSupported = true
+        if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
+            captureMode = mode
+        }
         return
         #endif
         Task { @MainActor in
@@ -158,6 +176,8 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func stop() {
+        // A recording in progress is finished and saved, not lost.
+        stopRecording()
         motionMonitor.stop()
         sessionQueue.async {
             if self.session.isRunning { self.session.stopRunning() }
@@ -242,6 +262,13 @@ final class CameraModel: NSObject, ObservableObject {
             session.startRunning()
             prepareCapture()
             warmUpProcessing()
+            applyVideoStabilization()
+            // Losing the camera (call, another app, background) ends and saves a recording.
+            interruptionObserver = NotificationCenter.default.addObserver(
+                forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
+            ) { [weak self] _ in
+                self?.stopRecording()
+            }
 
             let format = device.activeFormat
             let maxZ = min(device.maxAvailableVideoZoomFactor, 15)
@@ -465,7 +492,127 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func setCaptureMode(_ mode: CaptureMode) {
+        guard !isRecording else { return }
         captureMode = mode
+        applyVideoStabilization()
+    }
+
+    func setStabilizeVideo(_ on: Bool) {
+        stabilizeVideo = on
+        UserDefaults.standard.set(on, forKey: Self.stabilizeKey)
+        applyVideoStabilization()
+    }
+
+    /// Video stabilization on the live frames, only in video mode (it adds a little delay and crops).
+    private func applyVideoStabilization() {
+        let wanted = captureMode == .video && stabilizeVideo
+        sessionQueue.async {
+            guard let connection = self.videoOutput.connection(with: .video) else { return }
+            let mode: AVCaptureVideoStabilizationMode = wanted && connection.isVideoStabilizationSupported ? .standard : .off
+            if wanted && !connection.isVideoStabilizationSupported {
+                self.log.error("Video stabilization not supported on this camera format")
+            }
+            if connection.preferredVideoStabilizationMode != mode {
+                connection.preferredVideoStabilizationMode = mode
+            }
+            CaptureDiagnostics.mark("video stabilization \(mode == .off ? "off" : "standard")")
+        }
+    }
+
+    // MARK: - Video
+
+    /// Starts recording from the live frames. maxSeconds stops it automatically (motion trigger).
+    func startRecording(maxSeconds: Int? = nil) {
+        guard !isRecording, case .running = status else { return }
+        isRecording = true
+        recordingSeconds = 0
+        recordingID += 1
+        let id = recordingID
+        let settings = picture
+        show("Recording…")
+        CaptureDiagnostics.mark("recording start")
+        frameQueue.async {
+            self.recordingPicture = settings
+            self.recordingActive = true
+        }
+        Task { @MainActor in
+            while self.isRecording && self.recordingID == id {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard self.isRecording && self.recordingID == id else { break }
+                self.recordingSeconds += 1
+                if let maxSeconds, self.recordingSeconds >= maxSeconds { self.stopRecording() }
+            }
+        }
+    }
+
+    /// Stops recording, finishes the file and saves it to Photos (any thread; safe to call when not recording).
+    func stopRecording() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.stopRecording() }
+            return
+        }
+        guard isRecording else { return }
+        isRecording = false
+        CaptureDiagnostics.mark("recording stop requested")
+        frameQueue.async {
+            self.recordingActive = false
+            guard let recorder = self.recorder else {
+                DispatchQueue.main.async { self.show("No video was recorded") }
+                return
+            }
+            self.recorder = nil
+            let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
+            self.log.info("Video finished: \(stats, privacy: .public)")
+            CaptureDiagnostics.mark("recording finished: \(stats)")
+            if recorder.adjustmentsDisabled {
+                self.log.error("Video adjustments were too slow; part of the recording is unadjusted")
+            }
+            let seconds = Int(recorder.duration.rounded())
+            recorder.finish { result in
+                switch result {
+                case .success(let url):
+                    Task {
+                        let error = await PhotoLibrary.saveVideo(url)
+                        if let error { self.log.error("\(error, privacy: .public)") }
+                        await MainActor.run {
+                            self.show(error ?? String(format: "Saved video (%d:%02d)", seconds / 60, seconds % 60))
+                        }
+                    }
+                case .failure(let error):
+                    self.log.error("Video failed: \(error.localizedDescription, privacy: .public)")
+                    try? FileManager.default.removeItem(at: recorder.url)
+                    DispatchQueue.main.async { self.show("Video failed: \(error.localizedDescription)") }
+                }
+            }
+        }
+    }
+
+    /// One live frame into the recording (frameQueue).
+    private func recordFrame(_ pixelBuffer: CVPixelBuffer, time: CMTime) {
+        if recorder == nil {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("DigiScope-\(UUID().uuidString).mov")
+            do {
+                // Back camera frames are landscape; rotate 90° for the portrait app.
+                recorder = try VideoRecorder(url: url,
+                                             sourceWidth: CVPixelBufferGetWidth(pixelBuffer),
+                                             sourceHeight: CVPixelBufferGetHeight(pixelBuffer),
+                                             transform: CGAffineTransform(rotationAngle: .pi / 2))
+                CaptureDiagnostics.mark("recording writer \(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)) -> \(recorder!.width)x\(recorder!.height) \(recorder!.codec.rawValue)")
+            } catch {
+                recordingActive = false
+                log.error("Video could not start: \(error.localizedDescription, privacy: .public)")
+                DispatchQueue.main.async {
+                    self.isRecording = false
+                    self.show("Video could not start: \(error.localizedDescription)")
+                }
+                return
+            }
+        }
+        let settings = recordingPicture
+        let context = ciContext
+        recorder?.append(pixelBuffer, time: time, context: context,
+                         adjust: settings.isNeutral ? nil : { PictureFilter.apply($0, settings: settings, context: context) })
     }
 
     func setPicture(_ settings: PictureSettings) {
@@ -503,6 +650,10 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        if isRecording {
+            stopRecording()
+            return
+        }
         guard !isBusy, case .running = status else { return }
         CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay))")
         Task { @MainActor in
@@ -515,7 +666,11 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 countdown = nil
             }
-            await runCapture()
+            if captureMode == .video {
+                startRecording()
+            } else {
+                await runCapture()
+            }
         }
     }
 
@@ -554,6 +709,9 @@ final class CameraModel: NSObject, ObservableObject {
         }
         do {
             switch captureMode {
+            case .video:
+                // Recording is started by shutter(), not here.
+                break
             case .stack:
                 try await runStack()
             case .burst:
@@ -830,6 +988,9 @@ final class CameraModel: NSObject, ObservableObject {
             rawSupported: rawSupported,
             rawEnabled: rawEnabled,
             captureMode: captureMode,
+            stabilizeVideo: stabilizeVideo,
+            isRecording: isRecording,
+            recordingSeconds: recordingSeconds,
             picture: picture,
             countdown: countdown,
             isWaitingForSteady: isWaitingForSteady,
@@ -864,6 +1025,7 @@ final class CameraModel: NSObject, ObservableObject {
             frameQueue.async { self.awaitingAck = false }
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
+        case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setPicture(let settings): setPicture(settings)
         case .setPreviewEnhanced(let on):
             frameQueue.async { self.streamEnhanced = on }
@@ -911,6 +1073,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     ///   was lost), so the remote picture never lags behind a slow link.
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        if recordingActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            recordFrame(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+        }
         let now = Date()
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let wantLocal = localEnhanced && localFrameSink != nil && !framePicture.isNeutral

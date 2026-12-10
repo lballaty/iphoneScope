@@ -34,17 +34,20 @@ enum RemoteCommand: Codable, Equatable {
     case frameAck
     case setRaw(Bool)
     case setCaptureMode(CaptureMode)
+    /// Video mode: iOS video stabilization on or off.
+    case setStabilizeVideo(Bool)
     /// Picture adjustments (haze, detail, contrast, shadows, highlights) for saved photos.
     case setPicture(PictureSettings)
     /// Remote's own live picture: true = with picture adjustments, false = original.
     case setPreviewEnhanced(Bool)
 }
 
-/// Shoot tab mode: one photo, burst keeping the sharpest, or a stack combined into one photo.
+/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
 enum CaptureMode: String, Codable, CaseIterable {
     case single = "Single"
     case burst = "Burst"
     case stack = "Stack"
+    case video = "Video"
 }
 
 enum WhiteBalanceMode: String, Codable, CaseIterable {
@@ -73,6 +76,9 @@ struct RemoteState: Codable, Equatable {
     var rawSupported: Bool
     var rawEnabled: Bool
     var captureMode: CaptureMode
+    var stabilizeVideo: Bool
+    var isRecording: Bool
+    var recordingSeconds: Int
     var picture: PictureSettings
     var countdown: Int?
     var isWaitingForSteady: Bool

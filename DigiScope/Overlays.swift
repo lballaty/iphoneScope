@@ -18,10 +18,29 @@ struct PictureStatusRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ShakeDot(level: state.shake)
+            if state.isRecording {
+                RecordingLabel(seconds: state.recordingSeconds)
+            }
             if !state.picture.isNeutral {
                 EnhancedViewChip(enhanced: $enhanced)
             }
         }
+    }
+}
+
+/// Red "REC 0:12" while a video is recording.
+struct RecordingLabel: View {
+    let seconds: Int
+
+    var body: some View {
+        Text(String(format: "● REC %d:%02d", seconds / 60, seconds % 60))
+            .font(.caption.bold().monospacedDigit())
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .foregroundStyle(.white)
+            .background(Color.red, in: Capsule())
+            .accessibilityLabel("Recording, \(seconds / 60) minutes \(seconds % 60) seconds")
     }
 }
 
