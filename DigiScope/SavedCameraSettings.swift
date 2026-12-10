@@ -1,0 +1,70 @@
+//
+// File: DigiScope/SavedCameraSettings.swift
+// Description: The camera settings kept between launches and app updates (zoom, focus, exposure,
+//              white balance, RAW, capture mode, motion-trigger sensitivity). CameraModel saves
+//              them when they change and restores them when the camera starts. Picture
+//              adjustments, Repeat and Stabilize have their own saved values; screen options
+//              (grid, timer, night mode, Enhanced view, open tab) are saved by their views.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
+// Created: 2026-12-10
+//
+
+import Foundation
+
+/// Operator request 2026-12-10: "the settings should be persistent so last settings should be
+/// recalled when the app is reopened or updated".
+///
+/// Not kept, on purpose: an armed motion trigger, a running Repeat or recording (none should
+/// start by themselves).
+/// Values that follow the camera automatically are stored only while set by hand, so continuous
+/// autofocus and auto exposure do not cause a save every frame.
+struct SavedCameraSettings: Codable, Equatable {
+    var zoom: Double = 1
+    /// Lens position while focus is locked; nil = continuous autofocus.
+    var lockedLensPosition: Float?
+    /// Manual shutter (seconds) and ISO; nil = auto exposure.
+    var manualDuration: Double?
+    var manualISO: Float?
+    var exposureBias: Float = 0
+    var whiteBalance: WhiteBalanceMode = .auto
+    /// Temperature and tint for a locked or manual white balance.
+    var temperature: Float = 5500
+    var tint: Float = 0
+    var raw = false
+    var captureMode: CaptureMode = .single
+    var motionTrigger: MotionSensitivity = .off
+    /// Auto exposure was locked. Restored by locking again once the camera has settled, so it
+    /// holds today's light, not yesterday's. Fields added later must be optional, so settings
+    /// saved by an older version still load after an update.
+    var exposureLocked: Bool?
+
+    static let key = "cameraSettings"
+
+    static func load() -> SavedCameraSettings? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(SavedCameraSettings.self, from: data)
+    }
+
+    func save() {
+        if let data = try? JSONEncoder().encode(self) {
+            UserDefaults.standard.set(data, forKey: Self.key)
+        }
+    }
+
+    /// One line for the diagnostics log.
+    var summary: String {
+        var parts = [String(format: "zoom %.2f", zoom)]
+        parts.append(lockedLensPosition.map { String(format: "focus locked %.3f", $0) } ?? "focus auto")
+        if let d = manualDuration, let i = manualISO {
+            parts.append(String(format: "exposure manual 1/%.0f s ISO %.0f", 1 / d, i))
+        } else {
+            parts.append(exposureLocked == true ? "exposure auto, locked" : "exposure auto")
+        }
+        parts.append(String(format: "bias %.1f", exposureBias))
+        parts.append(whiteBalance == .auto ? "WB auto" : String(format: "WB %@ %.0f K tint %.0f", whiteBalance.rawValue, temperature, tint))
+        parts.append("RAW \(raw ? "on" : "off")")
+        parts.append("mode \(captureMode.rawValue)")
+        parts.append("trigger \(motionTrigger.rawValue)")
+        return parts.joined(separator: ", ")
+    }
+}

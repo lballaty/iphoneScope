@@ -22,9 +22,10 @@ struct CameraScreen: View {
     @AppStorage("nightMode") private var nightMode = false
     /// Live view shows the picture adjustments (Enhanced) or not (Original).
     @AppStorage("viewEnhanced") private var viewEnhanced = true
-    @State private var loupe = false
+    /// Saved between launches (operator request 2026-12-10), as is full screen.
+    @AppStorage("cameraLoupe") private var loupe = false
     @State private var tapPoint: CGPoint?
-    @State private var fullScreen = false
+    @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (question: String, command: RemoteCommand)?
 
@@ -38,7 +39,8 @@ struct CameraScreen: View {
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
                 camera.setExposureAnalysis(exposureWarnings)
-                camera.setLocalEnhanced(showAdjusted)
+                camera.setLocalEnhanced(showAdjusted, reason: "camera screen shown")
+                CaptureDiagnostics.mark("camera screen: Enhanced chip \(viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
@@ -56,14 +58,14 @@ struct CameraScreen: View {
                 camera.reviewSink = nil
                 camera.setStreaming(false)
                 camera.setExposureAnalysis(false)
-                camera.setLocalEnhanced(false)
+                camera.setLocalEnhanced(false, reason: "camera screen closed")
                 camera.stop()
             }
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
             .onChange(of: showAdjusted) { _, on in
-                camera.setLocalEnhanced(on)
+                camera.setLocalEnhanced(on, reason: "Enhanced chip, adjustments or phone temperature changed")
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
@@ -242,7 +244,7 @@ struct CameraScreen: View {
 
     /// Whether this phone's live view is showing the adjusted picture.
     private var showAdjusted: Bool {
-        viewEnhanced && !camera.picture.isNeutral
+        viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused
     }
 
     private var progressText: String? {

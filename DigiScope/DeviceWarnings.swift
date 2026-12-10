@@ -26,9 +26,92 @@ struct DeviceWarning: Codable, Equatable, Identifiable {
     var text: String
     var symbol: String
     var dismissible: Bool
+    /// What the user can do about it, shown when the warning is tapped.
+    var tips: [String]? = nil
 
     /// Kinds that make a long capture (video, stack, repeat) ask before starting when red.
     static let preflightKinds: Set<String> = ["thermal", "battery", "storage"]
+
+    /// Amber from 30% (operator request 2026-12-10: a battery warning with suggestions to slow
+    /// the drain, early enough for them to help), red below 10%. Nil while charging or above 30%.
+    static func battery(id: String, label: String, level: Float, charging: Bool, tips: [String]) -> DeviceWarning? {
+        guard level >= 0, !charging else { return nil }
+        let percent = Int((level * 100).rounded())
+        if percent < 10 {
+            return DeviceWarning(id: id, level: .red, text: "\(label) \(percent)% – charge soon. Tap for tips",
+                                 symbol: "battery.0percent", dismissible: false, tips: tips)
+        } else if percent < 30 {
+            return DeviceWarning(id: id, level: .amber, text: "\(label) \(percent)% – tap for tips to save power",
+                                 symbol: "battery.25percent", dismissible: false, tips: tips)
+        }
+        return nil
+    }
+
+    private static var lowPowerTip: [String] {
+        ProcessInfo.processInfo.isLowPowerModeEnabled ? [] : ["Turn on Low Power Mode (Settings → Battery)."]
+    }
+
+    /// Camera phone, most power first (iPhone 12 load tests 2026-12-10: Enhanced view ≈ 35% of a
+    /// processor core, live picture to the remote ≈ 10–25%, camera alone 2–7%).
+    static var cameraBatteryTips: [String] {
+        ["Set the view to Original – the Enhanced view uses the most power. Photos keep their adjustments.",
+         "Lock the remote phone while you wait – sending it the live picture uses power."]
+        + lowPowerTip
+        + ["Keep the phone out of the sun – a hot phone uses more power.",
+           "For long sessions, plug in a power bank."]
+    }
+
+    /// Remote phone (its own battery).
+    static var remoteBatteryTips: [String] {
+        ["Turn the screen brightness down.",
+         "Lock this phone while you wait – the camera phone keeps working on its own."]
+        + lowPowerTip
+        + ["Set this phone's picture to Original – that also saves the camera phone's battery.",
+           "For long sessions, plug in a power bank."]
+    }
+}
+
+/// Remote phone: watches its own battery (the camera phone's warnings arrive in RemoteState).
+@MainActor
+final class OwnBatteryMonitor: ObservableObject {
+    @Published private(set) var warning: DeviceWarning?
+    private var observers: [NSObjectProtocol] = []
+
+    func start() {
+        guard observers.isEmpty else { return }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [UIDevice.batteryLevelDidChangeNotification,
+                                          UIDevice.batteryStateDidChangeNotification,
+                                          .NSProcessInfoPowerStateDidChange]
+        observers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            }
+        }
+        update()
+    }
+
+    func stop() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+    }
+
+    private func update() {
+        let device = UIDevice.current
+        let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
+        let charging = CaptureDiagnostics.fakeBattery == nil
+            && (device.batteryState == .charging || device.batteryState == .full)
+        let next = DeviceWarning.battery(id: "remoteBattery", label: "This phone's battery", level: level,
+                                         charging: charging, tips: DeviceWarning.remoteBatteryTips)
+        guard next != warning else { return }
+        if let next {
+            CaptureDiagnostics.mark("warning \(next.level.rawValue): \(next.text)")
+        } else if let old = warning {
+            CaptureDiagnostics.mark("warning cleared: \(old.text)")
+        }
+        warning = next
+    }
 }
 
 extension RemoteState {
@@ -83,6 +166,10 @@ final class DeviceWarningMonitor {
             center.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updateBattery() }
             },
+            // The Low Power Mode tip is only offered while it is off.
+            center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateBattery() }
+            },
         ]
         storageTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkStorage() }
@@ -98,10 +185,13 @@ final class DeviceWarningMonitor {
         let state = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
         switch state {
         case .critical:
-            set(DeviceWarning(id: "thermal", level: .red, text: "Phone too hot – camera may stop",
+            set(DeviceWarning(id: "thermal", level: .red,
+                              text: "Phone too hot – camera may stop. Enhanced view off; photos still enhanced",
                               symbol: "thermometer.sun.fill", dismissible: false))
         case .serious:
-            set(DeviceWarning(id: "thermal", level: .amber, text: "Phone hot – shade it or pause",
+            // CameraModel.pausesViewEnhancement: the live views show the original while hot.
+            set(DeviceWarning(id: "thermal", level: .amber,
+                              text: "Phone hot – Enhanced view off to cool it; photos still enhanced",
                               symbol: "thermometer.sun", dismissible: false))
         default:
             clear("thermal")
@@ -113,17 +203,10 @@ final class DeviceWarningMonitor {
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
         let charging = CaptureDiagnostics.fakeBattery == nil
             && (device.batteryState == .charging || device.batteryState == .full)
-        guard level >= 0, !charging else {
-            clear("battery")
-            return
-        }
-        let percent = Int((level * 100).rounded())
-        if percent < 10 {
-            set(DeviceWarning(id: "battery", level: .red, text: "Battery \(percent)% – charge soon",
-                              symbol: "battery.0percent", dismissible: false))
-        } else if percent < 20 {
-            set(DeviceWarning(id: "battery", level: .amber, text: "Battery \(percent)%",
-                              symbol: "battery.25percent", dismissible: false))
+        // "Camera phone" so the remote, which also watches its own battery, can tell them apart.
+        if let warning = DeviceWarning.battery(id: "battery", label: "Camera phone battery", level: level,
+                                               charging: charging, tips: DeviceWarning.cameraBatteryTips) {
+            set(warning)
         } else {
             clear("battery")
         }

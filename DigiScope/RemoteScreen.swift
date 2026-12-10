@@ -20,9 +20,13 @@ struct RemoteScreen: View {
     @AppStorage("nightMode") private var nightMode = false
     /// This phone's live picture shows the picture adjustments (Enhanced) or not (Original).
     @AppStorage("remoteViewEnhanced") private var viewEnhanced = true
-    @State private var loupe = false
+    /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
+    /// whenever the camera connection changes, so the remote is never stuck without its top bar.
+    @AppStorage("remoteLoupe") private var loupe = false
     @State private var showReview = false
     @State private var fullScreen = false
+    /// This phone's own battery (the camera phone's warnings come with its state).
+    @StateObject private var battery = OwnBatteryMonitor()
 
     var body: some View {
         VStack(spacing: 8) {
@@ -60,7 +64,8 @@ struct RemoteScreen: View {
                 }
                 .overlay(alignment: .topLeading) {
                     PictureStatusRow(state: state, enhanced: $viewEnhanced,
-                                     onDismissWarning: { link.send(.dismissWarning($0)) })
+                                     onDismissWarning: { link.send(.dismissWarning($0)) },
+                                     ownWarnings: battery.warning.map { [$0] } ?? [])
                         .padding(8)
                 }
                 .overlay(alignment: .topTrailing) {
@@ -112,6 +117,7 @@ struct RemoteScreen: View {
             UIApplication.shared.isIdleTimerDisabled = true
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
+            battery.start()
             if CaptureDiagnostics.fakeRemote {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     link.injectDiagnosticsSample(state: CameraModel().snapshot,
@@ -119,14 +125,20 @@ struct RemoteScreen: View {
                 }
             }
         }
-        .onDisappear { link.exposureAnalysisEnabled = false }
+        .onDisappear {
+            link.exposureAnalysisEnabled = false
+            battery.stop()
+        }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
         .onChange(of: viewEnhanced) { _, on in link.send(.setPreviewEnhanced(on)) }
         .onChange(of: link.connectedPeer) { _, peer in
-            // A fresh connection starts without loupe, and with the enhanced picture, on the camera side.
-            loupe = false
-            if peer != nil { link.send(.setPreviewEnhanced(viewEnhanced)) }
+            // A fresh connection starts without loupe and with the enhanced picture on the camera
+            // side, so send this remote's saved choices.
+            if peer != nil {
+                link.send(.setPreviewEnhanced(viewEnhanced))
+                link.send(.setPreviewLoupe(loupe))
+            }
             // Losing the camera must not leave the remote stuck without its top bar.
             fullScreen = false
         }

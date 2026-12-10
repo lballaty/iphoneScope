@@ -57,6 +57,8 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 6. Press the round **shutter** button, or a **volume button**. With the default 2-second timer, the phone waits 2 seconds, then takes the photo once any shake has settled.
 7. The photo is saved to your **Photos** app. Allow Photos access the first time.
 
+**Your settings are remembered** when you close the app, restart the phone or update the app: zoom, a locked focus, exposure (manual values, compensation, the exposure lock), white balance, RAW, mode, trigger sensitivity, picture adjustments, Repeat, timer, grid, night mode, Enhanced/Original, loupe, full screen and the open tab. A locked exposure is locked again once the camera has settled on the current light. These are not remembered, so nothing starts by itself: an armed trigger, a running Repeat or video. On the remote, full screen isn't remembered either, so the remote never opens without its top bar.
+
 ## The camera screen
 
 From top to bottom:
@@ -79,8 +81,8 @@ When something about the camera phone could stop you shooting, a coloured line a
 
 | Warning | When it appears | What to do |
 |---|---|---|
-| **Phone hot** (amber) / **Phone too hot – camera may stop** (red) | iOS reports the phone as hot / critically hot | Shade the phone, take it out of a case, pause. iOS may stop the camera when it's critically hot. |
-| **Battery n%** (amber below 20%, red below 10%) | Not shown while charging | Charge, or plug in a power bank. |
+| **Phone hot – Enhanced view off** (amber) / **Phone too hot – camera may stop** (red) | iOS reports the phone as hot / critically hot | While hot, both phones show the **Original** picture to cool the phone: the Enhanced view is what heats it most. **Photos and videos still get the adjustments.** The Enhanced view comes back by itself once the phone has cooled. Shade the phone, take it out of a case, pause; charging adds heat too. iOS may stop the camera when it's critically hot. |
+| **Camera phone battery n%** (amber below 30%, red below 10%) / **This phone's battery n%** (the remote's own) | Not shown while charging | **Tap it for tips** to make the battery last, most effective first: set the view to Original, lock the remote while you wait, Low Power Mode, keep the phone out of the sun, a power bank. |
 | **Storage low** (amber below 2 GB) / **Storage almost full** (red below 500 MB) | Checked every minute and before a video, stack or Repeat run | Free space on the phone. |
 | **Photo / Video / Timelapse not saved – reason** (red) | Saving to Photos failed | Read the reason (often Photos access); tap **×** to close it. It stays until you do. |
 | **Camera paused: reason** (red) | iOS took the camera away, e.g. the app went to the background, another app is using the camera, or the phone is too hot | Goes away by itself when the camera is back. A video or Repeat run stops and is saved. |

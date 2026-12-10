@@ -16,11 +16,14 @@ struct PictureStatusRow: View {
     @Binding var enhanced: Bool
     /// Close a dismissible warning (sends .dismissWarning on either phone).
     var onDismissWarning: (String) -> Void = { _ in }
+    /// This phone's own warnings (the remote's battery), after the camera phone's.
+    var ownWarnings: [DeviceWarning] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !state.warnings.isEmpty {
-                WarningStrip(warnings: state.warnings, onDismiss: onDismissWarning)
+            let warnings = state.warnings + ownWarnings
+            if !warnings.isEmpty {
+                WarningStrip(warnings: warnings, onDismiss: onDismissWarning)
             }
             HStack(spacing: 6) {
                 ShakeDot(level: state.shake)
@@ -56,12 +59,37 @@ struct PictureStatusRow: View {
     }
 }
 
+/// What to do about a warning, opened by tapping it (battery: ways to slow the drain).
+struct TipsBox: View {
+    let tips: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(tips, id: \.self) { tip in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•")
+                    Text(tip).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.white)
+        .padding(8)
+        .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Tips: " + tips.joined(separator: " "))
+    }
+}
+
 /// Device warnings at the top of the live picture: amber or red lines, at most two shown, then
-/// "+n more". Dismissible ones (save failed, skipped video frames) have a close button.
+/// "+n more". Dismissible ones (save failed, skipped video frames) have a close button; ones
+/// with tips (battery) open them when tapped.
 struct WarningStrip: View {
     let warnings: [DeviceWarning]
     let onDismiss: (String) -> Void
     @State private var expanded = false
+    /// The warning whose tips are open (tap the warning to open or close them).
+    @State private var openTips: String?
 
     private static let visible = 2
 
@@ -86,14 +114,41 @@ struct WarningStrip: View {
         }
     }
 
+    @ViewBuilder
     private func line(_ warning: DeviceWarning) -> some View {
+        if let tips = warning.tips, !tips.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Button {
+                    openTips = openTips == warning.id ? nil : warning.id
+                    CaptureDiagnostics.mark("warning tips \(openTips == warning.id ? "opened" : "closed"): \(warning.id)")
+                } label: {
+                    bar(warning, hasTips: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(openTips == warning.id ? "Hides the tips" : "Shows tips")
+                if openTips == warning.id {
+                    TipsBox(tips: tips)
+                }
+            }
+        } else {
+            bar(warning, hasTips: false)
+        }
+    }
+
+    private func bar(_ warning: DeviceWarning, hasTips: Bool) -> some View {
         let red = warning.level == .red
         return HStack(spacing: 6) {
             Image(systemName: warning.symbol)
                 .accessibilityHidden(true)
+            // Two lines: the hot-phone warning explains that the Enhanced view is off.
             Text(warning.text)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+            if hasTips {
+                Image(systemName: openTips == warning.id ? "chevron.up.circle" : "info.circle")
+                    .accessibilityHidden(true)
+            }
             if warning.dismissible {
                 Button {
                     onDismiss(warning.id)

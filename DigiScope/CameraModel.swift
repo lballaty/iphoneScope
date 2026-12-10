@@ -18,6 +18,7 @@
 //
 
 import AVFoundation
+import Combine
 import CoreImage
 import CoreMotion
 import ImageIO
@@ -100,6 +101,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var message: String?
     /// On-screen warnings (too hot, battery, storage, save failed, camera paused, skipped frames).
     @Published var warnings: [DeviceWarning] = []
+    /// The phone is hot: live views show the original picture (photos stay adjusted).
+    @Published var viewEnhancementPaused = false
     @MainActor private(set) lazy var warningMonitor = DeviceWarningMonitor { [weak self] list in
         self?.warnings = list
     }
@@ -165,6 +168,23 @@ final class CameraModel: NSObject, ObservableObject {
     private static let localMaxFPS = 30.0
     /// The adjusted live view's rate while recording, leaving time for the video's own frames.
     private static let localRecordingFPS = 15.0
+    /// Haze black levels are re-measured this often for the live view and the stream, not every
+    /// frame: the read-back is the slow part, and a scene's haze changes slowly (as for video).
+    private static let hazeBlackInterval = 0.5
+    /// Haze black levels reused across live-view / stream frames, with when and for what they
+    /// were measured (frameQueue). The stream keeps its own: its loupe crop has other blacks.
+    private var localHazeBlack: (levels: HazeFilter.BlackLevels, at: Date)?
+    private var streamHazeBlack: (levels: HazeFilter.BlackLevels, at: Date, loupe: Bool)?
+    /// Frame-queue time per part since the last load line (frameQueue).
+    private var frameWork = FrameWork()
+    struct FrameWork {
+        var local = 0.0, localFrames = 0
+        var stream = 0.0, streamFrames = 0
+        var black = 0.0, blackCount = 0
+    }
+    /// Thermal state as last read by the frame handler, re-read once a second (frameQueue).
+    private var frameThermal = ProcessInfo.ThermalState.nominal
+    private var frameThermalRead = Date.distantPast
     private static let pictureKey = "pictureSettings"
     private static let stabilizeKey = "stabilizeVideo"
 
@@ -312,10 +332,95 @@ final class CameraModel: NSObject, ObservableObject {
         // are already saved) and still makes its timelapse.
         stopRecording()
         stopRepeat(reason: "camera stopped")
+        saveSettingsIfChanged()
         motionMonitor.stop()
         sessionQueue.async {
             if self.session.isRunning { self.session.stopRunning() }
         }
+    }
+
+    // MARK: - Saved settings
+
+    /// Last settings written (main); nil until they have been restored at startup, so the
+    /// defaults of a starting camera never overwrite what was saved.
+    private var savedSettings: SavedCameraSettings?
+    private var settingsSaver: AnyCancellable?
+
+    /// The settings as they are now (main).
+    private func currentSettings() -> SavedCameraSettings {
+        var s = SavedCameraSettings()
+        s.zoom = Double(zoom)
+        s.lockedLensPosition = isFocusLocked ? lensPosition : nil
+        if isManualExposure {
+            s.manualDuration = exposureDuration
+            s.manualISO = iso
+        } else if isExposureLocked {
+            s.exposureLocked = true
+        }
+        s.exposureBias = exposureBias
+        s.whiteBalance = whiteBalance
+        if whiteBalance != .auto {
+            s.temperature = temperature
+            s.tint = tint
+        }
+        s.raw = rawEnabled
+        s.captureMode = captureMode
+        s.motionTrigger = motionTrigger
+        return s
+    }
+
+    /// Main. Writes the settings if they differ from the last ones written.
+    private func saveSettingsIfChanged() {
+        guard let last = savedSettings else { return }
+        // Burst and Stack hold focus and exposure for the shot (seen saved on the iPhone 12,
+        // 2026-12-10); save what is left once the capture is over (isCapturing changing
+        // triggers the next check).
+        guard !isCapturing else { return }
+        let now = currentSettings()
+        guard now != last else { return }
+        now.save()
+        savedSettings = now
+        CaptureDiagnostics.mark("settings saved: \(now.summary)")
+    }
+
+    /// Main, once per launch when the camera is running: puts back the last settings, then
+    /// saves any later change (checked at most once a second).
+    private func restoreSettings() {
+        guard settingsSaver == nil else { return }
+        if let s = SavedCameraSettings.load() {
+            setZoom(CGFloat(s.zoom))
+            if s.whiteBalance != .auto {
+                setWhiteBalance(temperature: s.temperature, tint: s.tint)
+                whiteBalance = s.whiteBalance
+            }
+            if let d = s.manualDuration, let i = s.manualISO {
+                setManualExposure(duration: d, iso: i)
+            } else if s.exposureLocked == true {
+                // Lock once auto exposure has settled on the current light.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    guard !self.isExposureLocked, !self.isManualExposure else { return }
+                    self.toggleExposureLock()
+                    CaptureDiagnostics.mark("settings restored: exposure locked again after settling")
+                }
+            }
+            if s.exposureBias != 0 { setExposureBias(s.exposureBias) }
+            if let lens = s.lockedLensPosition { setLensPosition(lens) }
+            setRaw(s.raw)
+            setCaptureMode(s.captureMode)
+            setMotionTrigger(s.motionTrigger)
+            CaptureDiagnostics.mark("settings restored: \(s.summary)")
+            if s.raw && !rawSupported {
+                CaptureDiagnostics.mark("settings restored: RAW was on but this camera has no RAW")
+            }
+        } else {
+            CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
+        }
+        // What was restored counts as saved; the device reports locks back a moment later,
+        // and the first check after that writes the settings if they really differ.
+        savedSettings = SavedCameraSettings.load() ?? currentSettings()
+        settingsSaver = objectWillChange
+            .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in self?.saveSettingsIfChanged() }
     }
 
     // MARK: - Load logging
@@ -341,11 +446,16 @@ final class CameraModel: NSObject, ObservableObject {
         let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
         let haze = picture.haze.rawValue, neutral = picture.isNeutral
         frameQueue.async {
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@",
+            let w = self.frameWork
+            self.frameWork = FrameWork()
+            func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
-                                           thermal, Int(battery * 100), charging ? " charging" : ""))
+                                           thermal, Int(battery * 100), charging ? " charging" : "",
+                                           w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
+                                           w.blackCount, ms(w.black, w.blackCount)))
         }
     }
 
@@ -506,6 +616,7 @@ final class CameraModel: NSObject, ObservableObject {
                 self.rawSupported = raw
                 self.status = .running
                 MainActor.assumeIsolated { self.warningMonitor.start() }
+                self.restoreSettings()
                 if CaptureDiagnostics.startWithRaw, raw {
                     self.rawEnabled = true
                     CaptureDiagnostics.mark("RAW on (diagnostics)")
@@ -966,8 +1077,13 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// This phone's own live view: adjusted frames are delivered to localFrameSink while on.
-    func setLocalEnhanced(_ on: Bool) {
-        frameQueue.async { self.localEnhanced = on }
+    func setLocalEnhanced(_ on: Bool, reason: String) {
+        frameQueue.async {
+            if self.localEnhanced != on {
+                CaptureDiagnostics.mark("adjusted live view \(on ? "on" : "off") (\(reason))")
+            }
+            self.localEnhanced = on
+        }
     }
 
     /// Exposure warnings on this phone (histogram + blown-highlight overlay).
@@ -1743,15 +1859,32 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
         let now = Date()
+        if now.timeIntervalSince(frameThermalRead) >= 1 {
+            frameThermalRead = now
+            let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
+            if thermal != frameThermal {
+                let paused = Self.pausesViewEnhancement(thermal)
+                let (local, stream) = Self.liveRates(thermal: thermal, recording: recordingActive)
+                CaptureDiagnostics.mark(String(format: "live view: thermal %@ -> enhanced views %@, adjusted live view %.0f fps, remote stream %.0f fps",
+                                               Self.thermalName(thermal), paused ? "PAUSED (photos still adjusted)" : "allowed",
+                                               local, stream))
+                frameThermal = thermal
+                DispatchQueue.main.async {
+                    if self.viewEnhancementPaused != paused { self.viewEnhancementPaused = paused }
+                }
+            }
+        }
+        let hot = Self.pausesViewEnhancement(frameThermal)
+        let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive)
         let wantDetect = detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
-        let wantLocal = localEnhanced && localFrameSink != nil && !framePicture.isNeutral
-            && now.timeIntervalSince(lastLocalFrame) >= 1.0 / (recordingActive ? Self.localRecordingFPS : Self.localMaxFPS)
+        let wantLocal = localEnhanced && !hot && localFrameSink != nil && !framePicture.isNeutral
+            && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
-            && sinceLast >= 1.0 / Self.streamMaxFPS
+            && sinceLast >= 1.0 / streamFPS
         guard wantAnalysis || wantLocal || wantStream || wantDetect,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
@@ -1806,20 +1939,40 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         if wantLocal, let localSink = localFrameSink {
             let localStarted = CACurrentMediaTime()
-            defer { if recordingActive { frameStats.localViewTotal += CACurrentMediaTime() - localStarted } }
+            defer {
+                let spent = CACurrentMediaTime() - localStarted
+                frameWork.local += spent
+                frameWork.localFrames += 1
+                if recordingActive { frameStats.localViewTotal += spent }
+            }
             lastLocalFrame = now
             let e = frame.extent
             let scale = min(1, Self.localLongSide / max(e.width, e.height))
             let small = frame
                 .transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
                 .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            let adjusted = PictureFilter.apply(small, settings: framePicture, context: ciContext)
+            var black: HazeFilter.BlackLevels?
+            if framePicture.haze != .off {
+                if let cached = localHazeBlack, now.timeIntervalSince(cached.at) < Self.hazeBlackInterval {
+                    black = cached.levels
+                } else {
+                    let levels = measureHazeBlack(small)
+                    localHazeBlack = (levels, now)
+                    black = levels
+                }
+            }
+            let adjusted = PictureFilter.apply(small, settings: framePicture, context: ciContext, hazeBlack: black)
             if let image = ciContext.createCGImage(adjusted, from: small.extent) {
                 localSink(image)
             }
         }
 
         guard wantStream, let sink = frameSink else { return }
+        let streamStarted = CACurrentMediaTime()
+        defer {
+            frameWork.stream += CACurrentMediaTime() - streamStarted
+            frameWork.streamFrames += 1
+        }
         var image = frame
         let full = image.extent
         if streamLoupe {
@@ -1831,8 +1984,19 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         image = image
             .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        if streamEnhanced {
-            image = PictureFilter.apply(image, settings: framePicture, context: ciContext)
+        if streamEnhanced && !hot {
+            var black: HazeFilter.BlackLevels?
+            if framePicture.haze != .off {
+                if let cached = streamHazeBlack, cached.loupe == streamLoupe,
+                   now.timeIntervalSince(cached.at) < Self.hazeBlackInterval {
+                    black = cached.levels
+                } else {
+                    let levels = measureHazeBlack(image)
+                    streamHazeBlack = (levels, now, streamLoupe)
+                    black = levels
+                }
+            }
+            image = PictureFilter.apply(image, settings: framePicture, context: ciContext, hazeBlack: black)
         }
         guard let colourSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let jpeg = ciContext.jpegRepresentation(
@@ -1842,5 +2006,34 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         awaitingAck = true
         lastFrameSent = now
         sink(jpeg)
+    }
+
+    /// Haze black levels of a live frame, timed for the load line (frameQueue).
+    private func measureHazeBlack(_ image: CIImage) -> HazeFilter.BlackLevels {
+        let started = CACurrentMediaTime()
+        defer {
+            frameWork.black += CACurrentMediaTime() - started
+            frameWork.blackCount += 1
+        }
+        return HazeFilter.blackLevels(of: image, context: ciContext)
+    }
+
+    /// A hot phone shows the original picture on both screens; photos and videos keep their
+    /// adjustments. Operator rule 2026-12-10: when overheating, enhancement goes into the photos
+    /// only, and the user is told why. The adjusted live view and the adjusted stream were most of
+    /// the app's CPU on an iPhone 12 (load test 2026-12-10: 52% with the enhanced view, ~5% without).
+    static func pausesViewEnhancement(_ thermal: ProcessInfo.ThermalState) -> Bool {
+        thermal == .serious || thermal == .critical
+    }
+
+    /// Frame-rate caps (adjusted live view, remote stream) for the phone's temperature; a hot
+    /// phone also sends the remote fewer frames. The plain camera preview is unaffected.
+    static func liveRates(thermal: ProcessInfo.ThermalState, recording: Bool) -> (local: Double, stream: Double) {
+        let local = recording ? localRecordingFPS : localMaxFPS
+        switch thermal {
+        case .critical: return (local, 4)
+        case .serious: return (local, 8)
+        default: return (local, streamMaxFPS)
+        }
     }
 }
