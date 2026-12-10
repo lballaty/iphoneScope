@@ -10,6 +10,7 @@
 //              Further launch arguments for reproducing without touching the phone:
 //                -diagCaptureFormat jpeg|hevc   force the photo format
 //                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
+//                -diagZoom Z                    set zoom to Z before those photos
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>
@@ -39,12 +40,25 @@ enum CaptureDiagnostics {
         return codec
     }
 
-    /// Takes -diagAutoShoot N photos, 5 s apart, starting 5 s after this call (diagnostics only).
+    /// Same without zoom control (-diagZoom is ignored).
     static func scheduleAutoShoot(_ shoot: @escaping @MainActor () -> Void) {
+        scheduleAutoShoot(setZoom: { _ in }, shoot: shoot)
+    }
+
+    /// Takes -diagAutoShoot N photos, 5 s apart, starting 5 s after this call (diagnostics only).
+    /// With -diagZoom Z, sets the zoom to Z first.
+    static func scheduleAutoShoot(setZoom: @escaping @MainActor (Double) -> Void,
+                                  shoot: @escaping @MainActor () -> Void) {
         guard isEnabled else { return }
         let count = UserDefaults.standard.integer(forKey: "diagAutoShoot")
         guard count > 0 else { return }
+        let zoom = UserDefaults.standard.double(forKey: "diagZoom")
         Task { @MainActor in
+            if zoom >= 1 {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                log.info("auto-shoot zoom \(zoom)")
+                setZoom(zoom)
+            }
             for i in 1...count {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 log.info("auto-shoot \(i) of \(count)")
