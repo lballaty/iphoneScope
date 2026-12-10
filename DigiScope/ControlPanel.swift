@@ -59,6 +59,10 @@ struct ControlPanel: View {
             shutterRow
         }
         .font(.subheadline)
+        // Always take the panel's full height; the live picture above gives way instead. Without
+        // this, on a 320 x 693 pt screen (iPhone 12, Display Zoom) the Shoot tab was squeezed and
+        // its note drew over the timer and shutter row.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Focus
