@@ -202,6 +202,7 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     func send(_ command: RemoteCommand) {
+        if command != .frameAck { CaptureDiagnostics.mark("link sent \(command)") }
         send(Packet(command: command, state: nil))
     }
 
@@ -312,8 +313,21 @@ extension RemoteLink: MCSessionDelegate {
             return
         }
         DispatchQueue.main.async {
-            if let command = packet.command { self.onCommand?(command) }
-            if let state = packet.state { self.remoteState = state }
+            if let command = packet.command {
+                if command != .frameAck { CaptureDiagnostics.mark("link received \(command)") }
+                self.onCommand?(command)
+            }
+            if let state = packet.state {
+                if let old = self.remoteState {
+                    if old.isRecording != state.isRecording {
+                        CaptureDiagnostics.mark("link state: recording \(state.isRecording)")
+                    }
+                    if old.isArmed != state.isArmed || old.shake != state.shake {
+                        CaptureDiagnostics.mark("link state: armed \(state.isArmed), shake \(state.shake)")
+                    }
+                }
+                self.remoteState = state
+            }
         }
     }
 

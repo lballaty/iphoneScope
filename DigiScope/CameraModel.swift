@@ -210,6 +210,9 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastDetect = Date.distantPast
     private var detectCooldownUntil = Date.distantPast
     private var frameShakeStill = true
+    /// Last once-a-second diagnostics line while armed (main) and from the detector (frameQueue).
+    private var lastArmedTick = Date.distantPast
+    private var lastDetectTick = Date.distantPast
     private static let detectInterval = 0.2
     private static let triggerCooldown = 5.0
     /// A video started by the motion trigger stops after this many seconds.
@@ -269,6 +272,12 @@ final class CameraModel: NSObject, ObservableObject {
             shake = level
             let still = level == .still
             frameQueue.async { self.frameShakeStill = still }
+        }
+        if isArmed, now.timeIntervalSince(lastArmedTick) >= 1 {
+            lastArmedTick = now
+            CaptureDiagnostics.mark(String(format: "armed tick: shake %@, peak rotation %.4f rad/s (still < %.3f), acceleration %.4f g (still < %.3f)",
+                                           level.rawValue, peak, MotionMonitor.stillRotation,
+                                           acceleration, MotionMonitor.stillAcceleration))
         }
 
         if rotation < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration {
@@ -1293,6 +1302,11 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             if frameShakeStill {
                 let grid = SceneMotionDetector.grid(from: frame, context: ciContext)
                 let (score, fire) = detector.feed(grid, sensitivity: detectSensitivity)
+                if now.timeIntervalSince(lastDetectTick) >= 1 {
+                    lastDetectTick = now
+                    CaptureDiagnostics.mark(String(format: "detect tick: score %.4f (threshold %.4f)",
+                                                   score, detectSensitivity.threshold ?? -1))
+                }
                 if let threshold = detectSensitivity.threshold, score > threshold / 2 || fire {
                     CaptureDiagnostics.mark(String(format: "motion score %.4f (threshold %.4f)%@",
                                                    score, threshold, fire ? " FIRE" : ""))
