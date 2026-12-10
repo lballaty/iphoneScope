@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture settings, capture mode, shake level
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture settings, capture mode, shake level, video and motion-trigger state
 //
 
 import MultipeerConnectivity
@@ -36,6 +36,9 @@ enum RemoteCommand: Codable, Equatable {
     case setCaptureMode(CaptureMode)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
+    /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
+    case setMotionTrigger(MotionSensitivity)
+    case setArmed(Bool)
     /// Picture adjustments (haze, detail, contrast, shadows, highlights) for saved photos.
     case setPicture(PictureSettings)
     /// Remote's own live picture: true = with picture adjustments, false = original.
@@ -79,6 +82,8 @@ struct RemoteState: Codable, Equatable {
     var stabilizeVideo: Bool
     var isRecording: Bool
     var recordingSeconds: Int
+    var motionTrigger: MotionSensitivity
+    var isArmed: Bool
     var picture: PictureSettings
     var countdown: Int?
     var isWaitingForSteady: Bool

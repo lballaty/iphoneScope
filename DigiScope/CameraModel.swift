@@ -8,10 +8,12 @@
 //              the same focus/exposure/colour, aligned and averaged into one photo), picture adjustments
 //              (haze, detail, contrast, shadows, highlights) on saved photos and optionally on the
 //              live view of either phone, exposure analysis, live picture + photo review for a remote phone,
-//              shake meter and "moved during the shot" from one continuous motion feed (MotionMonitor).
+//              shake meter and "moved during the shot" from one continuous motion feed (MotionMonitor),
+//              video recording from the live frames (VideoRecorder) with optional stabilization, and
+//              the scene-motion trigger (SceneMotionDetector) that shoots when something moves.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode, shake meter
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode, shake meter, video mode, motion trigger
 //
 
 import AVFoundation
@@ -70,6 +72,9 @@ final class CameraModel: NSObject, ObservableObject {
     // Video recording
     @Published var isRecording = false
     @Published var recordingSeconds = 0
+    // Scene-motion trigger
+    @Published var motionTrigger: MotionSensitivity = .off
+    @Published var isArmed = false
     /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
     @Published var picture: PictureSettings = CameraModel.loadPicture()
     // Capture progress
@@ -152,6 +157,17 @@ final class CameraModel: NSObject, ObservableObject {
     private var recordingID = 0
     private var interruptionObserver: NSObjectProtocol?
 
+    // Scene-motion trigger (frameQueue only, except where noted).
+    private var detector = SceneMotionDetector()
+    private var detectSensitivity: MotionSensitivity = .off
+    private var lastDetect = Date.distantPast
+    private var detectCooldownUntil = Date.distantPast
+    private var frameShakeStill = true
+    private static let detectInterval = 0.2
+    private static let triggerCooldown = 5.0
+    /// A video started by the motion trigger stops after this many seconds.
+    static let triggeredVideoSeconds = 10
+
     // MARK: - Lifecycle
 
     func start() {
@@ -202,7 +218,11 @@ final class CameraModel: NSObject, ObservableObject {
         let peak = recentRotation.map(\.1).max() ?? rotation
         let level: ShakeLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
             ? .still : peak < MotionMonitor.settlingRotation ? .settling : .shaking
-        if level != shake { shake = level }
+        if level != shake {
+            shake = level
+            let still = level == .still
+            frameQueue.async { self.frameShakeStill = still }
+        }
 
         if rotation < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration {
             if calmSince == nil { calmSince = now }
@@ -516,6 +536,58 @@ final class CameraModel: NSObject, ObservableObject {
                 connection.preferredVideoStabilizationMode = mode
             }
             CaptureDiagnostics.mark("video stabilization \(mode == .off ? "off" : "standard")")
+        }
+    }
+
+    // MARK: - Scene-motion trigger
+
+    func setMotionTrigger(_ sensitivity: MotionSensitivity) {
+        motionTrigger = sensitivity
+        if sensitivity == .off { setArmed(false) } else { updateDetector() }
+    }
+
+    func setArmed(_ on: Bool) {
+        isArmed = on && motionTrigger != .off
+        updateDetector()
+        CaptureDiagnostics.mark("motion trigger \(isArmed ? "armed" : "disarmed") (\(motionTrigger.rawValue))")
+    }
+
+    private func updateDetector() {
+        let sensitivity = isArmed ? motionTrigger : .off
+        frameQueue.async {
+            self.detectSensitivity = sensitivity
+            self.detector.reset()
+        }
+    }
+
+    /// Main queue: the detector saw motion while the phone was still.
+    private func motionTriggered() {
+        guard isArmed, !isBusy, !isRecording, case .running = status else {
+            // Not taken (busy or disarmed meanwhile): let the detector look again.
+            frameQueue.async {
+                self.detectCooldownUntil = Date()
+                self.detector.reset()
+            }
+            return
+        }
+        show("Motion detected")
+        CaptureDiagnostics.mark("motion trigger fired (mode \(captureMode.rawValue))")
+        if captureMode == .video {
+            startRecording(maxSeconds: Self.triggeredVideoSeconds)
+        } else {
+            shutter(delay: 0)
+        }
+        // Cooldown starts when the capture (or the 10 s video) has finished.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            while self.isBusy || self.isRecording {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            let until = Date().addingTimeInterval(Self.triggerCooldown)
+            self.frameQueue.async {
+                self.detectCooldownUntil = until
+                self.detector.reset()
+            }
         }
     }
 
@@ -991,6 +1063,8 @@ final class CameraModel: NSObject, ObservableObject {
             stabilizeVideo: stabilizeVideo,
             isRecording: isRecording,
             recordingSeconds: recordingSeconds,
+            motionTrigger: motionTrigger,
+            isArmed: isArmed,
             picture: picture,
             countdown: countdown,
             isWaitingForSteady: isWaitingForSteady,
@@ -1026,6 +1100,8 @@ final class CameraModel: NSObject, ObservableObject {
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
+        case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
+        case .setArmed(let on): setArmed(on)
         case .setPicture(let settings): setPicture(settings)
         case .setPreviewEnhanced(let on):
             frameQueue.async { self.streamEnhanced = on }
@@ -1077,6 +1153,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             recordFrame(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
         }
         let now = Date()
+        let wantDetect = detectSensitivity != .off && now >= detectCooldownUntil
+            && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let wantLocal = localEnhanced && localFrameSink != nil && !framePicture.isNeutral
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / Self.localMaxFPS
@@ -1084,11 +1162,31 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / Self.streamMaxFPS
-        guard wantAnalysis || wantLocal || wantStream,
+        guard wantAnalysis || wantLocal || wantStream || wantDetect,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        if wantDetect {
+            lastDetect = now
+            if frameShakeStill {
+                let grid = SceneMotionDetector.grid(from: frame, context: ciContext)
+                let (score, fire) = detector.feed(grid, sensitivity: detectSensitivity)
+                if let threshold = detectSensitivity.threshold, score > threshold / 2 || fire {
+                    CaptureDiagnostics.mark(String(format: "motion score %.4f (threshold %.4f)%@",
+                                                   score, threshold, fire ? " FIRE" : ""))
+                }
+                if fire {
+                    // Held off until the main queue sets the real cooldown after the capture.
+                    detectCooldownUntil = now.addingTimeInterval(3600)
+                    DispatchQueue.main.async { self.motionTriggered() }
+                }
+            } else {
+                // The phone is moving: everything changes, so start the background afresh.
+                detector.reset()
+            }
+        }
 
         if wantAnalysis {
             lastAnalysis = now

@@ -5,7 +5,7 @@
 //              top left of the live picture (shake dot, Enhanced/Original chip).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shake dot and status row
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shake dot, REC and ARMED labels in the status row
 //
 
 import SwiftUI
@@ -20,6 +20,16 @@ struct PictureStatusRow: View {
             ShakeDot(level: state.shake)
             if state.isRecording {
                 RecordingLabel(seconds: state.recordingSeconds)
+            }
+            if state.isArmed {
+                Text("ARMED")
+                    .font(.caption.bold())
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .foregroundStyle(.black)
+                    .background(Color.yellow, in: Capsule())
+                    .accessibilityLabel("Motion trigger armed")
             }
             if !state.picture.isNeutral {
                 EnhancedViewChip(enhanced: $enhanced)

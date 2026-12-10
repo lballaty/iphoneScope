@@ -8,7 +8,7 @@
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Picture view in Colour tab
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Picture view in Colour tab; Video mode, stabilize, motion trigger in Shoot tab
 //
 
 import SwiftUI
@@ -263,6 +263,23 @@ struct ControlPanel: View {
                 .pickerStyle(.segmented)
                 .disabled(state.isRecording)
             }
+            HStack {
+                Text("Trigger")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 60, alignment: .leading)
+                Picker("Motion trigger", selection: Binding(get: { state.motionTrigger },
+                                                            set: { send(.setMotionTrigger($0)) })) {
+                    ForEach(MotionSensitivity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Toggle(isOn: Binding(get: { state.isArmed }, set: { send(.setArmed($0)) })) {
+                Text("Armed: shoot when something moves")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .disabled(state.motionTrigger == .off)
             if state.captureMode == .video {
                 Toggle(isOn: Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) })) {
                     Text("Stabilize video")

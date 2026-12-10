@@ -84,6 +84,9 @@ From top to bottom:
 - Shows exactly what the photo will contain.
 - **Tap** anywhere to focus and set the exposure at that spot. A yellow square marks the spot, and focus and exposure stay locked until you change them.
 - The **grid** shows rule-of-thirds lines and a crosshair in the centre, for aiming.
+- **Shake dot** (top left): how much the phone and scope are moving right now. **Green** = still, **amber** = settling, **red** = shaking. Wait for green before shooting, or use **Steady**.
+- **REC 0:12** (red, top left): a video is recording, with its length so far.
+- **ARMED** (yellow, top left): the [motion trigger](#shoot) is waiting for something to move.
 - **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image.
 
 **Control panel** — see below.
@@ -159,9 +162,13 @@ Sharpening shows best in the photo itself: check it on the remote's last-photo r
 
 | Setting | What it does |
 |---|---|
-| **Mode: Single** | One photo per press. |
-| **Mode: Burst** | Takes 10 photos in quick succession, measures how sharp each one is, and keeps only the **3 sharpest**. Best against heat shimmer, wind and scope vibration. The shutter shows the shot count while it runs. |
-| **Mode: Stack** | Takes 12 photos with focus, exposure and colour held fixed, drops the 3 blurriest, lines the rest up and **combines them into one photo with much less grain** (roughly a quarter of a single shot's, in tests) and almost the same sharpness. Best for **still subjects** in dull light or at higher ISO: buildings, landscapes, a perched bird, the Moon. Anything that moves between frames comes out blurred or doubled. Frames that moved too far (scope bumped) are left out. Takes a few seconds; the shutter shows the frame count, then "Combining…". Only the combined photo is saved. |
+| **Mode: Single** | One photo per press. If the phone moved while the photo was taken, it says **"Moved during the shot – may be blurred"**, so you know to take another. |
+| **Mode: Burst** | Takes 10 photos in quick succession, measures how sharp each one is, and keeps only the **3 sharpest**. Photos taken while the phone was moving are ranked lower. Best against heat shimmer, wind and scope vibration. The shutter shows the shot count while it runs. |
+| **Mode: Stack** | Takes 12 photos with focus, exposure and colour held fixed, drops the 3 blurriest, lines the rest up and **combines them into one photo with much less grain** (roughly a quarter of a single shot's, in tests) and almost the same sharpness. Best for **still subjects** in dull light or at higher ISO: buildings, landscapes, a perched bird, the Moon. Anything that moves between frames comes out blurred or doubled. Frames that moved too far (scope bumped) are left out, and frames taken while the phone was moving are ranked lower. Takes a few seconds; the shutter shows the frame count, then "Combining…". Only the combined photo is saved. |
+| **Mode: Video** | The shutter **starts and stops a video**: its centre is red, and it becomes a red square while recording. **REC** and the running time show on both phones. Picture adjustments are applied to the video too. No sound. Videos are saved to **Photos** on the camera phone, at up to 1920 px. If the camera is interrupted (a call, leaving the app), the recording is stopped and saved. |
+| **Stabilize video** (Video mode) | Smooths shake and wobble in the video. It crops the picture slightly. On by default. |
+| **Trigger: Off / Low / Med / High** | The **motion trigger**: shoots by itself when something moves in the middle of the picture, such as a bird landing. **Low** needs a large or moving subject; **Med** reacts to a bird-sized object; **High** to small ones. Changes in brightness (clouds, auto exposure) and camera grain don't set it off. |
+| **Armed** | Turns the motion trigger on (a yellow **ARMED** shows on both phones). It only fires while the shake dot is green, so a bumped scope doesn't set it off. It takes the current mode (a photo, burst, stack, or a **10-second video**), says **"Motion detected"**, then waits 5 seconds before it can fire again. |
 | **RAW (DNG) too** | Saves a RAW file alongside each photo, for editing later in Lightroom, Photos or similar. RAW keeps far more detail in bright and dark areas. It is the **full, unzoomed, unprocessed** frame, so picture adjustments and zoom don't apply to it. **Single** mode only. |
 
 Haze and the other picture adjustments are in **Colour → Picture**. Tip: turn on **RAW** as well. You then get the adjusted photo straight away, and an untouched RAW file if you want to redo it by hand.
@@ -188,6 +195,8 @@ A routine that works well:
 8. For distant subjects, use **Burst** so the app keeps the sharpest shots, and set **Haze** (Colour → Picture) to Low or High. For a still subject in dull light, use **Stack** instead for a cleaner, less grainy photo.
 9. On the remote, tap the **last-photo thumbnail** and check **Centre 100%** to confirm it's sharp before moving on.
 
+**Waiting for a subject** (a perch, a nest, a feeder): frame the spot, focus, then in **Shoot** choose a **Trigger** sensitivity (start with **Med**) and turn on **Armed**. Leave the scope untouched. When something moves in, DigiScope takes the current mode by itself; **Video** records 10 seconds.
+
 ## Using a second iPhone as a remote
 
 With a remote, you do everything from a second iPhone, including watching a live picture, so the phone on the scope is never touched.
@@ -211,6 +220,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - The **status line** shows whether focus, exposure and colour are locked, plus the shutter speed, ISO and colour temperature.
 - The **control panel** is the same as on the camera: Focus, Expo, Colour, Zoom, Shoot, timer and shutter.
 - The remote's timer starts at **Off**, because pressing the remote doesn't shake the scope. **Steady** works from the remote too: the camera phone waits until it is still.
+- The **shake dot**, **REC** and **ARMED** show the camera phone's state on the remote too. Videos are started and stopped from the remote's shutter, and the motion trigger is set and armed from the remote's Shoot tab.
 - **Last photo:** after each shot, a thumbnail appears next to the shutter. Tap it to see the photo. **Whole photo** shows all of it; **Centre 100%** shows the middle at full resolution (drag to look around), so you can check sharpness without touching the scope phone. For a burst, it shows the sharpest shot; for a stack, the combined photo.
 - **Exposure warnings** and **Night mode** in the ⋯ menu work on the remote's picture too.
 - Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone**.
@@ -300,10 +310,14 @@ For developers. The source is in `DigiScope/`:
 | `PhotoCapture.swift` | Capture delegate (processed photo + optional RAW) and saving to Photos (RAW attached as the alternate). |
 | `PhotoTools.swift` | Burst/stack sharpness score (average edge strength over the central half), one encoder for adjusted and stacked photos that keeps the original's file type and metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |
 | `PhotoStacker.swift` | Stack mode: drops the blurriest frames, aligns the rest to the sharpest with Vision translational registration (coarse on a 1024 px copy, then fine on a full-resolution centre crop; measured error under 0.4 px), leaves out frames shifted more than 5% of the width, and averages in Core Image. Core Image + Vision only, so it can be tested on a Mac. |
+| `MotionMonitor.swift` | One continuous Core Motion feed (30 Hz) while the camera runs: shake level (still / settling / shaking), shoot-when-steady, and the peak rotation during each capture. |
+| `VideoRecorder.swift` | Video mode: AVAssetWriter fed from the live frames (so the remote picture keeps working), HEVC or H.264, frames scaled to at most 1920 px, picture adjustments per frame (switched off for the rest of a recording if they are too slow for 15 frames in a row, rather than dropping frames). AVFoundation + Core Image only, so it can be tested on a Mac. |
+| `SceneMotionDetector.swift` | Motion trigger: the centre 70% of each frame reduced to a 48×64 grey grid, normalised by its mean brightness, compared with a slowly updated background; fires when the changed fraction is over the sensitivity on 2 checks in a row (about 5 checks a second). Tuned on a real scope photo: grain and ±1.5 EV brightness ramps never fire. Core Image only. |
+| `CaptureDiagnostics.swift` | Opt-in diagnostics (launch argument `-diagCapture YES`): records the camera's bytes, the bytes saved, metadata summaries and timing marks to the app's Documents folder. |
 | `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |
 | `ExposureAnalysis.swift` | Histogram and blown-highlight mask from a 240 px copy of the live picture. |
 | `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, red night mode, last-photo review on the remote. |
 
-Shoot-when-steady uses Core Motion: the phone counts as still when rotation is under 0.02 rad/s and acceleration under 0.015 g for 0.6 s. These thresholds are a first guess and may need tuning in the field.
+Shoot-when-steady and the shake dot use Core Motion: the phone counts as still when rotation is under 0.02 rad/s and acceleration under 0.015 g (for 0.6 s for Steady); settling is under 0.08 rad/s. A photo is reported as moved when the peak rotation during the capture exceeds 0.04 rad/s. These thresholds are a first guess and may need tuning in the field.
 
 The live picture is sent as portrait JPEGs, 540 px wide, at up to 12 frames per second. Only one frame is in flight at a time: the camera waits for the remote to acknowledge each frame, so the picture never lags behind on a slow link. In loupe mode the camera sends the centre quarter of the frame at full sensor resolution.

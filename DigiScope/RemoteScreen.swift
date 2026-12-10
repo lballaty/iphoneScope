@@ -5,7 +5,7 @@
 //              camera phone, so the phone on the scope never has to be touched.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Original/Enhanced live picture
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Original/Enhanced live picture, status row (shake/REC/ARMED)
 //
 
 import SwiftUI
