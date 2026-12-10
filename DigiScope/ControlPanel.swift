@@ -347,6 +347,8 @@ struct ControlPanel: View {
             break
         }
         if !state.rawSupported { return "RAW isn't available on this camera." }
+        // iOS only takes RAW at 1x zoom; zoomed in, photos are saved without RAW.
+        if state.rawEnabled && state.zoom > 1.001 { return "RAW is only taken at 1× zoom. At \(String(format: "%.1f", state.zoom))× photos are saved without RAW." }
         if state.rawEnabled { return "RAW keeps the full, unzoomed, unprocessed frame. Picture adjustments apply to the normal photo only." }
         return "Picture adjustments (Colour → Picture) are applied to every saved photo."
     }

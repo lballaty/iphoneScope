@@ -481,7 +481,18 @@ final class CameraModel: NSObject, ObservableObject {
     private func restoreSettings() {
         guard settingsSaver == nil else { return }
         settingsTestBeforeRestore()
-        defer { settingsTestAfterRestore() }
+        defer {
+            // Diagnostics launch switches win over the saved settings for that launch.
+            if CaptureDiagnostics.startWithRaw, rawSupported {
+                rawEnabled = true
+                CaptureDiagnostics.mark("RAW on (diagnostics)")
+            }
+            if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
+                setCaptureMode(mode)
+                CaptureDiagnostics.mark("mode \(mode.rawValue) (diagnostics)")
+            }
+            settingsTestAfterRestore()
+        }
         if let s = SavedCameraSettings.load() {
             setZoom(CGFloat(s.zoom))
             if s.whiteBalance == .locked, let g = s.lockedGains, g.count == 3 {
@@ -740,13 +751,8 @@ final class CameraModel: NSObject, ObservableObject {
                         self.restoreSettings()
                     }
                 }
-                if CaptureDiagnostics.startWithRaw, raw {
-                    self.rawEnabled = true
-                    CaptureDiagnostics.mark("RAW on (diagnostics)")
-                }
-                if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
-                    self.captureMode = mode
-                }
+                // Diagnostics mode/RAW switches are applied after the saved settings are put back
+                // (restoreSettings); applied here, the restore overrode them (2026-12-10).
                 CaptureDiagnostics.mark("camera running")
             }
         } catch {
@@ -1462,7 +1468,9 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     private func updateBattery() {
-        let level = UIDevice.current.batteryLevel
+        // -diagFakeBattery N also drives the Repeat battery stop, so it can be tested on a
+        // charged phone (the stop levels go no higher than 50%).
+        let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? UIDevice.current.batteryLevel
         batteryPercent = level >= 0 ? Int((level * 100).rounded()) : nil
     }
 
@@ -1570,7 +1578,9 @@ final class CameraModel: NSObject, ObservableObject {
                                     success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
             case .single:
                 let shot = try await takePhoto(raw: rawEnabled && rawFormat != nil, fast: false)
-                let success = rawEnabled ? "Saved photo + RAW" : "Saved to Photos"
+                let success = !rawEnabled ? "Saved to Photos"
+                    : shot.raw != nil ? "Saved photo + RAW"
+                    : "Saved photo – no RAW: RAW needs 1× zoom"
                 await finishAndSave([shot], success: shot.moved
                                     ? "Moved during the shot – may be blurred" : success)
             }
@@ -1800,6 +1810,14 @@ final class CameraModel: NSObject, ObservableObject {
                    let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
+                }
+                // iOS throws (and the app closed) for Bayer RAW at any zoom but 1x: "When
+                // specifying Bayer raw capture, the videoZoomFactor of the video device must be
+                // set to 1.0" (iPhone 12, 2026-12-10). Zoomed in, the photo is taken without RAW.
+                var raw = raw
+                if raw, let zoom = self.device?.videoZoomFactor, abs(zoom - 1) > 0.001 {
+                    raw = false
+                    CaptureDiagnostics.mark(String(format: "RAW skipped: zoom %.2fx (RAW needs 1x)", zoom))
                 }
                 let settings = self.photoSettings(raw: raw, fast: fast)
                 let id = settings.uniqueID

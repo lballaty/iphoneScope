@@ -71,6 +71,10 @@ extension CameraModel {
         switch phase {
         case "setA", "setB":
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.settingsTestSet(variantB: phase == "setB") }
+        case "backup":
+            // Before other device tests that change settings (capture mode, RAW): "restore" puts
+            // the user's settings back afterwards.
+            settingsTestBackup()
         case "check":
             // What the camera itself is set to over the first seconds: the app's copy said
             // manual exposure while the camera had lost it (2026-12-10).
@@ -86,14 +90,22 @@ extension CameraModel {
         }
     }
 
-    private func settingsTestSet(variantB: Bool) {
+    /// Backs up the user's settings once (a backup already there is the user's, kept).
+    private func settingsTestBackup() {
         let defaults = UserDefaults.standard
-        if defaults.dictionary(forKey: Self.backupKey) == nil {
-            var backup: [String: Any] = [:]
-            for key in Self.savedKeys { if let v = defaults.object(forKey: key) { backup[key] = v } }
-            defaults.set(backup, forKey: Self.backupKey)
-            CaptureDiagnostics.mark("settings test: backed up the user's settings (\(backup.keys.sorted().joined(separator: ", ")))")
+        guard defaults.dictionary(forKey: Self.backupKey) == nil else {
+            CaptureDiagnostics.mark("settings test: backup already there, kept")
+            return
         }
+        var backup: [String: Any] = [:]
+        for key in Self.savedKeys { if let v = defaults.object(forKey: key) { backup[key] = v } }
+        defaults.set(backup, forKey: Self.backupKey)
+        CaptureDiagnostics.mark("settings test: backed up the user's settings (\(backup.keys.sorted().joined(separator: ", ")))")
+    }
+
+    private func settingsTestSet(variantB: Bool) {
+        settingsTestBackup()
+        let defaults = UserDefaults.standard
         // Everything through handle(), the path the buttons and the remote use.
         if variantB {
             handle(.autoExposure)                // set A leaves manual exposure on
