@@ -126,6 +126,18 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("night mode \(on ? "on" : "off") (both phones)")
     }
 
+    /// Camera phone's screen off (black, lowest brightness) while the remote is used, to save
+    /// battery (operator, 2026-12-10); optional, set from either phone, tap the camera phone to
+    /// see it again. Saved like the other settings. The camera, trigger and remote keep working.
+    @Published private(set) var screenDark = UserDefaults.standard.bool(forKey: "cameraScreenDark")
+
+    func setScreenDark(_ on: Bool) {
+        guard on != screenDark else { return }
+        screenDark = on
+        UserDefaults.standard.set(on, forKey: "cameraScreenDark")
+        CaptureDiagnostics.mark("camera phone screen \(on ? "off (dark)" : "on")")
+    }
+
     func setViewEnhanced(_ on: Bool) {
         guard on != viewEnhanced else { return }
         viewEnhanced = on
@@ -1851,7 +1863,8 @@ final class CameraModel: NSObject, ObservableObject {
             warnings: warnings,
             viewEnhanced: viewEnhanced,
             viewEnhancementPaused: viewEnhancementPaused,
-            nightMode: nightMode
+            nightMode: nightMode,
+            screenDark: screenDark
         )
     }
 
@@ -1924,6 +1937,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setPicture(let settings): setPicture(settings)
         case .setPreviewEnhanced(let on): setViewEnhanced(on)
         case .setNightMode(let on): setNightMode(on)
+        case .setScreenDark(let on): setScreenDark(on)
         }
     }
 

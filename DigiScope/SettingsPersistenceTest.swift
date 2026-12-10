@@ -20,7 +20,7 @@ extension CameraModel {
     private static let expectedKey = "diagSettingsExpected"
     /// Everything the camera phone saves (screen options are saved by the views).
     private static let savedKeys = ["cameraSettings", "pictureSettings", "repeatSettings",
-                                    "stabilizeVideo", "viewEnhanced", "nightMode"]
+                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark"]
 
     private struct Expected: Codable {
         var camera: SavedCameraSettings
@@ -29,6 +29,7 @@ extension CameraModel {
         var stabilize: Bool
         var viewEnhanced: Bool
         var nightMode: Bool
+        var screenDark: Bool
     }
 
     private static var phase: String? {
@@ -60,6 +61,7 @@ extension CameraModel {
         setStabilizeVideo(defaults.object(forKey: "stabilizeVideo") as? Bool ?? true)
         setViewEnhanced(defaults.object(forKey: "viewEnhanced") as? Bool ?? true)
         setNightMode(defaults.bool(forKey: "nightMode"))
+        setScreenDark(defaults.bool(forKey: "cameraScreenDark"))
         CaptureDiagnostics.mark("settings test: restore – the user's settings are back")
     }
 
@@ -109,6 +111,7 @@ extension CameraModel {
             handle(.setRepeat(r))
             handle(.setPreviewEnhanced(true))
             handle(.setNightMode(false))
+            handle(.setScreenDark(false))
             // Exposure lock once auto exposure has settled after the bias change.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 if !self.isExposureLocked { self.handle(.toggleExposureLock) }
@@ -129,12 +132,14 @@ extension CameraModel {
             handle(.setRepeat(r))
             handle(.setPreviewEnhanced(false))
             handle(.setNightMode(true))
+            handle(.setScreenDark(true))
         }
         // Read back what the phone now reports, once the camera has applied it all.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             let expected = Expected(camera: self.currentSettings(), picture: self.picture,
                                     repeatSettings: self.repeatSettings, stabilize: self.stabilizeVideo,
-                                    viewEnhanced: self.viewEnhanced, nightMode: self.nightMode)
+                                    viewEnhanced: self.viewEnhanced, nightMode: self.nightMode,
+                                    screenDark: self.screenDark)
             if let data = try? JSONEncoder().encode(expected) { defaults.set(data, forKey: Self.expectedKey) }
             CaptureDiagnostics.mark("settings test: set \(variantB ? "B" : "A") – phone reports: \(expected.camera.summary)")
             self.deviceReadback { text, _ in CaptureDiagnostics.mark("settings test: set \(variantB ? "B" : "A") – \(text)") }
@@ -193,6 +198,7 @@ extension CameraModel {
         add("stabilize video", stabilizeVideo == e.stabilize, "\(stabilizeVideo) vs \(e.stabilize)")
         add("Enhanced/Original", viewEnhanced == e.viewEnhanced, "\(viewEnhanced) vs \(e.viewEnhanced)")
         add("night mode", nightMode == e.nightMode, "\(nightMode) vs \(e.nightMode)")
+        add("camera screen off", screenDark == e.screenDark, "\(screenDark) vs \(e.screenDark)")
         // The app's copy can be right while the camera itself is set otherwise (it was, until
         // settings were restored after capture preparation), so check the camera too.
         deviceReadback { text, d in

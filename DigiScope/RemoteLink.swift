@@ -55,6 +55,8 @@ enum RemoteCommand: Codable, Equatable {
     case setPreviewEnhanced(Bool)
     /// Night mode (red screen) on both phones.
     case setNightMode(Bool)
+    /// Camera phone's screen off (black, lowest brightness) to save battery; the camera keeps working.
+    case setScreenDark(Bool)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
@@ -145,6 +147,8 @@ struct RemoteState: Codable, Equatable {
     var viewEnhancementPaused: Bool
     /// Night mode (red screen), one setting for both phones (operator, 2026-12-10).
     var nightMode: Bool
+    /// The camera phone's screen is off (black) to save battery; set from either phone.
+    var screenDark: Bool
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -522,6 +526,9 @@ extension RemoteLink: MCSessionDelegate {
                 if self.remoteState?.viewEnhanced != state.viewEnhanced
                     || self.remoteState?.viewEnhancementPaused != state.viewEnhancementPaused {
                     CaptureDiagnostics.mark("link state: live view \(state.viewEnhanced ? "Enhanced" : "Original")\(state.viewEnhancementPaused ? ", paused (camera phone hot)" : "")")
+                }
+                if self.remoteState?.screenDark != state.screenDark || self.remoteState?.nightMode != state.nightMode {
+                    CaptureDiagnostics.mark("link state: camera phone screen \(state.screenDark ? "off" : "on"), night mode \(state.nightMode ? "on" : "off")")
                 }
                 self.remoteState = state
             }

@@ -75,7 +75,7 @@ From top to bottom:
 | Green antenna | A remote phone is connected. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
-| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), and **Use this phone as remote**. |
+| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Screen off (tap to show)**, and **Use this phone as remote**. |
 
 **Phone warnings** (top left of the picture, on both phones)
 
@@ -262,6 +262,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - The **shake dot**, **REC** and **ARMED** show the camera phone's state on the remote too. Videos are started and stopped from the remote's shutter, and the motion trigger is set and armed from the remote's Shoot tab. **Repeat** is set up, started and stopped from the remote too, and its progress line (with the camera phone's battery) shows on both phones.
 - **Last photo:** after each shot, a thumbnail appears next to the shutter. Tap it to see the photo. **Whole photo** shows all of it; **Centre 100%** shows the middle at full resolution (drag to look around), so you can check sharpness without touching the scope phone. For a burst, it shows the sharpest shot; for a stack, the combined photo.
 - **Exposure warnings** and **Night mode** in the ⋯ menu work on the remote's picture too.
+- **Camera phone screen off** (⋯ menu on the remote, or **Screen off** in the camera phone's ⋯ menu): blacks out the camera phone's screen at the lowest brightness while you work from the remote, to save its battery. Photos, video, Repeat, the motion trigger and the remote's picture keep working. To see the camera phone's screen again (for example to re-aim the scope), **tap it anywhere**, or switch it back on from the remote. Its normal brightness comes back. The setting is remembered.
 - Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone**.
 
 **Connection notes**

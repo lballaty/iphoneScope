@@ -209,6 +209,10 @@ struct RemoteScreen: View {
                     localNightMode = on
                     link.send(.setNightMode(on))
                 }))
+                if let state = link.remoteState, link.connectedPeer != nil {
+                    Toggle("Camera phone screen off", isOn: Binding(get: { state.screenDark },
+                                                                    set: { link.send(.setScreenDark($0)) }))
+                }
                 // An iPad is the remote only.
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }

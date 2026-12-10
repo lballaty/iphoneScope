@@ -302,3 +302,85 @@ extension View {
         }
     }
 }
+
+/// Covers the camera phone's screen while it is switched off (operator, 2026-12-10: black out the
+/// camera phone while the remote is used, to save battery, but easy to bring back when re-aiming).
+/// Black at the lowest brightness; a dim hint shows for a few seconds; a tap anywhere wakes it.
+/// The phone never locks (that would stop the camera), so this is how its screen goes dark.
+struct ScreenOffOverlay: View {
+    let onWake: () -> Void
+    @State private var showHint = true
+    /// Brightness before going dark, put back on waking or when the app leaves the screen.
+    @State private var savedBrightness: CGFloat?
+
+    var body: some View {
+        Color.black
+            .ignoresSafeArea()
+            .overlay {
+                if showHint {
+                    Text("Screen off to save battery\nTap to show")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.35))
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { onWake() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Screen off to save battery")
+            .accessibilityHint("Double-tap to show the camera screen")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onWake() }
+            .onAppear {
+                dim()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { showHint = false }
+            }
+            .onDisappear { restore() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                restore()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                dim()
+            }
+    }
+
+    /// The user's brightness is kept in settings, not only in memory: iOS keeps an app's
+    /// brightness after the app closes, so a dark screen closed without waking left the iPhone 12
+    /// at brightness 0 with the original value lost (2026-12-10). The first dimming stores it; it
+    /// is put back on waking, leaving the app, or the next launch's wake.
+    private static let brightnessKey = "brightnessBeforeDark"
+
+    private func dim() {
+        guard let screen = currentScreen else { return }
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: Self.brightnessKey) == nil {
+            defaults.set(Double(screen.brightness), forKey: Self.brightnessKey)
+        }
+        let saved = defaults.double(forKey: Self.brightnessKey)
+        savedBrightness = CGFloat(saved)
+        screen.brightness = 0
+        CaptureDiagnostics.mark(String(format: "screen dark: brightness -> 0 (user's %.2f kept)", saved))
+    }
+
+    private func restore() {
+        savedBrightness = nil
+        Self.restoreBrightness(reason: "screen on")
+    }
+
+    /// Puts back the user's stored brightness, if any. Also called when the camera screen opens
+    /// with the screen on, for a dark screen the app was closed from without waking.
+    static func restoreBrightness(reason: String) {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: brightnessKey) != nil, let screen = currentScreen else { return }
+        let saved = defaults.double(forKey: brightnessKey)
+        screen.brightness = CGFloat(saved)
+        defaults.removeObject(forKey: brightnessKey)
+        CaptureDiagnostics.mark(String(format: "screen dark: brightness back to %.2f (%@)", saved, reason))
+    }
+
+    private var currentScreen: UIScreen? { Self.currentScreen }
+
+    private static var currentScreen: UIScreen? {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+    }
+}

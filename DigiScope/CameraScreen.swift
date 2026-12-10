@@ -37,6 +37,9 @@ struct CameraScreen: View {
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
                 camera.setExposureAnalysis(exposureWarnings)
                 camera.setLocalEnhanced(showAdjusted, reason: "camera screen shown")
+                if !camera.screenDark {
+                    ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
+                }
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
@@ -112,6 +115,11 @@ struct CameraScreen: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .nightMode(camera.nightMode)
+        .overlay {
+            if camera.screenDark {
+                ScreenOffOverlay { camera.handle(.setScreenDark(false)) }
+            }
+        }
     }
 
     private var cameraScreen: some View {
@@ -119,9 +127,14 @@ struct CameraScreen: View {
             if !fullScreen { topBar }
             ZStack {
                 ZStack {
-                    CameraPreview(session: camera.session) { point, devicePoint in
-                        tapPoint = loupe ? nil : point
-                        camera.tapToFocus(atDevicePoint: devicePoint)
+                    // While the screen is off the preview is not drawn at all (nobody sees it).
+                    if camera.screenDark {
+                        Color.black
+                    } else {
+                        CameraPreview(session: camera.session) { point, devicePoint in
+                            tapPoint = loupe ? nil : point
+                            camera.tapToFocus(atDevicePoint: devicePoint)
+                        }
                     }
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
@@ -231,6 +244,9 @@ struct CameraScreen: View {
                 // One setting for both phones, held by the camera phone.
                 Toggle("Night mode (red)", isOn: Binding(get: { camera.nightMode },
                                                          set: { camera.handle(.setNightMode($0)) }))
+                Button("Screen off (tap to show)", systemImage: "moon.zzz") {
+                    camera.handle(.setScreenDark(true))
+                }
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
@@ -244,7 +260,8 @@ struct CameraScreen: View {
 
     /// Whether this phone's live view is showing the adjusted picture.
     private var showAdjusted: Bool {
-        camera.viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused
+        // Not while the screen is off: nobody sees it, and it is the biggest power user.
+        camera.viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused && !camera.screenDark
     }
 
     private var progressText: String? {
