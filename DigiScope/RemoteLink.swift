@@ -78,6 +78,14 @@ extension RemoteCommand {
     }
 }
 
+/// The armed motion trigger: watching the scene, or paused because the phone or the whole
+/// picture moved (it starts afresh once things are still).
+enum TriggerStatus: String, Codable {
+    case watching
+    case pausedPhoneMoving
+    case pausedPictureMoved
+}
+
 enum WhiteBalanceMode: String, Codable, CaseIterable {
     case auto = "Auto"
     case locked = "Lock"
@@ -109,6 +117,8 @@ struct RemoteState: Codable, Equatable {
     var recordingSeconds: Int
     var motionTrigger: MotionSensitivity
     var isArmed: Bool
+    /// What the armed motion trigger is doing (shown as ARMED / PAUSED).
+    var triggerStatus: TriggerStatus
     var repeatSettings: RepeatSettings
     var isRepeating: Bool
     var repeatShots: Int

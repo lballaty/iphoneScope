@@ -28,14 +28,21 @@ struct PictureStatusRow: View {
                     RecordingLabel(seconds: state.recordingSeconds)
                 }
                 if state.isArmed {
-                    Text("ARMED")
+                    // PAUSED while the phone or the whole picture is moving: the trigger ignores
+                    // that and starts afresh once things are still.
+                    let paused = state.triggerStatus != .watching
+                    Text(paused ? "PAUSED" : "ARMED")
                         .font(.caption.bold())
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .foregroundStyle(.black)
-                        .background(Color.yellow, in: Capsule())
-                        .accessibilityLabel("Motion trigger armed")
+                        .background(paused ? Color.orange : Color.yellow, in: Capsule())
+                        .accessibilityLabel(paused
+                            ? (state.triggerStatus == .pausedPhoneMoving
+                               ? "Motion trigger paused: phone moving"
+                               : "Motion trigger paused: whole picture moved")
+                            : "Motion trigger armed")
                 }
                 if !state.picture.isNeutral {
                     EnhancedViewChip(enhanced: $enhanced)

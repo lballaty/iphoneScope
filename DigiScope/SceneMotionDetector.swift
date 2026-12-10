@@ -22,16 +22,17 @@ enum MotionSensitivity: String, Codable, CaseIterable {
     case medium = "Med"
     case high = "High"
 
-    /// Fraction of grid cells that must change (nil = off).
+    /// Fraction of cells in a solid changed patch that fires the trigger (nil = off).
     var threshold: Float? {
         switch self {
         case .off: return nil
-        // Tuned on a real 3x scope photo at 1080x1440 with added grain (2026-12-10): noise and
-        // +/-1.5 EV brightness ramps scored <= 0.0023; a 150x120 px object 0.024 (still) to
-        // 0.03-0.05 (moving); an 80x60 px object 0.0078.
-        case .low: return 0.03
-        case .medium: return 0.015
-        case .high: return 0.006
+        // Re-tuned 2026-12-10 for solid-patch scoring, on the operator's 3x scope photo at
+        // 1080x1440 with grain: grain, bumps (up to 40 px), wobble (±6 px) and a ±1.5 EV ramp all
+        // scored 0; a 150x120 px object 0.007-0.014 appearing (also during wobble) to 0.02 moving;
+        // an 80x60 px object 0.0005-0.001 (High only, borderline). One solid cell = ~0.0005.
+        case .low: return 0.006
+        case .medium: return 0.003
+        case .high: return 0.0004
         }
     }
 }
@@ -46,32 +47,80 @@ struct SceneMotionDetector {
     /// How fast the background follows the picture (per check, ~5 checks a second).
     static let backgroundRate: Float = 0.1
 
+    /// Whole-picture shifts searched, in grid cells (each cell is ~1/48 of the picture's width).
+    static let searchRadius = 4
+    /// A whole-picture shift of this many cells or more means the phone or scope moved: the
+    /// trigger starts afresh instead of comparing (operator, 2026-12-10: a bump fired it).
+    static let movedShift = 2
+
+    /// Overall brightness change between checks treated as light/exposure, not the scene.
+    static let lightChange: Float = 0.03
+    /// A changed cell's background is held for at most this many checks (~5 s), after which a
+    /// change that never fired (a shadow, a moved branch) becomes part of the scene.
+    static let holdLimit = 25
+
     private var background: [Float]?
     private var overCount = 0
+    private var lastMean: Float?
+    private var heldChecks = [Int](repeating: 0, count: gridWidth * gridHeight)
+
+    /// One check's result. `shift` is the whole-picture shift found (cells); `pictureMoved` means
+    /// the shift was too large, so nothing was compared.
+    struct Result {
+        var score: Float
+        var fire: Bool
+        var shift: (dx: Int, dy: Int)
+        var pictureMoved: Bool
+    }
 
     mutating func reset() {
         background = nil
         overCount = 0
+        lastMean = nil
+        heldChecks = [Int](repeating: 0, count: Self.gridWidth * Self.gridHeight)
     }
 
     /// Feeds one grid (gridWidth x gridHeight brightness values 0...1).
-    /// Returns the score (fraction of changed cells) and whether the trigger fires.
-    mutating func feed(_ grid: [Float], sensitivity: MotionSensitivity) -> (score: Float, fire: Bool) {
+    /// The picture is first lined up with the background (phone/scope movement moves everything
+    /// together and is cancelled out); a cell then counts as changed only if it differs from the
+    /// background cell and from all its neighbours, so wobble of under a cell doesn't score while
+    /// a new object (a block of changed cells) does.
+    mutating func feed(_ grid: [Float], sensitivity: MotionSensitivity) -> Result {
         guard let threshold = sensitivity.threshold, !grid.isEmpty else {
             reset()
-            return (0, false)
+            return Result(score: 0, fire: false, shift: (0, 0), pictureMoved: false)
         }
         let mean = grid.reduce(0, +) / Float(grid.count)
         let normalised = grid.map { $0 / max(mean, 0.02) }
+        // A sudden change in overall brightness is light or exposure (an animal changes it by ~2%):
+        // start afresh. Normalising by the mean alone wasn't enough once highlights clip (tested
+        // 2026-12-10: a 1.5 EV ramp scored above a real object).
+        let previousMean = lastMean
+        lastMean = mean
+        if let previousMean, previousMean > 0.02, abs(mean / previousMean - 1) > Self.lightChange {
+            background = normalised
+            overCount = 0
+            return Result(score: 0, fire: false, shift: (0, 0), pictureMoved: true)
+        }
         guard var bg = background, bg.count == normalised.count else {
             background = normalised
-            return (0, false)
+            return Result(score: 0, fire: false, shift: (0, 0), pictureMoved: false)
         }
-        var changed = 0
-        for i in normalised.indices where abs(normalised[i] - bg[i]) > Self.cellThreshold {
-            changed += 1
+        let shift = Self.bestShift(normalised, against: bg)
+        if max(abs(shift.dx), abs(shift.dy)) >= Self.movedShift {
+            // The whole picture moved: the phone or scope, not something in the scene.
+            background = normalised
+            overCount = 0
+            return Result(score: 0, fire: false, shift: shift, pictureMoved: true)
         }
-        let score = Float(changed) / Float(normalised.count)
+        let (measured, changedMask) = Self.changedCells(normalised, against: bg, shift: shift)
+        if measured < 0 {
+            // Most of the picture changed at once (light, exposure): start afresh, don't fire.
+            background = normalised
+            overCount = 0
+            return Result(score: 0, fire: false, shift: shift, pictureMoved: true)
+        }
+        let score = measured
         overCount = score > threshold ? overCount + 1 : 0
         let fire = overCount >= 2
         if fire {
@@ -80,10 +129,94 @@ struct SceneMotionDetector {
             background = normalised
         } else {
             let r = Self.backgroundRate
-            for i in bg.indices { bg[i] = bg[i] * (1 - r) + normalised[i] * r }
+            // Cells that changed keep their background: blending a new object in made it fade out
+            // of the comparison within one check (tested 2026-12-10). It is learned only once it
+            // has fired, or after holdLimit checks if it never does (then it's part of the scene).
+            for i in bg.indices {
+                if changedMask[i] && heldChecks[i] < Self.holdLimit {
+                    heldChecks[i] += 1
+                } else {
+                    heldChecks[i] = 0
+                    bg[i] = bg[i] * (1 - r) + normalised[i] * r
+                }
+            }
             background = bg
         }
-        return (score, fire)
+        return Result(score: score, fire: fire, shift: shift, pictureMoved: false)
+    }
+
+    /// The whole-picture shift (cells) that best lines `grid` up with `bg`: least mean difference
+    /// over the inner area, which stays inside the grid for every shift searched.
+    static func bestShift(_ grid: [Float], against bg: [Float]) -> (dx: Int, dy: Int) {
+        let w = gridWidth, h = gridHeight, r = searchRadius
+        var best = (dx: 0, dy: 0), bestError = Float.greatestFiniteMagnitude
+        for dy in -r...r {
+            for dx in -r...r {
+                var error: Float = 0
+                for y in r..<(h - r) {
+                    for x in r..<(w - r) {
+                        error += abs(grid[y * w + x] - bg[(y + dy) * w + (x + dx)])
+                    }
+                }
+                // Prefer no shift when equal, so noise doesn't pick a random small shift.
+                if error < bestError - 1e-4 || (abs(error - bestError) <= 1e-4 && abs(dx) + abs(dy) < abs(best.dx) + abs(best.dy)) {
+                    bestError = error
+                    best = (dx, dy)
+                }
+            }
+        }
+        return best
+    }
+
+    /// More than this fraction of cells changing at once is light or exposure, not an animal.
+    static let globalChange: Float = 0.33
+
+    /// Fraction of inner cells that belong to a solid changed patch. A cell is changed when it
+    /// differs by more than cellThreshold from the shifted background cell; it counts only if its
+    /// 4 direct neighbours are changed too. Phone/scope wobble changes thin lines along edges,
+    /// scattered over the picture (tested 2026-12-10: wobble and bumps scored as high as a real
+    /// object when every changed cell counted); an animal changes a solid patch. (An extra
+    /// allowance for neighbouring background cells made a low-contrast object fade after one
+    /// check, so it was dropped.) Returns -1 when too much of the picture changed (light/exposure).
+    static func changedFraction(_ grid: [Float], against bg: [Float], shift: (dx: Int, dy: Int)) -> Float {
+        changedCells(grid, against: bg, shift: shift).fraction
+    }
+
+    /// As changedFraction, plus which grid cells changed (for the background update).
+    static func changedCells(_ grid: [Float], against bg: [Float], shift: (dx: Int, dy: Int)) -> (fraction: Float, changed: [Bool]) {
+        let w = gridWidth, h = gridHeight, margin = searchRadius + 1
+        var changed = [Bool](repeating: false, count: w * h)
+        var changedCount = 0, total = 0
+        for y in margin..<(h - margin) {
+            for x in margin..<(w - margin) {
+                total += 1
+                // Allowance for wobble under a cell: changed only if it differs from the shifted
+                // background cell and all its neighbours (wobble then scored 0 in tests).
+                let value = grid[y * w + x]
+                var closest = Float.greatestFiniteMagnitude
+                for ny in -1...1 {
+                    for nx in -1...1 {
+                        closest = min(closest, abs(value - bg[(y + shift.dy + ny) * w + (x + shift.dx + nx)]))
+                    }
+                }
+                if closest > cellThreshold {
+                    changed[y * w + x] = true
+                    changedCount += 1
+                }
+            }
+        }
+        guard total > 0 else { return (0, changed) }
+        if Float(changedCount) / Float(total) > globalChange { return (-1, changed) }
+        var solid = 0
+        for y in (margin + 1)..<(h - margin - 1) {
+            for x in (margin + 1)..<(w - margin - 1) {
+                let i = y * w + x
+                if changed[i] && changed[i - 1] && changed[i + 1] && changed[i - w] && changed[i + w] {
+                    solid += 1
+                }
+            }
+        }
+        return (Float(solid) / Float(total), changed)
     }
 
     /// Brightness grid of the centre of a (portrait) frame.

@@ -242,6 +242,18 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastDetect = Date.distantPast
     private var detectCooldownUntil = Date.distantPast
     private var frameShakeStill = true
+    /// The motion trigger is held until this time after any phone movement (frameQueue).
+    private var frameMotionHoldUntil = Date.distantPast
+    private static let triggerHoldAfterMovement = 1.0
+    /// What the motion trigger is doing, shown next to ARMED on both phones.
+    @Published var triggerStatus: TriggerStatus = .watching
+
+    /// Updates triggerStatus from any queue, only when it changes.
+    private func setTriggerStatus(_ status: TriggerStatus) {
+        DispatchQueue.main.async {
+            if self.triggerStatus != status { self.triggerStatus = status }
+        }
+    }
     /// Last command handled (main), for ignoring exact repeats within RemoteLink.duplicateWindow.
     private var lastHandledCommand: RemoteCommand?
     private var lastHandledTime = Date.distantPast
@@ -328,6 +340,14 @@ final class CameraModel: NSObject, ObservableObject {
             shake = level
             let still = level == .still
             frameQueue.async { self.frameShakeStill = still }
+        }
+        if level != .still {
+            // Hold the motion trigger until 1 s after the phone is still again. Checking only at
+            // its 5-a-second ticks missed short bumps entirely (operator, 2026-12-10: a bump fired it).
+            let until = now.addingTimeInterval(Self.triggerHoldAfterMovement)
+            frameQueue.async {
+                if until > self.frameMotionHoldUntil { self.frameMotionHoldUntil = until }
+            }
         }
         if isArmed, now.timeIntervalSince(lastArmedTick) >= 1 {
             lastArmedTick = now
@@ -1520,6 +1540,7 @@ final class CameraModel: NSObject, ObservableObject {
             recordingSeconds: recordingSeconds,
             motionTrigger: motionTrigger,
             isArmed: isArmed,
+            triggerStatus: triggerStatus,
             repeatSettings: repeatSettings,
             isRepeating: isRepeating,
             repeatShots: repeatShots,
@@ -1707,25 +1728,38 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         if wantDetect {
             lastDetect = now
-            if frameShakeStill {
+            if frameShakeStill && now >= frameMotionHoldUntil {
                 let grid = SceneMotionDetector.grid(from: frame, context: ciContext)
-                let (score, fire) = detector.feed(grid, sensitivity: detectSensitivity)
+                let result = detector.feed(grid, sensitivity: detectSensitivity)
+                if result.pictureMoved {
+                    setTriggerStatus(.pausedPictureMoved)
+                    CaptureDiagnostics.mark("detect: whole picture shifted \(result.shift.dx),\(result.shift.dy) cells — phone/scope moved, starting afresh")
+                } else {
+                    setTriggerStatus(.watching)
+                }
                 if now.timeIntervalSince(lastDetectTick) >= 1 {
                     lastDetectTick = now
-                    CaptureDiagnostics.mark(String(format: "detect tick: score %.4f (threshold %.4f)",
-                                                   score, detectSensitivity.threshold ?? -1))
+                    CaptureDiagnostics.mark(String(format: "detect tick: score %.4f (threshold %.4f), shift %d,%d",
+                                                   result.score, detectSensitivity.threshold ?? -1,
+                                                   result.shift.dx, result.shift.dy))
                 }
-                if let threshold = detectSensitivity.threshold, score > threshold / 2 || fire {
-                    CaptureDiagnostics.mark(String(format: "motion score %.4f (threshold %.4f)%@",
-                                                   score, threshold, fire ? " FIRE" : ""))
+                if let threshold = detectSensitivity.threshold, result.score > threshold / 2 || result.fire {
+                    CaptureDiagnostics.mark(String(format: "motion score %.4f (threshold %.4f), shift %d,%d%@",
+                                                   result.score, threshold, result.shift.dx, result.shift.dy,
+                                                   result.fire ? " FIRE" : ""))
                 }
-                if fire {
+                if result.fire {
                     // Held off until the main queue sets the real cooldown after the capture.
                     detectCooldownUntil = now.addingTimeInterval(3600)
                     DispatchQueue.main.async { self.motionTriggered() }
                 }
             } else {
-                // The phone is moving: everything changes, so start the background afresh.
+                // The phone is moving, or was within the last second: everything shifts, so
+                // start the background afresh once it has settled.
+                if triggerStatus != .pausedPhoneMoving {
+                    CaptureDiagnostics.mark("detect: paused, phone moving (still \(frameShakeStill), hold \(String(format: "%.1f", max(0, frameMotionHoldUntil.timeIntervalSince(now)))) s)")
+                }
+                setTriggerStatus(.pausedPhoneMoving)
                 detector.reset()
             }
         }
