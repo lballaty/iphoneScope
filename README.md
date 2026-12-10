@@ -1,13 +1,13 @@
 # DigiScope
 
 **File:** README.md
-**Description:** User guide and build instructions for DigiScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or binoculars).
+**Description:** User guide and build instructions for DigiScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or telescope).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-10
 **Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
 
-DigiScope is a camera app built for one job: taking sharp photos with an iPhone held to the eyepiece of a spotting scope or binoculars.
+DigiScope is a camera app built for one job: taking sharp photos with an iPhone held to the eyepiece of a spotting scope or telescope.
 
 The built-in Camera app is hard to use for this. It switches lenses on its own, turns on macro mode, refocuses at the wrong moment, and makes you press the screen, which shakes the scope. DigiScope stays on one lens and gives you full manual control. A second iPhone can act as a remote with a live view, so you never have to touch the phone on the scope.
 

@@ -172,7 +172,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DigiScope-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = DigiScope;
-				INFOPLIST_KEY_NSCameraUsageDescription = "DigiScope uses the camera to take photos through your spotting scope or binoculars.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "DigiScope uses the camera to take photos through your spotting scope or telescope.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "DigiScope connects to a second iPhone nearby so it can be used as a remote control.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "DigiScope saves the photos you take to your photo library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -199,7 +199,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DigiScope-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = DigiScope;
-				INFOPLIST_KEY_NSCameraUsageDescription = "DigiScope uses the camera to take photos through your spotting scope or binoculars.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "DigiScope uses the camera to take photos through your spotting scope or telescope.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "DigiScope connects to a second iPhone nearby so it can be used as a remote control.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "DigiScope saves the photos you take to your photo library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
