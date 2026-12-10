@@ -58,7 +58,8 @@ struct RemoteScreen: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    PictureStatusRow(state: state, enhanced: $viewEnhanced)
+                    PictureStatusRow(state: state, enhanced: $viewEnhanced,
+                                     onDismissWarning: { link.send(.dismissWarning($0)) })
                         .padding(8)
                 }
                 .overlay(alignment: .topTrailing) {

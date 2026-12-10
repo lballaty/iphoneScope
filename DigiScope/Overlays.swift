@@ -14,9 +14,14 @@ import SwiftUI
 struct PictureStatusRow: View {
     let state: RemoteState
     @Binding var enhanced: Bool
+    /// Close a dismissible warning (sends .dismissWarning on either phone).
+    var onDismissWarning: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if !state.warnings.isEmpty {
+                WarningStrip(warnings: state.warnings, onDismiss: onDismissWarning)
+            }
             HStack(spacing: 6) {
                 ShakeDot(level: state.shake)
                 if state.isRecording {
@@ -41,6 +46,67 @@ struct PictureStatusRow: View {
                 RepeatLabel(text: text)
             }
         }
+    }
+}
+
+/// Device warnings at the top of the live picture: amber or red lines, at most two shown, then
+/// "+n more". Dismissible ones (save failed, skipped video frames) have a close button.
+struct WarningStrip: View {
+    let warnings: [DeviceWarning]
+    let onDismiss: (String) -> Void
+    @State private var expanded = false
+
+    private static let visible = 2
+
+    var body: some View {
+        let shown = expanded ? warnings : Array(warnings.prefix(Self.visible))
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(shown) { warning in
+                line(warning)
+            }
+            if warnings.count > Self.visible {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Text(expanded ? "Show less" : "+\(warnings.count - Self.visible) more")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .foregroundStyle(.white)
+                        .background(Color.black.opacity(0.6), in: Capsule())
+                }
+                .accessibilityLabel(expanded ? "Show fewer warnings" : "\(warnings.count - Self.visible) more warnings")
+            }
+        }
+    }
+
+    private func line(_ warning: DeviceWarning) -> some View {
+        let red = warning.level == .red
+        return HStack(spacing: 6) {
+            Image(systemName: warning.symbol)
+                .accessibilityHidden(true)
+            Text(warning.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if warning.dismissible {
+                Button {
+                    onDismiss(warning.id)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.bold())
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Dismiss warning")
+            }
+        }
+        .font(.caption.bold())
+        .padding(.leading, 8)
+        .padding(.trailing, warning.dismissible ? 2 : 8)
+        .padding(.vertical, warning.dismissible ? 1 : 5)
+        .foregroundStyle(red ? Color.white : Color.black)
+        .background(red ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(red ? "Warning" : "Caution"): \(warning.text)")
     }
 }
 

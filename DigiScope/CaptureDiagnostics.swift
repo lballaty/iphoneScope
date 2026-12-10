@@ -11,6 +11,8 @@
 //                -diagCaptureFormat jpeg|hevc   force the photo format
 //                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
 //                -diagZoom Z                    set zoom to Z before those photos
+//                -diagFakeThermal serious|critical, -diagFakeBattery N, -diagFakeStorageMB N,
+//                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
 //                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
@@ -90,6 +92,46 @@ enum CaptureDiagnostics {
             settings.batteryStop = UserDefaults.standard.integer(forKey: "diagRepeatBattery")
         }
         return settings
+    }
+
+    // Fake device conditions, to test the on-screen warnings without a hot or empty phone.
+
+    /// -diagFakeThermal serious|critical
+    static var fakeThermal: ProcessInfo.ThermalState? {
+        guard isEnabled, let value = UserDefaults.standard.string(forKey: "diagFakeThermal") else { return nil }
+        switch value.lowercased() {
+        case "critical": return .critical
+        case "serious": return .serious
+        case "fair": return .fair
+        default: return .nominal
+        }
+    }
+
+    /// -diagFakeBattery N (percent)
+    static var fakeBattery: Int? {
+        guard isEnabled, UserDefaults.standard.object(forKey: "diagFakeBattery") != nil else { return nil }
+        return UserDefaults.standard.integer(forKey: "diagFakeBattery")
+    }
+
+    /// -diagFakeStorageMB N (free megabytes)
+    static var fakeStorageMB: Int? {
+        guard isEnabled, UserDefaults.standard.object(forKey: "diagFakeStorageMB") != nil else { return nil }
+        return UserDefaults.standard.integer(forKey: "diagFakeStorageMB")
+    }
+
+    /// -diagFakeSaveFailure YES: the next save (photo, video or timelapse) fails once.
+    private static let fakeSaveFailurePending = OSAllocatedUnfairLock(
+        initialState: UserDefaults.standard.bool(forKey: "diagCapture") && UserDefaults.standard.bool(forKey: "diagFakeSaveFailure"))
+
+    /// Returns a failure message once if a fake save failure was requested.
+    static func consumeFakeSaveFailure() -> String? {
+        let pending = fakeSaveFailurePending.withLock { value -> Bool in
+            defer { value = false }
+            return value
+        }
+        guard pending else { return nil }
+        mark("fake save failure used")
+        return "test failure (-diagFakeSaveFailure)"
     }
 
     /// Start with "RAW (DNG) too" on (-diagRaw YES), diagnostics only.

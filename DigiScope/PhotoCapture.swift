@@ -69,6 +69,10 @@ enum PhotoLibrary {
     /// Saves a recorded video file to Photos (the file is moved into the library; deleted if saving
     /// fails). Returns nil on success, or a message for the user.
     static func saveVideo(_ url: URL) async -> String? {
+        if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
+            try? FileManager.default.removeItem(at: url)
+            return "Save failed: \(fake)"
+        }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             try? FileManager.default.removeItem(at: url)
@@ -90,6 +94,9 @@ enum PhotoLibrary {
     /// Saves each shot as one Photos item (RAW attached as the alternate when present).
     /// Returns nil on success, or a message for the user.
     static func save(_ shots: [CapturedPhoto]) async -> String? {
+        if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
+            return "Save failed: \(fake)"
+        }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             return "Allow Photos access in Settings to save pictures"

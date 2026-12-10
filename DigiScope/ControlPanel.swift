@@ -398,18 +398,18 @@ struct ShutterButton: View {
     /// reply never invites a second press. Clears when the camera's state changes or after 1.5 s.
     @State private var pending = false
     @State private var pressCount = 0
+    /// Question shown before a video, stack or Repeat run starts on a too-hot, empty or full phone.
+    @State private var preflight: String?
 
     var body: some View {
         Button {
             guard !pending else { return }
-            pending = true
-            pressCount += 1
-            let press = pressCount
-            action()
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                if pressCount == press { pending = false }
+            if let question = state.preflightQuestion(for: state.shutterCommand(delay: 0)) {
+                CaptureDiagnostics.mark("preflight asked: \(question)")
+                preflight = question
+                return
             }
+            press()
         } label: {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
@@ -442,6 +442,30 @@ struct ShutterButton: View {
                             : state.isRepeating ? "Stop repeat"
                             : state.captureMode == .video ? "Record"
                             : state.repeatSettings.enabled ? "Start repeat" : "Shutter")
+        .alert(preflight ?? "", isPresented: Binding(get: { preflight != nil }, set: { if !$0 { preflight = nil } })) {
+            Button("Start anyway") {
+                CaptureDiagnostics.mark("preflight: started anyway")
+                preflight = nil
+                press()
+            }
+            Button("Cancel", role: .cancel) {
+                CaptureDiagnostics.mark("preflight: cancelled")
+                preflight = nil
+            }
+        } message: {
+            Text("The phone may stop recording or fail to save.")
+        }
+    }
+
+    private func press() {
+        pending = true
+        pressCount += 1
+        let press = pressCount
+        action()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if pressCount == press { pending = false }
+        }
     }
 }
 

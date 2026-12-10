@@ -72,6 +72,21 @@ From top to bottom:
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
 | **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off, and **Use this phone as remote**. |
 
+**Phone warnings** (top left of the picture, on both phones)
+
+When something about the camera phone could stop you shooting, a coloured line appears at the top of the picture. **Amber** means take care; **red** means it's likely to affect your photos or video. At most two lines show; tap **+n more** for the rest.
+
+| Warning | When it appears | What to do |
+|---|---|---|
+| **Phone hot** (amber) / **Phone too hot – camera may stop** (red) | iOS reports the phone as hot / critically hot | Shade the phone, take it out of a case, pause. iOS may stop the camera when it's critically hot. |
+| **Battery n%** (amber below 20%, red below 10%) | Not shown while charging | Charge, or plug in a power bank. |
+| **Storage low** (amber below 2 GB) / **Storage almost full** (red below 500 MB) | Checked every minute and before a video, stack or Repeat run | Free space on the phone. |
+| **Photo / Video / Timelapse not saved – reason** (red) | Saving to Photos failed | Read the reason (often Photos access); tap **×** to close it. It stays until you do. |
+| **Camera paused: reason** (red) | iOS took the camera away, e.g. the app went to the background, another app is using the camera, or the phone is too hot | Goes away by itself when the camera is back. A video or Repeat run stops and is saved. |
+| **Video skipped n frames – phone busy** (amber) | A video left out more than 2 frames | Usually from heat or too much running at once. Tap **×** to close it. |
+
+Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery or storage warning is showing asks **"… – start anyway?"** first, on whichever phone you pressed. Single photos and bursts are never held up. The motion trigger doesn't ask: it fires as set.
+
 **Exposure warnings** (⋯ menu)
 - A small **brightness graph** (histogram) at the top right: dark tones on the left, bright on the right.
 - Areas that are **blown out** (pure white, no detail left) are marked **red** on the picture, and the graph says how much, e.g. "Blown 2.4%". Lower EV or the shutter speed until the red disappears from your subject. Watch for this on white birds, sunlit water, snow and the Moon.
@@ -233,6 +248,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Tap the picture** to focus and set the exposure at that spot.
 - **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
 - **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the **remote's** live picture between the adjusted and the plain image. It is separate from the camera phone's own chip.
+- **Phone warnings** about the **camera phone** (too hot, battery, storage, not saved, camera paused) show on the remote too, so you know without walking to the scope. Closing one with **×** closes it on both phones. See [Phone warnings](#the-camera-screen).
 - **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.
 - The **status line** shows whether focus, exposure and colour are locked, plus the shutter speed, ISO and colour temperature.
@@ -276,7 +292,10 @@ With a remote, you do everything from a second iPhone, including watching a live
 | Problem | What to do |
 |---|---|
 | "Camera access is off" | Settings → DigiScope → turn on **Camera**. |
-| Photos don't save | Settings → DigiScope → **Photos** → choose **Add Photos Only** or **Full Access**. |
+| Photos don't save | A red **"… not saved – reason"** warning shows on both phones. Most often: Settings → DigiScope → **Photos** → choose **Add Photos Only** or **Full Access**. Also check the storage warning. |
+| Red **"Phone too hot"** warning, or the camera stops | The phone is overheating (sun, case, long video or Repeat run). Shade it, pause, let it cool; iOS can stop the camera at this level. |
+| **"Camera paused"** warning | iOS took the camera: DigiScope went to the background, another app used the camera, or the phone is too hot. It clears by itself when the camera is back. |
+| **"Video skipped n frames"** | The phone couldn't keep up (often heat). Turn off picture adjustments for video, or let the phone cool. |
 | Remote stays on "Looking for a phone…" | Check that Wi-Fi and Bluetooth are on for both phones. Check that both phones run the **same version** of DigiScope. Check Settings → Privacy & Security → **Local Network** → DigiScope is on, on both phones. Then switch the remote to camera and back to remote. |
 | Remote is connected but has no picture | Wait a few seconds. If nothing appears, switch the remote to camera and back. |
 | Picture is too soft | Use the loupe and adjust Focus by hand. Keep zoom at 3–4×: more only enlarges. Try a faster shutter (1/250 s or faster) and **Steady** or **Burst**. Then add a little **Detail** (Colour → Picture). |
@@ -336,7 +355,8 @@ For developers. The source is in `DigiScope/`:
 | `CaptureDiagnostics.swift` | Opt-in diagnostics (launch argument `-diagCapture YES`): records the camera's bytes, the bytes saved, metadata summaries and timing marks to the app's Documents folder. |
 | `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |
 | `ExposureAnalysis.swift` | Histogram and blown-highlight mask from a 240 px copy of the live picture. |
-| `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, red night mode, last-photo review on the remote. |
+| `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, the phone-warning strip, red night mode, last-photo review on the remote. |
+| `DeviceWarnings.swift` | On-screen phone warnings: `DeviceWarningMonitor` on the camera phone watches thermal state, battery, free storage, save failures, camera interruptions and skipped video frames; the list is mirrored to the remote in `RemoteState`, and red heat/battery/storage warnings make video, Stack and Repeat ask before starting. Every change is logged. Test switches: `-diagFakeThermal`, `-diagFakeBattery`, `-diagFakeStorageMB`, `-diagFakeSaveFailure`. |
 
 Shoot-when-steady and the shake dot use Core Motion: the phone counts as still when rotation is under 0.02 rad/s and acceleration under 0.015 g (for 0.6 s for Steady); settling is under 0.08 rad/s. A photo is reported as moved when the peak rotation during the capture exceeds 0.04 rad/s. These thresholds are a first guess and may need tuning in the field.
 

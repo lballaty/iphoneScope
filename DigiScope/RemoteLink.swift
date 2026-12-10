@@ -22,6 +22,8 @@ enum RemoteCommand: Codable, Equatable {
     case repeatRun(start: Bool, delay: Int)
     /// Repeat settings (interval, limits, battery stop, timelapse).
     case setRepeat(RepeatSettings)
+    /// Close a dismissible on-screen warning (by its kind id), on both phones.
+    case dismissWarning(String)
     case setLensPosition(Float)
     case focusAtInfinity
     case focusAndLockCentre
@@ -122,6 +124,8 @@ struct RemoteState: Codable, Equatable {
     var burstProgress: Int?
     var isCapturing: Bool
     var message: String?
+    /// On-screen warnings from the camera phone (too hot, battery, storage, save failed, …).
+    var warnings: [DeviceWarning]
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

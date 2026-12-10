@@ -98,6 +98,11 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var burstProgress: Int?
     @Published var isCapturing = false
     @Published var message: String?
+    /// On-screen warnings (too hot, battery, storage, save failed, camera paused, skipped frames).
+    @Published var warnings: [DeviceWarning] = []
+    @MainActor private(set) lazy var warningMonitor = DeviceWarningMonitor { [weak self] list in
+        self?.warnings = list
+    }
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
 
@@ -270,6 +275,13 @@ final class CameraModel: NSObject, ObservableObject {
         if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
             captureMode = mode
         }
+        MainActor.assumeIsolated {
+            warningMonitor.start()
+            // No saves in the Simulator: show the save-failed warning directly, for layout checks.
+            if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
+                warningMonitor.saveFailed("Photo not saved – \(fake)")
+            }
+        }
         return
         #endif
         Task { @MainActor in
@@ -396,14 +408,18 @@ final class CameraModel: NSObject, ObservableObject {
                     .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
                 self?.log.error("Camera interrupted: \(String(describing: reason), privacy: .public)")
                 CaptureDiagnostics.mark("camera interrupted: \(reason.map { String(describing: $0) } ?? "unknown")")
+                MainActor.assumeIsolated {
+                    self?.warningMonitor.cameraPaused(reason ?? .videoDeviceNotAvailableInBackground)
+                }
                 self?.stopRecording()
                 self?.stopRepeat(reason: "camera interrupted")
             }
             lifecycleObservers = [
                 NotificationCenter.default.addObserver(
                     forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main
-                ) { _ in
+                ) { [weak self] _ in
                     CaptureDiagnostics.mark("camera interruption ended")
+                    MainActor.assumeIsolated { self?.warningMonitor.cameraPaused(nil) }
                 },
                 NotificationCenter.default.addObserver(
                     forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main
@@ -437,6 +453,7 @@ final class CameraModel: NSObject, ObservableObject {
                 self.maxISO = maxI
                 self.rawSupported = raw
                 self.status = .running
+                MainActor.assumeIsolated { self.warningMonitor.start() }
                 if CaptureDiagnostics.startWithRaw, raw {
                     self.rawEnabled = true
                     CaptureDiagnostics.mark("RAW on (diagnostics)")
@@ -735,6 +752,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Starts recording from the live frames. maxSeconds stops it automatically (motion trigger).
     func startRecording(maxSeconds: Int? = nil) {
         guard !isRecording, case .running = status else { return }
+        MainActor.assumeIsolated { warningMonitor.checkStorage() }
         isRecording = true
         recordingSeconds = 0
         recordingID += 1
@@ -783,13 +801,15 @@ final class CameraModel: NSObject, ObservableObject {
         let wasActive = recordingActive
         recordingActive = false
         let summary = frameStats.summary
+        let skipped = frameStats.encoderBusy + frameStats.dropped
         recordingQueue.async {
-            self.finishRecording(reportIfEmpty: reportIfEmpty && wasActive, frameSummary: summary)
+            self.finishRecording(reportIfEmpty: reportIfEmpty && wasActive, frameSummary: summary,
+                                 skippedFrames: skipped)
         }
     }
 
     /// Finishes the file and saves it (recordingQueue). Safe to call more than once.
-    private func finishRecording(reportIfEmpty: Bool, frameSummary: String) {
+    private func finishRecording(reportIfEmpty: Bool, frameSummary: String, skippedFrames: Int) {
         guard let recorder = recorder else {
             if reportIfEmpty && !recordingFinished {
                 DispatchQueue.main.async { self.show("No video was recorded") }
@@ -814,16 +834,22 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.keepCopy(of: url)
                 Task {
                     let error = await PhotoLibrary.saveVideo(url)
-                    if let error { self.log.error("\(error, privacy: .public)") }
-                    CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed")
+                    CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed: \(error ?? "")")
                     await MainActor.run {
-                        self.show(error ?? String(format: "Saved video (%d:%02d)", seconds / 60, seconds % 60))
+                        if let error {
+                            self.warningMonitor.saveFailed("Video not saved – \(Self.reason(error))")
+                        } else {
+                            self.show(String(format: "Saved video (%d:%02d)", seconds / 60, seconds % 60))
+                        }
+                        self.warningMonitor.videoSkipped(skippedFrames)
                     }
                 }
             case .failure(let error):
-                self.log.error("Video failed: \(error.localizedDescription, privacy: .public)")
+                CaptureDiagnostics.mark("video file failed: \(error.localizedDescription)")
                 try? FileManager.default.removeItem(at: recorder.url)
-                DispatchQueue.main.async { self.show("Video failed: \(error.localizedDescription)") }
+                DispatchQueue.main.async {
+                    self.warningMonitor.saveFailed("Video not saved – \(error.localizedDescription)")
+                }
             }
         }
     }
@@ -923,6 +949,7 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("repeat start ignored (busy, recording or already running)")
             return
         }
+        MainActor.assumeIsolated { warningMonitor.checkStorage() }
         guard captureMode != .video else {
             show("Repeat isn't available in Video mode")
             return
@@ -1037,7 +1064,7 @@ final class CameraModel: NSObject, ObservableObject {
         repeatStopReason = nil
         repeatFrames = []
         batteryPercent = nil
-        UIDevice.current.isBatteryMonitoringEnabled = false
+        // Battery monitoring stays on: the on-screen battery warning needs it.
         let photos = shots == 1 ? "1 photo" : "\(shots) photos"
 
         guard settings.timelapse else {
@@ -1068,17 +1095,21 @@ final class CameraModel: NSObject, ObservableObject {
                 Task {
                     let error = await PhotoLibrary.saveVideo(video.url)
                     CaptureDiagnostics.mark(error == nil ? "timelapse saved" : "timelapse save failed: \(error ?? "")")
-                    if let error { self.log.error("\(error, privacy: .public)") }
                     let length = Int(video.duration.rounded())
                     await MainActor.run {
-                        self.show(error ?? "Saved \(photos) + timelapse (\(RepeatSettings.clock(max(length, 1))))")
+                        if let error {
+                            self.show("Saved \(photos)")
+                            self.warningMonitor.saveFailed("Timelapse not saved – \(Self.reason(error))")
+                        } else {
+                            self.show("Saved \(photos) + timelapse (\(RepeatSettings.clock(max(length, 1))))")
+                        }
                     }
                 }
             case .failure(let error):
-                self.log.error("Timelapse failed: \(error.localizedDescription, privacy: .public)")
                 CaptureDiagnostics.mark("timelapse failed: \(error.localizedDescription)")
                 DispatchQueue.main.async {
-                    self.show("Saved \(photos); timelapse failed: \(error.localizedDescription)")
+                    self.show("Saved \(photos)")
+                    self.warningMonitor.saveFailed("Timelapse not made – \(error.localizedDescription)")
                 }
             }
         }
@@ -1229,6 +1260,7 @@ final class CameraModel: NSObject, ObservableObject {
     @MainActor
     private func runStack() async throws {
         CaptureDiagnostics.mark("stack start")
+        warningMonitor.checkStorage()
         let held = await holdCameraSettings()
         CaptureDiagnostics.mark("settings held")
         var shots: [CapturedPhoto] = []
@@ -1276,11 +1308,11 @@ final class CameraModel: NSObject, ObservableObject {
         let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
         CaptureDiagnostics.mark("saved")
         if let saveError {
-            log.error("\(saveError, privacy: .public)")
+            warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
         } else {
             collectTimelapseFrame(data)
+            show("Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
         }
-        show(saveError ?? "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
     }
 
     /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone moved.
@@ -1361,12 +1393,20 @@ final class CameraModel: NSObject, ObservableObject {
             return (await PhotoLibrary.save(output), best)
         }.value
         if let outcome {
-            log.error("\(outcome, privacy: .public)")
-        } else if let best {
-            // Burst: the sharpest of the kept photos; Single: the photo.
-            collectTimelapseFrame(best)
+            // Sticky on-screen warning (both phones), not a message that disappears.
+            warningMonitor.saveFailed("Photo not saved – \(Self.reason(outcome))")
+        } else {
+            if let best {
+                // Burst: the sharpest of the kept photos; Single: the photo.
+                collectTimelapseFrame(best)
+            }
+            show(success)
         }
-        show(outcome ?? success)
+    }
+
+    /// "Save failed: X" -> "X", for the shorter warning text.
+    private static func reason(_ message: String) -> String {
+        message.hasPrefix("Save failed: ") ? String(message.dropFirst("Save failed: ".count)) : message
     }
 
     /// Photo settings for one capture (sessionQueue). HEIC, like Apple's Camera app: Photos/iCloud
@@ -1492,7 +1532,8 @@ final class CameraModel: NSObject, ObservableObject {
             shake: shake,
             burstProgress: burstProgress,
             isCapturing: isCapturing,
-            message: message
+            message: message,
+            warnings: warnings
         )
     }
 
@@ -1510,6 +1551,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         switch command {
         case .shutter(let delay): shutter(delay: delay)
+        case .dismissWarning(let id): MainActor.assumeIsolated { warningMonitor.dismiss(id) }
         case .record(let start, let delay):
             // Idempotent: a start while recording (or a stop while not) is ignored.
             if start {

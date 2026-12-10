@@ -25,6 +25,8 @@ struct CameraScreen: View {
     @State private var loupe = false
     @State private var tapPoint: CGPoint?
     @State private var fullScreen = false
+    /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
+    @State private var volumePreflight: (question: String, command: RemoteCommand)?
 
     var body: some View {
         content
@@ -72,8 +74,25 @@ struct CameraScreen: View {
             }
             .onCameraCaptureEvent { event in
                 if event.phase == .ended {
-                    camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds))
+                    let command = camera.snapshot.shutterCommand(delay: timerSeconds)
+                    if let question = camera.snapshot.preflightQuestion(for: command) {
+                        CaptureDiagnostics.mark("preflight asked (volume button): \(question)")
+                        volumePreflight = (question, command)
+                    } else {
+                        camera.handle(command)
+                    }
                 }
+            }
+            .alert(volumePreflight?.question ?? "",
+                   isPresented: Binding(get: { volumePreflight != nil }, set: { if !$0 { volumePreflight = nil } })) {
+                Button("Start anyway") {
+                    if let command = volumePreflight?.command { camera.handle(command) }
+                    CaptureDiagnostics.mark("preflight: started anyway (volume button)")
+                    volumePreflight = nil
+                }
+                Button("Cancel", role: .cancel) { volumePreflight = nil }
+            } message: {
+                Text("The phone may stop recording or fail to save.")
             }
     }
 
@@ -117,7 +136,8 @@ struct CameraScreen: View {
                 .clipped()
 
                 if showGrid { GridOverlay().allowsHitTesting(false) }
-                PictureStatusRow(state: camera.snapshot, enhanced: $viewEnhanced)
+                PictureStatusRow(state: camera.snapshot, enhanced: $viewEnhanced,
+                                 onDismissWarning: { camera.handle(.dismissWarning($0)) })
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if exposureWarnings, let analysis = camera.exposure {
