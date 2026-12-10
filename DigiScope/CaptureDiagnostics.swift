@@ -67,6 +67,44 @@ enum CaptureDiagnostics {
         }
     }
 
+    /// Capture mode to start in (-diagCaptureMode single|burst|stack), diagnostics only.
+    static var startMode: String? {
+        isEnabled ? UserDefaults.standard.string(forKey: "diagCaptureMode") : nil
+    }
+
+    /// Timing mark: one JSON line {"stage":"mark","event":..., "ms": since first mark}.
+    static func mark(_ event: String) {
+        guard isEnabled else { return }
+        let now = Date()
+        queue.async {
+            if firstMark == nil { firstMark = now }
+            let ms = Int(now.timeIntervalSince(firstMark ?? now) * 1000)
+            appendLine(["stage": "mark", "event": event, "ms": ms,
+                        "time": ISO8601DateFormatter().string(from: now)])
+            log.info("mark \(event, privacy: .public) +\(ms) ms")
+        }
+    }
+
+    /// Time of the first mark (queue only).
+    private static var firstMark: Date?
+
+    private static func appendLine(_ entry: [String: Any]) {
+        do {
+            let dir = try folder()
+            let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
+            let logURL = dir.appendingPathComponent("log.jsonl")
+            if !FileManager.default.fileExists(atPath: logURL.path) {
+                FileManager.default.createFile(atPath: logURL.path, contents: nil)
+            }
+            let handle = try FileHandle(forWritingTo: logURL)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: line + Data("\n".utf8))
+        } catch {
+            log.error("diag log write failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Records one stage of one photo: writes the bytes and a JSON summary line.
     static func record(stage: String, id: Int64, data: Data?, cameraMetadata: [String: Any]? = nil) {
         guard isEnabled else { return }

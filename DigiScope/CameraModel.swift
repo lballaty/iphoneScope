@@ -214,6 +214,10 @@ final class CameraModel: NSObject, ObservableObject {
                 self.maxISO = maxI
                 self.rawSupported = raw
                 self.status = .running
+                if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
+                    self.captureMode = mode
+                }
+                CaptureDiagnostics.mark("camera running")
             }
         } catch {
             fail("Camera input failed: \(error.localizedDescription)")
@@ -454,6 +458,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
         guard !isBusy, case .running = status else { return }
+        CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay))")
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 await waitUntilSteady()
@@ -549,12 +554,15 @@ final class CameraModel: NSObject, ObservableObject {
     /// sharpest stackKeep (aligned and averaged), applies the picture adjustments, saves one photo.
     @MainActor
     private func runStack() async throws {
+        CaptureDiagnostics.mark("stack start")
         let held = await holdCameraSettings()
+        CaptureDiagnostics.mark("settings held")
         var shots: [CapturedPhoto] = []
         do {
             for i in 1...Self.stackCount {
                 burstProgress = i
                 shots.append(try await takePhoto(raw: false, fast: true))
+                CaptureDiagnostics.mark("frame \(i) done")
             }
         } catch {
             restoreCameraSettings(held)
@@ -564,6 +572,7 @@ final class CameraModel: NSObject, ObservableObject {
         burstProgress = nil
 
         let frames = shots.compactMap(\.processed)
+        CaptureDiagnostics.mark("combining start")
         show("Combining \(min(Self.stackKeep, frames.count)) frames…")
         let settings = picture
         let context = processingContext
@@ -585,7 +594,9 @@ final class CameraModel: NSObject, ObservableObject {
             show("Stack failed: the frames could not be combined")
             return
         }
+        CaptureDiagnostics.mark("combining done")
         let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+        CaptureDiagnostics.mark("saved")
         if let saveError {
             log.error("\(saveError, privacy: .public)")
         }
