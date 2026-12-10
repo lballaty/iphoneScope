@@ -88,9 +88,12 @@ enum PictureFilter {
                     "inputNoiseLevel": 0.01 + 0.015 * amount,
                     kCIInputSharpnessKey: 0,
                 ])
+                // Radius tuned on real digiscoped photos (2x zoom, 12 MP): their blur is several
+                // pixels wide, and a 1.6 px radius made no visible difference. Luminance only, so
+                // the scope's purple fringes are not sharpened too.
                 .applyingFilter("CISharpenLuminance", parameters: [
-                    kCIInputSharpnessKey: 1.2 * amount,
-                    kCIInputRadiusKey: max(0.5, 1.6 * scale),
+                    kCIInputSharpnessKey: 1.0 * amount,
+                    kCIInputRadiusKey: max(0.75, 3.5 * scale),
                 ])
                 .cropped(to: extent)
         }
