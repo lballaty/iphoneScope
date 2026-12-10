@@ -363,14 +363,29 @@ struct ShutterButton: View {
     let state: RemoteState
     let action: () -> Void
 
+    /// Pressed, and the camera hasn't confirmed yet: greyed and ignoring presses, so a slow
+    /// reply never invites a second press. Clears when the camera's state changes or after 1.5 s.
+    @State private var pending = false
+    @State private var pressCount = 0
+
     var body: some View {
-        Button(action: action) {
+        Button {
+            guard !pending else { return }
+            pending = true
+            pressCount += 1
+            let press = pressCount
+            action()
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if pressCount == press { pending = false }
+            }
+        } label: {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
-                if state.isRecording {
+                if state.isRecording && !pending {
                     RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
                 } else {
-                    Circle().fill(state.isBusy ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
+                    Circle().fill(state.isBusy || pending ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
                         .padding(6)
                 }
                 Group {
@@ -386,7 +401,10 @@ struct ShutterButton: View {
             }
             .frame(width: 64, height: 64)
         }
-        .disabled(state.isBusy)
+        .disabled(state.isBusy || pending)
+        // The camera confirmed (started, finished, or began/stopped recording): ready again.
+        .onChange(of: state.isBusy) { _, _ in pending = false }
+        .onChange(of: state.isRecording) { _, _ in pending = false }
         .accessibilityLabel(state.isRecording ? "Stop recording" : (state.captureMode == .video ? "Record" : "Shutter"))
     }
 }

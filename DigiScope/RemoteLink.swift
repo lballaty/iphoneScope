@@ -188,6 +188,8 @@ final class RemoteLink: NSObject, ObservableObject {
     /// a second (2026-12-10), queueing other commands behind them on the reliable channel.
     private var pendingSliders: [String: RemoteCommand] = [:]
     private var pendingSliderOrder: [String] = []
+    /// Last value actually sent per slider kind.
+    private var lastSliderValues: [String: RemoteCommand] = [:]
     private var lastSliderSend = Date.distantPast
     private var sliderFlushScheduled = false
     private static let sliderInterval = 1.0 / 15
@@ -235,6 +237,8 @@ final class RemoteLink: NSObject, ObservableObject {
     func stop() {
         retryTimer?.invalidate()
         retryTimer = nil
+        lastSliderValues.removeAll()
+        lastCommand = nil
         foundPeers.removeAll()
         invitePendingUntil = .distantPast
         advertiser?.stopAdvertisingPeer()
@@ -283,10 +287,24 @@ final class RemoteLink: NSObject, ObservableObject {
             }
             return
         }
+        // An exact repeat within half a second is never sent: duplicates only fill the queue.
+        let now = Date()
+        if command == lastCommand, now.timeIntervalSince(lastCommandTime) < Self.duplicateWindow {
+            CaptureDiagnostics.mark("link not sent (duplicate) \(command)")
+            return
+        }
+        lastCommand = command
+        lastCommandTime = now
         flushSliders()
         CaptureDiagnostics.mark("link sent \(command)")
         send(Packet(command: command, state: nil))
     }
+
+    /// Repeats of the same command within this many seconds are dropped (sender and camera).
+    static let duplicateWindow = 0.5
+    /// Last non-slider command sent (main thread), for dropping duplicates.
+    private var lastCommand: RemoteCommand?
+    private var lastCommandTime = Date.distantPast
 
     private func flushSliders() {
         sliderFlushScheduled = false
@@ -294,6 +312,9 @@ final class RemoteLink: NSObject, ObservableObject {
         lastSliderSend = Date()
         for key in pendingSliderOrder {
             if let command = pendingSliders[key] {
+                // A value equal to the last one sent for this slider changes nothing.
+                if lastSliderValues[key] == command { continue }
+                lastSliderValues[key] = command
                 CaptureDiagnostics.mark("link sent \(command)")
                 send(Packet(command: command, state: nil))
             }

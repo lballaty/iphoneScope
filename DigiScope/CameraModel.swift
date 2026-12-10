@@ -160,6 +160,8 @@ final class CameraModel: NSObject, ObservableObject {
     private let recordingPending = OSAllocatedUnfairLock(initialState: 0)
     /// Encoding time for the current recording (recordingQueue).
     private var recordingWork: (total: Double, frames: Int) = (0, 0)
+    /// Haze black levels reused across recording frames (recordingQueue).
+    private var recordingHazeBlack: HazeFilter.BlackLevels?
     /// Frames are being fed to the recording (frameQueue only).
     private var recordingActive = false
     /// The writer (recordingQueue only).
@@ -210,6 +212,9 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastDetect = Date.distantPast
     private var detectCooldownUntil = Date.distantPast
     private var frameShakeStill = true
+    /// Last command handled (main), for ignoring exact repeats within RemoteLink.duplicateWindow.
+    private var lastHandledCommand: RemoteCommand?
+    private var lastHandledTime = Date.distantPast
     /// Last once-a-second diagnostics line while armed (main) and from the detector (frameQueue).
     private var lastArmedTick = Date.distantPast
     private var lastDetectTick = Date.distantPast
@@ -667,6 +672,7 @@ final class CameraModel: NSObject, ObservableObject {
             self.recordingQueue.async {
                 self.recordingFinished = false
                 self.recordingWork = (0, 0)
+                self.recordingHazeBlack = nil
             }
             self.recordingActive = true
         }
@@ -773,7 +779,18 @@ final class CameraModel: NSObject, ObservableObject {
         }
         let context = recordingContext
         recorder?.append(pixelBuffer, time: time, context: context,
-                         adjust: settings.isNeutral ? nil : { PictureFilter.apply($0, settings: settings, context: context) })
+                         adjust: settings.isNeutral ? nil : { image in
+                             // Haze's black levels are measured twice a second, not every frame:
+                             // the read-back is the slow part, and the scene's haze changes slowly.
+                             var black: HazeFilter.BlackLevels?
+                             if settings.haze != .off {
+                                 if self.recordingHazeBlack == nil || self.recordingWork.frames % 15 == 0 {
+                                     self.recordingHazeBlack = HazeFilter.blackLevels(of: image, context: context)
+                                 }
+                                 black = self.recordingHazeBlack
+                             }
+                             return PictureFilter.apply(image, settings: settings, context: context, hazeBlack: black)
+                         })
     }
 
     func setPicture(_ settings: PictureSettings) {
@@ -1169,6 +1186,17 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func handle(_ command: RemoteCommand) {
+        // An exact repeat within half a second is ignored, whatever its source (remote, this
+        // phone's buttons, volume buttons or a Bluetooth clicker).
+        if command != .frameAck {
+            let now = Date()
+            if command == lastHandledCommand, now.timeIntervalSince(lastHandledTime) < RemoteLink.duplicateWindow {
+                CaptureDiagnostics.mark("ignored duplicate \(command)")
+                return
+            }
+            lastHandledCommand = command
+            lastHandledTime = now
+        }
         switch command {
         case .shutter(let delay): shutter(delay: delay)
         case .record(let start, let delay):

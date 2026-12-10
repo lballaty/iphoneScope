@@ -48,11 +48,12 @@ enum PictureFilter {
     private static let referenceLongSide: CGFloat = 4032
 
     /// Returns the image with all adjustments applied; unchanged when settings are neutral.
-    static func apply(_ image: CIImage, settings: PictureSettings, context: CIContext) -> CIImage {
+    static func apply(_ image: CIImage, settings: PictureSettings, context: CIContext,
+                      hazeBlack: HazeFilter.BlackLevels? = nil) -> CIImage {
         let s = settings.clamped
         guard !s.isNeutral else { return image }
         let extent = image.extent
-        var out = HazeFilter.apply(image, level: s.haze, context: context)
+        var out = HazeFilter.apply(image, level: s.haze, context: context, black: hazeBlack)
 
         if s.shadows != 0 || s.highlights != 0 {
             // Radius 0 = global tone mapping: no halos, and identical on the live view and the photo.

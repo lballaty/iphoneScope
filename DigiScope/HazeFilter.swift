@@ -25,10 +25,12 @@ enum HazeLevel: String, Codable, CaseIterable {
 
 enum HazeFilter {
     /// Returns the image with haze reduced; unchanged when level is .off.
-    static func apply(_ image: CIImage, level: HazeLevel, context: CIContext) -> CIImage {
+    /// `black`: the image's black levels if already measured (video reuses them for several frames).
+    static func apply(_ image: CIImage, level: HazeLevel, context: CIContext,
+                      black measured: BlackLevels? = nil) -> CIImage {
         guard level != .off else { return image }
         let extent = image.extent
-        let black = blackLevels(of: image, context: context)
+        let black = measured ?? blackLevels(of: image, context: context)
 
         // Work in gamma-encoded space so the black levels (measured in sRGB) line up.
         var out = image.applyingFilter("CILinearToSRGBToneCurve")
@@ -64,7 +66,10 @@ enum HazeFilter {
     }
 
     /// Per-channel brightness (0...1, sRGB) below which the darkest 0.5% of pixels fall.
-    private static func blackLevels(of image: CIImage, context: CIContext) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+    typealias BlackLevels = (r: CGFloat, g: CGFloat, b: CGFloat)
+
+    /// Measuring needs a small render read back to the CPU, the slow part of haze reduction.
+    static func blackLevels(of image: CIImage, context: CIContext) -> BlackLevels {
         let extent = image.extent
         guard extent.width > 1, extent.height > 1 else { return (0, 0, 0) }
         let width = 256

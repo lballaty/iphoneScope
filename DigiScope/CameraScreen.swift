@@ -68,7 +68,7 @@ struct CameraScreen: View {
             }
             .onCameraCaptureEvent { event in
                 if event.phase == .ended {
-                    camera.shutter(delay: timerSeconds)
+                    camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds))
                 }
             }
     }
