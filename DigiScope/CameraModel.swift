@@ -318,6 +318,37 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Load logging
+
+    /// CPU time used and when, at the last load line (main).
+    private var lastLoad: (wall: Date, cpu: Double)?
+
+    /// Every 10 s (diagnostics on): the app's CPU use since the last line, with what was switched
+    /// on, the thermal state and battery. The operator asked why the phone warms with only this
+    /// app running (2026-12-10); this makes the contributors measurable.
+    private func logLoadIfDue(_ now: Date) {
+        guard CaptureDiagnostics.isEnabled else { return }
+        if let last = lastLoad, now.timeIntervalSince(last.wall) < 10 { return }
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+            + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        defer { lastLoad = (now, cpu) }
+        guard let last = lastLoad else { return }
+        let percent = (cpu - last.cpu) / now.timeIntervalSince(last.wall) * 100
+        let thermal = Self.thermalName(ProcessInfo.processInfo.thermalState)
+        let battery = UIDevice.current.batteryLevel
+        let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
+        let haze = picture.haze.rawValue, neutral = picture.isNeutral
+        frameQueue.async {
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@",
+                                           percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
+                                           neutral ? "neutral" : "adjusted", haze,
+                                           self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
+                                           thermal, Int(battery * 100), charging ? " charging" : ""))
+        }
+    }
+
     // MARK: - Motion (shake meter, steady)
 
     private func startMotion() {
@@ -330,6 +361,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Main queue, ~30 times a second.
     private func handleMotion(rotation: Double, acceleration: Double) {
         let now = Date()
+        logLoadIfDue(now)
         recentRotation.append((now, rotation))
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
         // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
