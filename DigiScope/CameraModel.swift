@@ -366,7 +366,7 @@ final class CameraModel: NSObject, ObservableObject {
     private var settingsSaver: AnyCancellable?
 
     /// The settings as they are now (main).
-    private func currentSettings() -> SavedCameraSettings {
+    func currentSettings() -> SavedCameraSettings {
         var s = SavedCameraSettings()
         s.zoom = Double(zoom)
         s.lockedLensPosition = isFocusLocked ? lensPosition : nil
@@ -385,6 +385,7 @@ final class CameraModel: NSObject, ObservableObject {
         s.raw = rawEnabled
         s.captureMode = captureMode
         s.motionTrigger = motionTrigger
+        s.armed = isArmed ? true : nil
         return s
     }
 
@@ -427,6 +428,7 @@ final class CameraModel: NSObject, ObservableObject {
             setRaw(s.raw)
             setCaptureMode(s.captureMode)
             setMotionTrigger(s.motionTrigger)
+            if s.armed == true { setArmed(true) }
             CaptureDiagnostics.mark("settings restored: \(s.summary)")
             if s.raw && !rawSupported {
                 CaptureDiagnostics.mark("settings restored: RAW was on but this camera has no RAW")

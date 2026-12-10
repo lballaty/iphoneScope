@@ -14,8 +14,8 @@ import Foundation
 /// Operator request 2026-12-10: "the settings should be persistent so last settings should be
 /// recalled when the app is reopened or updated".
 ///
-/// Not kept, on purpose: an armed motion trigger, a running Repeat or recording (none should
-/// start by themselves).
+/// Not kept: a running Repeat or recording (actions, not settings). The armed motion trigger IS
+/// kept (operator, 2026-12-10: it must persist), so an armed phone starts watching on reopening.
 /// Values that follow the camera automatically are stored only while set by hand, so continuous
 /// autofocus and auto exposure do not cause a save every frame.
 struct SavedCameraSettings: Codable, Equatable {
@@ -37,6 +37,8 @@ struct SavedCameraSettings: Codable, Equatable {
     /// holds today's light, not yesterday's. Fields added later must be optional, so settings
     /// saved by an older version still load after an update.
     var exposureLocked: Bool?
+    /// The motion trigger was armed.
+    var armed: Bool?
 
     static let key = "cameraSettings"
 
@@ -64,7 +66,7 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append(whiteBalance == .auto ? "WB auto" : String(format: "WB %@ %.0f K tint %.0f", whiteBalance.rawValue, temperature, tint))
         parts.append("RAW \(raw ? "on" : "off")")
         parts.append("mode \(captureMode.rawValue)")
-        parts.append("trigger \(motionTrigger.rawValue)")
+        parts.append("trigger \(motionTrigger.rawValue)\(armed == true ? " armed" : "")")
         return parts.joined(separator: ", ")
     }
 }
