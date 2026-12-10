@@ -115,6 +115,17 @@ final class CameraModel: NSObject, ObservableObject {
         UserDefaults.standard.object(forKey: viewEnhancedKey) as? Bool ?? true
     }
 
+    /// Night mode (red screen) for both phones, set from either and saved (same key the screens
+    /// used, so the saved choice carries over).
+    @Published private(set) var nightMode = UserDefaults.standard.bool(forKey: "nightMode")
+
+    func setNightMode(_ on: Bool) {
+        guard on != nightMode else { return }
+        nightMode = on
+        UserDefaults.standard.set(on, forKey: "nightMode")
+        CaptureDiagnostics.mark("night mode \(on ? "on" : "off") (both phones)")
+    }
+
     func setViewEnhanced(_ on: Bool) {
         guard on != viewEnhanced else { return }
         viewEnhanced = on
@@ -364,6 +375,51 @@ final class CameraModel: NSObject, ObservableObject {
     /// defaults of a starting camera never overwrite what was saved.
     private var savedSettings: SavedCameraSettings?
     private var settingsSaver: AnyCancellable?
+    /// The camera's current white-balance gains (red, green, blue), from the device (main).
+    private var whiteBalanceGains: [Float]?
+    /// No saving before this (main): the camera is still settling after start.
+    private var settingsSettleUntil = Date.distantFuture
+    private static let settingsSettleTime = 2.5
+
+    /// What the camera itself is set to (not the app's copy), for the settings test.
+    struct DeviceState {
+        var zoom: Double, lens: Float, focusLocked: Bool
+        var exposure: String, duration: Double, iso: Float, bias: Float
+        var whiteBalance: String, temperature: Float, tint: Float
+    }
+
+    func deviceReadback(_ completion: @escaping @MainActor (String, DeviceState?) -> Void) {
+        sessionQueue.async {
+            guard let d = self.device else {
+                DispatchQueue.main.async { completion("no camera", nil) }
+                return
+            }
+            let tt = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
+            let wb: String
+            switch d.whiteBalanceMode {
+            case .locked: wb = "locked"
+            case .autoWhiteBalance: wb = "auto once"
+            case .continuousAutoWhiteBalance: wb = "auto"
+            @unknown default: wb = "?"
+            }
+            let focus = d.focusMode == .locked ? "locked" : (d.focusMode == .autoFocus ? "auto once" : "auto")
+            let exposure: String
+            switch d.exposureMode {
+            case .locked: exposure = "locked"
+            case .custom: exposure = "manual"
+            case .autoExpose: exposure = "auto once"
+            default: exposure = "auto"
+            }
+            let text = String(format: "camera itself: zoom %.2f, focus %@ %.3f, exposure %@ 1/%.0f s ISO %.0f bias %.1f, white balance %@ %.0f K tint %.0f",
+                              d.videoZoomFactor, focus, d.lensPosition, exposure, 1 / d.exposureDuration.seconds,
+                              d.iso, d.exposureTargetBias, wb, tt.temperature, tt.tint)
+            let state = DeviceState(zoom: Double(d.videoZoomFactor), lens: d.lensPosition, focusLocked: d.focusMode == .locked,
+                                    exposure: exposure, duration: d.exposureDuration.seconds, iso: d.iso,
+                                    bias: d.exposureTargetBias, whiteBalance: wb,
+                                    temperature: tt.temperature, tint: tt.tint)
+            DispatchQueue.main.async { completion(text, state) }
+        }
+    }
 
     /// The settings as they are now (main).
     func currentSettings() -> SavedCameraSettings {
@@ -382,6 +438,9 @@ final class CameraModel: NSObject, ObservableObject {
             s.temperature = temperature
             s.tint = tint
         }
+        if whiteBalance == .locked {
+            s.lockedGains = whiteBalanceGains
+        }
         s.raw = rawEnabled
         s.captureMode = captureMode
         s.motionTrigger = motionTrigger
@@ -391,7 +450,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Main. Writes the settings if they differ from the last ones written.
     private func saveSettingsIfChanged() {
-        guard let last = savedSettings else { return }
+        guard let last = savedSettings, Date() >= settingsSettleUntil else { return }
         // Burst and Stack hold focus and exposure for the shot (seen saved on the iPhone 12,
         // 2026-12-10); save what is left once the capture is over (isCapturing changing
         // triggers the next check).
@@ -407,9 +466,23 @@ final class CameraModel: NSObject, ObservableObject {
     /// saves any later change (checked at most once a second).
     private func restoreSettings() {
         guard settingsSaver == nil else { return }
+        settingsTestBeforeRestore()
+        defer { settingsTestAfterRestore() }
         if let s = SavedCameraSettings.load() {
             setZoom(CGFloat(s.zoom))
-            if s.whiteBalance != .auto {
+            if s.whiteBalance == .locked, let g = s.lockedGains, g.count == 3 {
+                // The camera's own colour values: going through temperature and tint came
+                // back ~90 K off (iPhone 12, 2026-12-10), and a lock should match exactly.
+                whiteBalance = .locked
+                withDevice { d in
+                    guard d.isWhiteBalanceModeSupported(.locked) else { return }
+                    let m = d.maxWhiteBalanceGain
+                    let gains = AVCaptureDevice.WhiteBalanceGains(redGain: max(1, min(m, g[0])),
+                                                                  greenGain: max(1, min(m, g[1])),
+                                                                  blueGain: max(1, min(m, g[2])))
+                    d.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+                }
+            } else if s.whiteBalance != .auto {
                 setWhiteBalance(temperature: s.temperature, tint: s.tint)
                 whiteBalance = s.whiteBalance
             }
@@ -439,6 +512,13 @@ final class CameraModel: NSObject, ObservableObject {
         // What was restored counts as saved; the device reports locks back a moment later,
         // and the first check after that writes the settings if they really differ.
         savedSettings = SavedCameraSettings.load() ?? currentSettings()
+        // Nothing is saved while the camera settles: for a moment after start it reports the
+        // exposure lock (put back after 1.5 s) and focus lock as off, and saving then lost the
+        // user's exposure lock (iPhone 12 settings test, 2026-12-10).
+        settingsSettleUntil = Date().addingTimeInterval(Self.settingsSettleTime)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settingsSettleTime + 0.1) {
+            self.saveSettingsIfChanged()
+        }
         settingsSaver = objectWillChange
             .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] _ in self?.saveSettingsIfChanged() }
@@ -637,7 +717,14 @@ final class CameraModel: NSObject, ObservableObject {
                 self.rawSupported = raw
                 self.status = .running
                 MainActor.assumeIsolated { self.warningMonitor.start() }
-                self.restoreSettings()
+                // Saved settings are put back once capture is prepared (prepareCapture); a
+                // fallback after 3 s covers a preparation that never reports back.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    if self.settingsSaver == nil {
+                        CaptureDiagnostics.mark("settings: capture preparation did not report back in 3 s, restoring anyway")
+                        self.restoreSettings()
+                    }
+                }
                 if CaptureDiagnostics.startWithRaw, raw {
                     self.rawEnabled = true
                     CaptureDiagnostics.mark("RAW on (diagnostics)")
@@ -681,8 +768,10 @@ final class CameraModel: NSObject, ObservableObject {
                 onMain { if !$0.isManualExposure { $0.iso = v } }
             },
             device.observe(\.deviceWhiteBalanceGains, options: [.new]) { dev, _ in
-                let tt = dev.temperatureAndTintValues(for: dev.deviceWhiteBalanceGains)
+                let g = dev.deviceWhiteBalanceGains
+                let tt = dev.temperatureAndTintValues(for: g)
                 onMain {
+                    $0.whiteBalanceGains = [g.redGain, g.greenGain, g.blueGain]
                     guard $0.whiteBalance != .manual else { return }
                     $0.temperature = tt.temperature
                     $0.tint = tt.tint
@@ -902,7 +991,11 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Main queue: the detector saw motion while the phone was still.
     private func motionTriggered() {
-        guard isArmed, !isBusy, !isRecording, !isRepeating, case .running = status else {
+        // The settings test arms the trigger; it must not take photos (it fired once,
+        // 2026-12-10).
+        let testing = Self.settingsTestRunning
+        if testing { CaptureDiagnostics.mark("settings test: trigger would have fired, ignored") }
+        guard !testing, isArmed, !isBusy, !isRecording, !isRepeating, case .running = status else {
             // Not taken (busy or disarmed meanwhile): let the detector look again.
             frameQueue.async {
                 self.detectCooldownUntil = Date()
@@ -1633,6 +1726,10 @@ final class CameraModel: NSObject, ObservableObject {
                 log.error("Preparing photo settings failed: \(error.localizedDescription, privacy: .public)")
             }
             CaptureDiagnostics.mark("capture prepared (\(prepared))")
+            // Restoring before this point lost manual exposure, exposure compensation and white
+            // balance: the camera reported them set, but auto values took over (iPhone 12,
+            // 2026-12-10; seen only by reading the camera back in the settings test).
+            DispatchQueue.main.async { self.restoreSettings() }
         }
     }
 
@@ -1725,7 +1822,8 @@ final class CameraModel: NSObject, ObservableObject {
             message: message,
             warnings: warnings,
             viewEnhanced: viewEnhanced,
-            viewEnhancementPaused: viewEnhancementPaused
+            viewEnhancementPaused: viewEnhancementPaused,
+            nightMode: nightMode
         )
     }
 
@@ -1797,6 +1895,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setArmed(let on): setArmed(on)
         case .setPicture(let settings): setPicture(settings)
         case .setPreviewEnhanced(let on): setViewEnhanced(on)
+        case .setNightMode(let on): setNightMode(on)
         }
     }
 

@@ -57,7 +57,9 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 6. Press the round **shutter** button, or a **volume button**. With the default 2-second timer, the phone waits 2 seconds, then takes the photo once any shake has settled.
 7. The photo is saved to your **Photos** app. Allow Photos access the first time.
 
-**Your settings are remembered** when you close the app, restart the phone or update the app: zoom, a locked focus, exposure (manual values, compensation, the exposure lock), white balance, RAW, mode, trigger sensitivity, picture adjustments, Repeat, timer, grid, night mode, Enhanced/Original, loupe, full screen and the open tab. A locked exposure is locked again once the camera has settled on the current light. These are not remembered, so nothing starts by itself: an armed trigger, a running Repeat or video. On the remote, full screen isn't remembered either, so the remote never opens without its top bar.
+**Your settings are remembered** when you close the app, restart the phone or update the app: zoom, focus (a locked position, including focus set by tapping), exposure (manual values, compensation, the exposure lock), white balance (a lock comes back exactly), RAW, mode, trigger sensitivity and **Armed** (an armed phone starts watching as soon as it opens), picture adjustments, Repeat settings, Stabilize, timer, grid, exposure warnings, night mode, Enhanced/Original, loupe, full screen and the open tab. A locked exposure is locked again once the camera has settled on the current light. A Repeat run or video that was running is not resumed. On the remote, full screen is kept but only shows while a camera is connected, so the remote is never without its top bar.
+
+**Shared by both phones:** Enhanced/Original and night mode; changing them on either phone changes both. The timer, grid, exposure warnings and loupe are set on each phone separately.
 
 ## The camera screen
 
@@ -73,7 +75,7 @@ From top to bottom:
 | Green antenna | A remote phone is connected. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
-| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off, and **Use this phone as remote**. |
+| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), and **Use this phone as remote**. |
 
 **Phone warnings** (top left of the picture, on both phones)
 

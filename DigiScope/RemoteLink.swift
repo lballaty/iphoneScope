@@ -51,8 +51,10 @@ enum RemoteCommand: Codable, Equatable {
     case setArmed(Bool)
     /// Picture adjustments (haze, detail, contrast, shadows, highlights) for saved photos.
     case setPicture(PictureSettings)
-    /// Remote's own live picture: true = with picture adjustments, false = original.
+    /// Both phones' live pictures: true = with picture adjustments, false = original.
     case setPreviewEnhanced(Bool)
+    /// Night mode (red screen) on both phones.
+    case setNightMode(Bool)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
@@ -141,6 +143,8 @@ struct RemoteState: Codable, Equatable {
     var viewEnhanced: Bool
     /// The camera phone is hot, so both live pictures show the Original for now.
     var viewEnhancementPaused: Bool
+    /// Night mode (red screen), one setting for both phones (operator, 2026-12-10).
+    var nightMode: Bool
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

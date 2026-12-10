@@ -17,12 +17,19 @@ struct RemoteScreen: View {
     @AppStorage("remoteTimerSeconds") private var timerSeconds = 0
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
-    @AppStorage("nightMode") private var nightMode = false
+    /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
+    /// connected. While connected the camera phone's setting rules, shared by both phones.
+    @AppStorage("nightMode") private var localNightMode = false
+    private var nightMode: Bool { link.remoteState?.nightMode ?? localNightMode }
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     @AppStorage("remoteLoupe") private var loupe = false
     @State private var showReview = false
-    @State private var fullScreen = false
+    /// Full screen as chosen, saved between launches (operator, 2026-12-10).
+    @AppStorage("remoteFullScreen") private var fullScreenChoice = false
+    /// Full screen only while a camera is connected: without one the remote keeps its top bar,
+    /// so it can never be stuck without it. The choice resumes when the camera reconnects.
+    private var fullScreen: Bool { fullScreenChoice && link.connectedPeer != nil && link.remoteState != nil }
     /// This phone's own battery (the camera phone's warnings come with its state).
     @StateObject private var battery = OwnBatteryMonitor()
 
@@ -78,7 +85,7 @@ struct RemoteScreen: View {
                     if fullScreen {
                         FullScreenControls(state: state, loupe: $loupe,
                                            onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
-                                           onExit: { fullScreen = false })
+                                           onExit: { fullScreenChoice = false })
                     }
                 }
                 if !fullScreen {
@@ -130,14 +137,15 @@ struct RemoteScreen: View {
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
+        .onChange(of: link.remoteState?.nightMode) { _, on in
+            if let on { localNightMode = on }
+        }
         .onChange(of: link.connectedPeer) { _, peer in
             // A fresh connection starts without loupe on the camera side, so send this remote's
             // saved choice. Enhanced/Original is the camera phone's, shared by both.
             if peer != nil {
                 link.send(.setPreviewLoupe(loupe))
             }
-            // Losing the camera must not leave the remote stuck without its top bar.
-            fullScreen = false
         }
     }
 
@@ -152,7 +160,7 @@ struct RemoteScreen: View {
                 Text("DigiScope Remote").font(.headline)
             }
             Spacer()
-            FullScreenButton { fullScreen = true }
+            FullScreenButton { fullScreenChoice = true }
                 .disabled(link.connectedPeer == nil)
             Button {
                 loupe.toggle()
@@ -165,7 +173,10 @@ struct RemoteScreen: View {
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
-                Toggle("Night mode (red)", isOn: $nightMode)
+                Toggle("Night mode (red)", isOn: Binding(get: { nightMode }, set: { on in
+                    localNightMode = on
+                    link.send(.setNightMode(on))
+                }))
                 // An iPad is the remote only.
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }

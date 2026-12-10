@@ -1,0 +1,227 @@
+//
+// File: DigiScope/SettingsPersistenceTest.swift
+// Description: Diagnostics-only device test that the camera phone's settings come back after a
+//              relaunch or app update. Run in steps, one launch each:
+//                -diagCapture YES -diagSettingsTest setA   (or setB)  sets every setting
+//                -diagCapture YES -diagSettingsTest check           compares what came back
+//                -diagCapture YES -diagSettingsTest restore         puts the user's settings back
+//              setA covers manual focus/exposure/white balance; setB the locks (tap focus,
+//              exposure lock, white-balance lock). Every result is a "settings test:" mark.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
+// Created: 2026-12-10
+//
+
+import Foundation
+
+/// The operator found the armed trigger was not kept, after being told settings were kept
+/// (2026-12-10). This test checks every setting on the phone instead of assuming.
+extension CameraModel {
+    private static let backupKey = "diagSettingsBackup"
+    private static let expectedKey = "diagSettingsExpected"
+    /// Everything the camera phone saves (screen options are saved by the views).
+    private static let savedKeys = ["cameraSettings", "pictureSettings", "repeatSettings",
+                                    "stabilizeVideo", "viewEnhanced", "nightMode"]
+
+    private struct Expected: Codable {
+        var camera: SavedCameraSettings
+        var picture: PictureSettings
+        var repeatSettings: RepeatSettings
+        var stabilize: Bool
+        var viewEnhanced: Bool
+        var nightMode: Bool
+    }
+
+    private static var phase: String? {
+        guard CaptureDiagnostics.isEnabled else { return nil }
+        return UserDefaults.standard.string(forKey: "diagSettingsTest")
+    }
+
+    /// A settings test is running (the motion trigger must not take photos).
+    static var settingsTestRunning: Bool { phase != nil }
+
+    /// Main, before the saved settings are restored: the restore step puts the user's back.
+    func settingsTestBeforeRestore() {
+        guard Self.phase == "restore" else { return }
+        let defaults = UserDefaults.standard
+        guard let backup = defaults.dictionary(forKey: Self.backupKey) else {
+            CaptureDiagnostics.mark("settings test: restore – no backup found, nothing changed")
+            return
+        }
+        for key in Self.savedKeys {
+            if let value = backup[key] { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
+        defaults.removeObject(forKey: Self.backupKey)
+        defaults.removeObject(forKey: Self.expectedKey)
+        // Values loaded at startup were the test's; bring them in line with the restored ones.
+        if let data = defaults.data(forKey: "pictureSettings"),
+           let p = try? JSONDecoder().decode(PictureSettings.self, from: data) { setPicture(p) } else { setPicture(PictureSettings()) }
+        if let data = defaults.data(forKey: "repeatSettings"),
+           let r = try? JSONDecoder().decode(RepeatSettings.self, from: data) { setRepeat(r) } else { setRepeat(RepeatSettings()) }
+        setStabilizeVideo(defaults.object(forKey: "stabilizeVideo") as? Bool ?? true)
+        setViewEnhanced(defaults.object(forKey: "viewEnhanced") as? Bool ?? true)
+        setNightMode(defaults.bool(forKey: "nightMode"))
+        CaptureDiagnostics.mark("settings test: restore – the user's settings are back")
+    }
+
+    /// Main, after the saved settings were restored.
+    func settingsTestAfterRestore() {
+        guard let phase = Self.phase else { return }
+        switch phase {
+        case "setA", "setB":
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.settingsTestSet(variantB: phase == "setB") }
+        case "check":
+            // What the camera itself is set to over the first seconds: the app's copy said
+            // manual exposure while the camera had lost it (2026-12-10).
+            for t in [0.1, 0.5, 1.0, 2.0, 3.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                    self.deviceReadback { text, _ in CaptureDiagnostics.mark("settings test: +\(t) s \(text)") }
+                }
+            }
+            // The exposure lock is put back 1.5 s after start; give it time.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.settingsTestCheck() }
+        default:
+            break
+        }
+    }
+
+    private func settingsTestSet(variantB: Bool) {
+        let defaults = UserDefaults.standard
+        if defaults.dictionary(forKey: Self.backupKey) == nil {
+            var backup: [String: Any] = [:]
+            for key in Self.savedKeys { if let v = defaults.object(forKey: key) { backup[key] = v } }
+            defaults.set(backup, forKey: Self.backupKey)
+            CaptureDiagnostics.mark("settings test: backed up the user's settings (\(backup.keys.sorted().joined(separator: ", ")))")
+        }
+        // Everything through handle(), the path the buttons and the remote use.
+        if variantB {
+            handle(.autoExposure)                // set A leaves manual exposure on
+            handle(.setZoom(1.7))
+            handle(.focusAndLockCentre)          // tap-style autofocus, then locked?
+            handle(.setExposureBias(-0.3))
+            handle(.lockWhiteBalance)
+            handle(.setCaptureMode(.stack))
+            handle(.setMotionTrigger(.low))
+            handle(.setArmed(false))
+            handle(.setRaw(false))
+            handle(.setStabilizeVideo(true))
+            handle(.setPicture(PictureSettings(haze: .off, detail: 7, contrast: -2, shadows: 0, highlights: 2)))
+            var r = repeatSettings; r.enabled = false; r.interval = 60; r.limitTime = true; r.minutes = 20
+            handle(.setRepeat(r))
+            handle(.setPreviewEnhanced(true))
+            handle(.setNightMode(false))
+            // Exposure lock once auto exposure has settled after the bias change.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                if !self.isExposureLocked { self.handle(.toggleExposureLock) }
+            }
+        } else {
+            handle(.setZoom(2.5))
+            handle(.setLensPosition(0.8))
+            handle(.setManualExposure(duration: 1.0 / 250, iso: 200))
+            handle(.setExposureBias(0.7))
+            handle(.setWhiteBalance(temperature: 6200, tint: 5))
+            handle(.setCaptureMode(.burst))
+            handle(.setMotionTrigger(.medium))
+            handle(.setArmed(true))
+            handle(.setRaw(true))
+            handle(.setStabilizeVideo(false))
+            handle(.setPicture(PictureSettings(haze: .low, detail: 3, contrast: 2, shadows: 1, highlights: 4)))
+            var r = repeatSettings; r.enabled = true; r.interval = 30; r.count = 12; r.batteryStop = 35
+            handle(.setRepeat(r))
+            handle(.setPreviewEnhanced(false))
+            handle(.setNightMode(true))
+        }
+        // Read back what the phone now reports, once the camera has applied it all.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            let expected = Expected(camera: self.currentSettings(), picture: self.picture,
+                                    repeatSettings: self.repeatSettings, stabilize: self.stabilizeVideo,
+                                    viewEnhanced: self.viewEnhanced, nightMode: self.nightMode)
+            if let data = try? JSONEncoder().encode(expected) { defaults.set(data, forKey: Self.expectedKey) }
+            CaptureDiagnostics.mark("settings test: set \(variantB ? "B" : "A") – phone reports: \(expected.camera.summary)")
+            self.deviceReadback { text, _ in CaptureDiagnostics.mark("settings test: set \(variantB ? "B" : "A") – \(text)") }
+            if variantB && expected.camera.lockedLensPosition == nil {
+                CaptureDiagnostics.mark("settings test: FAIL set B – focus after AF centre is not reported as locked, so it cannot be kept")
+            }
+            if variantB && expected.camera.exposureLocked != true {
+                CaptureDiagnostics.mark("settings test: FAIL set B – exposure lock did not take")
+            }
+        }
+    }
+
+    private func settingsTestCheck() {
+        guard let data = UserDefaults.standard.data(forKey: Self.expectedKey),
+              let e = try? JSONDecoder().decode(Expected.self, from: data) else {
+            CaptureDiagnostics.mark("settings test: check – nothing to compare (run setA or setB first)")
+            return
+        }
+        let now = currentSettings()
+        var results: [(String, Bool, String)] = []
+        func near<T: BinaryFloatingPoint>(_ a: T?, _ b: T?, _ tolerance: T) -> Bool {
+            switch (a, b) {
+            case (nil, nil): return true
+            case let (x?, y?): return abs(x - y) <= tolerance
+            default: return false
+            }
+        }
+        func add(_ name: String, _ ok: Bool, _ detail: String) { results.append((name, ok, detail)) }
+        add("zoom", near(now.zoom, e.camera.zoom, 0.02), "\(now.zoom) vs \(e.camera.zoom)")
+        add("focus", near(now.lockedLensPosition, e.camera.lockedLensPosition, 0.01),
+            "\(now.lockedLensPosition.map { "\($0)" } ?? "auto") vs \(e.camera.lockedLensPosition.map { "\($0)" } ?? "auto")")
+        add("manual shutter", near(now.manualDuration, e.camera.manualDuration, (e.camera.manualDuration ?? 0) * 0.03),
+            "\(now.manualDuration.map { "\($0)" } ?? "auto") vs \(e.camera.manualDuration.map { "\($0)" } ?? "auto")")
+        add("manual ISO", near(now.manualISO, e.camera.manualISO, 2),
+            "\(now.manualISO.map { "\($0)" } ?? "auto") vs \(e.camera.manualISO.map { "\($0)" } ?? "auto")")
+        add("exposure lock", now.exposureLocked == e.camera.exposureLocked,
+            "\(now.exposureLocked == true) vs \(e.camera.exposureLocked == true)")
+        add("EV", near(now.exposureBias, e.camera.exposureBias, 0.05), "\(now.exposureBias) vs \(e.camera.exposureBias)")
+        add("white balance mode", now.whiteBalance == e.camera.whiteBalance,
+            "\(now.whiteBalance.rawValue) vs \(e.camera.whiteBalance.rawValue)")
+        if e.camera.whiteBalance != .auto {
+            add("white balance K/tint", near(now.temperature, e.camera.temperature, 100) && near(now.tint, e.camera.tint, 3),
+                "\(Int(now.temperature))/\(Int(now.tint)) vs \(Int(e.camera.temperature))/\(Int(e.camera.tint))")
+        }
+        if e.camera.whiteBalance == .locked {
+            let a = now.lockedGains ?? [], b = e.camera.lockedGains ?? []
+            let same = a.count == 3 && b.count == 3 && zip(a, b).allSatisfy { abs($0 - $1) < 0.01 }
+            add("white balance lock exact", same, "\(a) vs \(b)")
+        }
+        add("RAW", now.raw == e.camera.raw, "\(now.raw) vs \(e.camera.raw)")
+        add("mode", now.captureMode == e.camera.captureMode, "\(now.captureMode.rawValue) vs \(e.camera.captureMode.rawValue)")
+        add("trigger", now.motionTrigger == e.camera.motionTrigger, "\(now.motionTrigger.rawValue) vs \(e.camera.motionTrigger.rawValue)")
+        add("armed", now.armed == e.camera.armed, "\(now.armed == true) vs \(e.camera.armed == true)")
+        add("picture adjustments", picture == e.picture, "\(picture) vs \(e.picture)")
+        add("Repeat settings", repeatSettings == e.repeatSettings, "\(repeatSettings) vs \(e.repeatSettings)")
+        add("stabilize video", stabilizeVideo == e.stabilize, "\(stabilizeVideo) vs \(e.stabilize)")
+        add("Enhanced/Original", viewEnhanced == e.viewEnhanced, "\(viewEnhanced) vs \(e.viewEnhanced)")
+        add("night mode", nightMode == e.nightMode, "\(nightMode) vs \(e.nightMode)")
+        // The app's copy can be right while the camera itself is set otherwise (it was, until
+        // settings were restored after capture preparation), so check the camera too.
+        deviceReadback { text, d in
+            CaptureDiagnostics.mark("settings test: \(text)")
+            if let d {
+                let c = e.camera
+                add("camera: zoom", abs(d.zoom - c.zoom) < 0.02, "\(d.zoom) vs \(c.zoom)")
+                if let lens = c.lockedLensPosition {
+                    add("camera: focus locked", d.focusLocked && abs(d.lens - lens) < 0.02, "\(d.focusLocked) \(d.lens) vs \(lens)")
+                }
+                if let dur = c.manualDuration, let iso = c.manualISO {
+                    add("camera: manual exposure", d.exposure == "manual" && abs(d.duration - dur) <= dur * 0.03 && abs(d.iso - iso) <= 2,
+                        "\(d.exposure) \(d.duration) s ISO \(d.iso) vs \(dur) s ISO \(iso)")
+                } else if c.exposureLocked == true {
+                    add("camera: exposure locked", d.exposure == "locked", "\(d.exposure) vs locked")
+                }
+                add("camera: EV", abs(d.bias - c.exposureBias) < 0.05, "\(d.bias) vs \(c.exposureBias)")
+                if c.whiteBalance != .auto {
+                    add("camera: white balance", d.whiteBalance == "locked" && abs(d.temperature - c.temperature) < 60,
+                        "\(d.whiteBalance) \(Int(d.temperature)) K vs \(Int(c.temperature)) K")
+                }
+            } else {
+                add("camera readback", false, "no camera")
+            }
+            for (name, ok, detail) in results {
+                CaptureDiagnostics.mark("settings test: \(ok ? "PASS" : "FAIL") \(name) (now \(detail) expected)")
+            }
+            let failed = results.filter { !$0.1 }.count
+            CaptureDiagnostics.mark("settings test: check done – \(results.count - failed) of \(results.count) passed")
+        }
+    }
+}

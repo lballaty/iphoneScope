@@ -39,6 +39,8 @@ struct SavedCameraSettings: Codable, Equatable {
     var exposureLocked: Bool?
     /// The motion trigger was armed.
     var armed: Bool?
+    /// A locked white balance as the camera's own red, green and blue gains (exact on restore).
+    var lockedGains: [Float]?
 
     static let key = "cameraSettings"
 

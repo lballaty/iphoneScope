@@ -19,7 +19,6 @@ struct CameraScreen: View {
     @AppStorage("timerSeconds") private var timerSeconds = 2
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
-    @AppStorage("nightMode") private var nightMode = false
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var loupe = false
     @State private var tapPoint: CGPoint?
@@ -112,7 +111,7 @@ struct CameraScreen: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
-        .nightMode(nightMode)
+        .nightMode(camera.nightMode)
     }
 
     private var cameraScreen: some View {
@@ -229,7 +228,9 @@ struct CameraScreen: View {
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
-                Toggle("Night mode (red)", isOn: $nightMode)
+                // One setting for both phones, held by the camera phone.
+                Toggle("Night mode (red)", isOn: Binding(get: { camera.nightMode },
+                                                         set: { camera.handle(.setNightMode($0)) }))
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
