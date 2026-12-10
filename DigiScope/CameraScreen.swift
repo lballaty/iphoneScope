@@ -6,7 +6,7 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): enhanced live view, status row (shake/REC/ARMED)
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): enhanced live view, status row (shake/REC/ARMED); auto-shoot via the shutter path
 //
 
 import AVKit
@@ -40,7 +40,11 @@ struct CameraScreen: View {
                 link.start(role: .camera)
                 camera.start()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
-                                                     shoot: { [weak model] in model?.shutter(delay: 0) })
+                                                     shoot: { [weak model] in
+                                                         guard let model else { return }
+                                                         // Same path as a shutter press (Repeat, video, photo).
+                                                         model.handle(model.snapshot.shutterCommand(delay: 0))
+                                                     })
             }
             .onDisappear {
                 // The link is restarted (not stopped) by the next screen's start(role:),

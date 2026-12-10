@@ -3,12 +3,13 @@
 // Description: Shared control panel (Focus / Exposure / Colour / Zoom / Shoot tabs + timer and shutter),
 //              plus the shutter button, the full-screen controls and the Original/Enhanced chip used
 //              on both screens. The Colour tab has two views: White balance, and Picture (haze,
-//              detail, contrast, shadows, highlights).
+//              detail, contrast, shadows, highlights). The Shoot tab's Repeat row opens RepeatPanel
+//              (interval, stop limits, battery stop, timelapse).
 //              Used both on the camera phone and on the remote phone; it only reads a RemoteState
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Picture view in Colour tab; Video mode, stabilize, motion trigger in Shoot tab
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Picture view in Colour tab; Video mode, stabilize, motion trigger, Repeat in Shoot tab
 //
 
 import SwiftUI
@@ -37,6 +38,8 @@ struct ControlPanel: View {
     }
 
     @AppStorage("colourView") private var colourView: ColourView = .whiteBalance
+    /// Diagnostics launch argument -diagShowRepeatPanel YES opens it at start (layout checks).
+    @State private var showRepeat = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowRepeatPanel")
 
     var body: some View {
         VStack(spacing: 10) {
@@ -63,6 +66,9 @@ struct ControlPanel: View {
         // this, on a 320 x 693 pt screen (iPhone 12, Display Zoom) the Shoot tab was squeezed and
         // its note drew over the timer and shutter row.
         .fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: $showRepeat) {
+            RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
+        }
     }
 
     // MARK: Focus
@@ -265,8 +271,9 @@ struct ControlPanel: View {
                     ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .disabled(state.isRecording)
+                .disabled(state.isRecording || state.isRepeating)
             }
+            repeatRow
             HStack {
                 Text("Trigger")
                     .lineLimit(1)
@@ -302,6 +309,30 @@ struct ControlPanel: View {
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
+    private var repeatRow: some View {
+        Button { showRepeat = true } label: {
+            HStack {
+                Text("Repeat")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 60, alignment: .leading)
+                    .foregroundStyle(.primary)
+                Text(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.summary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(state.captureMode == .video || state.isRepeating)
+        .accessibilityLabel("Repeat")
+        .accessibilityValue(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.summary)
     }
 
     private var shootNote: String {
@@ -382,7 +413,7 @@ struct ShutterButton: View {
         } label: {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
-                if state.isRecording && !pending {
+                if (state.isRecording || state.isRepeating) && !pending {
                     RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
                 } else {
                     Circle().fill(state.isBusy || pending ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
@@ -401,11 +432,138 @@ struct ShutterButton: View {
             }
             .frame(width: 64, height: 64)
         }
-        .disabled(state.isBusy || pending)
-        // The camera confirmed (started, finished, or began/stopped recording): ready again.
+        // During a Repeat run Stop stays available even while one of its shots is being taken.
+        .disabled((state.isBusy && !state.isRepeating) || pending)
+        // The camera confirmed (started, finished, began/stopped recording or a run): ready again.
         .onChange(of: state.isBusy) { _, _ in pending = false }
         .onChange(of: state.isRecording) { _, _ in pending = false }
-        .accessibilityLabel(state.isRecording ? "Stop recording" : (state.captureMode == .video ? "Record" : "Shutter"))
+        .onChange(of: state.isRepeating) { _, _ in pending = false }
+        .accessibilityLabel(state.isRecording ? "Stop recording"
+                            : state.isRepeating ? "Stop repeat"
+                            : state.captureMode == .video ? "Record"
+                            : state.repeatSettings.enabled ? "Start repeat" : "Shutter")
+    }
+}
+
+/// Repeat settings (sheet from the Shoot tab). Shows the camera's current settings and sends
+/// each change as a whole (set-style, so repeats are harmless). Read-only while a run is going.
+struct RepeatPanel: View {
+    let settings: RepeatSettings
+    let locked: Bool
+    let send: (RemoteCommand) -> Void
+    @Environment(\.dismiss) private var dismiss
+    /// The interval is a custom value rather than a preset (or the user chose Custom).
+    @State private var custom = false
+
+    private func update(_ change: (inout RepeatSettings) -> Void) {
+        var next = settings
+        change(&next)
+        next = next.clamped
+        if next != settings { send(.setRepeat(next)) }
+    }
+
+    /// Custom interval steps: 1 s below 1 min, 10 s below 10 min, then 1 min.
+    private func step(_ seconds: Int, up: Bool) -> Int {
+        let size = seconds < 60 || (!up && seconds == 60) ? 1
+            : seconds < 600 || (!up && seconds == 600) ? 10 : 60
+        return up ? seconds + size : seconds - size
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Repeat", isOn: Binding(get: { settings.enabled },
+                                                   set: { on in update { $0.enabled = on } }))
+                } footer: {
+                    Text("When on, the shutter starts a series in the current mode (Single, Burst or Stack) and stops it. Every photo is saved as it is taken.")
+                }
+                Section("Every") {
+                    Picker("Every", selection: Binding(
+                        get: { custom ? -1 : settings.interval },
+                        set: { value in
+                            if value == -1 {
+                                custom = true
+                            } else {
+                                custom = false
+                                update { $0.interval = value }
+                            }
+                        }
+                    )) {
+                        ForEach(RepeatSettings.intervalPresets, id: \.self) {
+                            Text(RepeatSettings.duration($0)).tag($0)
+                        }
+                        Text("Custom").tag(-1)
+                    }
+                    if custom {
+                        Stepper {
+                            Text("Custom: \(RepeatSettings.duration(settings.interval))").monospacedDigit()
+                        } onIncrement: {
+                            update { $0.interval = step($0.interval, up: true) }
+                        } onDecrement: {
+                            update { $0.interval = step($0.interval, up: false) }
+                        }
+                    }
+                }
+                Section {
+                    Toggle("After a number of photos", isOn: Binding(
+                        get: { settings.limitCount },
+                        set: { on in update { $0.limitCount = on; if !on { $0.limitTime = true } } }))
+                    if settings.limitCount {
+                        Stepper(value: Binding(get: { settings.count }, set: { n in update { $0.count = n } }),
+                                in: RepeatSettings.countRange, step: settings.count >= 100 ? 10 : 1) {
+                            Text("\(settings.count) photos").monospacedDigit()
+                        }
+                    }
+                    Toggle("After a length of time", isOn: Binding(
+                        get: { settings.limitTime },
+                        set: { on in update { $0.limitTime = on; if !on { $0.limitCount = true } } }))
+                    if settings.limitTime {
+                        Stepper(value: Binding(get: { settings.minutes }, set: { n in update { $0.minutes = n } }),
+                                in: RepeatSettings.minutesRange, step: settings.minutes >= 60 ? 10 : 1) {
+                            Text("\(settings.minutes) min").monospacedDigit()
+                        }
+                    }
+                } header: {
+                    Text("Stop")
+                } footer: {
+                    Text("Whichever comes first. At least one is always on.")
+                }
+                Section {
+                    Picker("Stop at battery", selection: Binding(get: { settings.batteryStop },
+                                                                 set: { v in update { $0.batteryStop = v } })) {
+                        ForEach(RepeatSettings.batteryChoices, id: \.self) { Text($0 == 0 ? "Off" : "\($0)%").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Stop at battery")
+                } footer: {
+                    Text("The camera phone's battery. The screen stays on during a run.")
+                }
+                Section {
+                    Toggle("Make a timelapse video", isOn: Binding(get: { settings.timelapse },
+                                                                   set: { on in update { $0.timelapse = on } }))
+                    if settings.timelapse {
+                        Picker("Photos per second", selection: Binding(get: { settings.timelapseFPS },
+                                                                       set: { v in update { $0.timelapseFPS = v } })) {
+                            ForEach(RepeatSettings.fpsChoices, id: \.self) { Text("\($0)").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                } header: {
+                    Text("Timelapse")
+                } footer: {
+                    Text("When the series ends, its photos are also joined into a video and saved next to them.")
+                }
+            }
+            .disabled(locked)
+            .navigationTitle("Repeat")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .onAppear { custom = !RepeatSettings.intervalPresets.contains(settings.interval) }
     }
 }
 

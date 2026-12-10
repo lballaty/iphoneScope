@@ -17,6 +17,11 @@ enum RemoteCommand: Codable, Equatable {
     /// Video: start (after the delay) or stop, as the sender's button showed. Unlike a toggle, a
     /// repeated or late press can't flip recording back (seen 2026-12-10: on/off/on from the remote).
     case record(start: Bool, delay: Int)
+    /// Repeat (interval shooting): start a run (timer before the first shot) or stop it, as the
+    /// sender's button showed; idempotent like .record.
+    case repeatRun(start: Bool, delay: Int)
+    /// Repeat settings (interval, limits, battery stop, timelapse).
+    case setRepeat(RepeatSettings)
     case setLensPosition(Float)
     case focusAtInfinity
     case focusAndLockCentre
@@ -102,6 +107,12 @@ struct RemoteState: Codable, Equatable {
     var recordingSeconds: Int
     var motionTrigger: MotionSensitivity
     var isArmed: Bool
+    var repeatSettings: RepeatSettings
+    var isRepeating: Bool
+    var repeatShots: Int
+    var repeatNextIn: Int?
+    var repeatElapsed: Int
+    var batteryPercent: Int?
     var picture: PictureSettings
     var countdown: Int?
     var isWaitingForSteady: Bool
@@ -118,8 +129,28 @@ struct RemoteState: Codable, Equatable {
     /// button shows now, otherwise a photo shutter.
     func shutterCommand(delay: Int) -> RemoteCommand {
         if isRecording { return .record(start: false, delay: 0) }
+        if isRepeating { return .repeatRun(start: false, delay: 0) }
         if captureMode == .video { return .record(start: true, delay: delay) }
+        if repeatSettings.enabled { return .repeatRun(start: true, delay: delay) }
         return .shutter(delay: delay)
+    }
+
+    /// "Repeat 3 of 30 · next 0:07 · 82%" (count-limited) or "Repeat 3 · 1:20 of 10:00 · …".
+    var repeatStatusText: String? {
+        guard isRepeating else { return nil }
+        let s = repeatSettings
+        var parts: [String] = []
+        if s.limitCount {
+            parts.append("Repeat \(repeatShots) of \(s.count)")
+        } else {
+            parts.append("Repeat \(repeatShots)")
+        }
+        if s.limitTime {
+            parts.append("\(RepeatSettings.clock(repeatElapsed)) of \(RepeatSettings.clock(s.minutes * 60))")
+        }
+        if let next = repeatNextIn { parts.append("next \(RepeatSettings.clock(next))") }
+        if let battery = batteryPercent { parts.append("\(battery)%") }
+        return parts.joined(separator: " · ")
     }
 
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
@@ -440,6 +471,9 @@ extension RemoteLink: MCSessionDelegate {
             }
             if let state = packet.state {
                 if let old = self.remoteState {
+                    if old.isRepeating != state.isRepeating {
+                        CaptureDiagnostics.mark("link state: repeating \(state.isRepeating)")
+                    }
                     if old.isRecording != state.isRecording {
                         CaptureDiagnostics.mark("link state: recording \(state.isRecording)")
                     }

@@ -31,6 +31,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [The camera screen](#the-camera-screen)
 - [The control panel](#the-control-panel)
   - [Picture adjustments](#picture-adjustments)
+  - [Repeat](#repeat)
 - [Taking a photo](#taking-a-photo)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Digiscoping tips](#digiscoping-tips)
@@ -167,11 +168,26 @@ Sharpening shows best in the photo itself: check it on the remote's last-photo r
 | **Mode: Stack** | Takes 12 photos with focus, exposure and colour held fixed, drops the 3 blurriest, lines the rest up and **combines them into one photo with much less grain** (roughly a quarter of a single shot's, in tests) and almost the same sharpness. Best for **still subjects** in dull light or at higher ISO: buildings, landscapes, a perched bird, the Moon. Anything that moves between frames comes out blurred or doubled. Frames that moved too far (scope bumped) are left out, and frames taken while the phone was moving are ranked lower. Takes a few seconds; the shutter shows the frame count, then "Combining…". Only the combined photo is saved. |
 | **Mode: Video** | The shutter **starts and stops a video**: its centre is red, and it becomes a red square while recording. **REC** and the running time show on both phones. Picture adjustments are applied to the video too. No sound. Videos are saved to **Photos** on the camera phone, at up to 1920 px. If the camera is interrupted (a call, leaving the app), the recording is stopped and saved. |
 | **Stabilize video** (Video mode) | Smooths shake and wobble in the video. It crops the picture slightly. On by default. |
+| **Repeat** | Takes a **series** in the current mode (Single, Burst or Stack) at a regular interval, for a nest, a feeder, changing light or the Moon rising. Tap the row to set it up (see [Repeat](#repeat) below). Not available in Video mode. |
 | **Trigger: Off / Low / Med / High** | The **motion trigger**: shoots by itself when something moves in the middle of the picture, such as a bird landing. **Low** needs a large or moving subject; **Med** reacts to a bird-sized object; **High** to small ones. Changes in brightness (clouds, auto exposure) and camera grain don't set it off. |
 | **Armed** | Turns the motion trigger on (a yellow **ARMED** shows on both phones). It only fires while the shake dot is green, so a bumped scope doesn't set it off. It takes the current mode (a photo, burst, stack, or a **10-second video**), says **"Motion detected"**, then waits 5 seconds before it can fire again. |
 | **RAW (DNG) too** | Saves a RAW file alongside each photo, for editing later in Lightroom, Photos or similar. RAW keeps far more detail in bright and dark areas. It is the **full, unzoomed, unprocessed** frame, so picture adjustments and zoom don't apply to it. **Single** mode only. |
 
 Haze and the other picture adjustments are in **Colour → Picture**. Tip: turn on **RAW** as well. You then get the adjusted photo straight away, and an untouched RAW file if you want to redo it by hand.
+
+#### Repeat
+
+Tap **Repeat** in the Shoot tab to set it up, on either phone:
+
+| Setting | What it does |
+|---|---|
+| **Repeat** | On: the shutter starts a series, and becomes a red **Stop** square while it runs. Off: the shutter takes one shot as usual. |
+| **Every** | Time between shots: 1 s, 2 s, 5 s, 10 s, 30 s, 1 min, 5 min, 15 min, or **Custom** (1 second to 60 minutes). |
+| **Stop: after a number of photos / after a length of time** | Whichever comes first. At least one is always on, so a series can't run forever. |
+| **Stop at battery** | Off, 10%, 20%, 30% or 50%: the series ends when the **camera phone's** battery falls that low. The screen stays on during a series, so long ones use battery. |
+| **Make a timelapse video** | When the series ends (for any reason, including Stop), its photos are also joined into a video, saved next to them. **Photos per second** sets how fast it plays: 10, 15 or 30. |
+
+While a series runs, both phones show a blue line such as **"Repeat 3 of 30 · next 0:07 · 82%"** (photos taken, time to the next shot, battery). Every photo is saved as it is taken, so stopping early loses nothing. The timer counts down before the **first** shot only; **Steady** waits for the scope to be still before **every** shot. If one shot takes longer than the interval (a Stack, say), the next follows as soon as it can. Repeat and the motion trigger exclude each other: starting a series switches the trigger off, and arming the trigger ends a series. Leaving the camera screen or an interruption (a call) ends the series and still makes the timelapse.
 
 ### Timer and shutter
 
@@ -197,6 +213,8 @@ A routine that works well:
 
 **Waiting for a subject** (a perch, a nest, a feeder): frame the spot, focus, then in **Shoot** choose a **Trigger** sensitivity (start with **Med**) and turn on **Armed**. Leave the scope untouched. When something moves in, DigiScope takes the current mode by itself; **Video** records 10 seconds.
 
+**A series or timelapse** (activity at a nest, light changing, the Moon rising): frame and focus, set **Repeat** (for example every 10 s, 60 photos, timelapse on), set the timer to **Steady** so each shot waits for the scope to be still, and press the shutter once. Press it again (now a red square) to stop early.
+
 ## Using a second iPhone as a remote
 
 With a remote, you do everything from a second iPhone, including watching a live picture, so the phone on the scope is never touched.
@@ -220,7 +238,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - The **status line** shows whether focus, exposure and colour are locked, plus the shutter speed, ISO and colour temperature.
 - The **control panel** is the same as on the camera: Focus, Expo, Colour, Zoom, Shoot, timer and shutter.
 - The remote's timer starts at **Off**, because pressing the remote doesn't shake the scope. **Steady** works from the remote too: the camera phone waits until it is still.
-- The **shake dot**, **REC** and **ARMED** show the camera phone's state on the remote too. Videos are started and stopped from the remote's shutter, and the motion trigger is set and armed from the remote's Shoot tab.
+- The **shake dot**, **REC** and **ARMED** show the camera phone's state on the remote too. Videos are started and stopped from the remote's shutter, and the motion trigger is set and armed from the remote's Shoot tab. **Repeat** is set up, started and stopped from the remote too, and its progress line (with the camera phone's battery) shows on both phones.
 - **Last photo:** after each shot, a thumbnail appears next to the shutter. Tap it to see the photo. **Whole photo** shows all of it; **Centre 100%** shows the middle at full resolution (drag to look around), so you can check sharpness without touching the scope phone. For a burst, it shows the sharpest shot; for a stack, the combined photo.
 - **Exposure warnings** and **Night mode** in the ⋯ menu work on the remote's picture too.
 - Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone**.
@@ -312,6 +330,8 @@ For developers. The source is in `DigiScope/`:
 | `PhotoStacker.swift` | Stack mode: drops the blurriest frames, aligns the rest to the sharpest with Vision translational registration (coarse on a 1024 px copy, then fine on a full-resolution centre crop; measured error under 0.4 px), leaves out frames shifted more than 5% of the width, and averages in Core Image. Core Image + Vision only, so it can be tested on a Mac. |
 | `MotionMonitor.swift` | One continuous Core Motion feed (30 Hz) while the camera runs: shake level (still / settling / shaking), shoot-when-steady, and the peak rotation during each capture. |
 | `VideoRecorder.swift` | Video mode: AVAssetWriter fed from the live frames (so the remote picture keeps working), HEVC or H.264, frames scaled to at most 1920 px, picture adjustments per frame (switched off for the rest of a recording if they are too slow for 15 frames in a row, rather than dropping frames). AVFoundation + Core Image only, so it can be tested on a Mac. |
+| `RepeatRun.swift` | Repeat settings (interval, count/time limits, battery stop, timelapse rate) with clamping and the summary/clock text. The run itself is in `CameraModel` (a main-actor loop: limits checked before each shot and once a second while waiting; each saved photo kept as a temporary file for the timelapse). |
+| `TimelapseWriter.swift` | Joins a run's photos into an HEVC (or H.264) .mov: each photo decoded upright straight at ≤ 1920 px (ImageIO thumbnail decode, one at a time), fitted onto a fixed canvas, one frame each. AVFoundation + Core Image only, so it can be tested on a Mac. |
 | `SceneMotionDetector.swift` | Motion trigger: the centre 70% of each frame reduced to a 48×64 grey grid, normalised by its mean brightness, compared with a slowly updated background; fires when the changed fraction is over the sensitivity on 2 checks in a row (about 5 checks a second). Tuned on a real scope photo: grain and ±1.5 EV brightness ramps never fire. Core Image only. |
 | `CaptureDiagnostics.swift` | Opt-in diagnostics (launch argument `-diagCapture YES`): records the camera's bytes, the bytes saved, metadata summaries and timing marks to the app's Documents folder. |
 | `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |

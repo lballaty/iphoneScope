@@ -2,10 +2,10 @@
 // File: DigiScope/Overlays.swift
 // Description: Shared on-screen overlays: brightness histogram with blown-highlight warning,
 //              the red night mode that keeps eyes adapted to the dark, and the status row at the
-//              top left of the live picture (shake dot, Enhanced/Original chip).
+//              top left of the live picture (shake dot, Enhanced/Original chip, Repeat progress).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shake dot, REC and ARMED labels in the status row
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shake dot, REC and ARMED labels in the status row; Repeat progress line
 //
 
 import SwiftUI
@@ -16,25 +16,46 @@ struct PictureStatusRow: View {
     @Binding var enhanced: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            ShakeDot(level: state.shake)
-            if state.isRecording {
-                RecordingLabel(seconds: state.recordingSeconds)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                ShakeDot(level: state.shake)
+                if state.isRecording {
+                    RecordingLabel(seconds: state.recordingSeconds)
+                }
+                if state.isArmed {
+                    Text("ARMED")
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .foregroundStyle(.black)
+                        .background(Color.yellow, in: Capsule())
+                        .accessibilityLabel("Motion trigger armed")
+                }
+                if !state.picture.isNeutral {
+                    EnhancedViewChip(enhanced: $enhanced)
+                }
             }
-            if state.isArmed {
-                Text("ARMED")
-                    .font(.caption.bold())
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 8).padding(.vertical, 5)
-                    .foregroundStyle(.black)
-                    .background(Color.yellow, in: Capsule())
-                    .accessibilityLabel("Motion trigger armed")
-            }
-            if !state.picture.isNeutral {
-                EnhancedViewChip(enhanced: $enhanced)
+            // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.
+            if let text = state.repeatStatusText {
+                RepeatLabel(text: text)
             }
         }
+    }
+}
+
+/// Blue "Repeat 3 of 30 · next 0:07 · 82%" while a Repeat run is going.
+struct RepeatLabel: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "repeat")
+            .font(.caption.bold().monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .foregroundStyle(.white)
+            .background(Color.blue, in: Capsule())
     }
 }
 

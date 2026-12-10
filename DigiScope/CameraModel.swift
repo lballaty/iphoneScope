@@ -10,10 +10,11 @@
 //              live view of either phone, exposure analysis, live picture + photo review for a remote phone,
 //              shake meter and "moved during the shot" from one continuous motion feed (MotionMonitor),
 //              video recording from the live frames (VideoRecorder) with optional stabilization, and
-//              the scene-motion trigger (SceneMotionDetector) that shoots when something moves.
+//              the scene-motion trigger (SceneMotionDetector) that shoots when something moves, and
+//              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode, shake meter, video mode, motion trigger
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): picture adjustments, enhanced live view, stack mode, shake meter, video mode, motion trigger, repeat
 //
 
 import AVFoundation
@@ -21,6 +22,7 @@ import CoreImage
 import CoreMotion
 import ImageIO
 import Photos
+import UIKit
 import os
 
 final class CameraModel: NSObject, ObservableObject {
@@ -75,6 +77,17 @@ final class CameraModel: NSObject, ObservableObject {
     // Scene-motion trigger
     @Published var motionTrigger: MotionSensitivity = .off
     @Published var isArmed = false
+    // Repeat (interval shooting). Settings are kept between launches.
+    @Published var repeatSettings: RepeatSettings = CameraModel.loadRepeat()
+    @Published var isRepeating = false
+    /// Photos taken so far in the current run.
+    @Published var repeatShots = 0
+    /// Seconds until the next shot (nil while a shot is being taken).
+    @Published var repeatNextIn: Int?
+    /// Seconds since the run's first shot was due.
+    @Published var repeatElapsed = 0
+    /// Camera phone's battery during a run (nil when unknown or not running).
+    @Published var batteryPercent: Int?
     /// Picture adjustments for saved photos (and the enhanced live views). Kept between launches.
     @Published var picture: PictureSettings = CameraModel.loadPicture()
     // Capture progress
@@ -220,6 +233,18 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastDetectTick = Date.distantPast
     private static let detectInterval = 0.2
     private static let triggerCooldown = 5.0
+    // Repeat run state (main only, except timelapseQueue).
+    private static let repeatKey = "repeatSettings"
+    private var repeatRunID = 0
+    /// Why the current run should stop; set by stopRepeat, read by the run loop.
+    private var repeatStopReason: String?
+    /// Settings fixed when the run started.
+    private var repeatRunSettings = RepeatSettings()
+    /// The run's saved photos as temporary files, in order, for the timelapse.
+    private var repeatFrames: [URL] = []
+    /// Writes timelapse frames to disk and builds the video, in order (serial).
+    private let timelapseQueue = DispatchQueue(label: "DigiScope.timelapse")
+    private let timelapseContext = CIContext()
     /// A video started by the motion trigger stops after this many seconds.
     static let triggeredVideoSeconds = 10
 
@@ -247,8 +272,10 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func stop() {
-        // A recording in progress is finished and saved, not lost.
+        // A recording in progress is finished and saved, not lost; a Repeat run ends (its photos
+        // are already saved) and still makes its timelapse.
         stopRecording()
+        stopRepeat(reason: "camera stopped")
         motionMonitor.stop()
         sessionQueue.async {
             if self.session.isRunning { self.session.stopRunning() }
@@ -349,6 +376,7 @@ final class CameraModel: NSObject, ObservableObject {
                 forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main
             ) { [weak self] _ in
                 self?.stopRecording()
+                self?.stopRepeat(reason: "camera interrupted")
             }
 
             let format = device.activeFormat
@@ -573,7 +601,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func setCaptureMode(_ mode: CaptureMode) {
-        guard !isRecording else { return }
+        guard !isRecording, !isRepeating else { return }
         captureMode = mode
         applyVideoStabilization()
     }
@@ -608,6 +636,11 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func setArmed(_ on: Bool) {
+        // Arming and a Repeat run exclude each other: arming ends the run.
+        if on && motionTrigger != .off && isRepeating {
+            stopRepeat(reason: "motion trigger armed")
+            show("Repeat stopped: motion trigger armed")
+        }
         isArmed = on && motionTrigger != .off
         updateDetector()
         CaptureDiagnostics.mark("motion trigger \(isArmed ? "armed" : "disarmed") (\(motionTrigger.rawValue))")
@@ -623,7 +656,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Main queue: the detector saw motion while the phone was still.
     private func motionTriggered() {
-        guard isArmed, !isBusy, !isRecording, case .running = status else {
+        guard isArmed, !isBusy, !isRecording, !isRepeating, case .running = status else {
             // Not taken (busy or disarmed meanwhile): let the detector look again.
             frameQueue.async {
                 self.detectCooldownUntil = Date()
@@ -820,6 +853,218 @@ final class CameraModel: NSObject, ObservableObject {
         if !on { exposure = nil }
     }
 
+    // MARK: - Repeat (interval shooting)
+
+    func setRepeat(_ settings: RepeatSettings) {
+        let value = settings.clamped
+        guard value != repeatSettings, !isRepeating else { return }
+        repeatSettings = value
+        if let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: Self.repeatKey)
+        }
+    }
+
+    private static func loadRepeat() -> RepeatSettings {
+        if let override = CaptureDiagnostics.repeatOverride { return override.clamped }
+        guard let data = UserDefaults.standard.data(forKey: repeatKey),
+              let value = try? JSONDecoder().decode(RepeatSettings.self, from: data) else { return RepeatSettings() }
+        return value.clamped
+    }
+
+    /// Starts a run in the current photo mode. delay: timer before the first shot only, or
+    /// steadyDelay to wait for the phone to be still before every shot.
+    func startRepeat(delay: Int) {
+        guard !isRepeating, !isRecording, !isBusy, case .running = status else {
+            CaptureDiagnostics.mark("repeat start ignored (busy, recording or already running)")
+            return
+        }
+        guard captureMode != .video else {
+            show("Repeat isn't available in Video mode")
+            return
+        }
+        let settings = repeatSettings.clamped
+        if isArmed {
+            setArmed(false)
+            show("Motion trigger switched off while repeating")
+        }
+        repeatRunID += 1
+        let runID = repeatRunID
+        repeatRunSettings = settings
+        repeatStopReason = nil
+        repeatFrames = []
+        repeatShots = 0
+        repeatElapsed = 0
+        repeatNextIn = nil
+        isRepeating = true
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        updateBattery()
+        let limits = [settings.limitCount ? "\(settings.count) photos" : nil,
+                      settings.limitTime ? "\(settings.minutes) min" : nil].compactMap { $0 }.joined(separator: ", ")
+        CaptureDiagnostics.mark("repeat start: every \(settings.interval) s, stop after \(limits), battery stop \(settings.batteryStop)%, timelapse \(settings.timelapse ? "\(settings.timelapseFPS) fps" : "off"), mode \(captureMode.rawValue), delay \(delay)")
+
+        Task { @MainActor in
+            let reason = await self.runRepeat(settings: settings, delay: delay, runID: runID)
+            self.finishRepeat(runID: runID, reason: reason)
+        }
+    }
+
+    /// Ends the current run after the shot in progress (any thread). Photos taken are kept.
+    func stopRepeat(reason: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.stopRepeat(reason: reason) }
+            return
+        }
+        guard isRepeating, repeatStopReason == nil else { return }
+        repeatStopReason = reason
+        CaptureDiagnostics.mark("repeat stop requested: \(reason)")
+    }
+
+    /// The run loop. Returns why it ended.
+    @MainActor
+    private func runRepeat(settings: RepeatSettings, delay: Int, runID: Int) async -> String {
+        if delay > 0 {
+            for remaining in stride(from: delay, to: 0, by: -1) {
+                if let reason = repeatStopReason { countdown = nil; return reason }
+                countdown = remaining
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            countdown = nil
+        }
+        let start = Date()
+        let interval = Double(settings.interval)
+        var lastBatteryCheck = Date.distantPast
+        var index = 0
+        while true {
+            // Limits are checked before each shot and once a second while waiting.
+            if let reason = repeatStopReason { return reason }
+            if settings.limitCount && index >= settings.count { return "\(settings.count) photos taken" }
+            let planned = start.addingTimeInterval(Double(index) * interval)
+            while true {
+                let now = Date()
+                repeatElapsed = Int(now.timeIntervalSince(start))
+                if let reason = repeatStopReason { repeatNextIn = nil; return reason }
+                if settings.limitTime && now.timeIntervalSince(start) >= Double(settings.minutes * 60) {
+                    repeatNextIn = nil
+                    return "\(settings.minutes) min reached"
+                }
+                if now.timeIntervalSince(lastBatteryCheck) >= 5 {
+                    lastBatteryCheck = now
+                    updateBattery()
+                    if settings.batteryStop > 0, let battery = batteryPercent, battery <= settings.batteryStop {
+                        repeatNextIn = nil
+                        return "battery at \(battery)%"
+                    }
+                }
+                let wait = planned.timeIntervalSince(now)
+                if wait <= 0 { break }
+                repeatNextIn = Int(wait.rounded(.up))
+                try? await Task.sleep(nanoseconds: UInt64(min(wait, 0.25) * 1_000_000_000))
+            }
+            repeatNextIn = nil
+            if delay == Self.steadyDelay {
+                await waitUntilSteady()
+                if let reason = repeatStopReason { return reason }
+            }
+            index += 1
+            repeatShots = index
+            let late = Date().timeIntervalSince(planned)
+            CaptureDiagnostics.mark(String(format: "repeat shot %d: due +%.1f s, taken +%.1f s (%.1f s late)",
+                                           index, planned.timeIntervalSince(start),
+                                           Date().timeIntervalSince(start), late))
+            if index > 1 && late >= interval {
+                log.info("Repeat shot \(index) started \(late, format: .fixed(precision: 1)) s late: the previous shot took longer than the interval")
+            }
+            await runCapture()
+            guard repeatRunID == runID else { return "superseded" }
+        }
+    }
+
+    @MainActor
+    private func finishRepeat(runID: Int, reason: String) {
+        guard repeatRunID == runID, isRepeating else { return }
+        let shots = repeatShots
+        let settings = repeatRunSettings
+        let frames = repeatFrames
+        updateBattery()
+        CaptureDiagnostics.mark("repeat finished: \(reason); \(shots) shots, \(frames.count) timelapse frames, battery \(batteryPercent.map { "\($0)%" } ?? "unknown")")
+        isRepeating = false
+        repeatNextIn = nil
+        repeatStopReason = nil
+        repeatFrames = []
+        batteryPercent = nil
+        UIDevice.current.isBatteryMonitoringEnabled = false
+        let photos = shots == 1 ? "1 photo" : "\(shots) photos"
+
+        guard settings.timelapse else {
+            show("Repeat done (\(reason)): saved \(photos)")
+            return
+        }
+        guard frames.count >= 2 else {
+            show("Repeat done (\(reason)): saved \(photos); a timelapse needs at least 2")
+            timelapseQueue.async { Self.removeFiles(frames) }
+            return
+        }
+        show("Making timelapse from \(frames.count) photos…")
+        let context = timelapseContext
+        let fps = settings.timelapseFPS
+        // After the frame files queued before it have been written (same serial queue).
+        timelapseQueue.async {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("DigiScope-timelapse-\(UUID().uuidString).mov")
+            let started = Date()
+            let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context) })
+            Self.removeFiles(frames)
+            switch result {
+            case .success(let video):
+                CaptureDiagnostics.mark(String(format: "timelapse written: %d frames, %dx%d %@, %.2f s long, took %.2f s",
+                                               video.frames, video.width, video.height, video.codec.rawValue,
+                                               video.duration, Date().timeIntervalSince(started)))
+                CaptureDiagnostics.keepCopy(of: video.url)
+                Task {
+                    let error = await PhotoLibrary.saveVideo(video.url)
+                    CaptureDiagnostics.mark(error == nil ? "timelapse saved" : "timelapse save failed: \(error ?? "")")
+                    if let error { self.log.error("\(error, privacy: .public)") }
+                    let length = Int(video.duration.rounded())
+                    await MainActor.run {
+                        self.show(error ?? "Saved \(photos) + timelapse (\(RepeatSettings.clock(max(length, 1))))")
+                    }
+                }
+            case .failure(let error):
+                self.log.error("Timelapse failed: \(error.localizedDescription, privacy: .public)")
+                CaptureDiagnostics.mark("timelapse failed: \(error.localizedDescription)")
+                DispatchQueue.main.async {
+                    self.show("Saved \(photos); timelapse failed: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    /// Keeps a saved photo for the run's timelapse (main). Written to a temporary file on
+    /// timelapseQueue, so frames stay on disk, not in memory.
+    @MainActor
+    private func collectTimelapseFrame(_ data: Data) {
+        guard isRepeating, repeatRunSettings.timelapse else { return }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DigiScope-repeat-\(repeatRunID)-\(repeatFrames.count).heic")
+        repeatFrames.append(url)
+        timelapseQueue.async {
+            do {
+                try data.write(to: url)
+            } catch {
+                self.log.error("Timelapse frame could not be kept: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private static func removeFiles(_ urls: [URL]) {
+        for url in urls { try? FileManager.default.removeItem(at: url) }
+    }
+
+    private func updateBattery() {
+        let level = UIDevice.current.batteryLevel
+        batteryPercent = level >= 0 ? Int((level * 100).rounded()) : nil
+    }
+
     // MARK: - Shutter
 
     var isBusy: Bool {
@@ -830,6 +1075,11 @@ final class CameraModel: NSObject, ObservableObject {
     func shutter(delay: Int) {
         if isRecording {
             stopRecording()
+            return
+        }
+        if isRepeating {
+            // A run is started and stopped only by explicit repeat commands.
+            CaptureDiagnostics.mark("shutter ignored: repeat running")
             return
         }
         guard !isBusy, case .running = status else { return }
@@ -880,6 +1130,11 @@ final class CameraModel: NSObject, ObservableObject {
 
     @MainActor
     private func runCapture() async {
+        #if targetEnvironment(simulator)
+        // No camera in the Simulator (used for layout checks, including a Repeat run's status).
+        show("No camera in the Simulator")
+        return
+        #endif
         isCapturing = true
         defer {
             isCapturing = false
@@ -977,6 +1232,8 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("saved")
         if let saveError {
             log.error("\(saveError, privacy: .public)")
+        } else {
+            collectTimelapseFrame(data)
         }
         show(saveError ?? "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
     }
@@ -1042,7 +1299,7 @@ final class CameraModel: NSObject, ObservableObject {
         let settings = picture
         let context = processingContext
         let sink = reviewSink
-        let outcome = await Task.detached(priority: .userInitiated) { () -> String? in
+        let (outcome, best) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?) in
             var output = shots
             if !settings.isNeutral {
                 for i in output.indices {
@@ -1052,14 +1309,17 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                 }
             }
-            if let best = output.first?.processed,
-               let review = PhotoTools.reviewPayload(best, context: context) {
+            let best = output.first?.processed
+            if let best, let review = PhotoTools.reviewPayload(best, context: context) {
                 sink?(review)
             }
-            return await PhotoLibrary.save(output)
+            return (await PhotoLibrary.save(output), best)
         }.value
         if let outcome {
             log.error("\(outcome, privacy: .public)")
+        } else if let best {
+            // Burst: the sharpest of the kept photos; Single: the photo.
+            collectTimelapseFrame(best)
         }
         show(outcome ?? success)
     }
@@ -1175,6 +1435,12 @@ final class CameraModel: NSObject, ObservableObject {
             recordingSeconds: recordingSeconds,
             motionTrigger: motionTrigger,
             isArmed: isArmed,
+            repeatSettings: repeatSettings,
+            isRepeating: isRepeating,
+            repeatShots: repeatShots,
+            repeatNextIn: repeatNextIn,
+            repeatElapsed: repeatElapsed,
+            batteryPercent: batteryPercent,
             picture: picture,
             countdown: countdown,
             isWaitingForSteady: isWaitingForSteady,
@@ -1212,6 +1478,20 @@ final class CameraModel: NSObject, ObservableObject {
             } else {
                 CaptureDiagnostics.mark("record stop ignored: not recording")
             }
+        case .repeatRun(let start, let delay):
+            // Idempotent like .record: a start while running (or a stop while not) is ignored.
+            if start {
+                if isRepeating {
+                    CaptureDiagnostics.mark("repeat start ignored: already running")
+                } else {
+                    startRepeat(delay: delay)
+                }
+            } else if isRepeating {
+                stopRepeat(reason: "stopped")
+            } else {
+                CaptureDiagnostics.mark("repeat stop ignored: not running")
+            }
+        case .setRepeat(let settings): setRepeat(settings)
         case .setLensPosition(let value): setLensPosition(value)
         case .focusAtInfinity: focusAtInfinity()
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))

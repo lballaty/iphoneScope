@@ -11,6 +11,8 @@
 //                -diagCaptureFormat jpeg|hevc   force the photo format
 //                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
 //                -diagZoom Z                    set zoom to Z before those photos
+//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
+//                                               Repeat on for this launch (start with -diagAutoShoot 1)
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>
@@ -65,6 +67,25 @@ enum CaptureDiagnostics {
                 shoot()
             }
         }
+    }
+
+    /// Repeat settings for an unattended run (diagnostics only, not saved):
+    /// -diagRepeatEvery S (seconds) turns Repeat on; -diagRepeatCount N stops after N photos
+    /// (default 5); -diagRepeatTimelapse YES|NO (default YES). Start it with -diagAutoShoot 1.
+    static var repeatOverride: RepeatSettings? {
+        guard isEnabled else { return nil }
+        let every = UserDefaults.standard.integer(forKey: "diagRepeatEvery")
+        guard every > 0 else { return nil }
+        let count = UserDefaults.standard.integer(forKey: "diagRepeatCount")
+        var settings = RepeatSettings()
+        settings.enabled = true
+        settings.interval = every
+        settings.limitCount = true
+        settings.count = count > 0 ? count : 5
+        settings.limitTime = false
+        settings.timelapse = UserDefaults.standard.object(forKey: "diagRepeatTimelapse") == nil
+            || UserDefaults.standard.bool(forKey: "diagRepeatTimelapse")
+        return settings
     }
 
     /// Capture mode to start in (-diagCaptureMode single|burst|stack), diagnostics only.
