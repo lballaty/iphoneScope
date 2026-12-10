@@ -145,18 +145,59 @@ final class CameraModel: NSObject, ObservableObject {
     /// Long side in pixels of this phone's adjusted live view, and its frame-rate cap.
     private static let localLongSide: CGFloat = 1440
     private static let localMaxFPS = 30.0
+    /// The adjusted live view's rate while recording, leaving time for the video's own frames.
+    private static let localRecordingFPS = 15.0
     private static let pictureKey = "pictureSettings"
     private static let stabilizeKey = "stabilizeVideo"
 
-    // Video recording (frameQueue only).
+    // Video recording. Frames are adjusted and encoded on recordingQueue, so the frame handler
+    // (live view, remote stream) and the encoding run side by side. Measured on an iPhone 12
+    // (2026-12-10): one after the other they took 41.5 ms a frame (recording 18.5 + live view 23.0)
+    // against a 33 ms budget, so iOS discarded ~1 frame in 4 and videos stuttered.
+    private let recordingQueue = DispatchQueue(label: "DigiScope.recording")
+    private let recordingContext = CIContext()
+    /// Frames handed to recordingQueue and not yet encoded (any queue).
+    private let recordingPending = OSAllocatedUnfairLock(initialState: 0)
+    /// Encoding time for the current recording (recordingQueue).
+    private var recordingWork: (total: Double, frames: Int) = (0, 0)
+    /// Frames are being fed to the recording (frameQueue only).
     private var recordingActive = false
+    /// The writer (recordingQueue only).
     private var recorder: VideoRecorder?
     /// Set by stopRecording on the main thread and read by every frame, so the next frame ends the
     /// recording. A stop queued with frameQueue.async alone ran 11.6 s late on an iPhone 12
     /// (2026-12-10), with frames still being appended meanwhile (406 frames for a 5 s clip).
     private let recordingStopFlag = OSAllocatedUnfairLock(initialState: false)
-    /// The current recording has been finished (frameQueue), so a second finish stays silent.
+    /// The current recording has been finished (recordingQueue), so a second finish stays silent.
     private var recordingFinished = false
+    /// Frame handling time and frames iOS discarded during the current recording (frameQueue).
+    private var frameStats = FrameStats()
+
+    struct FrameStats {
+        var count = 0
+        var total = 0.0
+        var longest = 0.0
+        var over33ms = 0
+        var dropped = 0
+        /// Frames skipped because the encoder was 3 frames behind.
+        var encoderBusy = 0
+        /// Time spent on this phone's adjusted live view.
+        var localViewTotal = 0.0
+
+        mutating func record(_ seconds: Double) {
+            count += 1
+            total += seconds
+            longest = max(longest, seconds)
+            if seconds > 1.0 / 30 { over33ms += 1 }
+        }
+
+        var summary: String {
+            let n = Double(max(count, 1))
+            return String(format: "frames handled %d, mean %.1f ms (live view %.1f), longest %.1f ms, over 33 ms %d, discarded by iOS %d, encoder busy %d",
+                          count, total / n * 1000, localViewTotal / n * 1000,
+                          longest * 1000, over33ms, dropped, encoderBusy)
+        }
+    }
     /// Adjustments applied to the recording, fixed when recording starts.
     private var recordingPicture = PictureSettings()
     /// Recording number, so a timed stop (motion trigger) only stops its own recording (main only).
@@ -612,7 +653,12 @@ final class CameraModel: NSObject, ObservableObject {
         recordingStopFlag.withLock { $0 = false }
         frameQueue.async {
             self.recordingPicture = settings
-            self.recordingFinished = false
+            self.frameStats = FrameStats()
+            // Queued before any frame of this recording, so it runs first on recordingQueue.
+            self.recordingQueue.async {
+                self.recordingFinished = false
+                self.recordingWork = (0, 0)
+            }
             self.recordingActive = true
         }
         Task { @MainActor in
@@ -635,13 +681,22 @@ final class CameraModel: NSObject, ObservableObject {
         isRecording = false
         CaptureDiagnostics.mark("recording stop requested")
         recordingStopFlag.withLock { $0 = true }
-        // Backup for when no frames are arriving; normally the next frame finishes first.
-        frameQueue.async { self.finishRecording(reportIfEmpty: true) }
+        // Backup for when no frames are arriving; normally the next frame ends the recording first.
+        frameQueue.async { self.endRecording(reportIfEmpty: true) }
     }
 
-    /// Ends the recording, finishes the file and saves it (frameQueue). Safe to call more than once.
-    private func finishRecording(reportIfEmpty: Bool) {
+    /// Stops feeding frames and queues the finish behind any frames still being encoded (frameQueue).
+    private func endRecording(reportIfEmpty: Bool) {
+        let wasActive = recordingActive
         recordingActive = false
+        let summary = frameStats.summary
+        recordingQueue.async {
+            self.finishRecording(reportIfEmpty: reportIfEmpty && wasActive, frameSummary: summary)
+        }
+    }
+
+    /// Finishes the file and saves it (recordingQueue). Safe to call more than once.
+    private func finishRecording(reportIfEmpty: Bool, frameSummary: String) {
         guard let recorder = recorder else {
             if reportIfEmpty && !recordingFinished {
                 DispatchQueue.main.async { self.show("No video was recorded") }
@@ -650,9 +705,11 @@ final class CameraModel: NSObject, ObservableObject {
         }
         recordingFinished = true
         self.recorder = nil
+        let encodeMean = recordingWork.frames > 0 ? recordingWork.total / Double(recordingWork.frames) * 1000 : 0
         let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
-        log.info("Video finished: \(stats, privacy: .public)")
-        CaptureDiagnostics.mark("recording finished: \(stats)")
+            + String(format: ", encode mean %.1f ms", encodeMean)
+        log.info("Video finished: \(stats, privacy: .public); \(frameSummary, privacy: .public)")
+        CaptureDiagnostics.mark("recording finished: \(stats); \(frameSummary)")
         if recorder.adjustmentsDisabled {
             log.error("Video adjustments were too slow; part of the recording is unadjusted")
         }
@@ -661,6 +718,7 @@ final class CameraModel: NSObject, ObservableObject {
             switch result {
             case .success(let url):
                 CaptureDiagnostics.mark("recording file written")
+                CaptureDiagnostics.keepCopy(of: url)
                 Task {
                     let error = await PhotoLibrary.saveVideo(url)
                     if let error { self.log.error("\(error, privacy: .public)") }
@@ -677,8 +735,13 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    /// One live frame into the recording (frameQueue).
-    private func recordFrame(_ pixelBuffer: CVPixelBuffer, time: CMTime) {
+    /// One live frame into the recording (recordingQueue).
+    private func recordFrame(_ pixelBuffer: CVPixelBuffer, time: CMTime, settings: PictureSettings) {
+        let started = CACurrentMediaTime()
+        defer {
+            recordingWork.total += CACurrentMediaTime() - started
+            recordingWork.frames += 1
+        }
         if recorder == nil {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("DigiScope-\(UUID().uuidString).mov")
@@ -690,7 +753,7 @@ final class CameraModel: NSObject, ObservableObject {
                                              transform: CGAffineTransform(rotationAngle: .pi / 2))
                 CaptureDiagnostics.mark("recording writer \(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)) -> \(recorder!.width)x\(recorder!.height) \(recorder!.codec.rawValue)")
             } catch {
-                recordingActive = false
+                frameQueue.async { self.recordingActive = false }
                 log.error("Video could not start: \(error.localizedDescription, privacy: .public)")
                 DispatchQueue.main.async {
                     self.isRecording = false
@@ -699,8 +762,7 @@ final class CameraModel: NSObject, ObservableObject {
                 return
             }
         }
-        let settings = recordingPicture
-        let context = ciContext
+        let context = recordingContext
         recorder?.append(pixelBuffer, time: time, context: context,
                          adjust: settings.isNeutral ? nil : { PictureFilter.apply($0, settings: settings, context: context) })
     }
@@ -1171,11 +1233,43 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     ///   was lost), so the remote picture never lags behind a slow link.
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        guard recordingActive else {
+            handleFrame(sampleBuffer)
+            return
+        }
+        let started = CACurrentMediaTime()
+        handleFrame(sampleBuffer)
+        frameStats.record(CACurrentMediaTime() - started)
+    }
+
+    /// Frames iOS discarded because the previous one was still being handled (counted while recording).
+    func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        if recordingActive { frameStats.dropped += 1 }
+    }
+
+    private func handleFrame(_ sampleBuffer: CMSampleBuffer) {
         if recordingActive {
             if recordingStopFlag.withLock({ $0 }) {
-                finishRecording(reportIfEmpty: false)
+                endRecording(reportIfEmpty: false)
             } else if let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-                recordFrame(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+                // At most 3 frames waiting for the encoder; beyond that the camera's buffer pool
+                // would run dry, so skip the frame (counted) rather than stall the camera.
+                let accepted = recordingPending.withLock { pending -> Bool in
+                    guard pending < 3 else { return false }
+                    pending += 1
+                    return true
+                }
+                if accepted {
+                    let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                    let settings = recordingPicture
+                    recordingQueue.async {
+                        self.recordFrame(pixelBuffer, time: time, settings: settings)
+                        self.recordingPending.withLock { $0 -= 1 }
+                    }
+                } else {
+                    frameStats.encoderBusy += 1
+                }
             }
         }
         let now = Date()
@@ -1183,7 +1277,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let wantLocal = localEnhanced && localFrameSink != nil && !framePicture.isNeutral
-            && now.timeIntervalSince(lastLocalFrame) >= 1.0 / Self.localMaxFPS
+            && now.timeIntervalSince(lastLocalFrame) >= 1.0 / (recordingActive ? Self.localRecordingFPS : Self.localMaxFPS)
         let sinceLast = now.timeIntervalSince(lastFrameSent)
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
@@ -1223,6 +1317,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         }
 
         if wantLocal, let localSink = localFrameSink {
+            let localStarted = CACurrentMediaTime()
+            defer { if recordingActive { frameStats.localViewTotal += CACurrentMediaTime() - localStarted } }
             lastLocalFrame = now
             let e = frame.extent
             let scale = min(1, Self.localLongSide / max(e.width, e.height))

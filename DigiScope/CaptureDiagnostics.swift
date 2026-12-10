@@ -105,6 +105,20 @@ enum CaptureDiagnostics {
         }
     }
 
+    /// Copies a finished file (e.g. a recorded video) into the diagnostics folder, synchronously,
+    /// before it is moved into Photos. Diagnostics only.
+    static func keepCopy(of url: URL) {
+        guard isEnabled else { return }
+        do {
+            let target = try folder().appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.removeItem(at: target)
+            try FileManager.default.copyItem(at: url, to: target)
+            mark("kept copy \(url.lastPathComponent)")
+        } catch {
+            log.error("diag copy of \(url.lastPathComponent, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Records one stage of one photo: writes the bytes and a JSON summary line.
     static func record(stage: String, id: Int64, data: Data?, cameraMetadata: [String: Any]? = nil) {
         guard isEnabled else { return }
