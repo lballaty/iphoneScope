@@ -974,7 +974,11 @@ final class CameraModel: NSObject, ObservableObject {
             settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: codec])
         }
         settings.flashMode = .off
-        settings.photoQualityPrioritization = fast ? .speed : (raw ? .balanced : .quality)
+        // iOS throws "setPhotoQualityPrioritization: Unsupported when capturing RAW" (seen on iPhone 12,
+        // iOS 26.6.2, 2026-12-10: crashed every launch via prepareCapture, and any Single + RAW shot).
+        if settings.rawPhotoPixelFormatType == 0 {
+            settings.photoQualityPrioritization = fast ? .speed : .quality
+        }
         settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
         return settings
     }
