@@ -200,6 +200,8 @@ struct ReviewImages {
 private struct Packet: Codable {
     var command: RemoteCommand?
     var state: RemoteState?
+    /// Camera to a turned-away remote: the name of the remote that has the camera.
+    var busyWith: String? = nil
 }
 
 final class RemoteLink: NSObject, ObservableObject {
@@ -238,6 +240,28 @@ final class RemoteLink: NSObject, ObservableObject {
     private var session: MCSession?
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
+
+    /// This install's own short ID. iOS gives apps only "iPhone" or "iPad" as the device name, so
+    /// names can't tell two iPhones apart: a second iPhone remote was taken for the connected one
+    /// reconnecting (2026-12-10). Remotes send it with their invitation; the camera advertises the
+    /// connected remote's ID so a turned-away remote can say why.
+    private static let installID: String = {
+        let key = "linkInstallID"
+        if let id = UserDefaults.standard.string(forKey: key) { return id }
+        let id = String(UUID().uuidString.prefix(8))
+        UserDefaults.standard.set(id, forKey: key)
+        return id
+    }()
+    /// Camera side: ID and name of the connected remote, and of the one just accepted (main).
+    private var connectedRemote: (id: String?, name: String)?
+    private var pendingRemote: (id: String?, name: String)?
+    /// The accepted remote's claim lapses after this if it never connects (main).
+    private var pendingUntil = Date.distantPast
+    /// Remote side: after being told the camera is busy, ask again only after this (main).
+    private var busyRetryAfter = Date.distantPast
+    private static let busyRetryInterval = 10.0
+    /// Remote side: the camera phone is connected to another remote, named here (main).
+    @Published private(set) var cameraBusyWith: String?
     private var lastSentState: RemoteState?
     private var pendingState: RemoteState?
     private var lastPublish = Date.distantPast
@@ -267,10 +291,7 @@ final class RemoteLink: NSObject, ObservableObject {
         self.session = session
         switch role {
         case .camera:
-            let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: nil, serviceType: Self.serviceType)
-            advertiser.delegate = self
-            advertiser.startAdvertisingPeer()
-            self.advertiser = advertiser
+            advertise()
         case .remote:
             let browser = MCNearbyServiceBrowser(peer: peerID, serviceType: Self.serviceType)
             browser.delegate = self
@@ -282,14 +303,46 @@ final class RemoteLink: NSObject, ObservableObject {
         }
     }
 
+    /// Camera side (main): starts advertising. Started once: restarting it to announce "busy"
+    /// dropped the remote that had just connected, and other remotes saw stale announcements
+    /// (2026-12-10), so a turned-away remote is told directly instead (handleBusySession).
+    private func advertise() {
+        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: nil, serviceType: Self.serviceType)
+        advertiser.delegate = self
+        advertiser.startAdvertisingPeer()
+        self.advertiser = advertiser
+    }
+
+    /// Camera side (main): sessions with remotes let in only to be told the camera is busy.
+    private var busySessions: [MCSession] = []
+
+    /// Camera side (main): tell a turned-away remote which remote has the camera, then let go.
+    private func handleBusySession(_ session: MCSession, index: Int, peer: MCPeerID, state: MCSessionState) {
+        switch state {
+        case .connected:
+            let busyName = (connectedRemote ?? pendingRemote)?.name ?? "another remote"
+            var data = Data([Kind.packet.rawValue])
+            if let json = try? JSONEncoder().encode(Packet(command: nil, state: nil, busyWith: busyName)) {
+                data.append(json)
+                try? session.send(data, toPeers: [peer], with: .reliable)
+            }
+            CaptureDiagnostics.mark("link: told \(peer.displayName) the camera is connected to \(busyName)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { session.disconnect() }
+        case .notConnected:
+            busySessions.remove(at: index)
+        default:
+            break
+        }
+    }
+
     /// Remote side (main thread): invite the most recently seen camera phone unless connected or
     /// an invitation is still pending.
     private func inviteIfNeeded() {
         guard let browser, let session, session.connectedPeers.isEmpty,
-              Date() >= invitePendingUntil, let peer = foundPeers.last else { return }
+              Date() >= invitePendingUntil, Date() >= busyRetryAfter, let peer = foundPeers.last else { return }
         invitePendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
         CaptureDiagnostics.mark("link: inviting \(peer.displayName)")
-        browser.invitePeer(peer, to: session, withContext: nil, timeout: Self.inviteTimeout)
+        browser.invitePeer(peer, to: session, withContext: Data(Self.installID.utf8), timeout: Self.inviteTimeout)
     }
 
     /// A diagnostics sample is on screen (diagnostics only).
@@ -314,6 +367,10 @@ final class RemoteLink: NSObject, ObservableObject {
         lastCommand = nil
         foundPeers.removeAll()
         invitePendingUntil = .distantPast
+        connectedRemote = nil
+        pendingRemote = nil
+        cameraBusyWith = nil
+        busyRetryAfter = .distantPast
         advertiser?.stopAdvertisingPeer()
         browser?.stopBrowsingForPeers()
         session?.disconnect()
@@ -456,11 +513,26 @@ extension RemoteLink: MCSessionDelegate {
         let name = session.connectedPeers.first?.displayName
         log.info("Peer \(peerID.displayName, privacy: .public) state \(state.rawValue)")
         DispatchQueue.main.async {
+            // Camera side: a remote let in only to be told who has the camera.
+            if let index = self.busySessions.firstIndex(where: { $0 === session }) {
+                self.handleBusySession(session, index: index, peer: peerID, state: state)
+                return
+            }
             guard session === self.session, !self.showingDiagnosticsSample else { return }
             let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
             CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
             // Connected, or the invitation ended without connecting: either way none is pending.
             if state != .connecting { self.invitePendingUntil = .distantPast }
+            // Camera side: which remote is connected (by install ID), for telling others apart.
+            if self.advertiser != nil, state != .connecting {
+                self.connectedRemote = name.map { connectedName in
+                    if let pending = self.pendingRemote, pending.name == connectedName { return pending }
+                    return (nil, connectedName)
+                }
+                // Connected or failed: the accepted remote no longer needs its claim.
+                self.pendingRemote = nil
+                self.pendingUntil = .distantPast
+            }
             self.connectedPeer = name
             if name == nil {
                 self.remoteState = nil
@@ -507,6 +579,17 @@ extension RemoteLink: MCSessionDelegate {
             return
         }
         DispatchQueue.main.async {
+            if let busy = packet.busyWith {
+                if self.cameraBusyWith != busy {
+                    CaptureDiagnostics.mark("remote: camera phone is connected to another remote (\(busy)); asking again every \(Int(Self.busyRetryInterval)) s")
+                }
+                self.cameraBusyWith = busy
+                self.busyRetryAfter = Date().addingTimeInterval(Self.busyRetryInterval)
+            }
+            if packet.state != nil, self.cameraBusyWith != nil {
+                self.cameraBusyWith = nil
+                self.busyRetryAfter = .distantPast
+            }
             if let command = packet.command {
                 if command != .frameAck { CaptureDiagnostics.mark("link received \(command)") }
                 self.onCommand?(command)
@@ -544,16 +627,32 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
                     withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
         let name = peerID.displayName
+        let id = context.flatMap { String(data: $0, encoding: .utf8) }
         DispatchQueue.main.async {
             guard let current = self.session else {
                 invitationHandler(false, nil)
                 return
             }
             let connected = current.connectedPeers
-            if connected.isEmpty {
-                CaptureDiagnostics.mark("link: invitation from \(name) accepted")
+            // The same remote asking again: by its install ID when both have one (names are only
+            // "iPhone"/"iPad"), by name otherwise.
+            let sameRemote: Bool = {
+                if let id, let known = self.connectedRemote?.id { return id == known }
+                return connected.allSatisfy { $0.displayName == name }
+            }()
+            // A remote accepted moments ago and still connecting holds the camera too: two
+            // remotes asking at once were both let into the same session (2026-12-10).
+            let pendingOther: Bool = {
+                guard let pending = self.pendingRemote, Date() < self.pendingUntil else { return false }
+                if let id, let pendingID = pending.id { return id != pendingID }
+                return name != pending.name
+            }()
+            if connected.isEmpty && !pendingOther {
+                CaptureDiagnostics.mark("link: invitation from \(name) \(id ?? "-") accepted")
+                self.pendingRemote = (id, name)
+                self.pendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
                 invitationHandler(true, current)
-            } else if connected.allSatisfy({ $0.displayName == name }) {
+            } else if !connected.isEmpty && sameRemote {
                 // The same phone asking again: its old connection is stale (it restarted or
                 // dropped out). Refusing it kept the remote out until the stale link timed out.
                 CaptureDiagnostics.mark("link: invitation from \(name) replaces its stale connection")
@@ -563,11 +662,16 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 self.session = fresh
                 self.connectedPeer = nil
                 self.lastSentState = nil
+                self.pendingRemote = (id, name)
                 invitationHandler(true, fresh)
             } else {
-                // One remote at a time.
-                CaptureDiagnostics.mark("link: invitation from \(name) declined, \(connected.map(\.displayName)) connected")
-                invitationHandler(false, nil)
+                // One remote at a time. This one is let in on a separate session only to be told
+                // who has the camera (handleBusySession), so it can say why instead of waiting.
+                CaptureDiagnostics.mark("link: invitation from \(name) \(id ?? "-") turned away, \(self.connectedRemote.map { "\($0.name) \($0.id ?? "-")" } ?? "\(connected.map(\.displayName))") connected")
+                let busy = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
+                busy.delegate = self
+                self.busySessions.append(busy)
+                invitationHandler(true, busy)
             }
         }
     }
@@ -591,6 +695,7 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
         DispatchQueue.main.async {
             CaptureDiagnostics.mark("link: lost \(peerID.displayName)")
             self.foundPeers.removeAll { $0 == peerID }
+            if self.foundPeers.isEmpty { self.cameraBusyWith = nil }
         }
     }
 

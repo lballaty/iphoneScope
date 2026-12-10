@@ -270,7 +270,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - No Wi-Fi network or internet is needed. The phones connect to each other directly, as AirDrop does.
 - Keep **Wi-Fi and Bluetooth switched on** in Control Center on **both** phones. They don't need to be joined to a network. Airplane mode is fine as long as you turn Wi-Fi and Bluetooth back on.
 - The range is similar to AirDrop, roughly 10–30 m in the open.
-- One remote can be connected at a time. Any nearby phone running DigiScope as a remote can connect, so close the app on phones you don't want connected.
+- One remote can be connected at a time. Any nearby phone running DigiScope as a remote can connect, so close the app on phones you don't want connected. A second remote (phone or iPad) shows **"The camera phone is connected to another remote"** with that remote's name, and connects by itself once the first one closes DigiScope (it checks every 10 seconds).
 
 ## Using an iPad as the remote
 

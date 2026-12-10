@@ -71,6 +71,13 @@ struct RemoteScreen: View {
             } else {
                 Spacer()
                 ProgressView()
+                if let other = link.cameraBusyWith {
+                    // The camera phone takes one remote at a time and has turned this one away.
+                    Text("The camera phone is connected to another remote (\(other)).\nClose DigiScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal)
+                }
                 Text(DeviceKind.isPad
                      ? "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                      : "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")

@@ -123,7 +123,7 @@ final class CameraModel: NSObject, ObservableObject {
         guard on != nightMode else { return }
         nightMode = on
         UserDefaults.standard.set(on, forKey: "nightMode")
-        CaptureDiagnostics.mark("night mode \(on ? "on" : "off") (both phones)")
+        CaptureDiagnostics.mark("night mode \(on ? "on" : "off") (both phones), from the \(commandSource)")
     }
 
     /// Camera phone's screen off (black, lowest brightness) while the remote is used, to save
@@ -135,7 +135,7 @@ final class CameraModel: NSObject, ObservableObject {
         guard on != screenDark else { return }
         screenDark = on
         UserDefaults.standard.set(on, forKey: "cameraScreenDark")
-        CaptureDiagnostics.mark("camera phone screen \(on ? "off (dark)" : "on")")
+        CaptureDiagnostics.mark("camera phone screen \(on ? "off (dark)" : "on"), from the \(commandSource)")
     }
 
     func setViewEnhanced(_ on: Bool) {
@@ -143,7 +143,7 @@ final class CameraModel: NSObject, ObservableObject {
         viewEnhanced = on
         UserDefaults.standard.set(on, forKey: Self.viewEnhancedKey)
         frameQueue.async { self.streamEnhanced = on }
-        CaptureDiagnostics.mark("live view choice: \(on ? "Enhanced" : "Original") (both phones)")
+        CaptureDiagnostics.mark("live view choice: \(on ? "Enhanced" : "Original") (both phones), from the \(commandSource)")
     }
     @MainActor private(set) lazy var warningMonitor = DeviceWarningMonitor { [weak self] list in
         self?.warnings = list
@@ -223,6 +223,8 @@ final class CameraModel: NSObject, ObservableObject {
         var local = 0.0, localFrames = 0
         var stream = 0.0, streamFrames = 0
         var black = 0.0, blackCount = 0
+        /// Motion trigger: making the small picture (grid) and comparing it (feed).
+        var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
     }
     /// Thermal state as last read by the frame handler, re-read once a second (frameQueue).
     private var frameThermal = ProcessInfo.ThermalState.nominal
@@ -562,13 +564,14 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
                                            thermal, Int(battery * 100), charging ? " charging" : "",
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
-                                           w.blackCount, ms(w.black, w.blackCount)))
+                                           w.blackCount, ms(w.black, w.blackCount),
+                                           w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount)))
         }
     }
 
@@ -1868,7 +1871,11 @@ final class CameraModel: NSObject, ObservableObject {
         )
     }
 
-    func handle(_ command: RemoteCommand) {
+    /// Where the command being handled came from, for the log ("remote" or "camera phone").
+    private(set) var commandSource = "camera phone"
+
+    func handle(_ command: RemoteCommand, from source: String = "camera phone") {
+        commandSource = source
         // An exact repeat within half a second is ignored, whatever its source (remote, this
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
@@ -2056,8 +2063,13 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         if wantDetect {
             lastDetect = now
             if frameShakeStill && now >= frameMotionHoldUntil {
+                let t0 = CACurrentMediaTime()
                 let grid = SceneMotionDetector.grid(from: frame, context: ciContext)
+                let t1 = CACurrentMediaTime()
                 let result = detector.feed(grid, sensitivity: detectSensitivity)
+                frameWork.detectGrid += t1 - t0
+                frameWork.detectFeed += CACurrentMediaTime() - t1
+                frameWork.detectCount += 1
                 if result.pictureMoved {
                     setTriggerStatus(.pausedPictureMoved)
                     CaptureDiagnostics.mark("detect: whole picture shifted \(result.shift.dx),\(result.shift.dy) cells — phone/scope moved, starting afresh")

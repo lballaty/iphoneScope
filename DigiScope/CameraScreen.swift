@@ -31,7 +31,7 @@ struct CameraScreen: View {
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 let model = camera
-                link.onCommand = { [weak model] command in model?.handle(command) }
+                link.onCommand = { [weak model] command in model?.handle(command, from: "remote") }
                 let remoteLink = link
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
