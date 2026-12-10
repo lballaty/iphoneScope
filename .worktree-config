@@ -10,5 +10,7 @@
 WT_BASE_BRANCH=main
 WT_NAME_TEMPLATE=%R-%C-%W
 WT_POST_CREATE=''
-WT_CREDS=''
+# Config/Local.xcconfig (gitignored: signing team and bundle ID, identifying but not secret)
+# is needed to build with the real bundle ID; without it a worktree builds the placeholder ID.
+WT_CREDS='Config/Local.xcconfig'
 WT_PROFILE=claude
