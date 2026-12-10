@@ -106,7 +106,7 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 - **Shake dot** (top left): how much the phone and scope are moving right now. **Green** = still, **amber** = settling, **red** = shaking. Wait for green before shooting, or use **Steady**.
 - **REC 0:12** (red, top left): a video is recording, with its length so far.
 - **ARMED** (yellow, top left): the [motion trigger](#shoot) is waiting for something to move. It turns into an orange **PAUSED** while the phone, or the whole picture, is moving (a bump, wind on the tripod); the trigger ignores that and starts watching again a second after things are still.
-- **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image.
+- **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It is **one setting for both phones**: switching it on either phone switches both, so the remote always shows what the camera phone shows. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image, or to save battery. While the camera phone is hot, both chips read **Original · hot** and can't be switched until it cools.
 
 **Control panel** — see below.
 
@@ -250,7 +250,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
 - **Tap the picture** to focus and set the exposure at that spot.
 - **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
-- **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the **remote's** live picture between the adjusted and the plain image. It is separate from the camera phone's own chip.
+- **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (it is the same setting as the camera phone's chip). Shows **Original · hot** while the camera phone is hot.
 - **Phone warnings** about the **camera phone** (too hot, battery, storage, not saved, camera paused) show on the remote too, so you know without walking to the scope. Closing one with **×** closes it on both phones. See [Phone warnings](#the-camera-screen).
 - **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.

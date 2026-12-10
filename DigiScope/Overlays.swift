@@ -13,7 +13,8 @@ import SwiftUI
 /// Top-left row over the live picture, the same on the camera and the remote phone.
 struct PictureStatusRow: View {
     let state: RemoteState
-    @Binding var enhanced: Bool
+    /// Sets Enhanced/Original for both phones (sends .setPreviewEnhanced on either phone).
+    let onSetEnhanced: (Bool) -> Void
     /// Close a dismissible warning (sends .dismissWarning on either phone).
     var onDismissWarning: (String) -> Void = { _ in }
     /// This phone's own warnings (the remote's battery), after the camera phone's.
@@ -48,7 +49,8 @@ struct PictureStatusRow: View {
                             : "Motion trigger armed")
                 }
                 if !state.picture.isNeutral {
-                    EnhancedViewChip(enhanced: $enhanced)
+                    EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
+                                     onSet: onSetEnhanced)
                 }
             }
             // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.

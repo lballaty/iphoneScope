@@ -18,8 +18,6 @@ struct RemoteScreen: View {
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     @AppStorage("nightMode") private var nightMode = false
-    /// This phone's live picture shows the picture adjustments (Enhanced) or not (Original).
-    @AppStorage("remoteViewEnhanced") private var viewEnhanced = true
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     @AppStorage("remoteLoupe") private var loupe = false
@@ -63,7 +61,8 @@ struct RemoteScreen: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    PictureStatusRow(state: state, enhanced: $viewEnhanced,
+                    PictureStatusRow(state: state,
+                                     onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
                                      onDismissWarning: { link.send(.dismissWarning($0)) },
                                      ownWarnings: battery.warning.map { [$0] } ?? [])
                         .padding(8)
@@ -131,12 +130,10 @@ struct RemoteScreen: View {
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
-        .onChange(of: viewEnhanced) { _, on in link.send(.setPreviewEnhanced(on)) }
         .onChange(of: link.connectedPeer) { _, peer in
-            // A fresh connection starts without loupe and with the enhanced picture on the camera
-            // side, so send this remote's saved choices.
+            // A fresh connection starts without loupe on the camera side, so send this remote's
+            // saved choice. Enhanced/Original is the camera phone's, shared by both.
             if peer != nil {
-                link.send(.setPreviewEnhanced(viewEnhanced))
                 link.send(.setPreviewLoupe(loupe))
             }
             // Losing the camera must not leave the remote stuck without its top bar.

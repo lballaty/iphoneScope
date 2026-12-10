@@ -623,25 +623,34 @@ struct FullScreenControls: View {
     }
 }
 
-/// Chip in the corner of the live picture: tap to switch this phone's view between the
-/// picture adjustments (Enhanced) and the unadjusted camera image (Original).
+/// Chip in the corner of the live picture: tap to switch both phones' live pictures between the
+/// picture adjustments (Enhanced) and the unadjusted camera image (Original). One choice, held
+/// by the camera phone, so the remote always shows what the camera phone shows. While the camera
+/// phone is hot it reads "Original · hot" on both and can't be switched until it cools.
 /// Saved photos always get the adjustments, whichever is shown.
 struct EnhancedViewChip: View {
-    @Binding var enhanced: Bool
+    let enhanced: Bool
+    let paused: Bool
+    let onSet: (Bool) -> Void
 
     var body: some View {
-        Button { enhanced.toggle() } label: {
-            Label(enhanced ? "Enhanced" : "Original",
-                  systemImage: enhanced ? "wand.and.stars" : "camera")
+        let showing = enhanced && !paused
+        Button { onSet(!enhanced) } label: {
+            Label(paused ? "Original · hot" : (enhanced ? "Enhanced" : "Original"),
+                  systemImage: paused ? "thermometer.sun" : (enhanced ? "wand.and.stars" : "camera"))
                 .font(.caption.bold())
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .foregroundStyle(enhanced ? Color.black : Color.white)
-                .background(enhanced ? Color.yellow : Color.black.opacity(0.6), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(enhanced ? 0 : 0.6), lineWidth: 1))
+                .foregroundStyle(showing ? Color.black : Color.white)
+                .background(showing ? Color.yellow : Color.black.opacity(0.6), in: Capsule())
+                .overlay(Capsule().stroke(paused ? Color.orange : Color.white.opacity(showing ? 0 : 0.6), lineWidth: 1))
         }
+        .disabled(paused)
         .accessibilityLabel("Live view")
-        .accessibilityValue(enhanced ? "Enhanced" : "Original")
-        .accessibilityHint("Switches between the adjusted and the original picture")
+        .accessibilityValue(paused ? "Original while the camera phone is hot" : (enhanced ? "Enhanced" : "Original"))
+        .accessibilityHint(paused ? "Comes back by itself once the phone has cooled"
+                                  : "Switches both phones between the adjusted and the original picture")
     }
 }
 

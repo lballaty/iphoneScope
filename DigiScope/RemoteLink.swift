@@ -136,6 +136,11 @@ struct RemoteState: Codable, Equatable {
     var message: String?
     /// On-screen warnings from the camera phone (too hot, battery, storage, save failed, …).
     var warnings: [DeviceWarning]
+    /// Enhanced (true) or Original, one choice for both phones' live pictures (operator rule
+    /// 2026-12-10: the remote must see what the camera phone sees). Held by the camera phone.
+    var viewEnhanced: Bool
+    /// The camera phone is hot, so both live pictures show the Original for now.
+    var viewEnhancementPaused: Bool
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -509,6 +514,10 @@ extension RemoteLink: MCSessionDelegate {
                     if old.isArmed != state.isArmed || old.shake != state.shake {
                         CaptureDiagnostics.mark("link state: armed \(state.isArmed), shake \(state.shake)")
                     }
+                }
+                if self.remoteState?.viewEnhanced != state.viewEnhanced
+                    || self.remoteState?.viewEnhancementPaused != state.viewEnhancementPaused {
+                    CaptureDiagnostics.mark("link state: live view \(state.viewEnhanced ? "Enhanced" : "Original")\(state.viewEnhancementPaused ? ", paused (camera phone hot)" : "")")
                 }
                 self.remoteState = state
             }

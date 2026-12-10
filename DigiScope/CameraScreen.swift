@@ -20,8 +20,6 @@ struct CameraScreen: View {
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     @AppStorage("nightMode") private var nightMode = false
-    /// Live view shows the picture adjustments (Enhanced) or not (Original).
-    @AppStorage("viewEnhanced") private var viewEnhanced = true
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var loupe = false
     @State private var tapPoint: CGPoint?
@@ -40,7 +38,7 @@ struct CameraScreen: View {
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
                 camera.setExposureAnalysis(exposureWarnings)
                 camera.setLocalEnhanced(showAdjusted, reason: "camera screen shown")
-                CaptureDiagnostics.mark("camera screen: Enhanced chip \(viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
+                CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
@@ -138,7 +136,8 @@ struct CameraScreen: View {
                 .clipped()
 
                 if showGrid { GridOverlay().allowsHitTesting(false) }
-                PictureStatusRow(state: camera.snapshot, enhanced: $viewEnhanced,
+                PictureStatusRow(state: camera.snapshot,
+                                 onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
                                  onDismissWarning: { camera.handle(.dismissWarning($0)) })
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -244,7 +243,7 @@ struct CameraScreen: View {
 
     /// Whether this phone's live view is showing the adjusted picture.
     private var showAdjusted: Bool {
-        viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused
+        camera.viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused
     }
 
     private var progressText: String? {

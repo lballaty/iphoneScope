@@ -103,6 +103,25 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var warnings: [DeviceWarning] = []
     /// The phone is hot: live views show the original picture (photos stay adjusted).
     @Published var viewEnhancementPaused = false
+    /// Enhanced or Original, one choice for both phones' live pictures; set from either phone
+    /// (.setPreviewEnhanced) and saved. Was two separate choices until 2026-12-10, so the remote
+    /// could show a different picture from the camera phone.
+    @Published private(set) var viewEnhanced = CameraModel.loadViewEnhanced()
+
+    /// Same key the camera screen used, so the saved choice carries over.
+    private static let viewEnhancedKey = "viewEnhanced"
+
+    private static func loadViewEnhanced() -> Bool {
+        UserDefaults.standard.object(forKey: viewEnhancedKey) as? Bool ?? true
+    }
+
+    func setViewEnhanced(_ on: Bool) {
+        guard on != viewEnhanced else { return }
+        viewEnhanced = on
+        UserDefaults.standard.set(on, forKey: Self.viewEnhancedKey)
+        frameQueue.async { self.streamEnhanced = on }
+        CaptureDiagnostics.mark("live view choice: \(on ? "Enhanced" : "Original") (both phones)")
+    }
     @MainActor private(set) lazy var warningMonitor = DeviceWarningMonitor { [weak self] list in
         self?.warnings = list
     }
@@ -141,8 +160,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var streamLoupe = false
     /// Adjustments applied to live frames (copy of `picture` for frameQueue).
     private var framePicture = CameraModel.loadPicture()
-    /// Remote's live picture shows the adjustments (set by the remote).
-    private var streamEnhanced = true
+    /// Copy of `viewEnhanced` for frameQueue: the remote's live picture shows the adjustments.
+    private var streamEnhanced = CameraModel.loadViewEnhanced()
     /// This phone's own live view shows the adjustments.
     private var localEnhanced = false
     private var lastLocalFrame = Date.distantPast
@@ -1702,7 +1721,9 @@ final class CameraModel: NSObject, ObservableObject {
             burstProgress: burstProgress,
             isCapturing: isCapturing,
             message: message,
-            warnings: warnings
+            warnings: warnings,
+            viewEnhanced: viewEnhanced,
+            viewEnhancementPaused: viewEnhancementPaused
         )
     }
 
@@ -1773,8 +1794,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
         case .setPicture(let settings): setPicture(settings)
-        case .setPreviewEnhanced(let on):
-            frameQueue.async { self.streamEnhanced = on }
+        case .setPreviewEnhanced(let on): setViewEnhanced(on)
         }
     }
 
@@ -1785,7 +1805,6 @@ final class CameraModel: NSObject, ObservableObject {
             self.awaitingAck = false
             if !on {
                 self.streamLoupe = false
-                self.streamEnhanced = true
             }
         }
     }
