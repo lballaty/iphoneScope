@@ -151,6 +151,12 @@ final class CameraModel: NSObject, ObservableObject {
     // Video recording (frameQueue only).
     private var recordingActive = false
     private var recorder: VideoRecorder?
+    /// Set by stopRecording on the main thread and read by every frame, so the next frame ends the
+    /// recording. A stop queued with frameQueue.async alone ran 11.6 s late on an iPhone 12
+    /// (2026-12-10), with frames still being appended meanwhile (406 frames for a 5 s clip).
+    private let recordingStopFlag = OSAllocatedUnfairLock(initialState: false)
+    /// The current recording has been finished (frameQueue), so a second finish stays silent.
+    private var recordingFinished = false
     /// Adjustments applied to the recording, fixed when recording starts.
     private var recordingPicture = PictureSettings()
     /// Recording number, so a timed stop (motion trigger) only stops its own recording (main only).
@@ -603,8 +609,10 @@ final class CameraModel: NSObject, ObservableObject {
         let settings = picture
         show("Recording…")
         CaptureDiagnostics.mark("recording start")
+        recordingStopFlag.withLock { $0 = false }
         frameQueue.async {
             self.recordingPicture = settings
+            self.recordingFinished = false
             self.recordingActive = true
         }
         Task { @MainActor in
@@ -626,35 +634,45 @@ final class CameraModel: NSObject, ObservableObject {
         guard isRecording else { return }
         isRecording = false
         CaptureDiagnostics.mark("recording stop requested")
-        frameQueue.async {
-            self.recordingActive = false
-            guard let recorder = self.recorder else {
+        recordingStopFlag.withLock { $0 = true }
+        // Backup for when no frames are arriving; normally the next frame finishes first.
+        frameQueue.async { self.finishRecording(reportIfEmpty: true) }
+    }
+
+    /// Ends the recording, finishes the file and saves it (frameQueue). Safe to call more than once.
+    private func finishRecording(reportIfEmpty: Bool) {
+        recordingActive = false
+        guard let recorder = recorder else {
+            if reportIfEmpty && !recordingFinished {
                 DispatchQueue.main.async { self.show("No video was recorded") }
-                return
             }
-            self.recorder = nil
-            let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
-            self.log.info("Video finished: \(stats, privacy: .public)")
-            CaptureDiagnostics.mark("recording finished: \(stats)")
-            if recorder.adjustmentsDisabled {
-                self.log.error("Video adjustments were too slow; part of the recording is unadjusted")
-            }
-            let seconds = Int(recorder.duration.rounded())
-            recorder.finish { result in
-                switch result {
-                case .success(let url):
-                    Task {
-                        let error = await PhotoLibrary.saveVideo(url)
-                        if let error { self.log.error("\(error, privacy: .public)") }
-                        await MainActor.run {
-                            self.show(error ?? String(format: "Saved video (%d:%02d)", seconds / 60, seconds % 60))
-                        }
+            return
+        }
+        recordingFinished = true
+        self.recorder = nil
+        let stats = "written \(recorder.framesWritten), dropped \(recorder.framesDropped), unadjusted \(recorder.framesUnadjusted)"
+        log.info("Video finished: \(stats, privacy: .public)")
+        CaptureDiagnostics.mark("recording finished: \(stats)")
+        if recorder.adjustmentsDisabled {
+            log.error("Video adjustments were too slow; part of the recording is unadjusted")
+        }
+        let seconds = Int(recorder.duration.rounded())
+        recorder.finish { result in
+            switch result {
+            case .success(let url):
+                CaptureDiagnostics.mark("recording file written")
+                Task {
+                    let error = await PhotoLibrary.saveVideo(url)
+                    if let error { self.log.error("\(error, privacy: .public)") }
+                    CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed")
+                    await MainActor.run {
+                        self.show(error ?? String(format: "Saved video (%d:%02d)", seconds / 60, seconds % 60))
                     }
-                case .failure(let error):
-                    self.log.error("Video failed: \(error.localizedDescription, privacy: .public)")
-                    try? FileManager.default.removeItem(at: recorder.url)
-                    DispatchQueue.main.async { self.show("Video failed: \(error.localizedDescription)") }
                 }
+            case .failure(let error):
+                self.log.error("Video failed: \(error.localizedDescription, privacy: .public)")
+                try? FileManager.default.removeItem(at: recorder.url)
+                DispatchQueue.main.async { self.show("Video failed: \(error.localizedDescription)") }
             }
         }
     }
@@ -1153,8 +1171,12 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     ///   was lost), so the remote picture never lags behind a slow link.
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        if recordingActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-            recordFrame(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+        if recordingActive {
+            if recordingStopFlag.withLock({ $0 }) {
+                finishRecording(reportIfEmpty: false)
+            } else if let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+                recordFrame(pixelBuffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+            }
         }
         let now = Date()
         let wantDetect = detectSensitivity != .off && now >= detectCooldownUntil
