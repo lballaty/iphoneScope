@@ -10,6 +10,7 @@
 //
 
 import AVFoundation
+import ImageIO
 import Photos
 import UniformTypeIdentifiers
 
@@ -97,12 +98,16 @@ enum PhotoLibrary {
         for (i, shot) in shots.enumerated() {
             CaptureDiagnostics.record(stage: "saved", id: stamp + Int64(i), data: shot.processed)
         }
+        let rawCount = shots.filter { $0.raw != nil }.count
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 for shot in shots {
                     let request = PHAssetCreationRequest.forAsset()
                     let rawOptions = PHAssetResourceCreationOptions()
-                    rawOptions.uniformTypeIdentifier = UTType.rawImage.identifier
+                    // The RAW file's own type (DNG: com.adobe.raw-image). Declaring the generic
+                    // public.camera-raw-image made Photos reject every Single + RAW save with
+                    // PHPhotosErrorDomain 3300 (iPhone 12, 2026-12-10).
+                    rawOptions.uniformTypeIdentifier = shot.raw.flatMap(Self.imageType) ?? "com.adobe.raw-image"
                     if let processed = shot.processed {
                         request.addResource(with: .photo, data: processed, options: nil)
                         if let raw = shot.raw {
@@ -113,9 +118,17 @@ enum PhotoLibrary {
                     }
                 }
             }
+            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW")
             return nil
         } catch {
+            let nsError = error as NSError
+            CaptureDiagnostics.mark("photo save FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription); \(shots.count) item(s), \(rawCount) with RAW, raw type \(shots.compactMap(\.raw).first.flatMap(imageType) ?? "-")")
             return "Save failed: \(error.localizedDescription)"
         }
+    }
+
+    /// Uniform type of image data, read from the data itself.
+    private static func imageType(_ data: Data) -> String? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceGetType($0) as String? }
     }
 }
