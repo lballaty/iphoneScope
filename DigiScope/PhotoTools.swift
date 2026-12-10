@@ -54,10 +54,10 @@ enum PhotoTools {
         }
         properties[kCGImagePropertyPixelWidth] = nil
         properties[kCGImagePropertyPixelHeight] = nil
-        // Drop Apple's private maker notes. Re-writing them produced malformed MakerNotes, and on
-        // an iPhone (2026-12-10, IMG_8538-8545) that broke the EXIF offsets after them: shutter,
-        // aperture and focal length all read the zoom value, and camera model and dates were blank.
-        // Standard EXIF/TIFF/GPS (what Photos shows) is kept.
+        // Drop Apple's private maker notes: re-writing them produces a malformed MakerNotes block
+        // (exiftool flags it). Standard EXIF/TIFF/GPS (what Photos shows) is kept.
+        // (The damaged EXIF seen 2026-12-10 came from the camera's JPEG output, not from here;
+        // capture now uses HEIC, see CameraModel.takePhoto.)
         properties[kCGImagePropertyMakerAppleDictionary] = nil
         properties[kCGImageDestinationLossyCompressionQuality] = 0.9
 

@@ -574,13 +574,16 @@ final class CameraModel: NSObject, ObservableObject {
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
+                // HEIC, like Apple's Camera app. The default (JPEG) arrived with damaged EXIF on an
+                // iPhone 12 / iOS 26.6.2 (2026-12-10, IMG_8548-8555, straight from the camera):
+                // make, model and dates blank, shutter/aperture/focal length all reading the zoom value.
+                let codec: AVVideoCodecType = self.photoOutput.availablePhotoCodecTypes.contains(.hevc) ? .hevc : .jpeg
                 let settings: AVCapturePhotoSettings
                 if raw, let rawFormat = self.rawFormat {
-                    let codec: AVVideoCodecType = self.photoOutput.availablePhotoCodecTypes.contains(.hevc) ? .hevc : .jpeg
                     settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat,
                                                       processedFormat: [AVVideoCodecKey: codec])
                 } else {
-                    settings = AVCapturePhotoSettings()
+                    settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: codec])
                 }
                 settings.flashMode = .off
                 settings.photoQualityPrioritization = fast ? .speed : (raw ? .balanced : .quality)
