@@ -1,0 +1,137 @@
+//
+// File: DigiScope/CaptureDiagnostics.swift
+// Description: Optional capture diagnostics for tracing damaged photo metadata (EXIF).
+//              Off unless the app is launched with the argument "-diagCapture YES"
+//              (e.g. xcrun devicectl device process launch ... -- -diagCapture YES).
+//              When on, for every photo it writes to Documents/Diagnostics/:
+//                - the exact bytes the camera delivered ("camera") and the bytes handed to Photos ("saved")
+//                - one JSON line per stage in log.jsonl: format, size, and the key EXIF/TIFF fields,
+//                  parsed from the bytes, plus the camera's own metadata dictionary for comparison.
+//              Further launch arguments for reproducing without touching the phone:
+//                -diagCaptureFormat jpeg|hevc   force the photo format
+//                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
+//              Pull the folder with: xcrun devicectl device copy from --device <id>
+//                --domain-type appDataContainer --domain-identifier <bundle id>
+//                --source Documents/Diagnostics --destination <dir>
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
+// Created: 2026-12-10
+//
+
+import AVFoundation
+import Foundation
+import ImageIO
+import os
+
+enum CaptureDiagnostics {
+    private static let log = Logger(subsystem: "DigiScope", category: "diagnostics")
+    private static let queue = DispatchQueue(label: "DigiScope.diagnostics")
+
+    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "diagCapture") }
+
+    /// Photo codec to use: forced by -diagCaptureFormat when diagnostics are on, else `preferred`.
+    static func photoCodec(preferred: AVVideoCodecType, available: [AVVideoCodecType]) -> AVVideoCodecType {
+        guard isEnabled, let forced = UserDefaults.standard.string(forKey: "diagCaptureFormat") else { return preferred }
+        let codec: AVVideoCodecType = forced.lowercased() == "jpeg" ? .jpeg : .hevc
+        guard available.contains(codec) else {
+            log.error("diagCaptureFormat \(forced, privacy: .public) not available; using \(preferred.rawValue, privacy: .public)")
+            return preferred
+        }
+        return codec
+    }
+
+    /// Takes -diagAutoShoot N photos, 5 s apart, starting 5 s after this call (diagnostics only).
+    static func scheduleAutoShoot(_ shoot: @escaping @MainActor () -> Void) {
+        guard isEnabled else { return }
+        let count = UserDefaults.standard.integer(forKey: "diagAutoShoot")
+        guard count > 0 else { return }
+        Task { @MainActor in
+            for i in 1...count {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                log.info("auto-shoot \(i) of \(count)")
+                shoot()
+            }
+        }
+    }
+
+    /// Records one stage of one photo: writes the bytes and a JSON summary line.
+    static func record(stage: String, id: Int64, data: Data?, cameraMetadata: [String: Any]? = nil) {
+        guard isEnabled else { return }
+        queue.async {
+            do {
+                let dir = try folder()
+                var entry: [String: Any] = [
+                    "time": ISO8601DateFormatter().string(from: Date()),
+                    "stage": stage,
+                    "id": id,
+                    "bytes": data?.count ?? 0,
+                ]
+                if let data {
+                    let source = CGImageSourceCreateWithData(data as CFData, nil)
+                    let type = source.flatMap { CGImageSourceGetType($0) as String? } ?? "unknown"
+                    entry["type"] = type
+                    let ext = type.contains("heic") ? "heic" : type.contains("jpeg") ? "jpg" : type.contains("raw") ? "dng" : "bin"
+                    let name = "\(id)-\(stage).\(ext)"
+                    try data.write(to: dir.appendingPathComponent(name))
+                    entry["file"] = name
+                    if let source,
+                       let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any] {
+                        entry["parsed"] = summary(props)
+                    }
+                }
+                if let cameraMetadata {
+                    entry["cameraMetadata"] = summary(cameraMetadata)
+                }
+                let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
+                let logURL = dir.appendingPathComponent("log.jsonl")
+                if !FileManager.default.fileExists(atPath: logURL.path) {
+                    FileManager.default.createFile(atPath: logURL.path, contents: nil)
+                }
+                let handle = try FileHandle(forWritingTo: logURL)
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                try handle.write(contentsOf: line + Data("\n".utf8))
+                log.info("diag \(stage, privacy: .public) id=\(id) \(String(decoding: line, as: UTF8.self), privacy: .public)")
+            } catch {
+                log.error("diag \(stage, privacy: .public) id=\(id) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private static func folder() throws -> URL {
+        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = docs.appendingPathComponent("Diagnostics", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// The fields that came out damaged, from an ImageIO-style properties dictionary.
+    private static func summary(_ props: [String: Any]) -> [String: Any] {
+        let exif = props[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+        let tiff = props[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+        var out: [String: Any] = [:]
+        out["Make"] = tiff[kCGImagePropertyTIFFMake as String]
+        out["Model"] = tiff[kCGImagePropertyTIFFModel as String]
+        out["Software"] = tiff[kCGImagePropertyTIFFSoftware as String]
+        out["ExposureTime"] = exif[kCGImagePropertyExifExposureTime as String]
+        out["FNumber"] = exif[kCGImagePropertyExifFNumber as String]
+        out["FocalLength"] = exif[kCGImagePropertyExifFocalLength as String]
+        out["FocalLength35mm"] = exif[kCGImagePropertyExifFocalLenIn35mmFilm as String]
+        out["DigitalZoomRatio"] = exif[kCGImagePropertyExifDigitalZoomRatio as String]
+        out["ISO"] = exif[kCGImagePropertyExifISOSpeedRatings as String]
+        out["DateTimeOriginal"] = exif[kCGImagePropertyExifDateTimeOriginal as String]
+        out["LensModel"] = exif[kCGImagePropertyExifLensModel as String]
+        out["hasMakerApple"] = props[kCGImagePropertyMakerAppleDictionary as String] != nil
+        out["orientation"] = props[kCGImagePropertyOrientation as String]
+        return out
+    }
+
+    /// JSON-safe copy (numbers, strings, arrays, dictionaries; everything else described).
+    private static func sanitized(_ value: Any) -> Any {
+        switch value {
+        case let d as [String: Any]: return d.mapValues { sanitized($0) }
+        case let a as [Any]: return a.map { sanitized($0) }
+        case is String, is NSNumber: return value
+        default: return String(describing: value)
+        }
+    }
+}

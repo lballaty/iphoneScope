@@ -39,6 +39,7 @@ struct CameraScreen: View {
                 camera.setLocalEnhanced(showAdjusted)
                 link.start(role: .camera)
                 camera.start()
+                CaptureDiagnostics.scheduleAutoShoot { [weak model] in model?.shutter(delay: 0) }
             }
             .onDisappear {
                 // The link is restarted (not stopped) by the next screen's start(role:),

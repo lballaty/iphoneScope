@@ -577,7 +577,9 @@ final class CameraModel: NSObject, ObservableObject {
                 // HEIC, like Apple's Camera app. The default (JPEG) arrived with damaged EXIF on an
                 // iPhone 12 / iOS 26.6.2 (2026-12-10, IMG_8548-8555, straight from the camera):
                 // make, model and dates blank, shutter/aperture/focal length all reading the zoom value.
-                let codec: AVVideoCodecType = self.photoOutput.availablePhotoCodecTypes.contains(.hevc) ? .hevc : .jpeg
+                let available = self.photoOutput.availablePhotoCodecTypes
+                let codec = CaptureDiagnostics.photoCodec(preferred: available.contains(.hevc) ? .hevc : .jpeg,
+                                                          available: available)
                 let settings: AVCapturePhotoSettings
                 if raw, let rawFormat = self.rawFormat {
                     settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat,

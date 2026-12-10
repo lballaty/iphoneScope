@@ -2,9 +2,11 @@
 // File: DigiScope/PhotoCapture.swift
 // Description: Photo capture plumbing: per-shot delegate (processed photo and optional RAW)
 //              and saving to Photos (RAW attached as the alternate of its processed photo).
-//              Image processing lives in PhotoTools.swift.
+//              Image processing lives in PhotoTools.swift. With capture diagnostics on
+//              (CaptureDiagnostics.swift), the camera's bytes and the saved bytes are recorded.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): capture diagnostics hooks
 //
 
 import AVFoundation
@@ -36,11 +38,15 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
             firstError = firstError ?? error
             return
         }
+        let data = photo.fileDataRepresentation()
         if photo.isRawPhoto {
-            result.raw = photo.fileDataRepresentation()
+            result.raw = data
         } else {
-            result.processed = photo.fileDataRepresentation()
+            result.processed = data
         }
+        CaptureDiagnostics.record(stage: photo.isRawPhoto ? "camera-raw" : "camera",
+                                  id: photo.resolvedSettings.uniqueID, data: data,
+                                  cameraMetadata: photo.metadata)
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
@@ -61,6 +67,10 @@ enum PhotoLibrary {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             return "Allow Photos access in Settings to save pictures"
+        }
+        let stamp = Int64(Date().timeIntervalSince1970 * 1000)
+        for (i, shot) in shots.enumerated() {
+            CaptureDiagnostics.record(stage: "saved", id: stamp + Int64(i), data: shot.processed)
         }
         do {
             try await PHPhotoLibrary.shared().performChanges {
