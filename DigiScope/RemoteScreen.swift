@@ -34,68 +34,39 @@ struct RemoteScreen: View {
     @StateObject private var battery = OwnBatteryMonitor()
 
     var body: some View {
+        GeometryReader { geo in
+            // iPad on its side: picture on the left, controls on the right (operator,
+            // 2026-12-10: both orientations on the iPad). Upright: picture above the controls.
+            let wide = DeviceKind.isPad && geo.size.width > geo.size.height
+            layout(wide: wide, width: geo.size.width)
+        }
+    }
+
+    @ViewBuilder
+    private func layout(wide: Bool, width: CGFloat) -> some View {
         VStack(spacing: 8) {
             if !fullScreen { topBar }
             if let state = link.remoteState, link.connectedPeer != nil {
-                RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe,
-                              clipMask: exposureWarnings ? link.exposure?.clipMask : nil) { p in
-                    // In loupe mode the picture is the centre quarter of the frame.
-                    let x = loupe ? 0.5 + (p.x - 0.5) / 4 : p.x
-                    let y = loupe ? 0.5 + (p.y - 0.5) / 4 : p.y
-                    link.send(.focusAt(x: x, y: y))
-                }
-                .overlay(alignment: .bottom) {
-                    if let message = state.message {
-                        Text(message)
-                            .font(.footnote)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(.black.opacity(0.7), in: Capsule())
-                            .padding(.bottom, fullScreen ? 96 : 8)
+                if wide && !fullScreen {
+                    HStack(alignment: .top, spacing: 12) {
+                        picture(state)
+                        VStack(spacing: 8) {
+                            badges(state)
+                            controlPanel(state)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: min(480, width * 0.4))
                     }
-                }
-                .overlay {
-                    if let n = state.countdown {
-                        Text("\(n)")
-                            .font(.system(size: 100, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .allowsHitTesting(false)
-                    } else if let status = progressText(state) {
-                        Text(status)
-                            .font(.headline)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(.black.opacity(0.7), in: Capsule())
-                            .allowsHitTesting(false)
+                    .padding(.horizontal, 8)
+                } else {
+                    picture(state)
+                    if !fullScreen {
+                        badges(state)
+                            .padReadableWidth()
+                        controlPanel(state)
+                            .padding(.horizontal)
+                            .padReadableWidth()
                     }
-                }
-                .overlay(alignment: .topLeading) {
-                    PictureStatusRow(state: state,
-                                     onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
-                                     onDismissWarning: { link.send(.dismissWarning($0)) },
-                                     ownWarnings: battery.warning.map { [$0] } ?? [])
-                        .padding(8)
-                }
-                .overlay(alignment: .topTrailing) {
-                    if exposureWarnings, let analysis = link.exposure {
-                        HistogramView(analysis: analysis)
-                            .padding(8)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .overlay(alignment: .bottom) {
-                    if fullScreen {
-                        FullScreenControls(state: state, loupe: $loupe,
-                                           onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
-                                           onExit: { fullScreenChoice = false })
-                    }
-                }
-                if !fullScreen {
-                    badges(state)
-                        .padReadableWidth()
-                    ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
-                                 reviewThumbnail: link.review?.overview,
-                                 onShowReview: { showReview = true })
-                        .padding(.horizontal)
-                        .padReadableWidth()
                 }
             } else {
                 Spacer()
@@ -145,6 +116,67 @@ struct RemoteScreen: View {
             // saved choice. Enhanced/Original is the camera phone's, shared by both.
             if peer != nil {
                 link.send(.setPreviewLoupe(loupe))
+            }
+        }
+    }
+
+    private func controlPanel(_ state: RemoteState) -> some View {
+        ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
+                     reviewThumbnail: link.review?.overview,
+                     onShowReview: { showReview = true })
+    }
+
+    /// The live picture with its overlays (status, messages, countdown, histogram, full-screen controls).
+    private func picture(_ state: RemoteState) -> some View {
+        RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe,
+                      clipMask: exposureWarnings ? link.exposure?.clipMask : nil) { p in
+            // In loupe mode the picture is the centre quarter of the frame.
+            let x = loupe ? 0.5 + (p.x - 0.5) / 4 : p.x
+            let y = loupe ? 0.5 + (p.y - 0.5) / 4 : p.y
+            link.send(.focusAt(x: x, y: y))
+        }
+        .overlay(alignment: .bottom) {
+            if let message = state.message {
+                Text(message)
+                    .font(.footnote)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.black.opacity(0.7), in: Capsule())
+                    .padding(.bottom, fullScreen ? 96 : 8)
+            }
+        }
+        .overlay {
+            if let n = state.countdown {
+                Text("\(n)")
+                    .font(.system(size: 100, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .allowsHitTesting(false)
+            } else if let status = progressText(state) {
+                Text(status)
+                    .font(.headline)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.7), in: Capsule())
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            PictureStatusRow(state: state,
+                             onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                             onDismissWarning: { link.send(.dismissWarning($0)) },
+                             ownWarnings: battery.warning.map { [$0] } ?? [])
+                .padding(8)
+        }
+        .overlay(alignment: .topTrailing) {
+            if exposureWarnings, let analysis = link.exposure {
+                HistogramView(analysis: analysis)
+                    .padding(8)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if fullScreen {
+                FullScreenControls(state: state, loupe: $loupe,
+                                   onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
+                                   onExit: { fullScreenChoice = false })
             }
         }
     }

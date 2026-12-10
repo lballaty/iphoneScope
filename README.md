@@ -278,7 +278,7 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 - Install DigiScope on the iPad the same way as on a phone (TestFlight link, or build it yourself). It opens straight into the remote screen; it never asks for camera access and has no "Use this phone as camera" option.
 - Open DigiScope on the camera iPhone, keep the iPad close with **Wi-Fi and Bluetooth on**, and it connects as a phone remote does.
 - Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
-- The iPad runs in **portrait** (either way up) and full screen. Both devices must run the **same version** of DigiScope.
+- The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of DigiScope.
 
 ## Digiscoping tips
 
