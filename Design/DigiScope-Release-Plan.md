@@ -45,16 +45,23 @@ plan:
       fatal_on_failure: false
     - id: prepare-listing
       description: Prepare store metadata, support and privacy details, and reviewer instructions.
-      command: App Store Connect > Apps > DigiScope > App Information and the iOS version page > verify name availability and enter reviewed metadata, screenshots, support URL, privacy policy URL, and review notes.
+      command: App Store Connect > Apps > DigiScope > App Information and the iOS version page > verify name availability and enter reviewed metadata, screenshots, support URL and review notes. Set the privacy policy URL and privacy answers under App Privacy.
       validation: The preview matches the selected build, URLs load publicly, and a reviewer can follow the two-device pairing instructions.
       depends_on: [inventory]
       fatal_on_failure: true
     - id: prepare-tip
-      description: Configure and verify the optional one-time tip using Apple In-App Purchase.
+      description: Configure the optional one-time tip product using Apple In-App Purchase.
       command: App Store Connect > Business > Agreements > verify Paid Apps agreement and payment setup, then Apps > DigiScope > In-App Purchases > create a Consumable named Support DigiScope at the selected local price point.
-      validation: Confirm the product loads in StoreKit and test successful payment, cancellation, and unavailability in the sandbox. Repeat capture and pairing without any purchase, and submit the first purchase with the app version if included.
+      validation: Confirm the product type, ID, localized name and price, and record its App Store Connect status.
       depends_on: [inventory]
       fatal_on_failure: false
+    - id: integrate-tip
+      description: Add the optional support purchase to the app through a separately assigned app-code change.
+      command: Xcode > DigiScope > add Support DigiScope to the camera menu and wire its StoreKit 2 purchase to the configured consumable product. In App Store Connect, attach the first in-app purchase to the app version that includes it.
+      validation: Load the localized price and test successful payment, cancellation, and product unavailability. Confirm launch, capture, saving and pairing remain available without payment or network access to the store. Acknowledge and finish a verified transaction.
+      depends_on: [prepare-tip]
+      fatal_on_failure: false
+
     - id: submit-app-store
       description: Submit the tested free release build and any included purchase for public review.
       command: App Store Connect > Apps > DigiScope > iOS version > select the tested build, set the price to Free, select manual release, add for review, and submit when the release owner authorizes submission.
@@ -75,12 +82,15 @@ plan:
       fatal_on_failure: false
 ```
 
+Proposed README update for the fleet lead after distribution is verified. Keep the existing TestFlight instructions under the beta heading and add the public App Store link, the AltStore PAL installation link and the support link when those destinations are live.
+
+
 The tip and EU distribution paths can proceed independently from the public App Store listing prep. If the tip is unfinished when the app is ready, submit the free app and add the tip in a later update. A GitHub release containing the EU package serves as the download host, with AltStore PAL handling installation.
 
 ## Baseline checked
 
 - GitHub reports the repository as public with `main` as its default branch.
-- The inspected project identifies version 1.0, build 2. That is a local project value and does not establish which build Apple is reviewing.
+- The inspected project identifies version 1.0, build 2. A later build with the latest enhancements awaits release-owner approval. The live TestFlight status remains to be verified.
 - No tracked root license, standalone privacy policy or StoreKit configuration was found in the inspected checkout.
 - The public App Store release, tip account setup and EU release remain pending.
 
