@@ -222,6 +222,27 @@ extension CameraModel {
             }
             let failed = results.filter { !$0.1 }.count
             CaptureDiagnostics.mark("settings test: check done – \(results.count - failed) of \(results.count) passed")
+            self.settingsTestTapKeepsManualFocus()
+        }
+    }
+
+    /// A tap on the picture must not undo manual focus (operator, 2026-12-10).
+    private func settingsTestTapKeepsManualFocus() {
+        guard isManualFocus else {
+            CaptureDiagnostics.mark("settings test: tap test skipped – focus is not manual")
+            return
+        }
+        deviceReadback { _, before in
+            guard let before else { return }
+            // Same path as a tap on the remote's picture.
+            self.handle(.focusAt(x: 0.3, y: 0.3))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                self.deviceReadback { text, after in
+                    guard let after else { return }
+                    let kept = after.focusLocked && abs(after.lens - before.lens) < 0.01
+                    CaptureDiagnostics.mark("settings test: \(kept ? "PASS" : "FAIL") tap keeps manual focus (lens \(before.lens) -> \(after.lens), \(text))")
+                }
+            }
         }
     }
 }

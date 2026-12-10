@@ -782,10 +782,16 @@ final class CameraModel: NSObject, ObservableObject {
 
     // MARK: - Focus
 
+    /// Focus was set by hand (slider, −/+, ∞, or restored from a saved locked position): a tap on
+    /// the picture then leaves focus alone (operator, 2026-12-10: "clicking on the screen should
+    /// not turn off manual focus"). Auto and AF centre clear it (main).
+    private(set) var isManualFocus = false
+
     /// 0 = closest, 1 = furthest the lens can go.
     func setLensPosition(_ position: Float) {
         let clamped = max(0, min(1, position))
         lensPosition = clamped
+        isManualFocus = true
         withDevice { d in
             guard d.isLockingFocusWithCustomLensPositionSupported else { return }
             d.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
@@ -796,8 +802,29 @@ final class CameraModel: NSObject, ObservableObject {
         setLensPosition(1.0)
     }
 
+    /// A tap on the live picture (either phone). With manual focus it only sets the exposure at
+    /// that point (unless exposure is manual too) and says focus was kept.
+    func tapToFocus(atDevicePoint point: CGPoint) {
+        guard isManualFocus, isFocusLocked else {
+            focusAndLock(atDevicePoint: point)
+            return
+        }
+        CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f: manual focus kept (lens %.3f)%@",
+                                       point.x, point.y, lensPosition, isManualExposure ? "" : ", exposure set there"))
+        if !isManualExposure {
+            withDevice { d in
+                if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
+                    d.exposurePointOfInterest = point
+                    d.exposureMode = .autoExpose
+                }
+            }
+        }
+        show("Manual focus kept – tap Auto to focus by tapping")
+    }
+
     /// Single-shot autofocus (and auto-exposure unless manual) at a point; both lock once settled.
     func focusAndLock(atDevicePoint point: CGPoint) {
+        isManualFocus = false
         let manual = isManualExposure
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
@@ -813,6 +840,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Back to continuous auto focus and exposure.
     func unlock() {
+        isManualFocus = false
         withDevice { d in
             let centre = CGPoint(x: 0.5, y: 0.5)
             if d.isFocusModeSupported(.continuousAutoFocus) {
@@ -1883,7 +1911,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setZoom(let value): setZoom(CGFloat(value))
         case .focusAt(let x, let y):
             // Portrait picture point -> camera sensor point (back camera, sensor is landscape).
-            focusAndLock(atDevicePoint: CGPoint(x: y, y: 1 - x))
+            tapToFocus(atDevicePoint: CGPoint(x: y, y: 1 - x))
         case .setPreviewLoupe(let on):
             frameQueue.async { self.streamLoupe = on }
         case .frameAck:

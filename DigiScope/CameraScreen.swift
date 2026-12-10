@@ -121,7 +121,7 @@ struct CameraScreen: View {
                 ZStack {
                     CameraPreview(session: camera.session) { point, devicePoint in
                         tapPoint = loupe ? nil : point
-                        camera.focusAndLock(atDevicePoint: devicePoint)
+                        camera.tapToFocus(atDevicePoint: devicePoint)
                     }
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)

@@ -120,7 +120,7 @@ The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** an
 
 | Control | What it does |
 |---|---|
-| **Focus slider** | Sets focus by hand. Left is closest, right is furthest. The number is the lens position, from 0 to 1. |
+| **Focus slider** | Sets focus by hand. Left is closest, right is furthest. The number is the lens position, from 0 to 1. Focus set by hand (slider, **−**/**+**, **∞**) stays put when you tap the picture: a tap then only sets the exposure at that spot, and **"Manual focus kept"** shows. Press **Auto** or **AF centre** to focus by tapping again. |
 | **−** / **+** | Moves focus by a very small step, for fine-tuning. |
 | **∞** | Moves focus to the far end of its range. Through a scope, the sharpest point is often *near* this end but not exactly at it, so check with the loupe. |
 | **AF centre** | Focuses once on the centre, then locks. |
@@ -250,7 +250,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 **On the remote**
 
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
-- **Tap the picture** to focus and set the exposure at that spot.
+- **Tap the picture** to focus and set the exposure at that spot (with focus set by hand, only the exposure; focus stays).
 - **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
 - **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (it is the same setting as the camera phone's chip). Shows **Original · hot** while the camera phone is hot.
 - **Phone warnings** about the **camera phone** (too hot, battery, storage, not saved, camera paused) show on the remote too, so you know without walking to the scope. Closing one with **×** closes it on both phones. See [Phone warnings](#the-camera-screen).
