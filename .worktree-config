@@ -1,0 +1,14 @@
+# File: .worktree-config
+# Description: Per-repo config for the global worktree provisioner (setup-worktree.sh in the
+#   ai-dev-dotfiles tools). iphoneScope is a single-branch (main) Xcode project with no package
+#   install step. New units of work get a sibling worktree <parent>/iphoneScope-<category>-<id>
+#   off main; the primary checkout stays the lead's integration surface. WT_PROFILE=claude
+#   generates path-bound -w wrapper profiles for all harnesses (the fleet has a Codex worker).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
+# Created: 2026-12-10
+# Reference: worktree-config.schema.md in the ai-dev-dotfiles docs
+WT_BASE_BRANCH=main
+WT_NAME_TEMPLATE=%R-%C-%W
+WT_POST_CREATE=''
+WT_CREDS=''
+WT_PROFILE=claude
