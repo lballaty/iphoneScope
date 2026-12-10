@@ -196,6 +196,8 @@ final class CameraModel: NSObject, ObservableObject {
             rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
             observe(device)
             session.startRunning()
+            prepareCapture()
+            warmUpProcessing()
 
             let format = device.activeFormat
             let maxZ = min(device.maxAvailableVideoZoomFactor, 15)
@@ -681,6 +683,57 @@ final class CameraModel: NSObject, ObservableObject {
         show(outcome ?? success)
     }
 
+    /// Photo settings for one capture (sessionQueue). HEIC, like Apple's Camera app: Photos/iCloud
+    /// rewrites JPEG metadata to add a thumbnail and garbled it (2026-12-10, IMG_8538-8559: blank
+    /// make/model/dates, shutter/aperture/focal length all 2.0013), proven by comparing the bytes
+    /// handed to Photos (intact) with the library copy (rewritten APP1, misplaced IFD1).
+    private func photoSettings(raw: Bool, fast: Bool) -> AVCapturePhotoSettings {
+        let available = photoOutput.availablePhotoCodecTypes
+        let codec = CaptureDiagnostics.photoCodec(preferred: available.contains(.hevc) ? .hevc : .jpeg,
+                                                  available: available)
+        let settings: AVCapturePhotoSettings
+        if raw, let rawFormat {
+            settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat,
+                                              processedFormat: [AVVideoCodecKey: codec])
+        } else {
+            settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: codec])
+        }
+        settings.flashMode = .off
+        settings.photoQualityPrioritization = fast ? .speed : (raw ? .balanced : .quality)
+        settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
+        return settings
+    }
+
+    /// Readies the capture pipeline for the kinds of photo the app takes, so the first press
+    /// after launch doesn't pay the setup cost (sessionQueue, after the session starts).
+    private func prepareCapture() {
+        var kinds = [photoSettings(raw: false, fast: false), photoSettings(raw: false, fast: true)]
+        if rawFormat != nil { kinds.append(photoSettings(raw: true, fast: false)) }
+        photoOutput.setPreparedPhotoSettingsArray(kinds) { [log] prepared, error in
+            if let error {
+                log.error("Preparing photo settings failed: \(error.localizedDescription, privacy: .public)")
+            }
+            CaptureDiagnostics.mark("capture prepared (\(prepared))")
+        }
+    }
+
+    /// Runs the picture adjustments, stacking and encoding once on tiny images, so Core Image and
+    /// Vision set themselves up before the first real shot (measured: +0.4 s on the first Stack).
+    private func warmUpProcessing() {
+        let context = processingContext
+        Task.detached(priority: .utility) {
+            let tiny = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.3))
+                .cropped(to: CGRect(x: 0, y: 0, width: 256, height: 192))
+            let warm = PictureSettings(haze: .low, detail: 3, contrast: 1, shadows: 2, highlights: 2)
+            let adjusted = PictureFilter.apply(tiny, settings: warm, context: context)
+            _ = context.createCGImage(adjusted, from: tiny.extent)
+            if let stacked = PhotoStacker.stack([tiny, tiny, tiny], scores: [1, 1, 1], keep: 3) {
+                _ = context.createCGImage(stacked.image, from: tiny.extent)
+            }
+            CaptureDiagnostics.mark("processing warmed up")
+        }
+    }
+
     private func takePhoto(raw: Bool, fast: Bool) async throws -> CapturedPhoto {
         try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
@@ -689,22 +742,7 @@ final class CameraModel: NSObject, ObservableObject {
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
-                // HEIC, like Apple's Camera app. The default (JPEG) arrived with damaged EXIF on an
-                // iPhone 12 / iOS 26.6.2 (2026-12-10, IMG_8548-8555, straight from the camera):
-                // make, model and dates blank, shutter/aperture/focal length all reading the zoom value.
-                let available = self.photoOutput.availablePhotoCodecTypes
-                let codec = CaptureDiagnostics.photoCodec(preferred: available.contains(.hevc) ? .hevc : .jpeg,
-                                                          available: available)
-                let settings: AVCapturePhotoSettings
-                if raw, let rawFormat = self.rawFormat {
-                    settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat,
-                                                      processedFormat: [AVVideoCodecKey: codec])
-                } else {
-                    settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: codec])
-                }
-                settings.flashMode = .off
-                settings.photoQualityPrioritization = fast ? .speed : (raw ? .balanced : .quality)
-                settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
+                let settings = self.photoSettings(raw: raw, fast: fast)
                 let id = settings.uniqueID
                 let processor = PhotoCaptureProcessor { result in
                     self.sessionQueue.async { self.processors[id] = nil }
