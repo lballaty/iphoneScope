@@ -54,6 +54,11 @@ enum PhotoTools {
         }
         properties[kCGImagePropertyPixelWidth] = nil
         properties[kCGImagePropertyPixelHeight] = nil
+        // Drop Apple's private maker notes. Re-writing them produced malformed MakerNotes, and on
+        // an iPhone (2026-12-10, IMG_8538-8545) that broke the EXIF offsets after them: shutter,
+        // aperture and focal length all read the zoom value, and camera model and dates were blank.
+        // Standard EXIF/TIFF/GPS (what Photos shows) is kept.
+        properties[kCGImagePropertyMakerAppleDictionary] = nil
         properties[kCGImageDestinationLossyCompressionQuality] = 0.9
 
         let output = NSMutableData()
