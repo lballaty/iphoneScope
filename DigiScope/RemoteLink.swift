@@ -14,6 +14,9 @@ import os
 
 enum RemoteCommand: Codable, Equatable {
     case shutter(delay: Int)
+    /// Video: start (after the delay) or stop, as the sender's button showed. Unlike a toggle, a
+    /// repeated or late press can't flip recording back (seen 2026-12-10: on/off/on from the remote).
+    case record(start: Bool, delay: Int)
     case setLensPosition(Float)
     case focusAtInfinity
     case focusAndLockCentre
@@ -51,6 +54,21 @@ enum CaptureMode: String, Codable, CaseIterable {
     case burst = "Burst"
     case stack = "Stack"
     case video = "Video"
+}
+
+extension RemoteCommand {
+    /// Commands sent continuously while a slider is dragged; only the latest of each kind matters.
+    var sliderKey: String? {
+        switch self {
+        case .setLensPosition: return "lens"
+        case .setZoom: return "zoom"
+        case .setExposureBias: return "bias"
+        case .setManualExposure: return "manualExposure"
+        case .setWhiteBalance: return "whiteBalance"
+        case .setPicture: return "picture"
+        default: return nil
+        }
+    }
 }
 
 enum WhiteBalanceMode: String, Codable, CaseIterable {
@@ -95,6 +113,14 @@ struct RemoteState: Codable, Equatable {
     var message: String?
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
+
+    /// What the shutter button sends: in video mode an explicit start or stop matching what the
+    /// button shows now, otherwise a photo shutter.
+    func shutterCommand(delay: Int) -> RemoteCommand {
+        if isRecording { return .record(start: false, delay: 0) }
+        if captureMode == .video { return .record(start: true, delay: delay) }
+        return .shutter(delay: delay)
+    }
 
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
     var frameProgressText: String? {
@@ -158,6 +184,21 @@ final class RemoteLink: NSObject, ObservableObject {
     private var pendingState: RemoteState?
     private var lastPublish = Date.distantPast
     private var flushScheduled = false
+    /// Slider commands waiting to be sent, latest per kind (main thread). A zoom drag sent dozens
+    /// a second (2026-12-10), queueing other commands behind them on the reliable channel.
+    private var pendingSliders: [String: RemoteCommand] = [:]
+    private var pendingSliderOrder: [String] = []
+    private var lastSliderSend = Date.distantPast
+    private var sliderFlushScheduled = false
+    private static let sliderInterval = 1.0 / 15
+    /// Remote side: camera phones seen, the time an invitation may still be pending until, and a
+    /// timer that invites again while not connected (main thread). Inviting only once, on
+    /// discovery, left the remote stuck if that invitation was declined or timed out.
+    private var foundPeers: [MCPeerID] = []
+    private var invitePendingUntil = Date.distantPast
+    private var retryTimer: Timer?
+    private static let inviteTimeout = 10.0
+    private static let retryInterval = 4.0
 
     func start(role: Role) {
         stop()
@@ -175,10 +216,27 @@ final class RemoteLink: NSObject, ObservableObject {
             browser.delegate = self
             browser.startBrowsingForPeers()
             self.browser = browser
+            retryTimer = Timer.scheduledTimer(withTimeInterval: Self.retryInterval, repeats: true) { [weak self] _ in
+                self?.inviteIfNeeded()
+            }
         }
     }
 
+    /// Remote side (main thread): invite the most recently seen camera phone unless connected or
+    /// an invitation is still pending.
+    private func inviteIfNeeded() {
+        guard let browser, let session, session.connectedPeers.isEmpty,
+              Date() >= invitePendingUntil, let peer = foundPeers.last else { return }
+        invitePendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
+        CaptureDiagnostics.mark("link: inviting \(peer.displayName)")
+        browser.invitePeer(peer, to: session, withContext: nil, timeout: Self.inviteTimeout)
+    }
+
     func stop() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+        foundPeers.removeAll()
+        invitePendingUntil = .distantPast
         advertiser?.stopAdvertisingPeer()
         browser?.stopBrowsingForPeers()
         session?.disconnect()
@@ -201,9 +259,47 @@ final class RemoteLink: NSObject, ObservableObject {
         send(kind: .review, payload: payload)
     }
 
+    /// Sends a command. Slider commands are sent at most 15 times a second (the latest value
+    /// always goes out); any other command first sends the waiting slider values, keeping order.
     func send(_ command: RemoteCommand) {
-        if command != .frameAck { CaptureDiagnostics.mark("link sent \(command)") }
+        guard command != .frameAck else {
+            // From the session's queue, straight away.
+            send(Packet(command: command, state: nil))
+            return
+        }
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.send(command) }
+            return
+        }
+        if let key = command.sliderKey {
+            if pendingSliders[key] == nil { pendingSliderOrder.append(key) }
+            pendingSliders[key] = command
+            let wait = Self.sliderInterval - Date().timeIntervalSince(lastSliderSend)
+            if wait <= 0 {
+                flushSliders()
+            } else if !sliderFlushScheduled {
+                sliderFlushScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.flushSliders() }
+            }
+            return
+        }
+        flushSliders()
+        CaptureDiagnostics.mark("link sent \(command)")
         send(Packet(command: command, state: nil))
+    }
+
+    private func flushSliders() {
+        sliderFlushScheduled = false
+        guard !pendingSliderOrder.isEmpty else { return }
+        lastSliderSend = Date()
+        for key in pendingSliderOrder {
+            if let command = pendingSliders[key] {
+                CaptureDiagnostics.mark("link sent \(command)")
+                send(Packet(command: command, state: nil))
+            }
+        }
+        pendingSliders.removeAll()
+        pendingSliderOrder.removeAll()
     }
 
     /// Camera side: push state to the remote if it changed.
@@ -267,6 +363,10 @@ extension RemoteLink: MCSessionDelegate {
         log.info("Peer \(peerID.displayName, privacy: .public) state \(state.rawValue)")
         DispatchQueue.main.async {
             guard session === self.session else { return }
+            let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
+            CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
+            // Connected, or the invitation ended without connecting: either way none is pending.
+            if state != .connecting { self.invitePendingUntil = .distantPast }
             self.connectedPeer = name
             if name == nil {
                 self.remoteState = nil
@@ -339,9 +439,33 @@ extension RemoteLink: MCSessionDelegate {
 extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
                     withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        // One remote at a time.
-        let accept = (session?.connectedPeers.isEmpty ?? false)
-        invitationHandler(accept, accept ? session : nil)
+        let name = peerID.displayName
+        DispatchQueue.main.async {
+            guard let current = self.session else {
+                invitationHandler(false, nil)
+                return
+            }
+            let connected = current.connectedPeers
+            if connected.isEmpty {
+                CaptureDiagnostics.mark("link: invitation from \(name) accepted")
+                invitationHandler(true, current)
+            } else if connected.allSatisfy({ $0.displayName == name }) {
+                // The same phone asking again: its old connection is stale (it restarted or
+                // dropped out). Refusing it kept the remote out until the stale link timed out.
+                CaptureDiagnostics.mark("link: invitation from \(name) replaces its stale connection")
+                current.disconnect()
+                let fresh = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
+                fresh.delegate = self
+                self.session = fresh
+                self.connectedPeer = nil
+                self.lastSentState = nil
+                invitationHandler(true, fresh)
+            } else {
+                // One remote at a time.
+                CaptureDiagnostics.mark("link: invitation from \(name) declined, \(connected.map(\.displayName)) connected")
+                invitationHandler(false, nil)
+            }
+        }
     }
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
@@ -351,11 +475,20 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
 
 extension RemoteLink: MCNearbyServiceBrowserDelegate {
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        guard let session, session.connectedPeers.isEmpty else { return }
-        browser.invitePeer(peerID, to: session, withContext: nil, timeout: 10)
+        DispatchQueue.main.async {
+            CaptureDiagnostics.mark("link: found \(peerID.displayName)")
+            self.foundPeers.removeAll { $0.displayName == peerID.displayName }
+            self.foundPeers.append(peerID)
+            self.inviteIfNeeded()
+        }
     }
 
-    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        DispatchQueue.main.async {
+            CaptureDiagnostics.mark("link: lost \(peerID.displayName)")
+            self.foundPeers.removeAll { $0 == peerID }
+        }
+    }
 
     func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
         log.error("Browsing failed: \(error.localizedDescription, privacy: .public)")

@@ -1171,6 +1171,19 @@ final class CameraModel: NSObject, ObservableObject {
     func handle(_ command: RemoteCommand) {
         switch command {
         case .shutter(let delay): shutter(delay: delay)
+        case .record(let start, let delay):
+            // Idempotent: a start while recording (or a stop while not) is ignored.
+            if start {
+                if isRecording {
+                    CaptureDiagnostics.mark("record start ignored: already recording")
+                } else {
+                    shutter(delay: delay)
+                }
+            } else if isRecording {
+                stopRecording()
+            } else {
+                CaptureDiagnostics.mark("record stop ignored: not recording")
+            }
         case .setLensPosition(let value): setLensPosition(value)
         case .focusAtInfinity: focusAtInfinity()
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))

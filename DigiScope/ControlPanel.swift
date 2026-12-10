@@ -335,7 +335,7 @@ struct ControlPanel: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: .infinity)
-            ShutterButton(state: state) { send(.shutter(delay: timerSeconds)) }
+            ShutterButton(state: state) { send(state.shutterCommand(delay: timerSeconds)) }
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {

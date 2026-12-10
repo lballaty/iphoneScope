@@ -71,7 +71,7 @@ struct RemoteScreen: View {
                 .overlay(alignment: .bottom) {
                     if fullScreen {
                         FullScreenControls(state: state, loupe: $loupe,
-                                           onShutter: { link.send(.shutter(delay: timerSeconds)) },
+                                           onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false })
                     }
                 }

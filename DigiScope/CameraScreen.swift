@@ -170,7 +170,7 @@ struct CameraScreen: View {
                     VStack {
                         Spacer()
                         FullScreenControls(state: camera.snapshot, loupe: $loupe,
-                                           onShutter: { camera.shutter(delay: timerSeconds) },
+                                           onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false })
                     }
                 }
