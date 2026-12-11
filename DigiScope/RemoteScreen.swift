@@ -6,7 +6,7 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N" while connecting;
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner;
 //               earlier 2026-12-11 by worker-loupe: movable loupe (area sent to the camera phone, older camera told)
 //
 
@@ -32,6 +32,9 @@ struct RemoteScreen: View {
     @State private var loupeNotice: String?
     @State private var showReview = false
     @State private var showSetups = false
+    /// "Save photos on" (PhotoDestinationView.swift); the setting is held by the camera phone.
+    @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    @ObservedObject private var transfer = PhotoTransferService.shared
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
@@ -57,7 +60,10 @@ struct RemoteScreen: View {
     @ViewBuilder
     private func layout(wide: Bool, width: CGFloat) -> some View {
         VStack(spacing: 8) {
-            if !fullScreen { topBar }
+            if !fullScreen {
+                topBar
+                if link.connectedPeer != nil { TransferBanner { showPhotoDestination = true } }
+            }
             if let state = link.remoteState, link.connectedPeer != nil {
                 if wide && !fullScreen {
                     HStack(alignment: .top, spacing: 12) {
@@ -128,6 +134,9 @@ struct RemoteScreen: View {
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
             SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode) { link.send(.setups($0)) }
+        }
+        .sheet(isPresented: $showPhotoDestination) {
+            PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
@@ -328,6 +337,8 @@ struct RemoteScreen: View {
                 if let state = link.remoteState, link.connectedPeer != nil {
                     Toggle("Camera phone screen off", isOn: Binding(get: { state.screenDark },
                                                                     set: { link.send(.setScreenDark($0)) }))
+                    Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
+                           systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
                 }
                 // An iPad is the remote only.
                 if !DeviceKind.isPad {

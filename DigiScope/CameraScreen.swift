@@ -6,7 +6,8 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (drag, double-tap, mini-map, focus tap)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" menu item, sheet and banner;
+//               earlier 2026-12-11 by worker-loupe: movable loupe (drag, double-tap, mini-map, focus tap)
 //
 
 import AVKit
@@ -27,6 +28,9 @@ struct CameraScreen: View {
     /// Size of the live picture's area on screen, for the loupe's maths.
     @State private var previewSize = CGSize.zero
     @State private var tapPoint: CGPoint?
+    /// "Save photos on" (PhotoDestinationView.swift).
+    @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    @ObservedObject private var transfer = PhotoTransferService.shared
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (question: String, command: RemoteCommand)?
@@ -117,6 +121,9 @@ struct CameraScreen: View {
                     camera.handle(.setups($0))
                 }
             }
+            .sheet(isPresented: $showPhotoDestination) {
+                PhotoDestinationSheet(from: "camera phone")
+            }
             .onChange(of: link.unreadablePeer) { _, peer in
                 // A remote on another app version: its buttons would seem to do nothing.
                 if let peer { camera.show("Remote \(peer) runs a different version of justScope – update both") }
@@ -152,7 +159,10 @@ struct CameraScreen: View {
 
     private var cameraScreen: some View {
         VStack(spacing: 0) {
-            if !fullScreen { topBar }
+            if !fullScreen {
+                topBar
+                TransferBanner { showPhotoDestination = true }
+            }
             ZStack {
                 ZStack {
                     // While the screen is off the preview is not drawn at all (nobody sees it).
@@ -303,6 +313,9 @@ struct CameraScreen: View {
                 // One setting for both phones, held by the camera phone.
                 Toggle("Night mode (red)", isOn: Binding(get: { camera.nightMode },
                                                          set: { camera.handle(.setNightMode($0)) }))
+                Button("Save photos on: \(transfer.status.settings.destination.rawValue)", systemImage: "square.and.arrow.down.on.square") {
+                    showPhotoDestination = true
+                }
                 Button("Screen off (tap to show)", systemImage: "moon.zzz") {
                     camera.handle(.setScreenDark(true))
                 }

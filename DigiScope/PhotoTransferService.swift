@@ -26,6 +26,10 @@ struct TransferStatus: Codable, Equatable {
     var sending: String?
     /// Last failure, shown in red until the next success.
     var problem: String?
+    /// After a framing or configuration is loaded: check where photos go (operator, Q5).
+    var reminder: String? = nil
+    /// The camera phone's free storage is getting short of what the waiting items need (Q4).
+    var storageWarning: String? = nil
 
     /// "3 photos waiting to send (14.2 MB)", or nil when nothing waits.
     var waitingText: String? {
@@ -53,6 +57,8 @@ struct TransferMessage: Codable, Equatable {
     var ack: TransferAck? = nil
     /// Remote → camera: whether the remote may add to its Photos.
     var photosAccess: Bool? = nil
+    /// Remote → camera: the setup reminder was read.
+    var dismissReminder: Bool? = nil
 }
 
 final class PhotoTransferService: ObservableObject {
@@ -83,6 +89,31 @@ final class PhotoTransferService: ObservableObject {
     private static let savedKey = "transferSavedItems"
     private let savedLock = NSLock()
 
+    // MARK: Diagnostics (layout checks without a second device)
+
+    /// -diagShowPhotoDestination YES: the "Save photos on" sheet opens at start.
+    static var diagOpenSheet: Bool {
+        CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowPhotoDestination")
+    }
+
+    /// -diagFakeTransfer reminder|waiting|problem|storage: sample status on this screen only.
+    private func applyDiagnosticsSample() {
+        guard CaptureDiagnostics.isEnabled, let kind = UserDefaults.standard.string(forKey: "diagFakeTransfer") else { return }
+        var s = status
+        s.settings.destination = .remote
+        s.waiting = 3
+        s.waitingBytes = 14_200_000
+        s.sending = "photo 1 of 3"
+        switch kind {
+        case "reminder": s.reminder = "Photos are saved on: Remote – check this is right for “Moon, 2x long name”"
+        case "problem": s.problem = "Not saved on the remote: this device may not add to Photos"
+        case "storage": s.storageWarning = "Storage low (812.0 MB free), 3 waiting to send. Connect the remote, or choose Camera phone."
+        default: break
+        }
+        CaptureDiagnostics.mark("transfer: showing a diagnostics sample status (\(kind))")
+        status = s
+    }
+
     // MARK: Attach
 
     /// Called by RemoteLink.start(role:) (main thread).
@@ -100,11 +131,19 @@ final class PhotoTransferService: ObservableObject {
             }
             status.settings = TransferSettings.load()
             CaptureDiagnostics.mark("transfer: camera phone, save photos on \(status.settings.summary)")
+            storageTimer?.invalidate()
+            storageTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                let before = self.status.storageWarning
+                self.checkStorage()
+                if self.status.storageWarning != before { self.sendStatus() }
+            }
         }
         peerWatch = link.$connectedPeer
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] peer in self?.peerChanged(peer) }
+        applyDiagnosticsSample()
     }
 
     private func peerChanged(_ peer: String?) {
@@ -161,15 +200,62 @@ final class PhotoTransferService: ObservableObject {
         }
     }
 
+    /// Camera (main): after a framing or configuration is loaded, remind both screens where photos
+    /// are saved (the setting is not part of configurations).
+    func remindAfterSetupLoaded(_ what: String) {
+        guard role == .camera else { return }
+        let text = "Photos are saved on: \(status.settings.destination.rawValue) – check this is right for “\(what)”"
+        CaptureDiagnostics.mark("transfer: reminder shown after loading \(what): \(status.settings.summary)")
+        status.reminder = text
+        sendStatus()
+    }
+
+    /// Either side (main): the reminder was read; the camera phone clears it on both screens.
+    func dismissReminder() {
+        if role == .remote {
+            status.reminder = nil
+            link?.sendTransfer(TransferMessage(dismissReminder: true))
+            return
+        }
+        guard status.reminder != nil else { return }
+        status.reminder = nil
+        sendStatus()
+    }
+
     private func refreshStatus() {
         guard role == .camera else { return }
         let pending = queue.pending
         status.waiting = pending.count
         status.waitingBytes = pending.reduce(0) { $0 + $1.totalSize }
         if pending.isEmpty { status.sending = nil }
+        checkStorage()
         sendStatus()
         pump()
     }
+
+    /// Margin kept free beyond the waiting items, so photos can still be taken and saved.
+    private static let storageMargin: Int64 = 1_000_000_000
+
+    /// Camera (main): warn before storage runs out, while items wait (operator: "a warning should
+    /// come before it fills"). Checked when the queue changes and every minute.
+    private func checkStorage() {
+        guard role == .camera else { return }
+        let values = try? URL(fileURLWithPath: NSHomeDirectory())
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let free = values?.volumeAvailableCapacityForImportantUsage else { return }
+        let warning: String?
+        if status.waiting > 0, free < status.waitingBytes + Self.storageMargin {
+            warning = "Storage low (\(TransferQueue.megabytes(free)) free), \(status.waiting) waiting to send. Connect the remote, or choose Camera phone."
+        } else {
+            warning = nil
+        }
+        if warning != status.storageWarning {
+            CaptureDiagnostics.mark("transfer: storage \(warning == nil ? "warning cleared" : "WARNING"): \(TransferQueue.megabytes(free)) free, \(status.waiting) waiting (\(TransferQueue.megabytes(status.waitingBytes)))")
+            status.storageWarning = warning
+        }
+    }
+
+    private var storageTimer: Timer?
 
     private func sendStatus() {
         guard role == .camera else { return }
@@ -295,6 +381,7 @@ final class PhotoTransferService: ObservableObject {
         if let settings = message.setSettings, role == .camera { changeSettings(settings, from: "remote") }
         if let ack = message.ack, role == .camera { handleAck(ack) }
         if let granted = message.photosAccess, role == .camera { handlePhotosAccess(granted) }
+        if message.dismissReminder == true, role == .camera { dismissReminder() }
     }
 
     private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {
