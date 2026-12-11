@@ -110,7 +110,7 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 **Picture**
 
 - Shows exactly what the photo will contain.
-- **Tap** anywhere to focus and set the exposure at that spot. A yellow square marks the spot, and focus and exposure stay locked until you change them.
+- **Tap** anywhere to focus and set the exposure at that spot. A yellow square marks the spot, and focus and exposure stay locked until you change them. To have a tap set only focus or only exposure, change **Tap** in the Focus tab.
 - The **grid** shows rule-of-thirds lines and a crosshair in the centre, for aiming.
 - **Shake dot** (top left): how much the phone and scope are moving right now. **Green** = still, **amber** = settling, **red** = shaking. Wait for green before shooting, or use **Steady**.
 - **REC 0:12** (red, top left): a video is recording, with its length so far.
@@ -142,6 +142,7 @@ The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** an
 | **∞** | Moves focus to the far end of its range. Through a scope, the sharpest point is often *near* this end but not exactly at it, so check with the loupe. |
 | **AF centre** | Focuses once on the centre, then locks. |
 | **Auto** | Goes back to continuous automatic focus and exposure. |
+| **Tap** | What a tap on the picture (or in the loupe) sets at that spot: **Focus + expo** (the default), **Focus** only, or **Expo** (exposure) only. One setting for both phones, kept across launches and saved in configurations. Focus set by hand is never moved by a tap. |
 
 ### Exposure
 

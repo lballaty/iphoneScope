@@ -41,6 +41,8 @@ struct SavedCameraSettings: Codable, Equatable {
     var armed: Bool?
     /// A locked white balance as the camera's own red, green and blue gains (exact on restore).
     var lockedGains: [Float]?
+    /// What a tap on the picture sets; nil = focus and exposure (the default, and older saves).
+    var tapAction: TapAction?
 
     static let key = "cameraSettings"
 
@@ -69,6 +71,16 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append("RAW \(raw ? "on" : "off")")
         parts.append("mode \(captureMode.rawValue)")
         parts.append("trigger \(motionTrigger.rawValue)\(armed == true ? " armed" : "")")
+        parts.append("tap \((tapAction ?? .focusAndExposure).rawValue)")
         return parts.joined(separator: ", ")
     }
+}
+
+/// What a tap on the live picture (or in the loupe) sets at that spot, on either phone
+/// (operator, 2026-12-11: "focus only or focus and exposure or exposure only should be the
+/// options and be configurable for taps"). Held by the camera phone; part of configurations.
+enum TapAction: String, Codable, CaseIterable {
+    case focusAndExposure = "Focus + exposure"
+    case focusOnly = "Focus only"
+    case exposureOnly = "Exposure only"
 }

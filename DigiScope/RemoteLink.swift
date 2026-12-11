@@ -26,6 +26,9 @@ enum RemoteCommand: Codable, Equatable {
     case dismissWarning(String)
     case setLensPosition(Float)
     case focusAtInfinity
+    /// What a tap on the picture sets. Sent only to a camera phone whose state has tapAction
+    /// (an older one can't read it).
+    case setTapAction(TapAction)
     case focusAndLockCentre
     case unlock
     case toggleExposureLock
@@ -176,6 +179,9 @@ struct RemoteState: Codable, Equatable {
     /// Count of shutter presses whose picture has been taken; a change means the camera is ready
     /// for the next press, even when the busy state flipped too fast to be sent. Nil from an older build.
     var shotsTaken: Int? = nil
+    /// What a tap on the picture sets on the camera phone. Nil from an older build (taps then
+    /// always set focus and exposure, and the remote hides the choice).
+    var tapAction: TapAction? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

@@ -106,6 +106,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Photos (or bursts) taken and still being adjusted and saved, in order. At
     /// maxPendingSaves the shutter waits, so memory stays bounded.
     @Published var pendingSaves = 0
+    /// What a tap on the picture sets (restored with the saved settings; part of configurations).
+    @Published var tapAction: TapAction = .focusAndExposure
     /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
     /// again when this changes, even if the busy state flipped too fast to be sent.
     @Published var shotsTaken = 0
@@ -509,6 +511,7 @@ final class CameraModel: NSObject, ObservableObject {
         s.captureMode = captureMode
         s.motionTrigger = motionTrigger
         s.armed = isArmed ? true : nil
+        s.tapAction = tapAction == .focusAndExposure ? nil : tapAction
         return s
     }
 
@@ -570,6 +573,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// with `resetOthers` (loading over other settings) focus, exposure, white balance, EV and
     /// the armed trigger are first returned to what `s` says even when that is auto or off.
     func applySavedSettings(_ s: SavedCameraSettings, resetOthers: Bool) {
+        setTapAction(s.tapAction ?? .focusAndExposure)
         if resetOthers {
             // Focus first: unlock() also returns exposure to auto, so it must come before the
             // exposure below (both queue on the session queue, in order).
@@ -964,31 +968,59 @@ final class CameraModel: NSObject, ObservableObject {
         setLensPosition(1.0)
     }
 
-    /// A tap on the live picture (either phone). With manual focus it only sets the exposure at
-    /// that point (unless exposure is manual too) and says focus was kept.
+    func setTapAction(_ action: TapAction) {
+        guard action != tapAction else { return }
+        tapAction = action
+        CaptureDiagnostics.mark("tap action: \(action.rawValue) (asked by \(commandSource))")
+    }
+
+    /// Sets the exposure at a point and lets it lock once settled (unless exposure is manual).
+    private func exposeAt(_ point: CGPoint) {
+        withDevice { d in
+            if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
+                d.exposurePointOfInterest = point
+                d.exposureMode = .autoExpose
+            }
+        }
+    }
+
+    /// A tap on the live picture (either phone), as the Tap setting says. With manual focus a
+    /// tap never moves the focus: it only sets the exposure there (if the setting includes
+    /// exposure and exposure isn't manual) and says focus was kept.
     func tapToFocus(atDevicePoint point: CGPoint) {
+        if tapAction == .exposureOnly {
+            if isManualExposure {
+                CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f (exposure only): exposure is manual, nothing set", point.x, point.y))
+                show("Exposure is manual – set it in Expo, or tap Auto there")
+            } else {
+                CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f (exposure only): exposure set there, focus untouched (asked by %@)",
+                                               point.x, point.y, commandSource))
+                exposeAt(point)
+            }
+            return
+        }
         guard isManualFocus, isFocusLocked else {
-            focusAndLock(atDevicePoint: point)
+            focusAndLock(atDevicePoint: point, exposure: tapAction == .focusAndExposure)
+            return
+        }
+        if tapAction == .focusOnly {
+            CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f (focus only): manual focus kept (lens %.3f), nothing set", point.x, point.y, lensPosition))
+            show("Manual focus kept – tap Auto to focus by tapping")
             return
         }
         CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f: manual focus kept (lens %.3f)%@",
                                        point.x, point.y, lensPosition, isManualExposure ? "" : ", exposure set there"))
-        if !isManualExposure {
-            withDevice { d in
-                if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
-                    d.exposurePointOfInterest = point
-                    d.exposureMode = .autoExpose
-                }
-            }
-        }
+        if !isManualExposure { exposeAt(point) }
         show("Manual focus kept – tap Auto to focus by tapping")
     }
 
-    /// Single-shot autofocus (and auto-exposure unless manual) at a point; both lock once settled.
-    func focusAndLock(atDevicePoint point: CGPoint) {
+    /// Single-shot autofocus (and, with `exposure`, auto-exposure unless manual) at a point; both
+    /// lock once settled.
+    func focusAndLock(atDevicePoint point: CGPoint, exposure: Bool = true) {
         isManualFocus = false
-        let manual = isManualExposure
-        CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f (asked by %@)", point.x, point.y, commandSource))
+        let manual = isManualExposure || !exposure
+        CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f%@ (asked by %@)", point.x, point.y,
+                                       exposure ? "" : ", exposure untouched", commandSource))
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 self.autofocusStartLens.withLock { $0 = d.lensPosition }
@@ -2191,7 +2223,8 @@ final class CameraModel: NSObject, ObservableObject {
             loupeAreaSupported: true,
             controlsReadback: controlsReadback,
             pendingSaves: pendingSaves,
-            shotsTaken: shotsTaken
+            shotsTaken: shotsTaken,
+            tapAction: tapAction
         )
     }
 
@@ -2244,6 +2277,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setRepeat(let settings): setRepeat(settings)
         case .setLensPosition(let value): setLensPosition(value)
         case .focusAtInfinity: focusAtInfinity()
+        case .setTapAction(let action): setTapAction(action)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
         case .unlock: unlock()
         case .toggleExposureLock: toggleExposureLock()
