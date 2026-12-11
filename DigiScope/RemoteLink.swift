@@ -387,10 +387,23 @@ final class RemoteLink: NSObject, ObservableObject {
             self.session = session
         }
         invitePendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
-        attempts.begin(peer: peer.displayName, detail: "inviting")
+        attempts.begin(peer: LinkAttemptLog.tag(peer), detail: "inviting")
         connectingTo = peer.displayName
         connectAttempt = attempts.number
         browser.invitePeer(peer, to: session, withContext: Data(Self.installID.utf8), timeout: Self.inviteTimeout)
+        // Test switch: give up early on an attempt that has not connected (measured 2026-12-11:
+        // working attempts connect in 2.4–4.1 s; stuck ones hang ~10 s and never recover).
+        if let giveUp = LinkTuning.giveUpAfter {
+            let number = attempts.number
+            DispatchQueue.main.asyncAfter(deadline: .now() + giveUp) { [weak self, weak session] in
+                guard let self, let session, session === self.session, self.attempts.isActive,
+                      self.attempts.number == number, session.connectedPeers.isEmpty else { return }
+                self.attempts.end("given up by the remote after \(giveUp) s")
+                session.cancelConnectPeer(peer)
+                self.invitePendingUntil = .distantPast
+                self.inviteIfNeeded()
+            }
+        }
     }
 
     /// A diagnostics sample is on screen (diagnostics only).
@@ -572,7 +585,7 @@ extension RemoteLink: MCSessionDelegate {
             guard session === self.session, !self.showingDiagnosticsSample else { return }
             let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
             CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
-            self.attempts.stateChanged(state, peer: peerID.displayName)
+            self.attempts.stateChanged(state, peer: LinkAttemptLog.tag(peerID))
             // Connected, or the invitation ended without connecting: either way none is pending.
             if state != .connecting { self.invitePendingUntil = .distantPast }
             if self.browser != nil {
@@ -731,7 +744,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                     target = self.makeSession()
                     self.session = target
                 }
-                self.attempts.begin(peer: name, detail: "accepted invitation from")
+                self.attempts.begin(peer: LinkAttemptLog.tag(peerID), detail: "accepted invitation from")
                 self.pendingRemote = (id, name)
                 self.pendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
                 invitationHandler(true, target)
@@ -742,8 +755,8 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 current.disconnect()
                 let fresh = self.makeSession()
                 self.session = fresh
-                self.attempts.stateChanged(.notConnected, peer: name)
-                self.attempts.begin(peer: name, detail: "accepted (replacing a stale connection) invitation from")
+                if let old = connected.first { self.attempts.stateChanged(.notConnected, peer: LinkAttemptLog.tag(old)) }
+                self.attempts.begin(peer: LinkAttemptLog.tag(peerID), detail: "accepted (replacing a stale connection) invitation from")
                 self.connectedPeer = nil
                 self.lastSentState = nil
                 self.pendingRemote = (id, name)

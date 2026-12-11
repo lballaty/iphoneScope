@@ -9,7 +9,8 @@
 //                -diagLinkInviteTimeout S          invitation timeout in seconds (default 10)
 //                -diagLinkFreshSession YES|NO      a new link session for every attempt
 //                -diagLinkEncryption required|optional|none
-//                -diagLinkService NAME             simulator only: separate link name, away from real phones
+//                -diagLinkGiveUpAfter S            remote abandons an unconnected attempt after S s (2–9)
+//                -diagLinkService NAME            simulator only: separate link name, away from real phones
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
 //
@@ -47,6 +48,14 @@ enum LinkTuning {
         return min(max(value, 2), 120)
     }
 
+    /// Remote: abandon an attempt not connected after this many seconds and try again at once.
+    /// -diagLinkGiveUpAfter S (2...9); nil (off) by default.
+    static var giveUpAfter: Double? {
+        let value = CaptureDiagnostics.isEnabled ? UserDefaults.standard.double(forKey: "diagLinkGiveUpAfter") : 0
+        guard value > 0 else { return nil }
+        return min(max(value, 2), 9)
+    }
+
     /// A new link session for every attempt (both sides), instead of reusing one that may hold a
     /// half-open connection from a failed attempt. -diagLinkFreshSession YES|NO.
     static var freshSessionPerAttempt: Bool {
@@ -77,7 +86,7 @@ enum LinkTuning {
             default: return "required"
             }
         }()
-        return "invite timeout \(Int(inviteTimeout)) s, fresh session per attempt \(freshSessionPerAttempt ? "yes" : "no"), encryption \(enc)"
+        return "invite timeout \(Int(inviteTimeout)) s, fresh session per attempt \(freshSessionPerAttempt ? "yes" : "no"), encryption \(enc), give up after \(giveUpAfter.map { "\($0) s" } ?? "off")"
     }
 }
 
@@ -120,25 +129,41 @@ final class LinkAttemptLog {
         CaptureDiagnostics.mark("link \(side) attempt \(number): \(detail) \(peer), \(Self.ms(since: searchStarted)) ms after \(side == "remote" ? "starting to look" : "the link was free"), network \(LinkNetwork.shared.summary), \(LinkTuning.summary)")
     }
 
+    /// Peer currently connected (tag), for telling a real drop from a leftover connection ending.
+    private var connectedPeer: String?
+
+    /// "iPad·4821": the name plus a number that differs for each app launch on that device. Names
+    /// are only "iPhone"/"iPad", and a relaunched remote is a new peer: a killed remote's leftover
+    /// half-open connection ending was logged as the new remote dropping (2026-12-11, 15:11:04).
+    static func tag(_ peer: MCPeerID) -> String {
+        "\(peer.displayName)·\(UInt(bitPattern: peer.hash) % 10000)"
+    }
+
     func stateChanged(_ state: MCSessionState, peer: String) {
         switch state {
         case .connecting:
-            reachedConnecting = true
+            if peer == self.peer { reachedConnecting = true }
             CaptureDiagnostics.mark("link \(side) attempt \(number): \(peer) connecting +\(Self.ms(since: started)) ms")
         case .connected:
             CaptureDiagnostics.mark("link \(side) attempt \(number): \(peer) CONNECTED +\(Self.ms(since: started)) ms (\(Self.ms(since: searchStarted)) ms after \(side == "remote" ? "starting to look" : "the link was free"))")
             started = nil
             connectedSince = Date()
+            connectedPeer = peer
         case .notConnected:
-            if started != nil {
+            if started != nil, peer == self.peer {
+                // Measured 2026-12-11: the iOS link framework gives up after ~10 s whatever the
+                // invitation timeout; a connection that works takes 2.4–4.1 s.
                 end(reachedConnecting
-                    ? "stuck connecting, gave up (invite timeout \(Int(LinkTuning.inviteTimeout)) s)"
+                    ? "stuck connecting, the link framework gave up"
                     : "never started connecting (declined or the camera phone did not answer)")
-            } else if let since = connectedSince {
+            } else if peer == connectedPeer, let since = connectedSince {
                 CaptureDiagnostics.mark("link \(side): \(peer) DROPPED after \(Int(Date().timeIntervalSince(since))) s connected, network \(LinkNetwork.shared.summary)")
                 connectedSince = nil
+                connectedPeer = nil
                 searchStarted = Date()
                 number = 0
+            } else {
+                CaptureDiagnostics.mark("link \(side): leftover connection from \(peer) ended (not the current \(connectedPeer ?? self.peer))")
             }
         @unknown default:
             break
