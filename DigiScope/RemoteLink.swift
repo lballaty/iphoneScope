@@ -38,7 +38,7 @@ enum RemoteCommand: Codable, Equatable {
     case setZoom(Double)
     /// Focus + meter at a point given in portrait picture coordinates (0...1, origin top-left).
     case focusAt(x: Double, y: Double)
-    /// Remote asks for a full-resolution centre crop (loupe) instead of the whole frame. Sent by
+    /// Remote asks for an unscaled centre crop (loupe) instead of the whole frame. Sent by
     /// remotes on builds before the movable loupe, and to a camera phone that has no loupeAreaSupported.
     case setPreviewLoupe(Bool)
     /// Movable loupe: on/off and the area's centre (portrait picture 0...1, origin top-left).

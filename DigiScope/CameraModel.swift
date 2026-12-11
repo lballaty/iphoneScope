@@ -2304,8 +2304,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         var image = frame
         let full = image.extent
         if streamLoupe {
-            // A quarter of the frame each way, at the remote's chosen area, at full sensor
-            // resolution, for judging focus.
+            // A quarter of the frame each way, at the remote's chosen area, at the live frame's own
+            // resolution (not the sensor's: 1128x1504 frames on an iPhone 12), for judging focus.
             let crop = streamLoupeArea.cropRect(in: full)
             image = image.cropped(to: crop)
             if streamLoupeArea != loggedCropArea, now.timeIntervalSince(loggedCropAt) >= 0.5 {

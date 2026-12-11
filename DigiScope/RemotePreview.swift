@@ -2,7 +2,7 @@
 // File: DigiScope/RemotePreview.swift
 // Description: Shows the camera phone's live picture on the remote phone, with grid,
 //              and reports taps as picture coordinates (0...1, origin top-left). In loupe mode the
-//              picture is the camera's full-resolution crop of the chosen area: drag moves the area,
+//              picture is the camera's unscaled crop of the chosen area: drag moves the area,
 //              double-tap centres it, a tap focuses, and a mini-map shows where it is.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
@@ -76,7 +76,7 @@ struct RemotePreview: View {
                         })
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
-                    Text("LOUPE — full resolution")
+                    Text("LOUPE 4×")
                         .font(.caption.bold())
                         .padding(4)
                         .background(.black.opacity(0.6))
