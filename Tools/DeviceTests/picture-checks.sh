@@ -8,7 +8,9 @@
 #              2. long  (-diagPictureCheck long: 1/2 s): "long shutter 1/2 s", "live picture slow: … fps", the
 #                 "Long shutter (1/2 s)" warning on the camera and the note shown on the remote;
 #              3. nudge (-diagNudgeLens YES): "focus: lens moved while locked";
-#              4. no "log self-check:" line in either log.
+#              4. no "log self-check:" line in either log, and no "overlay ERROR" line (worker-loupe's overlay
+#                 self-check: nothing over the photo, operator rule 2026-12-11 23:34); on the camera phone (an
+#                 iPhone) each note shrinks to an icon after its full text.
 #              The user's settings are backed up first (after putting back a pending backup) and restored at the end.
 #              Takes no photos.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
@@ -32,6 +34,7 @@ expect() {  # expect <name> <file> <since> <regex> <note>
   if ev_since "$2" "$3" | grep -qE -- "$4"; then result "$1" PASS "$5"; else result "$1" FAIL "no line matching: $4"; fi
 }
 
+test_start=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 cam settings_restore_first 10 -diagSettingsTest restore
 cam settings_backup 8 -diagSettingsTest backup
 plain "$R" remote; sleep 3
@@ -45,11 +48,13 @@ for check in dark long; do
     expect pc-dark-log "$OUT/pc-dark-camera.jsonl" "$since" '^warning picture very dark: .*likely cause: manual' "camera logged it with its cause"
     expect pc-dark-note "$OUT/pc-dark-camera.jsonl" "$since" 'warning amber: Picture very dark – manual' "note set on the camera phone"
     expect pc-dark-remote "$OUT/pc-dark-remote.jsonl" "$since" 'warning shown in full .*: dark' "note shown on the remote"
+    expect pc-dark-icon "$OUT/pc-dark-camera.jsonl" "$since" 'warning shrunk to an icon: dark' "note shrinks to an icon on the phone"
   else
     expect pc-long-log "$OUT/pc-long-camera.jsonl" "$since" 'long shutter 1/2 s: live picture updates slowly' "long shutter logged"
     expect pc-long-fps "$OUT/pc-long-camera.jsonl" "$since" '^warning live picture slow: [0-9.]+ fps' "low frame rate logged with its reason"
     expect pc-long-note "$OUT/pc-long-camera.jsonl" "$since" 'warning amber: Long shutter \(1/2 s\)' "note set on the camera phone"
     expect pc-long-remote "$OUT/pc-long-remote.jsonl" "$since" 'warning shown in full .*: slowView' "note shown on the remote"
+    expect pc-long-icon "$OUT/pc-long-camera.jsonl" "$since" 'warning shrunk to an icon: slowView' "note shrinks to an icon on the phone"
   fi
 done
 
@@ -59,8 +64,14 @@ pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/pc-nudge-camera.jsonl"
 expect pc-lens-moved "$OUT/pc-nudge-camera.jsonl" "$since" '^warning focus: lens moved while locked' "lens move while locked logged"
 
 for side in camera remote; do
-  f="$OUT/pc-long-$side.jsonl"; [[ $side == camera ]] && f="$OUT/pc-nudge-camera.jsonl"
-  if ev_since "$f" "2000" | grep -q "log self-check:"; then result "pc-self-check-$side" FAIL "self-check line present"; else result "pc-self-check-$side" PASS "none"; fi
+  # Only this run's lines (the pulled logs hold earlier sessions too).
+  bad=$(cat "$OUT"/pc-*-$side.jsonl 2>/dev/null | python3 -I -c 'import json,sys
+for l in sys.stdin:
+    try: j = json.loads(l)
+    except ValueError: continue
+    e = j.get("ev", "")
+    if j.get("t", "") >= sys.argv[1] and (e.startswith("log self-check:") or e.startswith("overlay ERROR")): print(e[:120])' "$test_start" | sort -u | head -3)
+  if [[ -n $bad ]]; then result "pc-self-checks-$side" FAIL "$bad"; else result "pc-self-checks-$side" PASS "no self-check or overlay ERROR line"; fi
 done
 
 cam settings_restore 10 -diagSettingsTest restore
