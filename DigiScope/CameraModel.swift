@@ -246,6 +246,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastPictureCheck = -Double.infinity
     /// Photo pixels per live-frame pixel (frameQueue): photo long side / live frame long side.
     private var framePhotoLongSide: Float = 4032
+    /// Picture speed peak during each capture, for ranking Burst and Stack frames (any queue).
+    private let picturePeaks = PicturePeakRecorder()
     /// Latest picture sample, for the per-capture log line (any queue).
     private let latestPicture = OSAllocatedUnfairLock<PictureSteadiness.Sample?>(initialState: nil)
     /// Recent picture speeds (main): time, photo px/s.
@@ -1759,13 +1761,12 @@ final class CameraModel: NSObject, ObservableObject {
                 show("Picking the sharpest…")
                 let context = processingContext
                 let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
-                    shots
-                        .map { shot in
-                            let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
-                            return (shot, Self.motionAdjusted(sharpness, moved: shot.moved))
-                        }
-                        .sorted { $0.1 > $1.1 }
-                        .map(\.0)
+                    let scored = shots.map { shot in
+                        let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                        return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
+                    }
+                    Self.logRanking("burst", scored, keep: Self.burstKeep)
+                    return scored.sorted { $0.score > $1.score }.map(\.shot)
                 }.value
                 await finishAndSave(Array(ranked.prefix(Self.burstKeep)),
                                     success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
@@ -1816,9 +1817,12 @@ final class CameraModel: NSObject, ObservableObject {
         let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int) in
             let images = frames.compactMap { PhotoTools.uprightImage($0) }
             guard images.count == frames.count else { return (nil, 0, 0) }
-            let scores = zip(frames, moved).map { frame, moved in
-                Self.motionAdjusted(PhotoTools.sharpness(frame, context: context), moved: moved)
+            let scored = withData.map { shot in
+                let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
             }
+            Self.logRanking("stack", scored, keep: Self.stackKeep)
+            let scores = scored.map(\.score)
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             let data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
@@ -1843,9 +1847,26 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone moved.
+    /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone
+    /// moved (sensors) or the picture moved enough to blur them at their shutter speed.
     static func motionAdjusted(_ sharpness: Float, moved: Bool) -> Float {
         moved ? sharpness * 0.5 : sharpness
+    }
+
+    /// One log line per frame: sharpness, both movement signals, score, rank, kept or not. On the
+    /// 2026-12-11 railing test the frames' sharpness differed by only 0.6%, so the movement signals
+    /// are what separate a blurred frame; this shows which one did.
+    static func logRanking(_ what: String, _ scored: [(shot: CapturedPhoto, sharpness: Float, score: Float)], keep: Int) {
+        let rank = scored.indices.sorted { scored[$0].score > scored[$1].score }
+        for (place, i) in rank.enumerated() {
+            let s = scored[i].shot
+            CaptureDiagnostics.mark(String(format: "%@ frame %d: rank %d%@, sharpness %.5f, score %.5f, sensors %.3f rad/s%@, picture %@%@",
+                                           what, i + 1, place + 1, place < keep ? " KEPT" : "", scored[i].sharpness,
+                                           scored[i].score, s.motionPeak,
+                                           s.motionPeak > MotionMonitor.movedRotation ? " (moved)" : "",
+                                           s.pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px at 1/%.0f s", $0, s.pictureBlur ?? 0, 1 / max(s.exposureSeconds, 1e-6)) } ?? "not measured",
+                                           s.pictureMoved ? " (moved)" : ""))
+        }
     }
 
     /// Focus, exposure and white balance modes before a stack, so they can be restored.
@@ -2015,15 +2036,30 @@ final class CameraModel: NSObject, ObservableObject {
                 let settings = self.photoSettings(raw: raw, fast: fast)
                 let id = settings.uniqueID
                 let motionToken = self.motionMonitor.beginPeak()
+                let pictureToken = self.picturePeaks.begin()
+                let exposure = self.device?.exposureDuration.seconds ?? 0
                 let processor = PhotoCaptureProcessor { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
-                    let picture = self.latestPicture.withLock { $0 }
-                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@", id, peak,
-                                                   picture.map { String(format: "%.1f photo px/s, shimmer %.2f px, %d tiles", $0.speed, $0.shimmer, $0.tiles) } ?? "not measured"))
+                    // Picture speed: the peak during the capture; a quick capture can fall between two
+                    // picture checks (every ~67 ms), so then the latest check if under 0.3 s old.
+                    let latest = self.latestPicture.withLock { $0 }
+                    let fresh = latest.flatMap {
+                        CACurrentMediaTime() - $0.time < 0.3 && ($0.jumped || $0.tiles >= PictureSteadiness.minimumTiles) ? $0 : nil
+                    }
+                    let duringCapture = self.picturePeaks.end(pictureToken)
+                    let pictureSpeed = duringCapture ?? fresh?.speed
+                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@ (%@), shimmer %@, shutter 1/%.0f s",
+                                                   id, peak,
+                                                   pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px", $0, $0 * Float(exposure)) } ?? "not measured",
+                                                   duringCapture != nil ? "peak during capture" : fresh != nil ? "latest check" : "no recent usable check",
+                                                   fresh.map { String(format: "%.2f px, %d tiles", $0.shimmer, $0.tiles) } ?? "n/a",
+                                                   1 / max(exposure, 1e-6)))
                     continuation.resume(with: result.map { shot in
                         var shot = shot
                         shot.motionPeak = peak
+                        shot.pictureSpeed = pictureSpeed
+                        shot.exposureSeconds = exposure
                         return shot
                     })
                 }
@@ -2300,6 +2336,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             if let sample {
                 frameWork.picture += sample.cost
                 frameWork.pictureCount += 1
+                if sample.jumped || sample.tiles >= PictureSteadiness.minimumTiles {
+                    picturePeaks.record(sample.speed)
+                }
             }
             latestPicture.withLock { $0 = sample }
             DispatchQueue.main.async { self.handlePictureSample(sample) }

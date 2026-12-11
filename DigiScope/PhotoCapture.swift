@@ -6,7 +6,7 @@
 //              (CaptureDiagnostics.swift), the camera's bytes and the saved bytes are recorded.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): capture diagnostics hooks, motion peak per shot
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady): picture speed and shutter per shot; "moved" includes the picture
 //
 
 import AVFoundation
@@ -19,8 +19,19 @@ struct CapturedPhoto {
     var raw: Data?
     /// Peak rotation of the phone (rad/s) while this photo was being taken.
     var motionPeak: Double = 0
+    /// Peak picture speed (photo px/s) while it was being taken (nil: not measured), and the shutter
+    /// time, so the blur the movement caused can be estimated (PictureSteadiness).
+    var pictureSpeed: Float?
+    var exposureSeconds: Double = 0
 
-    var moved: Bool { motionPeak > MotionMonitor.movedRotation }
+    /// Expected blur (photo px) from the picture's movement during the exposure.
+    var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
+    /// The sensors felt the phone move, or the picture moved enough to blur this photo (or jumped).
+    var moved: Bool { motionPeak > MotionMonitor.movedRotation || pictureMoved }
+    var pictureMoved: Bool {
+        guard let pictureSpeed, let pictureBlur else { return false }
+        return pictureSpeed >= PictureSteadiness.jumpSpeed || pictureBlur >= PictureSteadiness.stillBlur
+    }
 }
 
 enum CaptureError: LocalizedError {

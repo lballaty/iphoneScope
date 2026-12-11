@@ -15,6 +15,7 @@
 import Accelerate
 import CoreImage
 import QuartzCore
+import os
 
 /// Phase correlation of square grey tiles: the sub-pixel shift between two tiles of the same place.
 /// Also used by the shimmer-aware stack (patch-by-patch alignment).
@@ -320,4 +321,31 @@ extension ShakeLevel {
 
     /// The less steady of two levels.
     func worse(_ other: ShakeLevel) -> ShakeLevel { other.rank > rank ? other : self }
+}
+
+/// Highest picture speed seen while each capture is open, like MotionMonitor's sensor peak (any thread).
+final class PicturePeakRecorder {
+    private let state = OSAllocatedUnfairLock(initialState: (next: 0, open: [Int: Float]()))
+
+    /// Starts recording; pass the token to end(_:).
+    func begin() -> Int {
+        state.withLock { s in
+            s.next += 1
+            s.open[s.next] = -1
+            return s.next
+        }
+    }
+
+    /// A picture sample's speed (photo px/s), from the frame queue.
+    func record(_ speed: Float) {
+        state.withLock { s in
+            for key in s.open.keys { s.open[key] = max(s.open[key] ?? -1, speed) }
+        }
+    }
+
+    /// Peak speed since begin; nil if no picture sample arrived meanwhile.
+    func end(_ token: Int) -> Float? {
+        let peak = state.withLock { $0.open.removeValue(forKey: token) } ?? -1
+        return peak >= 0 ? peak : nil
+    }
 }
