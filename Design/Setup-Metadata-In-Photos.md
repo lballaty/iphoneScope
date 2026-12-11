@@ -17,8 +17,8 @@
 ## 1. Two layers in each file
 
 1. **A short caption**, readable in Photos (Info panel) and in any photo viewer. One line, most useful first.
-   Example: `DigiScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
-   Example: `DigiScope · Single · Motion trigger Low · Framing "Feeder" · Config "Birds" · 1/500 s ISO 64 · zoom 3.0×`
+   Example: `justScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
+   Example: `justScope · Single · Motion trigger Low · Framing "Feeder" · Config "Birds" · 1/500 s ISO 64 · zoom 3.0×`
    Written as XMP **`dc:description`**, duplicated in IPTC **Caption-Abstract** and EXIF **ImageDescription**: Apple
    Photos maps these to its Caption field on import, and cannot show a custom namespace at all (controller's
    research memo on photo metadata, 2026-12-11, §1.2, citing Apple Community and the Apple Photos User Guide).

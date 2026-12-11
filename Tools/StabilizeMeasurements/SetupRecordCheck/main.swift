@@ -43,7 +43,7 @@ r.whiteBalanceMode = "auto"; r.zoom = 1; r.raw = false
 r.pictureHaze = "High"; r.pictureDetail = 1
 r.shakeLevel = .still; r.sensorPeakRadPerSec = 0.004; r.pictureSpeedPhotoPxPerSec = 14; r.shimmerPhotoPx = 0.3
 r.thermalState = "nominal"; r.batteryPercent = 80; r.charging = false
-let expectedCaption = "DigiScope · Stack 9 of 12 · Steady · Framing \"Railing east\" · Config \"Daylight 1x\" (changed) · 1/332 s ISO 32 · zoom 1.0×"
+let expectedCaption = "justScope · Stack 9 of 12 · Steady · Framing \"Railing east\" · Config \"Daylight 1x\" (changed) · 1/332 s ISO 32 · zoom 1.0×"
 print("caption:", r.caption)
 check(r.caption == expectedCaption, "caption matches the design note's example")
 check(SetupRecord.number(0.1 + 0.2) == "0.3" && SetupRecord.number(-3) == "-3", "numbers are plain decimals")

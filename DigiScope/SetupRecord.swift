@@ -76,9 +76,10 @@ struct SetupRecord: Equatable {
     // MARK: - Caption
 
     /// One line, most useful first (operator-confirmed example, 2026-12-11):
-    /// `DigiScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
+    /// `justScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
+    /// Starts with the product name people see (justScope since 2026-12-11; code names stay DigiScope).
     var caption: String {
-        var parts = ["DigiScope"]
+        var parts = ["justScope"]
         switch mode {
         case .stack:
             parts.append(framesUsed.flatMap { u in framesTaken.map { "Stack \(u) of \($0)" } } ?? "Stack")
