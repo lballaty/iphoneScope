@@ -1,0 +1,101 @@
+# justScope development plan
+
+**File:** Design/Development-Plan.md
+**Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
+**Created:** 2026-12-11
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
+
+Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
+
+Rules for every build:
+- Every issue leaves logging that would reveal it next time.
+- Nothing goes on a device untested.
+- Devices are returned to the state they were found in.
+- Defects found are fixed right away.
+- Every TestFlight or App Store upload, and every directory submission, needs the operator's explicit OK.
+
+## Released and in testing
+
+| Build | State | Contents |
+|---|---|---|
+| 1 | TestFlight, approved, external tester | First test build. Crashes on a RAW photo while zoomed (testers told to keep RAW off). |
+| 2 | Uploaded, never submitted; skipped | Superseded. |
+| 3 | `main` `0f0b9d7`, on the iPhone 12 and iPad for the operator's testing | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. **Next:** operator tests → build number 3 → upload (operator's OK). |
+
+## Build 4 (in progress, four workers)
+
+| Item | Worker | State |
+|---|---|---|
+| Fast connection without a shared network; "Connecting… attempt N" | worker-fieldlink | Being measured on the devices. The iOS link framework gives up at 10–11 s per attempt, and success falls the longer a device is offline. The field case (both offline) is next. |
+| "Save photos on: camera phone / remote / both", with a hash check, a queue that survives relaunch, a storage warning, and a reminder when a setup loads | worker-fieldlink | Design confirmed by the operator (`Design/Photo-Destination.md`); being built. |
+| Mac with an Apple chip as remote (iPad app on the Mac) | worker-fieldlink, after the above | Lead's as-is check first. |
+| Picture-based movement meter for the shake dot and Steady (the sensors can't see the tremor) | worker-steady | Built; CPU fix being verified on the device. |
+| Burst ranked by sharpness and picture movement (instead of a Sharpest-of-N mode) | worker-steady | Next. |
+| Setup recorded in every photo and video (caption plus XMP; QuickTime keys for video) | worker-steady | Design confirmed (`Design/Setup-Metadata-In-Photos.md`); groundwork done. |
+| Movable loupe (drag, double-tap to centre, tap to focus; phone, remote, iPad) | worker-loupe | Device pass 1 passed; pass 2 running. |
+| Patch-by-patch (local) alignment for shimmer | — | Not built: no gain on the 2026-12-11 material. The movement meter's shimmer log decides later. |
+
+Also before build 4 ships:
+- Outdoor re-tests: shake dot and Steady against real tremor, daylight 30 fps video, the setups AF-centre rerun.
+- A new shimmer recording at 2–3× zoom.
+- The test tools' backup to cover screen state (open tab), not only camera settings.
+
+## Night & astro (after build 4; order and build number to be set with the AI phases)
+
+Operator, 2026-12-11: "let's think more night scenes, night sky, moon, planets and stars overall"; night wildlife is "a long shot" (focus and light). Likely owner: worker-steady (stacking and picture-movement work).
+
+1. **Moon and planets ("lucky imaging"):** many fast frames, keep the sharpest few percent, line them up, combine. Patch-by-patch alignment (prototyped for shimmer) is likely worthwhile on the Moon's surface. The daytime "no gain" result doesn't apply: planets through moving air are this method's purpose.
+2. **Focus aid:** a live sharpness number in the loupe (star size, Moon-edge detail), with the best value so far remembered.
+3. **Drift arrow:** the object's drift speed and direction from the picture-movement meter, and the time until it leaves the field (no tracking mount at 40–60×).
+4. **Long astro stacks:** a chosen number of frames (50–300+), up to 1 s each (the iPhone's limit), combined as they arrive (no memory limit), each aligned on the stars. Also for **night scenes**.
+5. **Dark frames:** capped-scope frames subtracted from the stack (hot pixels, sensor glow).
+6. **Brighter live view for framing:** on-screen gain only; photos unaffected.
+7. **Star trails / lighten combining** in Repeat.
+8. **Ready-made setups:** Moon, Planets, Stars, Night scene.
+
+Limits to keep in mind:
+- The iPhone's 1 s shutter and small sensor make deep-sky results modest; the Moon and planets suit this setup best.
+- Apple's Night mode can't be controlled by apps.
+- Every item needs a clear-night test with the scope outside on a stable mount.
+
+## Build 5: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
+
+- The command layer exposed as **App Intents and Siri app skills** (Siri, Shortcuts, Spotlight; ChatGPT and Claude via user Shortcuts).
+- A **local MCP server in the Mac remote**, plus a **Claude plugin** in this repository; works with Claude Code, Claude Desktop, Gemini CLI, LM Studio and others.
+- **Submit the Claude plugin to Anthropic as soon as build 5 is live on the App Store** (operator's goal; the operator's OK for the submission).
+
+## Build 6: AI assistants, phase 2
+
+- **Online relay connector** (HTTPS, OAuth, pairing) with the iPhone, iPad or Mac remote as the bridge; the scope phone stays offline.
+- Submissions: Anthropic Connectors Directory, OpenAI app directory, Google Connected Apps, others as relevant.
+- Needs:
+  - hosting and its running cost;
+  - accounts;
+  - website pages (privacy, terms, support);
+  - reviewer test accounts;
+  - the operator's go for every live deployment and every submission.
+
+## Later
+
+- **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
+- **Cheap devices as the remote** (operator, 2026-12-11: "it might be interesting to have a cheap old phone potentially be the remote since it doesn't have to do much … or an android tablet or phone"):
+  - **Old iPhones:** with today's minimum (iOS 18), an iPhone XR, XS or SE 2nd gen works as remote without changes. Confirm on such a phone. Supporting the iPhone 8/X needs the minimum lowered to iOS 16 (moderate work; test on a real iPhone 8). Decide after the first check.
+  - **Android remote app (phone and tablet), remote only**, as the first Android product: smaller than the camera app, on the cross-platform link. In the field, the Android device creates a local-only hotspot and the iPhone joins it (Apple's direct link and Android's Wi-Fi Direct don't interoperate; Bluetooth is too slow for the live picture).
+  - A **"light remote" setting** (smaller, slower live picture) for old devices' batteries and heat.
+- **Batch metadata correction tool** (small Mac tool on ExifTool, works on exported files), only if field use shows it's needed. Apple Photos owns captions and keywords; DFF only reads the metadata (controller research, 2026-12-11).
+- **iPhone 13 as the scope camera, compared with the iPhone 12** (operator, 2026-12-11: "once we do what we can with the iphone 12 we will do some more with iphone 13 and compare results"). Same scenes and settings on both: daylight detail, dusk/night noise, Stack and Burst, heat and battery over a long session, and the adapter's fit with the 13's diagonal lenses. Expected from the specs, to be measured: larger pixels (1.7 µm vs 1.4 µm) for night work; the A15 for heat and battery. Start with the full test round on the 13 (regression, settings, setups), devices returned to their found state.
+- Repo standards per aidevops (agent guide, operating facts, version and changelog files, tracker).
+- Licence for the public repo. Release plan (branch `release/releaseplan`, worker-c76746): operator to decide merge or keep.
+
+## Operator actions (only the operator can do these)
+
+- **App Store Connect:** set the app name **justScope** and the subtitle (e.g. "Spotting scope camera & remote"); later the Support and Marketing URLs `https://justscope.searchingfool.com`.
+- **Uploads:** OK each TestFlight/App Store upload (build 3 next).
+- **Website:** launch a SearchingFool Publishing lead so the site assignment can start (filed by the controller as `gfc-justscope-site-01`).
+- **Clean-up:**
+  - Delete test photos on the iPhone 12, 2026-12-10: about 15:29, 16:54–17:09 and 17:52–18:01 UTC.
+  - Delete test photos on the iPhone 12, 2026-12-11: 14:01–14:03, 14:12–14:14, 15:28–15:32 and today's later worker sessions (the workers list the times).
+  - Remove the two stale inbox files in the fleet mailbox.
+- **Directory submissions:** OK each one (Anthropic plugin at build 5; others at build 6).
