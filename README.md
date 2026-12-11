@@ -230,7 +230,7 @@ While a series runs, both phones show a blue line such as **"Repeat 3 of 30 · n
 
 - **Off / 2s / 5s:** the delay between pressing the shutter and the photo being taken. Use 2s or 5s whenever you touch the camera phone, so the scope stops shaking first. A large countdown appears on screen.
 - **Steady** (the ✋ hand symbol, last in the timer): after you press the shutter, the camera phone uses its motion sensor and waits until the scope has **stopped moving** (still for about half a second), then shoots. This is usually faster and more reliable than a fixed timer. The same hand symbol shows on the shutter while it waits. If things never settle, it shoots anyway after 15 seconds and tells you.
-- **Shutter button:** takes the photo. It turns grey while busy (counting down, waiting for steady, taking a burst or stack, combining or saving).
+- **Shutter button:** takes the photo. It is ready again as soon as the camera has taken the picture: adjusting and saving carry on behind it, in the order taken, and a small yellow number on the shutter shows how many are still being saved. It turns grey only while counting down, waiting for steady, taking a burst's or stack's frames, combining a stack, or when 6 photos are already waiting to be saved.
 - **Volume buttons** also act as the shutter, and so do cheap Bluetooth shutter clickers, which press "volume up". The timer applies.
 - Photos are saved to **Photos** at the camera's full resolution, with the flash always off.
 

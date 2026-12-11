@@ -75,11 +75,14 @@ What holds it up today (read from `CameraModel.swift`, build 3):
 - Burst takes its 10 photos one after another, each waiting for the previous one to finish, and the count (10, keep 3) is fixed.
 - There is no pre-capture.
 
+Operator, 2026-12-11 21:30 UTC: "yes let's put that into build 3"; "we need to minimize blocking of ability to shoot quickly"; "someone can set up a profile that will then optimize for that kind of thing … and the user preconfigures for it".
+
 What to build:
-1. **Shutter free again as soon as the sensor has the picture.** Processing and saving run behind, in order, with a limit on how many can wait (shown on the shutter). A tap that cannot be taken is logged with the reason, never silently ignored. A "Fast shutter" switch trades a little per-photo quality for speed.
+1. **Build 3 (lead):** shutter free again as soon as the sensor has the picture (Single and Burst). Processing and saving run behind, in order, up to 6 waiting (yellow number on the shutter). Burst frames overlap: each starts when the sensor has the previous one. iOS responsive capture and fast-capture prioritization on. A press that cannot be taken is logged with the reason. Stack is unchanged (its frames are combined at once). **Build 4:** a "Fast shutter" switch that trades a little per-photo quality for speed.
 2. **Burst, configurable:** number of shots, and keep the sharpest N or keep all. Two speeds: **full-quality burst** (full-size photos, requests overlapped) and **high-speed burst** (frames from the video stream, many per second at a lower resolution). The measured rate on the iPhone 12 goes in the info text.
 3. **Pre-capture, configurable** (off, or 0.5 to 2 s): the last moments before the press, kept in memory from the video stream and saved with the shot. The same applies to the motion trigger, so a take-off isn't missed. Heat and battery cost are measured before it can be left on.
-4. All of these settings are part of a configuration (setups). Remote and phone show and change them the same way, and the regression suite covers them: rapid taps by user simulation, counting photos taken against taps.
+4. **An "Action" profile the user prepares in advance:** a saved configuration (setups) that sets everything for moving subjects in one tap: fast shutter, burst size and speed, pre-capture length, a fast shutter speed, continuous focus, Steady off. The app offers it as a ready-made configuration the user can adjust and save under their own name.
+5. All of these settings are part of a configuration (setups). Remote and phone show and change them the same way, and the regression suite covers them: rapid taps by user simulation, counting photos taken against taps.
 
 Also before build 4 ships:
 - Outdoor re-tests: shake dot and Steady against real tremor, daylight 30 fps video, the setups AF-centre rerun.

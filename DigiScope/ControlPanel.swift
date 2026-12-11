@@ -405,7 +405,10 @@ struct ShutterButton: View {
 
     var body: some View {
         Button {
-            guard !pending else { return }
+            guard !pending else {
+                CaptureDiagnostics.mark("shutter press ignored: waiting for the camera to confirm the last press")
+                return
+            }
             if let question = state.preflightQuestion(for: state.shutterCommand(delay: 0)) {
                 CaptureDiagnostics.mark("preflight asked: \(question)")
                 preflight = question
@@ -433,11 +436,24 @@ struct ShutterButton: View {
                 .foregroundStyle(.black)
             }
             .frame(width: 64, height: 64)
+            // Photos still being saved behind the shutter (the shutter stays usable).
+            .overlay(alignment: .topTrailing) {
+                if let saving = state.pendingSaves, saving > 0 {
+                    Text("\(saving)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.black)
+                        .padding(4)
+                        .background(Circle().fill(Color.yellow))
+                        .offset(x: 6, y: -6)
+                        .accessibilityLabel("\(saving) saving")
+                }
+            }
         }
         // During a Repeat run Stop stays available even while one of its shots is being taken.
         .disabled((state.isBusy && !state.isRepeating) || pending)
         // The camera confirmed (started, finished, began/stopped recording or a run): ready again.
         .onChange(of: state.isBusy) { _, _ in pending = false }
+        .onChange(of: state.shotsTaken) { _, _ in pending = false }
         .onChange(of: state.isRecording) { _, _ in pending = false }
         .onChange(of: state.isRepeating) { _, _ in pending = false }
         .accessibilityLabel(state.isRecording ? "Stop recording"

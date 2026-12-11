@@ -164,6 +164,12 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone takes setPreviewLoupeArea / moveLoupe (movable loupe). Nil from an older
     /// build: the remote then asks for the centre loupe and says the area can't be moved.
     var loupeAreaSupported: Bool? = nil
+    /// Photos taken and still being adjusted and saved on the camera phone (shown on the shutter).
+    /// Nil from an older build.
+    var pendingSaves: Int? = nil
+    /// Count of shutter presses whose picture has been taken; a change means the camera is ready
+    /// for the next press, even when the busy state flipped too fast to be sent. Nil from an older build.
+    var shotsTaken: Int? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
