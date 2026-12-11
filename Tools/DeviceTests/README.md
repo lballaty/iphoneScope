@@ -37,6 +37,11 @@ checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
 Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS/FAIL line per part),
 `run.log`, each device's pulled log, and the preferences before and after.
 
+**Pulled logs are never judged stale.** `lib.sh`'s `pull` tries a copy up to 3 times and writes devicectl's own error
+to `run.log`. If it never succeeds, the old copy is removed and `results.txt` gets `copy-<file> FAIL log not copied`.
+A copied log whose newest line is older than the run's start gives `copy-<file> FAIL log stale`. Files that may be
+absent (a rotated `app-log.1.jsonl`) use `pull_optional`. `test-lib-pull.sh` (Mac, no device) checks all of this.
+
 | Part | Script | What it checks |
 |---|---|---|
 | Found state | `run-all.sh` | Both devices' preferences and crash-report lists, before anything runs |

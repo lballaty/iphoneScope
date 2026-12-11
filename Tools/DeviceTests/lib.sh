@@ -54,30 +54,44 @@ install_app() {
   if [[ $3 == camera ]]; then launch "$1" camera -isRemoteMode NO; else launch "$1" remote -isRemoteMode YES; fi
 }
 
-# pull <device> <path in the app container> <local file>: copies to a temporary file and only then
-# replaces <local file>. A failed copy is retried (3 tries in all); if it still fails the old local
-# file is REMOVED, so no step ever reads stale data as fresh (the lead's run 2026-12-11 23:44 read a
-# settings log from 15:28 after "copy FAILED"). For a .jsonl log, the newest line's time is said,
-# so a log that stopped growing shows up in run.log.
+# pull <device> <source in the app container> <destination>: copies a file from the device, up to 3 tries.
+# Never leaves a stale file to be judged (defect 2026-12-11 23:44: a failed copy kept an earlier copy in place,
+# and the reason was thrown away). On failure: devicectl's own error in run.log, the destination removed, and a
+# result line "copy-<file> FAIL log not copied …", so the part can't pass on old content. A copied log (.jsonl,
+# not a rotated .1.jsonl) whose newest line is older than this run's start gives "copy-<file> FAIL log stale".
+# Returns 1 on either failure.
+RUN_START=${RUN_START:-$(date -u +%Y-%m-%dT%H:%M:%S)}
+export RUN_START
 pull() {
-  local try tmp="$3.pulling"
+  local dev=$1 src=$2 dest=$3 try err name=${3:t}
   for try in 1 2 3; do
-    rm -f "$tmp"
-    if xcrun devicectl device copy from --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
-        --source "$2" --destination "$tmp" >/dev/null 2>&1 && [[ -s $tmp ]]; then
-      mv -f "$tmp" "$3"
-      if [[ $3 == *.jsonl ]]; then
+    if err=$(xcrun devicectl device copy from --device "$dev" --domain-type appDataContainer --domain-identifier "$B" \
+               --source "$src" --destination "$dest" 2>&1); then
+      if [[ $src == *.jsonl && $src != *.1.jsonl ]]; then
         local newest
-        newest=$(tail -1 "$3" | grep -o '"time":"[^"]*"' | head -1)
-        echo "   pulled $2 from $1 (${newest:-no time})" >> "$OUT/run.log"
+        newest=$(tail -c 4000 "$dest" 2>/dev/null | grep -o '"t\(ime\)\{0,1\}":"[0-9T:.-]*' | tail -1 | cut -d'"' -f4)
+        if [[ -z $newest || $newest < $RUN_START ]]; then
+          say "copy $src from $dev: STALE (newest line ${newest:-none}, run started $RUN_START)"
+          result "copy-$name" FAIL "log stale: newest line ${newest:-none} is older than the run's start $RUN_START"
+          return 1
+        fi
       fi
+      [[ $try -gt 1 ]] && say "copy $src from $dev: OK on try $try"
       return 0
     fi
-    sleep 3
+    say "copy $src from $dev FAILED (try $try): $(echo "$err" | grep -m1 -iE 'error|fail|reason' | cut -c1-200)"
+    sleep "${PULL_RETRY_WAIT:-2}"
   done
-  rm -f "$tmp" "$3"
-  say "copy $2 from $1 FAILED 3 times: $3 removed (no stale data)"
+  rm -f "$dest"
+  result "copy-$name" FAIL "log not copied: $src from $dev after 3 tries (reason in run.log)"
   return 1
+}
+
+# pull_optional <device> <source> <destination>: for a file that may legitimately be absent (a rotated
+# app-log.1.jsonl): one try, no result line; the destination is removed when it isn't there, never left stale.
+pull_optional() {
+  xcrun devicectl device copy from --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
+    --source "$2" --destination "$3" >/dev/null 2>&1 || { rm -f "$3"; return 1; }
 }
 
 crashes() { xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope; }

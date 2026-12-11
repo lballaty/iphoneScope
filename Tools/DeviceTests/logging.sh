@@ -29,7 +29,7 @@ plain() {
 
 pull_logs() {  # pull_logs <device> <prefix>
   pull "$1" Documents/Diagnostics/app-log.jsonl "$OUT/$2-app-log.jsonl"
-  pull "$1" Documents/Diagnostics/app-log.1.jsonl "$OUT/$2-app-log.1.jsonl" 2>/dev/null
+  pull_optional "$1" Documents/Diagnostics/app-log.1.jsonl "$OUT/$2-app-log.1.jsonl"
 }
 
 # Start from the user's settings: put back a pending backup (an earlier test's changes, e.g. the setups test
