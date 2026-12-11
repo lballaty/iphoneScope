@@ -111,14 +111,17 @@ enum LoupeView {
 /// Small inset showing where the loupe is in the whole frame while it is on.
 struct LoupeMiniMap: View {
     let area: LoupeArea
-    var width: CGFloat = 45
+    /// Small and see-through, in the photo's corner (operator 2026-12-11 23:34: minimise what covers the photo).
+    static let phoneWidth: CGFloat = 36
+    static let padWidth: CGFloat = 56
+    var width: CGFloat = LoupeMiniMap.phoneWidth
 
     var body: some View {
         let height = width * 4 / 3
         let m = CGFloat(LoupeArea.magnification)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Color.black.opacity(0.55))
-            Rectangle().stroke(Color.white.opacity(0.8), lineWidth: 1)
+            Rectangle().fill(Color.black.opacity(0.3))
+            Rectangle().stroke(Color.white.opacity(0.6), lineWidth: 1)
             Rectangle()
                 .fill(Color.yellow.opacity(0.25))
                 .overlay(Rectangle().stroke(Color.yellow, lineWidth: 1.5))
@@ -126,7 +129,10 @@ struct LoupeMiniMap: View {
                 .offset(x: area.x * width - width / m / 2, y: area.y * height - height / m / 2)
         }
         .frame(width: width, height: height)
+        .opacity(0.8)
         .allowsHitTesting(false)
+        // The loupe is turned on by the user: its box counts as user-opened.
+        .photoOverlay("loupe box", userOpened: true)
         .accessibilityElement()
         .accessibilityLabel("Loupe position")
         .accessibilityValue(String(format: "%.0f%% across, %.0f%% down", area.x * 100, area.y * 100))
@@ -207,6 +213,7 @@ enum LayoutLog {
     static func changed(phone: String, reason: String, context: [String], photo: CGRect,
                         loupeOn: Bool, area: LoupeArea) {
         ControlProbe.photoFrame = photo
+        OverlayLog.photoChanged(photo, phone: phone)
         CaptureDiagnostics.mark("layout (\(phone)): \(reason); now \(context.joined(separator: ", ")); photo \(rectText(photo)); loupe \(loupeOn ? "on" : "off") \(area.logText)")
         if let before = userArea[key(phone)], before != area {
             CaptureDiagnostics.mark("layout ERROR (\(phone)): loupe aim changed by layout: \(before.logText) -> \(area.logText) (\(reason))")
@@ -222,6 +229,60 @@ enum LayoutLog {
         guard lastLoupeCheck[key(phone)] != text else { return }
         lastLoupeCheck[key(phone)] = text
         CaptureDiagnostics.mark(inside ? "loupe check (\(phone)): \(text)" : "loupe ERROR (\(phone)): box outside the photo: \(text)")
+    }
+}
+
+/// What is drawn over the photo, and how much of it each thing covers (operator 2026-12-11 23:34–23:36:
+/// "minimize notifications overlapping the photo itself"). Every message, warning, chip and box that
+/// could sit on the photo reports its place (`photoOverlay`); one always-on line lists them with their
+/// share of the photo whenever that changes, and anything not opened by the user that covers 5% or
+/// more is logged as "overlay ERROR". Read by Tools/DeviceTests/check-layout-logs.py.
+enum OverlayLog {
+    private static var phone = "this phone"
+    private static var photo: CGRect = .zero
+    private static var items: [String: (rect: CGRect, userOpened: Bool)] = [:]
+    private static var lastLine = ""
+    static let errorShare = 5.0
+
+    static func photoChanged(_ rect: CGRect, phone: String) {
+        photo = rect
+        self.phone = phone
+        evaluate()
+    }
+
+    /// An overlay's place on screen (nil: gone).
+    static func report(_ name: String, rect: CGRect?, userOpened: Bool) {
+        if let rect, rect.width > 0, rect.height > 0 { items[name] = (rect, userOpened) } else { items[name] = nil }
+        evaluate()
+    }
+
+    private static func share(_ r: CGRect) -> Int {
+        let i = r.intersection(photo)
+        guard !i.isNull, photo.width > 0, photo.height > 0 else { return 0 }
+        return Int((i.width * i.height / (photo.width * photo.height) * 100).rounded())
+    }
+
+    private static func evaluate() {
+        guard photo.width > 1 else { return }
+        let sorted = items.sorted { $0.key < $1.key }
+        let parts = sorted.map { "\($0.key) \(share($0.value.rect))%\($0.value.userOpened ? " (opened by the user)" : "")" }
+        let line = "overlays on the photo (\(phone)): " + (parts.isEmpty ? "none" : parts.joined(separator: ", "))
+        guard line != lastLine else { return }
+        lastLine = line
+        CaptureDiagnostics.mark(line)
+        for (name, item) in sorted where !item.userOpened && Double(share(item.rect)) >= errorShare {
+            CaptureDiagnostics.mark("overlay ERROR (\(phone)): \(name) covers \(share(item.rect))% of the photo")
+        }
+    }
+}
+
+extension View {
+    /// Reports this view's place to OverlayLog (what covers the photo, and how much).
+    func photoOverlay(_ name: String, userOpened: Bool = false) -> some View {
+        onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+            OverlayLog.report(name, rect: rect, userOpened: userOpened)
+        }
+        .onDisappear { OverlayLog.report(name, rect: nil, userOpened: userOpened) }
     }
 }
 

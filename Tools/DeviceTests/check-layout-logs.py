@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # File: Tools/DeviceTests/check-layout-logs.py
-# Description: Oracle for the layout and loupe rules (operator 2026-12-11 23:10–23:22), from the always-on log lines
+# Description: Oracle for the layout, loupe and overlay rules (operator 2026-12-11 23:10–23:22), from the always-on log lines
 #              (LayoutLog in DigiScope/Loupe.swift):
 #                - "layout (<phone>): <what changed>; now tab …, full screen on|off, screen WxH, panel N; photo x,y WxH pt; loupe …"
 #                  For each phone, screen size and full-screen state, the photo must be the same rectangle whatever the
@@ -25,6 +25,11 @@ def main():
         i = args.index("--since")
         since = args[i + 1]
         del args[i:i + 2]
+    expect = []
+    if "--expect" in args:
+        i = args.index("--expect")
+        expect = [x for x in args[i + 1].split(",") if x]
+        del args[i:i + 2]
     lines = []
     for path in args:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -35,7 +40,14 @@ def main():
                     continue
                 if e.get("stage") == "mark" and e.get("time", "") >= since:
                     lines.append(e.get("event", ""))
-    problems = [x for x in lines if x.startswith("layout ERROR") or x.startswith("loupe ERROR")]
+    problems = [x for x in lines if x.startswith("layout ERROR") or x.startswith("loupe ERROR")
+                or x.startswith("overlay ERROR")]
+    overlays = [x for x in lines if x.startswith("overlays on the photo")]
+    for name in expect:
+        # Each named overlay (warning <id>, Enhanced chip, message, …) must have been seen, so the test
+        # really covered it; where it sat is in the line (0% = off the photo).
+        if not any(f": {name} " in x or f", {name} " in x for x in overlays):
+            problems.append(f"overlay '{name}' never reported (not shown, or not covered by the overlay log)")
     groups = {}
     count = 0
     for x in lines:
@@ -57,7 +69,19 @@ def main():
     ignored = [x for x in lines if x.startswith("tap ignored: outside the photo")]
     checks = [x for x in lines if x.startswith("loupe check")]
     print(f"layout: {count} layout lines, {len(checks)} loupe checks, {len(ignored)} taps outside the photo ignored, "
-          f"{len(problems)} problem(s)")
+          f"{len(overlays)} overlay lines, {len(problems)} problem(s)")
+    seen = {}
+    for x in overlays:
+        for part in x.split(": ", 1)[1].split(", "):
+            name, _, rest = part.rpartition(" ")
+            if name and rest.endswith("%"):
+                seen[name] = max(seen.get(name, 0), int(rest[:-1]))
+            elif "%" in part:
+                n, pct = part.split(" (")[0].rsplit(" ", 1)
+                seen[n] = max(seen.get(n, 0), int(pct.rstrip("%")))
+    if seen:
+        print("  largest share of the photo each overlay covered: "
+              + ", ".join(f"{k} {v}%" for k, v in sorted(seen.items())))
     for (phone, screen, full), photos in sorted(groups.items()):
         print(f"  {phone}, screen {screen}, full {full}: photo {', '.join(photos)}")
     for p in problems:

@@ -44,6 +44,8 @@ struct ControlPanel: View {
     /// The More… card of the Colour or Shoot tab, and how it was last closed (for the log).
     @State private var showMore = false
     @State private var moreClosedBy = "swipe or tap outside"
+    /// The card's measured content height (its detent).
+    @State private var moreHeight: CGFloat = 260
 
     var body: some View {
         VStack(spacing: 10) {
@@ -149,14 +151,17 @@ struct ControlPanel: View {
                 .controlSize(.small)
             }
             if tab == .shoot { shootMore } else { colourMore }
-            Spacer(minLength: 0)
         }
         .padding()
         .font(.subheadline)
-        .presentationDetents([.medium])
+        // Exactly as tall as its contents, so it covers as little of the photo as it can (operator 23:34).
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreHeight = $0 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(moreHeight + 24)])
         .presentationDragIndicator(.visible)
         // The picture above stays visible and usable while the card is open.
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationBackgroundInteraction(.enabled)
     }
 
     /// A copy of this panel used only to measure the tabs: it registers nothing with the test probe
@@ -821,6 +826,8 @@ struct FullScreenControls: View {
     @Binding var loupe: Bool
     let onShutter: () -> Void
     let onExit: () -> Void
+    /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
+    var onSetEnhanced: ((Bool) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -837,6 +844,9 @@ struct FullScreenControls: View {
                     .background(.black.opacity(0.55), in: Circle())
             }
             .accessibilityLabel("Loupe")
+            if let onSetEnhanced, !state.picture.isNeutral {
+                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onSet: onSetEnhanced)
+            }
             Spacer()
             ShutterButton(state: state, action: onShutter)
         }
@@ -857,22 +867,32 @@ struct EnhancedViewChip: View {
     let paused: Bool
     let onSet: (Bool) -> Void
 
+    /// A small round button with the wand (operator 2026-12-11 23:36): filled yellow when Enhanced,
+    /// an outline when Original, greyed with a thermometer badge while the phone is hot (not tappable).
+    /// It sits off the photo: in the strip below it, or in the full-screen button row.
     var body: some View {
         let showing = enhanced && !paused
         Button(action: ControlProbe.action("Live view", enabled: !paused) { onSet(!enhanced) }) {
-            Label(paused ? "Original · hot" : (enhanced ? "Enhanced" : "Original"),
-                  systemImage: paused ? "thermometer.sun" : (enhanced ? "wand.and.stars" : "camera"))
-                .font(.caption.bold())
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .foregroundStyle(showing ? Color.black : Color.white)
-                .background(showing ? Color.yellow : Color.black.opacity(0.6), in: Capsule())
-                .overlay(Capsule().stroke(paused ? Color.orange : Color.white.opacity(showing ? 0 : 0.6), lineWidth: 1))
+            Image(systemName: "wand.and.stars")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .foregroundStyle(paused ? Color.gray : (showing ? Color.black : Color.yellow))
+                .background(Circle().fill(showing ? Color.yellow : Color.black.opacity(0.35)))
+                .overlay(Circle().stroke(paused ? Color.gray : Color.yellow, lineWidth: showing ? 0 : 1.2))
+                .overlay(alignment: .bottomTrailing) {
+                    if paused {
+                        Image(systemName: "thermometer.sun.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.orange)
+                            .offset(x: 3, y: 3)
+                    }
+                }
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .disabled(paused)
-        .accessibilityLabel("Live view")
-        .accessibilityValue(paused ? "Original while the camera phone is hot" : (enhanced ? "Enhanced" : "Original"))
+        .accessibilityIdentifier("enhancedButton")
+        .accessibilityLabel(paused ? "Enhanced view off, paused, phone hot" : (enhanced ? "Enhanced view on" : "Enhanced view off"))
         .accessibilityHint(paused ? "Comes back by itself once the phone has cooled"
                                   : "Switches both phones between the adjusted and the original picture")
     }

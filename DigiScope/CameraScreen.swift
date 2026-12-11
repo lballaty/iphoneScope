@@ -323,28 +323,37 @@ struct CameraScreen: View {
                         .position(x: r.midX, y: r.midY)
                         .allowsHitTesting(false)
                 }
-                PictureStatusRow(state: camera.snapshot,
-                                 onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
-                                 onDismissWarning: { camera.handle(.dismissWarning($0)) })
-                    .padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // Status row over the photo only in full screen (no room elsewhere): small, top left,
+                // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
+                if fullScreen {
+                    PictureStatusRow(state: camera.snapshot,
+                                     onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
+                                     onDismissWarning: { camera.handle(.dismissWarning($0)) },
+                                     overPhoto: true)
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
                 if exposureWarnings, let analysis = camera.exposure {
                     VStack {
                         HStack {
                             Spacer()
                             HistogramView(analysis: analysis)
+                                .photoOverlay("histogram", userOpened: true)
                         }
                         Spacer()
                     }
                     .padding(8)
                     .allowsHitTesting(false)
                 }
-                if let status = progressText {
+                if fullScreen, let status = progressText {
                     Text(status)
-                        .font(.headline)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.black.opacity(0.7), in: Capsule())
+                        .font(.caption)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 6)
                         .allowsHitTesting(false)
+                        .photoOverlay("progress")
                 }
                 if let tapPoint {
                     Rectangle()
@@ -352,19 +361,17 @@ struct CameraScreen: View {
                         .frame(width: 70, height: 70)
                         .position(tapPoint)
                         .allowsHitTesting(false)
+                        .photoOverlay("focus tap box", userOpened: true)
                 }
                 if loupe {
-                    // Label and position box inside the photo's rectangle (they sat at the preview
-                    // space's corners, over the margins or near the controls: operator 23:15–23:16).
+                    // The position box in the photo's corner, small and see-through (it sat at the preview
+                    // space's corner, over the margins: operator 23:15–23:16). No "LOUPE" banner: the
+                    // magnifier button shows the loupe is on (operator 23:34).
                     let r = LoupeView.pictureRect(in: previewSize)
-                    let mapHeight: CGFloat = 45 * 4 / 3
-                    Text("LOUPE 4× — preview only").font(.caption.bold())
-                        .padding(4).background(.black.opacity(0.6))
-                        .position(x: r.midX, y: r.minY + 14)
-                        .allowsHitTesting(false)
+                    let mapW = LoupeMiniMap.phoneWidth, mapHeight = mapW * 4 / 3
                     LoupeMiniMap(area: loupeArea)
-                        .position(x: r.minX + 8 + 45 / 2,
-                                  y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 8 - mapHeight / 2)
+                        .position(x: r.minX + 6 + mapW / 2,
+                                  y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapHeight / 2)
                         .allowsHitTesting(false)
                 }
                 if let n = camera.countdown {
@@ -372,30 +379,41 @@ struct CameraScreen: View {
                         .font(.system(size: 120, weight: .bold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.85))
                         .allowsHitTesting(false)
+                        .photoOverlay("countdown", userOpened: true)
                 }
-                if let message = camera.message {
-                    VStack {
-                        Spacer()
-                        Text(message)
-                            .font(.footnote)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(.black.opacity(0.7), in: Capsule())
-                            .padding(.bottom, fullScreen ? 96 : 8)
-                    }
-                    .allowsHitTesting(false)
+                // Messages: in the strip below the photo; over it only in full screen, small, at the top
+                // edge, for the message's 2 s (operator 23:34).
+                if fullScreen, let message = camera.message {
+                    Text(message)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 6)
+                        .allowsHitTesting(false)
+                        .photoOverlay("message")
                 }
                 if fullScreen {
                     VStack {
                         Spacer()
                         FullScreenControls(state: camera.snapshot, loupe: $loupe,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
-                                           onExit: { fullScreen = false })
+                                           onExit: { fullScreen = false },
+                                           onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) })
+                            .photoOverlay("full-screen buttons", userOpened: true)
                     }
                 }
             }
             if !fullScreen {
+                // Status, warnings, the Enhanced button and messages: below the photo, never on it.
+                PhotoInfoStrip(state: camera.snapshot,
+                               onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
+                               onDismissWarning: { camera.handle(.dismissWarning($0)) },
+                               text: camera.message ?? progressText)
                 ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
-                    .padding()
+                    .padding(.horizontal)
+                    .padding(.bottom)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
             }
         }
@@ -434,8 +452,8 @@ struct CameraScreen: View {
     private func checkLoupeBox() {
         guard loupe, previewSize.width > 0 else { return }
         let r = LoupeView.pictureRect(in: previewSize)
-        let mapW: CGFloat = 45, mapH = mapW * 4 / 3
-        let centre = CGPoint(x: r.minX + 8 + mapW / 2, y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 8 - mapH / 2)
+        let mapW = LoupeMiniMap.phoneWidth, mapH = mapW * 4 / 3
+        let centre = CGPoint(x: r.minX + 6 + mapW / 2, y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapH / 2)
         let box = CGRect(x: centre.x - mapW / 2 + previewOrigin.x, y: centre.y - mapH / 2 + previewOrigin.y, width: mapW, height: mapH)
         LayoutLog.loupeBox(phone: "camera phone", area: loupeArea, box: box, photo: photoOnScreen)
     }

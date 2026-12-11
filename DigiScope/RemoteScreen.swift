@@ -247,6 +247,21 @@ struct RemoteScreen: View {
 
     /// The live picture with its overlays (status, messages, countdown, histogram, full-screen controls).
     private func picture(_ state: RemoteState) -> some View {
+        VStack(spacing: 0) {
+            pictureWithOverlays(state)
+            // Status, warnings, the Enhanced button and messages: below the photo, never on it
+            // (operator 2026-12-11 23:34–23:36). In full screen there is no room: see the overlays.
+            if !fullScreen {
+                PhotoInfoStrip(state: state,
+                               onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                               onDismissWarning: { link.send(.dismissWarning($0)) },
+                               ownWarnings: battery.warning.map { [$0] } ?? [],
+                               text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil))
+            }
+        }
+    }
+
+    private func pictureWithOverlays(_ state: RemoteState) -> some View {
         RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
                       clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
                       bottomInset: fullScreen ? 96 : 8,
@@ -255,25 +270,17 @@ struct RemoteScreen: View {
                       onCentreLoupe: centreLoupe,
                       onTap: pictureTap,
                       layoutContext: layoutContext)
-        .overlay(alignment: .center) {
-            if let loupeNotice {
-                Text(loupeNotice)
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal)
+        .overlay(alignment: .top) {
+            // Full screen only: one line, small, at the top edge (the camera's messages last 2 s).
+            if fullScreen, let text = loupeNotice ?? state.message {
+                Text(text)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .padding(.top, 6)
                     .allowsHitTesting(false)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let message = state.message {
-                Text(message)
-                    .font(.footnote)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.black.opacity(0.7), in: Capsule())
-                    .padding(.bottom, fullScreen ? 96 : 8)
+                    .photoOverlay("message")
             }
         }
         .overlay {
@@ -282,33 +289,43 @@ struct RemoteScreen: View {
                     .font(.system(size: 100, weight: .bold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.85))
                     .allowsHitTesting(false)
-            } else if let status = progressText(state) {
+                    .photoOverlay("countdown", userOpened: true)
+            } else if fullScreen, let status = progressText(state) {
                 Text(status)
-                    .font(.headline)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.black.opacity(0.7), in: Capsule())
+                    .font(.caption)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 30)
                     .allowsHitTesting(false)
+                    .photoOverlay("progress")
             }
         }
         .overlay(alignment: .topLeading) {
-            PictureStatusRow(state: state,
-                             onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
-                             onDismissWarning: { link.send(.dismissWarning($0)) },
-                             ownWarnings: battery.warning.map { [$0] } ?? [])
-                .padding(8)
+            if fullScreen {
+                PictureStatusRow(state: state,
+                                 onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                                 onDismissWarning: { link.send(.dismissWarning($0)) },
+                                 ownWarnings: battery.warning.map { [$0] } ?? [],
+                                 overPhoto: true)
+                    .padding(6)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if exposureWarnings, let analysis = link.exposure {
                 HistogramView(analysis: analysis)
                     .padding(8)
                     .allowsHitTesting(false)
+                    .photoOverlay("histogram", userOpened: true)
             }
         }
         .overlay(alignment: .bottom) {
             if fullScreen {
                 FullScreenControls(state: state, loupe: $loupe,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
-                                   onExit: { fullScreenChoice = false })
+                                   onExit: { fullScreenChoice = false },
+                                   onSetEnhanced: { link.send(.setPreviewEnhanced($0)) })
+                    .photoOverlay("full-screen buttons", userOpened: true)
             }
         }
     }

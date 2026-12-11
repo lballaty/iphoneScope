@@ -255,8 +255,8 @@ enum Sweeps {
             }
         }
         let enhanced = u.state()["cam.enhanced"] ?? "false"
-        u.step("Live view chip") { u.tap("Live view") } expect: { s in [same("enhanced", enhanced == "true" ? "false" : "true", s, "cam.enhanced")] }
-        u.step("Live view chip back") { u.tap("Live view") } expect: { s in [same("enhanced", enhanced, s, "cam.enhanced")] }
+        u.step("Live view chip") { u.tap("enhancedButton") } expect: { s in [same("enhanced", enhanced == "true" ? "false" : "true", s, "cam.enhanced")] }
+        u.step("Live view chip back") { u.tap("enhancedButton") } expect: { s in [same("enhanced", enhanced, s, "cam.enhanced")] }
         let loupe = u.state()["screen.loupe"] ?? "false"
         u.step("loupe button") { u.tap("Loupe") } expect: { s in
             var c = [same("loupe", loupe == "true" ? "false" : "true", s, "screen.loupe")]

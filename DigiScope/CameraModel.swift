@@ -2530,8 +2530,9 @@ final class CameraModel: NSObject, ObservableObject {
     func show(_ text: String, file: String = #fileID, line: Int = #line) {
         CaptureDiagnostics.mark("message shown: \(text)", level: Self.messageLevel(text), file: file, line: line)
         message = text
+        // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34).
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             if message == text { message = nil }
         }
     }

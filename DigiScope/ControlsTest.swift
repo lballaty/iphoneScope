@@ -205,6 +205,8 @@ final class ControlsTest {
     /// -diagShutterGiveUp YES (with -diagShutterTest; the camera phone launched with -diagGiveUpCapture 3):
     /// only the 8-press Single step, expecting one photo given up and the rest saved.
     static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
+    /// -diagLayoutOnly YES (with a controls-test flag): only the overlay walk (Tools/DeviceTests/overlays.sh).
+    static var layoutOnly: Bool { UserDefaults.standard.bool(forKey: "diagLayoutOnly") }
     private static var started = false
 
     static func startIfRequested(_ driver: Driver, requested: Bool) {
@@ -469,7 +471,9 @@ final class ControlsTest {
         }
         let initialTimer = value("Timer") as? Int
 
-        if Self.shutterOnly {
+        if Self.layoutOnly {
+            await overlaySteps()
+        } else if Self.shutterOnly {
             await fastShutterSteps(initial)
             if !Self.giveUpRun { await tapSettingSteps(initial) }
         } else {
@@ -1027,6 +1031,34 @@ final class ControlsTest {
         d.send(.setups(.deleteConfiguration(name: name)))
         if let t = initial.tapAction { _ = await choose("Tap", t) }
         d.send(.unlock)
+    }
+
+    // MARK: Overlays (operator 2026-12-11 23:34–23:36)
+
+    /// What is drawn over the photo, with the camera phone's simulated warnings on (overlays.sh): a
+    /// picture adjustment so the Enhanced button shows, a message, then the layout walk (every tab,
+    /// More…, edge taps, full screen with a message over the photo). The oracle is the always-on
+    /// "overlays on the photo" and "overlay ERROR" lines (check-layout-logs.py --expect …).
+    private func overlaySteps() async {
+        _ = await showTab(.colour)
+        _ = await showColourView(.picture)
+        await step("overlay-setup-haze-low") { await self.choose("Haze", HazeLevel.low) } expect: { c in
+            [Self.same("haze", .low, c.cam?.picture.haze)]
+        }
+        _ = await showTab(.focus)
+        // A message: a tap on the photo with manual focus says "Manual focus kept…".
+        await step("overlay-setup-manual-focus") { await self.tap("Focus ∞") } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus)]
+        }
+        await step("overlay-message") { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { _ in [] }
+        await layoutSteps()
+        // A message over the photo in full screen (the only place it may be on the photo, small).
+        _ = await choose("Full screen", true)
+        await sleep(1.0)
+        await step("overlay-message-full-screen") { await self.gesture("Picture tap", CGPoint(x: 0.4, y: 0.6)) } expect: { _ in [] }
+        await sleep(2.5)
+        _ = await choose("Full screen", false)
+        await sleep(1.0)
     }
 
     // MARK: Layout (operator 2026-12-11 23:10–23:18)

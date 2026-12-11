@@ -11,7 +11,7 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe shutter ui"
+UI=1; ONLY="regression settings controls loupe shutter overlays ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -49,7 +49,8 @@ for t in ${=ONLY}; do
     loupe) zsh "$HERE/loupe.sh" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter afhang ui)" ;;
+    overlays) zsh "$HERE/overlays.sh" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter overlays afhang ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done

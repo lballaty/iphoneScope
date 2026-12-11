@@ -88,12 +88,7 @@ struct RemotePreview: View {
                         })
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
-                    Text("LOUPE 4×")
-                        .font(.caption.bold())
-                        .padding(4)
-                        .background(.black.opacity(0.6))
-                        .position(x: rect.midX, y: rect.minY + 14)
-                        .allowsHitTesting(false)
+                    // No "LOUPE" banner over the photo: the magnifier button shows it is on (operator 23:34).
                     LoupeMiniMap(area: loupeArea, width: Self.miniMapWidth)
                         .position(x: rect.minX + 8 + Self.miniMapWidth / 2,
                                   y: min(rect.maxY, geo.size.height - bottomInset) - 8 - Self.miniMapWidth * 2 / 3)
@@ -125,7 +120,7 @@ struct RemotePreview: View {
         }
     }
 
-    private static var miniMapWidth: CGFloat { DeviceKind.isPad ? 72 : 45 }
+    private static var miniMapWidth: CGFloat { DeviceKind.isPad ? LoupeMiniMap.padWidth : LoupeMiniMap.phoneWidth }
 
     /// A tap on this view outside the loupe's touch surface. Only the photo takes taps: outside it a
     /// tap does nothing and is logged as ignored (operator 2026-12-11 23:18, both phones).
