@@ -21,6 +21,7 @@
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
+//                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>

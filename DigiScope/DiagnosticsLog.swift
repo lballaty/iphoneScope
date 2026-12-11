@@ -151,14 +151,29 @@ final class DiagnosticsLog: NSObject {
     // MARK: - Start, state and the previous session
 
     private static let sessionKey = "diagLog.session"
+    private static let launchesKey = "diagLog.launches"
+
+    /// Test mode only (-diagLogForgetState YES): removes this log's two preference keys and writes them
+    /// no more in this launch, so a device can be handed back with its preferences exactly as found
+    /// (a build without the always-on log never removes them).
+    private let forgetState = UserDefaults.standard.bool(forKey: "diagCapture")
+        && UserDefaults.standard.bool(forKey: "diagLogForgetState")
 
     /// Main, once at launch (DigiScopeApp.init).
     func start() {
         guard !started_ else { return }
         started_ = true
         let previous = UserDefaults.standard.dictionary(forKey: Self.sessionKey)
-        let launches = (UserDefaults.standard.integer(forKey: "diagLog.launches")) + 1
-        UserDefaults.standard.set(launches, forKey: "diagLog.launches")
+        let launches = (UserDefaults.standard.integer(forKey: Self.launchesKey)) + 1
+        if forgetState {
+            UserDefaults.standard.removeObject(forKey: Self.sessionKey)
+            UserDefaults.standard.removeObject(forKey: Self.launchesKey)
+            UserDefaults.standard.synchronize()
+            write("log: bookkeeping keys removed and not written in this launch (-diagLogForgetState, test)",
+                  level: .info, capture: nil, source: "DiagnosticsLog")
+        } else {
+            UserDefaults.standard.set(launches, forKey: Self.launchesKey)
+        }
         saveSession(phase: "starting")
         let args = ProcessInfo.processInfo.arguments.dropFirst().filter { $0.hasPrefix("-diag") }
         write("app start: launch \(launches), \(appVersion), \(deviceModel), iOS \(systemVersion), role \(role)"
@@ -212,6 +227,7 @@ final class DiagnosticsLog: NSObject {
     }
 
     private func saveSession(phase: String) {
+        guard !forgetState else { return }
         UserDefaults.standard.set(["id": sessionID, "phase": phase, "app": appVersion,
                                    "started": timeFormatter.string(from: started)], forKey: Self.sessionKey)
     }
