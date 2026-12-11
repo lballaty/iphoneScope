@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe commands and state flag
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): diagnostics request over the link, link failures logged
 //
 
 import MultipeerConnectivity
@@ -176,6 +176,9 @@ struct RemoteState: Codable, Equatable {
     /// What a tap on the picture sets on the camera phone. Nil from an older build (taps then
     /// always set focus and exposure, and the remote hides the choice).
     var tapAction: TapAction? = nil
+    /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
+    /// from an older build: the remote then sends its own log only and says why.
+    var diagnosticsSupported: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -269,10 +272,19 @@ final class RemoteLink: NSObject, ObservableObject {
         case packet = 1
         case jpegFrame = 2
         case review = 3
+        /// Remote asks the camera phone for its diagnostics log; payload: request ID (UTF-8).
+        /// The camera answers with a file resource named "camera-diagnostics-<request ID>.zip".
+        case diagnosticsRequest = 4
     }
 
     /// Camera side: called on the main thread for each command received.
     var onCommand: ((RemoteCommand) -> Void)?
+    /// Camera side: makes this phone's diagnostics file when the remote asks (main).
+    var diagnosticsProvider: (@MainActor () async -> URL?)?
+    /// Remote side: the request waiting for the camera phone's diagnostics file (main).
+    private var pendingDiagnostics: (id: String, continuation: CheckedContinuation<URL?, Never>)?
+    /// Link state per peer, so a drop can be told from a failed connection (main).
+    private var lastPeerState: [String: MCSessionState] = [:]
 
     private let peerID = MCPeerID(displayName: UIDevice.current.name)
     private let log = Logger(subsystem: "DigiScope", category: "remote")
@@ -462,13 +474,13 @@ final class RemoteLink: NSObject, ObservableObject {
         // An exact repeat within half a second is never sent: duplicates only fill the queue.
         let now = Date()
         if command == lastCommand, now.timeIntervalSince(lastCommandTime) < Self.duplicateWindow {
-            CaptureDiagnostics.mark("link not sent (duplicate) \(command)")
+            CaptureDiagnostics.mark("link not sent (duplicate) \(command.logText)")
             return
         }
         lastCommand = command
         lastCommandTime = now
         flushSliders()
-        CaptureDiagnostics.mark("link sent \(command)")
+        CaptureDiagnostics.mark("link sent \(command.logText)")
         send(Packet(command: command, state: nil))
     }
 
@@ -487,7 +499,7 @@ final class RemoteLink: NSObject, ObservableObject {
                 // A value equal to the last one sent for this slider changes nothing.
                 if lastSliderValues[key] == command { continue }
                 lastSliderValues[key] = command
-                CaptureDiagnostics.mark("link sent \(command)")
+                CaptureDiagnostics.mark("link sent \(command.logText)")
                 send(Packet(command: command, state: nil))
             }
         }
@@ -546,6 +558,7 @@ final class RemoteLink: NSObject, ObservableObject {
             try session.send(data, toPeers: session.connectedPeers, with: .reliable)
         } catch {
             log.error("Send failed: \(error.localizedDescription, privacy: .public)")
+            if kind != .jpegFrame { CaptureDiagnostics.mark("link: send FAILED (\(kind)): \(error.localizedDescription)") }
         }
     }
 }
@@ -562,7 +575,16 @@ extension RemoteLink: MCSessionDelegate {
             }
             guard session === self.session, !self.showingDiagnosticsSample else { return }
             let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
-            CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
+            let before = self.lastPeerState[peerID.displayName]
+            self.lastPeerState[peerID.displayName] = state
+            let reason: String
+            switch (before, state) {
+            case (.connected?, .notConnected): reason = " – dropped (out of range, the other phone closed the app or went to the background, or Wi-Fi/Bluetooth off)"
+            case (.connecting?, .notConnected): reason = " – connection failed (invitation declined or timed out, or local network access off)"
+            default: reason = ""
+            }
+            CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)\(reason)",
+                                    level: before == .connected && state == .notConnected ? .warning : nil)
             // Connected, or the invitation ended without connecting: either way none is pending.
             if state != .connecting { self.invitePendingUntil = .distantPast }
             // Camera side: which remote is connected (by install ID), for telling others apart.
@@ -587,6 +609,7 @@ extension RemoteLink: MCSessionDelegate {
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
         guard let first = data.first, let kind = Kind(rawValue: first) else {
             log.error("Unknown message from \(peerID.displayName, privacy: .public)")
+            CaptureDiagnostics.mark("link: unknown message kind \(data.first.map { "\($0)" } ?? "-") from \(peerID.displayName) (\(data.count) bytes) – different app versions?")
             return
         }
         let payload = data.dropFirst()
@@ -610,9 +633,16 @@ extension RemoteLink: MCSessionDelegate {
         case .review:
             guard let review = Self.decodeReview(Data(payload)) else {
                 log.error("Undecodable review from \(peerID.displayName, privacy: .public)")
+            CaptureDiagnostics.mark("link: photo review from \(peerID.displayName) could not be read (\(payload.count) bytes)")
                 return
             }
             DispatchQueue.main.async { self.review = review }
+            return
+        case .diagnosticsRequest:
+            let id = String(decoding: payload, as: UTF8.self)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.sendDiagnostics(requestID: id, to: peerID, in: session) }
+            }
             return
         case .packet:
             break
@@ -643,7 +673,7 @@ extension RemoteLink: MCSessionDelegate {
                 self.busyRetryAfter = .distantPast
             }
             if let command = packet.command {
-                if command != .frameAck { CaptureDiagnostics.mark("link received \(command)") }
+                if command != .frameAck { CaptureDiagnostics.mark("link received \(command.logText)") }
                 self.onCommand?(command)
             }
             if let state = packet.state {
@@ -680,8 +710,101 @@ extension RemoteLink: MCSessionDelegate {
     }
 
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
-    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
-    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {
+        CaptureDiagnostics.mark("link: receiving \(resourceName) from \(peerID.displayName)")
+    }
+
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {
+        // The file is deleted when this returns: move it first.
+        var kept: URL?
+        if let localURL, error == nil {
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent(resourceName)
+            try? FileManager.default.removeItem(at: target)
+            do {
+                try FileManager.default.moveItem(at: localURL, to: target)
+                kept = target
+            } catch {
+                CaptureDiagnostics.mark("link: \(resourceName) received but could not be kept: \(error.localizedDescription)")
+            }
+        }
+        let size = kept.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
+        CaptureDiagnostics.mark(error == nil ? "link: received \(resourceName) (\(size) bytes) from \(peerID.displayName)"
+                                : "link: receiving \(resourceName) failed: \(error!.localizedDescription)")
+        DispatchQueue.main.async {
+            guard let pending = self.pendingDiagnostics, resourceName == "camera-diagnostics-\(pending.id).zip" else { return }
+            self.pendingDiagnostics = nil
+            pending.continuation.resume(returning: kept)
+        }
+    }
+}
+
+// MARK: - Diagnostics over the link
+
+extension RemoteLink {
+    /// Remote side (main): asks the camera phone for its diagnostics file and waits for it.
+    /// Returns the file, or nil with the reason (not connected, older build, no answer in time).
+    @MainActor
+    func requestCameraDiagnostics(timeout: Double = 30) async -> (url: URL?, note: String) {
+        guard let session, let peer = session.connectedPeers.first else {
+            return (nil, "no camera phone connected")
+        }
+        guard remoteState?.diagnosticsSupported == true else {
+            CaptureDiagnostics.mark("diagnostics: camera phone is on an older build without Send diagnostics; not asked")
+            return (nil, "camera phone is on an older build that cannot send its log")
+        }
+        if let old = pendingDiagnostics {
+            pendingDiagnostics = nil
+            old.continuation.resume(returning: nil)
+        }
+        let id = String(UUID().uuidString.prefix(8)).lowercased()
+        var data = Data([Kind.diagnosticsRequest.rawValue])
+        data.append(Data(id.utf8))
+        do {
+            try session.send(data, toPeers: [peer], with: .reliable)
+        } catch {
+            CaptureDiagnostics.mark("diagnostics: request to the camera phone failed: \(error.localizedDescription)")
+            return (nil, "the request could not be sent: \(error.localizedDescription)")
+        }
+        CaptureDiagnostics.mark("diagnostics: asked \(peer.displayName) for its log (request \(id))")
+        let started = Date()
+        let url: URL? = await withCheckedContinuation { continuation in
+            pendingDiagnostics = (id, continuation)
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+                guard let pending = self.pendingDiagnostics, pending.id == id else { return }
+                self.pendingDiagnostics = nil
+                CaptureDiagnostics.mark("diagnostics: no log from the camera phone within \(Int(timeout)) s (request \(id))")
+                pending.continuation.resume(returning: nil)
+            }
+        }
+        let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
+        if url != nil {
+            CaptureDiagnostics.mark("diagnostics: camera phone's log arrived after \(seconds) s")
+            return (url, "camera phone's log included")
+        }
+        return (nil, "the camera phone's log did not arrive (link dropped, or no answer within \(Int(timeout)) s)")
+    }
+
+    /// Camera side (main): makes this phone's diagnostics file and sends it to the asking remote.
+    @MainActor
+    fileprivate func sendDiagnostics(requestID: String, to peer: MCPeerID, in session: MCSession) {
+        CaptureDiagnostics.mark("diagnostics: \(peer.displayName) asked for this phone's log (request \(requestID))")
+        guard let provider = diagnosticsProvider else {
+            CaptureDiagnostics.mark("diagnostics: no log to send (camera screen not open)")
+            return
+        }
+        Task { @MainActor in
+            guard let url = await provider() else {
+                CaptureDiagnostics.mark("diagnostics: this phone's log could not be packed")
+                return
+            }
+            let name = "camera-diagnostics-\(requestID).zip"
+            session.sendResource(at: url, withName: name, toPeer: peer) { error in
+                CaptureDiagnostics.mark(error == nil ? "diagnostics: \(name) sent to \(peer.displayName)"
+                                        : "diagnostics: sending \(name) failed: \(error!.localizedDescription)")
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
 }
 
 extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
@@ -739,6 +862,8 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         log.error("Advertising failed: \(error.localizedDescription, privacy: .public)")
+        let nsError = error as NSError
+        CaptureDiagnostics.mark("link: advertising FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription) (local network access off for justScope?)")
     }
 }
 
@@ -762,5 +887,7 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
 
     func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
         log.error("Browsing failed: \(error.localizedDescription, privacy: .public)")
+        let nsError = error as NSError
+        CaptureDiagnostics.mark("link: looking for the camera phone FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription) (local network access off for justScope?)")
     }
 }

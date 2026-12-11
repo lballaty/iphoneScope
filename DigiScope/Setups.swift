@@ -9,6 +9,7 @@
 //              same path as the start-up restore and then reads the camera back to check it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
 // Created: 2026-12-10
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): user text in log lines marked for redaction
 //
 
 import Foundation
@@ -228,7 +229,7 @@ extension CameraModel {
             // The selected configuration stays selected (operator: "saved under a new name not
             // affecting the current one"); with none selected, the new one becomes the selection.
             if setups.selectedConfiguration == nil { setups.selectedConfiguration = name }
-            CaptureDiagnostics.mark("setups: configuration \"\(name)\" saved as new, from the \(from) (selected stays \(setups.selectedConfiguration.map { "\"\($0)\"" } ?? "none")): \(config.summary)")
+            CaptureDiagnostics.mark("setups: configuration “\(name)” saved as new, from the \(from) (selected stays \(setups.selectedConfiguration.map { "“\($0)”" } ?? "none")): \(config.summary)")
             show("Configuration “\(name)” saved")
 
         case .overwriteConfiguration(let name):
@@ -238,7 +239,7 @@ extension CameraModel {
             }
             let config = currentConfiguration()
             setups.configurations[i].configuration = config
-            CaptureDiagnostics.mark("setups: configuration \"\(name)\" overwritten with the current settings, from the \(from): \(config.summary)")
+            CaptureDiagnostics.mark("setups: configuration “\(name)” overwritten with the current settings, from the \(from): \(config.summary)")
             show("Configuration “\(name)” updated")
 
         case .loadConfiguration(let name):
@@ -263,7 +264,7 @@ extension CameraModel {
             }
             if lib.selectedConfiguration == oldName { lib.selectedConfiguration = name }
             setups = lib
-            CaptureDiagnostics.mark("setups: configuration \"\(oldName)\" renamed \"\(name)\", from the \(from); framings updated: \(linked.isEmpty ? "none" : linked.joined(separator: ", "))")
+            CaptureDiagnostics.mark("setups: configuration “\(oldName)” renamed “\(name)”, from the \(from); framings updated: \(linked.isEmpty ? "none" : linked.map { "“\($0)”" }.joined(separator: ", "))")
 
         case .deleteConfiguration(let name):
             guard setups.configuration(named: name) != nil else {
@@ -276,7 +277,7 @@ extension CameraModel {
             setups = lib
             // Framings keep the name and show it as missing.
             let orphaned = lib.framings.filter { $0.configuration == name }.map(\.name)
-            CaptureDiagnostics.mark("setups: configuration \"\(name)\" deleted, from the \(from); framings now without it: \(orphaned.isEmpty ? "none" : orphaned.joined(separator: ", "))")
+            CaptureDiagnostics.mark("setups: configuration “\(name)” deleted, from the \(from); framings now without it: \(orphaned.isEmpty ? "none" : orphaned.map { "“\($0)”" }.joined(separator: ", "))")
 
         case .saveFraming(let original, var framing):
             framing.name = SetupLibrary.clean(framing.name)
@@ -295,8 +296,8 @@ extension CameraModel {
             }
             lib.framings = SetupLibrary.sortedByName(lib.framings, \.name)
             setups = lib
-            let link = framing.configuration.map { "\"\($0)\"\(setups.configuration(named: $0) == nil ? " (not found)" : "")" } ?? "none"
-            CaptureDiagnostics.mark("setups: framing \"\(framing.name)\" \(original == nil ? "added" : "edited\(original != framing.name ? " (was \"\(original!)\")" : "")"), from the \(from); configuration \(link); fields \(framing.fields)")
+            let link = framing.configuration.map { "“\($0)”\(setups.configuration(named: $0) == nil ? " (not found)" : "")" } ?? "none"
+            CaptureDiagnostics.mark("setups: framing “\(framing.name)” \(original == nil ? "added" : "edited\(original != framing.name ? " (was “\(original!)”)" : "")"), from the \(from); configuration \(link); fields \(framing.fields.map(CaptureDiagnostics.userText))")
 
         case .selectFraming(let name):
             guard let framing = setups.framing(named: name) else {
@@ -305,16 +306,16 @@ extension CameraModel {
             }
             setups.selectedFraming = name
             guard let config = framing.configuration else {
-                CaptureDiagnostics.mark("setups: framing \"\(name)\" selected, from the \(from); it has no configuration, nothing loaded")
+                CaptureDiagnostics.mark("setups: framing “\(name)” selected, from the \(from); it has no configuration, nothing loaded")
                 return
             }
             guard setups.configuration(named: config) != nil else {
-                CaptureDiagnostics.mark("setups: link not found – framing \"\(name)\" selected, from the \(from); its configuration \"\(config)\" does not exist, nothing loaded")
+                CaptureDiagnostics.mark("setups: link not found – framing “\(name)” selected, from the \(from); its configuration “\(config)” does not exist, nothing loaded")
                 setupsNotice = "Configuration “\(config)” not found – nothing loaded"
                 show(setupsNotice!)
                 return
             }
-            CaptureDiagnostics.mark("setups: framing \"\(name)\" selected, from the \(from); loading its configuration \"\(config)\"")
+            CaptureDiagnostics.mark("setups: framing “\(name)” selected, from the \(from); loading its configuration “\(config)”")
             loadConfiguration(named: config, from: from, reason: "loaded for framing \"\(name)\"")
 
         case .deleteFraming(let name):
@@ -326,11 +327,11 @@ extension CameraModel {
             lib.framings.removeAll { $0.name == name }
             if lib.selectedFraming == name { lib.selectedFraming = nil }
             setups = lib
-            CaptureDiagnostics.mark("setups: framing \"\(name)\" deleted, from the \(from)")
+            CaptureDiagnostics.mark("setups: framing “\(name)” deleted, from the \(from)")
 
         case .setFieldLabels(let labels):
             let clean = SetupLibrary.cleanLabels(labels)
-            CaptureDiagnostics.mark("setups: field labels \(setups.fieldLabels) -> \(clean), from the \(from) (framing values kept)")
+            CaptureDiagnostics.mark("setups: field labels \(setups.fieldLabels.map(CaptureDiagnostics.userText)) -> \(clean.map(CaptureDiagnostics.userText)), from the \(from) (framing values kept)")
             setups.fieldLabels = clean
         }
     }
@@ -358,9 +359,9 @@ extension CameraModel {
         setViewEnhanced(c.viewEnhanced)
         setNightMode(c.nightMode)
         setups.selectedConfiguration = name
-        CaptureDiagnostics.mark("setups: configuration \"\(name)\" \(reason), from the \(from): \(c.summary)")
+        CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
         if c.camera.raw && !rawSupported {
-            CaptureDiagnostics.mark("setups: configuration \"\(name)\" has RAW on but this camera has no RAW")
+            CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }
         show("Configuration “\(name)” loaded")
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
@@ -402,9 +403,9 @@ extension CameraModel {
                 }
             }
             if failed.isEmpty {
-                CaptureDiagnostics.mark("setups: configuration \"\(name)\" check PASS – the camera has it (\(text))")
+                CaptureDiagnostics.mark("setups: configuration “\(name)” check PASS – the camera has it (\(text))")
             } else {
-                CaptureDiagnostics.mark("setups: configuration \"\(name)\" check FAIL – \(failed.joined(separator: "; ")) (\(text))")
+                CaptureDiagnostics.mark("setups: configuration “\(name)” check FAIL – \(failed.joined(separator: "; ")) (\(text))")
                 // Shown on both phones: the user must not believe a setting is on when it is not.
                 // "camera: exposure manual 0.01 s ISO 80" -> "exposure"
                 let items = failed.map { $0.split(separator: ":").last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? $0 }

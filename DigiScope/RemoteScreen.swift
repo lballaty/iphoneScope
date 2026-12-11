@@ -6,7 +6,7 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (area sent to the camera phone, older camera told)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): Send diagnostics in the ⋯ menu (with the camera phone's log)
 //
 
 import SwiftUI
@@ -109,6 +109,7 @@ struct RemoteScreen: View {
         }
         .padding(.bottom, fullScreen ? 0 : 8)
         .background(Color.black.ignoresSafeArea())
+        .diagnosticsProgress()
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .nightMode(nightMode)
@@ -135,6 +136,7 @@ struct RemoteScreen: View {
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
             battery.start()
+            DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
             LoupeSelfTest.runIfRequested()
             if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "remote, restored") }
             SetupsRemoteTest.startIfRequested(link: link)
@@ -315,6 +317,7 @@ struct RemoteScreen: View {
                     Toggle("Camera phone screen off", isOn: Binding(get: { state.screenDark },
                                                                     set: { link.send(.setScreenDark($0)) }))
                 }
+                Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 // An iPad is the remote only.
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
@@ -324,6 +327,16 @@ struct RemoteScreen: View {
             }
         }
         .padding(.horizontal)
+    }
+
+    /// Send diagnostics: this phone's log, and the camera phone's when one is connected.
+    private func sendDiagnostics() {
+        let remoteLink = link
+        var cameraLog: (@MainActor () async -> (url: URL?, note: String))?
+        if remoteLink.connectedPeer != nil {
+            cameraLog = { await remoteLink.requestCameraDiagnostics() }
+        }
+        DiagnosticsSender.shared.send(summary: { remoteLink.diagnosticsSummary() }, cameraLog: cameraLog)
     }
 
     /// Diagnostics sample picture: a scope-like circle on black, the camera's 3:4 portrait shape.
