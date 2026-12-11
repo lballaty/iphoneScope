@@ -6,7 +6,7 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls test and UI-test bridge, readback logging, touch logging
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): logs the locked focus it shows (asked/reached pair)
 //
 
 import SwiftUI
@@ -201,6 +201,13 @@ struct RemoteScreen: View {
                 guard let now = link.remoteState else { return }
                 CaptureDiagnostics.mark("controls test step \(step): remote shows after 1 s \(RemoteLink.controlsSummary(now)); \(ControlsTest.appSummary(now))")
             }
+        }
+        .onChange(of: link.remoteState.flatMap { $0.isFocusLocked ? $0.lensPosition : nil }) { _, lens in
+            // Asked/reached pair on this side too: "link sent setLensPosition(asked)" above, and
+            // here the lens position the camera reports reaching (shown on this screen). A step that
+            // did not move the lens shows as no new line (2026-12-11: focus ± did nothing).
+            guard let lens else { return }
+            CaptureDiagnostics.mark(String(format: "remote shows focus locked at lens %.4f (as the camera reports it)", lens))
         }
         .onChange(of: link.remoteState?.nightMode) { _, on in
             if let on { localNightMode = on }
@@ -453,6 +460,8 @@ struct RemoteScreen: View {
             tap: { loupeFocusTap($0) },
             // Area moves by minus a quarter of the drag fraction.
             stepForHundredth: CGSize(width: -0.04, height: -0.04),
+            // The remote's loupe picture is the crop itself: a tap moves a quarter of its fraction.
+            tapScale: CGSize(width: 0.25, height: 0.25),
             savedKeys: ["remoteLoupe", Self.loupeAreaKey]), phone: "remote")
     }
 

@@ -325,10 +325,13 @@ final class ControlsTest {
             Self.near("camera app zoom vs device", c.rb.zoom, cam.zoom, 0.02, "%.2f"),
             Self.near("camera app EV vs device", Double(c.rb.bias), Double(cam.exposureBias), 0.05, "%.2f"),
         ]
+        // The shown focus is the real lens position (it stops only at positions 1/255 apart):
+        // after ±, ∞, a slider release or a load, both screens show exactly where the lens is.
+        // Was ±0.006 (more than one position), which let "asked, not reached" pass (2026-12-11 21:24).
         if cam.isFocusLocked {
-            out.append(Self.near("shown lens", Double(c.rb.lens), Double(s.lensPosition), 0.006))
-            out.append(Self.near("camera app lens vs device", Double(c.rb.lens), Double(cam.lensPosition), 0.006))
-            if let shown = c.slider("Focus") { out.append(Self.near("Focus slider shows", Double(c.rb.lens), shown, 0.006)) }
+            out.append(Self.near("shown lens = real lens", Double(c.rb.lens), Double(s.lensPosition), 0.0005, "%.4f"))
+            out.append(Self.near("camera app lens = real lens", Double(c.rb.lens), Double(cam.lensPosition), 0.0005, "%.4f"))
+            if let shown = c.slider("Focus") { out.append(Self.near("Focus slider shows real lens", Double(c.rb.lens), shown, 0.0005, "%.4f")) }
         }
         if cam.isManualExposure || cam.isExposureLocked {
             out.append(Self.rel("shown shutter", c.rb.duration, s.exposureDuration, 0.03))

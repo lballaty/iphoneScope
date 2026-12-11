@@ -429,6 +429,9 @@ struct CameraScreen: View {
             tap: { p in loupeFocusTap(at: CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height)) },
             // Area moves by minus the drag over the fitted picture's size, divided by 4.
             stepForHundredth: CGSize(width: -0.04 * r.width, height: -0.04 * r.height),
+            // A tap moves 1/4 of its view distance, measured against the picture fitted in the
+            // preview (which is narrower than the view when the panel below is tall).
+            tapScale: CGSize(width: previewSize.width / (4 * r.width), height: previewSize.height / (4 * r.height)),
             savedKeys: ["cameraLoupe", Self.loupeAreaKey]), phone: "camera")
     }
 

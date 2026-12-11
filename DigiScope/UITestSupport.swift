@@ -28,7 +28,16 @@ enum UITestSupport {
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.
     static func putBackKeysIfRequested() {
-        guard CaptureDiagnostics.isEnabled, let text = UserDefaults.standard.string(forKey: "diagPutBackKeys") else { return }
+        // Read from the launch arguments, not UserDefaults: UserDefaults drops an argument value that
+        // looks like a property list but isn't one (JSON starting with "{"), so this put-back never ran
+        // (device suite 2026-12-11 21:39: camera panelTab left on Shoot; reproduced on the Mac).
+        let args = ProcessInfo.processInfo.arguments
+        guard CaptureDiagnostics.isEnabled, let i = args.firstIndex(of: "-diagPutBackKeys") else { return }
+        guard i + 1 < args.count else {
+            CaptureDiagnostics.mark("put back keys: FAIL – -diagPutBackKeys has no value")
+            return
+        }
+        let text = args[i + 1]
         guard let data = text.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             CaptureDiagnostics.mark("put back keys: FAIL – could not read \(text.prefix(80))")

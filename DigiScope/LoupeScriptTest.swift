@@ -32,6 +32,8 @@ enum LoupeScriptTest {
         var tap: (CGPoint) -> CGPoint?
         /// One drag step that moves the area by +0.01 of the frame each way, in the drag's unit.
         var stepForHundredth: CGSize
+        /// How far (in picture units) a tap moves per 1.0 of the loupe view from its middle.
+        var tapScale: CGSize
         /// This phone's saved loupe keys (on/off, area): put back exactly as found at the end,
         /// including removing a key that was not there, so the device is left as it was.
         var savedKeys: [String]
@@ -145,14 +147,13 @@ enum LoupeScriptTest {
             }
             at(1.5) {
                 let p = d.tap(CGPoint(x: 0.75, y: 0.25))
-                // Remote: exactly area + (p - 0.5) / 4. Camera phone: the screen's aspect differs from
-                // the picture's, so only the direction and a loose size are checked there.
-                let ok: Bool
-                if let p {
-                    ok = d.phone == "remote" ? (near(p.x, 0.6625) && near(p.y, 0.5375))
-                                             : (p.x > 0.6 && p.y < 0.6 && p.x < 0.75 && p.y > 0.45)
-                } else { ok = false }
-                check("tap off-centre", ok, p.map { String(format: "%.4f,%.4f", $0.x, $0.y) } ?? "nil")
+                // Exactly area + (tap - 0.5) × tapScale (remote: 1/4; camera phone: 1/4 measured
+                // against the picture fitted in its preview, whose size depends on the layout: the
+                // old loose limit x < 0.75 failed with a short preview, device suite 2026-12-11 21:37).
+                let ex = 0.6 + 0.25 * d.tapScale.width, ey = 0.6 - 0.25 * d.tapScale.height
+                let ok = p.map { near($0.x, ex) && near($0.y, ey) } ?? false
+                check("tap off-centre", ok, (p.map { String(format: "%.4f,%.4f", $0.x, $0.y) } ?? "nil")
+                      + String(format: " (expected %.4f,%.4f)", ex, ey))
             }
             // A long drag is clamped at the frame's edge.
             for _ in 0..<10 {

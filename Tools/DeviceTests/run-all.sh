@@ -3,14 +3,15 @@
 # Description: The whole device regression suite on the wired camera phone and remote, in order:
 #              found state (preferences of both devices, crash-report lists), build and install,
 #              settings backup, capture regression, settings persistence, the all-controls test both
-#              ways, the movable loupe, the user-simulation UI tests (unless --no-ui), restore, the
+#              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
+#              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
 #              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe ui"
+UI=1; ONLY="regression settings controls loupe shutter ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -47,6 +48,7 @@ for t in ${=ONLY}; do
     settings) zsh "$HERE/settings.sh" ;;
     controls) zsh "$HERE/controls.sh" ;;
     loupe) zsh "$HERE/loupe.sh" ;;
+    shutter) zsh "$HERE/shutter.sh" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done
@@ -54,8 +56,15 @@ done
 # Restore and compare with the found state.
 require_unlocked
 install_app "$C" "$APP" camera
+restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")"
 rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")"
+# The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
+for side in camera remote; do
+  line=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"put back keys[^"]*"' | tail -1)
+  if [[ -n $line && $line != *FAIL* ]]; then result "put-back-$side" PASS "${line#*: }"; else result "put-back-$side" FAIL "${line:-no put back keys line}"; fi
+done
 # Once more without arguments, as the user opens it.
 cam camera_plain 5
 rem remote_plain 5
