@@ -42,7 +42,8 @@ At this shutter speed neither blurs a photo; both move or bend it slightly from 
 
 1. **Built: picture movement for the shake dot and Steady** (`ImageMotionMeter.swift`). The dot shows the worse of
    the sensors and the picture; the picture's level is the blur a photo would get at the current shutter speed
-   (still < 0.25 px, settling < 1 px; > 150 px/s or a sudden loss of every tile match = bump). Steady waits for
+   (still < 0.5 px, settling < 1.5 px; > 600 px/s or a sudden loss of every tile match = bump; two checks in a
+   row; first second after start/zoom ignored; tuned on the device 2026-12-11, see below). Steady waits for
    both. Thresholds are first guesses from this material.
 2. **Built instead of a new "Sharpest of N" mode: Burst and Stack rank frames by picture movement as well as
    sharpness**, one log line per frame. A separate mode would pick noise at fast shutters (row "sharpness spread").
@@ -55,6 +56,16 @@ The capture log now records shimmer for every photo ("capture … shimmer X px")
 above ~0.5 photo px between checks, or the lead's planned 2–3× zoom material shows Stack losing mid-band detail
 against a single frame, re-run the prototype on that material. A device version would also need the warp done on
 the GPU (a Core Image kernel), not in Swift loops.
+
+## Device session 1 (iPhone 12 on the scope, 2026-12-11 15:27-15:35 UTC)
+
+- The live frames are **not stabilised** (the 5 s test video was): the picture moved 40-200 photo px/s in the
+  breeze while the sensors read 0.003-0.004 rad/s. With the first thresholds (0.25 / 1 px, bump 150 px/s) the dot
+  changed 148 times in 7 minutes, and each camera start read 240-400 px/s for a check or two (camera settling).
+  Changed: still < 0.5 px, settling < 1.5 px, bump > 600 px/s, two checks in a row, 1 s warm-up.
+- Cost: through Core Image the check took 6.9 ms (about 10% of a core at 15 a second). Now read straight from the
+  frame's brightness plane with Accelerate: the same speeds (median 11.5 vs 11.4 photo px/s on the test video) at
+  about a fifth of the cost on the Mac; the device figure comes from session 2.
 
 ## Re-running
 

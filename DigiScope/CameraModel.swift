@@ -234,8 +234,9 @@ final class CameraModel: NSObject, ObservableObject {
         var black = 0.0, blackCount = 0
         /// Motion trigger: making the small picture (grid) and comparing it (feed).
         var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
-        /// Picture steadiness (movement measured from the picture).
-        var picture = 0.0, pictureCount = 0
+        /// Picture steadiness (movement measured from the picture); checks that needed the slower
+        /// Core Image route because the frame wasn't YUV.
+        var picture = 0.0, pictureCount = 0, pictureSlowPath = 0
     }
 
     // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
@@ -248,6 +249,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var framePhotoLongSide: Float = 4032
     /// Picture speed peak during each capture, for ranking Burst and Stack frames (any queue).
     private let picturePeaks = PicturePeakRecorder()
+    /// Once-a-second picture summary for the log (frameQueue).
+    private var pictureSecond = PictureSummary()
     /// Latest picture sample, for the per-capture log line (any queue).
     private let latestPicture = OSAllocatedUnfairLock<PictureSteadiness.Sample?>(initialState: nil)
     /// Recent picture speeds (main): time, photo px/s.
@@ -658,7 +661,7 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (%d by the slow path)",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -666,7 +669,7 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
                                            w.blackCount, ms(w.black, w.blackCount),
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
-                                           w.pictureCount, ms(w.picture, w.pictureCount)))
+                                           w.pictureCount, ms(w.picture, w.pictureCount), w.pictureSlowPath))
         }
     }
 
@@ -754,23 +757,24 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// A picture-steadiness sample from the frame queue (main).
-    private func handlePictureSample(_ sample: PictureSteadiness.Sample?) {
+    private func handlePictureSample(_ sample: PictureSteadiness.Sample) {
         let now = Date()
-        if let sample, sample.jumped {
+        if sample.jumped {
             CaptureDiagnostics.mark("picture steadiness: picture jumped (no tile matched, \(sample.tiles) of 16 with detail): shaking")
         }
-        guard let sample, sample.jumped || sample.tiles >= PictureSteadiness.minimumTiles else {
+        guard sample.measurable else {
             if pictureLevel != nil {
-                CaptureDiagnostics.mark("picture steadiness: not measurable (\(sample.map { "\($0.tiles) of 16 tiles with detail" } ?? "no reading")); sensors decide alone")
+                CaptureDiagnostics.mark("picture steadiness: not measurable (\(sample.tiles) of 16 tiles with detail); sensors decide alone")
             }
             pictureLevel = nil
             pictureCalmSince = nil
             updateShakeLevel(now)
             return
         }
-        recentPictureSpeed.append((now, sample.speed))
+        // Two checks in a row: the confirmed speed (see PictureSteadiness.Sample).
+        recentPictureSpeed.append((now, sample.confirmedSpeed))
         recentPictureSpeed.removeAll { now.timeIntervalSince($0.0) > PictureSteadiness.window }
-        let speed = recentPictureSpeed.map(\.1).max() ?? sample.speed
+        let speed = recentPictureSpeed.map(\.1).max() ?? sample.confirmedSpeed
         let level = PictureSteadiness.level(speed: speed, exposure: exposureDuration)
         if pictureLevel == nil {
             CaptureDiagnostics.mark("picture steadiness: measuring (\(sample.tiles) of 16 tiles with detail)")
@@ -778,7 +782,7 @@ final class CameraModel: NSObject, ObservableObject {
         pictureLevel = level
         pictureLevelAt = now
         // Calm uses this sample's speed, not the window peak, as the sensors' calmSince does.
-        if PictureSteadiness.level(speed: sample.speed, exposure: exposureDuration) == .still {
+        if PictureSteadiness.level(speed: sample.confirmedSpeed, exposure: exposureDuration) == .still {
             if pictureCalmSince == nil { pictureCalmSince = now }
         } else {
             pictureCalmSince = nil
@@ -2060,11 +2064,9 @@ final class CameraModel: NSObject, ObservableObject {
                     // Picture speed: the peak during the capture; a quick capture can fall between two
                     // picture checks (every ~67 ms), so then the latest check if under 0.3 s old.
                     let latest = self.latestPicture.withLock { $0 }
-                    let fresh = latest.flatMap {
-                        CACurrentMediaTime() - $0.time < 0.3 && ($0.jumped || $0.tiles >= PictureSteadiness.minimumTiles) ? $0 : nil
-                    }
+                    let fresh = latest.flatMap { CACurrentMediaTime() - $0.time < 0.3 && $0.measurable ? $0 : nil }
                     let duringCapture = self.picturePeaks.end(pictureToken)
-                    let pictureSpeed = duringCapture ?? fresh?.speed
+                    let pictureSpeed = duringCapture ?? fresh?.confirmedSpeed
                     CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@ (%@), shimmer %@, shutter 1/%.0f s",
                                                    id, peak,
                                                    pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px", $0, $0 * Float(exposure)) } ?? "not measured",
@@ -2345,19 +2347,22 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         if wantPicture {
             lastPictureCheck = frameTime
-            let frameLong = Float(max(frame.extent.width, frame.extent.height))
-            let sample = pictureSteadiness.analyse(frame, time: frameTime,
+            let frameLong = Float(max(CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer)))
+            let sample = pictureSteadiness.analyse(pixelBuffer, fallback: { frame }, time: frameTime,
                                                    photoScale: framePhotoLongSide / max(frameLong, 1),
                                                    context: ciContext)
             if let sample {
                 frameWork.picture += sample.cost
                 frameWork.pictureCount += 1
-                if sample.jumped || sample.tiles >= PictureSteadiness.minimumTiles {
-                    picturePeaks.record(sample.speed)
-                }
+                if !sample.fastPath { frameWork.pictureSlowPath += 1 }
+                if sample.measurable { picturePeaks.record(sample.confirmedSpeed) }
+                latestPicture.withLock { $0 = sample }
+                pictureSecond.add(sample)
+                if let line = pictureSecond.lineIfDue(now: frameTime) { CaptureDiagnostics.mark(line) }
+                // Nil (first frame, warm-up) changes nothing: the dot keeps the sensors' level until a
+                // measurement arrives, and a stale one is ignored after 0.5 s.
+                DispatchQueue.main.async { self.handlePictureSample(sample) }
             }
-            latestPicture.withLock { $0 = sample }
-            DispatchQueue.main.async { self.handlePictureSample(sample) }
         }
 
         if wantDetect {

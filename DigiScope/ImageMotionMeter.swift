@@ -212,6 +212,40 @@ final class ImageMotionMeter {
         return (greyPixels(small, width: side, height: side, context: context), Float(1 / scale))
     }
 
+    /// Grey analysis square straight from a camera frame's brightness (Y) plane, with Accelerate and no
+    /// Core Image: on an iPhone 12 the Core Image route cost 6.9 ms per check (2026-12-11, Release),
+    /// about 10% of a core at 15 checks a second. The square is in the sensor's own (landscape)
+    /// orientation; only the size of the movement is used, so that doesn't matter. Nil if the frame
+    /// isn't bi-planar YUV (then use grey(from: CIImage)).
+    static func grey(from pixelBuffer: CVPixelBuffer, fraction: CGFloat) -> (pixels: [Float], framePixelsPerUnit: Float)? {
+        let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
+        guard format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+                || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+              CVPixelBufferGetPlaneCount(pixelBuffer) >= 2 else { return nil }
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0), height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+        let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+        let crop = Int(CGFloat(min(width, height)) * fraction)
+        guard crop >= side / 2, let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return nil }
+        let x0 = (width - crop) / 2, y0 = (height - crop) / 2
+        var source = vImage_Buffer(data: base + y0 * rowBytes + x0, height: vImagePixelCount(crop),
+                                   width: vImagePixelCount(crop), rowBytes: rowBytes)
+        var small = [UInt8](repeating: 0, count: side * side)
+        let error = small.withUnsafeMutableBytes { bytes -> vImage_Error in
+            var destination = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(side),
+                                            width: vImagePixelCount(side), rowBytes: side)
+            return vImageScale_Planar8(&source, &destination, nil, vImage_Flags(kvImageNoFlags))
+        }
+        guard error == kvImageNoError else { return nil }
+        let count = vDSP_Length(side * side)
+        var grey = [Float](repeating: 0, count: side * side)
+        vDSP_vfltu8(small, 1, &grey, 1, count)
+        var scale: Float = 1 / 255
+        vDSP_vsmul(grey, 1, &scale, &grey, 1, count)
+        return (grey, Float(crop) / Float(side))
+    }
+
     /// Grey values (0...1, row-major from the top) of an image's (0, 0, width, height) area.
     static func greyPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> [Float] {
         var rgba = [UInt8](repeating: 0, count: width * height * 4)
@@ -238,22 +272,32 @@ final class PictureSteadiness {
     static let fraction: CGFloat = 0.25
     /// Fewer usable tiles than this (of 16): the picture has too little detail; sensors decide alone.
     static let minimumTiles = 4
-    /// Level from the blur a photo would get at the current shutter speed: still under 0.25 photo px,
-    /// settling under 1 px. A picture moving faster than `jumpSpeed` is shaking whatever the shutter
-    /// (a bump). First guesses from the 2026-12-11 railing test (1x, 1/332 s, breeze): picture speed
-    /// median 14, max 53 photo px/s (5 s video, checked 15 times a second), i.e. under 0.2 px of blur
-    /// per photo, while the motion sensors read 0.002-0.007 rad/s (their still threshold is 0.02).
-    static let stillBlur: Float = 0.25
-    static let settlingBlur: Float = 1.0
-    static let jumpSpeed: Float = 150
+    /// Level from the blur a photo would get at the current shutter speed: still under half a photo
+    /// pixel (below what a photo resolves), settling under 1.5 px. A picture moving faster than
+    /// `jumpSpeed` (40 photo px in one check) is shaking whatever the shutter: a bump.
+    /// Tuned 2026-12-11 on the iPhone 12 on the scope in a breeze (unstabilised live frames, 1/331 s):
+    /// the picture moved 40-200 photo px/s while the motion sensors read 0.003-0.004 rad/s. With the
+    /// first guesses (0.25 / 1.0 px, bump 150 px/s, from the stabilised test video's 14-53 px/s) the
+    /// dot changed 148 times in 7 minutes. Ordinary tremor must not read as a bump.
+    static let stillBlur: Float = 0.5
+    static let settlingBlur: Float = 1.5
+    static let jumpSpeed: Float = 600
     /// Speed is the peak over this window, so the dot doesn't flicker (as for the sensors).
     static let window = 0.3
+    /// After the measurement (re)starts (camera start, zoom change, a gap in frames), checks are
+    /// ignored for this long: the camera is still settling (exposure, focus, the restored zoom), and
+    /// on the iPhone 12 the first checks read 240-400 photo px/s with the scope still (2026-12-11).
+    static let warmUp = 1.0
 
     struct Sample {
         /// Presentation time of the frame (seconds).
         var time: Double
         /// Whole-picture speed, photo pixels per second.
         var speed: Float
+        /// The lower of this check's and the previous check's speed: a level needs two checks in a
+        /// row, so one odd check (a capture, an exposure step) doesn't flip the dot. Used for the
+        /// level, Steady and ranking; `speed` is logged.
+        var confirmedSpeed: Float
         /// Tile disagreement since the previous analysed frame, photo pixels (air shimmer).
         var shimmer: Float
         var tiles: Int
@@ -264,42 +308,68 @@ final class PictureSteadiness {
         /// set to jumpSpeed. Tested 2026-12-11: a 20 px/frame jump on the real video otherwise
         /// read as "no detail" and was ignored.
         var jumped = false
+        /// The frame came through the fast brightness-plane path (false: Core Image fallback).
+        var fastPath = true
+        /// Enough detail to measure (or a jump). False: the sensors decide alone.
+        var measurable: Bool { jumped || tiles >= PictureSteadiness.minimumTiles }
     }
 
     private let meter = ImageMotionMeter()
     private var lastTime: Double?
     /// Time of the last frame with enough detail to measure (frameQueue).
     private var lastMeasured: Double?
+    /// When the measurement (re)started, for the warm-up (frameQueue).
+    private var startedAt: Double?
+    /// Previous measurable check's speed, for confirmedSpeed (frameQueue).
+    private var previousSpeed: Float?
 
     /// Forgets the previous frame (zoom changed, camera restarted). frameQueue.
     func reset() {
         meter.reset()
         lastTime = nil
         lastMeasured = nil
+        startedAt = nil
+        previousSpeed = nil
     }
 
-    /// frameQueue. photoScale: photo pixels per live-frame pixel. Nil for the first frame, a gap of
-    /// more than half a second, or a picture without enough detail (unless that follows a measured
-    /// frame within a second: then a jump).
-    func analyse(_ frame: CIImage, time: Double, photoScale: Float, context: CIContext) -> Sample? {
+    /// frameQueue. photoScale: photo pixels per live-frame pixel. `fallback` makes the frame for the
+    /// Core Image route when the buffer isn't YUV. Nil (ignore) for the first frame, after a gap of
+    /// more than half a second, and during the warm-up; otherwise a sample, `measurable` false when
+    /// the picture has too little detail (a loss of every match within a second of a measured frame
+    /// is a jump instead).
+    func analyse(_ pixelBuffer: CVPixelBuffer, fallback: () -> CIImage, time: Double, photoScale: Float,
+                 context: CIContext) -> Sample? {
         let started = CACurrentMediaTime()
-        let grey = ImageMotionMeter.grey(from: frame, context: context, fraction: Self.fraction)
+        let fast = ImageMotionMeter.grey(from: pixelBuffer, fraction: Self.fraction)
+        let grey = fast ?? ImageMotionMeter.grey(from: fallback(), context: context, fraction: Self.fraction)
         let reading = meter.feed(grey.pixels, framePixelsPerUnit: grey.framePixelsPerUnit)
         let previous = lastTime
         lastTime = time
-        guard let previous, time > previous, time - previous < 0.5 else { return nil }
+        guard let previous, time > previous, time - previous < 0.5 else {
+            startedAt = time
+            previousSpeed = nil
+            return nil
+        }
+        if let startedAt, time - startedAt < Self.warmUp { return nil }
+        let cost = CACurrentMediaTime() - started
         guard let reading, reading.tilesUsed >= Self.minimumTiles else {
             if let lastMeasured, time - lastMeasured < 1 {
-                return Sample(time: time, speed: Self.jumpSpeed, shimmer: 0, tiles: reading?.tilesUsed ?? 0,
-                              cost: CACurrentMediaTime() - started, jumped: true)
+                let confirmed = min(Self.jumpSpeed, previousSpeed ?? Self.jumpSpeed)
+                previousSpeed = Self.jumpSpeed
+                return Sample(time: time, speed: Self.jumpSpeed, confirmedSpeed: confirmed, shimmer: 0,
+                              tiles: reading?.tilesUsed ?? 0, cost: cost, jumped: true, fastPath: fast != nil)
             }
-            return nil
+            previousSpeed = nil
+            return Sample(time: time, speed: 0, confirmedSpeed: 0, shimmer: 0, tiles: reading?.tilesUsed ?? 0,
+                          cost: cost, fastPath: fast != nil)
         }
         lastMeasured = time
         let unit = reading.framePixelsPerUnit * photoScale
-        return Sample(time: time, speed: reading.magnitude * unit / Float(time - previous),
-                      shimmer: reading.shimmer * unit, tiles: reading.tilesUsed,
-                      cost: CACurrentMediaTime() - started)
+        let speed = reading.magnitude * unit / Float(time - previous)
+        let confirmed = min(speed, previousSpeed ?? speed)
+        previousSpeed = speed
+        return Sample(time: time, speed: speed, confirmedSpeed: confirmed, shimmer: reading.shimmer * unit,
+                      tiles: reading.tilesUsed, cost: cost, fastPath: fast != nil)
     }
 
     /// Level for a picture speed (photo px/s) at a shutter speed (seconds).
@@ -356,5 +426,43 @@ final class PicturePeakRecorder {
     func end(_ token: Int) -> Float? {
         let peak = state.withLock { $0.open.removeValue(forKey: token) } ?? -1
         return peak >= 0 ? peak : nil
+    }
+}
+
+/// Once-a-second summary of the picture checks for the diagnostics log (frameQueue): an unbiased
+/// record of the picture's movement. The dot's change lines alone showed only the moments it changed
+/// (2026-12-11), which made the tremor look worse than it was.
+struct PictureSummary {
+    private var speeds: [Float] = []
+    private var shimmers: [Float] = []
+    private var minTiles = Int.max
+    private var cost = 0.0
+    private var count = 0
+    private var notMeasurable = 0
+    private var jumps = 0
+    private var slow = 0
+    private var since: Double?
+
+    mutating func add(_ s: PictureSteadiness.Sample) {
+        count += 1
+        cost += s.cost
+        if !s.fastPath { slow += 1 }
+        if s.jumped { jumps += 1 } else if !s.measurable { notMeasurable += 1 } else {
+            speeds.append(s.speed)
+            shimmers.append(s.shimmer)
+            minTiles = min(minTiles, s.tiles)
+        }
+    }
+
+    /// The line for the last second, once a second (nil otherwise); starts a new second.
+    mutating func lineIfDue(now: Double) -> String? {
+        guard let start = since else { since = now; return nil }
+        guard now - start >= 1, count > 0 else { return nil }
+        defer { self = PictureSummary(); since = now }
+        let sorted = speeds.sorted()
+        func at(_ q: Double) -> Float { sorted.isEmpty ? -1 : sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * q))] }
+        return String(format: "picture second: %d checks (%d measured, %d no detail, %d jumps, %d slow path), speed median %.1f max %.1f photo px/s, shimmer median %.2f px, fewest tiles %d, %.2f ms per check",
+                      count, speeds.count, notMeasurable, jumps, slow, at(0.5), at(1), TileCorrelator.median(shimmers),
+                      minTiles == Int.max ? 0 : minTiles, cost / Double(count) * 1000)
     }
 }
