@@ -85,6 +85,8 @@ final class PhotoTransferService: ObservableObject {
 
     // Camera side (main thread).
     private var inFlight: String?
+    /// When the item in flight started sending (main), for the timing line.
+    private var sendStarted: Date?
     private var ackTimer: Timer?
     private var retryScheduled = false
     /// The connected remote's answer about Photos access (nil = not asked yet).
@@ -292,8 +294,11 @@ final class PhotoTransferService: ObservableObject {
         let pending = queue.pending
         status.sending = "\(item.kind.rawValue) 1 of \(pending.count)"
         sendStatus()
-        CaptureDiagnostics.mark("transfer: sending \(item.label), attempt \(item.sendAttempts + 1)")
+        CaptureDiagnostics.mark(String(format: "transfer: sending %@, attempt %d, %.0f s after it was taken; link %@",
+                                       item.label, item.sendAttempts + 1, Date().timeIntervalSince(item.created),
+                                       LinkNetwork.shared.summary))
         let started = Date()
+        sendStarted = started
         sendFiles(item, index: 0, link: link, started: started)
     }
 
@@ -317,15 +322,22 @@ final class PhotoTransferService: ObservableObject {
         let file = item.files[index]
         let name = ["xfer", item.id, item.kind.rawValue, file.role, String(index), String(item.files.count),
                     (file.name as NSString).pathExtension].joined(separator: "|")
+        let fileStarted = Date()
         link.sendFile(at: queue.fileURL(item, file), name: name) { [weak self] error in
             DispatchQueue.main.async {
                 guard let self, self.inFlight == item.id else { return }
+                let seconds = Date().timeIntervalSince(fileStarted)
                 if let error {
-                    CaptureDiagnostics.mark("transfer: sending \(file.role) of \(item.label) FAILED: \(error.localizedDescription); kept, will send again")
+                    CaptureDiagnostics.mark(String(format: "transfer: sending %@ of %@ FAILED after %.2f s (attempt %d): %@; kept, will send again",
+                                                   file.role, item.label, seconds, item.sendAttempts + 1, error.localizedDescription))
                     self.queue.record(failure: "Sending failed: \(error.localizedDescription)", for: item.id)
                     self.inFlight = nil
                     self.retryLater()
                 } else {
+                    CaptureDiagnostics.mark(String(format: "transfer: file %@ of %@ %d/%d: %@ in %.2f s (%.1f MB/s), attempt %d",
+                                                   file.role, item.kind.rawValue + " " + item.id.prefix(8), index + 1, item.files.count,
+                                                   TransferQueue.megabytes(file.size), seconds,
+                                                   Double(file.size) / 1_000_000 / max(seconds, 0.001), item.sendAttempts + 1))
                     self.sendFiles(item, index: index + 1, link: link, started: started)
                 }
             }
@@ -359,7 +371,14 @@ final class PhotoTransferService: ObservableObject {
 
     private func handleAck(_ ack: TransferAck) {
         ackTimer?.invalidate()
+        let item = queue.pending.first { $0.id == ack.id }
         let result = queue.confirm(id: ack.id, remoteHashes: ack.hashes, saved: ack.saved, error: ack.error)
+        if let item, inFlight == ack.id, let sent = sendStarted {
+            // One line per item with every timing, for the transfer-time table.
+            CaptureDiagnostics.mark(String(format: "transfer: timing %@: %@, send start to answer %.2f s, taken to answer %.0f s, attempt %d",
+                                           item.label, "\(result)", Date().timeIntervalSince(sent),
+                                           Date().timeIntervalSince(item.created), item.sendAttempts + 1))
+        }
         if inFlight == ack.id { inFlight = nil }
         switch result {
         case .done:
@@ -581,7 +600,21 @@ final class PhotoTransferService: ObservableObject {
 
     /// Session queue, inside the delegate call (the temporary file is removed when it returns):
     /// hashes the file and moves it into the inbox; saves and confirms once the item is complete.
+    /// Session queue: when each file started arriving (by resource name), for its receive time.
+    private let receiveLock = NSLock()
+    private var receiveStarted: [String: Date] = [:]
+
+    func fileStarting(name: String) {
+        receiveLock.lock(); receiveStarted[name] = Date(); receiveLock.unlock()
+    }
+
+    private func receiveSeconds(name: String) -> Double? {
+        receiveLock.lock(); defer { receiveLock.unlock() }
+        return receiveStarted.removeValue(forKey: name).map { Date().timeIntervalSince($0) }
+    }
+
     func fileReceived(name: String, at url: URL?, error: Error?) {
+        let took = receiveSeconds(name: name)
         let parts = name.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 7, parts[0] == "xfer", let count = Int(parts[5]) else {
             CaptureDiagnostics.mark("transfer: remote: unexpected file \(name) ignored")
@@ -589,7 +622,7 @@ final class PhotoTransferService: ObservableObject {
         }
         let id = parts[1], kind = TransferKind(rawValue: parts[2]) ?? .photo, role = parts[3], ext = parts[6]
         if let error {
-            CaptureDiagnostics.mark("transfer: remote: receiving \(role) of \(id.prefix(8)) FAILED: \(error.localizedDescription)")
+            CaptureDiagnostics.mark("transfer: remote: receiving \(role) of \(id.prefix(8)) FAILED after \(took.map { String(format: "%.2f s", $0) } ?? "unknown time"): \(error.localizedDescription)")
             return
         }
         guard let url else { return }
@@ -603,7 +636,8 @@ final class PhotoTransferService: ObservableObject {
             let hash = try TransferHash.sha256(fileAt: dest)
             try Data(hash.utf8).write(to: dir.appendingPathComponent("\(role).sha256"))
             let size = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value ?? 0
-            CaptureDiagnostics.mark("transfer: remote: received \(role) of \(kind.rawValue) \(id.prefix(8)), \(TransferQueue.megabytes(size)), sha256 \(hash.prefix(12))")
+            let timing = took.map { String(format: " in %.2f s (%.1f MB/s)", $0, Double(size) / 1_000_000 / max($0, 0.001)) } ?? ""
+            CaptureDiagnostics.mark("transfer: remote: received \(role) of \(kind.rawValue) \(id.prefix(8)), \(TransferQueue.megabytes(size))\(timing), sha256 \(hash.prefix(12)); link \(LinkNetwork.shared.summary)")
         } catch {
             CaptureDiagnostics.mark("transfer: remote: could not keep \(role) of \(id.prefix(8)): \(error.localizedDescription)")
             return
@@ -646,6 +680,7 @@ final class PhotoTransferService: ObservableObject {
             DispatchQueue.main.async { self.checkPhotosAccess(reason: "an item arrived", mayOfferPrompt: false) }
             return
         }
+        let saveStarted = Date()
         PHPhotoLibrary.shared().performChanges({
             let request = PHAssetCreationRequest.forAsset()
             let options = PHAssetResourceCreationOptions()
@@ -664,7 +699,7 @@ final class PhotoTransferService: ObservableObject {
         }) { ok, error in
             try? fm.removeItem(at: dir)
             if ok { self.remember(id: id, hashes: hashes) }
-            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) \(ok ? "saved in Photos" : "NOT saved: \(error?.localizedDescription ?? "unknown")")")
+            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) \(ok ? "saved in Photos" : "NOT saved: \(error?.localizedDescription ?? "unknown")") (\(String(format: "%.2f", Date().timeIntervalSince(saveStarted))) s in Photos)")
             self.sendAck(TransferAck(id: id, hashes: hashes, saved: ok, error: ok ? nil : error?.localizedDescription))
         }
     }

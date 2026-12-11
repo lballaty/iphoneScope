@@ -730,6 +730,7 @@ extension RemoteLink: MCSessionDelegate {
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {
         CaptureDiagnostics.mark("transfer: receiving \(resourceName.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) from \(peerID.displayName)")
+        PhotoTransferService.shared.fileStarting(name: resourceName)
     }
 
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {
