@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): applied the controller's metadata research (caption tags, declared namespace and schema, video `mdta` keys, DNG route, probes, no GPL)
 
 ## What the operator asked (2026-12-11, operator's words in quotes)
 
@@ -19,8 +19,15 @@
 1. **A short caption**, readable in Photos (Info panel) and in any photo viewer. One line, most useful first.
    Example: `DigiScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
    Example: `DigiScope · Single · Motion trigger Low · Framing "Feeder" · Config "Birds" · 1/500 s ISO 64 · zoom 3.0×`
-2. **Full detail** as XMP in a DigiScope namespace (`http://ns.digiscope.app/setup/1.0/`, prefix `digiscope`):
-   every field in section 2, machine-readable, so a later tool (or the editor) can read it back.
+   Written as XMP **`dc:description`**, duplicated in IPTC **Caption-Abstract** and EXIF **ImageDescription**: Apple
+   Photos maps these to its Caption field on import, and cannot show a custom namespace at all (controller's
+   research memo on photo metadata, 2026-12-11, §1.2, citing Apple Community and the Apple Photos User Guide).
+   For videos the caption is the QuickTime `mdta` key **`com.apple.quicktime.description`**, which Photos and
+   QuickTime Player show.
+2. **Full detail** in a **declared DigiScope XMP namespace** (section 2a): every field in section 2,
+   machine-readable, so a later tool (a Mac batch editor, DFF's reader) can read it back. Photos will not show it;
+   it is for tools. For videos the same fields go into QuickTime `mdta` keys (`com.liborballaty.digiscope.<field>`),
+   because AVFoundation cannot write XMP into a movie.
 
 ## 2. Fields (proposal: please strike or add)
 
@@ -49,6 +56,40 @@ Notes on fields:
   plus the counts. For **Repeat**, each photo gets its own shot number; the **timelapse video** gets the run's
   settings and the number of photos in it.
 
+## 2a. Namespace and schema (declared here; fixed once confirmed)
+
+- **URI:** `https://github.com/lballaty/iphoneScope/ns/setup/1.0/` (the project's public address; a URI only, nothing
+  is fetched from it). **Prefix:** `digiscope`. Registered with `CGImageMetadataRegisterNamespaceForPrefix` before
+  writing (unregistered custom tags are silently dropped by ImageIO).
+- **Versioning:** `digiscope:schemaVersion` = `1`. Fields are only ever added; a meaning change gets a new field name.
+- **Properties** (all simple XMP text unless marked; numbers written as plain decimals, `.` separator; units in the name):
+
+| Property | Type | Example |
+|---|---|---|
+| `schemaVersion` | integer | 1 |
+| `appVersion`, `appBuild` | text | 1.0, 4 |
+| `framingName` | text | Railing east |
+| `framingFields` | ordered list (`rdf:Seq`) of `label: value` text | Scope: Kowa 88; Eyepiece: 25x |
+| `configurationName` | text | Daylight 1x |
+| `configurationChanged` | boolean | True |
+| `configurationChanges` | text (comma list) | exposure, zoom |
+| `mode` | closed choice: Single, Burst, Stack, Video, Timelapse | Stack |
+| `framesTaken`, `framesUsed` | integer | 12, 9 |
+| `keptIndex`, `keptCount` | integer (Burst: this photo's rank of the kept) | 2, 3 |
+| `trigger` | closed choice: Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat | MotionTrigger |
+| `timerSeconds`, `steadyWaitSeconds` | real | 2, 1.4 |
+| `motionSensitivity` | closed choice: Low, Med, High | Low |
+| `repeatShot`, `repeatTotal`, `repeatIntervalSeconds` | integer / real | 3, 30, 10 |
+| `focusMode`, `lensPosition` | text, real | manual, 0.83 |
+| `exposureMode`, `exposureSeconds`, `iso`, `exposureBiasEV` | text, real, real, real | manual, 0.003012, 32, -3.0 |
+| `whiteBalanceMode`, `temperatureK`, `tint` | text, real, real | locked, 5200, 4 |
+| `zoom`, `raw`, `videoStabilization` | real, boolean, boolean | 1.0, True, True |
+| `pictureHaze`, `pictureDetail`, `pictureContrast`, `pictureShadows`, `pictureHighlights` | text / real | High, 1, 0, 0, 0 |
+| `shakeLevel` | closed choice: still, settling, shaking | still |
+| `sensorPeakRadPerSec` | real | 0.004 |
+| `pictureSpeedPhotoPxPerSec`, `shimmerPhotoPx` | real | 14.0, 0.3 |
+| `thermalState`, `batteryPercent`, `charging` | text, integer, boolean | nominal, 80, False |
+
 ## 3. Where it is written (one place, before saving)
 
 - All saving goes through `PhotoLibrary.save` / `PhotoLibrary.saveVideo` (`PhotoCapture.swift`). worker-fieldlink is
@@ -60,14 +101,24 @@ Notes on fields:
 - **Photos straight from the camera** (Single, Burst with no adjustments): stamped at capture through AVFoundation's
   photo customiser (replacement metadata), so the image itself is **not re-encoded**.
 - **Adjusted photos and Stacks** are already re-encoded once (`PhotoTools.encode`): the metadata is added there.
-- **RAW (DNG)**: the same customiser if it accepts DNG; otherwise RAW files carry no setup record and the log says
-  so (to be tested; reported before building further).
-- **Videos and timelapses**: QuickTime metadata through `AVAssetWriter` (description = the caption, plus the full
-  record as a DigiScope key).
-- **Check on the device (operator's lesson from 2026-12-10: Photos rewrote camera-JPEG EXIF):** compare the bytes
-  handed to Photos with the library's copy for each kind (HEIC, adjusted, Stack, RAW, video, timelapse), and that
-  the caption shows in Photos > Info. Which tag Photos shows as the caption (IPTC Caption, XMP `dc:description` or
-  TIFF ImageDescription) is checked on the device, not assumed; all three are written if needed.
+- **RAW (DNG)**: ImageIO has no DNG encoder, so the only route is AVFoundation's customiser on the RAW photo.
+  Probe first (where the XMP lands: IFD0 or a sub-IFD). If it can't, the RAW file carries no record and the
+  **HEIC partner in the same Photos asset carries it**; the log says so for each RAW (your Q4).
+- **Videos and timelapses**: QuickTime `mdta` keys set on `AVAssetWriter` before writing starts (the caption as
+  `com.apple.quicktime.description`, the fields as `com.liborballaty.digiscope.*`). No re-mux, no re-encode.
+- **Native Apple frameworks only** (ImageIO `CGImageMetadata`, AVFoundation). No GPL code in the app: ExifTool,
+  Exiv2 and similar stay out; they belong to a later Mac editor, which is not in scope.
+
+### Probes to run before building the rest (results reported, then build)
+
+1. **Customiser on HEIC and DNG:** does `AVCapturePhoto.fileDataRepresentation(with:)` replacement metadata carry
+   a registered custom namespace and `dc:description` into the file, without re-encoding (compare image bytes)?
+2. **Photos keeps it?** For each kind (camera HEIC, adjusted, Stack, RAW, video, timelapse): bytes handed to
+   Photos vs the library copy (the 2026-12-10 lesson: Photos rewrote camera-JPEG EXIF), the caption shown in
+   Photos > Info, and whether the DigiScope namespace survives an **edit in Photos**, **"Export Unmodified
+   Original"** and an **iCloud round trip** (download on another device).
+3. **ImageIO rewrite without re-encoding** (`CGImageDestinationCopyImageSource`) on a HEIC on iOS 26 / macOS 26:
+   the research found contradictory reports. Only needed if the customiser can't do it; not relied on otherwise.
 
 ## 4. Setting and privacy
 
@@ -93,3 +144,4 @@ Notes on fields:
 2. Caption content: is the example the right length and order?
 3. Setting on by default, outside configurations: agreed?
 4. RAW: if DNG can't carry it, is a record in the HEIC partner enough?
+5. Namespace URI in section 2a: fine to fix it on the project's GitHub address?
