@@ -1,11 +1,31 @@
 # Save photos on: camera phone, remote, or both (design for build 4)
 
 **File:** Design/Photo-Destination.md
-**Description:** Design for choosing which device keeps the photos taken: the camera phone, the remote (iPhone or iPad), or both, without losing any photo when the link drops. Status: **proposal, awaiting the operator's confirmation**; nothing is built yet.
+**Description:** Design for choosing which device keeps the photos taken: the camera phone, the remote (iPhone or iPad), or both, without losing any photo when the link drops. Status: **confirmed by the operator 2026-12-11** (answers below, relayed by the lead at 14:45 UTC); to be built after Part 1 (connection speed).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): operator's answers to Q1–Q5 written in
+
+## Decisions from the operator (2026-12-11, operator's words in quotes)
+
+These answers override the proposal text below wherever the two differ.
+
+- **Q1, what is sent:** "it should be configurable". Photos (single, and stack and burst results) always go. **RAW** and
+  **video** each have their own on/off switch. Anything not sent stays on the camera phone, and the screen says so.
+  The switches show the sizes, and the measured transfer times are recorded here.
+- **Q2, the camera phone's copy with `Remote`:** "no but it must make sure that the transfer worked via a hash". The
+  camera phone keeps no copy in its Photos. It deletes its queued file only once the remote has confirmed **both**
+  that the SHA-256 of the bytes it received matches the hash the camera phone computed before sending, **and** that
+  the item is saved in the remote's Photos. A hash mismatch means resend: it is logged, and the file is never
+  deleted. `Both` uses the same hash check.
+- **Q3, no remote connected:** "agree". Photos wait on the camera phone and go to the next remote that connects.
+- **Q4, storage:** "agree a warning should come before it fills". The warning comes **before** the camera phone's
+  storage runs out: when free space falls below what the waiting items need plus a margin. It says how many are
+  waiting and what to do.
+- **Q5, Setups:** "agree but a reminder would be nice that this needs to be checked when a new setup is loaded". The
+  setting stays out of configurations. Loading a framing or configuration shows a short reminder on both screens,
+  e.g. "Photos are saved on: Remote – check this is right", with a way to change it right there.
 
 ## What the operator asked for (2026-12-11, operator's words in quotes)
 
@@ -102,7 +122,7 @@ will measure a 5 MB photo, a 10 MB RAW and a 1-minute video with no shared Wi-Fi
 before building. Until then: the live picture already carries about 10 frames a second over this link, so a 5 MB
 photo is expected to take seconds, not minutes. Unverified.
 
-## Questions for the operator
+## Questions for the operator (answered 2026-12-11; see "Decisions" at the top)
 
 - **Q1. What is sent to the remote?** (a) photos, stack and burst results only (recommended for build 4: small, fast,
   covers the field use) · (b) also RAW (about 10 MB more per photo) · (c) also video. Anything not sent stays on the
