@@ -15,6 +15,8 @@ import SwiftUI
 struct SetupsButton: View {
     let state: SetupsState?
     var maxWidth: CGFloat = 120
+    /// This phone's timer, compared with the configuration's for "changed".
+    var timer: Int? = nil
     let action: () -> Void
 
     var body: some View {
@@ -24,7 +26,7 @@ struct SetupsButton: View {
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if state?.configurationChanged == true {
+                if state?.isChanged(timer: timer) == true {
                     Circle().fill(.orange).frame(width: 6, height: 6)
                 }
             }
@@ -48,6 +50,8 @@ struct SetupsSheet: View {
     /// nil: the camera phone runs an older version without setups.
     let state: SetupsState?
     let nightMode: Bool
+    /// This phone's timer: saved with a configuration, and compared for "changed".
+    var timer: Int? = nil
     let send: (SetupAction) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -88,7 +92,7 @@ struct SetupsSheet: View {
         .alert("Save current settings as a new configuration", isPresented: $askingNewConfiguration) {
             TextField("Name", text: $newConfigurationName)
             Button("Save") {
-                send(.saveConfigurationAsNew(name: newConfigurationName))
+                send(.saveConfigurationAsNew(name: newConfigurationName, timer: timer))
                 newConfigurationName = ""
             }
             Button("Cancel", role: .cancel) { newConfigurationName = "" }
@@ -108,7 +112,7 @@ struct SetupsSheet: View {
         .alert("Save the current settings into “\(confirmOverwrite ?? "")”?",
                isPresented: Binding(get: { confirmOverwrite != nil }, set: { if !$0 { confirmOverwrite = nil } })) {
             Button("Save over it", role: .destructive) {
-                if let name = confirmOverwrite { send(.overwriteConfiguration(name: name)) }
+                if let name = confirmOverwrite { send(.overwriteConfiguration(name: name, timer: timer)) }
                 confirmOverwrite = nil
             }
             Button("Cancel", role: .cancel) { confirmOverwrite = nil }
@@ -155,8 +159,8 @@ struct SetupsSheet: View {
                 LabeledContent("Configuration") {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(s.selectedConfiguration ?? "None")
-                        if s.configurationChanged {
-                            Text("changed: \(s.changedItems.joined(separator: ", "))")
+                        if s.isChanged(timer: timer) {
+                            Text("changed: \(s.changedItems(timer: timer).joined(separator: ", "))")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                                 .multilineTextAlignment(.trailing)
@@ -253,7 +257,7 @@ struct SetupsSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
-                            if s.configurationChanged {
+                            if s.isChanged(timer: timer) {
                                 Text("changed").font(.caption).foregroundStyle(.orange)
                             }
                         }

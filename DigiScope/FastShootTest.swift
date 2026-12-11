@@ -98,6 +98,11 @@ extension CameraModel {
                   "\"Action\" not in Setups (already offered once and removed by the user, or a user's own was there)")
         }
 
+        if let action = setups.configuration(named: Self.actionConfigurationName)?.configuration {
+            check(action.timer == 0, "\"Action\" carries timer off (timer \(action.timer.map(CameraConfiguration.timerLabel) ?? "none"))")
+        }
+        await fastShootTimerCheck(check: check, pause: pause)
+
         if count { await fastShootCount(check: check, pause: pause) }
 
         // Put back as found.
@@ -109,6 +114,44 @@ extension CameraModel {
               && back.captureMode == found.captureMode,
               "put back: \(back.summary); camera slowest auto shutter \(limitBack) s")
         CaptureDiagnostics.mark("fastshoot test: end")
+    }
+
+    /// Configurations carry the timer (camera-phone side): save with 5 s, load with the timer at
+    /// 2 s sets it to 5 s; "changed" names the timer when it differs; an older configuration
+    /// (no timer) leaves the timer alone. The lists and the timer are put back as found.
+    /// The remote side (timerLoad applied once per id) is not driven from here: it would change
+    /// the real remote's timer.
+    @MainActor
+    private func fastShootTimerCheck(check: (Bool, String) -> Void, pause: (Double) async -> Void) async {
+        let defaults = UserDefaults.standard
+        let foundLib = setups
+        let foundTimer = defaults.object(forKey: Self.cameraTimerKey)
+        let name = "fastshoot test timer"
+        let old = "fastshoot test no timer"
+
+        handle(.setups(.saveConfigurationAsNew(name: name, timer: 5)))
+        handle(.setups(.saveConfigurationAsNew(name: old)))
+        check(setups.configuration(named: name)?.configuration.timer == 5, "timer: saved with the configuration (5 s)")
+        check(setups.configuration(named: old)?.configuration.timer == nil, "timer: none saved when the phone sends none")
+
+        defaults.set(2, forKey: Self.cameraTimerKey)
+        handle(.setups(.loadConfiguration(name: name)))
+        await pause(0.3)
+        check(defaults.integer(forKey: Self.cameraTimerKey) == 5, "timer: loading sets the camera phone's timer to 5 s (now \(defaults.integer(forKey: Self.cameraTimerKey)))")
+        let state = setupsState
+        check(state.configurationTimer == 5 && !state.changedItems(timer: 5).contains("timer"), "timer: not changed while the phone's timer matches")
+        check(state.changedItems(timer: 2).contains("timer"), "timer: \"changed\" names the timer when it differs (\(state.changedItems(timer: 2)))")
+
+        defaults.set(2, forKey: Self.cameraTimerKey)
+        await pause(3.5)   // let the first load's camera check (3.2 s) finish before the next load
+        handle(.setups(.loadConfiguration(name: old)))
+        await pause(0.3)
+        check(defaults.integer(forKey: Self.cameraTimerKey) == 2, "timer: an older configuration leaves the timer alone (now \(defaults.integer(forKey: Self.cameraTimerKey)))")
+
+        await pause(3.5)
+        setups = foundLib
+        if let foundTimer { defaults.set(foundTimer, forKey: Self.cameraTimerKey) } else { defaults.removeObject(forKey: Self.cameraTimerKey) }
+        check(setups == foundLib, "timer: lists put back as found")
     }
 
     /// One burst 5 keep 2, then 4 fast Single presses as soon as the shutter is free.

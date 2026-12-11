@@ -173,6 +173,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Last problem with a setups action (name taken, configuration not found, camera did not
     /// take a loaded setting), shown in the Setups sheet on both phones until the next action.
     @Published var setupsNotice: String?
+    /// The last configuration timer for the remote to set on its own phone (Setups.swift).
+    @Published var setupsTimerLoad: SetupsState.TimerLoad?
     /// After a configuration load, "changed" is not shown until the camera has settled (main).
     var configurationSettleUntil = Date.distantPast
 

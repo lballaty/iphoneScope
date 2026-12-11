@@ -119,7 +119,7 @@ extension CameraModel {
     static let actionOfferedKey = "actionConfigurationOffered"
 
     /// For moving subjects: fast shutter, burst 15 keep 3, auto exposure no slower than 1/1000 s
-    /// (ISO rises instead), continuous focus, tap sets focus only. Everything else from `base`.
+    /// (ISO rises instead), continuous focus, tap sets focus only, timer off. Everything else from `base`.
     static func actionConfiguration(from base: CameraConfiguration) -> CameraConfiguration {
         var c = base
         c.camera.lockedLensPosition = nil
@@ -136,6 +136,7 @@ extension CameraModel {
         c.camera.fastShutter = true
         c.camera.shutterLimit = ShutterLimit.action
         c.repeatSettings.enabled = false
+        c.timer = 0   // Steady and countdowns off (lead decision 2026-12-11 21:58)
         return c
     }
 

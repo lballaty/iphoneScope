@@ -15,6 +15,8 @@ struct RemoteScreen: View {
     @ObservedObject var link: RemoteLink
     var switchToCamera: () -> Void
     @AppStorage("remoteTimerSeconds") private var timerSeconds = 0
+    /// The last configuration timer applied here (so a reconnect doesn't apply it again).
+    @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
@@ -113,7 +115,15 @@ struct RemoteScreen: View {
         .statusBarHidden()
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
-            SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode) { link.send(.setups($0)) }
+            SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode, timer: timerSeconds) { link.send(.setups($0)) }
+        }
+        .onChange(of: link.remoteState?.setups?.timerLoad) { _, load in
+            // A configuration loaded from this phone carries a timer: set this phone's, once per load.
+            guard let load, load.id != appliedTimerLoad else { return }
+            appliedTimerLoad = load.id
+            let was = timerSeconds
+            timerSeconds = load.seconds
+            CaptureDiagnostics.mark("setups: timer \(CameraConfiguration.timerLabel(load.seconds)) set on the remote by a loaded configuration (was \(CameraConfiguration.timerLabel(was)))")
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
@@ -278,7 +288,7 @@ struct RemoteScreen: View {
     }
 
     private func setupsButton(maxWidth: CGFloat) -> some View {
-        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth) { showSetups = true }
+        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth, timer: timerSeconds) { showSetups = true }
             .disabled(link.connectedPeer == nil || link.remoteState == nil)
     }
 

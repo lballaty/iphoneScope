@@ -22,6 +22,14 @@ struct CameraConfiguration: Codable, Equatable {
     var stabilizeVideo: Bool
     var viewEnhanced: Bool
     var nightMode: Bool
+    /// Shutter timer (seconds, 0 = off, CameraModel.steadyDelay = Steady) of the phone that saved it;
+    /// loading sets the timer of the phone that pressed Load (the timer is per phone; lead decision
+    /// 2026-12-11 21:58). nil = older configuration: loading leaves the timer alone.
+    var timer: Int? = nil
+
+    static func timerLabel(_ t: Int) -> String {
+        t == CameraModel.steadyDelay ? "Steady" : t == 0 ? "off" : "\(t) s"
+    }
 
     /// One line for the list and the log.
     var summary: String {
@@ -31,6 +39,7 @@ struct CameraConfiguration: Codable, Equatable {
         if camera.captureMode == .video { parts.append("stabilize \(stabilizeVideo ? "on" : "off")") }
         parts.append(viewEnhanced ? "view Enhanced" : "view Original")
         if nightMode { parts.append("night mode") }
+        if let timer { parts.append("timer \(Self.timerLabel(timer))") }
         return parts.joined(separator: ", ")
     }
 
@@ -171,6 +180,25 @@ struct SetupsState: Codable, Equatable {
     /// Which settings differ from the selected configuration.
     var changedItems: [String]
     var notice: String?
+    /// The selected configuration's timer (nil: none saved). Each phone compares it with its own
+    /// timer for the "changed" list, since the camera phone can't see the remote's timer.
+    var configurationTimer: Int? = nil
+    /// Set when a configuration with a timer was loaded from the remote: the remote sets its own
+    /// timer once per id. Nil from an older camera phone.
+    var timerLoad: TimerLoad? = nil
+
+    struct TimerLoad: Codable, Equatable {
+        var id: String
+        var seconds: Int
+    }
+
+    /// The camera's changed list plus "timer" when this phone's timer differs from the configuration's.
+    func changedItems(timer: Int?) -> [String] {
+        guard let saved = configurationTimer, let timer, timer != saved, selectedConfiguration != nil else { return changedItems }
+        return changedItems + ["timer"]
+    }
+
+    func isChanged(timer: Int?) -> Bool { !changedItems(timer: timer).isEmpty }
 
     func hasConfiguration(_ name: String?) -> Bool {
         guard let name else { return false }
@@ -186,9 +214,10 @@ struct SetupsState: Codable, Equatable {
 /// Every action on the lists, from either phone.
 enum SetupAction: Codable, Equatable {
     /// Current settings under a new name; never changes the selected configuration or any other.
-    case saveConfigurationAsNew(name: String)
+    /// timer: the sending phone's timer (nil from an older phone: the configuration has none).
+    case saveConfigurationAsNew(name: String, timer: Int? = nil)
     /// Current settings into an existing configuration (the phones ask first).
-    case overwriteConfiguration(name: String)
+    case overwriteConfiguration(name: String, timer: Int? = nil)
     case loadConfiguration(name: String)
     case renameConfiguration(from: String, to: String)
     case deleteConfiguration(name: String)
@@ -217,17 +246,47 @@ extension CameraModel {
             configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.summary) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
-            configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice)
+            configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
+            configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
+            timerLoad: setupsTimerLoad)
+    }
+
+    /// The camera phone's own timer (CameraScreen keeps it in UserDefaults).
+    static let cameraTimerKey = "timerSeconds"
+
+    /// Main. Saves the sending phone's timer with the configuration (nil from an older phone).
+    private func withTimer(_ config: CameraConfiguration, _ timer: Int?, from: String) -> CameraConfiguration {
+        var c = config
+        c.timer = timer
+        CaptureDiagnostics.mark("setups: timer \(timer.map(CameraConfiguration.timerLabel) ?? "not sent (older phone), none saved") from the \(from)")
+        return c
+    }
+
+    /// Main. Sets the timer of the phone that pressed Load: this phone's directly, the remote's
+    /// through RemoteState (it applies each load id once and logs it).
+    private func applyConfigurationTimer(_ timer: Int?, name: String, from: String) {
+        guard let timer else {
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" has no timer, the \(from)'s timer is left as it is")
+            return
+        }
+        if from == "remote" {
+            setupsTimerLoad = SetupsState.TimerLoad(id: UUID().uuidString, seconds: timer)
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" timer \(CameraConfiguration.timerLabel(timer)) sent to the remote")
+        } else {
+            let was = UserDefaults.standard.object(forKey: Self.cameraTimerKey) as? Int
+            UserDefaults.standard.set(timer, forKey: Self.cameraTimerKey)
+            CaptureDiagnostics.mark("setups: configuration \"\(name)\" timer \(CameraConfiguration.timerLabel(timer)) set on the camera phone (was \(was.map(CameraConfiguration.timerLabel) ?? "default"))")
+        }
     }
 
     func handleSetup(_ action: SetupAction) {
         let from = commandSource
         setupsNotice = nil
         switch action {
-        case .saveConfigurationAsNew(let raw):
+        case .saveConfigurationAsNew(let raw, let timer):
             let name = SetupLibrary.clean(raw)
             guard validNewName(name, existing: setups.configurations.map(\.name), kind: "configuration") else { return }
-            let config = currentConfiguration()
+            let config = withTimer(currentConfiguration(), timer, from: from)
             setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config)], \.name)
             // The selected configuration stays selected (operator: "saved under a new name not
             // affecting the current one"); with none selected, the new one becomes the selection.
@@ -235,12 +294,12 @@ extension CameraModel {
             CaptureDiagnostics.mark("setups: configuration \"\(name)\" saved as new, from the \(from) (selected stays \(setups.selectedConfiguration.map { "\"\($0)\"" } ?? "none")): \(config.summary)")
             show("Configuration “\(name)” saved")
 
-        case .overwriteConfiguration(let name):
+        case .overwriteConfiguration(let name, let timer):
             guard let i = setups.configurations.firstIndex(where: { $0.name == name }) else {
                 setupsProblem("Configuration “\(name)” not found – nothing saved", from: from)
                 return
             }
-            let config = currentConfiguration()
+            let config = withTimer(currentConfiguration(), timer, from: from)
             setups.configurations[i].configuration = config
             CaptureDiagnostics.mark("setups: configuration \"\(name)\" overwritten with the current settings, from the \(from): \(config.summary)")
             show("Configuration “\(name)” updated")
@@ -363,6 +422,7 @@ extension CameraModel {
         setNightMode(c.nightMode)
         setups.selectedConfiguration = name
         CaptureDiagnostics.mark("setups: configuration \"\(name)\" \(reason), from the \(from): \(c.summary)")
+        applyConfigurationTimer(c.timer, name: name, from: from)
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration \"\(name)\" has RAW on but this camera has no RAW")
         }
