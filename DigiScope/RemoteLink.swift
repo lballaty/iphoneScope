@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls-test step command and readback; sample-camera loopback
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-assist): commands can carry who asked (Siri/Shortcuts on the remote)
 //
 
 import MultipeerConnectivity
@@ -235,6 +235,9 @@ private struct Packet: Codable {
     var state: RemoteState?
     /// Camera to a turned-away remote: the name of the remote that has the camera.
     var busyWith: String? = nil
+    /// Who asked for the command on the remote, when not a tap there ("Siri/Shortcuts on the
+    /// remote"), for the camera phone's log. Older builds ignore it.
+    var source: String? = nil
 }
 
 final class RemoteLink: NSObject, ObservableObject {
@@ -287,8 +290,9 @@ final class RemoteLink: NSObject, ObservableObject {
         case review = 3
     }
 
-    /// Camera side: called on the main thread for each command received.
-    var onCommand: ((RemoteCommand) -> Void)?
+    /// Camera side: called on the main thread for each command received, with who asked for it
+    /// on the remote when that was not a tap there (nil: the remote's own controls).
+    var onCommand: ((RemoteCommand, String?) -> Void)?
 
     private let peerID = MCPeerID(displayName: UIDevice.current.name)
     private let log = Logger(subsystem: "DigiScope", category: "remote")
@@ -498,6 +502,27 @@ final class RemoteLink: NSObject, ObservableObject {
         send(Packet(command: command, state: nil))
     }
 
+    /// Sends a command asked for by an assistant (Siri/Shortcuts) on this remote, with that source
+    /// for the camera phone's log. Sent at once, after any waiting slider values; not dropped as a
+    /// duplicate (each request is a deliberate one, and the camera drops exact repeats itself).
+    func send(_ command: RemoteCommand, source: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.send(command, source: source) }
+            return
+        }
+        if showingDiagnosticsSample, let loopback = diagnosticsLoopback {
+            CaptureDiagnostics.mark("link loopback (sample camera) \(command) (asked by \(source))")
+            loopback(command)
+            return
+        }
+        flushSliders()
+        if let key = command.sliderKey { lastSliderValues[key] = command }
+        lastCommand = command
+        lastCommandTime = Date()
+        CaptureDiagnostics.mark("link sent \(command) (asked by \(source))")
+        send(Packet(command: command, state: nil, source: source))
+    }
+
     /// Repeats of the same command within this many seconds are dropped (sender and camera).
     static let duplicateWindow = 0.5
     /// Last non-slider command sent (main thread), for dropping duplicates.
@@ -670,7 +695,7 @@ extension RemoteLink: MCSessionDelegate {
             }
             if let command = packet.command {
                 if command != .frameAck { CaptureDiagnostics.mark("link received \(command)") }
-                self.onCommand?(command)
+                self.onCommand?(command, packet.source)
             }
             if let state = packet.state {
                 // Camera controls as the remote receives them, so a remote control that doesn't

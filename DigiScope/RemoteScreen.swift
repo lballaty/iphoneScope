@@ -142,6 +142,8 @@ struct RemoteScreen: View {
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
             battery.start()
+            // Siri/Shortcuts on this remote act on the camera phone through the link (AssistantControl.swift).
+            AssistantBridge.shared.attachRemote(link)
             LoupeSelfTest.runIfRequested()
             if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "remote, restored") }
             SetupsRemoteTest.startIfRequested(link: link)
@@ -168,6 +170,7 @@ struct RemoteScreen: View {
             }
         }
         .onDisappear {
+            AssistantBridge.shared.detachRemote(link)
             link.exposureAnalysisEnabled = false
             battery.stop()
         }
@@ -186,6 +189,7 @@ struct RemoteScreen: View {
             CaptureDiagnostics.mark("remote: camera phone \(cameraTakesLoupeArea ? "takes" : "does NOT take (older build)") the loupe area")
             sendLoupe()
             startControlsTestIfRequested()
+            AssistantSweep.startIfRequested(phone: "remote", prefix: "AR", delay: 3)
             if cameraTakesLoupeArea {
                 startLoupeScriptIfRequested()
             } else if loupe {

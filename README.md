@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): device test suite, all-controls and UI tests, touch logging
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -38,6 +38,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Framings and configurations (Setups)](#framings-and-configurations-setups)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
+- [Siri and Shortcuts](#siri-and-shortcuts)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
@@ -322,6 +323,34 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 - Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, Setups (framings and configurations), video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
 - The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of justScope.
 
+## Siri and Shortcuts
+
+*Build 5, in development.* You can control the camera by voice with Siri, from the Shortcuts app, and from Spotlight. Say the command to **either phone**: on the camera phone it acts directly; on the remote (iPhone or iPad) it goes to the camera phone over the link, exactly like a tap on the remote.
+
+Things you can say (say "justScope" as one word):
+
+| Say | What happens |
+|---|---|
+| "Take a photo with justScope" | A photo in the current mode (Single, Burst or Stack), like the shutter button |
+| "Start video in justScope" / "Stop video in justScope" | Starts a video (switching to Video mode if needed) or stops it |
+| "Start Repeat in justScope" / "Stop Repeat in justScope" | Starts or stops interval shooting with your Repeat settings |
+| "Arm the justScope motion trigger" / "Disarm …" | The camera shoots when something moves (sensitivity Medium if it was off) |
+| "Set justScope to Stack" (Single, Burst, Stack, Video) | Changes the mode |
+| "Set the zoom in justScope" | Siri asks for the zoom, for example "4" |
+| "Focus justScope at infinity" / "… on the centre" / "… auto" | The ∞, AF centre and Auto focus buttons |
+| "Set justScope exposure to plus 1" (or minus 1, plus half, auto, …) | Exposure compensation; "auto" means auto exposure at EV 0 |
+| "Load Moon in justScope" | Loads a saved configuration by its name |
+| "justScope status" | Reads battery, temperature, storage, the connection and the current settings. Changes nothing |
+
+In the **Shortcuts** app, justScope's actions also include an exact exposure compensation (−3 to +3), a timer or "when steady" for photos, videos and Repeat, and **Select Framing** by name. Each action returns its answer as text, so a shortcut can pass it on, for example to a note or to an assistant app.
+
+What to expect:
+- **justScope opens** when you use a command (the camera has to be running), and the phone must be **unlocked**. On a locked phone, Siri asks you to unlock first.
+- Siri **says what changed**, for example "Zoom 4.0× (was 2.0×)", and the camera phone shows it briefly on screen. If nothing changed, Siri says why, for example "Recording video – say Stop video first" or "No configuration called Moom. Saved: Moon, Birds".
+- A **video, a stack or a Repeat run** asks first when the camera phone is too hot, its battery is very low or it's almost out of storage, just like the shutter button. Confirm to go ahead, or say "Cancel" and nothing starts.
+- Siri and Shortcuts can't delete photos, change or delete your saved setups, or send anything anywhere.
+- Every command is written to the camera phone's log as "asked by Siri/Shortcuts" (or "… on the remote"), so it can be told apart from a tap.
+
 ## Digiscoping tips
 
 - **Align the camera first.** Most dark rings and blurry edges come from the main lens being off-centre on the eyepiece. An adapter fixes this; zoom then removes what's left.
@@ -438,6 +467,8 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `PictureFilter.swift` | Picture adjustments: haze (via `HazeFilter`), shadows/highlights (global, no halos), contrast around mid-grey in perceptual space, and detail (light noise reduction then luminance-only sharpening, radius scaled to image size). Core Image only, so it can be tested on a Mac. |
 | `RemoteLink.swift` | Phone-to-phone link using MultipeerConnectivity: commands, state and JPEG preview frames. A message that can't be read (different app versions) is logged and shown on both phones. |
 | `Setups.swift` | Framings and configurations. A configuration is `SavedCameraSettings` plus picture, Repeat, Stabilize, Enhanced and night mode; a framing is a name, 5 field values and a configuration name. Both lists, the field labels and the selection are saved on the camera phone (`setupLibrary`) and reach the remote in `RemoteState.setups`; every action is a `RemoteCommand.setups(SetupAction)`, so both phones use one path. Loading goes through `applySavedSettings` (the same path as the start-up restore) and then reads the camera back (`checkLoadedConfiguration`); a mismatch is logged and shown. |
+| `AssistantControl.swift`, `AssistantIntents.swift` | Siri, Shortcuts and Spotlight. `AssistantIntents.swift` holds the App Intents, their parameter types and the App Shortcuts (Siri phrases). Each intent only calls a handler in `AssistantControl.swift` (`AssistantActions`), which checks the camera's state, sends ordinary `RemoteCommand`s through `AssistantBridge` (on the camera phone to `CameraModel.handle`, on a remote over the link with the source "Siri/Shortcuts on the remote"), waits until the camera's state shows the change and answers with what changed. Every intent opens the app and needs the phone unlocked; this is declared in each intent's own body, because Xcode's metadata extraction doesn't see protocol defaults (`Tools/DeviceTests/check-intents-metadata.py` checks the built app). |
+| `AssistantSweep.swift` | Diagnostics-only device test of those handlers (`-diagAssistantSweep YES`, plus `-diagAssistantSweepPreflight YES` with the camera phone on `-diagFakeThermal critical`): runs each handler as Siri would and checks the camera's own readback. Run with `Tools/DeviceTests/run-all.sh --only assistant`. |
 | `SetupsView.swift` | The Setups button and sheet (lists, framing editor, field names), shared by the camera phone and the remote. |
 | `SetupsDeviceTest.swift` | Diagnostics-only device test: `-diagSetupsTest run` (save/load/rename/delete/framing, each load read back from the camera), `check` (lists after relaunch or update), `remote` (the same from the remote), `sample` (sample lists for layout checks); `-diagOpenSetups YES` opens the sheet at launch. Run `-diagSettingsTest backup` first and `restore` after: the backup includes the lists. |
 | `Loupe.swift`, `LoupeScriptTest.swift` | The movable loupe shared by both phones: area, crop and tap maths, the mini-map, the touch surface (drag, double-tap, tap), throttled logging and the self-test; the scripted device test. |

@@ -37,7 +37,7 @@ struct CameraScreen: View {
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 let model = camera
-                link.onCommand = { [weak model] command in model?.handle(command, from: "remote") }
+                link.onCommand = { [weak model] command, source in model?.handle(command, from: source ?? "remote") }
                 let remoteLink = link
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
@@ -64,6 +64,9 @@ struct CameraScreen: View {
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
+                // Siri/Shortcuts act on this camera while this screen shows (AssistantControl.swift).
+                AssistantBridge.shared.attachCamera(camera, link: link)
+                AssistantSweep.startIfRequested(phone: "camera phone", prefix: "AC", delay: 6)
                 // Diagnostics: -diagAutoExposure YES sets auto exposure at EV 0 (short shutter times) for
                 // capture experiments. These are saved like a user's change, so use it only inside a
                 // settings backup/restore. (The capture mode comes from -diagCaptureMode, which the
@@ -85,6 +88,7 @@ struct CameraScreen: View {
                 // The link is restarted (not stopped) by the next screen's start(role:),
                 // since onDisappear can fire after the next screen's onAppear.
                 link.onCommand = nil
+                AssistantBridge.shared.detachCamera(camera)
                 camera.frameSink = nil
                 camera.reviewSink = nil
                 camera.setStreaming(false)
@@ -104,6 +108,10 @@ struct CameraScreen: View {
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
+            }
+            .onChange(of: camera.setups.configurations.map(\.name)) { _, _ in
+                // Siri learns the configuration names for "Load <name> in justScope".
+                JustScopeShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: link.connectedPeer) { _, peer in
                 camera.setStreaming(peer != nil)
