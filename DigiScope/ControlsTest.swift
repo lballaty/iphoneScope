@@ -826,15 +826,30 @@ final class ControlsTest {
     }
 
     /// One fast-shutter step: presses, then waits until every photo is saved (≤ 90 s).
-    private func fastShots(_ name: String, taps: Int, shots: Int, between: @escaping (Int) async -> Void = { _ in },
+    /// `lossExpected`: the lost-photo run (-diagGiveUpCapture), where the "Photo not saved" warning is the point.
+    private func fastShots(_ name: String, taps: Int, shots: Int, lossExpected: Bool = false,
+                           between: @escaping (Int) async -> Void = { _ in },
                            expect more: @escaping (Ctx) -> [Check] = { _ in [] }) async {
         var before = 0
+        // A lost photo (not delivered, RAW failed, save failed) shows as the sticky "Photo not saved"
+        // warning (id "save"): clear an older one first, so one now belongs to this step. The step
+        // used to count pictures taken only and PASSed with photos lost (lead's run 2026-12-11 23:44:
+        // C10 one RAW failed, C12 two Singles never delivered).
+        d.send(.dismissWarning("save"))
+        await sleep(0.5)
+        // Judged once every save has finished (nothing waiting), not before.
         await step(name, settle: 1.0, until: { !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0 }, maxWait: 90) {
             before = self.d.shown()?.shotsTaken ?? 0
             return await self.fastTaps(name, taps, between: between)
         } expect: { c in
-            [Self.same("pictures taken", shots, (c.cam?.shotsTaken ?? 0) - before),
-             Self.same("photos still being saved", 0, c.cam?.pendingSaves)] + more(c)
+            let lost = c.cam?.warnings.first { $0.id == "save" }
+            var checks = [Self.same("pictures taken", shots, (c.cam?.shotsTaken ?? 0) - before),
+                          Self.same("photos still being saved", 0, c.cam?.pendingSaves)]
+            if !lossExpected {
+                checks.append(Check(what: "no photo lost", expected: "no “Photo not saved” warning",
+                                    actual: lost?.text ?? "none", ok: lost == nil))
+            }
+            return checks + more(c)
         }
     }
 
@@ -869,7 +884,7 @@ final class ControlsTest {
             // The camera phone runs with -diagGiveUpCapture 3: the 3rd photo is "never delivered".
             // Expected: all 8 presses taken (the shutter never sticks), nothing left waiting, and
             // the sticky "Photo not saved" warning on the camera and on this screen.
-            await fastShots("fast-single-8-give-up", taps: 8, shots: 8) { c in
+            await fastShots("fast-single-8-give-up", taps: 8, shots: 8, lossExpected: true) { c in
                 [Self.same("“Photo not saved” warning on the camera", true, c.cam?.warnings.contains { $0.id == "save" }),
                  Self.same("“Photo not saved” warning on this screen", true, c.shown?.warnings.contains { $0.id == "save" })]
             }
@@ -924,6 +939,8 @@ final class ControlsTest {
         d.send(.setRepeat(r))
         await sleep(1.0)
         var started = false
+        d.send(.dismissWarning("save"))
+        await sleep(0.5)
         await step("repeat-3-with-timelapse", settle: 2.0,
                    until: { !$0.isRepeating && !$0.isBusy && ($0.pendingSaves ?? 0) == 0 }, maxWait: 60) {
             if let err = await self.tap("Shutter") { return err }
@@ -933,7 +950,9 @@ final class ControlsTest {
             }
             return started ? nil : "the Repeat run did not start within 3 s"
         } expect: { c in
-            [Self.same("run finished", false, c.cam?.isRepeating)]
+            let lost = c.cam?.warnings.first { $0.id == "save" }
+            return [Self.same("run finished", false, c.cam?.isRepeating),
+                    Check(what: "no photo lost", expected: "no “Photo not saved” warning", actual: lost?.text ?? "none", ok: lost == nil)]
         }
     }
 

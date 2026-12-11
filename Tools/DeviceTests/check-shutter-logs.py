@@ -79,6 +79,11 @@ def check(name, w, problems, report, later=()):
         problems.append(f"{name}: shutter ignored for another reason: {bad_ignored}")
     if failed:
         problems.append(f"{name}: capture or save failed: {failed}")
+    # A photo lost in any step but the lost-photo run is a FAIL (lead's run 2026-12-11 23:44: steps PASSed
+    # while a RAW failed and two Singles were never delivered).
+    lost = [x for x in ev if x.startswith("single photo not saved") or "Photo not saved" in x or "NOT DELIVERED" in x]
+    if lost and not name.endswith("give-up"):
+        problems.append(f"{name}: photo(s) lost: {lost[:3]}")
 
     def want(label, expected, actual):
         if expected != actual:
