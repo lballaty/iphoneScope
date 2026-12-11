@@ -93,6 +93,8 @@ Also before build 4 ships:
 
 ## Build 5 overview
 
+**When:** work on build 5 starts only once build 4 is done and looking OK, with at least preliminary testing and the regression run (operator, 2026-12-11 21:55 UTC: "wait until build 4 is done and looking ok at least preliminary testing and regression has been run").
+
 Build 5 has two parts (operator, 2026-12-11: "put the plan for build 5 on github as well"; the README roadmap gives the user-facing summary):
 1. **Night & astro:** Moon and planets by lucky imaging, the focus aid and the drift arrow first; then long astro stacks for stars and night scenes, dark frames, a brighter live view for framing, star trails, and ready-made Moon / Planets / Stars / Night-scene setups.
 2. **AI assistants, phase 1:**
