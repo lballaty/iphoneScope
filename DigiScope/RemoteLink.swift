@@ -295,6 +295,8 @@ final class RemoteLink: NSObject, ObservableObject {
     private var session: MCSession?
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
+    /// The Network.framework link when chosen with -diagLinkTransport nw (prototype; NWLink.swift).
+    private var nwLink: NWLink?
 
     /// This install's own short ID. iOS gives apps only "iPhone" or "iPad" as the device name, so
     /// names can't tell two iPhones apart: a second iPhone remote was taken for the connected one
@@ -357,7 +359,6 @@ final class RemoteLink: NSObject, ObservableObject {
 
     func start(role: Role) {
         stop()
-        self.session = makeSession()
         attempts = LinkAttemptLog(side: role == .camera ? "camera" : "remote")
         attempts.searchStarting()
         LinkNetwork.shared.start()
@@ -367,6 +368,11 @@ final class RemoteLink: NSObject, ObservableObject {
         }
         CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(LinkTuning.peerName)\" on link name \"\(Self.serviceType)\", \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
         PhotoTransferService.shared.attach(self, role: role)
+        if LinkTuning.transport == .network {
+            startNetworkLink(role: role)
+            return
+        }
+        self.session = makeSession()
         switch role {
         case .camera:
             advertise()
@@ -476,6 +482,8 @@ final class RemoteLink: NSObject, ObservableObject {
         pendingRemote = nil
         cameraBusyWith = nil
         busyRetryAfter = .distantPast
+        nwLink?.stop()
+        nwLink = nil
         advertiser?.stopAdvertisingPeer()
         browser?.stopBrowsingForPeers()
         session?.disconnect()
@@ -507,6 +515,10 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Sends a file on the link's file channel (beside the live picture and the controls).
     /// The completion runs on a framework queue; an error if not connected.
     func sendFile(at url: URL, name: String, completion: @escaping (Error?) -> Void) {
+        if let nwLink {
+            nwLink.sendFile(at: url, name: name, completion: completion)
+            return
+        }
         guard let session, let peer = session.connectedPeers.first else {
             completion(NSError(domain: "DigiScope.link", code: 1, userInfo: [NSLocalizedDescriptionKey: "not connected"]))
             return
@@ -625,9 +637,13 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     private func send(kind: Kind, payload: Data) {
-        guard let session, !session.connectedPeers.isEmpty else { return }
         var data = Data([kind.rawValue])
         data.append(payload)
+        if let nwLink {
+            nwLink.send(message: data)
+            return
+        }
+        guard let session, !session.connectedPeers.isEmpty else { return }
         do {
             try session.send(data, toPeers: session.connectedPeers, with: .reliable)
         } catch {
@@ -685,8 +701,14 @@ extension RemoteLink: MCSessionDelegate {
     }
 
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        handleMessage(data, from: peerID.displayName)
+    }
+
+    /// One message ([kind][payload]) from the other phone, on the link's queue: from the Multipeer session
+    /// or from the Network.framework link (NWLink), which carry the same messages.
+    fileprivate func handleMessage(_ data: Data, from peerName: String) {
         guard let first = data.first, let kind = Kind(rawValue: first) else {
-            log.error("Unknown message from \(peerID.displayName, privacy: .public)")
+            log.error("Unknown message from \(peerName, privacy: .public)")
             return
         }
         let payload = data.dropFirst()
@@ -709,7 +731,7 @@ extension RemoteLink: MCSessionDelegate {
             return
         case .review:
             guard let review = Self.decodeReview(Data(payload)) else {
-                log.error("Undecodable review from \(peerID.displayName, privacy: .public)")
+                log.error("Undecodable review from \(peerName, privacy: .public)")
                 return
             }
             DispatchQueue.main.async { self.review = review }
@@ -723,9 +745,9 @@ extension RemoteLink: MCSessionDelegate {
         } catch {
             // Usually the two phones run different app versions (a command or state this build
             // does not know); logged so a remote button that "does nothing" can be explained.
-            log.error("Undecodable packet from \(peerID.displayName, privacy: .public)")
-            CaptureDiagnostics.mark("link: could not read a message from \(peerID.displayName) (\(payload.count) bytes) – different app versions? \(error)")
-            let name = peerID.displayName
+            log.error("Undecodable packet from \(peerName, privacy: .public)")
+            CaptureDiagnostics.mark("link: could not read a message from \(peerName) (\(payload.count) bytes) – different app versions? \(error)")
+            let name = peerName
             DispatchQueue.main.async { if self.unreadablePeer != name { self.unreadablePeer = name } }
             return
         }
@@ -879,5 +901,56 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
 
     func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
         log.error("Browsing failed: \(error.localizedDescription, privacy: .public)")
+    }
+}
+
+// MARK: - Network.framework link (prototype, -diagLinkTransport nw)
+
+extension RemoteLink {
+    /// Main. Starts the Network.framework link instead of Multipeer; it reports to the same published state
+    /// (connectedPeer, connectingTo, …), the same attempt log and the same message handling, so the screens,
+    /// the photo transfer and the tests work unchanged on either link.
+    fileprivate func startNetworkLink(role: Role) {
+        let link = NWLink(role: role == .camera ? .camera : .remote, name: LinkTuning.peerName,
+                          installID: Self.installID, attempts: attempts)
+        link.onConnecting = { [weak self] name, number in
+            self?.connectingTo = name
+            self?.connectAttempt = number
+        }
+        link.onConnected = { [weak self] name in
+            guard let self else { return }
+            CaptureDiagnostics.mark("link: \(name) connected")
+            LinkTuning.checkPeer(name)
+            self.connectingTo = nil
+            self.connectAttempt = 0
+            self.connectedPeer = name
+        }
+        link.onDisconnected = { [weak self] name in
+            guard let self else { return }
+            CaptureDiagnostics.mark("link: \(name) not connected")
+            self.connectedPeer = nil
+            self.remoteState = nil
+            self.frame = nil
+            self.unreadablePeer = nil
+            // The next remote gets the whole state, not only changes.
+            self.lastSentState = nil
+        }
+        link.onMessage = { [weak self] data, name in self?.handleMessage(data, from: name) }
+        link.onFileStarting = { name in
+            CaptureDiagnostics.mark("transfer: receiving \(name.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) (Network.framework link)")
+            PhotoTransferService.shared.fileStarting(name: name)
+        }
+        link.onFileReceived = { name, url, error in
+            PhotoTransferService.shared.fileReceived(name: name, at: url, error: error)
+        }
+        link.mayConnect = { [weak self] in Date() >= (self?.busyRetryAfter ?? .distantPast) }
+        link.busyMessage = { busyName in
+            guard let json = try? JSONEncoder().encode(Packet(command: nil, state: nil, busyWith: busyName)) else { return nil }
+            var data = Data([Kind.packet.rawValue])
+            data.append(json)
+            return data
+        }
+        nwLink = link
+        link.start()
     }
 }

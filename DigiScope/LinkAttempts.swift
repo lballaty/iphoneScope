@@ -121,7 +121,26 @@ enum LinkTuning {
         }
     }
 
+    /// Which link carries the connection: Apple's MultipeerConnectivity (default) or the Network.framework
+    /// prototype with peer-to-peer Wi-Fi (NWLink.swift). -diagLinkTransport mc|nw; both phones must match.
+    enum Transport: String { case multipeer = "mc", network = "nw" }
+    static var transport: Transport {
+        guard CaptureDiagnostics.isEnabled,
+              let value = UserDefaults.standard.string(forKey: "diagLinkTransport")?.lowercased(),
+              let t = Transport(rawValue: value) else { return .multipeer }
+        return t
+    }
+
+    /// Bonjour type for the Network.framework link ("_digiscope-nw._tcp" on devices: listed in
+    /// NSBonjourServices; a simulator build gets its own so it never meets the real devices).
+    static var networkServiceType: String {
+        serviceType == "digiscope" ? "_digiscope-nw._tcp" : "_\(String(serviceType.prefix(12)))-nw._tcp"
+    }
+
     static var summary: String {
+        if transport == .network {
+            return "transport Network.framework peer-to-peer (\(networkServiceType)), connect timeout \(Int(inviteTimeout)) s, encryption none (prototype)"
+        }
         let enc: String = {
             switch encryption {
             case .none: return "none"
@@ -129,7 +148,7 @@ enum LinkTuning {
             default: return "required"
             }
         }()
-        return "invite timeout \(Int(inviteTimeout)) s, fresh session per attempt \(freshSessionPerAttempt ? "yes" : "no"), encryption \(enc), give up after \(giveUpAfter.map { "\($0) s" } ?? "off")"
+        return "transport MultipeerConnectivity, invite timeout \(Int(inviteTimeout)) s, fresh session per attempt \(freshSessionPerAttempt ? "yes" : "no"), encryption \(enc), give up after \(giveUpAfter.map { "\($0) s" } ?? "off")"
     }
 }
 

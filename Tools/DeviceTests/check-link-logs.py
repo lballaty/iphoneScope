@@ -47,7 +47,7 @@ def main() -> int:
             current = {"start": t, "attempts": 0, "connected_ms": None, "network": None}
             launches.append(current)
         elif current is not None:
-            if m := re.match(r"link remote attempt (\d+): inviting .*?network (.*?), (invite timeout|radios)", ev):
+            if m := re.match(r"link remote attempt (\d+): (?:inviting|connecting to) .*?network (.*?), (transport|invite timeout|radios)", ev):
                 current["attempts"] = max(current["attempts"], int(m.group(1)))
                 current["network"] = current["network"] or m.group(2)
             if current["connected_ms"] is None and (m := re.search(r"CONNECTED \+\d+ ms \((\d+) ms after starting to look\)", ev)):
@@ -66,6 +66,8 @@ def main() -> int:
         fails.append(f"median time to connect {median:.0f} ms, target {a.target_ms} ms")
 
     summary = f"{len(times)}/{len(launches)} connected, median {median:.0f} ms" if median is not None else f"0/{len(launches)} connected"
+    transports = sorted({m.group(1) for _, ev in rem if (m := re.search(r"transport (MultipeerConnectivity|Network\.framework)", ev))})
+    summary += f" ({', '.join(transports) or 'transport not logged'})"
     print(("PASS: " if not fails else "FAIL: ") + summary + (f"; {fails[0]}" if fails else ""))
     for f_ in fails:
         print("FAIL", f_)
