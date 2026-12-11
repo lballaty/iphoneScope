@@ -872,13 +872,22 @@ final class CameraModel: NSObject, ObservableObject {
             // lens position (device test 2026-12-11 18:20: locked at 0.000 and 1.000 instantly).
             device.observe(\.isAdjustingFocus, options: [.new]) { [weak self] dev, _ in
                 guard let self else { return }
+                // Logged both ways: an AF centre that never locked (settings test 2026-12-11 21:23,
+                // set B) left no trace of whether a scan started at all.
                 if dev.isAdjustingFocus {
-                    if dev.focusMode == .autoFocus { self.autofocusScanRunning.withLock { $0 = true } }
+                    if dev.focusMode == .autoFocus {
+                        self.autofocusScanRunning.withLock { $0 = true }
+                        CaptureDiagnostics.mark(String(format: "focus adjusting started (single-shot, lens %.3f)", dev.lensPosition))
+                    }
                     return
                 }
                 let ran = self.autofocusScanRunning.withLock { running -> Bool in
                     defer { running = false }
                     return running
+                }
+                if ran || dev.focusMode == .autoFocus {
+                    CaptureDiagnostics.mark(String(format: "focus adjusting stopped (mode %@, lens %.3f, single-shot scan seen: %@)",
+                                                   Self.focusModeName(dev.focusMode), dev.lensPosition, ran ? "yes" : "no"))
                 }
                 guard ran, dev.focusMode == .autoFocus else { return }
                 self.lockFocusAfterAutofocus()
@@ -990,6 +999,19 @@ final class CameraModel: NSObject, ObservableObject {
             if !manual, d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
                 d.exposurePointOfInterest = point
                 d.exposureMode = .autoExpose
+            }
+        }
+        // Log a single-shot autofocus that has not ended in a lock 3 s and 10 s later, with
+        // whether a scan was seen (settings test 2026-12-11 21:23: never locked, cause unknown).
+        for delay in [3.0, 10.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                self.withDevice { d in
+                    guard d.focusMode == .autoFocus else { return }
+                    let scanning = self.autofocusScanRunning.withLock { $0 }
+                    CaptureDiagnostics.mark(String(format: "autofocus still single-shot %.0f s after asking: lens %.3f, adjusting %@, scan seen %@",
+                                                   delay, d.lensPosition, d.isAdjustingFocus ? "yes" : "no", scanning ? "yes" : "no"))
+                }
             }
         }
     }
