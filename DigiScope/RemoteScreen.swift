@@ -45,6 +45,11 @@ struct RemoteScreen: View {
             // 2026-12-10: both orientations on the iPad). Upright: picture above the controls.
             let wide = DeviceKind.isPad && geo.size.width > geo.size.height
             layout(wide: wide, width: geo.size.width)
+                // Which layout is on screen, so a report about the iPad sideways or upright can be
+                // matched to it (and the loupe's picture size with it).
+                .onChange(of: wide, initial: true) { _, isWide in
+                    CaptureDiagnostics.mark("remote layout: \(isWide ? "wide (picture left, controls right)" : "upright (picture above controls)"), screen \(Int(geo.size.width))x\(Int(geo.size.height)) pt")
+                }
         }
     }
 
