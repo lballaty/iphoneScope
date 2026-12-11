@@ -147,7 +147,22 @@ Limits to keep in mind:
 
 ## Later
 
-- **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later"). To research before scheduling:
+- **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later").
+
+  **PLAN OF RECORD (operator, 2026-12-11 23:11 UTC: "consider your suggestions for the languages as the plan of record"). Order of translation:**
+
+  | Order | Language | Reason |
+  |---|---|---|
+  | 1 | German | Largest European birding and optics market; also Austria and Switzerland; operator's scope is German. |
+  | 2 | Portuguese (Portugal) | Operator spends much time in Portugal. Brazilian Portuguese only if sales show demand. |
+  | 3 | Czech | One of the operator's own languages: the operator reviews it. |
+  | 4 | French | France, Belgium, Switzerland, Quebec; lower English skill. |
+  | 5 | Japanese | 60% iPhone share; established phone-digiscoping culture. Needs a layout check and a plan for support in Japanese. |
+  | 6 | Spanish | Spain and Latin America (strong on eBird); lower iPhone share. |
+  | 7 | Dutch | Dense birding market, but very high English skill. |
+  | 8 | Italian | Moderate market. |
+
+  English stays the base language and covers the US, UK, Nordics and others. The order is checked against App Store Connect sales by country after launch, and any change is recorded here. Not yet scheduled in a build. Before scheduling:
   - **Which languages first:** operator, 2026-12-11 23:05 UTC: **German, Portuguese and Czech** to start, for Europe. Research where the most likely users are (birding and digiscoping communities, scope makers' markets, iPhone share) to confirm the order and pick the next languages; check App Store Connect sales regions once live. Operator's reasons: Czech is one of the operator's own languages (can review it); much time spent in Portugal (so **European Portuguese** first, Brazilian later if the research supports it); many Germans digiscope, and the operator's own scope is German.
   - **Research, 2026-12-11** (birding organisation sizes, StatCounter iPhone share Nov 2026, EF English index 2025; no source counts digiscopers by country): German strongly supported (largest European birding membership and optics market; Austria and Switzerland are high-iPhone). Portugal and Czechia are small markets with mid-to-low iPhone share; chosen for the operator's own reasons (review, presence), which is fine. English already covers the largest pool (US, UK, Nordics). **Next after the first three: French, Japanese (60% iPhone, established phone-digiscoping culture), Spanish; then Dutch, Italian.** Re-rank against App Store Connect sales by country after launch.
   - **The app's text:** Apple's string catalog in Xcode. SwiftUI labels written as text literals (about 66 today) are picked up automatically. Messages built in code (about 30 on-screen messages, warnings and info texts) need marking for translation. Numbers, units and dates use the phone's own format. Fit check for longer words at 320 pt width (German).
