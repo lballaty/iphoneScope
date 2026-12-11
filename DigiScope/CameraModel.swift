@@ -89,6 +89,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// Lucky mode's frame collector (fed from the frame queue) and its own Core Image context.
     let lucky = LuckyRunner()
     let luckyContext = CIContext()
+    /// Dark frames for Stack: the kept master's description, and progress while they are being taken.
+    @Published var darkFrame: DarkFrameInfo? = DarkFrames.loadInfo()
+    @Published var darkProgress: Int?
     /// Focus aid: the loupe area's sharpness and the best so far, shown on both phones while a loupe is open.
     @Published var focusReading: FocusReading?
     let focusAid = FocusAid()
@@ -2048,9 +2051,12 @@ final class CameraModel: NSObject, ObservableObject {
         let settings = picture
         let context = processingContext
         let sink = reviewSink
+        let dark = darkForStack()
+        let (shutter, sensitivity) = (exposureDuration, iso)
         let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int) in
-            let images = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard images.count == frames.count else { return (nil, 0, 0) }
+            let decoded = frames.compactMap { PhotoTools.uprightImage($0) }
+            guard decoded.count == frames.count else { return (nil, 0, 0) }
+            let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
             let scores = zip(frames, moved).map { frame, moved in
                 Self.motionAdjusted(PhotoTools.sharpness(frame, context: context), moved: moved)
             }
@@ -2273,7 +2279,7 @@ final class CameraModel: NSObject, ObservableObject {
         return photo
     }
 
-    private func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
+    func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
         try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
                 if let connection = self.photoOutput.connection(with: .video),
@@ -2392,7 +2398,10 @@ final class CameraModel: NSObject, ObservableObject {
             diagnosticsSupported: true,
             luckyTarget: luckyTarget,
             focusReading: focusReading,
-            viewBoost: viewBoost
+            viewBoost: viewBoost,
+            darkFrame: darkFrame,
+            darkFramesSupported: true,
+            darkProgress: darkProgress
         )
     }
 
@@ -2479,6 +2488,12 @@ final class CameraModel: NSObject, ObservableObject {
         case .setLuckyTarget(let target): setLuckyTarget(target)
         case .resetFocusBest: focusAid.requestReset(from: source)
         case .setViewBoost(let stops): setViewBoost(stops)
+        case .darkFrames(let take):
+            if take {
+                Task { @MainActor in await self.takeDarkFrames() }
+            } else {
+                MainActor.assumeIsolated { removeDarkFrames() }
+            }
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)

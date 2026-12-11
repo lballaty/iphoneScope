@@ -347,6 +347,9 @@ struct ControlPanel: View {
                     Text("Stabilize video")
                 }
                 .disabled(state.isRecording)
+            } else if state.captureMode == .stack, state.darkFramesSupported == true {
+                // Stack has no RAW: its row holds the dark frames instead (same height).
+                darkRow
             } else if state.captureMode != .lucky {
                 // Lucky shows its Target row instead (no RAW there), so the panel keeps its height.
                 Toggle(isOn: ControlProbe.binding("RAW", scope: "panel", enabled: state.rawSupported && state.captureMode == .single,
@@ -361,6 +364,34 @@ struct ControlPanel: View {
                 .lineLimit(3)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Dark  1/4 s ISO 800, 8 frames …  [Take…]": dark frames for Stack (build 5).
+    private var darkRow: some View {
+        HStack {
+            Text("Dark")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 60, alignment: .leading)
+            Text(state.darkFrame?.summary ?? "None kept")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Menu {
+                Button("Take dark frames (cap the scope first)", systemImage: "circle.slash",
+                       action: ControlProbe.action("Take dark frames", scope: "panel", enabled: !state.isBusy) { send(.darkFrames(take: true)) })
+                if state.darkFrame != nil {
+                    Button("Remove dark frames", systemImage: "trash", role: .destructive,
+                           action: ControlProbe.action("Remove dark frames", scope: "panel") { send(.darkFrames(take: false)) })
+                }
+            } label: {
+                Text("Take…").lineLimit(1)
+            }
+            .disabled(state.isBusy)
+            .accessibilityLabel("Dark frames")
+            .accessibilityValue(state.darkFrame?.summary ?? "None kept")
         }
     }
 

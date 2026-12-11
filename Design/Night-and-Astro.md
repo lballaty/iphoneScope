@@ -1,7 +1,7 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
@@ -127,7 +127,7 @@ Two methods were dropped after failing these gates, and are recorded in the code
 - **With Original chosen:** the view is brightened, not adjusted. With Enhanced, it is adjusted and then brightened.
 - **When the phone is hot:** brightening pauses with the other drawn views (existing thermal rule).
 
-### Mac evidence (`Tools/AstroMeasurements/NightViewCheck`, 9 gates, all pass)
+### Mac evidence (`Tools/AstroMeasurements/NightViewCheck`, 10 Bright view gates, all pass)
 
 - Off returns the picture itself.
 - +1 to +4 multiply the light by exactly 2, 4, 8 and 16 (linear light, all three colours).
@@ -143,6 +143,35 @@ Two methods were dropped after failing these gates, and are recorded in the code
 ### README section (for "The camera screen")
 
 > **Bright view** (⋯ menu): brightens the live picture on both phones by 1 to 4 stops, so you can frame a dim night scene or find a faint planet. Only the screen is brightened: photos and videos are taken as they are set. While it is on, a **Bright +N** chip shows; tap it to turn Bright view off.
+
+## 4. Dark frames for Stack (capped scope)
+
+### How it works
+
+- **Taking them:** in Stack mode, the Shoot panel's RAW row (Stack has no RAW) becomes **Dark**. It shows the kept dark frames, or "None kept", and has **Take…** → "Take dark frames (cap the scope first)" or "Remove dark frames". This works from either phone.
+- **Manual exposure is required.** Dark frames must match the stack's shutter and ISO, and with auto exposure, capping the scope would itself change the exposure. Without it the app says so and takes nothing.
+- **What the camera does:** takes 8 frames at the current shutter and ISO with focus and colour held ("Dark frame n of 8"), and averages them into a master. If the master's average is above 0.08, the scope wasn't capped: it is **refused** with that reason and nothing is kept. Otherwise it is kept as a 16-bit TIFF with a description (shutter, ISO, size, frames, average, hot pixels).
+- **Stack:** subtracts the master from every frame (never below black) when the size matches, the shutter is within 5 % and the ISO within 10 %. Otherwise it logs why the master was not used. Turning the phone changes the size, so the master is not used.
+- **Limit:** the iPhone's photos are already processed (noise reduction, tone curve). Subtraction removes hot pixels and glow well, but it is not the raw-sensor correction that astronomy cameras do. Lucky mode does not use dark frames: its frames come from the video stream, a different pipeline.
+
+### Mac evidence (`Tools/AstroMeasurements/NightViewCheck`, 9 dark-frame gates, all pass; 19 in the tool)
+
+The synthetic sensor had 50 hot pixels, corner glow and noise 0.01:
+- **Master:** from 8 capped frames it was accepted (average 0.0135) and found exactly 50 hot pixels. Uncapped frames (average 0.175) were refused with the reason.
+- **Subtraction:** the error against the scene fell from 0.0215 to 0.0105. That is the noise floor of 0.0106 (the frame's own noise plus the master's), so nothing systematic is left. No hot pixel remains, nothing goes below black, and a dark frame minus the master is black.
+- **Matching:** same shutter (±5 %), ISO (±10 %) and size only.
+- **Keeping:** the master reads back within 0.00001 (16-bit), and removal works.
+
+### Logging, self-checks and tests
+
+- **Logged:** the start (shutter, ISO), each refusal with its reason, the kept master's numbers, the removal with who asked, and for every Stack, `stack: dark frames subtracted (…)`, `not used (kept … ; this stack …)` or `no dark frames kept`.
+- **Self-checks:** `dark SELF-CHECK` on the master's average (capped). After a subtraction, a check that the frame got darker by about the master's average.
+- **Device test:** `Tools/DeviceTests/dark.sh`, part `dark`. It runs `-diagDarkTest YES`: dark frames as the room is (refused if lit), then accepted anyway in test mode, then a Stack that must subtract them, then the user's own dark frames are put back as found.
+- **To do:** add "Take dark frames" to the all-controls sweep. It needs manual exposure set first, which the sweep's exposure steps do.
+
+### README section (for "The control panel → Shoot", under Stack)
+
+> **Dark frames** (Stack, for night photos): hot pixels and sensor glow show up in long night exposures. Set a manual shutter and ISO, cap the scope, then choose **Dark → Take… → Take dark frames**. The app takes 8 frames in the dark and keeps their average. If light got in, it tells you and keeps nothing. From then on, every Stack at the same shutter and ISO (with the phone turned the same way) has them subtracted. **Remove dark frames** clears them.
 
 ## README sections (to fold into README.md at merge)
 

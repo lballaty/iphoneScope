@@ -86,6 +86,7 @@ struct CameraScreen: View {
                 }
                 DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
                 DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
+                model.runDarkSelfTestIfRequested()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
                                                          guard let model else { return }

@@ -63,6 +63,9 @@ enum RemoteCommand: Codable, Equatable {
     /// Bright view: live pictures brightened by 0...4 stops (never the photos). Sent only to a camera phone
     /// whose state has viewBoost.
     case setViewBoost(Int)
+    /// Dark frames for Stack: take them (scope capped) or remove the kept ones. Sent only to a camera phone whose
+    /// state has darkFramesSupported.
+    case darkFrames(take: Bool)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -208,6 +211,11 @@ struct RemoteState: Codable, Equatable {
     var focusReading: FocusReading? = nil
     /// Bright view stops on the camera phone (0 = off). Nil from an older build (no Bright view there).
     var viewBoost: Int? = nil
+    /// The kept dark frames (nil: none). darkFramesSupported is nil from an older build.
+    var darkFrame: DarkFrameInfo? = nil
+    var darkFramesSupported: Bool? = nil
+    /// Dark frame number while they are being taken.
+    var darkProgress: Int? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -241,6 +249,7 @@ struct RemoteState: Codable, Equatable {
 
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
     var frameProgressText: String? {
+        if let d = darkProgress { return "Dark frame \(d) of \(DarkFrames.frameCount)" }
         guard let n = burstProgress else { return nil }
         switch captureMode {
         case .stack: return "Stack \(n) of \(CameraModel.stackCount)"
