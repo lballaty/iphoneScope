@@ -15,6 +15,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): shown focus = where the lens went; adjustments logged per shot
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
 //
 
 import AVFoundation
@@ -45,7 +46,16 @@ final class CameraModel: NSObject, ObservableObject {
 
     let session = AVCaptureSession()
 
-    @Published var status: Status = .starting
+    @Published var status: Status = .starting {
+        didSet {
+            switch status {
+            case .denied: CaptureDiagnostics.mark("camera status: access denied (screen tells the user to allow it in Settings)", level: .error)
+            case .failed(let text): CaptureDiagnostics.mark("camera status: failed, shown to the user: \(text)", level: .error)
+            case .running: if case .running = oldValue {} else { CaptureDiagnostics.mark("camera status: running") }
+            case .starting: break
+            }
+        }
+    }
     // Focus
     @Published var lensPosition: Float = 1.0
     @Published var isFocusLocked = false
@@ -415,7 +425,11 @@ final class CameraModel: NSObject, ObservableObject {
         return
         #endif
         Task { @MainActor in
+            let before = DiagnosticsLog.authName(AVCaptureDevice.authorizationStatus(for: .video))
             let granted = await AVCaptureDevice.requestAccess(for: .video)
+            CaptureDiagnostics.mark("permission camera: was \(before), now \(granted ? "allowed" : "not allowed")",
+                                    level: granted ? .info : .warning)
+            DiagnosticsLog.shared.checkPermissions(reason: "camera requested")
             guard granted else {
                 status = .denied
                 return
@@ -549,6 +563,7 @@ final class CameraModel: NSObject, ObservableObject {
             settingsTestAfterRestore()
             setupsTestAfterRestore()
         }
+        CaptureDiagnostics.mark("settings restored: picture \(picture), live view \(viewEnhanced ? "Enhanced" : "Original"), night mode \(nightMode), screen off \(screenDark), repeat \(repeatSettings)")
         if let s = SavedCameraSettings.load() {
             applySavedSettings(s, resetOthers: false)
             CaptureDiagnostics.mark("settings restored: \(s.summary)")
@@ -1298,6 +1313,7 @@ final class CameraModel: NSObject, ObservableObject {
         let id = recordingID
         let settings = picture
         show("Recording…")
+        CaptureDiagnostics.beginCapture("video", detail: "limit \(maxSeconds.map { "\($0) s" } ?? "none")")
         CaptureDiagnostics.mark("recording start")
         recordingStopFlag.withLock { $0 = false }
         frameQueue.async {
@@ -1374,10 +1390,15 @@ final class CameraModel: NSObject, ObservableObject {
     private func finishRecording(reportIfEmpty: Bool, frameSummary: String, skippedFrames: Int) {
         guard let recorder = recorder else {
             if reportIfEmpty && !recordingFinished {
+                if let capture = CaptureDiagnostics.currentCapture, capture.hasPrefix("video-") {
+                    CaptureDiagnostics.endCapture(capture, outcome: "no video recorded (no frames)", level: .warning)
+                }
                 DispatchQueue.main.async { self.show("No video was recorded") }
             }
             return
         }
+        // The recording's capture ID, for its file and save lines (a new capture may start meanwhile).
+        let capture = CaptureDiagnostics.currentCapture.flatMap { $0.hasPrefix("video-") ? $0 : nil }
         recordingFinished = true
         self.recorder = nil
         let encodeMean = recordingWork.frames > 0 ? recordingWork.total / Double(recordingWork.frames) * 1000 : 0
@@ -1393,11 +1414,15 @@ final class CameraModel: NSObject, ObservableObject {
         recorder.finish { result in
             switch result {
             case .success(let url):
-                CaptureDiagnostics.mark("recording file written")
+                CaptureDiagnostics.mark("recording file written", capture: capture)
                 CaptureDiagnostics.keepCopy(of: url)
                 Task {
-                    let error = await PhotoLibrary.saveVideo(url)
-                    CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed: \(error ?? "")")
+                    let error = await PhotoLibrary.saveVideo(url, capture: capture)
+                    CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed: \(error ?? "")", capture: capture)
+                    if let capture {
+                        CaptureDiagnostics.endCapture(capture, outcome: error == nil ? "video saved (\(seconds) s)" : "video not saved: \(error ?? "")",
+                                                      level: error == nil ? .info : .error)
+                    }
                     await MainActor.run {
                         if let error {
                             self.warningMonitor.saveFailed("Video not saved – \(Self.reason(error))")
@@ -1408,7 +1433,10 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                 }
             case .failure(let error):
-                CaptureDiagnostics.mark("video file failed: \(error.localizedDescription)")
+                CaptureDiagnostics.mark("video file failed: \(error.localizedDescription)", capture: capture)
+                if let capture {
+                    CaptureDiagnostics.endCapture(capture, outcome: "video file failed: \(error.localizedDescription)", level: .error)
+                }
                 try? FileManager.default.removeItem(at: recorder.url)
                 DispatchQueue.main.async {
                     self.warningMonitor.saveFailed("Video not saved – \(error.localizedDescription)")
@@ -1657,6 +1685,7 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         show("Making timelapse from \(frames.count) photos…")
+        let capture = CaptureDiagnostics.beginCapture("timelapse", detail: "\(frames.count) frames")
         let context = timelapseContext
         let fps = settings.timelapseFPS
         // After the frame files queued before it have been written (same serial queue).
@@ -1670,11 +1699,13 @@ final class CameraModel: NSObject, ObservableObject {
             case .success(let video):
                 CaptureDiagnostics.mark(String(format: "timelapse written: %d frames, %dx%d %@, %.2f s long, took %.2f s",
                                                video.frames, video.width, video.height, video.codec.rawValue,
-                                               video.duration, Date().timeIntervalSince(started)))
+                                               video.duration, Date().timeIntervalSince(started)), capture: capture)
                 CaptureDiagnostics.keepCopy(of: video.url)
                 Task {
-                    let error = await PhotoLibrary.saveVideo(video.url)
-                    CaptureDiagnostics.mark(error == nil ? "timelapse saved" : "timelapse save failed: \(error ?? "")")
+                    let error = await PhotoLibrary.saveVideo(video.url, capture: capture)
+                    CaptureDiagnostics.mark(error == nil ? "timelapse saved" : "timelapse save failed: \(error ?? "")", capture: capture)
+                    CaptureDiagnostics.endCapture(capture, outcome: error == nil ? "timelapse saved" : "timelapse not saved: \(error ?? "")",
+                                                  level: error == nil ? .info : .error)
                     let length = Int(video.duration.rounded())
                     await MainActor.run {
                         if let error {
@@ -1686,7 +1717,8 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                 }
             case .failure(let error):
-                CaptureDiagnostics.mark("timelapse failed: \(error.localizedDescription)")
+                CaptureDiagnostics.mark("timelapse failed: \(error.localizedDescription)", capture: capture)
+                CaptureDiagnostics.endCapture(capture, outcome: "timelapse not made: \(error.localizedDescription)", level: .error)
                 DispatchQueue.main.async {
                     self.show("Saved \(photos)")
                     self.warningMonitor.saveFailed("Timelapse not made – \(error.localizedDescription)")
@@ -1815,10 +1847,14 @@ final class CameraModel: NSObject, ObservableObject {
         return
         #endif
         isCapturing = true
+        let captureID = CaptureDiagnostics.beginCapture(captureMode.rawValue.lowercased(),
+                                                        detail: "RAW \(rawEnabled ? "on" : "off"), zoom \(String(format: "%.2f", zoom))")
+        var outcome = "taken"
         defer {
             isCapturing = false
             burstProgress = nil
             shotsTaken += 1
+            CaptureDiagnostics.endCapture(captureID, outcome: outcome, level: outcome == "taken" ? .info : .error)
         }
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
@@ -1890,6 +1926,8 @@ final class CameraModel: NSObject, ObservableObject {
             }
         } catch {
             log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+            let nsError = error as NSError
+            outcome = "failed: \(nsError.domain) \(nsError.code) \(error.localizedDescription)"
             show("Capture failed: \(error.localizedDescription)")
         }
     }
@@ -1940,12 +1978,13 @@ final class CameraModel: NSObject, ObservableObject {
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
+            CaptureDiagnostics.mark("stack failed: \(frames.count) frames could not be decoded or combined")
             show("Stack failed: the frames could not be combined")
             return
         }
         CaptureDiagnostics.mark("combining done")
         let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
-        CaptureDiagnostics.mark("saved")
+        CaptureDiagnostics.mark(saveError == nil ? "stack saved" : "stack save failed: \(saveError ?? "")")
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
         } else {
@@ -2018,9 +2057,13 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("save queued: \(label) (\(pendingSaves) waiting)")
         let previous = saveChain
         let started = Date()
+        // The save runs after the capture has ended: its lines keep the capture's ID.
+        let capture = CaptureDiagnostics.currentCapture
         let task = Task { @MainActor in
             await previous?.value
-            await work()
+            await CaptureDiagnostics.$savingCapture.withValue(capture) {
+                await work()
+            }
             self.pendingSaves -= 1
             CaptureDiagnostics.mark(String(format: "save done: %@ after %.2f s (%d waiting)",
                                            label, Date().timeIntervalSince(started), self.pendingSaves))
@@ -2036,6 +2079,8 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("adjusting \(shots.count) photo(s) with picture \(settings.logText)")
         let context = processingContext
         let sink = reviewSink
+        // Read here: a detached task does not carry the capture's ID.
+        let capture = CaptureDiagnostics.currentCapture
         let (outcome, best) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?) in
             var output = shots
             if !settings.isNeutral {
@@ -2050,7 +2095,7 @@ final class CameraModel: NSObject, ObservableObject {
             if let best, let review = PhotoTools.reviewPayload(best, context: context) {
                 sink?(review)
             }
-            return (await PhotoLibrary.save(output), best)
+            return (await PhotoLibrary.save(output, capture: capture), best)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
@@ -2254,7 +2299,8 @@ final class CameraModel: NSObject, ObservableObject {
             controlsReadback: controlsReadback,
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
-            tapAction: tapAction
+            tapAction: tapAction,
+            diagnosticsSupported: true
         )
     }
 
@@ -2263,12 +2309,13 @@ final class CameraModel: NSObject, ObservableObject {
 
     func handle(_ command: RemoteCommand, from source: String = "camera phone") {
         commandSource = source
+        logCommand(command, from: source)
         // An exact repeat within half a second is ignored, whatever its source (remote, this
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
             let now = Date()
             if command == lastHandledCommand, now.timeIntervalSince(lastHandledTime) < RemoteLink.duplicateWindow {
-                CaptureDiagnostics.mark("ignored duplicate \(command)")
+                CaptureDiagnostics.mark("ignored duplicate \(command.logText)")
                 return
             }
             lastHandledCommand = command
@@ -2384,6 +2431,43 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// Slider drags being logged, per kind (main): when the last line was written, the latest
+    /// command not yet logged, and how many came in.
+    private var commandLogDrags: [String: (lastLogged: Date, pending: RemoteCommand?, source: String, count: Int)] = [:]
+
+    /// Every command that changes something is logged with where it came from ("on camera phone"
+    /// for this phone's own controls and volume buttons, "from remote"), so a setting change can
+    /// be traced to its source. Slider drags: the first value at once, then at most 2 lines a
+    /// second, and the last value when the drag pauses for 0.7 s.
+    private func logCommand(_ command: RemoteCommand, from source: String) {
+        guard command != .frameAck else { return }
+        let origin = source == "camera phone" ? "on camera phone" : "from \(source)"
+        guard let key = command.sliderKey else {
+            CaptureDiagnostics.mark("command \(command.logText) (\(origin))")
+            return
+        }
+        let now = Date()
+        var drag = commandLogDrags[key] ?? (lastLogged: .distantPast, pending: nil, source: origin, count: 0)
+        drag.count += 1
+        drag.source = origin
+        if now.timeIntervalSince(drag.lastLogged) >= 0.5 {
+            CaptureDiagnostics.mark("command \(command.logText) (\(origin))\(drag.count > 1 ? " (dragging, \(drag.count))" : "")")
+            drag.lastLogged = now
+            drag.pending = nil
+        } else {
+            drag.pending = command
+        }
+        commandLogDrags[key] = drag
+        let count = drag.count
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, let d = self.commandLogDrags[key], d.count == count else { return }
+            self.commandLogDrags[key] = nil
+            if let last = d.pending {
+                CaptureDiagnostics.mark("command \(last.logText) (\(d.source)) (last of \(count))")
+            }
+        }
+    }
+
     /// The remote's loupe: on/off (nil keeps it) and the area cropped for its stream. Moves are
     /// logged at most twice a second; on/off and where it is always.
     private func setStreamLoupe(_ on: Bool?, area: LoupeArea) {
@@ -2420,12 +2504,21 @@ final class CameraModel: NSObject, ObservableObject {
         DispatchQueue.main.async { self.status = .failed(text) }
     }
 
+    /// Messages reporting a failure are logged as errors, the rest as info.
+    private static func messageLevel(_ text: String) -> DiagLevel {
+        let lower = text.lowercased()
+        return lower.contains("fail") || lower.contains("not saved") || lower.contains("allow ") || lower.contains("no video")
+            || lower.contains("different version") ? .error : .info
+    }
+
     private func report(_ text: String) {
         log.error("\(text, privacy: .public)")
         DispatchQueue.main.async { self.show(text) }
     }
 
-    func show(_ text: String) {
+    /// Short on-screen message (both phones). Logged with the code path that raised it.
+    func show(_ text: String, file: String = #fileID, line: Int = #line) {
+        CaptureDiagnostics.mark("message shown: \(text)", level: Self.messageLevel(text), file: file, line: line)
         message = text
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
