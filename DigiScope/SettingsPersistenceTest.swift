@@ -153,8 +153,20 @@ extension CameraModel {
             handle(.setNightMode(true))
             handle(.setScreenDark(true))
         }
-        // Read back what the phone now reports, once the camera has applied it all.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+        // Read back what the phone now reports, once the camera has applied it all. Set B's AF centre
+        // can take longer (asked with a zoom and exposure change it hung until the 6 s re-ask, and
+        // locked at 9 s: device suite 2026-12-11 23:34): wait for it to settle (≤ 14 s) before
+        // taking what is expected, or a lock after the snapshot fails every later check.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if variantB {
+                let start = Date()
+                while !self.isFocusLocked, Date().timeIntervalSince(start) < 9 {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+                CaptureDiagnostics.mark(String(format: "settings test: set B – focus %@ %.1f s after the 5 s wait",
+                                               self.isFocusLocked ? "locked" : "still not locked", Date().timeIntervalSince(start)))
+            }
             let expected = Expected(camera: self.currentSettings(), picture: self.picture,
                                     repeatSettings: self.repeatSettings, stabilize: self.stabilizeVideo,
                                     viewEnhanced: self.viewEnhanced, nightMode: self.nightMode,
@@ -188,7 +200,7 @@ extension CameraModel {
         }
         func add(_ name: String, _ ok: Bool, _ detail: String) { results.append((name, ok, detail)) }
         add("zoom", near(now.zoom, e.camera.zoom, 0.02), "\(now.zoom) vs \(e.camera.zoom)")
-        add("focus", near(now.lockedLensPosition, e.camera.lockedLensPosition, 0.01),
+        add("focus", near(now.lockedLensPosition, e.camera.lockedLensPosition, 0.5 / 255),
             "\(now.lockedLensPosition.map { "\($0)" } ?? "auto") vs \(e.camera.lockedLensPosition.map { "\($0)" } ?? "auto")")
         add("manual shutter", near(now.manualDuration, e.camera.manualDuration, (e.camera.manualDuration ?? 0) * 0.03),
             "\(now.manualDuration.map { "\($0)" } ?? "auto") vs \(e.camera.manualDuration.map { "\($0)" } ?? "auto")")
@@ -228,7 +240,9 @@ extension CameraModel {
                 let c = e.camera
                 add("camera: zoom", abs(d.zoom - c.zoom) < 0.02, "\(d.zoom) vs \(c.zoom)")
                 if let lens = c.lockedLensPosition {
-                    add("camera: focus locked", d.focusLocked && abs(d.lens - lens) < 0.02, "\(d.focusLocked) \(d.lens) vs \(lens)")
+                    // The same lens position exactly (positions are 1/255 apart): 0.02 hid a creep of one
+                    // position per launch (2026-12-11 23:34–23:35).
+                    add("camera: focus locked", d.focusLocked && abs(d.lens - lens) < 0.5 / 255, "\(d.focusLocked) \(d.lens) vs \(lens)")
                 }
                 if let dur = c.manualDuration, let iso = c.manualISO {
                     add("camera: manual exposure", d.exposure == "manual" && abs(d.duration - dur) <= dur * 0.03 && abs(d.iso - iso) <= 2,
