@@ -236,6 +236,19 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastLocalFrame = Date.distantPast
     /// Called on frameQueue with each adjusted live-view frame for this phone's screen.
     var localFrameSink: ((CGImage) -> Void)?
+    /// Focus peaking on this phone's screen (FocusPeaking.swift): what to mark, nil = off (any queue).
+    struct PeakingRequest: Equatable {
+        /// The loupe's area in portrait picture coordinates (0...1, origin top-left); nil = whole picture.
+        var crop: CGRect?
+        /// Night mode: a dark rim around the marks.
+        var rim: Bool
+    }
+    let peakingRequest = OSAllocatedUnfairLock<PeakingRequest?>(initialState: nil)
+    /// Called on frameQueue with the marks and the crop they were made for.
+    var peakingSink: ((CGImage, CGRect?) -> Void)?
+    /// Frame time of the last peaking (frameQueue).
+    private var lastPeaking = -Double.infinity
+    private var peakingTally = PeakingTally()
     private var awaitingAck = false
     private var lastFrameSent = Date.distantPast
     private var analysisEnabled = false
@@ -271,6 +284,8 @@ final class CameraModel: NSObject, ObservableObject {
         var black = 0.0, blackCount = 0
         /// Motion trigger: making the small picture (grid) and comparing it (feed).
         var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
+        /// Focus peaking on this phone's screen.
+        var peaking = 0.0, peakingCount = 0
     }
     /// Thermal state as last read by the frame handler, re-read once a second (frameQueue).
     private var frameThermal = ProcessInfo.ThermalState.nominal
@@ -697,7 +712,7 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, live picture %.1f fps",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, live picture %.1f fps, peaking %d x %.2f ms",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -705,7 +720,8 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
                                            w.blackCount, ms(w.black, w.blackCount),
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
-                                           self.liveFrameRate))
+                                           self.liveFrameRate,
+                                           w.peakingCount, ms(w.peaking, w.peakingCount)))
         }
     }
 
@@ -2671,11 +2687,34 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamFPS
-        guard wantAnalysis || wantLocal || wantStream || wantDetect,
+        let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        // Focus peaking: at half rate while the phone is hot.
+        let peaking = peakingSink == nil ? nil : peakingRequest.withLock { $0 }
+        let wantPeaking = peaking != nil && frameTime.isFinite
+            && frameTime - lastPeaking >= 1 / (FocusPeaking.rate / (hot ? 2 : 1)) - 0.005
+        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPeaking,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        if wantPeaking, let peaking, let sink = peakingSink {
+            lastPeaking = frameTime
+            let started = CACurrentMediaTime()
+            if let result = FocusPeaking.marks(from: pixelBuffer, crop: peaking.crop, rim: peaking.rim) {
+                let spent = CACurrentMediaTime() - started
+                frameWork.peaking += spent
+                frameWork.peakingCount += 1
+                peakingTally.add(seconds: spent, result: result)
+                sink(result.image, peaking.crop)
+            } else {
+                peakingTally.failed += 1
+            }
+            if let line = peakingTally.lineIfDue("camera phone", now: now) {
+                CaptureDiagnostics.mark(line)
+                if let problem = peakingTally.problem { CaptureDiagnostics.mark("log self-check: \(problem)", level: .error) }
+            }
+        }
 
         if wantDetect {
             lastDetect = now

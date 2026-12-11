@@ -126,6 +126,7 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 - **Back to the centre:** **double-tap** the picture.
 - **Where you are:** a small box at the bottom left shows the whole frame, with a **yellow rectangle** marking the enlarged area.
 - **Focus:** a **tap** in the loupe focuses (and sets the exposure) at exactly that spot in the frame, marked with a yellow square. Dragging never changes the focus.
+- **Peaking works in the loupe too** (see [Focus](#focus)): the red outlines are worked out from the enlarged area at full detail, which is where they help most through a scope.
 - Each phone has its own loupe, and each remembers its area, also after the app is closed. The camera phone's loupe only changes what you see; the remote's loupe asks the camera phone for that area without scaling it down (see [the remote](#using-a-second-iphone-as-a-remote)).
 
 **Control panel** — see below.
@@ -144,6 +145,7 @@ The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** an
 | **AF centre** | Focuses once on the centre, then locks. |
 | **Auto** | Goes back to continuous automatic focus and exposure. |
 | **Tap** | What a tap on the picture (or in the loupe) sets at that spot: **Focus + expo** (the default), **Focus** only, or **Expo** (exposure) only. One setting for both phones, kept across launches and saved in configurations. Focus set by hand is never moved by a tap. |
+| **Peaking** | Outlines the **sharpest edges** of the live picture in **red**, so you can see what is in focus. Turn focus slowly: the red gathers on the subject as it comes into focus, and a blurred picture shows little or no red. It only changes what you see, **never the photo**. Each phone (camera phone, remote, iPad) has its own Peaking choice, kept after the app is closed (not saved in configurations), and works it out from its own picture. Also in full screen (the **crosshair** button) and in the loupe. In night mode the red outlines get a dark edge, so they stand out on the red screen. |
 
 ### Exposure
 
@@ -400,6 +402,7 @@ What each test build brings. Plans change as testing shows what matters most; th
 - **Warnings that don't cover your view:** on a phone they shrink to a small icon after a few seconds; tap to read them again.
 - **Camera phone screen off** while you use the remote, to save battery.
 - **Movable loupe:** drag the magnified area anywhere, double-tap for the centre, tap inside it to focus. Works on the camera phone, the remote and the iPad.
+- **Focus peaking:** the sharpest edges outlined in red on the live picture (Focus tab, full screen, loupe), on each phone.
 - **iPad remote** upright or sideways; **one remote at a time**, and a second remote is told why it can't connect.
 - **Send diagnostics:** a log kept on your device that you can send to us by email or AirDrop when something goes wrong; from the remote it includes the camera phone's log. Nothing leaves your device unless you send it.
 - **Fixes:** RAW photos while zoomed in no longer close the app (RAW is taken at 1×); no skipped frames at the start of a video; focus set by a tap or AF centre now stays put; the remote's sliders always show what the camera is doing.
@@ -474,6 +477,8 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `PhotoTools.swift` | Burst/stack sharpness score (average edge strength over the central half), one encoder for adjusted and stacked photos that keeps the original's file type and metadata, review images for the remote. Core Image only, so it can be tested on a Mac. |
 | `PhotoStacker.swift` | Stack mode: drops the blurriest frames, aligns the rest to the sharpest with Vision translational registration (coarse on a 1024 px copy, then fine on a full-resolution centre crop; measured error under 0.4 px), leaves out frames shifted more than 5% of the width, and averages in Core Image. Core Image + Vision only, so it can be tested on a Mac. |
 | `MotionMonitor.swift` | One continuous Core Motion feed (30 Hz) while the camera runs: shake level (still / settling / shaking), shoot-when-steady, and the peak rotation during each capture. |
+| `FocusPeaking.swift` | Focus peaking: the sharpest edges of a grey picture (camera phone: the live frame's brightness read straight from the camera, whole picture at half size or the loupe's area at full detail; remote: its received frames), marked red where the edge strength is near the picture's sharpest and well above its noise. Accelerate only, tested on a Mac (`Tools/StabilizeMeasurements/FocusPeakingCheck`). |
+| `PeakingOverlay.swift` | Shows the peaking marks over the live picture: on the camera phone inside the loupe's magnification, on the remote over the received picture (worked out on the remote). |
 | `VideoRecorder.swift` | Video mode: AVAssetWriter fed from the live frames (so the remote picture keeps working), HEVC or H.264, frames scaled to at most 1920 px, picture adjustments per frame (switched off for the rest of a recording if they are too slow for 15 frames in a row, rather than dropping frames). The writer is made when recording starts, and up to 6 frames may wait for the encoder, so a single slow frame doesn't cause skips; skipped frames are logged with their frame number and time, with the slowest frame and the deepest queue. AVFoundation + Core Image only, so it can be tested on a Mac. |
 | `RepeatRun.swift` | Repeat settings (interval, count/time limits, battery stop, timelapse rate) with clamping and the summary/clock text. The run itself is in `CameraModel` (a main-actor loop: limits checked before each shot and once a second while waiting; each saved photo kept as a temporary file for the timelapse). |
 | `TimelapseWriter.swift` | Joins a run's photos into an HEVC (or H.264) .mov: each photo decoded upright straight at ≤ 1920 px (ImageIO thumbnail decode, one at a time), fitted onto a fixed canvas, one frame each. AVFoundation + Core Image only, so it can be tested on a Mac. |
