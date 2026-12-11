@@ -65,6 +65,8 @@ struct PhotoDestinationSheet: View {
                 Section("Now") {
                     Text(service.status.waitingText ?? "Nothing waiting to send")
                     if let sending = service.status.sending { Text("Sending \(sending)") }
+                    if service.isRemote { LocalAccessLine() }
+                    if let note = service.status.accessNote, !service.isRemote { Text(note).foregroundStyle(.orange) }
                     if let problem = service.status.problem { Text(problem).foregroundStyle(.red) }
                     if let warning = service.status.storageWarning { Text(warning).foregroundStyle(.orange) }
                     if !connected { Text("Not connected to the camera phone").foregroundStyle(.secondary) }
@@ -91,6 +93,55 @@ struct PhotoDestinationSheet: View {
     }
 }
 
+/// Remote: the explanation shown before the system's Photos question, only after a user choice or at
+/// pairing (operator, 2026-12-11: never because a photo arrived). Continue shows the system prompt.
+struct PhotosPrePromptView: View {
+    @ObservedObject var service = PhotoTransferService.shared
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "photo.badge.plus").font(.system(size: 44)).foregroundStyle(.blue)
+            Text("Save photos on this \(DeviceKind.isPad ? "iPad" : "iPhone")")
+                .font(.title3.bold())
+                .multilineTextAlignment(.center)
+            Text("Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. It can only add photos; it can't see your library.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Continue") { service.continueFromPrePrompt() }
+                .buttonStyle(.borderedProminent)
+            Button("Not now") { service.notNowFromPrePrompt() }
+            Text("Until then, photos wait on the camera phone.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+        // Large too: half of a 693 pt screen (Display Zoom) is tight with larger text.
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled()
+    }
+}
+
+/// Remote: "N waiting on the camera phone – allow …" with Allow… or Open Settings.
+struct LocalAccessLine: View {
+    @ObservedObject var service = PhotoTransferService.shared
+
+    var body: some View {
+        if let note = service.localAccessNote {
+            HStack(spacing: 8) {
+                Text(note.text).lineLimit(2).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                if note.allowButton {
+                    Button("Allow…") { service.offerPrePrompt() }
+                } else {
+                    Button("Open Settings") { service.openSettings() }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.orange)
+        }
+    }
+}
+
 /// One line on both screens: reminder, storage warning, problem, or "N waiting to send".
 struct TransferBanner: View {
     @ObservedObject var service = PhotoTransferService.shared
@@ -98,7 +149,10 @@ struct TransferBanner: View {
 
     var body: some View {
         let status = service.status
-        if let reminder = status.reminder {
+        if service.isRemote, service.localAccessNote != nil, status.reminder == nil {
+            // This device may not add photos yet: its own line, with the way to fix it.
+            LocalAccessLine().padding(.horizontal)
+        } else if let reminder = status.reminder {
             HStack(spacing: 8) {
                 Text(reminder).lineLimit(2).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
@@ -109,13 +163,13 @@ struct TransferBanner: View {
             .padding(8)
             .background(Color.blue.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal)
-        } else if let text = status.storageWarning ?? status.problem ?? status.waitingText {
+        } else if let text = status.storageWarning ?? status.accessNote ?? status.problem ?? status.waitingText {
             Button(action: openSettings) {
                 Text(status.sending.map { "\(text) · sending \($0)" } ?? text)
                     .font(.caption)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
-                    .foregroundStyle(status.storageWarning != nil ? .orange : status.problem != nil ? .red : .secondary)
+                    .foregroundStyle(status.storageWarning != nil || status.accessNote != nil ? .orange : status.problem != nil ? .red : .secondary)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)

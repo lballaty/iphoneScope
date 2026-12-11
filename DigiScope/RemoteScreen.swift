@@ -137,6 +137,13 @@ struct RemoteScreen: View {
         }
         .sheet(isPresented: $showPhotoDestination) {
             PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
+                // Choosing Remote/Both inside the sheet offers the explanation there.
+                .sheet(isPresented: $transfer.showPhotosPrePrompt) { PhotosPrePromptView() }
+        }
+        // At pairing, or after "Allow…" in the warning line: the explanation before the system prompt.
+        .sheet(isPresented: Binding(get: { transfer.showPhotosPrePrompt && !showPhotoDestination },
+                                    set: { if !$0 { transfer.showPhotosPrePrompt = false } })) {
+            PhotosPrePromptView()
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")

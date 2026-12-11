@@ -31,6 +31,8 @@ struct TransferStatus: Codable, Equatable {
     var reminder: String? = nil
     /// The camera phone's free storage is getting short of what the waiting items need (Q4).
     var storageWarning: String? = nil
+    /// The remote may not (yet) add photos: they wait on the camera phone.
+    var accessNote: String? = nil
 
     /// "3 photos waiting to send (14.2 MB)", or nil when nothing waits.
     var waitingText: String? {
@@ -48,6 +50,13 @@ struct TransferAck: Codable, Equatable {
     var error: String?
 }
 
+/// The remote's add-only Photos access, as it tells the camera phone. The camera phone sends
+/// nothing until it is `.allowed` (operator, 2026-12-11: the permission must never be asked by an
+/// arriving photo).
+enum RemotePhotosAccess: String, Codable {
+    case notAsked, allowed, refused
+}
+
 /// Transfer messages between the phones (Packet.transfer in RemoteLink).
 struct TransferMessage: Codable, Equatable {
     /// Camera → remote: the setting and the queue.
@@ -57,7 +66,7 @@ struct TransferMessage: Codable, Equatable {
     /// Remote → camera: one item checked and saved (or not).
     var ack: TransferAck? = nil
     /// Remote → camera: whether the remote may add to its Photos.
-    var photosAccess: Bool? = nil
+    var remoteAccess: RemotePhotosAccess? = nil
     /// Remote → camera: the setup reminder was read.
     var dismissReminder: Bool? = nil
 }
@@ -79,7 +88,7 @@ final class PhotoTransferService: ObservableObject {
     private var ackTimer: Timer?
     private var retryScheduled = false
     /// The connected remote's answer about Photos access (nil = not asked yet).
-    private var remotePhotosAccess: Bool?
+    private var remoteAccess: RemotePhotosAccess?
 
     // Remote side: where arriving files are kept until saved, and items already saved (id → hashes).
     private let inbox: URL = {
@@ -97,7 +106,7 @@ final class PhotoTransferService: ObservableObject {
         CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowPhotoDestination")
     }
 
-    /// -diagFakeTransfer reminder|waiting|problem|storage: sample status on this screen only.
+    /// -diagFakeTransfer reminder|waiting|problem|storage|prompt: sample status on this screen only.
     private func applyDiagnosticsSample() {
         guard CaptureDiagnostics.isEnabled, let kind = UserDefaults.standard.string(forKey: "diagFakeTransfer") else { return }
         var s = status
@@ -113,6 +122,8 @@ final class PhotoTransferService: ObservableObject {
         }
         CaptureDiagnostics.mark("transfer: showing a diagnostics sample status (\(kind))")
         status = s
+        // prompt: the explanation shown before the system's Photos question (layout check).
+        if kind == "prompt" { showPhotosPrePrompt = true }
     }
 
     // MARK: Attach
@@ -123,7 +134,7 @@ final class PhotoTransferService: ObservableObject {
         self.role = role
         inFlight = nil
         ackTimer?.invalidate()
-        remotePhotosAccess = nil
+        remoteAccess = nil
         if role == .camera {
             if !queueLoaded {
                 queueLoaded = true
@@ -150,17 +161,21 @@ final class PhotoTransferService: ObservableObject {
             activeWatch = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                                                  object: nil, queue: .main) { [weak self] _ in
                 guard let self, self.role == .remote, self.status.settings.destination != .cameraPhone else { return }
-                self.ensurePhotosAccess(reason: "app back on screen")
+                self.checkPhotosAccess(reason: "app back on screen", mayOfferPrompt: false)
             }
         }
     }
 
     private func peerChanged(_ peer: String?) {
-        // A new connection: the camera phone has forgotten the remote's Photos access.
-        reportedPhotosAccess = nil
+        // A new connection: the camera phone has forgotten the remote's Photos access, and the
+        // pre-prompt may be offered again at this pairing.
+        reportedAccess = nil
+        prePromptDeclined = false
+        pairedDestination = nil
         guard role == .camera else { return }
         if peer == nil {
-            remotePhotosAccess = nil
+            remoteAccess = nil
+            refreshAccessNote()
             if let id = inFlight {
                 CaptureDiagnostics.mark("transfer: link dropped while sending \(id.prefix(8)); kept, will send again")
                 queue.record(failure: "Link dropped while sending; will send again", for: id)
@@ -179,19 +194,12 @@ final class PhotoTransferService: ObservableObject {
     /// Camera phone (main): the setting changed here or from the remote.
     func changeSettings(_ settings: TransferSettings, from: String) {
         if role == .remote {
-            // Ask for Photos access before choosing Remote/Both on this device.
+            CaptureDiagnostics.mark("transfer: remote: save photos on chosen here: \(settings.summary)")
+            link?.sendTransfer(TransferMessage(setSettings: settings))
+            // A choice made on this device: the pre-prompt may be offered (then the system prompt).
             if settings.destination != .cameraPhone {
-                Self.requestPhotosAccess { granted in
-                    if granted {
-                        self.reportPhotosAccess(true)
-                        self.link?.sendTransfer(TransferMessage(setSettings: settings))
-                    } else {
-                        CaptureDiagnostics.mark("transfer: remote: Photos access refused; setting not changed")
-                        self.status.problem = "justScope may not add to Photos on this device. Allow it in Settings > justScope > Photos."
-                    }
-                }
-            } else {
-                link?.sendTransfer(TransferMessage(setSettings: settings))
+                prePromptDeclined = false
+                checkPhotosAccess(reason: "Remote/Both chosen on this device", mayOfferPrompt: true)
             }
             return
         }
@@ -200,6 +208,7 @@ final class PhotoTransferService: ObservableObject {
         CaptureDiagnostics.mark("transfer: save photos on changed from the \(from): \(status.settings.summary) → \(settings.summary)")
         status.settings = settings
         if settings.destination == .cameraPhone { status.problem = nil }
+        refreshAccessNote()
         sendStatus()
         pump()
     }
@@ -240,6 +249,7 @@ final class PhotoTransferService: ObservableObject {
         status.waiting = pending.count
         status.waitingBytes = pending.reduce(0) { $0 + $1.totalSize }
         if pending.isEmpty { status.sending = nil }
+        refreshAccessNote()
         checkStorage()
         sendStatus()
         pump()
@@ -277,7 +287,7 @@ final class PhotoTransferService: ObservableObject {
     /// Camera (main): send the oldest waiting item if connected and idle.
     private func pump() {
         guard role == .camera, inFlight == nil, let link, link.connectedPeer != nil,
-              remotePhotosAccess != false, Date() >= retryNotBefore, let item = queue.pending.first else { return }
+              remoteAccess == .allowed, Date() >= retryNotBefore, let item = queue.pending.first else { return }
         inFlight = item.id
         let pending = queue.pending
         status.sending = "\(item.kind.rawValue) 1 of \(pending.count)"
@@ -368,23 +378,36 @@ final class PhotoTransferService: ObservableObject {
         sendStatus()
     }
 
-    private func handlePhotosAccess(_ granted: Bool) {
-        guard granted != remotePhotosAccess else { return }
-        remotePhotosAccess = granted
-        CaptureDiagnostics.mark("transfer: remote's Photos access \(granted ? "allowed" : "REFUSED")")
-        if granted {
-            if status.problem?.contains("Photos") == true { status.problem = nil }
+    /// Camera (main): the remote's Photos access. Nothing is sent until it is allowed; meanwhile the
+    /// photos wait here and both screens show a compact warning (never a modal). The setting is
+    /// kept, so a grant later (pre-prompt, or Settings on the remote) sends the queue at once.
+    private func handleRemoteAccess(_ access: RemotePhotosAccess) {
+        guard access != remoteAccess else { return }
+        remoteAccess = access
+        CaptureDiagnostics.mark("transfer: remote's Photos access: \(access.rawValue); \(status.waiting) waiting")
+        refreshAccessNote()
+        if access == .allowed {
             resetRetry()
             pump()
-        } else if status.settings.destination != .cameraPhone {
-            var back = status.settings
-            back.destination = .cameraPhone
-            back.save()
-            CaptureDiagnostics.mark("transfer: save photos on set back to Camera phone (the remote may not save to Photos); \(status.waiting) item(s) still waiting")
-            status.settings = back
-            status.problem = "The remote may not save to Photos, so photos are saved on the camera phone. On the remote: Settings > justScope > Photos."
         }
         sendStatus()
+    }
+
+    /// Camera (main): the warning shown while the remote may not (yet) add photos.
+    private func refreshAccessNote() {
+        guard role == .camera else { return }
+        let old = status.accessNote
+        if status.settings.destination == .cameraPhone || remoteAccess == .allowed || remoteAccess == nil {
+            status.accessNote = nil
+        } else {
+            let what = status.waiting > 0
+                ? "\(status.waiting) waiting to send"
+                : "Photos will wait here"
+            status.accessNote = remoteAccess == .refused
+                ? "\(what) – Photos access is off for justScope on the remote (open Settings there)"
+                : "\(what) – allow justScope to add photos on the remote"
+        }
+        if status.accessNote != old { CaptureDiagnostics.mark("transfer: access warning \(status.accessNote ?? "cleared")") }
     }
 
     // MARK: Both sides: messages
@@ -398,26 +421,90 @@ final class PhotoTransferService: ObservableObject {
                 }
                 self.status = status
             }
-            // Remote/Both chosen (here or on the camera phone): this device must be allowed to add to Photos.
-            if status.settings.destination != .cameraPhone { ensurePhotosAccess(reason: "camera phone sends photos here") }
+            // Remote/Both (chosen here or on the camera phone): this device must be allowed to add
+            // to Photos. The pre-prompt may be offered only at pairing (first status on this
+            // connection) or when the choice has just been made; never because a photo arrived.
+            if status.settings.destination != .cameraPhone {
+                let justChosen = pairedDestination == .cameraPhone
+                let pairing = pairedDestination == nil
+                checkPhotosAccess(reason: pairing ? "pairing, photos are saved here" : justChosen ? "Remote/Both just chosen" : "status",
+                                  mayOfferPrompt: pairing || justChosen)
+            }
+            pairedDestination = status.settings.destination
         }
         if let settings = message.setSettings, role == .camera { changeSettings(settings, from: "remote") }
         if let ack = message.ack, role == .camera { handleAck(ack) }
-        if let granted = message.photosAccess, role == .camera { handlePhotosAccess(granted) }
+        if let access = message.remoteAccess, role == .camera { handleRemoteAccess(access) }
         if message.dismissReminder == true, role == .camera { dismissReminder() }
     }
 
-    /// Remote (main): access already reported on this connection, and a request on screen. Reported
-    /// only when it changes: answering every status with it made the phones message each other
-    /// in a loop (found in review before any device run, 2026-12-11).
-    private var reportedPhotosAccess: Bool?
+    /// Remote (main): access already reported on this connection. Reported only when it changes:
+    /// answering every status with it made the phones message each other in a loop (found in
+    /// review before any device run, 2026-12-11).
+    private var reportedAccess: RemotePhotosAccess?
+    /// Remote (main): the destination seen in the last status on this connection (nil = pairing).
+    private var pairedDestination: PhotoDestination?
+    /// Remote (main): "Not now" was chosen on this connection; offered again only by a choice.
+    private var prePromptDeclined = false
     private var askingPhotosAccess = false
 
-    private func reportPhotosAccess(_ granted: Bool) {
-        guard granted != reportedPhotosAccess else { return }
-        reportedPhotosAccess = granted
-        CaptureDiagnostics.mark("transfer: remote: Photos access \(granted ? "allowed" : "REFUSED"), told the camera phone")
-        link?.sendTransfer(TransferMessage(photosAccess: granted))
+    /// Remote: the explanation shown before the system's Photos prompt (Continue / Not now).
+    @Published var showPhotosPrePrompt = false
+    /// Remote: this device's add-only Photos access, for its own warning line.
+    @Published private(set) var localAccess = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+    var isRemote: Bool { role == .remote }
+
+    private func reportAccess(_ access: RemotePhotosAccess) {
+        guard access != reportedAccess else { return }
+        reportedAccess = access
+        CaptureDiagnostics.mark("transfer: remote: Photos access \(access.rawValue), told the camera phone")
+        link?.sendTransfer(TransferMessage(remoteAccess: access))
+    }
+
+    /// Remote (main): "Continue" on the pre-prompt: only now the system prompt is shown.
+    func continueFromPrePrompt() {
+        showPhotosPrePrompt = false
+        guard !askingPhotosAccess, PHPhotoLibrary.authorizationStatus(for: .addOnly) == .notDetermined else {
+            checkPhotosAccess(reason: "pre-prompt continued", mayOfferPrompt: false)
+            return
+        }
+        askingPhotosAccess = true
+        CaptureDiagnostics.mark("transfer: remote: pre-prompt Continue; showing the system Photos prompt")
+        Self.requestPhotosAccess { _ in
+            self.askingPhotosAccess = false
+            self.checkPhotosAccess(reason: "system prompt answered", mayOfferPrompt: false)
+        }
+    }
+
+    /// Remote (main): "Not now" on the pre-prompt: photos keep waiting on the camera phone.
+    func notNowFromPrePrompt() {
+        showPhotosPrePrompt = false
+        prePromptDeclined = true
+        CaptureDiagnostics.mark("transfer: remote: pre-prompt Not now; photos wait on the camera phone")
+    }
+
+    /// Remote (main): the warning line's "Allow…" button (a user action).
+    func offerPrePrompt() {
+        prePromptDeclined = false
+        checkPhotosAccess(reason: "Allow tapped in the warning", mayOfferPrompt: true)
+    }
+
+    /// Remote (main): the warning line's "Open Settings" button (after a refusal).
+    func openSettings() {
+        CaptureDiagnostics.mark("transfer: remote: Open Settings tapped (Photos access \(Self.name(localAccess)))")
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    /// Remote: the warning for this device, while photos are sent here but it may not add them.
+    var localAccessNote: (text: String, allowButton: Bool)? {
+        guard role == .remote, status.settings.destination != .cameraPhone,
+              localAccess != .authorized, localAccess != .limited else { return nil }
+        let device = DeviceKind.isPad ? "iPad" : "iPhone"
+        let what = status.waiting > 0 ? "\(status.waiting) waiting on the camera phone" : "Photos will wait on the camera phone"
+        if localAccess == .notDetermined {
+            return ("\(what) – allow justScope to add photos on this \(device)", true)
+        }
+        return ("\(what) – Photos access is off for justScope on this \(device)", false)
     }
 
     private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {
@@ -438,32 +525,31 @@ final class PhotoTransferService: ObservableObject {
         }
     }
 
-    /// Remote (main): checks add-only Photos access, logs it, asks once if not asked yet, and
-    /// tells the camera phone the answer. A grant saves the items held meanwhile at once
-    /// (device run 2026-12-11 17:50: items arriving while the prompt was open were refused).
-    private func ensurePhotosAccess(reason: String) {
+    /// Remote (main): checks add-only Photos access, logs it, tells the camera phone, and saves
+    /// held items on a grant. It never shows the system prompt itself: at most it offers the
+    /// pre-prompt, and only when `mayOfferPrompt` (a user choice or pairing). Operator,
+    /// 2026-12-11: "it is unlikely that someone is just sitting there ready to pounce with an allow";
+    /// the 17:50 device run recorded a refusal within a second of the prompt while photos arrived.
+    private func checkPhotosAccess(reason: String, mayOfferPrompt: Bool) {
         guard role == .remote else { return }
         let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         if auth != lastLoggedAuth {
             CaptureDiagnostics.mark("transfer: remote: Photos add-only access is \(Self.name(auth)) (\(reason))")
             lastLoggedAuth = auth
         }
+        if localAccess != auth { localAccess = auth }
         switch auth {
         case .notDetermined:
-            guard !askingPhotosAccess else { return }
-            askingPhotosAccess = true
-            CaptureDiagnostics.mark("transfer: remote: asking for Photos access; items that arrive meanwhile are held")
-            Self.requestPhotosAccess { granted in
-                self.askingPhotosAccess = false
-                self.lastLoggedAuth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-                self.reportPhotosAccess(granted)
-                if granted { self.saveHeldItems() }
+            reportAccess(.notAsked)
+            if mayOfferPrompt, !prePromptDeclined, !showPhotosPrePrompt, !askingPhotosAccess {
+                CaptureDiagnostics.mark("transfer: remote: pre-prompt shown (\(reason))")
+                showPhotosPrePrompt = true
             }
         case .authorized, .limited:
-            reportPhotosAccess(true)
+            reportAccess(.allowed)
             saveHeldItems()
         default:
-            reportPhotosAccess(false)
+            reportAccess(.refused)
         }
     }
 
@@ -545,11 +631,11 @@ final class PhotoTransferService: ObservableObject {
         }
         let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         if auth == .notDetermined {
-            // Not asked yet (or the prompt is open): hold it here, ask, save once allowed. No
-            // "not saved" answer: the camera phone keeps its copy until confirmed anyway.
+            // Not asked yet (the camera phone should not have sent it): hold it, save once allowed.
+            // Never asked from here: an arriving photo must not trigger the prompt (operator).
             heldLock.lock(); held[id] = kind; heldLock.unlock()
-            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) held: Photos access \(Self.name(auth))")
-            DispatchQueue.main.async { self.ensurePhotosAccess(reason: "an item arrived") }
+            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) held: Photos access \(Self.name(auth)); waiting for the user")
+            DispatchQueue.main.async { self.checkPhotosAccess(reason: "an item arrived", mayOfferPrompt: false) }
             return
         }
         guard auth == .authorized || auth == .limited else {
@@ -557,7 +643,7 @@ final class PhotoTransferService: ObservableObject {
             try? fm.removeItem(at: dir)
             sendAck(TransferAck(id: id, hashes: hashes, saved: false,
                                 error: "Photos access is off on this device (Settings > justScope > Photos)"))
-            DispatchQueue.main.async { self.ensurePhotosAccess(reason: "an item arrived") }
+            DispatchQueue.main.async { self.checkPhotosAccess(reason: "an item arrived", mayOfferPrompt: false) }
             return
         }
         PHPhotoLibrary.shared().performChanges({
