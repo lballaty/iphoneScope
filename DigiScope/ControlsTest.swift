@@ -190,6 +190,9 @@ final class ControlsTest {
     static var cameraRequested: Bool { ControlProbe.active && UserDefaults.standard.bool(forKey: "diagCameraControlsTest") }
     /// -diagShutterTest YES (with either controls-test flag): only the fast-shutter sweep.
     static var shutterOnly: Bool { UserDefaults.standard.bool(forKey: "diagShutterTest") }
+    /// -diagShutterGiveUp YES (with -diagShutterTest; the camera phone launched with -diagGiveUpCapture 3):
+    /// only the 8-press Single step, expecting one photo given up and the rest saved.
+    static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
     private static var started = false
 
     static func startIfRequested(_ driver: Driver, requested: Bool) {
@@ -445,7 +448,7 @@ final class ControlsTest {
 
         if Self.shutterOnly {
             await fastShutterSteps(initial)
-            await tapSettingSteps(initial)
+            if !Self.giveUpRun { await tapSettingSteps(initial) }
         } else {
             await focusSteps()
             await exposureSteps()
@@ -820,6 +823,19 @@ final class ControlsTest {
             await step("shutter-setup-raw-off") { await self.choose("RAW", false) } expect: { c in
                 [Self.same("RAW", false, c.cam?.rawEnabled)]
             }
+        }
+        if Self.giveUpRun {
+            // The camera phone runs with -diagGiveUpCapture 3: the 3rd photo is "never delivered".
+            // Expected: all 8 presses taken (the shutter never sticks), nothing left waiting, and
+            // the sticky "Photo not saved" warning on the camera and on this screen.
+            await fastShots("fast-single-8-give-up", taps: 8, shots: 8) { c in
+                [Self.same("“Photo not saved” warning on the camera", true, c.cam?.warnings.contains { $0.id == "save" }),
+                 Self.same("“Photo not saved” warning on this screen", true, c.shown?.warnings.contains { $0.id == "save" })]
+            }
+            log("dismissing the test's “Photo not saved” warning")
+            d.send(.dismissWarning("save"))
+            await sleep(1.0)
+            return
         }
         await fastShots("fast-single-8", taps: 8, shots: 8)
 

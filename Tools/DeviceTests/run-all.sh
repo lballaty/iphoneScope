@@ -32,12 +32,11 @@ if grep -q diagSettingsBackup "$OUT/found-camera.plist.txt"; then
   say "      settings and is what the restore below puts back (diff checked against it)"
 fi
 
-# Build under test.
-if [[ ! -d $APP ]]; then
-  say "build (Release)"
-  xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configuration Release \
-    -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
-fi
+# Build under test: always from this checkout (incremental), so an app left in DERIVED_DATA by
+# another branch is never tested by mistake.
+say "build (Release) at $(git -C "$HERE/../.." log --oneline -1)"
+xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configuration Release \
+  -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
 install_app "$C" "$APP" camera
 install_app "$R" "$APP" remote
 cam settings_backup 8 -diagSettingsTest backup
@@ -49,6 +48,8 @@ for t in ${=ONLY}; do
     controls) zsh "$HERE/controls.sh" ;;
     loupe) zsh "$HERE/loupe.sh" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
+    afhang) zsh "$HERE/af-hang.sh" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter afhang ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done

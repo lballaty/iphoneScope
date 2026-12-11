@@ -29,7 +29,10 @@ Tools/DeviceTests/run-all.sh
 
 Options:
 - `--no-ui` skips the UI tests.
-- `--only "controls loupe"` runs only the named parts.
+- `--only "controls loupe"` runs only the named parts: `regression settings controls loupe shutter afhang ui`.
+
+The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
+checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
 
 Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS/FAIL line per part),
 `run.log`, each device's pulled log, and the preferences before and after.
@@ -42,6 +45,8 @@ Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS
 | Settings | `settings.sh` | Every camera setting survives a relaunch and an app update, for two sets |
 | All controls, both ways | `controls.sh` | The in-app sweep, driven from the remote and from the camera phone. Each step is checked three ways: (a) the camera's own readback (the capture device itself), (b) what the screen shows within 1 s, (c) the step ID in both phones' logs. A control with no log line on the phone that carries it out is a FAIL. |
 | Loupe | `loupe.sh` | The camera phone's and the remote's loupe scripts, and a reconnect keeping the remote's area |
+| Fast shutter and Tap setting | `shutter.sh` | From each phone: Single ×8 as fast as the button allows, Burst ×2, RAW ×4 at 1×, haze changed between two shots, a 3-shot Repeat with its timelapse; then each Tap choice with a picture and a loupe tap, manual focus kept, a Focus-only configuration loaded back. Then the same 8 presses with the camera launched with `-diagGiveUpCapture 3`: one photo given up, the other 7 saved, the "Photo not saved" warning on both screens, the shutter never stuck. `check-shutter-logs.py` counts the camera's lines (pressed, ignored with reason, saved, RAW, frame order, speed priority, press→sensor time). Adds about 50 photos and 2 timelapses to Photos. |
+| Autofocus hang (optional) | `af-hang.sh` | AF centre 3 times each alone, with a zoom change, with a manual→auto exposure change, and with both: which variants hang (lock only through the 6 s / 12 s recovery). `--only "afhang"`. |
 | User simulation | `ui-tests.sh` | XCUITests with real touches (`DigiScopeUITests`): every control, human mistakes, empty areas and a seeded random session. They run on the camera phone, then on the remote (iPad sideways and upright). |
 | Found-state diff | `run-all.sh` | Settings equal the found ones (or a pending earlier backup) |
 | Crash reports | `run-all.sh` | No new DigiScope crash reports on either device |
@@ -79,6 +84,10 @@ Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS
 | `-diagPutBackKeys '<JSON>'` | Puts the screens' own saved choices back as found |
 | `-diagSettingsTest backup\|setA\|setB\|check\|restore` | Settings backup, persistence sets and restore |
 | `-diagLoupeScript camera\|remote\|remote-hold\|remote-restore` | Loupe scripts |
+| `-diagShutterTest YES` (with a controls-test flag) | The fast-shutter and Tap-setting sweep instead of the all-controls one |
+| `-diagShutterGiveUp YES` / `-diagGiveUpCapture N` | The sweep's lost-photo run / the camera gives up its Nth capture at once |
+| `-diagAFHangTest YES` | The autofocus hang isolation (camera phone) |
+| `-diagAutoShoot N`, `-diagAutoShootEvery MS`, `-diagCaptureMode Single`, `-diagAutoExposure YES`, `-diagSinglePriority speed` | Unattended shots for capture experiments |
 
 ## When something fails
 

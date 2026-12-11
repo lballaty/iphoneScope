@@ -23,31 +23,39 @@ wait_result() {
   return 1
 }
 
+# sweep <camera|remote> [give-up]: the sweep driven from that phone; "give-up" launches the camera
+# phone with -diagGiveUpCapture 3 and runs only the 8-press step (one photo lost, the rest saved).
 sweep() {
-  local which=$1 since summary rc first
+  local which=$1 mode=${2:-} since summary rc first tag camargs=() driveargs=()
+  tag="shutter-$which${mode:+-$mode}"
+  if [[ $mode == give-up ]]; then camargs=(-diagGiveUpCapture 3); driveargs=(-diagShutterGiveUp YES); fi
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if [[ $which == remote ]]; then
-    cam camera_plain 6
-    rem remote_shutter_test 5 -diagRemoteControlsTest YES -diagShutterTest YES
-    wait_result "$R" shutter-remote-remote remote "$since" || { result shutter-remote FAIL "no RESULT within 10 min"; return; }
-    pull "$C" Documents/Diagnostics/log.jsonl "$OUT/shutter-remote-camera.jsonl"
-    summary=$(log_since "$OUT/shutter-remote-remote.jsonl" "$since" | grep -o '"event":"controls test (remote): summary[^"]*"' | tail -1)
-    python3 -I "$HERE/check-shutter-logs.py" "$OUT/shutter-remote-camera.jsonl" "$OUT/shutter-remote-remote.jsonl" --since "$since" > "$OUT/shutter-remote-check.txt"
+    cam camera_plain 6 "${camargs[@]}"
+    rem "${tag}_test" 5 -diagRemoteControlsTest YES -diagShutterTest YES "${driveargs[@]}"
+    wait_result "$R" "$tag-remote" remote "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
+    pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$tag-camera.jsonl"
+    summary=$(log_since "$OUT/$tag-remote.jsonl" "$since" | grep -o '"event":"controls test (remote): summary[^"]*"' | tail -1)
+    python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" "$OUT/$tag-remote.jsonl" --since "$since" > "$OUT/$tag-check.txt"
   else
     rem remote_plain 5
-    cam camera_shutter_test 5 -diagCameraControlsTest YES -diagShutterTest YES
-    wait_result "$C" shutter-camera-camera "camera phone" "$since" || { result shutter-camera FAIL "no RESULT within 10 min"; return; }
-    summary=$(log_since "$OUT/shutter-camera-camera.jsonl" "$since" | grep -o '"event":"controls test (camera phone): summary[^"]*"' | tail -1)
-    python3 -I "$HERE/check-shutter-logs.py" "$OUT/shutter-camera-camera.jsonl" --since "$since" > "$OUT/shutter-camera-check.txt"
+    cam "${tag}_test" 5 -diagCameraControlsTest YES -diagShutterTest YES "${driveargs[@]}" "${camargs[@]}"
+    wait_result "$C" "$tag-camera" "camera phone" "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
+    summary=$(log_since "$OUT/$tag-camera.jsonl" "$since" | grep -o '"event":"controls test (camera phone): summary[^"]*"' | tail -1)
+    python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" --since "$since" > "$OUT/$tag-check.txt"
   fi
   rc=$?
-  first=$(head -1 "$OUT/shutter-$which-check.txt")
+  first=$(head -1 "$OUT/$tag-check.txt")
   if [[ $rc -eq 0 ]]; then
-    result "shutter-$which" PASS "${summary#*summary: }; logs: $first"
+    result "$tag" PASS "${summary#*summary: }; logs: $first"
   else
-    result "shutter-$which" FAIL "${summary#*summary: }; logs: $first (details $OUT/shutter-$which-check.txt)"
+    result "$tag" FAIL "${summary#*summary: }; logs: $first (details $OUT/$tag-check.txt)"
   fi
 }
 
 sweep camera
 sweep remote
+sweep camera give-up
+sweep remote give-up
+# The last sweep's camera launch carried -diagGiveUpCapture: open it once more without it.
+cam camera_plain 5

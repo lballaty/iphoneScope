@@ -80,10 +80,23 @@ def check(name, w, problems, report):
         if expected != actual:
             problems.append(f"{name}: {label}: expected {expected}, got {actual}")
 
+    speed = [x for x in ev if re.search(r"^capture \d+: speed priority", x)]
+    given_up = [x for x in ev if "NOT DELIVERED" in x]
     if name.endswith("fast-single-8"):
         want("shutter pressed", 8, len(pressed))
         want("saves done", 8, len(saves))
         want("photos saved", 8, sum(int(m.group(1)) for m in saved))
+        want("captures given up", 0, len(given_up))
+        report.append(f"{name}: {len(speed)} of {len(pressed)} Single photos taken with speed priority (another capture in flight)")
+    elif name.endswith("fast-single-8-give-up"):
+        # Camera launched with -diagGiveUpCapture 3: that capture is given up at once, the rest saved.
+        want("shutter pressed", 8, len(pressed))
+        want("capture marked to give up", 1, len([x for x in ev if "will be given up at once" in x]))
+        want("captures given up", 1, len(given_up))
+        want("'single photo not saved' lines", 1, len([x for x in ev if x.startswith("single photo not saved")]))
+        want("saves done (the lost one included)", 8, len(saves))
+        want("photos saved", 7, sum(int(m.group(1)) for m in saved))
+        report.append(f"{name}: given up {given_up[:1]}; {len(speed)} with speed priority")
     elif name.endswith("fast-burst-twice"):
         want("shutter pressed", 2, len(pressed))
         want("burst saves done", 2, len([x for x in saves if x.startswith("save done: burst")]))
