@@ -234,8 +234,18 @@ private struct Packet: Codable {
 final class RemoteLink: NSObject, ObservableObject {
     enum Role { case camera, remote }
 
-    /// Bonjour service name; must match NSBonjourServices in DigiScope-Info.plist.
-    static let serviceType = "digiscope"
+    /// Bonjour service name; the device name must match NSBonjourServices in DigiScope-Info.plist.
+    /// A Simulator build uses "digiscope-sim", so it only sees other simulators: simulators reached
+    /// the real devices three times on 2026-12-11 (14:07 a remote reached the camera phone, 18:15 a
+    /// camera took the iPad remote, 21:48 a fake-remote layout check joined the iPhone 12 mid-test).
+    /// (Build 4's feat/link adds a diagnostics switch to join the real devices deliberately.)
+    static let serviceType: String = {
+        #if targetEnvironment(simulator)
+        return "digiscope-sim"
+        #else
+        return "digiscope"
+        #endif
+    }()
 
     @Published private(set) var connectedPeer: String?
     @Published var remoteState: RemoteState?
@@ -331,6 +341,7 @@ final class RemoteLink: NSObject, ObservableObject {
         let session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: .required)
         session.delegate = self
         self.session = session
+        CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(peerID.displayName)\" on link name \"\(Self.serviceType)\"")
         switch role {
         case .camera:
             advertise()
