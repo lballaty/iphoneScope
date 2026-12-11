@@ -5,11 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-<<<<<<< HEAD
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (after lead-7fdc9f: app renamed justScope)
-=======
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): choosing where photos are saved; connecting notes
->>>>>>> ea5e40a (README: choosing where photos are saved; what connecting looks like)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): choosing where photos are saved; connecting notes (after worker-loupe: movable loupe; lead-7fdc9f: app renamed justScope)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -83,13 +79,8 @@ From top to bottom:
 | Green antenna | A remote phone is connected. |
 | **Setups** button (stacked rectangles) | Shows the name of the framing in use (or **Setups**), with an orange dot when a setting has changed since its configuration was loaded. Opens the [Setups](#framings-and-configurations-setups) sheet. On a narrow screen it sits on its own line under the top bar. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
-<<<<<<< HEAD
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view, for judging focus. It only changes what you see, not the photo. See [The loupe](#the-loupe) below. |
-| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Screen off (tap to show)**, and **Use this phone as remote**. |
-=======
-| Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
 | **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Save photos on** (see [Choosing where photos are saved](#choosing-where-photos-are-saved)), **Screen off (tap to show)**, and **Use this phone as remote**. |
->>>>>>> ea5e40a (README: choosing where photos are saved; what connecting looks like)
 
 **Phone warnings** (top left of the picture, on both phones)
 
