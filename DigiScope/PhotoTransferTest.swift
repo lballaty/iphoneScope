@@ -15,8 +15,24 @@ import Foundation
 
 enum PhotoTransferTest {
     static func runIfRequested() {
-        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagTransferTest") else { return }
+        guard CaptureDiagnostics.isEnabled else { return }
+        if UserDefaults.standard.bool(forKey: "diagTransferCleanup") { cleanUpAfterDeviceTest() }
+        guard UserDefaults.standard.bool(forKey: "diagTransferTest") else { return }
         DispatchQueue.global(qos: .utility).async { run() }
+    }
+
+    /// -diagTransferCleanup YES: after a device test, removes what "Save photos on" stored, so the
+    /// device's settings match the state found before the test. Waiting items are never deleted:
+    /// if any are queued, it says so and leaves the queue.
+    private static func cleanUpAfterDeviceTest() {
+        let defaults = UserDefaults.standard
+        let keys = [TransferSettings.key, "transferSavedItems", "transferSavedItemsOrder"]
+        let present = keys.filter { defaults.object(forKey: $0) != nil }
+        present.forEach { defaults.removeObject(forKey: $0) }
+        let queue = TransferQueue(folderName: "TransferQueue")
+        queue.load()
+        let waiting = queue.pending.count
+        CaptureDiagnostics.mark("transfer test: cleanup removed \(present.isEmpty ? "nothing" : present.joined(separator: ", "))\(waiting > 0 ? "; \(waiting) item(s) still queued, LEFT IN PLACE" : "; queue empty")")
     }
 
     private static func run() {

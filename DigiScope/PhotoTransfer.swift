@@ -31,7 +31,21 @@ struct TransferSettings: Codable, Equatable {
 
     static let key = "photoTransfer"
 
+    /// Diagnostics only, for device tests that must leave the user's settings untouched:
+    /// -diagTransferSetting camera|remote|both, -diagTransferRaw YES, -diagTransferVideo YES.
+    /// Used instead of the saved setting for this launch; never saved.
+    static var diagnosticsOverride: TransferSettings? {
+        guard CaptureDiagnostics.isEnabled,
+              let value = UserDefaults.standard.string(forKey: "diagTransferSetting")?.lowercased() else { return nil }
+        var s = TransferSettings()
+        s.destination = value == "remote" ? .remote : value == "both" ? .both : .cameraPhone
+        s.sendRaw = UserDefaults.standard.bool(forKey: "diagTransferRaw")
+        s.sendVideo = UserDefaults.standard.bool(forKey: "diagTransferVideo")
+        return s
+    }
+
     static func load(_ defaults: UserDefaults = .standard) -> TransferSettings {
+        if defaults === UserDefaults.standard, let forced = diagnosticsOverride { return forced }
         guard let data = defaults.data(forKey: key) else { return TransferSettings() }
         do {
             return try JSONDecoder().decode(TransferSettings.self, from: data)
@@ -42,6 +56,10 @@ struct TransferSettings: Codable, Equatable {
     }
 
     func save(_ defaults: UserDefaults = .standard) {
+        if defaults === UserDefaults.standard, Self.diagnosticsOverride != nil {
+            CaptureDiagnostics.mark("transfer: setting not saved (diagnostics override for this launch): \(summary)")
+            return
+        }
         do {
             defaults.set(try JSONEncoder().encode(self), forKey: Self.key)
         } catch {
