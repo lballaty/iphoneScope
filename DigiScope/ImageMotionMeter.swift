@@ -337,6 +337,9 @@ final class PictureSteadiness {
         var jumped = false
         /// The frame came through the fast brightness-plane path (false: Core Image fallback).
         var fastPath = true
+        /// Mean brightness of the analysed square (0...1): the live picture's brightness, for the
+        /// low-light investigation (2026-12-11) and its exposure logging.
+        var brightness: Float = -1
         /// Enough detail to measure (or a jump). False: the sensors decide alone.
         var measurable: Bool { jumped || tiles >= PictureSteadiness.minimumTiles }
     }
@@ -374,6 +377,8 @@ final class PictureSteadiness {
         let fast = ImageMotionMeter.grey(from: pixelBuffer, fraction: Self.fraction)
         let grey = fast ?? ImageMotionMeter.grey(from: fallback(), context: context, fraction: Self.fraction)
         let reading = meter.feed(grey.pixels, framePixelsPerUnit: grey.framePixelsPerUnit)
+        var brightness: Float = 0
+        vDSP_meanv(grey.pixels, 1, &brightness, vDSP_Length(grey.pixels.count))
         let previous = lastTime
         lastTime = time
         guard let previous, time > previous, time - previous < 0.5 else {
@@ -388,11 +393,11 @@ final class PictureSteadiness {
                 let confirmed = min(Self.jumpSpeed, previousSpeed ?? Self.jumpSpeed)
                 previousSpeed = Self.jumpSpeed
                 return Sample(time: time, speed: Self.jumpSpeed, confirmedSpeed: confirmed, shimmer: 0,
-                              tiles: reading?.tilesUsed ?? 0, cost: cost, jumped: true, fastPath: fast != nil)
+                              tiles: reading?.tilesUsed ?? 0, cost: cost, jumped: true, fastPath: fast != nil, brightness: brightness)
             }
             previousSpeed = nil
             return Sample(time: time, speed: 0, confirmedSpeed: 0, shimmer: 0, tiles: reading?.tilesUsed ?? 0,
-                          cost: cost, fastPath: fast != nil)
+                          cost: cost, fastPath: fast != nil, brightness: brightness)
         }
         if reading.tilesUsed >= Self.solidTiles { lastSolid = time }
         let unit = reading.framePixelsPerUnit * photoScale
@@ -400,7 +405,7 @@ final class PictureSteadiness {
         let confirmed = min(speed, previousSpeed ?? speed)
         previousSpeed = speed
         return Sample(time: time, speed: speed, confirmedSpeed: confirmed, shimmer: reading.shimmer * unit,
-                      tiles: reading.tilesUsed, cost: cost, fastPath: fast != nil)
+                      tiles: reading.tilesUsed, cost: cost, fastPath: fast != nil, brightness: brightness)
     }
 
     /// Level for a picture speed (photo px/s) at a shutter speed (seconds).

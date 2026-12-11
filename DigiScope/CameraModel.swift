@@ -660,6 +660,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func logLoadIfDue(_ now: Date) {
         guard CaptureDiagnostics.isEnabled else { return }
         if let last = lastLoad, now.timeIntervalSince(last.wall) < 10 { return }
+        logExposureState("tick")
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)
         let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
@@ -858,6 +859,8 @@ final class CameraModel: NSObject, ObservableObject {
             self.device = device
             rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
             observe(device)
+            // Low-light investigation (2026-12-11): what the format really allows, logged at every start.
+            for line in Self.formatReport(device) { CaptureDiagnostics.mark(line) }
             // Start-up configuration, recorded before the steps that have crashed before (a crash
             // in prepareCapture on 2026-12-10 left no trace of what it was configuring).
             let dims = photoOutput.maxPhotoDimensions
@@ -1145,7 +1148,8 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
+    /// Changes device settings on the session queue (locked for configuration). Internal for the exposure probe.
+    func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
         sessionQueue.async {
             guard let d = self.device else { return }
             do {
@@ -1157,6 +1161,17 @@ final class CameraModel: NSObject, ObservableObject {
             }
         }
     }
+
+    /// Reads the device on the session queue without locking it (logging only).
+    func readDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
+        sessionQueue.async {
+            guard let d = self.device else { return }
+            body(d)
+        }
+    }
+
+    /// Brightness of the latest picture check (0...1), nil before the first (any queue).
+    var liveBrightness: Float? { latestPicture.withLock { $0?.brightness } }
 
     // MARK: - Capture options
 

@@ -55,6 +55,7 @@ struct CameraScreen: View {
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
+                Task { @MainActor in await model.runExposureProbeIfAsked() }
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
                                                          guard let model else { return }
