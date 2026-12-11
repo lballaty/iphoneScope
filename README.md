@@ -329,7 +329,7 @@ By default every photo and video is saved on the **camera phone**. With a remote
 1. On either device, tap **⋯**, then **Save photos on: …**.
 2. Choose **Camera phone**, **Remote** or **Both**.
 3. With **Remote** or **Both**, choose whether to **Send RAW too** (about 10 MB more per photo) and **Send videos too** (tens of MB per minute). Photos, stacks and bursts are always sent (about 1–6 MB each). Anything not sent stays on the camera phone.
-4. The first time, the remote asks to **add photos to its Photos library**. Allow it. If you don't, the setting goes back to Camera phone and both screens say why.
+4. The remote needs permission to **add photos to its Photos library**. When you choose Remote or Both (or connect with it already chosen), the remote explains why; tap **Continue**, then **Allow**. Until it's allowed, photos wait on the camera phone and both screens say so. Tap **Allow…** there to be asked, or **Open Settings** if it was refused (Settings > justScope > Photos > Add Photos Only).
 
 **Nothing is lost.** Each photo waits on the camera phone until the remote confirms that it arrived intact (checked against a fingerprint of the file) and is saved in its Photos. Only then, with **Remote**, does the camera phone delete its copy. If the connection drops, or the app is closed, the waiting photos are sent when the remote connects again. They go to whichever remote connects next.
 

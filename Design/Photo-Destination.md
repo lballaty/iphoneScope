@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): operator's answers to Q1–Q5 written in
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): Photos permission per the operator's requirement of 2026-12-11 18:01
 
 ## Decisions from the operator (2026-12-11, operator's words in quotes)
 
@@ -86,9 +86,20 @@ Photos". If the remote reports a save failure, the camera phone keeps the photo 
 
 - The remote needs **add-only** Photos access (it can add photos but never sees the library). This is the same access
   the camera phone already asks for.
-- It is asked for **when `Remote` or `Both` is first chosen**, on the remote, not at app start.
-- If it is refused: the setting goes back to `Camera phone`, and both screens say "The remote may not save to Photos.
-  Allow it in Settings > DigiScope > Photos." Nothing is sent until access is given, so nothing is lost.
+- **Superseded by the operator's requirement of 2026-12-11 18:01** (after the device run at 17:50, where a prompt
+  triggered by arriving photos was recorded as a refusal within a second): "it is unlikely that someone is just
+  sitting there ready to pounce with an allow". Now:
+  1. The question comes **only from a user action**: choosing Remote or Both, pairing when Remote/Both is already
+     set, or "Allow…" in the warning line. **Never** from an arriving photo.
+  2. An **explanation comes first**: one sentence why, **Continue** (shows the system prompt) and **Not now**.
+  3. **Without access**, the camera phone sends nothing: photos wait there, and both screens show a compact warning
+     ("3 waiting … allow justScope to add photos on the remote"), never a modal.
+  4. **Refused or restricted**: the remote's warning has **Open Settings**. Access is checked again when the app comes
+     back on screen, and a grant sends the queue at once.
+  5. **Every step is logged**: the access status, and every held, sent, saved and failed item by ID.
+- **Changed from the first design:** a refusal no longer switches the setting back to Camera phone. The photos stay
+  queued and the warning shows, so granting access later in Settings simply resumes sending. The lead should confirm
+  this with the operator.
 
 ### 5. Where the setting lives: not in Setups
 
