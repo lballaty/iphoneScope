@@ -216,8 +216,30 @@ final class LinkNetwork {
     var onChange: ((String) -> Void)?
 
     var summary: String {
-        lock.lock(); defer { lock.unlock() }
-        return current
+        lock.lock(); let path = current; lock.unlock()
+        return "\(path); radios \(Self.radioInterfaces())"
+    }
+
+    /// The direct-link radio interfaces as the system has them right now: awdl0 (peer-to-peer
+    /// Wi-Fi, used without a shared network), llw0 (its low-latency companion) and en0 (Wi-Fi),
+    /// each "up" / "running" / "down". The network monitor does not list awdl0, so whether the
+    /// direct radio was up during a stuck attempt could not be seen (troubleshoot, 2026-12-11).
+    static func radioInterfaces() -> String {
+        var flags: [String: UInt32] = [:]
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return "unreadable" }
+        defer { freeifaddrs(head) }
+        var node: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = node {
+            let name = String(cString: entry.pointee.ifa_name)
+            if ["awdl0", "llw0", "en0"].contains(name) { flags[name, default: 0] |= entry.pointee.ifa_flags }
+            node = entry.pointee.ifa_next
+        }
+        return ["awdl0", "llw0", "en0"].map { name -> String in
+            guard let f = flags[name] else { return "\(name) absent" }
+            let up = f & UInt32(IFF_UP) != 0, running = f & UInt32(IFF_RUNNING) != 0
+            return "\(name) \(running ? "running" : up ? "up" : "down")"
+        }.joined(separator: ", ")
     }
 
     func start() {
