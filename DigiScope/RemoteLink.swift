@@ -487,8 +487,12 @@ final class RemoteLink: NSObject, ObservableObject {
         }
         // An exact repeat within half a second is never sent: duplicates only fill the queue.
         let now = Date()
-        if command == lastCommand, now.timeIntervalSince(lastCommandTime) < Self.duplicateWindow {
-            CaptureDiagnostics.mark("link not sent (duplicate) \(command)")
+        if command == lastCommand, now.timeIntervalSince(lastCommandTime) < Self.duplicateWindow(for: command) {
+            if case .shutter = command {
+                CaptureDiagnostics.mark(String(format: "shutter ignored: duplicate within %.2f s (not sent)", Self.duplicateWindow(for: command)))
+            } else {
+                CaptureDiagnostics.mark("link not sent (duplicate) \(command)")
+            }
             return
         }
         lastCommand = command
@@ -500,6 +504,14 @@ final class RemoteLink: NSObject, ObservableObject {
 
     /// Repeats of the same command within this many seconds are dropped (sender and camera).
     static let duplicateWindow = 0.5
+    /// The shutter only gets a switch-bounce guard: deliberate fast presses (0.4-0.5 s apart)
+    /// were dropped as duplicates, every second one, in the 2026-12-11 22:57 device run.
+    static let shutterBounceWindow = 0.12
+
+    static func duplicateWindow(for command: RemoteCommand) -> TimeInterval {
+        if case .shutter = command { return shutterBounceWindow }
+        return duplicateWindow
+    }
     /// Last non-slider command sent (main thread), for dropping duplicates.
     private var lastCommand: RemoteCommand?
     private var lastCommandTime = Date.distantPast

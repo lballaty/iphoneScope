@@ -2304,8 +2304,14 @@ final class CameraModel: NSObject, ObservableObject {
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
             let now = Date()
-            if command == lastHandledCommand, now.timeIntervalSince(lastHandledTime) < RemoteLink.duplicateWindow {
-                CaptureDiagnostics.mark("ignored duplicate \(command)")
+            if command == lastHandledCommand, now.timeIntervalSince(lastHandledTime) < RemoteLink.duplicateWindow(for: command) {
+                if case .shutter = command {
+                    // Counted by the shutter checks like every other refused press.
+                    CaptureDiagnostics.mark(String(format: "shutter ignored: duplicate within %.2f s (from %@)",
+                                                   RemoteLink.duplicateWindow(for: command), source))
+                } else {
+                    CaptureDiagnostics.mark("ignored duplicate \(command)")
+                }
                 return
             }
             lastHandledCommand = command
