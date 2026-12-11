@@ -64,20 +64,14 @@ struct CameraScreen: View {
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
-                // Diagnostics: -diagCaptureMode Single|Burst|… before the auto-shoot photos (RAW off),
-                // through the same commands as the Mode picker (saved like a user's choice).
-                if CaptureDiagnostics.isEnabled,
-                   let name = UserDefaults.standard.string(forKey: "diagCaptureMode"),
-                   let mode = CaptureMode(rawValue: name) {
-                    let autoExposure = UserDefaults.standard.bool(forKey: "diagAutoExposure")
+                // Diagnostics: -diagAutoExposure YES sets auto exposure at EV 0 (short shutter times) for
+                // capture experiments. These are saved like a user's change, so use it only inside a
+                // settings backup/restore. (The capture mode comes from -diagCaptureMode, which the
+                // camera applies at start without saving it: main 22b383d.)
+                if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagAutoExposure") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak model] in
-                        model?.handle(.setCaptureMode(mode))
-                        model?.handle(.setRaw(false))
-                        // -diagAutoExposure YES: auto exposure at EV 0 too (short shutter times).
-                        if autoExposure {
-                            model?.handle(.autoExposure)
-                            model?.handle(.setExposureBias(0))
-                        }
+                        model?.handle(.autoExposure)
+                        model?.handle(.setExposureBias(0))
                     }
                 }
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },

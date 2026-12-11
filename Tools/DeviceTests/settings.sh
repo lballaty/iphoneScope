@@ -18,7 +18,31 @@ cam setB 16 -diagSettingsTest setB
 cam checkB_relaunch 10 -diagSettingsTest check
 say "update (reinstall)"; xcrun devicectl device install app --device "$C" "$APP" >/dev/null 2>&1
 cam checkB_after_update 10 -diagSettingsTest check
+
+# Diagnostics launch switches are not the user's settings (main 22b383d; worker-fieldlink 2026-12-11 22:21:
+# -diagRaw YES was saved as "RAW on"). With the user's settings from set B (RAW off, mode Stack), a launch
+# with -diagRaw YES -diagCaptureMode burst, then a plain relaunch: the saved RAW and mode are unchanged.
+saved_raw_mode() { python3 -I - "$1" <<'EOF'
+import json, plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    s = json.loads(plistlib.load(f)["cameraSettings"])
+print(f"RAW {'on' if s.get('raw') else 'off'}, mode {s.get('captureMode')}")
+EOF
+}
+prefs "$C" "$OUT/diag-switch-before.plist"
+before=$(saved_raw_mode "$OUT/diag-switch-before.plist")
+DIAG_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cam diag_switches 8 -diagRaw YES -diagCaptureMode burst
+cam diag_switches_plain_relaunch 6
+prefs "$C" "$OUT/diag-switch-after.plist"
+after=$(saved_raw_mode "$OUT/diag-switch-after.plist")
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-camera.jsonl"
+said=$(log_since "$OUT/settings-camera.jsonl" "$DIAG_START" | grep -o '"event":"\(RAW on\|mode Burst\) (diagnostics; [^"]*"' | sort -u | tr '\n' ' ')
+if [[ -n $before && $before == $after && $said == *"is what gets saved"* && $said == *"mode Burst"* && $said == *"RAW on"* ]]; then
+  result settings-diag-switches PASS "saved before and after a -diagRaw YES -diagCaptureMode burst launch: $after; log: $said"
+else
+  result settings-diag-switches FAIL "saved before: ${before:-unreadable}; after: ${after:-unreadable}; log: ${said:-no 'is what gets saved' lines}"
+fi
 L=$(log_since "$OUT/settings-camera.jsonl" "$START")
 echo "$L" | grep -o '"event":"settings test: [^"]*"' | grep 'check done\|FAIL' >> "$OUT/run.log"
 checks=$(echo "$L" | grep -c '"event":"settings test: check done')
