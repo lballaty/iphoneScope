@@ -59,6 +59,14 @@ enum PhotoStacker {
             shifts.append(shift)
         }
 
+        guard let mean = average(aligned, extent: extent) else { return nil }
+        return Result(image: mean, reference: refIndex, used: aligned.count,
+                      dropped: frames.count - aligned.count, shifts: shifts)
+    }
+
+    /// Pixel-by-pixel mean of aligned images, cropped to `extent`. Also used by LuckyImaging.
+    static func average(_ aligned: [CIImage], extent: CGRect) -> CIImage? {
+        guard !aligned.isEmpty else { return nil }
         // Mean: each frame's alpha set to 1/n, then summed. CIColorMatrix works on unpremultiplied
         // colour and Core Image premultiplies afterwards, so scaling alpha alone weights the colour by
         // 1/n; the sum then has colour = mean and alpha = 1. (Scaling colour too weighted it by 1/n²:
@@ -75,9 +83,7 @@ enum PhotoStacker {
             ])
             sum = sum.map { scaled.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? scaled
         }
-        guard let mean = sum?.cropped(to: extent) else { return nil }
-        return Result(image: mean, reference: refIndex, used: aligned.count,
-                      dropped: frames.count - aligned.count, shifts: shifts)
+        return sum?.cropped(to: extent)
     }
 
     /// Translation (pixels, full resolution) that moves `frame` onto `reference`; nil if Vision fails.

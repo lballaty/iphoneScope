@@ -1,0 +1,391 @@
+//
+// File: Tools/AstroMeasurements/LuckyImagingCheck/main.swift
+// Description: Mac proof of the app's lucky-imaging code (DigiScope/LuckyImaging.swift), with pass/fail gates.
+//              1. Synthetic runs: a banded planet on a dark sky and a Moon close-up with a terminator, each as
+//                 120 frames with known seeing blur (varying per frame), known drift and jitter, brightness
+//                 flicker and sensor noise. Gates: the score ranks frames by their true blur; alignment matches
+//                 the known shifts; the lucky stack is closer to the true picture than the best single frame and
+//                 than averaging every frame; brightness is kept. Today's Stack (PhotoStacker) is reported for
+//                 comparison only.
+//              2. Edge cases: dark frames are refused with a reason, one frame comes back as itself, the
+//                 streaming selector keeps exactly the best N, and the score ignores brightness changes.
+//              3. Real material (optional): a folder of photos or a video (.mov/.mp4) -> stacked PNG + report.
+//              Exit status 0 = all gates passed.
+//              Build and run (from the repo root; keep outputs out of git):
+//                swiftc -O -o /tmp/lucky-check Tools/AstroMeasurements/LuckyImagingCheck/main.swift \
+//                  DigiScope/LuckyImaging.swift DigiScope/PhotoStacker.swift
+//                /tmp/lucky-check                                  (synthetic gates)
+//                /tmp/lucky-check <folder|video> [keep fraction] [output.png]   (real frames)
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
+// Created: 2026-12-11
+//
+
+import AVFoundation
+import CoreImage
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+var failures: [String] = []
+
+func gate(_ ok: Bool, _ text: String) {
+    print("  \(ok ? "PASS" : "FAIL")  \(text)")
+    if !ok { failures.append(text) }
+}
+
+// MARK: - Seeded random numbers
+
+struct SplitMix {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+    mutating func uniform() -> Double { Double(next() >> 11) / Double(1 << 53) }
+    mutating func normal() -> Double {
+        let u = max(1e-12, uniform()), v = uniform()
+        return (-2 * log(u)).squareRoot() * cos(2 * .pi * v)
+    }
+}
+
+// MARK: - Images from and to float buffers (RGBA, top row first)
+
+func image(from rgba: [Float], width w: Int, height h: Int) -> CIImage {
+    let data = rgba.withUnsafeBufferPointer { Data(buffer: $0) }
+    return CIImage(bitmapData: data, bytesPerRow: w * 16, size: CGSize(width: w, height: h),
+                   format: .RGBAf, colorSpace: nil)
+}
+
+func pixels(_ img: CIImage, width w: Int, height h: Int) -> [Float] {
+    var out = [Float](repeating: 0, count: w * h * 4)
+    context.render(img, toBitmap: &out, rowBytes: w * 16, bounds: CGRect(x: 0, y: 0, width: w, height: h),
+                   format: .RGBAf, colorSpace: nil)
+    return out
+}
+
+// MARK: - Synthetic scenes
+
+let W = 720, H = 960
+
+/// Planet: limb-darkened disc with bands and a spot, on a dark sky. Colour tint like Jupiter.
+func planetTruth() -> [Float] {
+    var p = [Float](repeating: 0, count: W * H * 4)
+    let cx = Float(W) / 2, cy = Float(H) / 2, r: Float = 48
+    for y in 0..<H { for x in 0..<W {
+        let i = (y * W + x) * 4
+        let dx = (Float(x) + 0.5 - cx) / r, dy = (Float(y) + 0.5 - cy) / r
+        var v: Float = 0.02
+        let d2 = dx * dx + dy * dy
+        if d2 < 1 {
+            let mu = (1 - d2).squareRoot()
+            let bands = 1 + 0.28 * sin(dy * 11) + 0.12 * sin(dy * 27 + 0.7)
+            let spotX = dx - 0.3, spotY = dy - 0.35
+            let spot: Float = spotX * spotX * 6 + spotY * spotY * 20 < 0.05 ? 0.75 : 1
+            v = 0.02 + 0.78 * (0.55 + 0.45 * mu) * bands * spot
+        }
+        p[i] = v; p[i + 1] = v * 0.9; p[i + 2] = v * 0.75; p[i + 3] = 1
+    } }
+    return p
+}
+
+/// Moon close-up: crater field lit from the left, terminator crossing the frame, fills the frame.
+func moonTruth() -> [Float] {
+    var rng = SplitMix(state: 42)
+    var h = [Float](repeating: 0, count: W * H)
+    for _ in 0..<260 {
+        let cx = Float(rng.uniform()) * Float(W), cy = Float(rng.uniform()) * Float(H)
+        let r = Float(4 + 36 * pow(rng.uniform(), 2))
+        let x0 = max(0, Int(cx - 1.6 * r)), x1 = min(W - 1, Int(cx + 1.6 * r))
+        let y0 = max(0, Int(cy - 1.6 * r)), y1 = min(H - 1, Int(cy + 1.6 * r))
+        guard x0 < x1, y0 < y1 else { continue }
+        for y in y0...y1 { for x in x0...x1 {
+            let d = ((Float(x) - cx) * (Float(x) - cx) + (Float(y) - cy) * (Float(y) - cy)).squareRoot() / r
+            // Bowl inside, raised rim around 1, fading outside.
+            let bowl: Float = d < 1 ? (d * d - 1) * 0.6 : 0
+            let rim: Float = exp(-pow((d - 1) / 0.18, 2)) * 0.35
+            h[y * W + x] += (bowl + rim) * r * 0.08
+        } }
+    }
+    var p = [Float](repeating: 0, count: W * H * 4)
+    for y in 0..<H { for x in 0..<W {
+        // Terminator: a slanted line; lit to its left, falling off over ~40 px.
+        let t = (Float(x) - 0.62 * Float(W) - 0.15 * (Float(y) - Float(H) / 2)) / 40
+        let daylight = 1 / (1 + exp(t))
+        let gx = x > 0 && x < W - 1 ? (h[y * W + x + 1] - h[y * W + x - 1]) / 2 : 0
+        // Low sun near the terminator: slopes show strongly there.
+        let slopeGain: Float = 1.5 + 4 * exp(-pow(t / 3, 2))
+        let shade = max(0, min(1.6, 1 - slopeGain * gx))
+        let albedo: Float = 0.45 + 0.08 * sin(Float(x) * 0.013 + Float(y) * 0.007)
+        let v = 0.015 + 0.75 * albedo * shade * daylight
+        let i = (y * W + x) * 4
+        p[i] = v; p[i + 1] = v * 0.98; p[i + 2] = v * 0.95; p[i + 3] = 1
+    } }
+    return p
+}
+
+struct Synthetic {
+    var frames: [CIImage] = []
+    var sigma: [Double] = []
+    /// True object offset of each frame (Core Image coordinates: +y up).
+    var offset: [CGPoint] = []
+    var gain: [Double] = []
+}
+
+func makeFrames(_ truth: [Float], count: Int, seed: UInt64, noise: Double) -> Synthetic {
+    var rng = SplitMix(state: seed)
+    let base = image(from: truth, width: W, height: H)
+    var s = Synthetic()
+    for i in 0..<count {
+        let sigma = min(6, max(0.6, exp(log(2.2) + 0.45 * rng.normal())))
+        let off = CGPoint(x: 0.25 * Double(i) + 2.5 * rng.normal(), y: -0.15 * Double(i) + 2.5 * rng.normal())
+        let gain = 0.85 + 0.3 * rng.uniform()
+        let blurred = base.clampedToExtent().applyingGaussianBlur(sigma: sigma)
+            .transformed(by: CGAffineTransform(translationX: off.x, y: off.y))
+            .cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
+        var px = pixels(blurred, width: W, height: H)
+        for j in stride(from: 0, to: px.count, by: 4) {
+            for c in 0..<3 { px[j + c] = Float(max(0, min(1, Double(px[j + c]) * gain + noise * rng.normal()))) }
+            px[j + 3] = 1
+        }
+        s.frames.append(image(from: px, width: W, height: H))
+        s.sigma.append(sigma); s.offset.append(off); s.gain.append(gain)
+    }
+    return s
+}
+
+// MARK: - Metrics
+
+func spearman(_ a: [Double], _ b: [Double]) -> Double {
+    func ranks(_ v: [Double]) -> [Double] {
+        var r = [Double](repeating: 0, count: v.count)
+        for (rank, i) in v.indices.sorted(by: { v[$0] < v[$1] }).enumerated() { r[i] = Double(rank) }
+        return r
+    }
+    let ra = ranks(a), rb = ranks(b), n = Double(a.count)
+    let ma = ra.reduce(0, +) / n, mb = rb.reduce(0, +) / n
+    var num = 0.0, da = 0.0, db = 0.0
+    for i in ra.indices { num += (ra[i] - ma) * (rb[i] - mb); da += pow(ra[i] - ma, 2); db += pow(rb[i] - mb, 2) }
+    return num / (da * db).squareRoot()
+}
+
+func luminance(_ img: CIImage, rect: CGRect) -> [Float] {
+    LuckyImaging.grey(img, rect: rect, scale: 1, width: Int(rect.width), height: Int(rect.height), context: context)
+}
+
+/// RMS difference from the truth after the best brightness gain (flicker changes overall level).
+func rmse(_ a: [Float], truth: [Float]) -> Double {
+    var at = 0.0, tt = 0.0
+    for i in a.indices { at += Double(a[i] * truth[i]); tt += Double(truth[i] * truth[i]) }
+    let g = tt > 0 ? at / tt : 1
+    var e = 0.0
+    for i in a.indices { e += pow(Double(a[i]) - g * Double(truth[i]), 2) }
+    return (e / Double(a.count)).squareRoot()
+}
+
+func mean(_ v: [Float]) -> Double { v.isEmpty ? 0 : Double(v.reduce(0, +)) / Double(v.count) }
+
+// MARK: - Synthetic run
+
+func runScene(_ name: String, truth: [Float], seed: UInt64, window: CGRect, noise: Double, fraction: Double) {
+    print(String(format: "\n== %@: 120 frames, %dx%d, seeing blur sigma 0.6-6 px, drift + jitter, flicker, noise %.3f, keep %.0f%%",
+                 name, W, H, noise, fraction * 100))
+    let s = makeFrames(truth, count: 120, seed: seed, noise: noise)
+    let t0 = Date()
+    let out = LuckyImaging.process(s.frames, fraction: fraction, context: context)
+    let seconds = Date().timeIntervalSince(t0)
+    guard let r = out.result else {
+        gate(false, "\(name): lucky stack produced (unmeasured \(out.unmeasured.count))")
+        return
+    }
+    let measured = out.measures.indices.filter { out.measures[$0] != nil }
+    let q = measured.map { Double(out.measures[$0]!.quality) }
+    let rho = spearman(q, measured.map { s.sigma[$0] })
+    print(String(format: "  measured %d/120 in %.2f s total (incl. combine); kept %d, used %d, rejected %d",
+                 measured.count, seconds, out.kept.count, r.used.count, r.rejected.count))
+    gate(measured.count == 120, "\(name): every frame measured")
+    gate(rho <= -0.8, String(format: "\(name): score ranks by true blur (Spearman %.3f <= -0.80)", rho))
+
+    let sharpestTrue = Set(s.sigma.indices.sorted { s.sigma[$0] < s.sigma[$1] }.prefix(2 * out.kept.count))
+    let hit = Double(out.kept.filter { sharpestTrue.contains($0) }.count) / Double(out.kept.count)
+    let keptSigma = out.kept.map { s.sigma[$0] }.reduce(0, +) / Double(out.kept.count)
+    let allSigma = s.sigma.reduce(0, +) / Double(s.sigma.count)
+    print(String(format: "  kept frames' true blur mean %.2f px vs all %.2f px; %.0f%% of kept are in the truly sharpest %d",
+                 keptSigma, allSigma, hit * 100, 2 * out.kept.count))
+    gate(hit >= 0.7, "\(name): >= 70% of kept frames are among the truly sharpest 2N")
+
+    // Alignment: shift applied to frame i should equal ref offset - frame offset.
+    let ref = r.reference
+    var errs: [Double] = []
+    for (k, i) in r.used.enumerated() {
+        let want = CGPoint(x: s.offset[ref].x - s.offset[i].x, y: s.offset[ref].y - s.offset[i].y)
+        errs.append(hypot(r.shifts[k].x - want.x, r.shifts[k].y - want.y))
+    }
+    let rms = (errs.map { $0 * $0 }.reduce(0, +) / Double(errs.count)).squareRoot()
+    print(String(format: "  alignment error vs known shifts: RMS %.3f px, worst %.3f px", rms, errs.max() ?? 0))
+    gate(rms <= 0.35 && (errs.max() ?? 9) <= 1.0, "\(name): alignment RMS <= 0.35 px and worst <= 1.0 px")
+
+    // Truth placed where the reference frame has the object.
+    let truthImage = image(from: truth, width: W, height: H)
+        .transformed(by: CGAffineTransform(translationX: s.offset[ref].x, y: s.offset[ref].y))
+    let win = window.offsetBy(dx: s.offset[ref].x.rounded(), dy: s.offset[ref].y.rounded())
+    let truthL = luminance(truthImage, rect: win)
+    let lucky = rmse(luminance(r.image, rect: win), truth: truthL)
+
+    let bestSingle = s.sigma.indices.min { s.sigma[$0] < s.sigma[$1] }!
+    let bestShift = CGPoint(x: s.offset[ref].x - s.offset[bestSingle].x, y: s.offset[ref].y - s.offset[bestSingle].y)
+    let single = rmse(luminance(s.frames[bestSingle].transformed(by: .init(translationX: bestShift.x, y: bestShift.y)),
+                                rect: win), truth: truthL)
+    // Every frame averaged with the TRUE shifts (a perfect conventional stack).
+    let all = s.frames.indices.map { i in
+        s.frames[i].transformed(by: .init(translationX: s.offset[ref].x - s.offset[i].x, y: s.offset[ref].y - s.offset[i].y))
+            .clampedToExtent().cropped(to: s.frames[0].extent)
+    }
+    let everything = rmse(luminance(PhotoStacker.average(all, extent: s.frames[0].extent)!, rect: win), truth: truthL)
+    print(String(format: "  error vs truth (lower is better): lucky %.4f, sharpest single frame %.4f, all 120 averaged %.4f",
+                 lucky, single, everything))
+    gate(lucky < single, "\(name): lucky stack beats the sharpest single frame")
+    gate(lucky < 0.9 * everything, "\(name): lucky stack beats averaging every frame by >= 10%")
+
+    // Today's Stack (Vision alignment), given the same scores and keep count; for comparison only.
+    let keptFrames = out.kept.map { s.frames[$0] }, keptScores = out.kept.map { out.measures[$0]!.quality }
+    if let today = PhotoStacker.stack(keptFrames, scores: keptScores, keep: keptFrames.count) {
+        let todayRef = out.kept[today.reference]
+        let tw = window.offsetBy(dx: s.offset[todayRef].x.rounded(), dy: s.offset[todayRef].y.rounded())
+        let tt = luminance(image(from: truth, width: W, height: H)
+            .transformed(by: .init(translationX: s.offset[todayRef].x, y: s.offset[todayRef].y)), rect: tw)
+        let todayError = rmse(luminance(today.image, rect: tw), truth: tt)
+        print(String(format: "  today's Stack (Vision alignment) on the same kept frames: error %.4f, used %d of %d",
+                     todayError, today.used, keptFrames.count))
+        gate(lucky <= todayError, "\(name): lucky alignment at least as good as today's Stack on the same frames")
+    } else {
+        print("  today's Stack could not combine these frames")
+    }
+
+    // Brightness kept: stack mean equals the mean of the frames it used (each moved onto the reference).
+    let usedMeans = r.used.enumerated().map { k, i in
+        mean(luminance(s.frames[i].transformed(by: .init(translationX: r.shifts[k].x, y: r.shifts[k].y)), rect: win))
+    }
+    let expected = usedMeans.reduce(0, +) / Double(usedMeans.count)
+    let got = mean(luminance(r.image, rect: win))
+    gate(abs(got / expected - 1) < 0.01, String(format: "\(name): brightness kept (stack %.4f vs frames %.4f)", got, expected))
+}
+
+func runEdgeCases() {
+    print("\n== Edge cases")
+    let dark = image(from: [Float](repeating: 0.01, count: 64 * 64 * 4).enumerated().map { $0.offset % 4 == 3 ? 1 : $0.element },
+                     width: 64, height: 64)
+    gate(LuckyImaging.measure(dark, context: context).failure == .tooDark, "dark frame refused: \"\(LuckyImaging.MeasureFailure.tooDark.rawValue)\"")
+
+    let one = makeFrames(planetTruth(), count: 1, seed: 7, noise: 0.01)
+    let r = LuckyImaging.process(one.frames, fraction: 0.1, context: context)
+    gate(r.result?.used == [0] && r.result?.shifts == [.zero], "a single frame comes back as itself")
+
+    var rng = SplitMix(state: 99)
+    let qs = (0..<500).map { _ in Float(rng.uniform()) }
+    var sel = LuckyImaging.Selector<Int>(capacity: 25)
+    for (i, q) in qs.enumerated() { sel.offer(i, quality: q) }
+    let want = Array(qs.indices.sorted { qs[$0] > qs[$1] }.prefix(25))
+    gate(sel.best == want && sel.offered == 500, "selector keeps exactly the best 25 of 500, best first")
+    gate(LuckyImaging.keepCount(of: 300, fraction: 0.05) == 15 && LuckyImaging.keepCount(of: 20, fraction: 0.05) == 3
+         && LuckyImaging.keepCount(of: 2, fraction: 0.05) == 2, "keep count: 5% of 300 = 15, minimum 3, never more than taken")
+
+    let f = makeFrames(planetTruth(), count: 1, seed: 11, noise: 0.01).frames[0]
+    let dim = f.applyingFilter("CIColorMatrix", parameters: [
+        "inputRVector": CIVector(x: 0.7, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0.7, z: 0, w: 0),
+        "inputBVector": CIVector(x: 0, y: 0, z: 0.7, w: 0)])
+    if let a = LuckyImaging.measure(f, context: context).value, let b = LuckyImaging.measure(dim, context: context).value {
+        gate(abs(b.quality / a.quality - 1) < 0.03, String(format: "score ignores brightness (70%% bright: %.2f vs %.2f)", b.quality, a.quality))
+    } else {
+        gate(false, "score ignores brightness (frames measured)")
+    }
+}
+
+// MARK: - Real material
+
+func loadFrames(_ path: String) -> [CIImage] {
+    let url = URL(fileURLWithPath: path)
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return [] }
+    func upright(_ img: CIImage) -> CIImage {
+        img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+    }
+    if isDir.boolValue {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
+            .filter { ["heic", "jpg", "jpeg", "png", "tif", "tiff", "dng"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        return files.compactMap { CIImage(contentsOf: $0, options: [.applyOrientationProperty: true]).map(upright) }
+    }
+    // Video: every frame.
+    let asset = AVURLAsset(url: url)
+    let sem = DispatchSemaphore(value: 0)
+    var track: AVAssetTrack?
+    Task { track = try? await asset.loadTracks(withMediaType: .video).first; sem.signal() }
+    sem.wait()
+    guard let track, let reader = try? AVAssetReader(asset: asset) else { return [] }
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    reader.add(output)
+    reader.startReading()
+    var frames: [CIImage] = []
+    while let sample = output.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(sample) {
+        // Copy out of the reader's buffer pool.
+        let img = CIImage(cvPixelBuffer: pb)
+        if let cg = context.createCGImage(img, from: img.extent) { frames.append(CIImage(cgImage: cg)) }
+    }
+    return frames
+}
+
+func runReal(_ path: String, fraction: Double, outPath: String?) {
+    let frames = loadFrames(path)
+    print("== Real material: \(frames.count) frames from \(URL(fileURLWithPath: path).lastPathComponent)")
+    guard frames.count >= 2 else { print("  need at least 2 frames"); exit(2) }
+    let t0 = Date()
+    let out = LuckyImaging.process(frames, fraction: fraction, context: context)
+    let reasons = Dictionary(grouping: out.unmeasured) { LuckyImaging.measure(frames[$0], context: context).failure?.rawValue ?? "?" }
+    print(String(format: "  measured %d, unmeasured %d %@, kept %d (%.0f%%) in %.1f s",
+                 frames.count - out.unmeasured.count, out.unmeasured.count,
+                 reasons.isEmpty ? "" : "\(reasons.mapValues(\.count))", out.kept.count, fraction * 100,
+                 Date().timeIntervalSince(t0)))
+    guard let r = out.result else { print("  could not combine"); exit(1) }
+    let q = out.measures.compactMap { $0?.quality }.sorted()
+    if let m = out.measures[r.reference] {
+        print(String(format: "  object %.0f px%@, contrast %.2f; score best %.2f, median %.2f, worst %.2f",
+                     m.objectSide, m.filled ? " (fills frame)" : "", m.contrast, q.last ?? 0, q[q.count / 2], q.first ?? 0))
+    }
+    print("  used \(r.used.count), rejected \(r.rejected.count); shifts " +
+          r.shifts.prefix(12).map { String(format: "(%.1f,%.1f)", $0.x, $0.y) }.joined(separator: " "))
+    if let outPath, let cg = context.createCGImage(r.image, from: r.image.extent),
+       let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: outPath) as CFURL, UTType.png.identifier as CFString, 1, nil) {
+        CGImageDestinationAddImage(dest, cg, nil)
+        print(CGImageDestinationFinalize(dest) ? "  wrote \(outPath)" : "  could not write \(outPath)")
+    }
+}
+
+// MARK: - Main
+
+let args = CommandLine.arguments
+if args.count >= 2 {
+    runReal(args[1], fraction: args.count >= 3 ? Double(args[2]) ?? 0.1 : 0.1, outPath: args.count >= 4 ? args[3] : nil)
+    exit(0)
+}
+let planet = planetTruth(), moon = moonTruth()
+let planetWindow = CGRect(x: W / 2 - 80, y: H / 2 - 80, width: 160, height: 160)
+let moonWindow = CGRect(x: W / 2 - 200, y: H / 2 - 200, width: 400, height: 400)
+if ProcessInfo.processInfo.environment["LUCKY_SWEEP"] != nil {
+    // Information only: how noise and the keep fraction trade off (gates are not meaningful here).
+    for noise in [0.015, 0.04] { for fraction in [0.03, 0.05, 0.1, 0.2] {
+        runScene("Planet", truth: planet, seed: 1, window: planetWindow, noise: noise, fraction: fraction)
+    } }
+    exit(0)
+}
+// Planets need short exposures at high ISO (noisy frames); the Moon is bright (quieter frames).
+// Keep fractions are the app's defaults (LuckyImaging.Target).
+runScene("Planet", truth: planet, seed: 1, window: planetWindow, noise: 0.04, fraction: LuckyImaging.Target.planet.keepFraction)
+runScene("Moon", truth: moon, seed: 2, window: moonWindow, noise: 0.015, fraction: LuckyImaging.Target.moon.keepFraction)
+runEdgeCases()
+print(failures.isEmpty ? "\nALL GATES PASSED" : "\n\(failures.count) GATE(S) FAILED:\n  " + failures.joined(separator: "\n  "))
+exit(failures.isEmpty ? 0 : 1)
