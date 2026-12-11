@@ -517,9 +517,11 @@ final class RemoteLink: NSObject, ObservableObject {
 
     /// Repeats of the same command within this many seconds are dropped (sender and camera).
     static let duplicateWindow = 0.5
-    /// The shutter only gets a switch-bounce guard: deliberate fast presses (0.4-0.5 s apart)
-    /// were dropped as duplicates, every second one, in the 2026-12-11 22:57 device run.
-    static let shutterBounceWindow = 0.12
+    /// The shutter only gets a guard against a doubled message: deliberate fast presses (0.4-0.5 s
+    /// apart) were dropped as duplicates in the 2026-12-11 22:57 run, and with 0.12 s two separate
+    /// touches 52 ms apart were still dropped (23:35 run). Bounce is handled by iOS and the
+    /// switches themselves; 30 ms is below any two real presses.
+    static let shutterBounceWindow = 0.03
 
     static func duplicateWindow(for command: RemoteCommand) -> TimeInterval {
         if case .shutter = command { return shutterBounceWindow }
