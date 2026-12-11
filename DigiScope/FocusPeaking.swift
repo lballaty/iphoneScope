@@ -1,0 +1,251 @@
+//
+// File: DigiScope/FocusPeaking.swift
+// Description: Focus peaking (build 3; operator 2026-12-11: "the peaking would help though for sure"): outlines the
+//              sharpest edges of the live picture in red, as a see-through layer over the live view. View only, never
+//              the photo. Each phone computes its own: the camera phone from the camera's frames (the Y plane, as the
+//              picture steadiness does: no Core Image, about a millisecond), the remote from the frames it receives,
+//              so the camera phone pays nothing for the remote's peaking.
+//              - Whole picture: the frame binned to half size (less noise, fewer pixels).
+//              - Loupe: the loupe's area at the frame's full resolution, so the 4× view gets fine outlines.
+//              Edge strength = |left - right| + |up - down| (fine detail, which is what blur removes first).
+//              A pixel is marked when its edge strength is near the sharpest in the picture (55% of the 99.9th
+//              percentile) and well above the noise (4 × the median + 8), so a blurred or noisy picture shows few
+//              or no marks, and the marks gather on what is in focus as focus improves.
+//              Night mode (everything shown red): the red marks get a dark rim, so they stand out on a red screen.
+//              Tools/StabilizeMeasurements/FocusPeakingCheck tests orientation, the response and timing on a Mac.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
+// Created: 2026-12-11
+//
+
+import Accelerate
+import CoreGraphics
+import CoreVideo
+import Foundation
+
+enum FocusPeaking {
+    /// Per-phone display choice (like the grid), kept across launches; not part of configurations.
+    static let defaultsKey = "focusPeaking"
+    /// Peaking updates per second on the camera phone (halved when the phone is hot).
+    static let rate = 15.0
+    /// Marked when the edge strength is at least this share of the picture's 99.9th percentile ...
+    static let shareOfSharpest = 0.55
+    /// ... and at least noiseFactor × the median edge strength + noiseFloor (the median is mostly noise).
+    static let noiseFactor = 4
+    static let noiseFloor = 8
+    /// Never below this edge strength (0-510), so a flat grey picture shows nothing.
+    static let minimumStrength = 16
+
+    /// An 8-bit grey picture, upright (portrait as the app shows it), row-major, no padding.
+    struct Grey {
+        var pixels: [UInt8]
+        var width: Int
+        var height: Int
+    }
+
+    /// The marks, with what they were made from (for logging).
+    struct Result {
+        var image: CGImage
+        var marked: Int
+        var threshold: Int
+        var median: Int
+        var p999: Int
+        var pixels: Int
+    }
+
+    // MARK: - Grey pictures
+
+    /// From the camera's luma plane: `y` points at a sensor-orientation (landscape) plane of `width` × `height`
+    /// with `rowBytes`. The app shows it rotated a quarter turn clockwise (portrait). `crop` is the part to use,
+    /// in portrait picture coordinates (0...1, origin top-left); nil = the whole picture, binned to half size.
+    static func grey(y: UnsafeRawPointer, width: Int, height: Int, rowBytes: Int, crop: CGRect?) -> Grey? {
+        // Portrait (px, py) <-> sensor (sx, sy) = (py × W, (1 - px) × H); see LoupeArea.devicePoint.
+        var sx0 = 0, sy0 = 0, sw = width, sh = height
+        if let c = crop {
+            let x0 = Int((c.minY * Double(width)).rounded()), x1 = Int((c.maxY * Double(width)).rounded())
+            let y0 = Int(((1 - c.maxX) * Double(height)).rounded()), y1 = Int(((1 - c.minX) * Double(height)).rounded())
+            sx0 = max(0, min(width - 1, x0)); sy0 = max(0, min(height - 1, y0))
+            sw = max(1, min(width, x1) - sx0); sh = max(1, min(height, y1) - sy0)
+        }
+        guard sw >= 8, sh >= 8 else { return nil }
+        var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: y.advanced(by: sy0 * rowBytes + sx0)),
+                                   height: vImagePixelCount(sh), width: vImagePixelCount(sw), rowBytes: rowBytes)
+        // Whole picture: half size (a 2 × 2 average, which also lowers the noise).
+        var binned: [UInt8] = []
+        var bw = sw, bh = sh
+        if crop == nil {
+            bw = sw / 2; bh = sh / 2
+            binned = [UInt8](repeating: 0, count: bw * bh)
+            let ok = binned.withUnsafeMutableBytes { out -> Bool in
+                var dest = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(bh),
+                                         width: vImagePixelCount(bw), rowBytes: bw)
+                return vImageScale_Planar8(&source, &dest, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+            }
+            guard ok else { return nil }
+        }
+        // A quarter turn clockwise: sensor bw × bh -> portrait bh × bw.
+        var upright = [UInt8](repeating: 0, count: bw * bh)
+        let rotated = upright.withUnsafeMutableBytes { out -> Bool in
+            var dest = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(bw),
+                                     width: vImagePixelCount(bh), rowBytes: bh)
+            if crop == nil {
+                return binned.withUnsafeMutableBytes { b -> Bool in
+                    var src = vImage_Buffer(data: b.baseAddress, height: vImagePixelCount(bh),
+                                            width: vImagePixelCount(bw), rowBytes: bw)
+                    return vImageRotate90_Planar8(&src, &dest, UInt8(kRotate90DegreesClockwise), 0,
+                                                  vImage_Flags(kvImageNoFlags)) == kvImageNoError
+                }
+            }
+            return vImageRotate90_Planar8(&source, &dest, UInt8(kRotate90DegreesClockwise), 0,
+                                          vImage_Flags(kvImageNoFlags)) == kvImageNoError
+        }
+        guard rotated else { return nil }
+        return Grey(pixels: upright, width: bh, height: bw)
+    }
+
+    /// From a picture (the remote's received frames), at most `maxLongSide` on the long side.
+    static func grey(from image: CGImage, maxLongSide: Int = 800) -> Grey? {
+        let long = max(image.width, image.height)
+        let scale = long > maxLongSide ? Double(maxLongSide) / Double(long) : 1
+        let w = max(1, Int(Double(image.width) * scale)), h = max(1, Int(Double(image.height) * scale))
+        guard w >= 8, h >= 8 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: w * h)
+        let drawn = pixels.withUnsafeMutableBytes { out -> Bool in
+            guard let context = CGContext(data: out.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return drawn ? Grey(pixels: pixels, width: w, height: h) : nil
+    }
+
+    // MARK: - Marks
+
+    /// The marks for a grey picture: red where the edges are sharpest, see-through elsewhere; with `rim`
+    /// (night mode) a dark rim around each mark.
+    static func marks(_ g: Grey, rim: Bool) -> Result? {
+        let w = g.width, h = g.height
+        guard w >= 3, h >= 3, g.pixels.count >= w * h else { return nil }
+        var strength = [UInt16](repeating: 0, count: w * h)
+        var histogram = [Int](repeating: 0, count: 511)
+        g.pixels.withUnsafeBufferPointer { p in
+            strength.withUnsafeMutableBufferPointer { s in
+                for y in 1..<(h - 1) {
+                    let row = y * w
+                    for x in 1..<(w - 1) {
+                        let i = row + x
+                        let dx = abs(Int(p[i + 1]) - Int(p[i - 1]))
+                        let dy = abs(Int(p[i + w]) - Int(p[i - w]))
+                        let e = dx + dy
+                        s[i] = UInt16(e)
+                        histogram[e] += 1
+                    }
+                }
+            }
+        }
+        let n = (w - 2) * (h - 2)
+        func percentile(_ q: Double) -> Int {
+            let target = Int(Double(n) * q)
+            var sum = 0
+            for (v, c) in histogram.enumerated() {
+                sum += c
+                if sum > target { return v }
+            }
+            return 510
+        }
+        let median = percentile(0.5), p999 = percentile(0.999)
+        let threshold = max(Int(Double(p999) * shareOfSharpest), noiseFactor * median + noiseFloor, minimumStrength)
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        var marked = 0
+        strength.withUnsafeBufferPointer { s in
+            rgba.withUnsafeMutableBufferPointer { o in
+                for i in 0..<(w * h) where Int(s[i]) >= threshold {
+                    marked += 1
+                    o[i * 4] = 255; o[i * 4 + 1] = 0; o[i * 4 + 2] = 0; o[i * 4 + 3] = 255
+                }
+                if rim {
+                    // Dark rim (premultiplied black, 70%) on the unmarked neighbours of each mark.
+                    for y in 1..<(h - 1) {
+                        for x in 1..<(w - 1) {
+                            let i = y * w + x
+                            guard o[i * 4 + 3] == 255, o[i * 4] == 255 else { continue }
+                            for j in [i - 1, i + 1, i - w, i + w] where o[j * 4 + 3] == 0 {
+                                o[j * 4 + 3] = 180
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData),
+              let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { return nil }
+        return Result(image: image, marked: marked, threshold: threshold, median: median, p999: p999, pixels: w * h)
+    }
+
+    /// The camera phone's peaking for one frame (frameQueue): grey picture from the luma plane, then the marks.
+    static func marks(from pixelBuffer: CVPixelBuffer, crop: CGRect?, rim: Bool) -> Result? {
+        // The camera's live frames are YUV (luma plane first); anything else is not peaked (logged by the caller).
+        let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
+        guard format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+                || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+              CVPixelBufferGetPlaneCount(pixelBuffer) >= 2 else { return nil }
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return nil }
+        guard let g = grey(y: base, width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 0),
+                           height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 0),
+                           rowBytes: CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0), crop: crop) else { return nil }
+        return marks(g, rim: rim)
+    }
+}
+
+/// Peaking time per frame for the log, once every 10 s (any one queue).
+struct PeakingTally {
+    var total = 0.0, count = 0, markedShare = 0.0, lastThreshold = 0
+    /// Frames that could not be peaked (not YUV, too small a crop).
+    var failed = 0
+    var since = Date()
+
+    mutating func add(seconds: Double, result: FocusPeaking.Result) {
+        total += seconds; count += 1
+        markedShare += Double(result.marked) / Double(max(result.pixels, 1))
+        lastThreshold = result.threshold
+    }
+
+    /// Most a peaking frame may cost before the self-check calls it a problem (the camera phone peaks
+    /// 15 frames a second: 20 ms each would be 30 % of a processor core).
+    static let budgetSeconds = 0.020
+
+    /// The self-check's finding for the last 10 s, set by lineIfDue (nil = fine). Logged by the caller as
+    /// "log self-check: …" at error level (worker-logging, 2026-12-12: every feature leaves a self-check).
+    private(set) var problem: String?
+
+    /// The log line when 10 s have passed (and resets), else nil. Sets `problem` for the same 10 s.
+    mutating func lineIfDue(_ who: String, now: Date = Date()) -> String? {
+        guard now.timeIntervalSince(since) >= 10 else { return nil }
+        let found = Self.problem(who: who, count: count, failed: failed, total: total)
+        defer { self = PeakingTally(since: now); problem = found }
+        guard count > 0 || failed > 0 else { return nil }
+        return String(format: "peaking (%@): %d frames in %.0f s, %.2f ms per frame, %.1f%% of pixels marked on average, last threshold %d%@",
+                      who, count, now.timeIntervalSince(since), total / Double(max(count, 1)) * 1000,
+                      markedShare / Double(max(count, 1)) * 100, lastThreshold,
+                      failed > 0 ? ", \(failed) frames NOT PEAKED (unusable frame)" : "")
+    }
+
+    /// Peaking is on but nothing could be peaked, or it costs more than its budget.
+    static func problem(who: String, count: Int, failed: Int, total: Double) -> String? {
+        if count == 0, failed > 0 {
+            return "peaking (\(who)) is on but no frame could be peaked in 10 s (\(failed) unusable)"
+        }
+        if count > 0, total / Double(count) > budgetSeconds {
+            return String(format: "peaking (%@) costs %.1f ms per frame (budget %.0f ms)", who,
+                          total / Double(count) * 1000, budgetSeconds * 1000)
+        }
+        return nil
+    }
+}

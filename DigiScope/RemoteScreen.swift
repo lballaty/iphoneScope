@@ -24,6 +24,9 @@ struct RemoteScreen: View {
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     @AppStorage("remoteLoupe") private var loupe = false
+    /// Focus peaking on this phone's live picture, computed here from the received frames (per phone).
+    @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
+    @StateObject private var remotePeaking = RemotePeaking()
     /// Where this remote's loupe looks (movable, 2026-12-11); saved when a move ends, sent on connect.
     @State private var loupeArea = LoupeArea(text: UserDefaults.standard.string(forKey: RemoteScreen.loupeAreaKey) ?? "")
     static let loupeAreaKey = "remoteLoupeArea"
@@ -130,6 +133,16 @@ struct RemoteScreen: View {
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
+        }
+        .onChange(of: link.frame) { _, frame in
+            if peaking { remotePeaking.frame(frame, rim: nightMode) }
+        }
+        .onChange(of: peaking) { _, on in
+            CaptureDiagnostics.mark("peaking \(on ? "on" : "off") (remote\(loupe ? ", loupe" : ""))")
+            if !on { remotePeaking.clear() }
+        }
+        .onAppear {
+            if peaking { CaptureDiagnostics.mark("peaking on (remote, restored at launch)") }
         }
         .onChange(of: link.connectedPeer) { _, peer in
             // The sheet shows the camera phone's lists; without a camera there is nothing to show.
@@ -264,6 +277,7 @@ struct RemoteScreen: View {
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
         RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
                       clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
+                      peakMarks: peaking ? remotePeaking.marks : nil,
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
                       onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
@@ -321,7 +335,7 @@ struct RemoteScreen: View {
         }
         .overlay(alignment: .bottom) {
             if fullScreen {
-                FullScreenControls(state: state, loupe: $loupe,
+                FullScreenControls(state: state, loupe: $loupe, peaking: $peaking,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
                                    onExit: { fullScreenChoice = false },
                                    onSetEnhanced: { link.send(.setPreviewEnhanced($0)) })
