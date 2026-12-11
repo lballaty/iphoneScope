@@ -16,6 +16,7 @@
 import Combine
 import Foundation
 import Photos
+import UIKit
 
 /// Camera phone's transfer state, shown on both screens.
 struct TransferStatus: Codable, Equatable {
@@ -144,6 +145,14 @@ final class PhotoTransferService: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] peer in self?.peerChanged(peer) }
         applyDiagnosticsSample()
+        if role == .remote, activeWatch == nil {
+            // Access changed in Settings while away: noticed when the app is back on screen.
+            activeWatch = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                                                 object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.role == .remote, self.status.settings.destination != .cameraPhone else { return }
+                self.ensurePhotosAccess(reason: "app back on screen")
+            }
+        }
     }
 
     private func peerChanged(_ peer: String?) {
@@ -159,6 +168,7 @@ final class PhotoTransferService: ObservableObject {
                 ackTimer?.invalidate()
             }
         } else {
+            resetRetry()
             sendStatus()
             pump()
         }
@@ -267,7 +277,7 @@ final class PhotoTransferService: ObservableObject {
     /// Camera (main): send the oldest waiting item if connected and idle.
     private func pump() {
         guard role == .camera, inFlight == nil, let link, link.connectedPeer != nil,
-              remotePhotosAccess != false, let item = queue.pending.first else { return }
+              remotePhotosAccess != false, Date() >= retryNotBefore, let item = queue.pending.first else { return }
         inFlight = item.id
         let pending = queue.pending
         status.sending = "\(item.kind.rawValue) 1 of \(pending.count)"
@@ -312,13 +322,29 @@ final class PhotoTransferService: ObservableObject {
         }
     }
 
+    /// Camera (main): no send before this. Every failure waits before the next try: 5 s, then
+    /// doubling to at most 60 s. Without it, recording a failure (which refreshes the status and
+    /// pumps) resent at once: 514 sends in 3 minutes on the device, 2026-12-11 17:50.
+    private var retryNotBefore = Date.distantPast
+    private var consecutiveFailures = 0
+
     private func retryLater() {
+        consecutiveFailures += 1
+        let delay = min(5 * pow(2, Double(consecutiveFailures - 1)), 60)
+        retryNotBefore = Date().addingTimeInterval(delay)
+        CaptureDiagnostics.mark("transfer: next try in \(Int(delay)) s (failure \(consecutiveFailures) in a row)")
         guard !retryScheduled else { return }
         retryScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             self.retryScheduled = false
             self.pump()
         }
+    }
+
+    /// Camera (main): a success or a new connection sends again without waiting.
+    private func resetRetry() {
+        consecutiveFailures = 0
+        retryNotBefore = .distantPast
     }
 
     private func handleAck(_ ack: TransferAck) {
@@ -328,6 +354,7 @@ final class PhotoTransferService: ObservableObject {
         switch result {
         case .done:
             status.problem = nil
+            resetRetry()
             pump()
         case .unknownItem:
             pump()
@@ -347,6 +374,7 @@ final class PhotoTransferService: ObservableObject {
         CaptureDiagnostics.mark("transfer: remote's Photos access \(granted ? "allowed" : "REFUSED")")
         if granted {
             if status.problem?.contains("Photos") == true { status.problem = nil }
+            resetRetry()
             pump()
         } else if status.settings.destination != .cameraPhone {
             var back = status.settings
@@ -371,20 +399,7 @@ final class PhotoTransferService: ObservableObject {
                 self.status = status
             }
             // Remote/Both chosen (here or on the camera phone): this device must be allowed to add to Photos.
-            if status.settings.destination != .cameraPhone {
-                let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-                if auth == .notDetermined {
-                    if !askingPhotosAccess {
-                        askingPhotosAccess = true
-                        Self.requestPhotosAccess { granted in
-                            self.askingPhotosAccess = false
-                            self.reportPhotosAccess(granted)
-                        }
-                    }
-                } else {
-                    reportPhotosAccess(auth == .authorized || auth == .limited)
-                }
-            }
+            if status.settings.destination != .cameraPhone { ensurePhotosAccess(reason: "camera phone sends photos here") }
         }
         if let settings = message.setSettings, role == .camera { changeSettings(settings, from: "remote") }
         if let ack = message.ack, role == .camera { handleAck(ack) }
@@ -407,7 +422,72 @@ final class PhotoTransferService: ObservableObject {
 
     private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
+            CaptureDiagnostics.mark("transfer: Photos add-only request answered: \(name(auth))")
             DispatchQueue.main.async { done(auth == .authorized || auth == .limited) }
+        }
+    }
+
+    static func name(_ auth: PHAuthorizationStatus) -> String {
+        switch auth {
+        case .notDetermined: return "not asked yet"
+        case .restricted: return "restricted (device policy)"
+        case .denied: return "refused"
+        case .authorized: return "allowed"
+        case .limited: return "limited (allowed)"
+        @unknown default: return "unknown \(auth.rawValue)"
+        }
+    }
+
+    /// Remote (main): checks add-only Photos access, logs it, asks once if not asked yet, and
+    /// tells the camera phone the answer. A grant saves the items held meanwhile at once
+    /// (device run 2026-12-11 17:50: items arriving while the prompt was open were refused).
+    private func ensurePhotosAccess(reason: String) {
+        guard role == .remote else { return }
+        let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        if auth != lastLoggedAuth {
+            CaptureDiagnostics.mark("transfer: remote: Photos add-only access is \(Self.name(auth)) (\(reason))")
+            lastLoggedAuth = auth
+        }
+        switch auth {
+        case .notDetermined:
+            guard !askingPhotosAccess else { return }
+            askingPhotosAccess = true
+            CaptureDiagnostics.mark("transfer: remote: asking for Photos access; items that arrive meanwhile are held")
+            Self.requestPhotosAccess { granted in
+                self.askingPhotosAccess = false
+                self.lastLoggedAuth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+                self.reportPhotosAccess(granted)
+                if granted { self.saveHeldItems() }
+            }
+        case .authorized, .limited:
+            reportPhotosAccess(true)
+            saveHeldItems()
+        default:
+            reportPhotosAccess(false)
+        }
+    }
+
+    private var lastLoggedAuth: PHAuthorizationStatus?
+    private var activeWatch: NSObjectProtocol?
+
+    /// Remote: items complete but waiting for Photos access (id → kind), guarded by heldLock.
+    private var held: [String: TransferKind] = [:]
+    private let heldLock = NSLock()
+
+    private func saveHeldItems() {
+        heldLock.lock()
+        let items = held
+        held.removeAll()
+        heldLock.unlock()
+        guard !items.isEmpty else { return }
+        CaptureDiagnostics.mark("transfer: remote: Photos access allowed; saving \(items.count) held item(s) now")
+        DispatchQueue.global(qos: .userInitiated).async {
+            for (id, kind) in items {
+                let dir = self.inbox.appendingPathComponent(id, isDirectory: true)
+                let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { !$0.hasSuffix(".sha256") }
+                guard !files.isEmpty else { continue }
+                self.saveReceived(id: id, kind: kind, dir: dir, files: files)
+            }
         }
     }
 
@@ -464,10 +544,20 @@ final class PhotoTransferService: ObservableObject {
             return
         }
         let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        if auth == .notDetermined {
+            // Not asked yet (or the prompt is open): hold it here, ask, save once allowed. No
+            // "not saved" answer: the camera phone keeps its copy until confirmed anyway.
+            heldLock.lock(); held[id] = kind; heldLock.unlock()
+            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) held: Photos access \(Self.name(auth))")
+            DispatchQueue.main.async { self.ensurePhotosAccess(reason: "an item arrived") }
+            return
+        }
         guard auth == .authorized || auth == .limited else {
-            CaptureDiagnostics.mark("transfer: remote: cannot save \(id.prefix(8)), no Photos access (status \(auth.rawValue)); kept on the camera phone")
+            CaptureDiagnostics.mark("transfer: remote: cannot save \(id.prefix(8)): Photos access \(Self.name(auth)); kept on the camera phone")
             try? fm.removeItem(at: dir)
-            sendAck(TransferAck(id: id, hashes: hashes, saved: false, error: "this device may not add to Photos"))
+            sendAck(TransferAck(id: id, hashes: hashes, saved: false,
+                                error: "Photos access is off on this device (Settings > justScope > Photos)"))
+            DispatchQueue.main.async { self.ensurePhotosAccess(reason: "an item arrived") }
             return
         }
         PHPhotoLibrary.shared().performChanges({
