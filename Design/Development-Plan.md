@@ -43,6 +43,7 @@ Both get on-screen notes and logging (worker-logging).
 - **user-simulation touch tests (XCUITest)**: double taps, long holds, sliders released off the track, empty-area taps, both devices at once, a random seeded session;
 - the device regression suite moved into `Tools/DeviceTests/` with `run-all.sh`;
 - every FAIL through `/troubleshoot`;
+- **added to build 3 by the operator (21:25–21:40 UTC):** the fast shutter (`7560fb6`), and the always-on log with **Send diagnostics** for testers (worker-logging; device order loupe → fieldlink → steady → logging → lead);
 - then build 3 = passing `main`, build number 3, archive checked. **Upload only with the operator's OK.**
 
 **Waiting for the operator:**
