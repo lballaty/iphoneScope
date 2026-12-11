@@ -238,9 +238,30 @@ final class UserSimulation {
 
     func toggle(_ label: String) {
         let t = app.switches[label].firstMatch
-        guard waitFor(t, 3) else { return report(stepName, ok: false, "switch “\(label)” not on screen") }
+        if !t.waitForExistence(timeout: 1.5) {
+            // An on/off button (Armed, beside the trigger) rather than a switch.
+            let b = app.buttons[label].firstMatch
+            guard waitFor(b, 2) else { return report(stepName, ok: false, "switch “\(label)” not on screen") }
+            b.tap()
+            return
+        }
         // The switch itself is at the right end of the row.
         t.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    }
+
+    /// The Colour or Shoot tab's More… card (less-used settings), opened and closed with its buttons.
+    func openMore() {
+        let b = app.buttons["more"].firstMatch
+        guard waitFor(b, 3) else { return report(stepName, ok: false, "More… button not on screen") }
+        b.tap()
+        pause(1.0)
+    }
+
+    func closeMore() {
+        let b = app.buttons["Done"].firstMatch
+        guard waitFor(b, 3) else { return report(stepName, ok: false, "More… card's Done not on screen") }
+        b.tap()
+        pause(0.8)
     }
 
     func switchIsOn(_ label: String) -> Bool? {

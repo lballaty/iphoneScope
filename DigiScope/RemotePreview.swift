@@ -6,7 +6,7 @@
 //              double-tap centres it, a tap focuses, and a mini-map shows where it is.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): taps logged (acted or ignored outside the picture); picture marker for UI tests
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): taps outside the photo ignored and logged; layout and loupe-box log checks
 //
 
 import SwiftUI
@@ -26,12 +26,24 @@ struct RemotePreview: View {
     var onCentreLoupe: () -> Void = {}
     /// A tap on the picture (0...1 of what is shown; in loupe mode, of the magnified area).
     var onTap: (CGPoint) -> Void
+    /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
+    /// always-on log line whenever any of it changes (LayoutLog).
+    var layoutContext: [String] = []
 
     @State private var tapMark: CGPoint?
 
     var body: some View {
         GeometryReader { geo in
             let rect = fittedRect(in: geo.size)
+            // Device tests: a tap anywhere on this view (0...1 of it), margins included, as a finger.
+            let _ = ControlProbe.handler("Screen tap") { (p: CGPoint) in
+                let point = CGPoint(x: p.x * geo.size.width, y: p.y * geo.size.height)
+                if loupeArea != nil, rect.contains(point) {
+                    onTap(CGPoint(x: (point.x - rect.minX) / rect.width, y: (point.y - rect.minY) / rect.height))
+                } else {
+                    screenTap(point, rect: rect)
+                }
+            }
             ZStack {
                 Color.black
                 if let image {
@@ -96,23 +108,56 @@ struct RemotePreview: View {
             }
             .uiTestPictureMarker(rect)
             .contentShape(Rectangle())
-            .onTapGesture { location in
-                // In loupe mode taps are handled by the loupe's touch surface.
-                // Touch log: every tap here, and whether it acted (only on the visible picture).
-                let acts = loupeArea == nil && rect.contains(location)
-                CaptureDiagnostics.mark(String(format: "touch: remote picture area tap at %.0f,%.0f pt (picture %.0f,%.0f %.0fx%.0f): %@",
-                                               location.x, location.y, rect.minX, rect.minY, rect.width, rect.height,
-                                               acts ? "focus there" : (loupeArea != nil ? "ignored (loupe surface handles taps)" : "ignored (outside the picture)")))
-                guard acts else { return }
-                tapMark = location
-                onTap(CGPoint(x: (location.x - rect.minX) / rect.width,
-                              y: (location.y - rect.minY) / rect.height))
-            }
+            .onTapGesture { location in screenTap(location, rect: rect) }
             .onChange(of: loupeArea == nil) { _, _ in tapMark = nil }
+            // Always-on layout and loupe checks (see LayoutLog in Loupe.swift).
+            .onChange(of: layoutContext + [Self.rectKey(rect.offsetBy(dx: geo.frame(in: .global).minX,
+                                                                      dy: geo.frame(in: .global).minY))],
+                      initial: true) { old, new in
+                let photo = rect.offsetBy(dx: geo.frame(in: .global).minX, dy: geo.frame(in: .global).minY)
+                let changes = zip(old, new).filter { $0 != $1 }.map { "\($0.0) → \($0.1)" }
+                LayoutLog.changed(phone: "remote", reason: changes.isEmpty ? "first layout" : changes.joined(separator: ", "),
+                                  context: layoutContext, photo: photo,
+                                  loupeOn: loupeArea != nil, area: loupeArea ?? .centre)
+                checkLoupeBox(rect: rect, geo: geo)
+            }
+            .onChange(of: loupeArea) { _, _ in checkLoupeBox(rect: rect, geo: geo) }
         }
     }
 
     private static var miniMapWidth: CGFloat { DeviceKind.isPad ? 72 : 45 }
+
+    /// A tap on this view outside the loupe's touch surface. Only the photo takes taps: outside it a
+    /// tap does nothing and is logged as ignored (operator 2026-12-11 23:18, both phones).
+    private func screenTap(_ location: CGPoint, rect: CGRect) {
+        guard rect.contains(location) else {
+            CaptureDiagnostics.mark(String(format: "tap ignored: outside the photo%@ (%.0f,%.0f pt; photo rect %.0f,%.0f %.0fx%.0f pt)",
+                                           loupeArea != nil ? ", loupe on" : "",
+                                           location.x, location.y, rect.minX, rect.minY, rect.width, rect.height))
+            return
+        }
+        // In loupe mode the loupe's touch surface (over the photo) takes the taps.
+        guard loupeArea == nil else { return }
+        let p = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
+        CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
+                                       location.x, location.y, rect.minX, rect.minY, rect.width, rect.height, p.x, p.y))
+        tapMark = location
+        onTap(p)
+    }
+
+    private static func rectKey(_ r: CGRect) -> String {
+        String(format: "photo %.0f,%.0f %.0fx%.0f", r.minX, r.minY, r.width, r.height)
+    }
+
+    /// The loupe's position box (mini-map) must lie inside the photo as shown.
+    private func checkLoupeBox(rect: CGRect, geo: GeometryProxy) {
+        guard let loupeArea else { return }
+        let w = Self.miniMapWidth, h = w * 4 / 3
+        let origin = geo.frame(in: .global).origin
+        let centre = CGPoint(x: rect.minX + 8 + w / 2, y: min(rect.maxY, geo.size.height - bottomInset) - 8 - w * 2 / 3)
+        let box = CGRect(x: centre.x - w / 2 + origin.x, y: centre.y - h / 2 + origin.y, width: w, height: h)
+        LayoutLog.loupeBox(phone: "remote", area: loupeArea, box: box, photo: rect.offsetBy(dx: origin.x, dy: origin.y))
+    }
 
     /// Where the picture sits inside the view (aspect fit). Before the first frame, assume 3:4 portrait.
     private func fittedRect(in size: CGSize) -> CGRect {

@@ -7,6 +7,7 @@
 //              throttled logging, and a self-test (-diagCapture YES -diagLoupeTest YES).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe shown and mapped within the photo's rectangle; always-on LayoutLog checks
 //
 
 import CoreGraphics
@@ -77,22 +78,26 @@ enum LoupeView {
         return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
-    /// Scale anchor that puts the area in the middle of the 4× view. The visible part of a view
-    /// magnified about anchor a is centred at a + (0.5 - a) / 4, solved here for the area's place.
+    /// Scale anchor for the 4× loupe. The magnified view is shown only inside the photo's own
+    /// rectangle (masked to it): the part shown is centred at A + (c - A) / m, c being that
+    /// rectangle's centre; solved for A so it is the area's centre. For an area within its 1/8–7/8
+    /// limits A stays inside the photo, so the loupe shows exactly the area and never the margins
+    /// (operator 2026-12-11 23:16: the loupe sat over the controls and side margins when the
+    /// magnified view filled the whole preview space).
     static func anchor(for area: LoupeArea, viewSize size: CGSize) -> UnitPoint {
         let r = pictureRect(in: size)
-        guard r.width > 0 else { return .center }
+        guard r.width > 0, size.width > 0, size.height > 0 else { return .center }
         let m = LoupeArea.magnification
-        func solve(_ u: Double) -> Double { min(max((u - 0.5 / m) / (1 - 1 / m), 0), 1) }
-        let ux = (r.minX + area.x * r.width) / size.width
-        let uy = (r.minY + area.y * r.height) / size.height
-        return UnitPoint(x: solve(ux), y: solve(uy))
+        let px = r.minX + area.x * r.width, py = r.minY + area.y * r.height
+        let ax = (px - r.midX / m) / (1 - 1 / m), ay = (py - r.midY / m) / (1 - 1 / m)
+        return UnitPoint(x: ax / size.width, y: ay / size.height)
     }
 
-    /// A touch on the magnified screen to the true picture position (0...1), or nil off the picture.
+    /// A touch on the magnified photo to the true picture position (0...1), or nil when the touch
+    /// is outside the photo's rectangle (the loupe is not shown there).
     static func picturePoint(fromScreen s: CGPoint, area: LoupeArea, viewSize size: CGSize) -> CGPoint? {
         let r = pictureRect(in: size)
-        guard r.width > 0 else { return nil }
+        guard r.width > 0, r.contains(s) else { return nil }
         let a = anchor(for: area, viewSize: size)
         let m = LoupeArea.magnification
         let ax = a.x * size.width, ay = a.y * size.height
@@ -176,15 +181,61 @@ struct LoupeTouchSurface: View {
 }
 
 /// Loupe events in the diagnostics log; area moves at most twice a second, plus where a drag ended.
+/// Always-on layout and loupe checks (operator 2026-12-11 23:18: "add logs as necessary to catch that
+/// in the future"). They would have shown tonight's defects without a report: the photo changing
+/// size with the tab, the loupe box outside the photo, and the loupe's aim moving with the layout.
+/// "ERROR" lines are logged at error level. Device tests read these lines as their oracle.
+enum LayoutLog {
+    /// The loupe area each screen last had from the user (drag, double-tap, on/off, launch restore).
+    private static var userArea: [String: LoupeArea] = [:]
+    private static var lastLoupeCheck: [String: String] = [:]
+
+    private static func key(_ phone: String) -> String { phone.replacingOccurrences(of: ", restored", with: "") }
+
+    /// A user (or saved-state) change of the loupe area: the baseline the layout must keep.
+    static func userSet(_ area: LoupeArea, phone: String) { userArea[key(phone)] = area }
+
+    static func rectText(_ r: CGRect) -> String {
+        String(format: "%.0f,%.0f %.0fx%.0f pt", r.minX, r.minY, r.width, r.height)
+    }
+
+    /// One line per layout change (call it only when something changed): what changed, the screen,
+    /// the control panel's height and where the photo is shown, in screen points. Also checks that the
+    /// layout change left the loupe's aim (its area in the photo) exactly where the user put it.
+    /// `context`: the whole layout ("tab Shoot", "full screen off", "screen 320x693", "panel 214"),
+    /// logged every time so each line stands on its own.
+    static func changed(phone: String, reason: String, context: [String], photo: CGRect,
+                        loupeOn: Bool, area: LoupeArea) {
+        ControlProbe.photoFrame = photo
+        CaptureDiagnostics.mark("layout (\(phone)): \(reason); now \(context.joined(separator: ", ")); photo \(rectText(photo)); loupe \(loupeOn ? "on" : "off") \(area.logText)")
+        if let before = userArea[key(phone)], before != area {
+            CaptureDiagnostics.mark("layout ERROR (\(phone)): loupe aim changed by layout: \(before.logText) -> \(area.logText) (\(reason))")
+        }
+        userArea[key(phone)] = area
+    }
+
+    /// The loupe box (its position marker) must lie inside the photo as shown. Logged when the area or
+    /// the display changes; "NO" at error level.
+    static func loupeBox(phone: String, area: LoupeArea, box: CGRect, photo: CGRect) {
+        let inside = photo.insetBy(dx: -0.5, dy: -0.5).contains(box)
+        let text = "area \(area.logText), box \(rectText(box)), photo \(rectText(photo)), box inside photo: \(inside ? "yes" : "NO")"
+        guard lastLoupeCheck[key(phone)] != text else { return }
+        lastLoupeCheck[key(phone)] = text
+        CaptureDiagnostics.mark(inside ? "loupe check (\(phone)): \(text)" : "loupe ERROR (\(phone)): box outside the photo: \(text)")
+    }
+}
+
 enum LoupeLog {
     private static var lastMove: [String: Date] = [:]
     private static let moveInterval = 0.5
 
     static func toggled(_ on: Bool, area: LoupeArea, phone: String) {
+        LayoutLog.userSet(area, phone: phone)
         CaptureDiagnostics.mark("loupe \(on ? "on" : "off") (\(phone)), area \(area.logText)")
     }
 
     static func moving(_ area: LoupeArea, phone: String) {
+        LayoutLog.userSet(area, phone: phone)
         let now = Date()
         if let last = lastMove[phone], now.timeIntervalSince(last) < moveInterval { return }
         lastMove[phone] = now
@@ -192,6 +243,7 @@ enum LoupeLog {
     }
 
     static func moved(_ area: LoupeArea, phone: String, how: String) {
+        LayoutLog.userSet(area, phone: phone)
         lastMove[phone] = nil
         CaptureDiagnostics.mark("loupe \(how) (\(phone)): area \(area.logText)")
     }

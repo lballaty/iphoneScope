@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): device test suite, all-controls and UI tests, touch logging
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): one panel height, More… card, loupe only on the picture
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -123,7 +123,8 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 
 - **Choose the area:** **drag** on the picture to move the enlarged area anywhere in the frame. The picture follows your finger, as when you move a zoomed-in photo. It stops at the edges of the frame.
 - **Back to the centre:** **double-tap** the picture.
-- **Where you are:** a small box at the bottom left shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Where you are:** a small box at the bottom left of the picture shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Only on the picture:** the loupe, its box and its label stay inside the picture, in normal and full screen. Taps and drags beside or around the picture do nothing. Switching tabs, opening More…, full screen or turning the iPad never moves the area you chose.
 - **Focus:** a **tap** in the loupe focuses (and sets the exposure) at exactly that spot in the frame, marked with a yellow square. Dragging never changes the focus.
 - Each phone has its own loupe, and each remembers its area, also after the app is closed. The camera phone's loupe only changes what you see; the remote's loupe asks the camera phone for that area without scaling it down (see [the remote](#using-a-second-iphone-as-a-remote)).
 
@@ -132,6 +133,8 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 ## The control panel
 
 The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** and **Shoot**. The **timer** and **shutter** sit underneath and are always visible.
+
+The panel is **the same height on every tab**, so the picture above it keeps one size and place: the loupe, the grid and a tap land on the same spot whichever tab is open. The Colour and Shoot tabs keep their less-used settings in a **More…** card. It opens over the lower part of the screen; close it with **Done**, a swipe down or a tap outside. A **yellow dot** on **More…** means a setting inside is not at its usual value (for example RAW on), so a hidden setting is never forgotten.
 
 ### Focus
 
@@ -172,13 +175,13 @@ Choose **Auto**, **Lock** or **Manual**.
 |---|---|
 | **Auto** | Adjusts colour continuously. Shows the colour temperature it measured. |
 | **Lock** | Keeps the current colour, so it doesn't change between shots. |
-| **Manual** | **Temp** sets the colour temperature in kelvin: lower is bluer, higher is warmer/yellower. **Tint** shifts the colour between green (−) and magenta (+). |
+| **Manual** | Opens the **More…** card with **Temp** (the colour temperature in kelvin: lower is bluer, higher is warmer/yellower) and **Tint** (between green − and magenta +). |
 
 Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch to **Lock**, and every shot in the session will match.
 
 #### Picture adjustments
 
-These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
+**Haze** is on the tab; **Detail**, **Contrast**, **Shadows** and **Highlights** are in the **More…** card (the tab shows their values). These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
 
 | Setting | What it does |
 |---|---|
@@ -198,6 +201,8 @@ Sharpening shows best in the photo itself: check it on the remote's last-photo r
 - Zoom in until the dark ring (vignette) from the eyepiece is gone. **3–4× is the sweet spot.** Measured on real digiscoped photos of the same scene, compared over the same area: fine detail rose with zoom up to 3–4× (1× 29%, 2× 88%, 3× 97%, 4× 100%), so zooming there captures more than cropping a 1× photo later. Beyond 4× it only enlarges and gets slightly softer (7.5× 90%, 15× 84%).
 
 ### Shoot
+
+On the tab: **Mode** with **More…** beside it, the **Repeat** row, and **Trigger** with the **Armed** button. In the **More…** card: **RAW (DNG) too**, **Stabilize video** and a note on the chosen mode.
 
 | Setting | What it does |
 |---|---|

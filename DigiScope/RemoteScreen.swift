@@ -6,7 +6,7 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): logs the locked focus it shows (asked/reached pair)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): layout context for the always-on layout log; full screen for the layout test
 //
 
 import SwiftUI
@@ -33,6 +33,10 @@ struct RemoteScreen: View {
     @State private var showSetups = false
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
+    /// For the layout log: the open tab, the control panel's height and the screen.
+    @AppStorage("panelTab") private var panelTab = "Focus"
+    @State private var panelHeight: CGFloat = 0
+    @State private var screenSize = CGSize.zero
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
     /// so it can never be stuck without it. The choice resumes when the camera reconnects.
     private var fullScreen: Bool { fullScreenChoice && link.connectedPeer != nil && link.remoteState != nil }
@@ -50,6 +54,7 @@ struct RemoteScreen: View {
                 .onChange(of: wide, initial: true) { _, isWide in
                     CaptureDiagnostics.mark("remote layout: \(isWide ? "wide (picture left, controls right)" : "upright (picture above controls)"), screen \(Int(geo.size.width))x\(Int(geo.size.height)) pt")
                 }
+                .onChange(of: geo.size, initial: true) { _, size in screenSize = size }
         }
     }
 
@@ -227,6 +232,14 @@ struct RemoteScreen: View {
         ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { showReview = true })
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+    }
+
+    /// For the always-on layout log (RemotePreview logs one line when any part changes).
+    private var layoutContext: [String] {
+        ["tab \(panelTab)", "full screen \(fullScreen ? "on" : "off")",
+         String(format: "screen %.0fx%.0f", screenSize.width, screenSize.height),
+         fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight)]
     }
 
     /// The live picture with its overlays (status, messages, countdown, histogram, full-screen controls).
@@ -237,7 +250,8 @@ struct RemoteScreen: View {
                       onMoveLoupe: moveLoupe(by:),
                       onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
                       onCentreLoupe: centreLoupe,
-                      onTap: pictureTap)
+                      onTap: pictureTap,
+                      layoutContext: layoutContext)
         .overlay(alignment: .center) {
             if let loupeNotice {
                 Text(loupeNotice)
@@ -313,6 +327,8 @@ struct RemoteScreen: View {
         _ = ControlProbe.action("Loupe double-tap", centreLoupe)
         _ = ControlProbe.binding("Loupe area", Binding(get: { loupeArea }, set: { loupeArea = $0 }))
         _ = ControlProbe.binding("Loupe on", Binding(get: { loupe }, set: { loupe = $0 }))
+        // Full screen in and out, as its buttons set it (layout test).
+        _ = ControlProbe.binding("Full screen", Binding(get: { fullScreenChoice }, set: { fullScreenChoice = $0 }))
     }
 
     /// Diagnostics: the all-controls test driven from this remote (-diagRemoteControlsTest YES).

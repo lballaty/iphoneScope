@@ -115,6 +115,8 @@ enum Sweeps {
             [UserSimulation.rel("temperature", 4500, UserSimulation.num(s, "dev.temperature"), 0.06)]
         }
         u.step("tint dragged") { u.dragSlider("Tint", to: 0.6) } expect: { s in [near("tint", 20, s, "dev.tint", 6)] }
+        // Choosing Manual opened the More… card with Temp and Tint; close it as a user does.
+        u.closeMore()
         u.step("white balance Auto") { u.segment("Auto", in: "Lock") } expect: { s in [same("white balance", "auto", s, "dev.wb")] }
         u.segmented(containing: "Picture")?.buttons["Picture"].tap()
         u.pause(0.5)
@@ -122,6 +124,8 @@ enum Sweeps {
         let haze = before["shown.haze"] == "Low" ? "High" : "Low"
         u.step("haze \(haze)") { u.segment(haze, in: "Low") } expect: { s in [same("haze", haze, s, "cam.haze")] }
         u.step("haze back") { u.segment(before["shown.haze"] ?? "Off", in: "Low") } expect: { s in [same("haze", before["shown.haze"] ?? "Off", s, "cam.haze")] }
+        u.openMore()
+        defer { u.closeMore(); u.segmented(containing: "Picture")?.buttons["White balance"].tap() }
         for title in ["Detail", "Contrast", "Shadows", "Highlights"] {
             let key = title.lowercased()
             u.step("\(title) dragged") { u.dragSlider(title, to: 0.8) } expect: { s in
@@ -132,7 +136,6 @@ enum Sweeps {
                 [same("\(title) back", before["cam.\(key)"] ?? "?", s, "cam.\(key)")]
             }
         }
-        u.segmented(containing: "Picture")?.buttons["White balance"].tap()
     }
 
     /// Step sliders: move to an exact whole value by dragging to its position.
@@ -159,13 +162,18 @@ enum Sweeps {
         for mode in ["Burst", "Stack", "Video", "Single"] {
             u.step("mode \(mode)") { u.segment(mode, in: "Burst") } expect: { s in [same("mode", mode, s, "cam.mode")] }
         }
+        // RAW and Stabilize video are in the More… card.
         let raw = u.state()["cam.raw"] ?? "false"
+        u.openMore()
         u.step("RAW switched") { u.toggle("RAW (DNG) too") } expect: { s in [same("RAW", raw == "true" ? "false" : "true", s, "cam.raw")] }
         u.step("RAW back") { u.toggle("RAW (DNG) too") } expect: { s in [same("RAW", raw, s, "cam.raw")] }
+        u.closeMore()
         u.step("mode Video for stabilize") { u.segment("Video", in: "Burst") } expect: { s in [same("mode", "Video", s, "cam.mode")] }
         let stab = u.state()["cam.stabilize"] ?? "false"
+        u.openMore()
         u.step("Stabilize switched") { u.toggle("Stabilize video") } expect: { s in [same("stabilize", stab == "true" ? "false" : "true", s, "cam.stabilize")] }
         u.step("Stabilize back") { u.toggle("Stabilize video") } expect: { s in [same("stabilize", stab, s, "cam.stabilize")] }
+        u.closeMore()
         u.step("mode Single") { u.segment("Single", in: "Burst") } expect: { s in [same("mode", "Single", s, "cam.mode")] }
         let trigger = u.state()["cam.trigger"] ?? "Off"
         for t in ["Low", "Med", "High"] {

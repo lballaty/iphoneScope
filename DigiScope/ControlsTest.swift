@@ -26,6 +26,11 @@ import SwiftUI
 
 // MARK: - Probe
 
+extension EnvironmentValues {
+    /// True inside the control panel's invisible sizing copies: their sliders don't register.
+    @Entry var controlProbeOff: Bool = false
+}
+
 /// Where on-screen controls register what they do, while a controls test runs (diagnostics only).
 enum ControlProbe {
     static let active = CaptureDiagnostics.isEnabled
@@ -46,6 +51,13 @@ enum ControlProbe {
         var end: () -> Void
     }
 
+    /// Scope of the control panel's invisible sizing copies (one panel height for every tab):
+    /// they register nothing, so the tests only ever reach the controls on screen.
+    static let sizingScope = "sizing"
+
+    /// Where this screen shows the photo (screen points), as last logged by LayoutLog.changed.
+    static var photoFrame: CGRect = .zero
+
     private(set) static var entries: [String: Entry] = [:]
     private(set) static var sliders: [String: SliderEntry] = [:]
 
@@ -60,7 +72,7 @@ enum ControlProbe {
             CaptureDiagnostics.mark("touch: button “\(name)” pressed")
             body()
         } : body
-        if active { entries[name] = Entry(scope: scope, enabled: enabled, action: used) }
+        if active && scope != sizingScope { entries[name] = Entry(scope: scope, enabled: enabled, action: used) }
         return used
     }
 
@@ -71,7 +83,7 @@ enum ControlProbe {
             CaptureDiagnostics.mark("touch: “\(name)” set to \(v)")
             binding.wrappedValue = v
         }) : binding
-        if active {
+        if active && scope != sizingScope {
             entries[name] = Entry(scope: scope, enabled: enabled, get: { used.wrappedValue },
                                   set: { if let v = $0 as? T { used.wrappedValue = v } })
         }
@@ -279,6 +291,17 @@ final class ControlsTest {
         return err
     }
 
+    /// The Colour or Shoot tab's More… card, opened and closed with its buttons.
+    private func openMore() async {
+        _ = await tap("More")
+        await sleep(1.2)
+    }
+
+    private func closeMore() async {
+        _ = await tap("More done")
+        await sleep(1.0)
+    }
+
     private func showColourView(_ view: ControlPanel.ColourView) async -> String? {
         if let current = value("Colour view") as? ControlPanel.ColourView, current == view { return nil }
         ControlProbe.forgetPanel()
@@ -456,6 +479,7 @@ final class ControlsTest {
             await zoomSteps()
             await shootSteps(initial)
             await screenSteps(initial)
+            await layoutSteps()
         }
 
         // Put back what the test changed that is not a device setting (those are restored by the
@@ -588,15 +612,18 @@ final class ControlsTest {
         await step("wb-lock") { await self.choose("White balance", WhiteBalanceMode.locked) } expect: { c in
             [Self.same("white balance", "locked", c.rb.whiteBalance), Self.same("camera app white balance", .locked, c.cam?.whiteBalance)]
         }
+        // Choosing Manual opens the More… card with Temp and Tint (operator 2026-12-11 23:14).
         await step("wb-manual") { await self.choose("White balance", WhiteBalanceMode.manual) } expect: { c in
             [Self.same("white balance", "locked", c.rb.whiteBalance), Self.same("camera app white balance", .manual, c.cam?.whiteBalance)]
         }
+        await sleep(1.2)
         await step("wb-temperature") { await self.drag("Temp", to: [4800, 4600, 4500]) } expect: { c in
             [Self.rel("temperature", 4500, Double(c.rb.temperature), 0.03)]
         }
         await step("wb-tint") { await self.drag("Tint", to: [5, 10, 15]) } expect: { c in
             [Self.near("tint", 15, Double(c.rb.tint), 3, "%.1f"), Self.rel("temperature kept", 4500, Double(c.rb.temperature), 0.03)]
         }
+        await closeMore()
         await step("wb-auto") { await self.choose("White balance", WhiteBalanceMode.auto) } expect: { c in
             [Self.same("white balance", "auto", c.rb.whiteBalance), Self.same("camera app white balance", .auto, c.cam?.whiteBalance)]
         }
@@ -606,6 +633,8 @@ final class ControlsTest {
         await step("picture-haze") { await self.choose("Haze", haze) } expect: { c in
             [Self.same("haze", haze, c.cam?.picture.haze)]
         }
+        // Detail, Contrast, Shadows and Highlights are in the More… card.
+        await openMore()
         let detail = start.detail == PictureSettings.detailRange.upperBound ? start.detail - 1 : start.detail + 1
         await step("picture-detail") { await self.drag("Detail", to: [Double(detail)]) } expect: { c in
             [Self.same("detail", detail, c.cam?.picture.detail)]
@@ -622,6 +651,7 @@ final class ControlsTest {
         await step("picture-highlights") { await self.drag("Highlights", to: [Double(highlights)]) } expect: { c in
             [Self.same("highlights", highlights, c.cam?.picture.highlights)]
         }
+        await closeMore()
         await step("picture-back") {
             self.d.send(.setPicture(start))
             return nil
@@ -650,14 +680,17 @@ final class ControlsTest {
                 [Self.same("mode", mode, c.cam?.captureMode)]
             }
         }
+        // RAW and Stabilize video are in the More… card.
         if d.shown()?.rawSupported == true {
             let raw = !(d.shown()?.rawEnabled ?? false)
+            await openMore()
             await step("raw-\(raw ? "on" : "off")") { await self.choose("RAW", raw) } expect: { c in
                 [Self.same("RAW", raw, c.cam?.rawEnabled)]
             }
             await step("raw-\(raw ? "off" : "on")") { await self.choose("RAW", !raw) } expect: { c in
                 [Self.same("RAW", !raw, c.cam?.rawEnabled)]
             }
+            await closeMore()
         } else {
             await step("raw") { "SKIP – this camera has no RAW" }
         }
@@ -665,12 +698,14 @@ final class ControlsTest {
             [Self.same("mode", .video, c.cam?.captureMode)]
         }
         let stab = !(d.shown()?.stabilizeVideo ?? false)
+        await openMore()
         await step("stabilize-\(stab ? "on" : "off")") { await self.choose("Stabilize video", stab) } expect: { c in
             [Self.same("stabilize", stab, c.cam?.stabilizeVideo)]
         }
         await step("stabilize-\(stab ? "off" : "on")") { await self.choose("Stabilize video", !stab) } expect: { c in
             [Self.same("stabilize", !stab, c.cam?.stabilizeVideo)]
         }
+        await closeMore()
         await step("mode-single") { await self.choose("Mode", CaptureMode.single) } expect: { c in
             [Self.same("mode", .single, c.cam?.captureMode)]
         }
@@ -820,9 +855,11 @@ final class ControlsTest {
         }
         let raw = d.shown()?.rawSupported == true
         if raw {
+            await openMore()
             await step("shutter-setup-raw-off") { await self.choose("RAW", false) } expect: { c in
                 [Self.same("RAW", false, c.cam?.rawEnabled)]
             }
+            await closeMore()
         }
         if Self.giveUpRun {
             // The camera phone runs with -diagGiveUpCapture 3: the 3rd photo is "never delivered".
@@ -848,13 +885,17 @@ final class ControlsTest {
             [Self.same("mode", .single, c.cam?.captureMode)]
         }
         if raw {
+            await openMore()
             await step("shutter-setup-raw-on") { await self.choose("RAW", true) } expect: { c in
                 [Self.same("RAW", true, c.cam?.rawEnabled)]
             }
+            await closeMore()
             await fastShots("fast-raw-4", taps: 4, shots: 4)
+            await openMore()
             await step("shutter-setup-raw-off-again") { await self.choose("RAW", false) } expect: { c in
                 [Self.same("RAW", false, c.cam?.rawEnabled)]
             }
+            await closeMore()
         } else {
             await step("fast-raw-4") { "SKIP – this camera has no RAW" }
         }
@@ -986,6 +1027,81 @@ final class ControlsTest {
         d.send(.setups(.deleteConfiguration(name: name)))
         if let t = initial.tapAction { _ = await choose("Tap", t) }
         d.send(.unlock)
+    }
+
+    // MARK: Layout (operator 2026-12-11 23:10–23:18)
+
+    /// The photo keeps one size on every tab and Colour view and with the More… card open or closed;
+    /// the loupe's aim (area in the photo) and, on the remote, the camera's crop never move with the
+    /// layout, full screen included. The always-on log lines ("layout (…)", "loupe check (…)") are
+    /// checked by Tools/DeviceTests/check-layout-logs.py.
+    private func layoutSteps() async {
+        _ = await showTab(.focus)
+        _ = await choose("Loupe on", true)
+        await sleep(1.0)
+        // Aim away from the middle the way a finger does (a drag), so it is the user's aim.
+        if let err = await gesture("Loupe drag", CGSize(width: 0.8, height: -0.8)) {
+            await step("layout-setup-loupe") { err }
+            return
+        }
+        _ = await tap("Loupe drag end")
+        await sleep(1.0)
+        let aim = value("Loupe area") as? LoupeArea
+        let frame = ControlProbe.photoFrame
+        log("layout: photo frame \(LayoutLog.rectText(frame)), loupe aim \(aim?.logText ?? "none")")
+        var crop: (Double, Double)?
+        func same(_ c: Ctx, frameToo: Bool = true) -> [Check] {
+            let now = ControlProbe.photoFrame
+            var out = [Self.same("loupe aim", aim?.logText, (self.value("Loupe area") as? LoupeArea)?.logText)]
+            if frameToo {
+                out.append(Check(what: "photo frame", expected: LayoutLog.rectText(frame), actual: LayoutLog.rectText(now),
+                                 ok: abs(now.minX - frame.minX) < 0.6 && abs(now.minY - frame.minY) < 0.6
+                                     && abs(now.width - frame.width) < 0.6 && abs(now.height - frame.height) < 0.6))
+            }
+            if self.d.streamedLoupe, c.rb.streamLoupeOn {
+                if let crop {
+                    out.append(Self.near("camera crop x", crop.0, c.rb.streamLoupeX, 0.0005, "%.4f"))
+                    out.append(Self.near("camera crop y", crop.1, c.rb.streamLoupeY, 0.0005, "%.4f"))
+                } else {
+                    crop = (c.rb.streamLoupeX, c.rb.streamLoupeY)
+                }
+            }
+            return out
+        }
+        for tab in ControlPanel.Tab.allCases {
+            await step("layout-tab-\(tab.rawValue.lowercased())") { await self.showTab(tab) } expect: { c in same(c) }
+            if tab == .colour {
+                for view in ControlPanel.ColourView.allCases {
+                    await step("layout-colour-\(view == .picture ? "picture" : "wb")") { await self.showColourView(view) } expect: { c in same(c) }
+                    await step("layout-colour-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
+                    await step("layout-colour-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
+                }
+            }
+            if tab == .shoot {
+                await step("layout-shoot-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
+                await step("layout-shoot-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
+            }
+        }
+        // Taps at the screen's edges (outside the photo wherever there is a margin) change nothing
+        // (operator 23:18); "tap ignored: outside the photo" is counted by check-layout-logs.py.
+        func marginTaps(_ name: String, frameToo: Bool) async {
+            for (label, p) in [("left", CGPoint(x: 0.01, y: 0.5)), ("right", CGPoint(x: 0.99, y: 0.5)),
+                               ("top", CGPoint(x: 0.5, y: 0.005)), ("bottom", CGPoint(x: 0.5, y: 0.995))] {
+                await step("layout-\(name)-tap-\(label)-edge", settle: 1.0) { await self.gesture("Screen tap", p) } expect: { c in
+                    same(c, frameToo: frameToo) + [Self.near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f")]
+                }
+            }
+        }
+        await marginTaps("normal", frameToo: true)
+        // Full screen changes the photo's size by design; the aim and the crop must not move.
+        await step("layout-full-screen-on") { await self.choose("Full screen", true) } expect: { c in same(c, frameToo: false) }
+        await marginTaps("full-screen", frameToo: false)
+        await step("layout-full-screen-off") { await self.choose("Full screen", false) } expect: { c in same(c) }
+        // Back to the middle as a user does (double-tap), then off.
+        _ = await tap("Loupe double-tap")
+        await sleep(0.5)
+        _ = await choose("Loupe on", false)
+        _ = await showTab(.focus)
     }
 
     private func screenSteps(_ initial: RemoteState) async {
