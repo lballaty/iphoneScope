@@ -154,6 +154,15 @@ enum CaptureDiagnostics {
     /// for checking the remote layout in the Simulator and on iPad. Diagnostics only.
     static var fakeRemote: Bool { isEnabled && UserDefaults.standard.bool(forKey: "diagFakeRemote") }
 
+    /// Test of the "photo not delivered" path (-diagGiveUpCapture N, diagnostics only): the Nth
+    /// capture after launch is given up at once, as if iOS never delivered it, so the device
+    /// suite can check the shutter and later saves carry on and the warning shows.
+    static var giveUpCapture: Int? {
+        guard isEnabled else { return nil }
+        let n = UserDefaults.standard.integer(forKey: "diagGiveUpCapture")
+        return n > 0 ? n : nil
+    }
+
     /// Capture mode to start in (-diagCaptureMode single|burst|stack), diagnostics only.
     static var startMode: String? {
         isEnabled ? UserDefaults.standard.string(forKey: "diagCaptureMode") : nil

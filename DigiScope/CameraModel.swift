@@ -194,6 +194,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var observations: [NSKeyValueObservation] = []
     /// In-flight capture delegates, keyed by settings id (sessionQueue only).
     private var processors: [Int64: PhotoCaptureProcessor] = [:]
+    /// Captures asked since launch (sessionQueue only), for -diagGiveUpCapture.
+    private var capturesAsked = 0
     /// Context for photo processing off the main thread.
     private let processingContext = CIContext()
 
@@ -1874,7 +1876,9 @@ final class CameraModel: NSObject, ObservableObject {
                         shot = try await photo.value
                     } catch {
                         self.log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
-                        self.show("Capture failed: \(error.localizedDescription)")
+                        CaptureDiagnostics.mark("single photo not saved: \(error.localizedDescription)")
+                        // Sticky on both phones: a lost photo must not pass unnoticed.
+                        self.warningMonitor.saveFailed("Photo not saved – \(error.localizedDescription)")
                         return
                     }
                     let success = !rawWanted ? "Saved to Photos"
@@ -2151,8 +2155,15 @@ final class CameraModel: NSObject, ObservableObject {
                     raw = false
                     CaptureDiagnostics.mark(String(format: "RAW skipped: zoom %.2fx (RAW needs 1x)", zoom))
                 }
-                let settings = self.photoSettings(raw: raw, fast: fast)
+                // A quality photo asked while another capture is still in flight is taken with
+                // speed priority: overlapped quality captures were once never delivered (device
+                // suite 2026-12-11 21:57), while speed captures never failed (22:08-22:18 runs).
+                let overlapped = !self.processors.isEmpty
+                let settings = self.photoSettings(raw: raw, fast: fast || overlapped)
                 let id = settings.uniqueID
+                if overlapped && !fast {
+                    CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
+                }
                 let motionToken = self.motionMonitor.beginPeak()
                 let processor = PhotoCaptureProcessor(onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
@@ -2169,9 +2180,21 @@ final class CameraModel: NSObject, ObservableObject {
                 // A capture iOS never finishes leaves its save, and every save queued after it,
                 // waiting for ever (fast shutter, device suite 2026-12-11 21:57: captures 8 and 9
                 // taken by the sensor, never delivered). Say so in the log.
-                self.sessionQueue.asyncAfter(deadline: .now() + 15) {
-                    guard self.processors[id] != nil else { return }
-                    CaptureDiagnostics.mark("capture \(id) NOT DELIVERED 15 s after it was asked (\(settings.photoQualityPrioritization == .speed ? "speed" : "quality"), RAW \(settings.rawPhotoPixelFormatType != 0), \(self.processors.count) captures in flight: \(self.processors.keys.sorted()))")
+                // Give it up after 15 s plus 4 exposures (long manual shutters), so the shutter
+                // and every later save carry on, and the user is told a photo was lost.
+                let exposure = self.device.map { CMTimeGetSeconds($0.exposureDuration) } ?? 0
+                self.capturesAsked += 1
+                let forced = CaptureDiagnostics.giveUpCapture == self.capturesAsked
+                if forced { CaptureDiagnostics.mark("capture \(id): will be given up at once (-diagGiveUpCapture \(self.capturesAsked))") }
+                let limit = forced ? 0.01 : 15 + 4 * max(0, exposure.isFinite ? exposure : 0)
+                self.sessionQueue.asyncAfter(deadline: .now() + limit) {
+                    guard let stuck = self.processors[id] else { return }
+                    CaptureDiagnostics.mark(String(format: "capture %lld NOT DELIVERED %.0f s after it was asked (%@, RAW %@, %d captures in flight: %@): given up",
+                                                   id, limit, settings.photoQualityPrioritization == .speed ? "speed" : "quality",
+                                                   settings.rawPhotoPixelFormatType != 0 ? "on" : "off", self.processors.count,
+                                                   "\(self.processors.keys.sorted())"))
+                    self.log.error("Capture \(id, privacy: .public) not delivered after \(limit, format: .fixed(precision: 0)) s; given up")
+                    if stuck.abandon() { self.processors[id] = nil }
                 }
             }
         }
