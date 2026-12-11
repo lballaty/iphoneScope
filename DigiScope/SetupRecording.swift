@@ -1,0 +1,106 @@
+//
+// File: DigiScope/SetupRecording.swift
+// Description: Puts the setup record (SetupRecord) into every saved photo and video: builds it from the camera
+//              phone's state when an item is saved (framing, configuration, mode, what fired it, camera,
+//              picture adjustments, steadiness, phone state, app version) and stamps it on the photo bytes in one
+//              place, before they are handed to saving, so every save path (this phone, or the remote) carries
+//              the same file. Off when "Record setup in photos" is off. A failure never blocks saving: the item
+//              is saved without a record, the reason is logged and shown once. Design/Setup-Metadata-In-Photos.md.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
+// Created: 2026-12-11
+//
+
+import AVFoundation
+import UIKit
+
+extension CameraModel {
+    /// The record for one saved item (main). `shot` gives that photo's own shutter time and movement.
+    func setupRecord(mode: SetupRecord.Mode, shot: CapturedPhoto? = nil, framesTaken: Int? = nil,
+                     framesUsed: Int? = nil, keptIndex: Int? = nil, keptCount: Int? = nil) -> SetupRecord {
+        var r = SetupRecord()
+        let info = Bundle.main.infoDictionary
+        r.appVersion = info?["CFBundleShortVersionString"] as? String ?? ""
+        r.appBuild = info?["CFBundleVersion"] as? String ?? ""
+        let s = setupsState
+        r.framingName = s.selectedFraming
+        if let framing = s.currentFraming {
+            r.framingFields = framing.fields.indices.compactMap { i in
+                let value = framing.fields[i].trimmingCharacters(in: .whitespaces)
+                guard !value.isEmpty else { return nil }
+                let label = i < s.fieldLabels.count ? s.fieldLabels[i] : SetupLibrary.defaultLabels[i]
+                return "\(label): \(value)"
+            }
+        }
+        r.configurationName = s.selectedConfiguration
+        r.configurationChanged = s.configurationChanged
+        r.configurationChanges = s.changedItems
+        r.mode = mode
+        r.framesTaken = framesTaken
+        r.framesUsed = framesUsed
+        r.keptIndex = keptIndex
+        r.keptCount = keptCount
+        r.apply(pendingTrigger)
+        r.focusMode = isFocusLocked ? "locked" : "auto"
+        r.lensPosition = Double(lensPosition)
+        r.exposureMode = isManualExposure ? "manual" : isExposureLocked ? "locked" : "auto"
+        r.exposureSeconds = shot.map { $0.exposureSeconds > 0 ? $0.exposureSeconds : exposureDuration } ?? exposureDuration
+        r.iso = Double(iso)
+        r.exposureBiasEV = isManualExposure ? nil : Double(exposureBias)
+        r.whiteBalanceMode = whiteBalance.rawValue.lowercased()
+        if whiteBalance != .auto {
+            r.temperatureK = Double(temperature)
+            r.tint = Double(tint)
+        }
+        r.zoom = Double(zoom)
+        r.raw = shot?.raw != nil
+        if mode == .video { r.videoStabilization = stabilizeVideo }
+        r.pictureHaze = picture.haze.rawValue
+        r.pictureDetail = Double(picture.detail)
+        r.pictureContrast = Double(picture.contrast)
+        r.pictureShadows = Double(picture.shadows)
+        r.pictureHighlights = Double(picture.highlights)
+        r.shakeLevel = shake
+        if let shot {
+            r.sensorPeakRadPerSec = shot.motionPeak
+            r.pictureSpeedPhotoPxPerSec = shot.pictureSpeed.map(Double.init)
+            r.shimmerPhotoPx = shot.shimmer.map(Double.init)
+        }
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: r.thermalState = "nominal"
+        case .fair: r.thermalState = "fair"
+        case .serious: r.thermalState = "serious"
+        case .critical: r.thermalState = "critical"
+        @unknown default: r.thermalState = "unknown"
+        }
+        r.batteryPercent = batteryPercent
+        let state = UIDevice.current.batteryState
+        r.charging = state == .unknown ? nil : (state == .charging || state == .full)
+        return r
+    }
+
+    /// Stamps each photo with its record (any queue). Returns the photos (unchanged where stamping failed)
+    /// and one problem line per failure. RAW files are not stamped (ImageIO cannot write DNG): their record
+    /// is in the processed photo saved with them.
+    static func stampSetup(_ shots: [CapturedPhoto], records: [SetupRecord]) -> (shots: [CapturedPhoto], problems: [String]) {
+        var out = shots
+        var problems: [String] = []
+        for i in out.indices where i < records.count {
+            guard let data = out[i].processed else { continue }
+            let started = CACurrentMediaTime()
+            let result = records[i].stamped(data)
+            if let stamped = result.data {
+                out[i].processed = stamped
+                CaptureDiagnostics.mark(String(format: "setup recorded: %d fields, caption %d chars, %@ -> %@ bytes, %.0f ms%@ | %@",
+                                               records[i].fields.count, records[i].caption.count,
+                                               "\(data.count)", "\(stamped.count)", (CACurrentMediaTime() - started) * 1000,
+                                               out[i].raw != nil ? ", RAW not stamped (record in this photo)" : "",
+                                               records[i].caption))
+            } else {
+                let reason = result.problem ?? "unknown"
+                problems.append(reason)
+                CaptureDiagnostics.mark("setup NOT recorded (photo saved without it): \(reason)")
+            }
+        }
+        return (out, problems)
+    }
+}

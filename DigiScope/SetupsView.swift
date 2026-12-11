@@ -201,6 +201,16 @@ struct SetupsSheet: View {
                 }
                 .font(.callout)
             }
+
+            if let record = s.recordInPhotos {
+                Section {
+                    Toggle("Record setup in photos", isOn: Binding(get: { record }, set: { send(.setRecordInPhotos($0)) }))
+                } header: {
+                    Text("Photos")
+                } footer: {
+                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. No location is recorded.")
+                }
+            }
         }
     }
 

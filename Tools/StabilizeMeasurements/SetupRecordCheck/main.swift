@@ -7,7 +7,8 @@
 //              read back. Exit status 1 on any failed check. Not part of the app.
 //              Build and run (from the repo root; any HEIC photo as input, output folder outside git):
 //                swiftc -O -o /tmp/setupcheck Tools/StabilizeMeasurements/SetupRecordCheck/main.swift \
-//                  DigiScope/SetupRecord.swift DigiScope/ImageMotionMeter.swift
+//                  DigiScope/SetupRecord.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
+//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift
 //                /tmp/setupcheck <photo.heic> /tmp/setupcheck-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
@@ -109,6 +110,24 @@ if let dest = CGImageDestinationCreateWithData(encoded, type, 1, nil),
         check(false, "re-encode finalised")
     }
 }
+
+// (c) The app's own stamping function (SetupRecord.stamped), as used before saving: on the camera's HEIC, and on a
+// photo re-encoded by PhotoTools.encode (the Stack and adjusted-photo path).
+let direct = r.stamped(input)
+if let data = direct.data {
+    verify(data, "stamped() camera HEIC")
+    check(pixels(data) == pixels(input), "stamped() camera HEIC: pixels identical (not re-encoded)")
+} else { check(false, "stamped() camera HEIC: \(direct.problem ?? "?")") }
+if let upright = PhotoTools.uprightImage(input),
+   let encoded = PhotoTools.encode(upright, likeOriginal: input, context: CIContext()) {
+    let st = r.stamped(encoded)
+    if let data = st.data {
+        verify(data, "stamped() re-encoded photo")
+        check(pixels(data) == pixels(encoded), "stamped() re-encoded photo: pixels identical to the encode")
+    } else { check(false, "stamped() re-encoded photo: \(st.problem ?? "?")") }
+} else { check(false, "PhotoTools.encode produced a photo") }
+let garbage = r.stamped(Data([1, 2, 3]))
+check(garbage.data == nil && garbage.problem != nil, "stamped() on unreadable bytes returns a reason, not a crash")
 
 // Video: 10 frames with the QuickTime keys, read back.
 let videoURL = outDir.appendingPathComponent("stamped.mov")

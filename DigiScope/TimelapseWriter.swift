@@ -38,9 +38,10 @@ enum TimelapseWriter {
     }
 
     /// Writes `photos` (in order) to `url` at `fps` frames per second. Photos that can't be decoded
-    /// are skipped. Blocks until the file is finished.
+    /// are skipped. Blocks until the file is finished. metadata: QuickTime items written into the movie
+    /// (the Repeat run's setup record).
     static func write(photos: [URL], fps: Int, to url: URL, maxLongSide: CGFloat = 1920,
-                      context: CIContext) throws -> Result {
+                      context: CIContext, metadata: [AVMetadataItem] = []) throws -> Result {
         // Size from the first photo that decodes; every frame is fitted into it.
         guard let firstSize = photos.lazy.compactMap({ uprightImage($0, maxPixels: maxLongSide)?.extent.size }).first else {
             throw WriterError.notEnoughPhotos(0)
@@ -53,6 +54,7 @@ enum TimelapseWriter {
         let writer: AVAssetWriter
         do {
             writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+            writer.metadata = metadata
         } catch {
             throw WriterError.cannotStart(error.localizedDescription)
         }

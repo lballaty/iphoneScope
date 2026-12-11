@@ -59,7 +59,9 @@ final class VideoRecorder {
     }
 
     /// sourceWidth/Height: size of the camera frames (landscape). transform: track rotation for playback.
-    init(url: URL, sourceWidth: Int, sourceHeight: Int, transform: CGAffineTransform) throws {
+    /// metadata: QuickTime items written into the movie (the setup record, SetupRecord.quickTimeMetadata).
+    init(url: URL, sourceWidth: Int, sourceHeight: Int, transform: CGAffineTransform,
+         metadata: [AVMetadataItem] = []) throws {
         let scale = min(1, Double(Self.maxLongSide) / Double(max(sourceWidth, sourceHeight)))
         // Encoders want even dimensions.
         let w = Int((Double(sourceWidth) * scale / 2).rounded()) * 2
@@ -68,6 +70,7 @@ final class VideoRecorder {
         height = h
         self.url = url
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        writer.metadata = metadata
         self.writer = writer
 
         func settings(_ codec: AVVideoCodecType) -> [String: Any] {

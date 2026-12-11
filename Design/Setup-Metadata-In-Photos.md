@@ -1,11 +1,11 @@
 # Record the setup in every photo and video (design for build 4)
 
 **File:** Design/Setup-Metadata-In-Photos.md
-**Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **proposal, awaiting the lead's and the operator's confirmation**; nothing built yet.
+**Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **confirmed by the lead and the operator (2026-12-11 14:48 UTC); built on `feat/stabilize`, Mac-tested, device test pending.**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): applied the controller's metadata research (caption tags, declared namespace and schema, video `mdta` keys, DNG route, probes, no GPL)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): as built (one ImageIO stamping path; toggle in the Setups sheet)
 
 ## What the operator asked (2026-12-11, operator's words in quotes)
 
@@ -13,6 +13,19 @@
   time into metadata … knowing that a photo was triggered by motion detection set on low for instance is good
   information to have and that it was in burst mode or single or stack etc."
 - A metadata **editor** is out of scope (decide later, after using the recorded metadata).
+
+## As built (2026-12-11, `feat/stabilize`): two changes from the proposal below, with reasons
+
+1. **Stamping: one ImageIO path for every photo**, not AVFoundation's capture customiser for camera-direct photos.
+   The research flagged ImageIO's lossless metadata rewrite as uncertain; the Mac check
+   (`Tools/StabilizeMeasurements/SetupRecordCheck`) shows it rewrites a real camera HEIC and a re-encoded photo with
+   the decoded pixels identical, so one function (`SetupRecord.stamped`) serves Single, Burst, adjusted photos and
+   Stacks, in one place just before `PhotoLibrary.save`. **To confirm on iOS 26 on the device**; the customiser
+   stays the fallback if it doesn't hold there.
+2. **The toggle is in the Setups sheet** (new **Photos** section), not the Shoot tab: the record is about framings
+   and configurations, the Shoot tab is full at 320 × 693 pt, and the setting rides on the existing setups command
+   and state (`SetupAction.setRecordInPhotos`, `SetupsState.recordInPhotos`), so the remote link and the control
+   panel are untouched. It is still saved on its own, outside configurations, as confirmed.
 
 ## 1. Two layers in each file
 

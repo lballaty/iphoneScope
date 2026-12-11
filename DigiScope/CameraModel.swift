@@ -151,6 +151,15 @@ final class CameraModel: NSObject, ObservableObject {
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
+    /// "Record setup in photos" (SetupRecord): on unless turned off; saved on its own, not in configurations.
+    @Published var recordSetupInPhotos = UserDefaults.standard.object(forKey: SetupRecord.settingKey) as? Bool ?? true
+    /// What fired the capture in progress, for the setup record (main); set at each entry point.
+    var pendingTrigger = SetupTrigger()
+    /// Set by the motion trigger just before it presses the shutter, so the record says so (main).
+    var pendingTriggerOverride: SetupTrigger?
+    /// QuickTime items (setup record) for the recording being started (set on main before the writer
+    /// is made on recordingQueue).
+    private var recordingMetadata: [AVMetadataItem] = []
     @Published var setups = SetupLibrary.load() {
         didSet { if setups != oldValue { setups.save() } }
     }
@@ -1225,9 +1234,12 @@ final class CameraModel: NSObject, ObservableObject {
         }
         show("Motion detected")
         CaptureDiagnostics.mark("motion trigger fired (mode \(captureMode.rawValue))")
+        let fired = SetupTrigger(kind: .motionTrigger, motionSensitivity: motionTrigger.rawValue)
         if captureMode == .video {
+            pendingTrigger = fired
             startRecording(maxSeconds: Self.triggeredVideoSeconds)
         } else {
+            pendingTriggerOverride = fired
             shutter(delay: 0)
         }
         // Cooldown starts when the capture (or the 10 s video) has finished.
@@ -1252,6 +1264,9 @@ final class CameraModel: NSObject, ObservableObject {
         MainActor.assumeIsolated { warningMonitor.checkStorage() }
         isRecording = true
         recordingSeconds = 0
+        recordingMetadata = recordSetupInPhotos ? setupRecord(mode: .video).quickTimeMetadata : []
+        CaptureDiagnostics.mark(recordSetupInPhotos
+            ? "setup record for the video: \(recordingMetadata.count) QuickTime items" : "setup record off for the video")
         recordingID += 1
         let id = recordingID
         let settings = picture
@@ -1384,7 +1399,8 @@ final class CameraModel: NSObject, ObservableObject {
         do {
             // Back camera frames are landscape; rotate 90° for the portrait app.
             let made = try VideoRecorder(url: url, sourceWidth: width, sourceHeight: height,
-                                         transform: CGAffineTransform(rotationAngle: .pi / 2))
+                                         transform: CGAffineTransform(rotationAngle: .pi / 2),
+                                         metadata: recordingMetadata)
             recorder = made
             CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), made \(when)")
             return true
@@ -1584,6 +1600,11 @@ final class CameraModel: NSObject, ObservableObject {
             if index > 1 && late >= interval {
                 log.info("Repeat shot \(index) started \(late, format: .fixed(precision: 1)) s late: the previous shot took longer than the interval")
             }
+            var fired = SetupTrigger(kind: .repeatRun, repeatShot: index,
+                                     repeatTotal: settings.limitCount ? settings.count : nil,
+                                     repeatIntervalSeconds: Double(settings.interval))
+            if delay == Self.steadyDelay { fired.steadyWaitSeconds = pendingTrigger.steadyWaitSeconds }
+            pendingTrigger = fired
             await runCapture()
             guard repeatRunID == runID else { return "superseded" }
         }
@@ -1617,12 +1638,18 @@ final class CameraModel: NSObject, ObservableObject {
         show("Making timelapse from \(frames.count) photos…")
         let context = timelapseContext
         let fps = settings.timelapseFPS
+        var timelapseRecord = setupRecord(mode: .timelapse, framesUsed: frames.count)
+        timelapseRecord.repeatTotal = shots
+        timelapseRecord.repeatShot = nil
+        timelapseRecord.repeatIntervalSeconds = Double(settings.interval)
+        let timelapseMetadata = recordSetupInPhotos ? timelapseRecord.quickTimeMetadata : []
         // After the frame files queued before it have been written (same serial queue).
         timelapseQueue.async {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("DigiScope-timelapse-\(UUID().uuidString).mov")
             let started = Date()
-            let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context) })
+            let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context,
+                                                                         metadata: timelapseMetadata) })
             Self.removeFiles(frames)
             switch result {
             case .success(let video):
@@ -1700,6 +1727,17 @@ final class CameraModel: NSObject, ObservableObject {
         }
         guard !isBusy, case .running = status else { return }
         CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay))")
+        // What fired it, for the setup record: the motion trigger, else this phone or the remote,
+        // with the timer or Steady.
+        pendingTrigger = pendingTriggerOverride
+            ?? SetupTrigger(kind: commandSource == "camera phone" ? .shutter : .remote)
+        pendingTriggerOverride = nil
+        if delay == Self.steadyDelay {
+            pendingTrigger.kind = .steady
+        } else if delay > 0 {
+            pendingTrigger.kind = .timer
+            pendingTrigger.timerSeconds = Double(delay)
+        }
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 await waitUntilSteady()
@@ -1743,6 +1781,7 @@ final class CameraModel: NSObject, ObservableObject {
                 }
             }
         }
+        pendingTrigger.steadyWaitSeconds = Date().timeIntervalSince(waitStarted)
         if settled {
             CaptureDiagnostics.mark(String(format: "steady: waited %.1f s", Date().timeIntervalSince(waitStarted)))
         } else {
@@ -1839,22 +1878,33 @@ final class CameraModel: NSObject, ObservableObject {
         let settings = picture
         let context = processingContext
         let sink = reviewSink
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int) in
+        // One setup record per frame (main); the reference frame's is stamped on the result.
+        let records = recordSetupInPhotos ? withData.map { setupRecord(mode: .stack, shot: $0, framesTaken: Self.stackCount) } : []
+        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?) in
             let images = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard images.count == frames.count else { return (nil, 0, 0) }
+            guard images.count == frames.count else { return (nil, 0, 0, nil) }
             let scored = withData.map { shot in
                 let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
                 return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
             }
             Self.logRanking("stack", scored, keep: Self.stackKeep)
             let scores = scored.map(\.score)
-            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0) }
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
-            let data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
+            var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
+            // One place, before saving: every save path gets the stamped bytes.
+            var setupProblem: String?
+            if let encoded = data, result.reference < records.count {
+                var record = records[result.reference]
+                record.framesUsed = result.used
+                let stamped = Self.stampSetup([CapturedPhoto(processed: encoded, raw: nil)], records: [record])
+                data = stamped.shots[0].processed
+                setupProblem = stamped.problems.first
+            }
             if let data, let review = PhotoTools.reviewPayload(data, context: context) {
                 sink?(review)
             }
-            return (data, result.used, Self.stackCount - result.used)
+            return (data, result.used, Self.stackCount - result.used, setupProblem)
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
@@ -1868,7 +1918,8 @@ final class CameraModel: NSObject, ObservableObject {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
         } else {
             collectTimelapseFrame(data)
-            show("Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
+            let saved = "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
+            show(outcome.setupProblem.map { "\(saved) – setup not recorded: \($0)" } ?? saved)
         }
     }
 
@@ -1950,7 +2001,13 @@ final class CameraModel: NSObject, ObservableObject {
         let settings = picture
         let context = processingContext
         let sink = reviewSink
-        let (outcome, best) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?) in
+        // The setup record per photo, built here (main) from the state at the time of saving.
+        let burst = captureMode == .burst
+        let records = recordSetupInPhotos ? shots.indices.map { i in
+            setupRecord(mode: burst ? .burst : .single, shot: shots[i], framesTaken: burst ? Self.burstCount : nil,
+                        keptIndex: burst ? i + 1 : nil, keptCount: burst ? shots.count : nil)
+        } : []
+        let (outcome, best, setupProblem) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?) in
             var output = shots
             if !settings.isNeutral {
                 for i in output.indices {
@@ -1960,11 +2017,14 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                 }
             }
+            // One place, before saving: every save path gets the stamped bytes.
+            var problems: [String] = []
+            if !records.isEmpty { (output, problems) = Self.stampSetup(output, records: records) }
             let best = output.first?.processed
             if let best, let review = PhotoTools.reviewPayload(best, context: context) {
                 sink?(review)
             }
-            return (await PhotoLibrary.save(output), best)
+            return (await PhotoLibrary.save(output), best, problems.first)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
@@ -1974,7 +2034,7 @@ final class CameraModel: NSObject, ObservableObject {
                 // Burst: the sharpest of the kept photos; Single: the photo.
                 collectTimelapseFrame(best)
             }
-            show(success)
+            show(setupProblem.map { "\(success) – setup not recorded: \($0)" } ?? success)
         }
     }
 
@@ -2082,6 +2142,7 @@ final class CameraModel: NSObject, ObservableObject {
                         var shot = shot
                         shot.motionPeak = peak
                         shot.pictureSpeed = pictureSpeed
+                        shot.shimmer = fresh?.shimmer
                         shot.exposureSeconds = exposure
                         return shot
                     })

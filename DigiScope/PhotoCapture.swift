@@ -23,6 +23,8 @@ struct CapturedPhoto {
     /// time, so the blur the movement caused can be estimated (PictureSteadiness).
     var pictureSpeed: Float?
     var exposureSeconds: Double = 0
+    /// Shimmer (photo px) at the latest picture check before it was taken, for the setup record.
+    var shimmer: Float?
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
