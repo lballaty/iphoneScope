@@ -6,7 +6,7 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): Setups button and sheet (framings and configurations)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (area sent to the camera phone, older camera told)
 //
 
 import SwiftUI
@@ -24,6 +24,11 @@ struct RemoteScreen: View {
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     @AppStorage("remoteLoupe") private var loupe = false
+    /// Where this remote's loupe looks (movable, 2026-12-11); saved when a move ends, sent on connect.
+    @State private var loupeArea = LoupeArea(text: UserDefaults.standard.string(forKey: RemoteScreen.loupeAreaKey) ?? "")
+    static let loupeAreaKey = "remoteLoupeArea"
+    /// Short note on the picture (the camera phone can't move its loupe), cleared after a few seconds.
+    @State private var loupeNotice: String?
     @State private var showReview = false
     @State private var showSetups = false
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
@@ -125,6 +130,8 @@ struct RemoteScreen: View {
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
             battery.start()
+            LoupeSelfTest.runIfRequested()
+            if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "remote, restored") }
             SetupsRemoteTest.startIfRequested(link: link)
             if SetupsDiagnostics.openOnLaunch {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showSetups = true }
@@ -143,15 +150,32 @@ struct RemoteScreen: View {
             battery.stop()
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
-        .onChange(of: loupe) { _, on in link.send(.setPreviewLoupe(on)) }
+        .onChange(of: loupe) { _, on in
+            LoupeLog.toggled(on, area: shownLoupeArea, phone: "remote")
+            sendLoupe()
+            if on { noteIfCameraCannotMoveLoupe() }
+        }
+        .onChange(of: link.remoteState.map { $0.loupeAreaSupported == true }) { _, known in
+            // The camera's first state tells whether it takes the area (nil until a state has
+            // arrived): send it now (on connect only the plain on/off went, which every camera reads).
+            guard known != nil, link.connectedPeer != nil else { return }
+            CaptureDiagnostics.mark("remote: camera phone \(cameraTakesLoupeArea ? "takes" : "does NOT take (older build)") the loupe area")
+            if cameraTakesLoupeArea {
+                sendLoupe()
+                startLoupeScriptIfRequested()
+            } else if loupe {
+                noteIfCameraCannotMoveLoupe()
+            }
+        }
         .onChange(of: link.remoteState?.nightMode) { _, on in
             if let on { localNightMode = on }
         }
         .onChange(of: link.connectedPeer) { _, peer in
             // A fresh connection starts without loupe on the camera side, so send this remote's
-            // saved choice. Enhanced/Original is the camera phone's, shared by both.
+            // saved choice (with its area once the camera's state says it takes one).
+            // Enhanced/Original is the camera phone's, shared by both.
             if peer != nil {
-                link.send(.setPreviewLoupe(loupe))
+                sendLoupe()
             }
         }
     }
@@ -164,12 +188,26 @@ struct RemoteScreen: View {
 
     /// The live picture with its overlays (status, messages, countdown, histogram, full-screen controls).
     private func picture(_ state: RemoteState) -> some View {
-        RemotePreview(image: link.frame, showGrid: showGrid, loupe: loupe,
-                      clipMask: exposureWarnings ? link.exposure?.clipMask : nil) { p in
-            // In loupe mode the picture is the centre quarter of the frame.
-            let x = loupe ? 0.5 + (p.x - 0.5) / 4 : p.x
-            let y = loupe ? 0.5 + (p.y - 0.5) / 4 : p.y
-            link.send(.focusAt(x: x, y: y))
+        RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
+                      clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
+                      bottomInset: fullScreen ? 96 : 8,
+                      onMoveLoupe: moveLoupe(by:),
+                      onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
+                      onCentreLoupe: centreLoupe) { p in
+            guard loupe else { return link.send(.focusAt(x: p.x, y: p.y)) }
+            _ = loupeFocusTap(p)
+        }
+        .overlay(alignment: .center) {
+            if let loupeNotice {
+                Text(loupeNotice)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal)
+                    .allowsHitTesting(false)
+            }
         }
         .overlay(alignment: .bottom) {
             if let message = state.message {
@@ -292,6 +330,93 @@ struct RemoteScreen: View {
             context.cgContext.fillEllipse(in: circle)
             UIColor(red: 0.8, green: 0.4, blue: 0.25, alpha: 1).setFill()
             context.cgContext.fill(CGRect(x: circle.midX - d * 0.2, y: circle.midY - d * 0.15, width: d * 0.4, height: d * 0.2))
+        }
+    }
+
+    // MARK: - Loupe
+
+    /// The camera phone's build takes a loupe area (its state says so; older builds send nothing).
+    /// -diagLoupeOldCamera YES treats it as an older build, for testing what the user sees then.
+    private var cameraTakesLoupeArea: Bool {
+        link.remoteState?.loupeAreaSupported == true
+            && !(CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagLoupeOldCamera"))
+    }
+
+    /// Loupe tap: focus at the true frame position under the finger (p: 0...1 of the loupe picture,
+    /// which is a quarter of the frame each way around the area). Returns the point sent.
+    private func loupeFocusTap(_ p: CGPoint) -> CGPoint {
+        let area = shownLoupeArea
+        let frame = area.framePoint(fromLoupePoint: p)
+        LoupeLog.focusTap(loupePoint: p, picturePoint: frame, area: area, phone: "remote")
+        link.send(.focusAt(x: frame.x, y: frame.y))
+        return frame
+    }
+
+    private func centreLoupe() {
+        guard cameraTakesLoupeArea else { return noteIfCameraCannotMoveLoupe() }
+        loupeArea = .centre
+        loupeMoveEnded(how: "centred (double-tap)")
+    }
+
+    /// Diagnostics: the scripted loupe test (-diagLoupeScript remote|remote-hold), once the
+    /// connected camera phone takes the area.
+    private func startLoupeScriptIfRequested() {
+        guard cameraTakesLoupeArea else { return }
+        LoupeScriptTest.runIfRequested(.init(
+            phone: "remote",
+            isLoupeOn: { loupe },
+            setLoupe: { loupe = $0 },
+            area: { loupeArea },
+            setArea: { loupeArea = $0 },
+            drag: { moveLoupe(by: $0) },
+            dragEnded: { loupeMoveEnded(how: "moved (script)") },
+            doubleTap: { centreLoupe() },
+            tap: { loupeFocusTap($0) },
+            // Area moves by minus a quarter of the drag fraction.
+            stepForHundredth: CGSize(width: -0.04, height: -0.04)), phone: "remote")
+    }
+
+    /// The area the camera actually crops: the chosen one, or the centre for an older camera phone.
+    private var shownLoupeArea: LoupeArea { cameraTakesLoupeArea ? loupeArea : .centre }
+
+    /// Tells the camera phone the loupe's on/off and area, in the form its build reads.
+    private func sendLoupe() {
+        guard link.connectedPeer != nil else { return }
+        if cameraTakesLoupeArea {
+            link.send(.setPreviewLoupeArea(on: loupe, x: loupeArea.x, y: loupeArea.y))
+        } else {
+            // Read by every build (centre only); also sent before the camera's first state arrives.
+            link.send(.setPreviewLoupe(loupe))
+        }
+    }
+
+    /// Drag on the loupe picture (fraction of the shown picture): the picture follows the finger.
+    private func moveLoupe(by fraction: CGSize) {
+        guard cameraTakesLoupeArea else { return noteIfCameraCannotMoveLoupe() }
+        let moved = loupeArea.dragged(by: fraction)
+        guard moved != loupeArea else { return }
+        loupeArea = moved
+        LoupeLog.moving(moved, phone: "remote")
+        link.send(.moveLoupe(x: moved.x, y: moved.y))
+    }
+
+    /// A drag ended or the loupe was centred: save the area and send it as a full command, so the
+    /// camera phone has the final place even if a slider update was dropped.
+    private func loupeMoveEnded(how: String) {
+        guard cameraTakesLoupeArea else { return }
+        UserDefaults.standard.set(loupeArea.text, forKey: Self.loupeAreaKey)
+        LoupeLog.moved(loupeArea, phone: "remote", how: how)
+        sendLoupe()
+    }
+
+    /// The connected camera phone runs an older build: say so on the picture (and in the log).
+    private func noteIfCameraCannotMoveLoupe() {
+        guard link.remoteState != nil, !cameraTakesLoupeArea, loupeNotice == nil else { return }
+        let text = "The camera phone has an older DigiScope: its loupe shows the centre only.\nUpdate DigiScope on both devices to move it."
+        CaptureDiagnostics.mark("remote: loupe area not available – camera phone on an older build (centre only)")
+        loupeNotice = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            if loupeNotice == text { loupeNotice = nil }
         }
     }
 

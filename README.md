@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f): app renamed justScope
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (after lead-7fdc9f: app renamed justScope)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -78,7 +78,7 @@ From top to bottom:
 | Green antenna | A remote phone is connected. |
 | **Setups** button (stacked rectangles) | Shows the name of the framing in use (or **Setups**), with an orange dot when a setting has changed since its configuration was loaded. Opens the [Setups](#framings-and-configurations-setups) sheet. On a narrow screen it sits on its own line under the top bar. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
-| Magnifier button | Turns the **loupe** on or off: a 4× enlarged view of the centre, for judging focus. It only changes what you see, not the photo. |
+| Magnifier button | Turns the **loupe** on or off: a 4× enlarged view, for judging focus. It only changes what you see, not the photo. See [The loupe](#the-loupe) below. |
 | **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Screen off (tap to show)**, and **Use this phone as remote**. |
 
 **Phone warnings** (top left of the picture, on both phones)
@@ -113,6 +113,16 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 - **REC 0:12** (red, top left): a video is recording, with its length so far.
 - **ARMED** (yellow, top left): the [motion trigger](#shoot) is waiting for something to move. It turns into an orange **PAUSED** while the phone, or the whole picture, is moving (a bump, wind on the tripod); the trigger ignores that and starts watching again a second after things are still.
 - **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It is **one setting for both phones**: switching it on either phone switches both, so the remote always shows what the camera phone shows. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image, or to save battery. While the camera phone is hot, both chips read **Original · hot** and can't be switched until it cools.
+
+### The loupe
+
+The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on with the **magnifier** button (top right, or at the bottom in full screen).
+
+- **Choose the area:** **drag** on the picture to move the enlarged area anywhere in the frame. The picture follows your finger, as when you move a zoomed-in photo. It stops at the edges of the frame.
+- **Back to the centre:** **double-tap** the picture.
+- **Where you are:** a small box at the bottom left shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Focus:** a **tap** in the loupe focuses (and sets the exposure) at exactly that spot in the frame, marked with a yellow square. Dragging never changes the focus.
+- Each phone has its own loupe, and each remembers its area, also after the app is closed. The camera phone's loupe only changes what you see; the remote's loupe asks the camera phone for that area at full resolution (see [the remote](#using-a-second-iphone-as-a-remote)).
 
 **Control panel** — see below.
 
@@ -228,7 +238,7 @@ A routine that works well:
 1. Find and centre the subject through the scope, with the phone mounted.
 2. **Zoom** until the dark ring disappears, ideally 3–4×.
 3. **Tap the subject** to focus and lock exposure. On a remote, tap the live picture.
-4. Turn on the **loupe** and check the focus. If it isn't sharp, use the **Focus slider** or **−/+** to fine-tune.
+4. Turn on the **loupe**, drag it onto your subject (or tap there to focus) and check the focus. If it isn't sharp, use the **Focus slider** or **−/+** to fine-tune.
 5. If the picture is too bright or dark, adjust **EV**. For moving subjects, use **Manual** with a faster shutter.
 6. Optionally **Lock** the colour.
 7. Turn the loupe off and shoot with the timer set to **Steady** (✋), using the volume button or the remote.
@@ -278,7 +288,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
 - **Tap the picture** to focus and set the exposure at that spot (with focus set by hand, only the exposure; focus stays).
-- **Magnifier button:** the camera sends the **centre of the picture at full resolution**, so focus can be judged properly. Tap it again for the whole picture.
+- **Magnifier button (loupe):** the camera sends **a quarter of the frame each way at full resolution**, so focus can be judged properly. **Drag** to move it anywhere in the frame, **double-tap** to bring it back to the centre, and **tap** to focus at that spot; the small box at the bottom left shows where the loupe is (see [The loupe](#the-loupe)). The remote remembers the loupe and its area and sends both to the camera phone each time they connect. Tap the magnifier again for the whole picture. If the camera phone has an older DigiScope, the loupe shows the centre only and the remote says so: update both.
 - **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (it is the same setting as the camera phone's chip). Shows **Original · hot** while the camera phone is hot.
 - **Phone warnings** about the **camera phone** (too hot, battery, storage, not saved, camera paused) show on the remote too, so you know without walking to the scope. Closing one with **×** closes it on both phones. See [Phone warnings](#the-camera-screen).
 - **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
@@ -388,6 +398,7 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `Setups.swift` | Framings and configurations. A configuration is `SavedCameraSettings` plus picture, Repeat, Stabilize, Enhanced and night mode; a framing is a name, 5 field values and a configuration name. Both lists, the field labels and the selection are saved on the camera phone (`setupLibrary`) and reach the remote in `RemoteState.setups`; every action is a `RemoteCommand.setups(SetupAction)`, so both phones use one path. Loading goes through `applySavedSettings` (the same path as the start-up restore) and then reads the camera back (`checkLoadedConfiguration`); a mismatch is logged and shown. |
 | `SetupsView.swift` | The Setups button and sheet (lists, framing editor, field names), shared by the camera phone and the remote. |
 | `SetupsDeviceTest.swift` | Diagnostics-only device test: `-diagSetupsTest run` (save/load/rename/delete/framing, each load read back from the camera), `check` (lists after relaunch or update), `remote` (the same from the remote), `sample` (sample lists for layout checks); `-diagOpenSetups YES` opens the sheet at launch. Run `-diagSettingsTest backup` first and `restore` after: the backup includes the lists. |
+| `Loupe.swift`, `LoupeScriptTest.swift` | The movable loupe shared by both phones: area, crop and tap maths, the mini-map, the touch surface (drag, double-tap, tap), throttled logging and the self-test; the scripted device test. |
 | `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. On iPad the controls keep a readable width (`padReadableWidth`). A diagnostics-only launch switch (`-diagCapture YES -diagFakeRemote YES`) shows a sample camera state and picture, for checking the remote layout without a camera phone. |
 | `ContentView.swift` | Chooses Camera or Remote mode on iPhone; an iPad is always the remote (`DeviceKind.isPad`) and never creates the camera. Logs the device, role and screen size at launch (diagnostics). |
 | `CameraPreview.swift` | Camera preview layer with tap handling, and the adjusted live view drawn over it. |
@@ -407,4 +418,6 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 
 Shoot-when-steady and the shake dot use Core Motion: the phone counts as still when rotation is under 0.02 rad/s and acceleration under 0.015 g (for 0.6 s for Steady); settling is under 0.08 rad/s. A photo is reported as moved when the peak rotation during the capture exceeds 0.04 rad/s. These thresholds are a first guess and may need tuning in the field.
 
-The live picture is sent as portrait JPEGs, 540 px wide, at up to 12 frames per second. Only one frame is in flight at a time: the camera waits for the remote to acknowledge each frame, so the picture never lags behind on a slow link. In loupe mode the camera sends the centre quarter of the frame at full sensor resolution.
+The live picture is sent as portrait JPEGs, 540 px wide, at up to 12 frames per second. Only one frame is in flight at a time: the camera waits for the remote to acknowledge each frame, so the picture never lags behind on a slow link. In loupe mode the camera sends a quarter of the frame each way (one sixteenth of its area) at full sensor resolution, around the remote's chosen point.
+
+**Movable loupe.** The area is its centre in portrait picture coordinates (0–1, origin top-left), clamped to 1/8–7/8 so the crop stays inside the frame (`LoupeArea` in `Loupe.swift`). The remote sends `setPreviewLoupeArea(on:x:y:)` for on/off, the end of a drag and a double-tap, and `moveLoupe(x:y:)` during a drag (sent like a slider: the latest value, at most 15 a second). A tap at point p of the loupe (0–1) focuses at `area + (p − 0.5) / 4`. The camera phone's own loupe scales its preview 4× about an anchor chosen so the area sits in the middle of the screen, and maps a tap back through the same scale and the 3:4 picture's place on screen. Compatibility: the camera phone's state carries `loupeAreaSupported`; a remote sends the area only when it is there, and otherwise the old `setPreviewLoupe(Bool)` (centre only) with a note on screen. A camera phone treats `setPreviewLoupe` from an older remote as the centre. The log records loupe on/off, moves (at most twice a second), where each drag ended, each focus tap with its mapped point, and the camera's crop in pixels. Tests: `-diagCapture YES -diagLoupeTest YES` checks the maths at launch; `-diagLoupeScript camera|remote|remote-hold` drives the gestures' functions on a device and checks where the area and focus land (`LoupeScriptTest.swift`); `-diagLoupeOldCamera YES` makes a remote treat the camera phone as an older build.
