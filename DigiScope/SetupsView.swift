@@ -66,7 +66,7 @@ struct SetupsSheet: View {
                 if let state {
                     list(state)
                 } else {
-                    Text("The camera phone runs an older version of DigiScope without setups. Update it to use framings and configurations.")
+                    Text("The camera phone runs an older version of justScope without setups. Update it to use framings and configurations.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .padding()

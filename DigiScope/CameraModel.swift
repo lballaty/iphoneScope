@@ -1255,17 +1255,33 @@ final class CameraModel: NSObject, ObservableObject {
             // Queued before any frame of this recording, so it runs first on recordingQueue.
             let size = self.lastFrameSize
             self.recordingPendingMax.withLock { $0 = 0 }
+            let requested = CACurrentMediaTime()
             self.recordingQueue.async {
                 self.recordingFinished = false
                 self.recordingWork = (0, 0)
                 self.recordingSlowest = (0, 0)
                 self.recordingWriterSetupMs = 0
+                self.recordingHazeBlack = nil
                 // The writer is made now, not on the first frame: its set-up (30-70 ms on an
                 // iPhone 12) on the first frame let frames pile up behind it.
-                if self.recorder == nil, let size { _ = self.makeRecorder(width: size.width, height: size.height, when: "at start") }
-                self.recordingHazeBlack = nil
+                if self.recorder == nil, let size {
+                    guard self.makeRecorder(width: size.width, height: size.height, when: "at start") else { return }
+                }
+                // Frames are fed only once the writer is ready. Feeding them while it was being
+                // made (205 ms in daylight, iPhone 12, 2026-12-11) filled the 6-frame queue and
+                // skipped frames 7-9 of every clip ("Video skipped 5 frames").
+                self.frameQueue.async {
+                    let waited = (CACurrentMediaTime() - requested) * 1000
+                    // Stopped while the writer was being made: stopRecording has already queued
+                    // the finish, so don't start feeding frames.
+                    guard !self.recordingStopFlag.withLock({ $0 }) else {
+                        CaptureDiagnostics.mark(String(format: "recording stopped before the writer was ready (+%.0f ms)", waited))
+                        return
+                    }
+                    CaptureDiagnostics.mark(String(format: "recording frames start after the writer is ready (+%.0f ms)", waited))
+                    self.recordingActive = true
+                }
             }
-            self.recordingActive = true
         }
         Task { @MainActor in
             while self.isRecording && self.recordingID == id {
