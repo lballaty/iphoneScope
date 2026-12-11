@@ -1,0 +1,68 @@
+# Scope tremor and air shimmer: measurements and decisions (build 4)
+
+**File:** Design/Stabilize-Tremor-and-Shimmer.md
+**Description:** What was measured on the operator's 2026-12-11 railing test, what was built (picture movement for the shake dot, Steady, and Burst/Stack ranking) and what was not (a sharpest-of-N mode, patch-by-patch stacking), with the numbers, the tools to re-run them, and what would reopen each decision.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
+**Created:** 2026-12-11
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady)
+
+## The problem (operator, 2026-12-11)
+
+The scope sits on "a very firm railing with a metal clamp made for purpose … there is a tiny breeze and you can see
+that things are a bit fluid"; "some apparent movement is from the haze because I still see even the house kind of
+wavy"; "we want to try to solve both problems – tiny movements of the scope and the shimmering".
+
+## Test material
+
+Two bursts, one 12-frame stack (frames as delivered by the camera), one 5 s video with stabilisation, and the
+camera phone's diagnostics log. iPhone 12, 1x zoom, manual 1/332 s, ISO 32, bright daylight. Kept outside git
+(photos of the operator's surroundings); the tools below take its folder as an argument.
+
+## Measurements
+
+| What | Result |
+|---|---|
+| Motion sensors during every capture | 0.002–0.007 rad/s peak (still threshold 0.02): **the sensors cannot see this movement** |
+| Whole-picture movement, video (15 checks/s, picture meter) | median 14, max 53 photo px/s |
+| Whole-picture movement, stack frames 133 ms apart | median 0.9, max 2.4 photo px between frames |
+| Blur that movement causes in one 1/332 s exposure | under 0.2 px: **none visible** |
+| Shimmer after Stack's whole-frame alignment (64 px tiles vs the frames' average shape) | median 0.12 px (0.08–0.14 per frame) |
+| Sharpness spread across the 12 frames (app's measure) | sd 0.6% of the mean |
+| Same measure on one frame blurred by 0.4 px / 1 px motion | 75 / 121 sd below the mean: the measure works, the frames really were equal |
+| Detail vs grain (noise measured from frame differences) | single frame: fine-band 9.41 total = 9.15 noise + 2.21 detail; mid 5.06 detail |
+| Today's Stack | detail fine 2.24, mid 5.12 (all of a frame's detail), grain about 1/3 |
+| Patch-by-patch stack (prototype) | detail fine 1.85, mid 5.19; leftover misalignment 0.10 px (Stack 0.12); 1.3 s for a 1536² crop on a Mac (≈ 4× Stack) |
+| Picture meter accuracy (synthetic shifts 0–15 px on a scope photo) | within about 0.05 px; noise floor ≤ 0.06 px |
+
+What the operator sees as "fluid" is mostly the whole picture wandering a few pixels (tremor), plus a little shimmer.
+At this shutter speed neither blurs a photo; both move or bend it slightly from frame to frame.
+
+## Decisions (lead, 2026-12-11 14:48 UTC, operator: "run what it takes to get it done")
+
+1. **Built: picture movement for the shake dot and Steady** (`ImageMotionMeter.swift`). The dot shows the worse of
+   the sensors and the picture; the picture's level is the blur a photo would get at the current shutter speed
+   (still < 0.25 px, settling < 1 px; > 150 px/s or a sudden loss of every tile match = bump). Steady waits for
+   both. Thresholds are first guesses from this material.
+2. **Built instead of a new "Sharpest of N" mode: Burst and Stack rank frames by picture movement as well as
+   sharpness**, one log line per frame. A separate mode would pick noise at fast shutters (row "sharpness spread").
+3. **Not built: patch-by-patch (lucky-imaging) stacking.** No gain over Stack on this material at four times the
+   cost. Prototype kept: `Tools/StabilizeMeasurements/LuckyStackPrototype/`.
+
+### What would reopen 3
+
+The capture log now records shimmer for every photo ("capture … shimmer X px"). If field logs show shimmer well
+above ~0.5 photo px between checks, or the lead's planned 2–3× zoom material shows Stack losing mid-band detail
+against a single frame, re-run the prototype on that material. A device version would also need the warp done on
+the GPU (a Core Image kernel), not in Swift loops.
+
+## Re-running
+
+From the repo root; build commands are in each tool's header.
+
+- `Tools/StabilizeMeasurements/LuckyStackPrototype/main.swift`: today's Stack vs patch-by-patch, detail and noise
+  per band, leftover misalignment, time. Arguments: material folder, first and last stack frame number, output
+  folder (grey PNG crops; keep out of git).
+- `Tools/StabilizeMeasurements/SharpnessMeasures/main.swift`: spread of three sharpness measures across the real
+  frames, and how far a 0.4–2 px blurred frame falls outside it.
+- The picture meter itself builds on a Mac from `DigiScope/ImageMotionMeter.swift` alone.

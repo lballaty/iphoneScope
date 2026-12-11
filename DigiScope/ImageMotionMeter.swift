@@ -310,6 +310,15 @@ final class PictureSteadiness {
     }
 }
 
+/// How much the phone (and scope) is moving, shown as a green / amber / red dot. Mirrored to the
+/// remote in RemoteState (raw values are on the wire: don't rename). Moved here from MotionMonitor.swift
+/// on 2026-12-11 so this file builds on a Mac.
+enum ShakeLevel: String, Codable {
+    case still
+    case settling
+    case shaking
+}
+
 extension ShakeLevel {
     private var rank: Int {
         switch self {
