@@ -69,7 +69,24 @@ Also before build 4 ships:
 - A new shimmer recording at 2–3× zoom.
 - The test tools' backup to cover screen state (open tab), not only camera settings.
 
-## Night & astro (after build 4; order and build number to be set with the AI phases)
+## Build 5 overview
+
+Build 5 has two parts (operator, 2026-12-11: "put the plan for build 5 on github as well"; the README roadmap gives the user-facing summary):
+1. **Night & astro:** Moon and planets by lucky imaging, the focus aid and the drift arrow first; then long astro stacks for stars and night scenes, dark frames, a brighter live view for framing, star trails, and ready-made Moon / Planets / Stars / Night-scene setups.
+2. **AI assistants, phase 1:**
+   - App Intents and Siri app skills;
+   - a local MCP connector in the Mac remote;
+   - the **Claude plugin**, submitted to Anthropic's directory once build 5 is live on the App Store (the operator OKs the submission).
+
+**Prerequisites from build 4:**
+- the picture-movement meter (used by the drift arrow and lucky-imaging frame selection);
+- the always-on log;
+- the Mac remote (where the local connector runs);
+- the low-light findings (used by the night features).
+
+**Each feature needs** a clear-night device test with the scope mounted (night & astro) and a test with each assistant (AI). Items that miss build 5 move to build 6, and the README is updated to match.
+
+## Build 5, part 1: Night & astro
 
 Operator, 2026-12-11: "let's think more night scenes, night sky, moon, planets and stars overall"; night wildlife is "a long shot" (focus and light). Likely owner: worker-steady (stacking and picture-movement work).
 
@@ -87,7 +104,7 @@ Limits to keep in mind:
 - Apple's Night mode can't be controlled by apps.
 - Every item needs a clear-night test with the scope outside on a stable mount.
 
-## Build 5: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
+## Build 5, part 2: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
 
 - The command layer exposed as **App Intents and Siri app skills** (Siri, Shortcuts, Spotlight; ChatGPT and Claude via user Shortcuts).
 - A **local MCP server in the Mac remote**, plus a **Claude plugin** in this repository; works with Claude Code, Claude Desktop, Gemini CLI, LM Studio and others.
