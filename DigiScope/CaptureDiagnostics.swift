@@ -1,7 +1,9 @@
 //
 // File: DigiScope/CaptureDiagnostics.swift
-// Description: Optional capture diagnostics for tracing damaged photo metadata (EXIF).
-//              Off unless the app is launched with the argument "-diagCapture YES"
+// Description: Log calls (mark) and test-mode capture diagnostics.
+//              mark() always writes to the always-on log (DiagnosticsLog.swift), with capture IDs
+//              (beginCapture / endCapture) and levels. Everything below is test mode:
+//              off unless the app is launched with the argument "-diagCapture YES"
 //              (e.g. xcrun devicectl device process launch ... -- -diagCapture YES).
 //              When on, for every photo it writes to Documents/Diagnostics/:
 //                - the exact bytes the camera delivered ("camera") and the bytes handed to Photos ("saved")
@@ -17,12 +19,17 @@
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
 //                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
+//                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
+//                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
+//                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
+//                -diagViewLog YES               open View the log 4 s after the screen appears
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
 //
 
 import AVFoundation
@@ -168,17 +175,88 @@ enum CaptureDiagnostics {
         isEnabled ? UserDefaults.standard.string(forKey: "diagCaptureMode") : nil
     }
 
-    /// Timing mark: one JSON line {"stage":"mark","event":..., "ms": since first mark}.
-    static func mark(_ event: String) {
+    /// Log line. Always written to the always-on log (DiagnosticsLog), except the high-rate
+    /// test-only lines (see `testOnlyPrefixes`); with test mode on (-diagCapture YES) also one JSON
+    /// line {"stage":"mark","event":..., "ms": since first mark} in log.jsonl, as before.
+    /// The level is taken from the text when not given ("FAIL", "failed", "error" -> error;
+    /// "warning" -> warning). The capture ID defaults to the capture running now (beginCapture).
+    static func mark(_ event: String, level: DiagLevel? = nil, capture: String? = nil,
+                     file: String = #fileID, line: Int = #line) {
+        if !isTestOnly(event) {
+            let source = "\((file as NSString).lastPathComponent):\(line)"
+            DiagnosticsLog.shared.write(event, level: level ?? inferredLevel(event),
+                                        capture: capture ?? currentCapture, source: source)
+        }
         guard isEnabled else { return }
         let now = Date()
+        let plain = plainUserText(event)
         queue.async {
             if firstMark == nil { firstMark = now }
             let ms = Int(now.timeIntervalSince(firstMark ?? now) * 1000)
-            appendLine(["stage": "mark", "event": event, "ms": ms,
+            appendLine(["stage": "mark", "event": plain, "ms": ms,
                         "time": ISO8601DateFormatter().string(from: now)])
-            log.info("mark \(event, privacy: .public) +\(ms) ms")
+            log.info("mark \(plain, privacy: .public) +\(ms) ms")
         }
+    }
+
+    /// Lines that come several times a second while something runs: kept in the test-mode log only,
+    /// so the always-on log costs nothing noticeable (the events around them are always logged).
+    static let testOnlyPrefixes = ["armed tick", "detect tick", "motion score", "loupe moving",
+                                   "stream loupe crop", "load:",
+                                   // The setups device test names its own fixtures in plain text: test mode only.
+                                   "setups test:",
+                                   // The controls tests (test mode) compare setups names in their lines.
+                                   "controls test"]
+
+    private static func isTestOnly(_ event: String) -> Bool {
+        testOnlyPrefixes.contains { event.hasPrefix($0) }
+    }
+
+    static func inferredLevel(_ event: String) -> DiagLevel {
+        let lower = event.lowercased()
+        if event.contains("FAIL") || lower.contains("failed") || lower.contains(" error") || lower.hasPrefix("error")
+            || lower.contains("unexpectedly") || lower.contains("could not") || lower.contains("not delivered")
+            || lower.contains("not saved") {
+            return .error
+        }
+        let uiOnly = ["warning cleared", "warning shrunk", "warning shown", "warning tips"].contains { lower.hasPrefix($0) }
+        if (lower.hasPrefix("warning") && !uiOnly) || lower.contains("interrupted") || lower.contains("given up") {
+            return .warning
+        }
+        return .info
+    }
+
+    // MARK: - Capture IDs
+
+    /// The capture running now (photo, burst, stack, video, timelapse), named on every line
+    /// logged while it runs, and on its save lines.
+    private static let current = OSAllocatedUnfairLock<(id: String?, count: Int)>(initialState: (nil, 0))
+
+    /// A capture's ID carried into work that runs after the capture has ended (the queued save):
+    /// set with `$savingCapture.withValue(id) { ... }`; wins over the running capture.
+    @TaskLocal static var savingCapture: String?
+
+    static var currentCapture: String? { savingCapture ?? current.withLock { $0.id } }
+
+    /// Starts a capture: a new ID ("burst-3": kind and number in this session) becomes current.
+    @discardableResult
+    static func beginCapture(_ kind: String, detail: String = "",
+                             file: String = #fileID, line: Int = #line) -> String {
+        let id = current.withLock { value -> String in
+            value.count += 1
+            let id = "\(kind)-\(value.count)"
+            value.id = id
+            return id
+        }
+        mark("capture start: \(kind)\(detail.isEmpty ? "" : ", \(detail)")", capture: id, file: file, line: line)
+        return id
+    }
+
+    /// Ends a capture with its outcome; it stops being current (unless another has started since).
+    static func endCapture(_ id: String, outcome: String, level: DiagLevel = .info,
+                           file: String = #fileID, line: Int = #line) {
+        mark("capture end: \(outcome)", level: level, capture: id, file: file, line: line)
+        current.withLock { if $0.id == id { $0.id = nil } }
     }
 
     /// Time of the first mark (queue only).

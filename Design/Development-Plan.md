@@ -93,7 +93,7 @@ Also before build 4 ships:
 
 ## Build 5 overview
 
-**When:** work on build 5 starts only once build 4 is done and looking OK, with at least preliminary testing and the regression run (operator, 2026-12-11 ~21:53 UTC: "wait until build 4 is done and looking ok at least preliminary testing and regression has been run").
+**When:** started 2026-12-11 23:25 UTC, in parallel with builds 3 and 4 (operator, ~23:24 UTC: "if we feel there are things we can do in parallel on builds we should do them - rather than wait I'd like to get build 5 done soonest so that we have as much as possible tested by Monday and we can start propagating the beta"). This replaces the earlier "wait until build 4 is done" (~21:53 UTC). Workers: **worker-astro** (`feat/astro`: lucky imaging, focus aid, brighter framing view, dark frames, night setups; the drift arrow waits for worker-steady's movement meter) and **worker-assist** (`feat/assist`: App Intents, Siri and Shortcuts; the Mac connector and Claude plugin wait for the Mac remote). Code first; device slots after build 3's; clear-night tests need the operator. Goal: as much as possible tested by Monday 2026-12-14 for the beta.
 
 Build 5 has two parts (operator, 2026-12-11: "put the plan for build 5 on github as well"; the README roadmap gives the user-facing summary):
 1. **Night & astro:** Moon and planets by lucky imaging, the focus aid and the drift arrow first; then long astro stacks for stars and night scenes, dark frames, a brighter live view for framing, star trails, and ready-made Moon / Planets / Stars / Night-scene setups.
