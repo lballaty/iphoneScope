@@ -17,10 +17,10 @@ import SwiftUI
 import UIKit
 
 enum DiagnosticsSupport {
-    /// Where "Send diagnostics" addresses its Mail message. PLACEHOLDER: the operator has not chosen
-    /// the support address yet (2026-12-11). While it ends in "@example.invalid" the message is left
-    /// without a recipient (the user fills it in) and the log says so.
-    static let supportAddress = "support-address-not-set@example.invalid"
+    /// Where "Send diagnostics" addresses its Mail message (operator's decision, 2026-12-11). Should it
+    /// ever be set back to an "@example.invalid" placeholder, the message is left without a recipient
+    /// (the user fills it in) and the log says so.
+    static let supportAddress = "justscope@searchingfool.com"
 
     static var addressIsPlaceholder: Bool { supportAddress.hasSuffix("@example.invalid") }
 

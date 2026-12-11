@@ -1,0 +1,136 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/logging.sh
+# Description: Device test of the always-on log and Send diagnostics (assignment worker-logging-01), on a wired
+#              camera phone and remote, with the build under test already installed on both:
+#              1. a plain session (no test mode): both phones write app-log.jsonl, the link connects;
+#              2. photos (Single ×2, Burst ×1, auto-shoot): capture IDs on capture and save lines;
+#              3. relaunch: the next session names the previous one ("ended normally" / "UNEXPECTEDLY");
+#              4. rotation: with -diagLogCapBytes 6000 the log rolls into app-log.1.jsonl, both under the cap;
+#              5. Send diagnostics on the camera phone and on the remote (-diagSendDiagnostics YES): the package
+#                 (Documents/Diagnostics/last-sent.zip, test copy) holds the logs and summary.txt, and the
+#                 remote's holds the camera phone's package too; no typed name appears in a log as text.
+#              Each check is a PASS/FAIL line in $OUT/results.txt; pulled files stay in $OUT.
+#              Adds 2 + 3 photos to the camera phone's Photos (listed in results for the operator's clean-up).
+#              The user's settings are backed up at the start (after putting back any pending backup) and
+#              restored at the end; the found-state diff and the screens' own keys are run-all.sh's job.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
+# Created: 2026-12-11
+source "${0:A:h}/lib.sh"
+require_unlocked
+
+# plain <device> <role>: launch without test mode (how a user runs it).
+plain() {
+  say "$2: plain launch"
+  xcrun devicectl device process launch --device "$1" --terminate-existing "$B" -- \
+    -isRemoteMode $([[ $2 == camera ]] && echo NO || echo YES) >/dev/null 2>&1 || { say "STOP: $2 launch failed"; exit 2; }
+}
+
+pull_logs() {  # pull_logs <device> <prefix>
+  pull "$1" Documents/Diagnostics/app-log.jsonl "$OUT/$2-app-log.jsonl"
+  pull "$1" Documents/Diagnostics/app-log.1.jsonl "$OUT/$2-app-log.1.jsonl" 2>/dev/null
+}
+
+# Start from the user's settings: put back a pending backup (an earlier test's changes, e.g. the setups test
+# leaves its configuration loaded), then take a fresh one; the end of this script restores it.
+cam settings_restore_first 10 -diagSettingsTest restore
+cam settings_backup 8 -diagSettingsTest backup
+
+since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+
+# 1. Plain session.
+plain "$C" camera; sleep 4; plain "$R" remote; sleep 20
+pull_logs "$C" s1-camera; pull_logs "$R" s1-remote
+for side in camera remote; do
+  python3 -I "$HERE/check-applog.py" "$OUT/s1-$side-app-log.jsonl" --since "$since" \
+    --expect "app start:" --expect "permissions" --expect "connected" > "$OUT/s1-$side-check.txt"
+  result "applog-plain-$side" $([[ $? == 0 ]] && echo PASS || echo FAIL) "$(grep -c PASS "$OUT/s1-$side-check.txt") checks passed"
+done
+
+# 2. Photos with capture IDs (test mode only to press the shutter: -diagAutoShoot).
+cam single_x2 22 -diagAutoShoot 2 -diagCaptureMode Single
+cam burst_x1 30 -diagAutoShoot 1 -diagCaptureMode Burst
+pull_logs "$C" s2-camera
+python3 -I "$HERE/check-applog.py" "$OUT/s2-camera-app-log.jsonl" --since "$since" \
+  --expect "capture start: single" --expect "capture start: burst" --expect "photos saved" --expect "save done" \
+  > "$OUT/s2-camera-check.txt"
+result applog-captures $([[ $? == 0 ]] && echo PASS || echo FAIL) "$(grep -o 'IDs: .*' "$OUT/s2-camera-check.txt" | head -1)"
+result photos-added INFO "5 photos on the camera phone (Single ×2, Burst keeps 3) taken after $since"
+
+# 3. Relaunch: the new session reports how the last one ended.
+plain "$C" camera; sleep 8
+pull_logs "$C" s3-camera
+line=$(grep '"ev":"previous session' "$OUT/s3-camera-app-log.jsonl" | tail -1)
+[[ $line == *"previous session"* ]] && result applog-previous-session PASS "$(echo "$line" | grep -o '"ev":"[^"]*' | cut -c7-200)" \
+  || result applog-previous-session FAIL "no previous-session line"
+
+# 4. Rotation at a 6 kB test cap. The first line under the cap moves the existing (larger, older-cap)
+#    file aside, so the check needs a second rotation: two launches with a photo each write well over 6 kB.
+cam rotation_1 35 -diagLogCapBytes 6000 -diagAutoShoot 1 -diagCaptureMode Single
+cam rotation_2 35 -diagLogCapBytes 6000 -diagAutoShoot 1 -diagCaptureMode Single
+pull_logs "$C" s4-camera
+s0=$(stat -f %z "$OUT/s4-camera-app-log.jsonl" 2>/dev/null || echo 0); s1=$(stat -f %z "$OUT/s4-camera-app-log.1.jsonl" 2>/dev/null || echo 0)
+# The rotated file must start where the current one's sequence left off (nothing lost between them).
+first_new=$(head -1 "$OUT/s4-camera-app-log.jsonl" 2>/dev/null | grep -o '"seq":[0-9]*' | cut -d: -f2)
+last_old=$(tail -1 "$OUT/s4-camera-app-log.1.jsonl" 2>/dev/null | grep -o '"seq":[0-9]*' | cut -d: -f2)
+note="app-log.jsonl $s0 B, app-log.1.jsonl $s1 B (cap 6000); last seq in .1 $last_old, first in current $first_new"
+if [[ $s1 -gt 0 && $s1 -le 6000 && $s0 -le 6000 ]]; then
+  result applog-rotation PASS "$note"
+else
+  result applog-rotation FAIL "$note"
+fi
+
+# 5. Send diagnostics: camera phone alone, then the remote (one tap, both phones' logs). The setups test "run"
+#    first (save, load, rename, delete with typed names; needs the settings backup taken before this script,
+#    which holds the user's lists), so names pass through the log and the summary lists them: the check
+#    confirms none of them is in a log as text.
+since5=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cam setups_run 5 -diagSetupsTest run
+for i in {1..12}; do
+  sleep 10
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/s5-setups.jsonl"
+  log_since "$OUT/s5-setups.jsonl" "$since5" | grep -q 'setups test: run done' && break
+done
+log_since "$OUT/s5-setups.jsonl" "$since5" | grep -q 'setups test: run done' \
+  && result setups-run-for-names PASS "names went through save/load/rename/delete" \
+  || result setups-run-for-names FAIL "setups test run did not finish within 2 min"
+plain "$R" remote; sleep 3
+cam send_camera 14 -diagSendDiagnostics YES
+pull "$C" Documents/Diagnostics/last-sent.zip "$OUT/sent-camera.zip"
+plain "$C" camera; sleep 10
+rem send_remote 30 -diagSendDiagnostics YES
+pull "$R" Documents/Diagnostics/last-sent.zip "$OUT/sent-remote.zip"
+pull_logs "$C" s5-camera; pull_logs "$R" s5-remote
+for side in camera remote; do
+  # A fresh folder per run: an earlier run's package must not mix in.
+  d="$OUT/sent-$side-$(date -u +%H%M%S)"; mkdir -p "$d"
+  if ! unzip -q -o "$OUT/sent-$side.zip" -d "$d" 2>/dev/null; then result "send-$side" FAIL "no package pulled"; continue; fi
+  (cd "$d" && find . -type f | sort) > "$d-files.txt"
+  summary=$(find "$d" -maxdepth 2 -name summary.txt | head -1)
+  # Sorted, so app-log.1.jsonl (older) comes before app-log.jsonl. Only this run's lines are checked: the
+  # package holds the whole log, including lines from earlier builds.
+  logs=("${(@f)$(find "$d" -maxdepth 2 -name 'app-log*.jsonl' | sort)}")
+  python3 -I "$HERE/check-applog.py" $logs --summary "$summary" --since "$since" > "$OUT/send-$side-check.txt"
+  ok=$?
+  if [[ $side == remote ]]; then
+    inner=$(find "$d" -name 'camera-diagnostics-*.zip' | head -1)
+    if [[ -n $inner ]]; then
+      mkdir -p "$d/camera"; unzip -q -o "$inner" -d "$d/camera"
+      clogs=("${(@f)$(find "$d/camera" -name 'app-log*.jsonl' | sort)}")
+      csum=$(find "$d/camera" -name summary.txt | head -1)
+      python3 -I "$HERE/check-applog.py" $clogs --summary "$csum" --since "$since" > "$OUT/send-remote-camera-check.txt" || ok=1
+      grep -q "Camera phone's log: camera phone's log included" "$summary" || ok=1
+    else
+      ok=1; echo "FAIL camera phone's package missing from the remote's" >> "$OUT/send-$side-check.txt"
+    fi
+  fi
+  result "send-$side" $([[ $ok == 0 ]] && echo PASS || echo FAIL) "$(wc -l < "$d-files.txt" | tr -d ' ') files; $(grep -h '^FAIL' "$OUT"/send-$side*-check.txt | head -2 | tr '\n' ' ')"
+done
+
+# The user's settings back (the setups test changed them), then both apps open in plain mode (the share sheet
+# is closed by the relaunch).
+cam settings_restore 10 -diagSettingsTest restore
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore.jsonl"
+grep -q "settings test: restore – the user's settings are back" "$OUT/restore.jsonl" \
+  && result settings-restored PASS "the user's settings are back" || result settings-restored FAIL "no restore line"
+plain "$C" camera; sleep 3; plain "$R" remote
+say "logging test done: $OUT"

@@ -316,7 +316,7 @@ extension CameraModel {
                 return
             }
             CaptureDiagnostics.mark("setups: framing “\(name)” selected, from the \(from); loading its configuration “\(config)”")
-            loadConfiguration(named: config, from: from, reason: "loaded for framing \"\(name)\"")
+            loadConfiguration(named: config, from: from, reason: "loaded for framing “\(name)”")
 
         case .deleteFraming(let name):
             guard setups.framing(named: name) != nil else {

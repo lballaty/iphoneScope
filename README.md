@@ -372,8 +372,8 @@ justScope keeps a log of what it does on your device: app start and stop, connec
 
 1. Tap the **⋯** button at the top right (camera phone, remote iPhone or iPad).
 2. Tap **Send diagnostics**. "Preparing diagnostics…" shows for a moment.
-3. If Mail is set up, a new message opens with the file attached. Write what happened and roughly when, then tap **Send**.
-4. Without Mail, the share sheet opens: choose AirDrop, Messages, Save to Files or another app.
+3. If Mail is set up, a new message to **justscope@searchingfool.com** opens with the file attached. Write what happened and roughly when, then tap **Send**.
+4. Without Mail, the share sheet opens: choose AirDrop, Messages, Save to Files or another app. To send it to us by another mail app, use **justscope@searchingfool.com**.
 
 On the **remote**, one tap sends the logs of **both** phones: the remote fetches the camera phone's log over the connection between them (they must be connected). If the camera phone runs an older version, the remote sends its own log and says so in the file.
 
@@ -476,7 +476,7 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `SceneMotionDetector.swift` | Motion trigger: the centre 70% of each frame reduced to a 48×64 grey grid, normalised by its mean brightness, lined up with a slowly updated background (whole-picture shift found by search; 2 cells or more = phone/scope moved, start afresh), a sudden 3% change in overall brightness = light changed, start afresh; a cell changes when it differs from the background cell and its neighbours, and only cells in a solid patch count; changed cells keep their background (up to 5 s) so a new object doesn't fade. Fires when that fraction is over the sensitivity on 2 checks in a row (about 5 a second). Tested on the operator's scope photo: bumps up to 40 px, ±6 px wobble and a ±1.5 EV ramp never fire; a 150×120 px object fires at Med and High, an 80×60 px one at High. Core Image only. |
 | `CaptureDiagnostics.swift` | Log calls: `mark(_:)` writes every line to the always-on log (`level`, `capture`, file and line are optional parameters); `beginCapture`/`endCapture` give each photo, burst, stack, video and timelapse a capture ID. Test mode (launch argument `-diagCapture YES`) adds the camera's bytes, the bytes saved, metadata summaries and timing marks (`log.jsonl`) in the app's Documents folder, and the high-rate lines (armed and detect ticks, loupe moves, the 10 s load line). |
 | `DiagnosticsLog.swift` | The always-on log (see below), the previous-session check, permission, battery and thermal change logging, and the MetricKit subscriber. |
-| `DiagnosticsSend.swift` | **Send diagnostics**: packs the log, the MetricKit reports and `summary.txt` into a zip (on the remote with the camera phone's zip, fetched over the link) and opens Mail or the share sheet. The support address is one constant, `DiagnosticsSupport.supportAddress` (a placeholder until chosen; Mail then opens without a recipient). |
+| `DiagnosticsSend.swift` | **Send diagnostics**: packs the log, the MetricKit reports and `summary.txt` into a zip (on the remote with the camera phone's zip, fetched over the link) and opens Mail or the share sheet. The support address is one constant, `DiagnosticsSupport.supportAddress` (`justscope@searchingfool.com`). |
 | `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |
 | `ExposureAnalysis.swift` | Histogram and blown-highlight mask from a 240 px copy of the live picture. |
 | `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, the phone-warning strip, red night mode, last-photo review on the remote. |

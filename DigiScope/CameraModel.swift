@@ -2065,8 +2065,11 @@ final class CameraModel: NSObject, ObservableObject {
                 await work()
             }
             self.pendingSaves -= 1
+            // Outside the block above, so the capture's ID is given here (device test 2026-12-11:
+            // "save done" lines had none).
             CaptureDiagnostics.mark(String(format: "save done: %@ after %.2f s (%d waiting)",
-                                           label, Date().timeIntervalSince(started), self.pendingSaves))
+                                           label, Date().timeIntervalSince(started), self.pendingSaves),
+                                    capture: capture)
         }
         saveChain = task
         if isRepeating { await task.value }
