@@ -70,6 +70,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("diagnostics: package could not be made", level: .error)
                 return
             }
+            Self.keepTestCopy(package)
             present(package)
         }
     }
@@ -81,6 +82,22 @@ final class DiagnosticsSender: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             CaptureDiagnostics.mark("diagnostics: Send diagnostics started by -diagSendDiagnostics (test)")
             action()
+        }
+    }
+
+    /// Test mode only (-diagSendDiagnostics YES): a copy of the package as
+    /// Documents/Diagnostics/last-sent.zip, so a device test can check its contents (Mail deletes
+    /// nothing, but the package itself is removed once attached or shared).
+    private static func keepTestCopy(_ package: URL) {
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagSendDiagnostics"),
+              let dir = try? DiagnosticsLog.folder() else { return }
+        let target = dir.appendingPathComponent("last-sent.zip")
+        try? FileManager.default.removeItem(at: target)
+        do {
+            try FileManager.default.copyItem(at: package, to: target)
+            CaptureDiagnostics.mark("diagnostics: test copy kept as Documents/Diagnostics/last-sent.zip")
+        } catch {
+            CaptureDiagnostics.mark("diagnostics: test copy not kept: \(error.localizedDescription)")
         }
     }
 
