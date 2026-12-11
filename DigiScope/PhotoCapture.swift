@@ -6,7 +6,7 @@
 //              (CaptureDiagnostics.swift), the camera's bytes and the saved bytes are recorded.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): capture diagnostics hooks, motion peak per shot
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" routing (PhotoRouting.swift)
 //
 
 import AVFoundation
@@ -73,6 +73,8 @@ enum PhotoLibrary {
             try? FileManager.default.removeItem(at: url)
             return "Save failed: \(fake)"
         }
+        // "Save photos on" (PhotoRouting.swift): queued for the remote when video is sent.
+        if PhotoRouting.video(url) == .remoteOnly { return nil }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             try? FileManager.default.removeItem(at: url)
@@ -93,10 +95,13 @@ enum PhotoLibrary {
 
     /// Saves each shot as one Photos item (RAW attached as the alternate when present).
     /// Returns nil on success, or a message for the user.
-    static func save(_ shots: [CapturedPhoto]) async -> String? {
+    static func save(_ allShots: [CapturedPhoto]) async -> String? {
         if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
             return "Save failed: \(fake)"
         }
+        // "Save photos on" (PhotoRouting.swift): queue for the remote; save here what stays here.
+        let shots = PhotoRouting.photos(allShots)
+        guard !shots.isEmpty else { return nil }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             return "Allow Photos access in Settings to save pictures"

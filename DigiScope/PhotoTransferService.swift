@@ -1,0 +1,408 @@
+//
+// File: DigiScope/PhotoTransferService.swift
+// Description: "Save photos on" over the link (Design/Photo-Destination.md). Camera phone: sends the
+//              queued items (PhotoTransfer.swift) one at a time as file transfers, waits for the
+//              remote's confirmation (SHA-256 per file + saved in its Photos) and only then deletes;
+//              a link drop, send error, hash mismatch or save failure keeps the item and it is sent
+//              again. Remote (iPhone or iPad): hashes what arrives, saves it to its Photos (add-only
+//              access, asked when Remote/Both is chosen) and confirms; an item it already saved is
+//              confirmed again without a second copy. Both: share the setting and the
+//              "N waiting to send" status. Messages ride in an optional packet field, so builds
+//              without this feature ignore them.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
+// Created: 2026-12-11
+//
+
+import Combine
+import Foundation
+import Photos
+
+/// Camera phone's transfer state, shown on both screens.
+struct TransferStatus: Codable, Equatable {
+    var settings: TransferSettings
+    var waiting: Int
+    var waitingBytes: Int64
+    /// "photo 2 of 3" while sending.
+    var sending: String?
+    /// Last failure, shown in red until the next success.
+    var problem: String?
+
+    /// "3 photos waiting to send (14.2 MB)", or nil when nothing waits.
+    var waitingText: String? {
+        guard waiting > 0 else { return nil }
+        return "\(waiting) \(waiting == 1 ? "item" : "items") waiting to send (\(TransferQueue.megabytes(waitingBytes)))"
+    }
+}
+
+/// The remote's answer for one item.
+struct TransferAck: Codable, Equatable {
+    var id: String
+    /// SHA-256 the remote computed, per role ("photo", "raw", "video").
+    var hashes: [String: String]
+    var saved: Bool
+    var error: String?
+}
+
+/// Transfer messages between the phones (Packet.transfer in RemoteLink).
+struct TransferMessage: Codable, Equatable {
+    /// Camera → remote: the setting and the queue.
+    var status: TransferStatus? = nil
+    /// Remote → camera: change the setting (chosen on the remote).
+    var setSettings: TransferSettings? = nil
+    /// Remote → camera: one item checked and saved (or not).
+    var ack: TransferAck? = nil
+    /// Remote → camera: whether the remote may add to its Photos.
+    var photosAccess: Bool? = nil
+}
+
+final class PhotoTransferService: ObservableObject {
+    static let shared = PhotoTransferService()
+
+    /// Both sides: the camera phone's setting and queue (the remote's copy comes from the camera).
+    @Published private(set) var status = TransferStatus(settings: TransferSettings.load(), waiting: 0, waitingBytes: 0)
+
+    private weak var link: RemoteLink?
+    private var role: RemoteLink.Role?
+    private var peerWatch: AnyCancellable?
+    private let queue = TransferQueue.shared
+    private var queueLoaded = false
+
+    // Camera side (main thread).
+    private var inFlight: String?
+    private var ackTimer: Timer?
+    private var retryScheduled = false
+    /// The connected remote's answer about Photos access (nil = not asked yet).
+    private var remotePhotosAccess: Bool?
+
+    // Remote side: where arriving files are kept until saved, and items already saved (id → hashes).
+    private let inbox: URL = {
+        let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: true)) ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("TransferInbox", isDirectory: true)
+    }()
+    private static let savedKey = "transferSavedItems"
+    private let savedLock = NSLock()
+
+    // MARK: Attach
+
+    /// Called by RemoteLink.start(role:) (main thread).
+    func attach(_ link: RemoteLink, role: RemoteLink.Role) {
+        self.link = link
+        self.role = role
+        inFlight = nil
+        ackTimer?.invalidate()
+        remotePhotosAccess = nil
+        if role == .camera {
+            if !queueLoaded {
+                queueLoaded = true
+                queue.onChange = { [weak self] in self?.refreshStatus() }
+                DispatchQueue.global(qos: .utility).async { self.queue.load() }
+            }
+            status.settings = TransferSettings.load()
+            CaptureDiagnostics.mark("transfer: camera phone, save photos on \(status.settings.summary)")
+        }
+        peerWatch = link.$connectedPeer
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] peer in self?.peerChanged(peer) }
+    }
+
+    private func peerChanged(_ peer: String?) {
+        guard role == .camera else { return }
+        if peer == nil {
+            remotePhotosAccess = nil
+            if let id = inFlight {
+                CaptureDiagnostics.mark("transfer: link dropped while sending \(id.prefix(8)); kept, will send again")
+                queue.record(failure: "Link dropped while sending; will send again", for: id)
+                inFlight = nil
+                ackTimer?.invalidate()
+            }
+        } else {
+            sendStatus()
+            pump()
+        }
+    }
+
+    // MARK: Camera side
+
+    /// Camera phone (main): the setting changed here or from the remote.
+    func changeSettings(_ settings: TransferSettings, from: String) {
+        if role == .remote {
+            // Ask for Photos access before choosing Remote/Both on this device.
+            if settings.destination != .cameraPhone {
+                Self.requestPhotosAccess { granted in
+                    if granted {
+                        self.link?.sendTransfer(TransferMessage(setSettings: settings))
+                        self.link?.sendTransfer(TransferMessage(photosAccess: true))
+                    } else {
+                        CaptureDiagnostics.mark("transfer: remote: Photos access refused; setting not changed")
+                        self.status.problem = "justScope may not add to Photos on this device. Allow it in Settings > justScope > Photos."
+                    }
+                }
+            } else {
+                link?.sendTransfer(TransferMessage(setSettings: settings))
+            }
+            return
+        }
+        guard settings != status.settings else { return }
+        settings.save()
+        CaptureDiagnostics.mark("transfer: save photos on changed from the \(from): \(status.settings.summary) → \(settings.summary)")
+        status.settings = settings
+        if settings.destination == .cameraPhone { status.problem = nil }
+        sendStatus()
+        pump()
+    }
+
+    /// Any thread: a problem to show on both screens (also logged by the caller).
+    func report(problem: String) {
+        DispatchQueue.main.async {
+            self.status.problem = problem
+            self.sendStatus()
+        }
+    }
+
+    private func refreshStatus() {
+        guard role == .camera else { return }
+        let pending = queue.pending
+        status.waiting = pending.count
+        status.waitingBytes = pending.reduce(0) { $0 + $1.totalSize }
+        if pending.isEmpty { status.sending = nil }
+        sendStatus()
+        pump()
+    }
+
+    private func sendStatus() {
+        guard role == .camera else { return }
+        link?.sendTransfer(TransferMessage(status: status))
+    }
+
+    /// Camera (main): send the oldest waiting item if connected and idle.
+    private func pump() {
+        guard role == .camera, inFlight == nil, let link, link.connectedPeer != nil,
+              remotePhotosAccess != false, let item = queue.pending.first else { return }
+        inFlight = item.id
+        let pending = queue.pending
+        status.sending = "\(item.kind.rawValue) 1 of \(pending.count)"
+        sendStatus()
+        CaptureDiagnostics.mark("transfer: sending \(item.label), attempt \(item.sendAttempts + 1)")
+        let started = Date()
+        sendFiles(item, index: 0, link: link, started: started)
+    }
+
+    private func sendFiles(_ item: TransferItem, index: Int, link: RemoteLink, started: Date) {
+        guard inFlight == item.id else { return }
+        guard index < item.files.count else {
+            let ms = Int(Date().timeIntervalSince(started) * 1000)
+            CaptureDiagnostics.mark("transfer: sent \(item.label) in \(ms) ms (\(String(format: "%.1f", Double(item.totalSize) / 1_000_000 / max(Double(ms) / 1000, 0.001))) MB/s); waiting for the remote's check")
+            // Saving to Photos on the remote can take a while for a video.
+            let wait = 30 + Double(item.totalSize) / 1_000_000
+            ackTimer?.invalidate()
+            ackTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+                guard let self, self.inFlight == item.id else { return }
+                CaptureDiagnostics.mark("transfer: no answer from the remote for \(item.label) after \(Int(wait)) s; will send again")
+                self.queue.record(failure: "The remote did not confirm; sending again", for: item.id)
+                self.inFlight = nil
+                self.retryLater()
+            }
+            return
+        }
+        let file = item.files[index]
+        let name = ["xfer", item.id, item.kind.rawValue, file.role, String(index), String(item.files.count),
+                    (file.name as NSString).pathExtension].joined(separator: "|")
+        link.sendFile(at: queue.fileURL(item, file), name: name) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.inFlight == item.id else { return }
+                if let error {
+                    CaptureDiagnostics.mark("transfer: sending \(file.role) of \(item.label) FAILED: \(error.localizedDescription); kept, will send again")
+                    self.queue.record(failure: "Sending failed: \(error.localizedDescription)", for: item.id)
+                    self.inFlight = nil
+                    self.retryLater()
+                } else {
+                    self.sendFiles(item, index: index + 1, link: link, started: started)
+                }
+            }
+        }
+    }
+
+    private func retryLater() {
+        guard !retryScheduled else { return }
+        retryScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            self.retryScheduled = false
+            self.pump()
+        }
+    }
+
+    private func handleAck(_ ack: TransferAck) {
+        ackTimer?.invalidate()
+        let result = queue.confirm(id: ack.id, remoteHashes: ack.hashes, saved: ack.saved, error: ack.error)
+        if inFlight == ack.id { inFlight = nil }
+        switch result {
+        case .done:
+            status.problem = nil
+            pump()
+        case .unknownItem:
+            pump()
+        case .hashMismatch:
+            status.problem = "A photo arrived damaged on the remote; sending it again"
+            retryLater()
+        case .notSaved(let reason):
+            status.problem = "Not saved on the remote: \(reason)"
+            retryLater()
+        }
+        sendStatus()
+    }
+
+    private func handlePhotosAccess(_ granted: Bool) {
+        remotePhotosAccess = granted
+        CaptureDiagnostics.mark("transfer: remote's Photos access \(granted ? "allowed" : "REFUSED")")
+        if granted {
+            if status.problem?.contains("Photos") == true { status.problem = nil }
+            pump()
+        } else if status.settings.destination != .cameraPhone {
+            var back = status.settings
+            back.destination = .cameraPhone
+            back.save()
+            CaptureDiagnostics.mark("transfer: save photos on set back to Camera phone (the remote may not save to Photos); \(status.waiting) item(s) still waiting")
+            status.settings = back
+            status.problem = "The remote may not save to Photos, so photos are saved on the camera phone. On the remote: Settings > justScope > Photos."
+        }
+        sendStatus()
+    }
+
+    // MARK: Both sides: messages
+
+    /// Main thread: a transfer message from the other phone.
+    func received(_ message: TransferMessage) {
+        if let status = message.status, role == .remote {
+            if self.status != status {
+                if self.status.settings != status.settings || self.status.waiting != status.waiting || self.status.problem != status.problem {
+                    CaptureDiagnostics.mark("transfer: remote: camera phone says \(status.settings.summary); \(status.waiting) waiting\(status.problem.map { ", problem: \($0)" } ?? "")")
+                }
+                self.status = status
+            }
+            // Remote/Both chosen (here or on the camera phone): this device must be allowed to add to Photos.
+            if status.settings.destination != .cameraPhone {
+                let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+                if auth == .notDetermined {
+                    Self.requestPhotosAccess { granted in self.link?.sendTransfer(TransferMessage(photosAccess: granted)) }
+                } else {
+                    let granted = auth == .authorized || auth == .limited
+                    link?.sendTransfer(TransferMessage(photosAccess: granted))
+                }
+            }
+        }
+        if let settings = message.setSettings, role == .camera { changeSettings(settings, from: "remote") }
+        if let ack = message.ack, role == .camera { handleAck(ack) }
+        if let granted = message.photosAccess, role == .camera { handlePhotosAccess(granted) }
+    }
+
+    private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
+            DispatchQueue.main.async { done(auth == .authorized || auth == .limited) }
+        }
+    }
+
+    // MARK: Remote side: files
+
+    /// Session queue, inside the delegate call (the temporary file is removed when it returns):
+    /// hashes the file and moves it into the inbox; saves and confirms once the item is complete.
+    func fileReceived(name: String, at url: URL?, error: Error?) {
+        let parts = name.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 7, parts[0] == "xfer", let count = Int(parts[5]) else {
+            CaptureDiagnostics.mark("transfer: remote: unexpected file \(name) ignored")
+            return
+        }
+        let id = parts[1], kind = TransferKind(rawValue: parts[2]) ?? .photo, role = parts[3], ext = parts[6]
+        if let error {
+            CaptureDiagnostics.mark("transfer: remote: receiving \(role) of \(id.prefix(8)) FAILED: \(error.localizedDescription)")
+            return
+        }
+        guard let url else { return }
+        let fm = FileManager.default
+        let dir = inbox.appendingPathComponent(id, isDirectory: true)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent("\(role).\(ext)")
+            try? fm.removeItem(at: dest)
+            try fm.moveItem(at: url, to: dest)
+            let hash = try TransferHash.sha256(fileAt: dest)
+            try Data(hash.utf8).write(to: dir.appendingPathComponent("\(role).sha256"))
+            let size = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value ?? 0
+            CaptureDiagnostics.mark("transfer: remote: received \(role) of \(kind.rawValue) \(id.prefix(8)), \(TransferQueue.megabytes(size)), sha256 \(hash.prefix(12))")
+        } catch {
+            CaptureDiagnostics.mark("transfer: remote: could not keep \(role) of \(id.prefix(8)): \(error.localizedDescription)")
+            return
+        }
+        let files = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter { !$0.hasSuffix(".sha256") }
+        guard files.count >= count else { return }
+        saveReceived(id: id, kind: kind, dir: dir, files: files)
+    }
+
+    private func saveReceived(id: String, kind: TransferKind, dir: URL, files: [String]) {
+        let fm = FileManager.default
+        var hashes: [String: String] = [:]
+        var urls: [String: URL] = [:]
+        for file in files {
+            let role = (file as NSString).deletingPathExtension
+            urls[role] = dir.appendingPathComponent(file)
+            hashes[role] = (try? String(contentsOf: dir.appendingPathComponent("\(role).sha256"), encoding: .utf8)) ?? ""
+        }
+        // Sent again after the first confirmation was lost: confirm, don't save a second copy.
+        if savedItems()[id] == hashes {
+            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) was already saved; confirming again, no second copy")
+            try? fm.removeItem(at: dir)
+            sendAck(TransferAck(id: id, hashes: hashes, saved: true, error: nil))
+            return
+        }
+        let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        guard auth == .authorized || auth == .limited else {
+            CaptureDiagnostics.mark("transfer: remote: cannot save \(id.prefix(8)), no Photos access (status \(auth.rawValue)); kept on the camera phone")
+            try? fm.removeItem(at: dir)
+            sendAck(TransferAck(id: id, hashes: hashes, saved: false, error: "this device may not add to Photos"))
+            return
+        }
+        PHPhotoLibrary.shared().performChanges({
+            let request = PHAssetCreationRequest.forAsset()
+            let options = PHAssetResourceCreationOptions()
+            options.shouldMoveFile = true
+            switch kind {
+            case .video:
+                if let video = urls["video"] { request.addResource(with: .video, fileURL: video, options: options) }
+            case .photo:
+                if let photo = urls["photo"] {
+                    request.addResource(with: .photo, fileURL: photo, options: options)
+                    if let raw = urls["raw"] { request.addResource(with: .alternatePhoto, fileURL: raw, options: options) }
+                } else if let raw = urls["raw"] {
+                    request.addResource(with: .photo, fileURL: raw, options: options)
+                }
+            }
+        }) { ok, error in
+            try? fm.removeItem(at: dir)
+            if ok { self.remember(id: id, hashes: hashes) }
+            CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) \(ok ? "saved in Photos" : "NOT saved: \(error?.localizedDescription ?? "unknown")")")
+            self.sendAck(TransferAck(id: id, hashes: hashes, saved: ok, error: ok ? nil : error?.localizedDescription))
+        }
+    }
+
+    private func sendAck(_ ack: TransferAck) {
+        DispatchQueue.main.async { self.link?.sendTransfer(TransferMessage(ack: ack)) }
+    }
+
+    private func savedItems() -> [String: [String: String]] {
+        savedLock.lock(); defer { savedLock.unlock() }
+        return (UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [String: String]]) ?? [:]
+    }
+
+    /// Remembers the last 300 items saved here, so a resend is not saved twice.
+    private func remember(id: String, hashes: [String: String]) {
+        savedLock.lock(); defer { savedLock.unlock() }
+        var saved = (UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [String: String]]) ?? [:]
+        saved[id] = hashes
+        var order = UserDefaults.standard.stringArray(forKey: Self.savedKey + "Order") ?? []
+        order.append(id)
+        while order.count > 300 { saved[order.removeFirst()] = nil }
+        UserDefaults.standard.set(saved, forKey: Self.savedKey)
+        UserDefaults.standard.set(order, forKey: Self.savedKey + "Order")
+    }
+}

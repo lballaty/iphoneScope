@@ -219,6 +219,8 @@ private struct Packet: Codable {
     var state: RemoteState?
     /// Camera to a turned-away remote: the name of the remote that has the camera.
     var busyWith: String? = nil
+    /// "Save photos on" (PhotoTransferService). Optional: builds without it ignore the field.
+    var transfer: TransferMessage? = nil
 }
 
 final class RemoteLink: NSObject, ObservableObject {
@@ -329,6 +331,7 @@ final class RemoteLink: NSObject, ObservableObject {
             CaptureDiagnostics.mark("link: network changed while \(self.connectedPeer == nil ? "not connected" : "connected to \(self.connectedPeer ?? "")") – \(text)")
         }
         CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote"), \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
+        PhotoTransferService.shared.attach(self, role: role)
         switch role {
         case .camera:
             advertise()
@@ -456,6 +459,21 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Camera side: send the review of the photo just taken. Safe to call from any thread.
     func sendReview(_ payload: Data) {
         send(kind: .review, payload: payload)
+    }
+
+    /// "Save photos on" message (PhotoTransferService). Safe to call from any thread.
+    func sendTransfer(_ message: TransferMessage) {
+        send(Packet(command: nil, state: nil, transfer: message))
+    }
+
+    /// Sends a file on the link's file channel (beside the live picture and the controls).
+    /// The completion runs on a framework queue; an error if not connected.
+    func sendFile(at url: URL, name: String, completion: @escaping (Error?) -> Void) {
+        guard let session, let peer = session.connectedPeers.first else {
+            completion(NSError(domain: "DigiScope.link", code: 1, userInfo: [NSLocalizedDescriptionKey: "not connected"]))
+            return
+        }
+        session.sendResource(at: url, withName: name, toPeer: peer) { error in completion(error) }
     }
 
     /// Sends a command. Slider commands are sent at most 15 times a second (the latest value
@@ -667,6 +685,7 @@ extension RemoteLink: MCSessionDelegate {
         }
         DispatchQueue.main.async {
             if self.unreadablePeer != nil { self.unreadablePeer = nil }
+            if let transfer = packet.transfer { PhotoTransferService.shared.received(transfer) }
             if let busy = packet.busyWith {
                 if self.cameraBusyWith != busy {
                     CaptureDiagnostics.mark("remote: camera phone is connected to another remote (\(busy)); asking again every \(Int(Self.busyRetryInterval)) s")
@@ -707,8 +726,14 @@ extension RemoteLink: MCSessionDelegate {
     }
 
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
-    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
-    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {
+        CaptureDiagnostics.mark("transfer: receiving \(resourceName.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) from \(peerID.displayName)")
+    }
+
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {
+        // Handled here, before returning: the framework removes the temporary file afterwards.
+        PhotoTransferService.shared.fileReceived(name: resourceName, at: localURL, error: error)
+    }
 }
 
 extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
