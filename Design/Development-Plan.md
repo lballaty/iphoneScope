@@ -147,6 +147,14 @@ Limits to keep in mind:
 
 ## Later
 
+- **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later"). To research before scheduling:
+  - **Which languages first:** where digiscoping and birding audiences are (likely German, French, Dutch, Spanish; check App Store Connect sales regions once live).
+  - **The app's text:** Apple's string catalog in Xcode. SwiftUI labels written as text literals (about 66 today) are picked up automatically. Messages built in code (about 30 on-screen messages, warnings and info texts) need marking for translation. Numbers, units and dates use the phone's own format. Fit check for longer words at 320 pt width (German).
+  - **Outside the app:** App Store listing and screenshots per language, What to Test, the README/website, the walkthrough video, support replies.
+  - **Translation:** machine draft plus a native-speaker check per language; who reviews, and the cost.
+  - **Cheap groundwork now:** new on-screen text goes through translatable strings, so later work stays small.
+  - Logs and diagnostics stay in English (for support).
+
 - **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
 - **Live streaming** (operator, 2026-12-11: "I want to be able to stream so that others can watch what I'm looking at"):
   1. try iOS screen broadcast from the remote (no work);
