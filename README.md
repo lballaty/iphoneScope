@@ -1,25 +1,27 @@
-# DigiScope
+# justScope
 
 **File:** README.md
-**Description:** User guide and build instructions for DigiScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or telescope).
+**Description:** User guide and build instructions for justScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or telescope).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
-**Last Updated:** 2026-12-10
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-setups): framings and configurations (Setups)
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f): app renamed justScope
 
-DigiScope is a camera app built for one job: taking sharp photos with an iPhone held to the eyepiece of a spotting scope or telescope.
+*justScope by SearchingFool Publishing (formerly DigiScope).*
 
-The built-in Camera app is hard to use for this. It switches lenses on its own, turns on macro mode, refocuses at the wrong moment, and makes you press the screen, which shakes the scope. DigiScope stays on one lens and gives you full manual control. A second iPhone can act as a remote with a live view, so you never have to touch the phone on the scope.
+justScope is a camera app built for one job: taking sharp photos with an iPhone held to the eyepiece of a spotting scope or telescope.
+
+The built-in Camera app is hard to use for this. It switches lenses on its own, turns on macro mode, refocuses at the wrong moment, and makes you press the screen, which shakes the scope. justScope stays on one lens and gives you full manual control. A second iPhone can act as a remote with a live view, so you never have to touch the phone on the scope.
 
 ## Install with TestFlight
 
-The easiest way to get DigiScope is the free public beta. You don't need a Mac.
+The easiest way to get justScope is the free public beta. You don't need a Mac.
 
 1. On your iPhone, open this link: **[https://testflight.apple.com/join/DJaf3JzU](https://testflight.apple.com/join/DJaf3JzU)**
 2. If asked, install Apple's free **TestFlight** app from the App Store, then open the link again.
 3. Tap **Accept**, then **Install**.
 
-DigiScope then appears on your home screen like any other app. TestFlight tells you when there's a new version. Each beta version works for 90 days, and a newer one is posted before then.
+justScope then appears on your home screen like any other app. TestFlight tells you when there's a new version. Each beta version works for 90 days, and a newer one is posted before then.
 
 If you'd rather build it yourself, see [Building and installing](#building-and-installing).
 
@@ -46,15 +48,15 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - An iPhone on iOS 18 or later. It's tested on an iPhone 12 (iOS 26) and an iPhone 13 (iOS 27).
 - A phone adapter that holds the iPhone's main camera centred on the eyepiece. This is strongly recommended; hand-holding works but is much harder.
 - A second iPhone, or an iPad, if you want the remote (optional). An iPad works as the remote only.
-- The TestFlight app, to install DigiScope from the [public beta](#install-with-testflight). Or, to build it yourself, a Mac with Xcode and an Apple developer account. See [Building and installing](#building-and-installing).
+- The TestFlight app, to install justScope from the [public beta](#install-with-testflight). Or, to build it yourself, a Mac with Xcode and an Apple developer account. See [Building and installing](#building-and-installing).
 
 ## Quick start
 
 1. Mount the iPhone on the scope so the **main (1x) camera** lines up with the eyepiece.
-2. Open DigiScope. Allow **Camera** access the first time.
+2. Open justScope. Allow **Camera** access the first time.
 3. Point the scope at your subject and centre it in the eyepiece.
 4. Open the **Zoom** tab and zoom in until the dark ring around the picture is gone.
-5. Tap your subject on the screen. DigiScope focuses there, sets the exposure, and locks both.
+5. Tap your subject on the screen. justScope focuses there, sets the exposure, and locks both.
 6. Press the round **shutter** button, or a **volume button**. With the default 2-second timer, the phone waits 2 seconds, then takes the photo once any shake has settled.
 7. The photo is saved to your **Photos** app. Allow Photos access the first time.
 
@@ -162,7 +164,7 @@ Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch
 
 #### Picture adjustments
 
-These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. DigiScope doesn't ask for your location, so its photos have none.
+These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
 
 | Setting | What it does |
 |---|---|
@@ -233,7 +235,7 @@ A routine that works well:
 8. For distant subjects, use **Burst** so the app keeps the sharpest shots, and set **Haze** (Colour → Picture) to Low or High. For a still subject in dull light, use **Stack** instead for a cleaner, less grainy photo.
 9. On the remote, tap the **last-photo thumbnail** and check **Centre 100%** to confirm it's sharp before moving on.
 
-**Waiting for a subject** (a perch, a nest, a feeder): frame the spot, focus, then in **Shoot** choose a **Trigger** sensitivity (start with **Med**) and turn on **Armed**. Leave the scope untouched. When something moves in, DigiScope takes the current mode by itself; **Video** records 10 seconds.
+**Waiting for a subject** (a perch, a nest, a feeder): frame the spot, focus, then in **Shoot** choose a **Trigger** sensitivity (start with **Med**) and turn on **Armed**. Leave the scope untouched. When something moves in, justScope takes the current mode by itself; **Video** records 10 seconds.
 
 **A series or timelapse** (activity at a nest, light changing, the Moon rising): frame and focus, set **Repeat** (for example every 10 s, 60 photos, timelapse on), set the timer to **Steady** so each shot waits for the scope to be still, and press the shutter once. Press it again (now a red square) to stop early.
 
@@ -256,7 +258,7 @@ Tap **Setups** in the top bar, on the camera phone or the remote. The sheet show
 Good to know:
 - Loading a configuration changes nothing that's saved. Change a setting afterwards and the configuration stays as it was; the sheet shows **changed** until you save over it or load another.
 - Renaming a configuration updates the framings that use it. Deleting one keeps its framings; they show **"… not found"** and load nothing until you pick another configuration.
-- After loading, DigiScope checks the camera really took every setting. If not, it says which one (for example **"the camera did not take focus"**); load it again.
+- After loading, justScope checks the camera really took every setting. If not, it says which one (for example **"the camera did not take focus"**); load it again.
 - Loading waits while a photo, video or Repeat run is in progress.
 - Both lists are kept on the camera phone, so they are the same whichever remote you use, and they survive app updates.
 
@@ -266,9 +268,9 @@ With a remote, you do everything from a second iPhone, including watching a live
 
 **Setting up**
 
-1. Install DigiScope on both phones.
-2. **Camera phone** (on the scope): open DigiScope and leave it on the camera screen.
-3. **Remote phone:** open DigiScope, tap **⋯**, then **Use this phone as remote**.
+1. Install justScope on both phones.
+2. **Camera phone** (on the scope): open justScope and leave it on the camera screen.
+3. **Remote phone:** open justScope, tap **⋯**, then **Use this phone as remote**.
 4. Allow **Local Network** access on both phones the first time they ask.
 5. Within a few seconds the remote shows **"Connected to …"** and the live picture. A green antenna appears on both phones.
 
@@ -295,16 +297,16 @@ With a remote, you do everything from a second iPhone, including watching a live
 - No Wi-Fi network or internet is needed. The phones connect to each other directly, as AirDrop does.
 - Keep **Wi-Fi and Bluetooth switched on** in Control Center on **both** phones. They don't need to be joined to a network. Airplane mode is fine as long as you turn Wi-Fi and Bluetooth back on.
 - The range is similar to AirDrop, roughly 10–30 m in the open.
-- One remote can be connected at a time. Any nearby phone running DigiScope as a remote can connect, so close the app on phones you don't want connected. A second remote (phone or iPad) shows **"The camera phone is connected to another remote"** with that remote's name, and connects by itself once the first one closes DigiScope (it checks every 10 seconds).
+- One remote can be connected at a time. Any nearby phone running justScope as a remote can connect, so close the app on phones you don't want connected. A second remote (phone or iPad) shows **"The camera phone is connected to another remote"** with that remote's name, and connects by itself once the first one closes justScope (it checks every 10 seconds).
 
 ## Using an iPad as the remote
 
 An iPad works as the **remote only**: its larger screen gives a big live picture for watching and framing. The camera is always an iPhone on the scope.
 
-- Install DigiScope on the iPad the same way as on a phone (TestFlight link, or build it yourself). It opens straight into the remote screen; it never asks for camera access and has no "Use this phone as camera" option.
-- Open DigiScope on the camera iPhone, keep the iPad close with **Wi-Fi and Bluetooth on**, and it connects as a phone remote does.
+- Install justScope on the iPad the same way as on a phone (TestFlight link, or build it yourself). It opens straight into the remote screen; it never asks for camera access and has no "Use this phone as camera" option.
+- Open justScope on the camera iPhone, keep the iPad close with **Wi-Fi and Bluetooth on**, and it connects as a phone remote does.
 - Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, Setups (framings and configurations), video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
-- The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of DigiScope.
+- The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of justScope.
 
 ## Digiscoping tips
 
@@ -314,7 +316,7 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 - **Use faster shutter speeds** (1/250 s or faster) for birds and wind. Raise ISO to keep the picture bright enough.
 - **Heat shimmer** over warm ground or sea ruins sharpness at long range. Shoot early in the day and use **Burst**.
 - **Lock colour** at the start of a session so a series of shots matches.
-- **The screen stays on** while DigiScope is open, so carry a power bank on long sessions.
+- **The screen stays on** while justScope is open, so carry a power bank on long sessions.
 
 **Tropics, ocean and islands**
 - **Haze** is strongest in the afternoon and over warm water. Mornings are clearest. Use **Haze: Low** (Colour → Picture) routinely and **High** for distant islands and ridges.
@@ -331,24 +333,24 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 
 | Problem | What to do |
 |---|---|
-| "Camera access is off" | Settings → DigiScope → turn on **Camera**. |
-| Photos don't save | A red **"… not saved – reason"** warning shows on both phones. Most often: Settings → DigiScope → **Photos** → choose **Add Photos Only** or **Full Access**. Also check the storage warning. |
+| "Camera access is off" | Settings → justScope → turn on **Camera**. |
+| Photos don't save | A red **"… not saved – reason"** warning shows on both phones. Most often: Settings → justScope → **Photos** → choose **Add Photos Only** or **Full Access**. Also check the storage warning. |
 | Red **"Phone too hot"** warning, or the camera stops | The phone is overheating (sun, case, long video or Repeat run). Shade it, pause, let it cool; iOS can stop the camera at this level. |
-| **"Camera paused"** warning | iOS took the camera: DigiScope went to the background, another app used the camera, or the phone is too hot. It clears by itself when the camera is back. |
+| **"Camera paused"** warning | iOS took the camera: justScope went to the background, another app used the camera, or the phone is too hot. It clears by itself when the camera is back. |
 | **"Video skipped n frames"** | The phone couldn't keep up (often heat). Turn off picture adjustments for video, or let the phone cool. |
-| Remote stays on "Looking for a phone…" | Check that Wi-Fi and Bluetooth are on for both phones. Check that both phones run the **same version** of DigiScope. Check Settings → Privacy & Security → **Local Network** → DigiScope is on, on both phones. Then switch the remote to camera and back to remote. |
+| Remote stays on "Looking for a phone…" | Check that Wi-Fi and Bluetooth are on for both phones. Check that both phones run the **same version** of justScope. Check Settings → Privacy & Security → **Local Network** → justScope is on, on both phones. Then switch the remote to camera and back to remote. |
 | Remote is connected but has no picture | Wait a few seconds. If nothing appears, switch the remote to camera and back. |
 | Picture is too soft | Use the loupe and adjust Focus by hand. Keep zoom at 3–4×: more only enlarges. Try a faster shutter (1/250 s or faster) and **Steady** or **Burst**. Then add a little **Detail** (Colour → Picture). |
 | Picture is grainy | Use **Stack** (Shoot tab) on still subjects, or a lower ISO with a steadier setup. |
 | Remote shows an error or won't connect after an update | Both phones must run the **same version**. Update both from TestFlight. |
-| **"… runs a different version of DigiScope"** | The phones are connected but run different versions, so the remote can't read the camera phone. Update DigiScope on both. |
+| **"… runs a different version of justScope"** | The phones are connected but run different versions, so the remote can't read the camera phone. Update justScope on both. |
 | Dark ring around the picture | Zoom in a little more, or re-centre the phone on the eyepiece. |
-| Volume buttons don't take photos | They only work while DigiScope is open on the camera screen. |
+| Volume buttons don't take photos | They only work while justScope is open on the camera screen. |
 | "Untrusted Developer" when opening | Settings → General → VPN & Device Management → your developer account → **Trust**. |
 
 ## Building and installing
 
-Most people should use the [TestFlight public beta](#install-with-testflight) instead. This section is for building DigiScope from this source code with Xcode and installing it on your own phone.
+Most people should use the [TestFlight public beta](#install-with-testflight) instead. This section is for building justScope from this source code with Xcode and installing it on your own phone.
 
 **Requirements:** a Mac with Xcode 26 or later, and an Apple developer account. A free account works, but apps signed with it expire after 7 days; with a paid account they last a year.
 
@@ -358,7 +360,7 @@ Most people should use the [TestFlight public beta](#install-with-testflight) in
    - In it, set `DEVELOPMENT_TEAM` to your Apple Team ID. Find it at developer.apple.com → Account → **Membership details**.
    - Set `PRODUCT_BUNDLE_IDENTIFIER` to something unique, such as `com.yourname.digiscope`.
    - Alternatively, skip this file and choose your team in Xcode under **Signing & Capabilities**. Xcode then saves the team into the project file, so don't commit that change if you share the code.
-3. Double-click **`DigiScope.xcodeproj`** to open it in Xcode.
+3. Double-click **`DigiScope.xcodeproj`** to open it in Xcode (the project keeps its original name, DigiScope).
 4. On the iPhone, turn on **Developer Mode**: Settings → Privacy & Security → Developer Mode → On, then restart and confirm.
 5. Connect the iPhone with a cable, unlock it, and tap **Trust** if it asks.
 6. Choose the iPhone in Xcode's device menu at the top of the window, and press **Run** (▶).
@@ -374,7 +376,7 @@ The camera doesn't work in the iOS Simulator. There, the app shows its controls 
 
 ## How it works
 
-For developers. The source is in `DigiScope/`:
+For developers. The source is in `DigiScope/` (the app's original working name; the code, project and bundle ID keep it):
 
 | File | Purpose |
 |---|---|

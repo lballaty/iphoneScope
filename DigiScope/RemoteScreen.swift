@@ -74,22 +74,22 @@ struct RemoteScreen: View {
                 ProgressView()
                 if let other = link.unreadablePeer {
                     // Connected, but its messages can't be read: the phones run different versions.
-                    Text("Connected to \(other), but it runs a different version of DigiScope.\nUpdate DigiScope on both devices.")
+                    Text("Connected to \(other), but it runs a different version of justScope.\nUpdate justScope on both devices.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
                 }
                 if let other = link.cameraBusyWith {
                     // The camera phone takes one remote at a time and has turned this one away.
-                    Text("The camera phone is connected to another remote (\(other)).\nClose DigiScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
+                    Text("The camera phone is connected to another remote (\(other)).\nClose justScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
                 }
                 if link.unreadablePeer == nil {
                     Text(DeviceKind.isPad
-                         ? "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
-                         : "Looking for a phone in Camera mode…\nOpen DigiScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
+                         ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
+                         : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .padding()
@@ -244,7 +244,7 @@ struct RemoteScreen: View {
                     .lineLimit(1)
                     .foregroundStyle(.green)
             } else {
-                Text("DigiScope Remote").font(.headline)
+                Text("justScope Remote").font(.headline)
             }
             Spacer(minLength: 4)
             if withSetups { setupsButton(maxWidth: DeviceKind.isPad ? 260 : 120) }

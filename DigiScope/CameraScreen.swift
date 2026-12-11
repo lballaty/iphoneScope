@@ -104,7 +104,7 @@ struct CameraScreen: View {
             }
             .onChange(of: link.unreadablePeer) { _, peer in
                 // A remote on another app version: its buttons would seem to do nothing.
-                if let peer { camera.show("Remote \(peer) runs a different version of DigiScope – update both") }
+                if let peer { camera.show("Remote \(peer) runs a different version of justScope – update both") }
             }
             .onChange(of: showSetups) { _, open in
                 CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (camera phone)")
@@ -118,7 +118,7 @@ struct CameraScreen: View {
             case .starting:
                 ProgressView().tint(.white)
             case .denied:
-                notice("Camera access is off.\nTurn it on in Settings → DigiScope.")
+                notice("Camera access is off.\nTurn it on in Settings → justScope.")
             case .failed(let text):
                 notice(text)
             case .running:
