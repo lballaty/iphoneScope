@@ -81,7 +81,7 @@ Limits to keep in mind:
 
 - **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
 - **Batch metadata correction tool** (small Mac tool on ExifTool, works on exported files), only if field use shows it's needed. Apple Photos owns captions and keywords; DFF only reads the metadata (controller research, 2026-12-11).
-- iPhone 13 test round when the device is available.
+- **iPhone 13 as the scope camera, compared with the iPhone 12** (operator, 2026-12-11: "once we do what we can with the iphone 12 we will do some more with iphone 13 and compare results"). Same scenes and settings on both: daylight detail, dusk/night noise, Stack and Burst, heat and battery over a long session, and the adapter's fit with the 13's diagonal lenses. Expected from the specs, to be measured: larger pixels (1.7 µm vs 1.4 µm) for night work; the A15 for heat and battery. Start with the full test round on the 13 (regression, settings, setups), devices returned to their found state.
 - Repo standards per aidevops (agent guide, operating facts, version and changelog files, tracker).
 - Licence for the public repo. Release plan (branch `release/releaseplan`, worker-c76746): operator to decide merge or keep.
 
