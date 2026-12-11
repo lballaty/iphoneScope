@@ -40,6 +40,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
+- [Sending diagnostics](#sending-diagnostics)
 - [Roadmap](#roadmap)
 - [Building and installing](#building-and-installing)
 - [How it works](#how-it-works)
@@ -360,7 +361,27 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 | **"… runs a different version of justScope"** | The phones are connected but run different versions, so the remote can't read the camera phone. Update justScope on both. |
 | Dark ring around the picture | Zoom in a little more, or re-centre the phone on the eyepiece. |
 | Volume buttons don't take photos | They only work while justScope is open on the camera screen. |
+| Something went wrong and you want us to look | Open the **⋯** menu and tap **Send diagnostics** (see [Sending diagnostics](#sending-diagnostics)). Add a line about what happened and roughly when. |
 | "Untrusted Developer" when opening | Settings → General → VPN & Device Management → your developer account → **Trust**. |
+
+## Sending diagnostics
+
+justScope keeps a log of what it does on your device: app start and stop, connections between the phones, every photo and video and whether it was saved, setting changes and which phone made them, warnings, battery and temperature. When something goes wrong, the log lets us see what happened.
+
+**To send it:**
+
+1. Tap the **⋯** button at the top right (camera phone, remote iPhone or iPad).
+2. Tap **Send diagnostics**. "Preparing diagnostics…" shows for a moment.
+3. If Mail is set up, a new message opens with the file attached. Write what happened and roughly when, then tap **Send**.
+4. Without Mail, the share sheet opens: choose AirDrop, Messages, Save to Files or another app.
+
+On the **remote**, one tap sends the logs of **both** phones: the remote fetches the camera phone's log over the connection between them (they must be connected). If the camera phone runs an older version, the remote sends its own log and says so in the file.
+
+**What the file contains:** a zip named `justScope-diagnostics-…zip` with the log (`app-log.jsonl`, and `app-log.1.jsonl` when there is an older part), crash and performance reports from iOS (folder `MetricKit`), and `summary.txt`: app version, phone model, iOS version, whether this phone is the camera or the remote, battery, temperature, permissions, the current settings and your saved setups.
+
+**What it does not contain:** no photos or videos, no location, nothing from other apps. The names and notes you type for framings and configurations appear **only in `summary.txt`**; in the log they are replaced by short tags such as `‹text 1a2b›`, and the summary shows which tag is which, so you can see exactly what you share.
+
+**Privacy:** the log stays on your device. justScope has no internet code and never uploads it; it leaves your device only when you send it yourself. It takes at most about 4 MB: when it is full, the oldest part is removed.
 
 ## Roadmap
 
@@ -376,6 +397,7 @@ What each test build brings. Plans change as testing shows what matters most; th
 - **Camera phone screen off** while you use the remote, to save battery.
 - **Movable loupe:** drag the magnified area anywhere, double-tap for the centre, tap inside it to focus. Works on the camera phone, the remote and the iPad.
 - **iPad remote** upright or sideways; **one remote at a time**, and a second remote is told why it can't connect.
+- **Send diagnostics:** a log kept on your device that you can send to us by email or AirDrop when something goes wrong; from the remote it includes the camera phone's log. Nothing leaves your device unless you send it.
 - **Fixes:** RAW photos while zoomed in no longer close the app (RAW is taken at 1×); no skipped frames at the start of a video; focus set by a tap or AF centre now stays put; the remote's sliders always show what the camera is doing.
 
 ### Build 4: in development
@@ -384,7 +406,6 @@ What each test build brings. Plans change as testing shows what matters most; th
 - **Save photos on:** the camera phone, the remote (iPhone or iPad), or both. Each photo is checked after sending, and nothing is lost if the link drops. RAW and video can be switched on or off.
 - **A shake meter that sees what the motion sensors can't:** movement measured from the picture itself, so **Steady** waits for truly calm moments; Burst keeps the frames with the least movement.
 - **Your setup recorded in every photo:** framing, configuration, mode and what took the shot (shutter, remote, Steady, motion trigger), visible in Photos under Info. Can be switched off.
-- **Send diagnostics:** a log kept on your device that you can send to us by email when something goes wrong. Nothing leaves your device unless you send it.
 - **Better low-light performance**, and clear notes when settings make the live picture slow or very dark.
 - **A Mac with an Apple chip as the remote.**
 
@@ -452,7 +473,9 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `RepeatRun.swift` | Repeat settings (interval, count/time limits, battery stop, timelapse rate) with clamping and the summary/clock text. The run itself is in `CameraModel` (a main-actor loop: limits checked before each shot and once a second while waiting; each saved photo kept as a temporary file for the timelapse). |
 | `TimelapseWriter.swift` | Joins a run's photos into an HEVC (or H.264) .mov: each photo decoded upright straight at ≤ 1920 px (ImageIO thumbnail decode, one at a time), fitted onto a fixed canvas, one frame each. AVFoundation + Core Image only, so it can be tested on a Mac. |
 | `SceneMotionDetector.swift` | Motion trigger: the centre 70% of each frame reduced to a 48×64 grey grid, normalised by its mean brightness, lined up with a slowly updated background (whole-picture shift found by search; 2 cells or more = phone/scope moved, start afresh), a sudden 3% change in overall brightness = light changed, start afresh; a cell changes when it differs from the background cell and its neighbours, and only cells in a solid patch count; changed cells keep their background (up to 5 s) so a new object doesn't fade. Fires when that fraction is over the sensitivity on 2 checks in a row (about 5 a second). Tested on the operator's scope photo: bumps up to 40 px, ±6 px wobble and a ±1.5 EV ramp never fire; a 150×120 px object fires at Med and High, an 80×60 px one at High. Core Image only. |
-| `CaptureDiagnostics.swift` | Opt-in diagnostics (launch argument `-diagCapture YES`): records the camera's bytes, the bytes saved, metadata summaries and timing marks to the app's Documents folder. |
+| `CaptureDiagnostics.swift` | Log calls: `mark(_:)` writes every line to the always-on log (`level`, `capture`, file and line are optional parameters); `beginCapture`/`endCapture` give each photo, burst, stack, video and timelapse a capture ID. Test mode (launch argument `-diagCapture YES`) adds the camera's bytes, the bytes saved, metadata summaries and timing marks (`log.jsonl`) in the app's Documents folder, and the high-rate lines (armed and detect ticks, loupe moves, the 10 s load line). |
+| `DiagnosticsLog.swift` | The always-on log (see below), the previous-session check, permission, battery and thermal change logging, and the MetricKit subscriber. |
+| `DiagnosticsSend.swift` | **Send diagnostics**: packs the log, the MetricKit reports and `summary.txt` into a zip (on the remote with the camera phone's zip, fetched over the link) and opens Mail or the share sheet. The support address is one constant, `DiagnosticsSupport.supportAddress` (a placeholder until chosen; Mail then opens without a recipient). |
 | `HazeFilter.swift` | Haze reduction: per-colour black-level (veil) removal, wide gentle local contrast, a little vibrance. Tuned on a real hazy landscape to avoid halos around bright water. |
 | `ExposureAnalysis.swift` | Histogram and blown-highlight mask from a 240 px copy of the live picture. |
 | `Overlays.swift`, `ReviewView.swift` | Histogram/warning overlays, the phone-warning strip, red night mode, last-photo review on the remote. |
@@ -463,3 +486,11 @@ Shoot-when-steady and the shake dot use Core Motion: the phone counts as still w
 The live picture is sent as portrait JPEGs, 540 px wide, at up to 12 frames per second. Only one frame is in flight at a time: the camera waits for the remote to acknowledge each frame, so the picture never lags behind on a slow link. In loupe mode the camera sends a quarter of the frame each way (one sixteenth of its area) around the remote's chosen point, at the live frames' own resolution: one camera pixel per picture pixel, not scaled down. The live frames are smaller than the sensor (1128×1504 on an iPhone 12, so a 282×376 crop; measured 2026-12-11), so the loupe shows more detail than the normal picture but less than the saved photo (use **Centre 100%** on the last photo for that).
 
 **Movable loupe.** The area is its centre in portrait picture coordinates (0–1, origin top-left), clamped to 1/8–7/8 so the crop stays inside the frame (`LoupeArea` in `Loupe.swift`). The remote sends `setPreviewLoupeArea(on:x:y:)` for on/off, the end of a drag and a double-tap, and `moveLoupe(x:y:)` during a drag (sent like a slider: the latest value, at most 15 a second). A tap at point p of the loupe (0–1) focuses at `area + (p − 0.5) / 4`. The camera phone's own loupe scales its preview 4× about an anchor chosen so the area sits in the middle of the screen, and maps a tap back through the same scale and the 3:4 picture's place on screen. Compatibility: the camera phone's state carries `loupeAreaSupported`; a remote sends the area only when it is there, and otherwise the old `setPreviewLoupe(Bool)` (centre only) with a note on screen. A camera phone treats `setPreviewLoupe` from an older remote as the centre. The log records loupe on/off, moves (at most twice a second), where each drag ended, each focus tap with its mapped point, and the camera's crop in pixels. Tests: `-diagCapture YES -diagLoupeTest YES` checks the maths at launch; `-diagLoupeScript camera|remote|remote-hold` drives the gestures' functions on a device and checks where the area and focus land (`LoupeScriptTest.swift`); `-diagLoupeOldCamera YES` makes a remote treat the camera phone as an older build.
+
+**Always-on log.** `Documents/Diagnostics/app-log.jsonl`, one JSON object per line, in every build and launch. Each line has `t` (UTC, milliseconds), `lvl` (`info`, `warning`, `error`), `ev` (the event), `src` (file and line that logged it), `cap` (capture ID such as `burst-3`, while a capture runs and on its save lines, including saves that finish after the shutter is free), `app` (version and build), `dev` (model identifier), `ios`, `role` (`camera`, `remote`, `iPad remote`), `sess` (8-character ID per launch) and `seq` (line number in the session). Lines are written on a background queue; at 2 MB the file becomes `app-log.1.jsonl` (the older one is removed), so at most two files are kept. More than 60 info lines in a second are dropped and counted (a warning line says how many); write failures go to `os_log` and are counted in the summary.
+
+Always logged: app start (launch number, version, device), foreground and background; permissions (camera, Photos add-only) at start, on return to the screen and on every request; battery level and charging, low power mode, thermal state, memory warnings; every command with its source (`on camera phone`, `from remote`; a slider drag gives the first value, at most two lines a second and the last); on-screen messages and camera status with the code path; warnings shown and cleared; each capture's start and end, `save queued` and `save done`, and each save result with the exact error; link events (found, inviting, connecting, connected, dropped or failed with the likely reason, advertising or browsing failures, unreadable messages); settings restored and saved; setups actions. Names and notes the user typed are written as `‹text tag›` (curly-quoted names and `CaptureDiagnostics.userText`); `summary.txt` maps the tags back.
+
+**Previous session.** The app records its state (`starting`, `on screen`, `in the background`, `terminating`) in `UserDefaults`. At the next start, a session that ended while on screen or starting is logged as a warning naming that session and its last line (a crash, a freeze, running out of memory, or a stop by Xcode); one that ended in the background is logged as normal. **MetricKit:** diagnostic reports (crashes, hangs, CPU and disk-write exceptions) and daily metrics are kept in `Documents/Diagnostics/MetricKit/` (newest 30), with one log line each.
+
+**Diagnostics from the remote.** Send diagnostics sends message kind 4 (`diagnosticsRequest`, with a request ID) to the camera phone, which answers with `MCSession.sendResource` of its own zip; the remote waits up to 30 s. Only a camera phone whose state has `diagnosticsSupported` is asked. Test switches (with `-diagCapture YES`): `-diagLogCapBytes N` rotates at N bytes; `-diagSendDiagnostics YES` opens Send diagnostics 4 s after the screen appears.
