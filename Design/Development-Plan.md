@@ -63,6 +63,23 @@ Both get on-screen notes and logging (worker-logging).
 | Setup recorded in every photo and video (caption plus XMP; QuickTime keys for video) | worker-steady | Design confirmed (`Design/Setup-Metadata-In-Photos.md`); groundwork done. |
 | Movable loupe (drag, double-tap to centre, tap to focus; phone, remote, iPad) | worker-loupe | Device pass 1 passed; pass 2 running. |
 | Patch-by-patch (local) alignment for shimmer | — | Not built: no gain on the 2026-12-11 material. The movement meter's shimmer log decides later. |
+| Fast shooting for moving subjects: shutter never held up, configurable burst, pre-capture (see below) | worker-steady, with the burst ranking item | Asked by the operator 2026-12-11 21:20 UTC. After build 3 ships. |
+
+### Fast shooting for moving subjects (operator, 2026-12-11)
+
+Operator: "we want to fire as quickly as possible": more photos in a burst, configurable; nothing stopping another shot as fast as the button is pressed; and pre-capture, also configurable.
+
+What holds it up today (read from `CameraModel.swift`, build 3):
+- The shutter stays grey from the press until the photo is **processed and saved to Photos**, not just until the sensor has taken it. A second press in that time is ignored.
+- Single photos ask for the best quality, which adds processing time per shot.
+- Burst takes its 10 photos one after another, each waiting for the previous one to finish, and the count (10, keep 3) is fixed.
+- There is no pre-capture.
+
+What to build:
+1. **Shutter free again as soon as the sensor has the picture.** Processing and saving run behind, in order, with a limit on how many can wait (shown on the shutter). A tap that cannot be taken is logged with the reason, never silently ignored. A "Fast shutter" switch trades a little per-photo quality for speed.
+2. **Burst, configurable:** number of shots, and keep the sharpest N or keep all. Two speeds: **full-quality burst** (full-size photos, requests overlapped) and **high-speed burst** (frames from the video stream, many per second at a lower resolution). The measured rate on the iPhone 12 goes in the info text.
+3. **Pre-capture, configurable** (off, or 0.5 to 2 s): the last moments before the press, kept in memory from the video stream and saved with the shot. The same applies to the motion trigger, so a take-off isn't missed. Heat and battery cost are measured before it can be left on.
+4. All of these settings are part of a configuration (setups). Remote and phone show and change them the same way, and the regression suite covers them: rapid taps by user simulation, counting photos taken against taps.
 
 Also before build 4 ships:
 - Outdoor re-tests: shake dot and Steady against real tremor, daylight 30 fps video, the setups AF-centre rerun.
