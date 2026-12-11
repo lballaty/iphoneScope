@@ -14,7 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): remote's loupe crops the chosen area
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): shown focus = where the lens went; adjustments logged per shot
 //
 
 import AVFoundation
@@ -68,6 +68,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var maxZoom: CGFloat = 10.0
     // Capture options
     @Published var rawSupported = false
+    /// Diagnostics only: the camera's own readback for the controls-test step last checked (ControlsTest.swift).
+    @Published var controlsReadback: ControlsReadback?
     @Published var rawEnabled = false
     @Published var captureMode: CaptureMode = .single
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
@@ -874,13 +876,22 @@ final class CameraModel: NSObject, ObservableObject {
             // lens position (device test 2026-12-11 18:20: locked at 0.000 and 1.000 instantly).
             device.observe(\.isAdjustingFocus, options: [.new]) { [weak self] dev, _ in
                 guard let self else { return }
+                // Logged both ways: an AF centre that never locked (settings test 2026-12-11 21:23,
+                // set B) left no trace of whether a scan started at all.
                 if dev.isAdjustingFocus {
-                    if dev.focusMode == .autoFocus { self.autofocusScanRunning.withLock { $0 = true } }
+                    if dev.focusMode == .autoFocus {
+                        self.autofocusScanRunning.withLock { $0 = true }
+                        CaptureDiagnostics.mark(String(format: "focus adjusting started (single-shot, lens %.3f)", dev.lensPosition))
+                    }
                     return
                 }
                 let ran = self.autofocusScanRunning.withLock { running -> Bool in
                     defer { running = false }
                     return running
+                }
+                if ran || dev.focusMode == .autoFocus {
+                    CaptureDiagnostics.mark(String(format: "focus adjusting stopped (mode %@, lens %.3f, single-shot scan seen: %@)",
+                                                   Self.focusModeName(dev.focusMode), dev.lensPosition, ran ? "yes" : "no"))
                 }
                 guard ran, dev.focusMode == .autoFocus else { return }
                 self.lockFocusAfterAutofocus()
@@ -939,8 +950,16 @@ final class CameraModel: NSObject, ObservableObject {
             // Log what the lens actually reached (not only what was asked), with the source, so
             // the remote's "link sent" and the camera's result can be matched by time.
             d.setFocusModeLocked(lensPosition: clamped) { _ in
-                CaptureDiagnostics.mark(String(format: "focus set: asked %.3f, lens now %.3f, mode %@ (asked by %@)",
-                                               clamped, d.lensPosition, Self.focusModeName(d.focusMode), source))
+                let reached = d.lensPosition
+                CaptureDiagnostics.mark(String(format: "focus set: asked %.4f, lens now %.4f, mode %@ (asked by %@)",
+                                               clamped, reached, Self.focusModeName(d.focusMode), source))
+                // The lens stops only at positions 1/255 apart, so it may not move at all. The lens
+                // observer fires only on a move; show where the lens really is, so both screens and
+                // the next ± start from the truth (unless a newer position was asked meanwhile).
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.lensPosition == clamped, reached != clamped else { return }
+                    self.lensPosition = reached
+                }
             }
         }
     }
@@ -1012,6 +1031,19 @@ final class CameraModel: NSObject, ObservableObject {
             if !manual, d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
                 d.exposurePointOfInterest = point
                 d.exposureMode = .autoExpose
+            }
+        }
+        // Log a single-shot autofocus that has not ended in a lock 3 s and 10 s later, with
+        // whether a scan was seen (settings test 2026-12-11 21:23: never locked, cause unknown).
+        for delay in [3.0, 10.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                self.withDevice { d in
+                    guard d.focusMode == .autoFocus else { return }
+                    let scanning = self.autofocusScanRunning.withLock { $0 }
+                    CaptureDiagnostics.mark(String(format: "autofocus still single-shot %.0f s after asking: lens %.3f, adjusting %@, scan seen %@",
+                                                   delay, d.lensPosition, d.isAdjustingFocus ? "yes" : "no", scanning ? "yes" : "no"))
+                }
             }
         }
     }
@@ -1788,6 +1820,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
+        CaptureDiagnostics.mark("shot \(shotsTaken + 1) (\(captureMode.rawValue)) taken with picture \(adjustments.logText)")
         do {
             switch captureMode {
             case .video:
@@ -1996,6 +2029,7 @@ final class CameraModel: NSObject, ObservableObject {
     @MainActor
     private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, success: String) async {
         let settings = adjustments
+        CaptureDiagnostics.mark("adjusting \(shots.count) photo(s) with picture \(settings.logText)")
         let context = processingContext
         let sink = reviewSink
         let (outcome, best) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?) in
@@ -2050,7 +2084,7 @@ final class CameraModel: NSObject, ObservableObject {
         // iOS throws "setPhotoQualityPrioritization: Unsupported when capturing RAW" (seen on iPhone 12,
         // iOS 26.6.2, 2026-12-10: crashed every launch via prepareCapture, and any Single + RAW shot).
         if settings.rawPhotoPixelFormatType == 0 {
-            settings.photoQualityPrioritization = fast ? .speed : .quality
+            settings.photoQualityPrioritization = fast || CaptureDiagnostics.singleSpeedPriority ? .speed : .quality
         }
         settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
         return settings
@@ -2132,6 +2166,13 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 self.processors[id] = processor
                 self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                // A capture iOS never finishes leaves its save, and every save queued after it,
+                // waiting for ever (fast shutter, device suite 2026-12-11 21:57: captures 8 and 9
+                // taken by the sensor, never delivered). Say so in the log.
+                self.sessionQueue.asyncAfter(deadline: .now() + 15) {
+                    guard self.processors[id] != nil else { return }
+                    CaptureDiagnostics.mark("capture \(id) NOT DELIVERED 15 s after it was asked (\(settings.photoQualityPrioritization == .speed ? "speed" : "quality"), RAW \(settings.rawPhotoPixelFormatType != 0), \(self.processors.count) captures in flight: \(self.processors.keys.sorted()))")
+                }
             }
         }
     }
@@ -2187,6 +2228,7 @@ final class CameraModel: NSObject, ObservableObject {
             screenDark: screenDark,
             setups: setupsState,
             loupeAreaSupported: true,
+            controlsReadback: controlsReadback,
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
             tapAction: tapAction
@@ -2208,6 +2250,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
             lastHandledCommand = command
             lastHandledTime = now
+            logCommand(command, source: source)
         }
         switch command {
         case .shutter(let delay): shutter(delay: delay)
@@ -2274,6 +2317,47 @@ final class CameraModel: NSObject, ObservableObject {
         case .setNightMode(let on): setNightMode(on)
         case .setScreenDark(let on): setScreenDark(on)
         case .setups(let action): handleSetup(action)
+        case .controlsTestStep(let id, let check): controlsTestStep(id, check: check, source: source)
+        }
+    }
+
+    /// Last time each slider's command was logged, and the newest one not yet logged (main).
+    private var commandLogAt: [String: Date] = [:]
+    private var commandLogPending: [String: RemoteCommand] = [:]
+
+    /// One log line for every command this phone carries out, with where it came from, so a
+    /// control that "does nothing" can be traced on the phone that executes it (device test
+    /// 2026-12-11: exposure, white balance, zoom, RAW, mode, trigger, picture and Repeat changes
+    /// had no such line). Slider commands at most 4 a second; the last value of a move always.
+    private func logCommand(_ command: RemoteCommand, source: String) {
+        guard CaptureDiagnostics.isEnabled else { return }
+        if case .controlsTestStep = command { return }
+        guard let key = command.sliderKey else {
+            CaptureDiagnostics.mark("command \(command) (asked by \(source))")
+            return
+        }
+        let now = Date()
+        if now.timeIntervalSince(commandLogAt[key] ?? .distantPast) >= 0.25 {
+            commandLogAt[key] = now
+            commandLogPending[key] = nil
+            CaptureDiagnostics.mark("command \(command) (asked by \(source))")
+            return
+        }
+        let first = commandLogPending[key] == nil
+        commandLogPending[key] = command
+        guard first else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, let last = self.commandLogPending.removeValue(forKey: key) else { return }
+            self.commandLogAt[key] = Date()
+            CaptureDiagnostics.mark("command \(last) (asked by \(source), last of a slider move)")
+        }
+    }
+
+    /// The remote's loupe as the stream actually crops it (frameQueue's values), for the controls test.
+    func streamLoupeReadback(_ completion: @escaping (Bool, LoupeArea) -> Void) {
+        frameQueue.async {
+            let on = self.streamLoupe, area = self.streamLoupeArea
+            DispatchQueue.main.async { completion(on, area) }
         }
     }
 

@@ -1,0 +1,113 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/run-all.sh
+# Description: The whole device regression suite on the wired camera phone and remote, in order:
+#              found state (preferences of both devices, crash-report lists), build and install,
+#              settings backup, capture regression, settings persistence, the all-controls test both
+#              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
+#              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
+#              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
+#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
+#              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-11
+source "${0:A:h}/lib.sh"
+UI=1; ONLY="regression settings controls loupe shutter ui"
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --no-ui) UI=0 ;;
+    --only) ONLY=$2; shift ;;
+    *) echo "unknown option $1"; exit 2 ;;
+  esac
+  shift
+done
+[[ $UI -eq 0 ]] && ONLY=${ONLY//ui/}
+say "run-all: $ONLY; results in $OUT"
+require_unlocked
+
+# Found state, before anything is installed or launched.
+prefs "$C" "$OUT/found-camera.plist"; prefs "$R" "$OUT/found-remote.plist"
+crashes "$C" > "$OUT/crashes-camera-before.txt"; crashes "$R" > "$OUT/crashes-remote-before.txt"
+if grep -q diagSettingsBackup "$OUT/found-camera.plist.txt"; then
+  say "NOTE: the camera phone already holds a settings backup from an earlier test: that backup is the user's"
+  say "      settings and is what the restore below puts back (diff checked against it)"
+fi
+
+# Build under test.
+if [[ ! -d $APP ]]; then
+  say "build (Release)"
+  xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configuration Release \
+    -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
+fi
+install_app "$C" "$APP" camera
+install_app "$R" "$APP" remote
+cam settings_backup 8 -diagSettingsTest backup
+
+for t in ${=ONLY}; do
+  case $t in
+    regression) zsh "$HERE/regression.sh" ;;
+    settings) zsh "$HERE/settings.sh" ;;
+    controls) zsh "$HERE/controls.sh" ;;
+    loupe) zsh "$HERE/loupe.sh" ;;
+    shutter) zsh "$HERE/shutter.sh" ;;
+    ui) zsh "$HERE/ui-tests.sh" ;;
+  esac
+done
+
+# Restore and compare with the found state.
+require_unlocked
+install_app "$C" "$APP" camera
+restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")"
+rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")"
+# The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
+for side in camera remote; do
+  line=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"put back keys[^"]*"' | tail -1)
+  if [[ -n $line && $line != *FAIL* ]]; then result "put-back-$side" PASS "${line#*: }"; else result "put-back-$side" FAIL "${line:-no put back keys line}"; fi
+done
+# Once more without arguments, as the user opens it.
+cam camera_plain 5
+rem remote_plain 5
+prefs "$C" "$OUT/after-camera.plist"; prefs "$R" "$OUT/after-remote.plist"
+crashes "$C" > "$OUT/crashes-camera-after.txt"; crashes "$R" > "$OUT/crashes-remote-after.txt"
+
+# Settings: the camera's saved settings must equal the found ones (or the found backup, if one was pending).
+python3 -I - "$OUT/found-camera.plist" "$OUT/after-camera.plist" "$OUT/found-remote.plist" "$OUT/after-remote.plist" > "$OUT/prefs-diff.txt" <<'EOF'
+import json, plistlib, sys
+def load(p):
+    with open(p, "rb") as f: return plistlib.load(f)
+def norm(v):
+    if isinstance(v, bytes):
+        try: return json.loads(v)
+        except ValueError: return v
+    return v
+ignore = {"diagCapture", "diagSettingsBackup", "isRemoteMode", "AppleLanguages"}
+bad = 0
+for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3], sys.argv[4], "remote")):
+    found, after = load(found_p), load(after_p)
+    if name == "camera" and "diagSettingsBackup" in found:
+        found = {**found, **found["diagSettingsBackup"]}
+    for k in sorted(set(found) | set(after)):
+        if k in ignore or k.startswith("diag"): continue
+        if norm(found.get(k)) != norm(after.get(k)):
+            bad += 1
+            print(f"{name}: {k} found {norm(found.get(k))!r} now {norm(after.get(k))!r}")
+print(f"settings differences: {bad}")
+EOF
+diffs=$(tail -1 "$OUT/prefs-diff.txt")
+if [[ $diffs == "settings differences: 0" ]]; then result found-state PASS "both devices' settings as found"; else result found-state FAIL "$diffs (see $OUT/prefs-diff.txt)"; fi
+
+newc=$(comm -13 <(sort "$OUT/crashes-camera-before.txt") <(sort "$OUT/crashes-camera-after.txt") | wc -l | tr -d ' ')
+newr=$(comm -13 <(sort "$OUT/crashes-remote-before.txt") <(sort "$OUT/crashes-remote-after.txt") | wc -l | tr -d ' ')
+if [[ $newc -eq 0 && $newr -eq 0 ]]; then result crash-reports PASS "none new"; else result crash-reports FAIL "$newc new on the camera phone, $newr on the remote"; fi
+
+if [[ -n $HANDBACK_APP && -d $HANDBACK_APP ]]; then
+  install_app "$C" "$HANDBACK_APP" camera
+  install_app "$R" "$HANDBACK_APP" remote
+  say "handed back with $HANDBACK_APP on both"
+fi
+
+say "SUMMARY"
+cat "$OUT/results.txt"
+grep -q " FAIL" "$OUT/results.txt" && { say "RESULT FAIL"; exit 1; }
+say "RESULT PASS"

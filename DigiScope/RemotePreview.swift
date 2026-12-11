@@ -6,7 +6,7 @@
 //              double-tap centres it, a tap focuses, and a mini-map shows where it is.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (drag, double-tap, mini-map)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): taps logged (acted or ignored outside the picture); picture marker for UI tests
 //
 
 import SwiftUI
@@ -94,10 +94,16 @@ struct RemotePreview: View {
                         .allowsHitTesting(false)
                 }
             }
+            .uiTestPictureMarker(rect)
             .contentShape(Rectangle())
             .onTapGesture { location in
                 // In loupe mode taps are handled by the loupe's touch surface.
-                guard loupeArea == nil, rect.contains(location) else { return }
+                // Touch log: every tap here, and whether it acted (only on the visible picture).
+                let acts = loupeArea == nil && rect.contains(location)
+                CaptureDiagnostics.mark(String(format: "touch: remote picture area tap at %.0f,%.0f pt (picture %.0f,%.0f %.0fx%.0f): %@",
+                                               location.x, location.y, rect.minX, rect.minY, rect.width, rect.height,
+                                               acts ? "focus there" : (loupeArea != nil ? "ignored (loupe surface handles taps)" : "ignored (outside the picture)")))
+                guard acts else { return }
                 tapMark = location
                 onTap(CGPoint(x: (location.x - rect.minX) / rect.width,
                               y: (location.y - rect.minY) / rect.height))

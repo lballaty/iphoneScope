@@ -14,3 +14,7 @@ xcuserdata/
 
 # Personal signing settings (team ID, bundle id) stay on this Mac only.
 Config/Local.xcconfig
+
+# Device-test settings (device IDs, bundle id) stay on this Mac only; Python caches.
+Tools/DeviceTests/config.local.sh
+__pycache__/

@@ -1,0 +1,30 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/settings.sh
+# Description: Every camera setting survives a relaunch and an app update (reinstall), for both test
+#              sets (A and B). Uses the app's -diagSettingsTest steps; the user's settings must have
+#              been backed up first (run-all.sh does it) and are restored by run-all.sh. Moved from the
+#              lead's /tmp/digiscope-settings-test.sh (2026-12-10).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f; moved by worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-10
+source "${0:A:h}/lib.sh"
+START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+require_unlocked
+rem remote_for_settings 4
+cam setA 16 -diagSettingsTest setA
+cam checkA_relaunch 10 -diagSettingsTest check
+say "update (reinstall)"; xcrun devicectl device install app --device "$C" "$APP" >/dev/null 2>&1
+cam checkA_after_update 10 -diagSettingsTest check
+cam setB 16 -diagSettingsTest setB
+cam checkB_relaunch 10 -diagSettingsTest check
+say "update (reinstall)"; xcrun devicectl device install app --device "$C" "$APP" >/dev/null 2>&1
+cam checkB_after_update 10 -diagSettingsTest check
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-camera.jsonl"
+L=$(log_since "$OUT/settings-camera.jsonl" "$START")
+echo "$L" | grep -o '"event":"settings test: [^"]*"' | grep 'check done\|FAIL' >> "$OUT/run.log"
+checks=$(echo "$L" | grep -c '"event":"settings test: check done')
+fails=$(echo "$L" | grep -o '"event":"settings test: FAIL[^"]*"' | sort -u)
+if [[ $checks -eq 4 && -z $fails ]]; then
+  result settings PASS "4 checks (A and B, relaunch and update), no FAIL"
+else
+  result settings FAIL "$checks of 4 checks ran; FAILs: ${fails:-none} (AF-centre focus in a dark scene is a known environmental failure)"
+fi

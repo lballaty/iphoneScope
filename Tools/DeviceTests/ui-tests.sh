@@ -1,0 +1,75 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/ui-tests.sh
+# Description: User-simulation UI tests with real touches (XCUITest target DigiScopeUITests): every
+#              control, human mistakes, empty areas and a seeded random session, first on the camera
+#              phone (remote app open on the other device), then on the remote (iPad sideways, then
+#              upright) with the camera app open. Each test's "UISIM … PASS|FAIL" lines are collected,
+#              and the two phones' logs are cross-checked step by step (check-controls-logs.py).
+#              Needs "Enable UI Automation" (Settings → Developer) on both devices.
+#              Env: UISIM_SEED (default 20261211), UISIM_MINUTES (default 5).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-11
+source "${0:A:h}/lib.sh"
+PROJECT="$HERE/../../DigiScope.xcodeproj"
+UIDD="$DERIVED_DATA-uitests"
+require_unlocked
+if [[ ! -d "$UIDD/Build/Products/Release-iphoneos/DigiScopeUITests-Runner.app" ]]; then
+  say "build UI tests"
+  xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
+    -derivedDataPath "$UIDD" build-for-testing > "$OUT/ui-build.txt" 2>&1 || { result ui-tests FAIL "UI test build failed ($OUT/ui-build.txt)"; exit 1; }
+fi
+
+# uitest <device> <name> <test id> [env assignments…]
+uitest() {
+  local dev=$1 name=$2 test=$3; shift 3
+  local since rc
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  say "UI test $name"
+  env TEST_RUNNER_UISIM_SEED="${UISIM_SEED:-20261211}" TEST_RUNNER_UISIM_MINUTES="${UISIM_MINUTES:-5}" "$@" \
+    xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
+    -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-$name.xcresult" test-without-building \
+    -only-testing:"DigiScopeUITests/$test" > "$OUT/ui-$name.txt" 2>&1
+  rc=$?
+  if grep -q "enabling automation mode" "$OUT/ui-$name.txt"; then
+    result "ui-$name" FAIL "UI automation is off on the device (Settings → Developer → Enable UI Automation)"
+    return
+  fi
+  local fails steps summary
+  steps=$(grep -c "^UISIM .* \(PASS\|FAIL\) –" "$OUT/ui-$name.txt")
+  fails=$(grep "^UISIM .* FAIL –" "$OUT/ui-$name.txt" | cut -c1-200)
+  summary=$(grep -o "UISIM .* SUMMARY .*" "$OUT/ui-$name.txt" | tail -1)
+  # The camera phone executes every step: its log and the remote's must line up.
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-camera.jsonl"
+  pull "$R" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-remote.jsonl"
+  # Steps where nothing should be carried out (empty-area touches, baselines, the session's final check).
+  local quiet
+  quiet=$(grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" "$OUT/ui-$name.txt" | awk '{print $3}' | paste -sd, -)
+  python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
+    --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt"
+  local logrc=$?
+  if [[ $rc -eq 0 && -z $fails && $logrc -eq 0 && $steps -gt 0 ]]; then
+    result "ui-$name" PASS "$steps steps; ${summary#*SUMMARY }; $(head -1 "$OUT/ui-$name-check.txt")"
+  else
+    result "ui-$name" FAIL "$steps steps; ${summary#*SUMMARY }; $(head -1 "$OUT/ui-$name-check.txt"); first FAILs: $(echo "$fails" | head -3 | tr '\n' ' ')"
+  fi
+  # A UI test run ends with the app closed: open it again so the device never idles into auto-lock.
+  launch "$dev" "$name" -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO)
+}
+
+xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+
+# 1. Operated on the scope phone; the remote just shows what happens.
+rem remote_watching 5
+for t in AllControls HumanMistakes EmptyAreas RandomSession; do
+  uitest "$C" "camera-$t" "CameraPhoneUserTests/test$t"
+done
+
+# 2. Operated on the remote; the camera phone runs normally. Sideways first (the operator's usual), then upright.
+cam camera_running 5
+for o in sideways upright; do
+  for t in AllControls HumanMistakes EmptyAreas; do
+    uitest "$R" "remote-$o-$t" "RemoteUserTests/test$t" TEST_RUNNER_UISIM_ORIENTATION=$o
+  done
+done
+uitest "$R" "remote-sideways-RandomSession" "RemoteUserTests/testRandomSession" TEST_RUNNER_UISIM_ORIENTATION=sideways
