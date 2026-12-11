@@ -147,6 +147,8 @@ final class PhotoTransferService: ObservableObject {
     }
 
     private func peerChanged(_ peer: String?) {
+        // A new connection: the camera phone has forgotten the remote's Photos access.
+        reportedPhotosAccess = nil
         guard role == .camera else { return }
         if peer == nil {
             remotePhotosAccess = nil
@@ -171,8 +173,8 @@ final class PhotoTransferService: ObservableObject {
             if settings.destination != .cameraPhone {
                 Self.requestPhotosAccess { granted in
                     if granted {
+                        self.reportPhotosAccess(true)
                         self.link?.sendTransfer(TransferMessage(setSettings: settings))
-                        self.link?.sendTransfer(TransferMessage(photosAccess: true))
                     } else {
                         CaptureDiagnostics.mark("transfer: remote: Photos access refused; setting not changed")
                         self.status.problem = "justScope may not add to Photos on this device. Allow it in Settings > justScope > Photos."
@@ -340,6 +342,7 @@ final class PhotoTransferService: ObservableObject {
     }
 
     private func handlePhotosAccess(_ granted: Bool) {
+        guard granted != remotePhotosAccess else { return }
         remotePhotosAccess = granted
         CaptureDiagnostics.mark("transfer: remote's Photos access \(granted ? "allowed" : "REFUSED")")
         if granted {
@@ -371,10 +374,15 @@ final class PhotoTransferService: ObservableObject {
             if status.settings.destination != .cameraPhone {
                 let auth = PHPhotoLibrary.authorizationStatus(for: .addOnly)
                 if auth == .notDetermined {
-                    Self.requestPhotosAccess { granted in self.link?.sendTransfer(TransferMessage(photosAccess: granted)) }
+                    if !askingPhotosAccess {
+                        askingPhotosAccess = true
+                        Self.requestPhotosAccess { granted in
+                            self.askingPhotosAccess = false
+                            self.reportPhotosAccess(granted)
+                        }
+                    }
                 } else {
-                    let granted = auth == .authorized || auth == .limited
-                    link?.sendTransfer(TransferMessage(photosAccess: granted))
+                    reportPhotosAccess(auth == .authorized || auth == .limited)
                 }
             }
         }
@@ -382,6 +390,19 @@ final class PhotoTransferService: ObservableObject {
         if let ack = message.ack, role == .camera { handleAck(ack) }
         if let granted = message.photosAccess, role == .camera { handlePhotosAccess(granted) }
         if message.dismissReminder == true, role == .camera { dismissReminder() }
+    }
+
+    /// Remote (main): access already reported on this connection, and a request on screen. Reported
+    /// only when it changes: answering every status with it made the phones message each other
+    /// in a loop (found in review before any device run, 2026-12-11).
+    private var reportedPhotosAccess: Bool?
+    private var askingPhotosAccess = false
+
+    private func reportPhotosAccess(_ granted: Bool) {
+        guard granted != reportedPhotosAccess else { return }
+        reportedPhotosAccess = granted
+        CaptureDiagnostics.mark("transfer: remote: Photos access \(granted ? "allowed" : "REFUSED"), told the camera phone")
+        link?.sendTransfer(TransferMessage(photosAccess: granted))
     }
 
     private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {
