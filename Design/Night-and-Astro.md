@@ -1,7 +1,7 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
@@ -172,6 +172,36 @@ The synthetic sensor had 50 hot pixels, corner glow and noise 0.01:
 ### README section (for "The control panel → Shoot", under Stack)
 
 > **Dark frames** (Stack, for night photos): hot pixels and sensor glow show up in long night exposures. Set a manual shutter and ISO, cap the scope, then choose **Dark → Take… → Take dark frames**. The app takes 8 frames in the dark and keeps their average. If light got in, it tells you and keeps nothing. From then on, every Stack at the same shutter and ISO (with the phone turned the same way) has them subtracted. **Remove dark frames** clears them.
+
+## 5. Ready-made night setups
+
+### How it works
+
+- **Offered once:** on the first launch with this build, four configurations are added to Setups as starting points, the same way as build 4's "Action": **Moon**, **Planets**, **Stars**, **Night scene**.
+- **Never over the user's own:** a configuration the user already has under one of these names is kept as it is, and is logged. Deleting or renaming one keeps it gone (not offered again).
+- **What each sets:** each starts from the user's current configuration, so zoom and focus stay theirs.
+
+| Name | Mode | Exposure | Also |
+|---|---|---|---|
+| Moon | Lucky, Moon | manual 1/250 s, ISO 200 | Detail 2 |
+| Planets | Lucky, Planet | manual 1/125 s, ISO 800 | Detail 2 |
+| Stars | Stack | manual 1 s (the iPhone's longest), ISO 1250 | night mode (red screen) |
+| Night scene | Stack | manual 1/4 s, ISO 800 | night mode (red screen) |
+
+- **All four:** RAW off, Repeat off, motion trigger off, exposure compensation 0, auto white balance.
+- **Values to confirm on a clear night:** the Moon's brightness through the scope varies with magnification and phase.
+- **Bright view is not part of a configuration.** It is a screen choice, like the grid.
+
+### Logging, self-checks and tests
+
+- **Logged:** each name, as `added (offered once): <summary>` or `not added – a configuration of that name already exists`.
+- **Self-check:** each added configuration is read back from the saved Setups and compared with what was built (`night setups SELF-CHECK PASS/FAIL`).
+- **Device test:** `Tools/DeviceTests/nightsetups.sh`, part `nightsetups`. It launches with `-diagNightSetupsOffer YES`, so the four are offered again for that launch, and checks that every name is judged, every addition reads back, and a plain relaunch offers nothing. The suite's settings restore puts the user's setups back exactly.
+- **No Mac check:** the configuration types live with the app's link code, which does not build on a Mac. The read-back self-check and the device test cover it.
+
+### README section (for "Framings and configurations (Setups)")
+
+> **Ready-made night configurations.** justScope adds **Moon**, **Planets**, **Stars** and **Night scene** to your configurations once, as starting points. Moon and Planets use Lucky mode with a short shutter; Stars and Night scene use Stack with a long shutter and the red night screen. Load one, adjust it to your scope and sky, and save it under your own name. A configuration you already had with one of these names is never replaced.
 
 ## README sections (to fold into README.md at merge)
 

@@ -615,6 +615,7 @@ final class CameraModel: NSObject, ObservableObject {
         } else {
             CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
         }
+        offerNightConfigurationsOnce()
         // What was restored counts as saved; the device reports locks back a moment later,
         // and the first check after that writes the settings if they really differ.
         savedSettings = SavedCameraSettings.load() ?? currentSettings()
