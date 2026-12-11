@@ -6,7 +6,7 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): Setups button and sheet (framings and configurations)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (drag, double-tap, mini-map, focus tap)
 //
 
 import AVKit
@@ -21,6 +21,11 @@ struct CameraScreen: View {
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var loupe = false
+    /// Where this phone's loupe looks (movable, 2026-12-11); saved when a move ends.
+    @State private var loupeArea = LoupeArea(text: UserDefaults.standard.string(forKey: CameraScreen.loupeAreaKey) ?? "")
+    static let loupeAreaKey = "cameraLoupeArea"
+    /// Size of the live picture's area on screen, for the loupe's maths.
+    @State private var previewSize = CGSize.zero
     @State private var tapPoint: CGPoint?
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
@@ -41,6 +46,12 @@ struct CameraScreen: View {
                 if !camera.screenDark {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
                 }
+                LoupeSelfTest.runIfRequested()
+                if LoupeScriptTest.mode == "camera" {
+                    // After the camera has started and the preview has its size.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { startLoupeScriptIfRequested() }
+                }
+                if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "camera phone, restored") }
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
@@ -64,6 +75,10 @@ struct CameraScreen: View {
             }
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
+            }
+            .onChange(of: loupe) { _, on in
+                tapPoint = nil
+                LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
             }
             .onChange(of: showAdjusted) { _, on in
                 camera.setLocalEnhanced(on, reason: "Enhanced chip, adjustments or phone temperature changed")
@@ -156,9 +171,18 @@ struct CameraScreen: View {
                         ClipMaskView(mask: mask)
                     }
                 }
-                // Loupe: magnify the centre of the preview to judge focus (does not affect the photo).
-                .scaleEffect(loupe ? 4 : 1)
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
+                // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
+                .scaleEffect(loupe ? LoupeArea.magnification : 1,
+                             anchor: loupe ? LoupeView.anchor(for: loupeArea, viewSize: previewSize) : .center)
                 .clipped()
+
+                if loupe {
+                    LoupeTouchSurface(onDrag: moveLoupe(by:),
+                                      onDragEnded: { saveLoupeArea(how: "moved") },
+                                      onDoubleTap: centreLoupe,
+                                      onTap: { loupeFocusTap(at: $0) })
+                }
 
                 if showGrid { GridOverlay().allowsHitTesting(false) }
                 PictureStatusRow(state: camera.snapshot,
@@ -184,7 +208,7 @@ struct CameraScreen: View {
                         .background(.black.opacity(0.7), in: Capsule())
                         .allowsHitTesting(false)
                 }
-                if let tapPoint, !loupe {
+                if let tapPoint {
                     Rectangle()
                         .stroke(Color.yellow, lineWidth: 1.5)
                         .frame(width: 70, height: 70)
@@ -198,6 +222,11 @@ struct CameraScreen: View {
                         Spacer()
                     }
                     .allowsHitTesting(false)
+                    LoupeMiniMap(area: loupeArea)
+                        .padding(.leading, 8)
+                        .padding(.bottom, fullScreen ? 96 : 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .allowsHitTesting(false)
                 }
                 if let n = camera.countdown {
                     Text("\(n)")
@@ -285,6 +314,65 @@ struct CameraScreen: View {
             }
         }
         .padding(.horizontal)
+    }
+
+    /// Loupe drag: the magnified picture follows the finger. On screen the picture is 4× its
+    /// fitted size, so a drag across the fitted width moves the area a quarter of the frame.
+    private func moveLoupe(by delta: CGSize) {
+        let r = LoupeView.pictureRect(in: previewSize)
+        guard r.width > 0, r.height > 0 else { return }
+        tapPoint = nil
+        loupeArea = loupeArea.dragged(by: CGSize(width: delta.width / r.width, height: delta.height / r.height))
+        LoupeLog.moving(loupeArea, phone: "camera phone")
+    }
+
+    private func saveLoupeArea(how: String) {
+        UserDefaults.standard.set(loupeArea.text, forKey: Self.loupeAreaKey)
+        LoupeLog.moved(loupeArea, phone: "camera phone", how: how)
+    }
+
+    /// A tap on the magnified picture focuses at the true frame position under the finger.
+    /// Returns the picture point focused (nil off the picture).
+    @discardableResult
+    private func loupeFocusTap(at screen: CGPoint) -> CGPoint? {
+        guard let p = LoupeView.picturePoint(fromScreen: screen, area: loupeArea, viewSize: previewSize) else {
+            CaptureDiagnostics.mark(String(format: "loupe tap (camera phone) at %.0f,%.0f is off the picture (view %.0fx%.0f, area %@): ignored",
+                                           screen.x, screen.y, previewSize.width, previewSize.height, loupeArea.logText))
+            return nil
+        }
+        tapPoint = screen
+        let onScreen = CGPoint(x: screen.x / max(previewSize.width, 1), y: screen.y / max(previewSize.height, 1))
+        LoupeLog.focusTap(loupePoint: onScreen, picturePoint: p, area: loupeArea, phone: "camera phone")
+        camera.tapToFocus(atDevicePoint: LoupeArea.devicePoint(fromPicturePoint: p))
+        return p
+    }
+
+    private func centreLoupe() {
+        tapPoint = nil
+        loupeArea = .centre
+        saveLoupeArea(how: "centred (double-tap)")
+    }
+
+    /// Diagnostics: the scripted loupe test (-diagLoupeScript camera), once the preview has a size.
+    private func startLoupeScriptIfRequested() {
+        let r = LoupeView.pictureRect(in: previewSize)
+        guard r.width > 0 else {
+            CaptureDiagnostics.mark("loupe script (camera phone): FAIL no preview size (\(previewSize))")
+            return
+        }
+        LoupeScriptTest.runIfRequested(.init(
+            phone: "camera phone",
+            isLoupeOn: { loupe },
+            setLoupe: { loupe = $0 },
+            area: { loupeArea },
+            setArea: { loupeArea = $0 },
+            drag: { moveLoupe(by: $0) },
+            dragEnded: { saveLoupeArea(how: "moved (script)") },
+            doubleTap: { centreLoupe() },
+            tap: { p in loupeFocusTap(at: CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height)) },
+            // Area moves by minus the drag over the fitted picture's size, divided by 4.
+            stepForHundredth: CGSize(width: -0.04 * r.width, height: -0.04 * r.height),
+            savedKeys: ["cameraLoupe", Self.loupeAreaKey]), phone: "camera")
     }
 
     /// Whether this phone's live view is showing the adjusted picture.

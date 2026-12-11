@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): setups command and state (framings and configurations)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe commands and state flag
 //
 
 import MultipeerConnectivity
@@ -38,8 +38,14 @@ enum RemoteCommand: Codable, Equatable {
     case setZoom(Double)
     /// Focus + meter at a point given in portrait picture coordinates (0...1, origin top-left).
     case focusAt(x: Double, y: Double)
-    /// Remote asks for a full-resolution centre crop (loupe) instead of the whole frame.
+    /// Remote asks for an unscaled centre crop (loupe) instead of the whole frame. Sent by
+    /// remotes on builds before the movable loupe, and to a camera phone that has no loupeAreaSupported.
     case setPreviewLoupe(Bool)
+    /// Movable loupe: on/off and the area's centre (portrait picture 0...1, origin top-left).
+    /// Sent only to a camera phone whose state has loupeAreaSupported (an older one can't read it).
+    case setPreviewLoupeArea(on: Bool, x: Double, y: Double)
+    /// The loupe area while it is being dragged (sent like a slider: latest value, 15 a second).
+    case moveLoupe(x: Double, y: Double)
     /// Remote received a preview frame; camera may send the next one.
     case frameAck
     case setRaw(Bool)
@@ -79,6 +85,7 @@ extension RemoteCommand {
         case .setManualExposure: return "manualExposure"
         case .setWhiteBalance: return "whiteBalance"
         case .setPicture: return "picture"
+        case .moveLoupe: return "loupe"
         default: return nil
         }
     }
@@ -154,6 +161,9 @@ struct RemoteState: Codable, Equatable {
     /// Saved framings and configurations, held by the camera phone. Optional: a camera phone on
     /// an older build sends none, and the remote says so instead of failing to read the state.
     var setups: SetupsState? = nil
+    /// The camera phone takes setPreviewLoupeArea / moveLoupe (movable loupe). Nil from an older
+    /// build: the remote then asks for the centre loupe and says the area can't be moved.
+    var loupeAreaSupported: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
