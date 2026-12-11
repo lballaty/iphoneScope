@@ -69,6 +69,9 @@ struct ControlPanel: View {
         .sheet(isPresented: $showRepeat) {
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
         }
+        // The open tab is saved; it changed on both devices in a test session with no record of
+        // why (2026-12-11), so every change is logged.
+        .onChange(of: tab) { old, new in CaptureDiagnostics.mark("panel tab \(old.rawValue) → \(new.rawValue)") }
     }
 
     // MARK: Focus
