@@ -1,0 +1,132 @@
+# Save photos on: camera phone, remote, or both (design for build 4)
+
+**File:** Design/Photo-Destination.md
+**Description:** Design for choosing which device keeps the photos taken: the camera phone, the remote (iPhone or iPad), or both, without losing any photo when the link drops. Status: **proposal, awaiting the operator's confirmation**; nothing is built yet.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
+**Created:** 2026-12-11
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink)
+
+## What the operator asked for (2026-12-11, operator's words in quotes)
+
+- The remote and the camera phone should "talk directly" in the field (no shared Wi-Fi network). That is Part 1 of the
+  assignment, the connection speed fix. This design relies on it.
+- "to be able to configure which camera will hold the photos that are taken – this of course applies also to ipad if
+  it is the remote".
+
+## How it works today (build 3)
+
+- Every photo, burst, stack, RAW and video is saved to Photos **on the camera phone**. All of it goes through one
+  place in the code (`PhotoLibrary.save` / `PhotoLibrary.saveVideo` in `PhotoCapture.swift`).
+- The remote gets only a **review**: a small overview of the photo plus a full-resolution centre crop. It never gets
+  the photo file itself.
+
+## Proposal
+
+### 1. The setting
+
+**Save photos on:** `Camera phone` (today's behaviour, the default) · `Remote` · `Both`.
+
+- The iPad counts as a remote. It behaves exactly like an iPhone remote.
+- Shown in the settings on **both** devices. Changed from either one, like the other link settings. The camera phone
+  holds the value and sends it to the remote.
+- `Remote` and `Both` describe **whichever remote is connected**. Photos taken while no remote is connected wait on the
+  camera phone (section 3) and go to the next remote that connects. *Question Q3 below.*
+
+### 2. What "saved" means for each choice
+
+| Choice | Camera phone's Photos | Remote's Photos | Camera phone deletes its copy |
+|---|---|---|---|
+| Camera phone | yes, at once (as today) | no | never |
+| Both | yes, at once | yes, when sent | never (it is a second copy) |
+| Remote | **no**; kept in the app's own storage until the remote confirms | yes, when sent | after the remote confirms it is in the remote's Photos |
+
+With `Remote`, a photo is **never only in transit**: the camera phone keeps its file until the remote says "saved in
+Photos". If the remote reports a save failure, the camera phone keeps the photo and shows the failure.
+
+### 3. Nothing lost
+
+- **Queue on the camera phone.** Every photo that must reach the remote is written to a queue folder inside the app
+  (Application Support, not the cache, so iOS does not purge it), together with a small record of what it is
+  (photo, RAW, stack, video), when it was taken, and its size.
+- **The queue survives an app relaunch or crash.** On start, the camera phone reads the queue folder and resumes.
+- **Sending:** one item at a time over the direct link, in the order taken, as a file transfer (not the live-picture
+  channel, so the live picture and the controls keep working while it sends). The remote saves the item to its
+  Photos, then confirms. Only then is the item removed from the queue.
+- **Link drops mid-transfer:** the partly sent item stays queued and is sent again from the start on the next
+  connection. A duplicate is impossible, because the remote confirms by item ID and ignores an ID it has already
+  saved.
+- **Shown on both screens:** "3 photos waiting to send" (and "sending 2 of 3" while it sends), on the camera phone
+  and on the remote. Shown in red if a send or save failed, with the reason.
+- **Logged:** each item queued, sent (bytes, ms), confirmed, failed (reason), and the queue size at every start.
+- **Storage guard:** if the camera phone's free storage gets low while photos are waiting, the existing storage
+  warning says so and names the waiting photos. *Question Q4 below.*
+
+### 4. Photos permission on the remote
+
+- The remote needs **add-only** Photos access (it can add photos but never sees the library). This is the same access
+  the camera phone already asks for.
+- It is asked for **when `Remote` or `Both` is first chosen**, on the remote, not at app start.
+- If it is refused: the setting goes back to `Camera phone`, and both screens say "The remote may not save to Photos.
+  Allow it in Settings > DigiScope > Photos." Nothing is sent until access is given, so nothing is lost.
+
+### 5. Where the setting lives: not in Setups
+
+**Recommendation: keep "Save photos on" out of the saved configurations (Setups).** It is saved on its own on the
+camera phone and survives a relaunch.
+
+Why:
+- A configuration describes **how the camera shoots** (zoom, focus, exposure, mode). Where photos end up describes
+  **which devices are in use today**. Loading "Moon, 2x" should not silently stop photos reaching the iPad.
+- With `Remote`, loading a configuration saved without a remote would leave photos waiting for a remote that is not
+  coming, or the reverse.
+- It matches screen-off, which is kept out of configurations because it is about the moment, not the shot.
+
+If the operator prefers it inside configurations, it fits there without design changes; say so in the confirmation.
+
+## Sizes and transfer time (to inform Q1)
+
+Measured from the lead's iPhone 12 logs (2026-12-11, 12 MP camera):
+
+| Item | Size |
+|---|---|
+| Photo (HEIC), single, stack or burst result | 0.9–5.9 MB (most 4–6 MB) |
+| RAW (DNG) | about 10 MB per photo, sent **in addition to** the HEIC |
+| Video, 1920 px HEVC | not measured yet; roughly tens of MB per minute (to be measured) |
+
+The lead's planning figure of about 25 MB per RAW applies to 48 MP ProRAW, which the iPhone 12 does not shoot. It
+could apply to a later camera phone.
+
+**Transfer time over the direct link: not measured yet.** It needs the devices (after Part 1, with the lead's go). I
+will measure a 5 MB photo, a 10 MB RAW and a 1-minute video with no shared Wi-Fi network and add the numbers here
+before building. Until then: the live picture already carries about 10 frames a second over this link, so a 5 MB
+photo is expected to take seconds, not minutes. Unverified.
+
+## Questions for the operator
+
+- **Q1. What is sent to the remote?** (a) photos, stack and burst results only (recommended for build 4: small, fast,
+  covers the field use) · (b) also RAW (about 10 MB more per photo) · (c) also video. Anything not sent stays on the
+  camera phone, as today, even with `Remote` chosen, and the screen says so.
+- **Q2. With `Remote`, should a photo that has reached the remote also be removed from the camera phone?** The proposal
+  says yes: the camera phone never puts it in its own Photos, and deletes its app copy once the remote confirms. Say
+  "keep a copy" and `Remote` becomes the same as `Both`.
+- **Q3. If no remote is connected when a photo is taken with `Remote` chosen:** (a) keep it waiting on the camera
+  phone and send it to the next remote that connects (proposed) · (b) save it on the camera phone instead.
+- **Q4. If the camera phone's storage runs low while photos are waiting to be sent:** (a) warn only (proposed) ·
+  (b) also save the waiting photos to the camera phone's Photos.
+- **Q5. Setups:** keep the setting out of configurations (recommended, section 5)?
+
+## Not in this design
+
+- Choosing per photo. The setting applies to everything taken until it is changed.
+- Sending photos already in the library before the setting was changed.
+- More than one remote at a time (the camera phone already takes one remote at a time).
+
+## Tests before "done" (once built)
+
+- Phone remote and iPad remote, each with `Remote` and `Both`: photos arrive and appear in the remote's Photos;
+  with `Remote`, none appear in the camera phone's Photos.
+- Link dropped mid-transfer (remote's Wi-Fi and Bluetooth off, then on): the item is resent, no duplicate, nothing lost.
+- Camera app relaunched with 3 items queued: the queue survives and is sent on reconnect.
+- Photos permission refused on the remote: the setting falls back and says why; nothing is lost.
+- Regression and settings test pass; devices returned to their found state.
