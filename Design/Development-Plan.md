@@ -24,6 +24,33 @@ Rules for every build:
 | 2 | Uploaded, never submitted; skipped | Superseded. |
 | 3 | `main` `0f0b9d7`, on the iPhone 12 and iPad for the operator's testing | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. **Next:** operator tests → build number 3 → upload (operator's OK). |
 
+## Tonight (2026-12-11 evening): build 3 hardening, overnight with the operator offline
+
+Found by the operator on the devices and fixed on `main` (device test pending in the overnight suite):
+- **Focus:** a tap or AF centre left the camera in "auto once", so no position was saved and the next launch hunted. The fix locks after the scan has run (`ebaaf83`, `cad72c3`).
+- **The remote's sliders didn't follow the camera** (∞ and ± changed the phone but not the iPad's slider). Fixed in `cad72c3`.
+- **Correlated logging on both devices** for camera controls (`cad72c3`).
+- A simulator running the app as a camera **hijacked the iPad remote**. Process rule now; product fix on `feat/link` (simulators use their own link; the remote names its camera).
+
+Explained, not defects:
+- a 1 s manual shutter made the live picture refresh once a second (looked like focus hunting);
+- EV −3 plus a locked exposure made the picture black.
+
+Both get on-screen notes and logging (worker-logging).
+
+**Overnight (workers, wired devices):**
+- the all-controls test both ways;
+- **user-simulation touch tests (XCUITest)**: double taps, long holds, sliders released off the track, empty-area taps, both devices at once, a random seeded session;
+- the device regression suite moved into `Tools/DeviceTests/` with `run-all.sh`;
+- every FAIL through `/troubleshoot`;
+- then build 3 = passing `main`, build number 3, archive checked. **Upload only with the operator's OK.**
+
+**Waiting for the operator:**
+- the Apple Camera low-light comparison (worker-steady's probe is done without it);
+- the iPad reinstall for the Photos permission test;
+- the daylight checks (dot/Steady, AF, shimmer at 2–3×);
+- the decisions on tap behaviour ("Focus only" vs "Focus and exposure"), the support email address, user-triggered direct sending of diagnostics, and free vs. tip jar.
+
 ## Build 4 (in progress, four workers)
 
 | Item | Worker | State |
@@ -80,6 +107,12 @@ Limits to keep in mind:
 ## Later
 
 - **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
+- **Live streaming** (operator, 2026-12-11: "I want to be able to stream so that others can watch what I'm looking at"):
+  1. try iOS screen broadcast from the remote (no work);
+  2. "Go live" with the clean picture from the remote to YouTube/Twitch (scope phone stays offline);
+  3. nearby view-only watchers;
+  4. a hosted watch link: not planned.
+- **Logs from testers:** email via "Send diagnostics" now; later one upload service used by a website form and, when online, a user-triggered direct send from the app.
 - **Cheap devices as the remote** (operator, 2026-12-11: "it might be interesting to have a cheap old phone potentially be the remote since it doesn't have to do much … or an android tablet or phone"):
   - **Old iPhones:** with today's minimum (iOS 18), an iPhone XR, XS or SE 2nd gen works as remote without changes. Confirm on such a phone. Supporting the iPhone 8/X needs the minimum lowered to iOS 16 (moderate work; test on a real iPhone 8). Decide after the first check.
   - **Android remote app (phone and tablet), remote only**, as the first Android product: smaller than the camera app, on the cross-platform link. In the field, the Android device creates a local-only hotspot and the iPhone joins it (Apple's direct link and Android's Wi-Fi Direct don't interoperate; Bluetooth is too slow for the live picture).
