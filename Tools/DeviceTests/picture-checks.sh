@@ -1,0 +1,71 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/picture-checks.sh
+# Description: Device test of the live-picture checks (CameraPictureChecks.swift), on a wired camera phone and
+#              remote with the build under test installed. The oracle is the always-on log (app-log.jsonl) on
+#              both phones:
+#              1. dark  (-diagPictureCheck dark: shortest shutter, lowest ISO): camera "picture very dark … likely
+#                 cause: manual …", the "Picture very dark – manual …" warning, and the note shown on the remote;
+#              2. long  (-diagPictureCheck long: 1/2 s): "long shutter 1/2 s", "live picture slow: … fps", the
+#                 "Long shutter (1/2 s)" warning on the camera and the note shown on the remote;
+#              3. nudge (-diagNudgeLens YES): "focus: lens moved while locked";
+#              4. no "log self-check:" line in either log.
+#              The user's settings are backed up first (after putting back a pending backup) and restored at the end.
+#              Takes no photos.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
+# Created: 2026-12-11
+source "${0:A:h}/lib.sh"
+require_unlocked
+
+plain() {
+  xcrun devicectl device process launch --device "$1" --terminate-existing "$B" -- \
+    -isRemoteMode $([[ $2 == camera ]] && echo NO || echo YES) >/dev/null 2>&1 || { say "STOP: $2 launch failed"; exit 2; }
+}
+
+# ev_since <file> <UTC ISO>: the always-on log's events since a time.
+ev_since() { python3 -I -c 'import json,sys
+for l in open(sys.argv[1], encoding="utf-8"):
+    try: j = json.loads(l)
+    except ValueError: continue
+    if j.get("t", "") >= sys.argv[2]: print(j.get("lvl", ""), j.get("ev", ""))' "$1" "$2" 2>/dev/null; }
+
+expect() {  # expect <name> <file> <since> <regex> <note>
+  if ev_since "$2" "$3" | grep -qE -- "$4"; then result "$1" PASS "$5"; else result "$1" FAIL "no line matching: $4"; fi
+}
+
+cam settings_restore_first 10 -diagSettingsTest restore
+cam settings_backup 8 -diagSettingsTest backup
+plain "$R" remote; sleep 3
+
+for check in dark long; do
+  since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+  cam "picture_check_$check" 22 -diagPictureCheck $check
+  pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/pc-$check-camera.jsonl"
+  pull "$R" Documents/Diagnostics/app-log.jsonl "$OUT/pc-$check-remote.jsonl"
+  if [[ $check == dark ]]; then
+    expect pc-dark-log "$OUT/pc-dark-camera.jsonl" "$since" '^warning picture very dark: .*likely cause: manual' "camera logged it with its cause"
+    expect pc-dark-note "$OUT/pc-dark-camera.jsonl" "$since" 'warning amber: Picture very dark – manual' "note set on the camera phone"
+    expect pc-dark-remote "$OUT/pc-dark-remote.jsonl" "$since" 'warning shown in full .*: dark' "note shown on the remote"
+  else
+    expect pc-long-log "$OUT/pc-long-camera.jsonl" "$since" 'long shutter 1/2 s: live picture updates slowly' "long shutter logged"
+    expect pc-long-fps "$OUT/pc-long-camera.jsonl" "$since" '^warning live picture slow: [0-9.]+ fps' "low frame rate logged with its reason"
+    expect pc-long-note "$OUT/pc-long-camera.jsonl" "$since" 'warning amber: Long shutter \(1/2 s\)' "note set on the camera phone"
+    expect pc-long-remote "$OUT/pc-long-remote.jsonl" "$since" 'warning shown in full .*: slowView' "note shown on the remote"
+  fi
+done
+
+since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+cam lens_nudge 14 -diagNudgeLens YES
+pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/pc-nudge-camera.jsonl"
+expect pc-lens-moved "$OUT/pc-nudge-camera.jsonl" "$since" '^warning focus: lens moved while locked' "lens move while locked logged"
+
+for side in camera remote; do
+  f="$OUT/pc-long-$side.jsonl"; [[ $side == camera ]] && f="$OUT/pc-nudge-camera.jsonl"
+  if ev_since "$f" "2000" | grep -q "log self-check:"; then result "pc-self-check-$side" FAIL "self-check line present"; else result "pc-self-check-$side" PASS "none"; fi
+done
+
+cam settings_restore 10 -diagSettingsTest restore
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/pc-restore.jsonl"
+grep -q "settings test: restore – the user's settings are back" "$OUT/pc-restore.jsonl" \
+  && result pc-settings-restored PASS "the user's settings are back" || result pc-settings-restored FAIL "no restore line"
+plain "$C" camera; sleep 3; plain "$R" remote
+say "picture checks done: $OUT"

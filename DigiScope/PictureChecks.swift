@@ -1,0 +1,160 @@
+//
+// File: DigiScope/PictureChecks.swift
+// Description: The live-picture checks behind four always-on log lines and notes (lead additions 2026-12-11
+//              18:17 and 18:24, after a night where the picture went black and smeared with nothing on screen
+//              or in a log to say why). Free of UIKit so the decisions are tested on the Mac
+//              (Tools/LogTests/run.sh):
+//              - DarkPictureWatch: mean brightness of the live picture below 0.06 (0–1) for 2 s is "very dark";
+//                back above 0.10 for 1 s clears it. darkCause names the settings that explain it.
+//              - FrameRateWatch: live frames counted per second; below 5 fps for 2 s is "slow".
+//              - LongShutter: a shutter of 1/4 s or longer makes the live picture update slowly.
+//              - LensLockWatch: the lens moving while focus is locked, other than a move the app asked for in
+//                the last 1.5 s, is an anomaly (logged as a warning with old and new positions).
+//              - meanLuma: average of a sparse grid of 8-bit samples (the Y plane of the camera's frames).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
+// Created: 2026-12-11
+//
+
+import Foundation
+
+enum PictureChecks {
+    /// Average of a grid of `columns` × `rows` 8-bit samples (0–1). `fullRange` false: video range
+    /// (16–235) is stretched to 0–1. Returns nil for an empty picture.
+    static func meanLuma(base: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int,
+                         bytesPerSample: Int = 1, sampleOffset: Int = 0, fullRange: Bool = true,
+                         columns: Int = 16, rows: Int = 12) -> Double? {
+        guard width > 0, height > 0, columns > 0, rows > 0 else { return nil }
+        var total = 0
+        for r in 0..<rows {
+            let y = (r * 2 + 1) * height / (rows * 2)
+            let row = base + y * bytesPerRow
+            for c in 0..<columns {
+                let x = (c * 2 + 1) * width / (columns * 2)
+                total += Int(row.load(fromByteOffset: x * bytesPerSample + sampleOffset, as: UInt8.self))
+            }
+        }
+        let mean = Double(total) / Double(columns * rows)
+        let value = fullRange ? mean / 255 : (mean - 16) / 219
+        return min(1, max(0, value))
+    }
+
+    /// The settings that explain a very dark picture, in the user's words ("EV −3, exposure locked").
+    /// Empty when none do (auto exposure at EV 0: the scene itself is dark).
+    static func darkCause(bias: Float, exposureLocked: Bool, manual: Bool, duration: Double, iso: Float) -> [String] {
+        var parts: [String] = []
+        if bias <= -0.5 { parts.append(String(format: "EV %@%.1f", bias < 0 ? "−" : "", abs(bias))) }
+        if manual {
+            parts.append("manual \(shutterText(duration)) ISO \(Int(iso.rounded()))")
+        } else if exposureLocked {
+            parts.append("exposure locked")
+        }
+        return parts
+    }
+
+    /// "1/250 s", "1/2 s", "1 s", "2.5 s".
+    static func shutterText(_ seconds: Double) -> String {
+        guard seconds > 0 else { return "? s" }
+        if seconds >= 1 { return seconds == seconds.rounded() ? "\(Int(seconds)) s" : String(format: "%.1f s", seconds) }
+        return "1/\(Int((1 / seconds).rounded())) s"
+    }
+}
+
+/// Very dark live picture, with hysteresis.
+struct DarkPictureWatch {
+    static let darkBelow = 0.06
+    static let clearAbove = 0.10
+    static let darkFor = 2.0
+    static let clearFor = 1.0
+
+    private(set) var isDark = false
+    private var since: Double?
+
+    /// Feeds one measurement; returns the new state when it changes.
+    mutating func update(mean: Double, at t: Double) -> Bool? {
+        let leaning = isDark ? mean > Self.clearAbove : mean < Self.darkBelow
+        guard leaning else {
+            since = nil
+            return nil
+        }
+        let start = since ?? t
+        since = start
+        guard t - start >= (isDark ? Self.clearFor : Self.darkFor) else { return nil }
+        isDark.toggle()
+        since = nil
+        return isDark
+    }
+}
+
+/// Live picture frame rate, counted per second.
+struct FrameRateWatch {
+    static let slowBelow = 5.0
+    static let slowFor = 2
+
+    private(set) var isSlow = false
+    private(set) var lastRate = 0.0
+    private var windowStart: Double?
+    private var frames = 0
+    private var slowSeconds = 0
+
+    /// Counts one frame; once a second, returns (rate, new slow state when it changed).
+    mutating func frame(at t: Double) -> (rate: Double, changed: Bool?)? {
+        guard let start = windowStart else {
+            windowStart = t
+            frames = 0
+            return nil
+        }
+        frames += 1
+        let elapsed = t - start
+        guard elapsed >= 1 else { return nil }
+        let rate = Double(frames) / elapsed
+        lastRate = rate
+        windowStart = t
+        frames = 0
+        let slow = rate < Self.slowBelow
+        slowSeconds = slow ? slowSeconds + Int(elapsed.rounded(.down)) : 0
+        var changed: Bool?
+        if slow, !isSlow, slowSeconds >= Self.slowFor {
+            isSlow = true
+            changed = true
+        } else if !slow, isSlow {
+            isSlow = false
+            changed = false
+        }
+        return (rate, changed)
+    }
+}
+
+enum LongShutter {
+    static let threshold = 0.25
+
+    static func isLong(_ seconds: Double) -> Bool { seconds >= threshold - 0.0001 }
+}
+
+/// The lens moving while focus is locked, other than by the app's own request.
+struct LensLockWatch {
+    static let requestGrace = 1.5
+    static let tolerance: Float = 0.01
+
+    private(set) var baseline: Float?
+    private var lastRequest = -Double.infinity
+
+    /// The app asked the lens to move (setFocusModeLocked, autofocus): moves in the next 1.5 s are expected.
+    mutating func requested(at t: Double) { lastRequest = t }
+
+    /// Focus became locked at `lens` (or a requested move finished there).
+    mutating func locked(at lens: Float) { baseline = lens }
+
+    mutating func unlocked() { baseline = nil }
+
+    /// The lens is now at `lens`. Returns (old, new) when it moved while locked without a request.
+    mutating func moved(to lens: Float, locked: Bool, at t: Double) -> (old: Float, new: Float)? {
+        guard locked, let old = baseline else { return nil }
+        if t - lastRequest < Self.requestGrace {
+            baseline = lens
+            return nil
+        }
+        guard abs(lens - old) > Self.tolerance else { return nil }
+        baseline = lens
+        return (old, lens)
+    }
+}
