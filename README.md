@@ -40,6 +40,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
+- [Roadmap](#roadmap)
 - [Building and installing](#building-and-installing)
 - [How it works](#how-it-works)
 
@@ -359,6 +360,44 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 | Dark ring around the picture | Zoom in a little more, or re-centre the phone on the eyepiece. |
 | Volume buttons don't take photos | They only work while justScope is open on the camera screen. |
 | "Untrusted Developer" when opening | Settings → General → VPN & Device Management → your developer account → **Trust**. |
+
+## Roadmap
+
+What each test build brings. Plans change as testing shows what matters most; the detailed plan is in [`Design/Development-Plan.md`](Design/Development-Plan.md).
+
+### Build 3: in testing now
+
+- **Settings remembered** when you close the app, restart the phone or update it, and checked against the camera itself.
+- **Saved setups:** name your framings (scope, eyepiece, magnification, adapter, notes) and configurations (every camera setting), and load them from either phone or the iPad.
+- **Hot phone protection:** the live picture switches to Original to cool down; your photos keep their adjustments.
+- **Battery warning** from 30 %, with tips to make the battery last.
+- **Warnings that don't cover your view:** on a phone they shrink to a small icon after a few seconds; tap to read them again.
+- **Camera phone screen off** while you use the remote, to save battery.
+- **Movable loupe:** drag the magnified area anywhere, double-tap for the centre, tap inside it to focus. Works on the camera phone, the remote and the iPad.
+- **iPad remote** upright or sideways; **one remote at a time**, and a second remote is told why it can't connect.
+- **Fixes:** RAW photos while zoomed in no longer close the app (RAW is taken at 1×); no skipped frames at the start of a video; focus set by a tap or AF centre now stays put; the remote's sliders always show what the camera is doing.
+
+### Build 4: in development
+
+- **Faster connection in the field** without any Wi-Fi network, with "Connecting… attempt 2" shown while it tries.
+- **Save photos on:** the camera phone, the remote (iPhone or iPad), or both. Each photo is checked after sending, and nothing is lost if the link drops. RAW and video can be switched on or off.
+- **A shake meter that sees what the motion sensors can't:** movement measured from the picture itself, so **Steady** waits for truly calm moments; Burst keeps the frames with the least movement.
+- **Your setup recorded in every photo:** framing, configuration, mode and what took the shot (shutter, remote, Steady, motion trigger), visible in Photos under Info. Can be switched off.
+- **Send diagnostics:** a log kept on your device that you can send to us by email when something goes wrong. Nothing leaves your device unless you send it.
+- **Better low-light performance**, and clear notes when settings make the live picture slow or very dark.
+- **A Mac with an Apple chip as the remote.**
+
+### Build 5: planned
+
+- **Night and astro:** Moon and planets by "lucky imaging" (keep only the sharpest moments), a focus aid for stars, an arrow showing which way the object drifts out of view, then long stacks for stars and night scenes.
+- **AI assistants:** control justScope with Siri and Shortcuts, and from Claude and other assistants on a Mac (a free plugin for Claude, submitted to Anthropic's directory once this build is on the App Store).
+
+### Later
+
+- Assistants on any device through an online connector (Claude, ChatGPT and others).
+- An **Android** remote (phone or tablet) and a **Windows** remote for laptops; cheap older iPhones as remotes.
+- **Live streaming** of what the scope sees.
+- An Android camera app.
 
 ## Building and installing
 
