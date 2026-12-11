@@ -413,7 +413,7 @@ struct RemoteScreen: View {
     /// The connected camera phone runs an older build: say so on the picture (and in the log).
     private func noteIfCameraCannotMoveLoupe() {
         guard link.remoteState != nil, !cameraTakesLoupeArea, loupeNotice == nil else { return }
-        let text = "The camera phone has an older DigiScope: its loupe shows the centre only.\nUpdate DigiScope on both devices to move it."
+        let text = "The camera phone has an older version of justScope: its loupe shows the centre only.\nUpdate justScope on both devices to move it."
         CaptureDiagnostics.mark("remote: loupe area not available – camera phone on an older build (centre only)")
         loupeNotice = text
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
