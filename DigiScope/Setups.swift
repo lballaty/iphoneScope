@@ -60,6 +60,10 @@ struct CameraConfiguration: Codable, Equatable {
         if a.captureMode != b.captureMode { out.append("mode") }
         if a.motionTrigger != b.motionTrigger { out.append("trigger") }
         if (a.armed == true) != (b.armed == true) { out.append("armed") }
+        if (a.tapAction ?? .focusAndExposure) != (b.tapAction ?? .focusAndExposure) { out.append("tap") }
+        if a.burst != b.burst { out.append("burst") }
+        if (a.fastShutter == true) != (b.fastShutter == true) { out.append("fast shutter") }
+        if !near(a.shutterLimit, b.shutterLimit, 0.000_01) { out.append("shutter limit") }
         if picture != other.picture { out.append("picture adjustments") }
         if repeatSettings != other.repeatSettings { out.append("Repeat") }
         if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }

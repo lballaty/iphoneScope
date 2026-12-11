@@ -152,6 +152,22 @@ struct ControlPanel: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                // Hidden for a camera phone on an older build, which can't take the setting.
+                if let fast = state.fastShooting {
+                    HStack {
+                        Text("Slowest").font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Picker("Slowest auto shutter", selection: Binding(
+                            get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
+                            set: { send(.setShutterLimit(ShutterLimit.choices[$0])) })) {
+                            ForEach(ShutterLimit.choices.indices, id: \.self) { i in
+                                Text(ShutterLimit.label(ShutterLimit.choices[i])).tag(i)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("shutterLimitPicker")
+                    }
+                }
             }
         }
     }
@@ -309,6 +325,21 @@ struct ControlPanel: View {
                     Text("Stabilize video")
                 }
                 .disabled(state.isRecording)
+            } else if state.captureMode == .burst, let fast = state.fastShooting {
+                burstRow(fast.burst)
+            } else if state.captureMode == .single, let fast = state.fastShooting {
+                // RAW and Fast shutter share a row (320 pt tall screens have no room for two).
+                HStack {
+                    Toggle("RAW (DNG) too", isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))
+                        .disabled(!state.rawSupported)
+                    Toggle("Fast shutter", isOn: Binding(get: { fast.fastShutter }, set: { send(.setFastShutter($0)) }))
+                        .accessibilityIdentifier("fastShutterToggle")
+                }
+                .toggleStyle(.button)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             } else {
                 Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
                     Text("RAW (DNG) too")
@@ -348,16 +379,41 @@ struct ControlPanel: View {
         .accessibilityValue(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.summary)
     }
 
+    /// "Burst  15 shots [-|+]  Keep 3 ▾": shots taken (5–30) and sharpest kept (1–10 or all).
+    private func burstRow(_ b: BurstSettings) -> some View {
+        HStack(spacing: 6) {
+            Text("Burst").lineLimit(1).frame(width: 60, alignment: .leading)
+            Stepper(value: Binding(get: { b.shots }, set: { send(.setBurst(shots: $0, keep: b.keep)) }),
+                    in: BurstSettings.shotRange) {
+                Text("\(b.shots) shots").monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .accessibilityIdentifier("burstShotsStepper")
+            Picker("Keep", selection: Binding(get: { b.keepsAll ? BurstSettings.keepAll : b.keep },
+                                              set: { send(.setBurst(shots: b.shots, keep: $0)) })) {
+                ForEach(Array(BurstSettings.keepRange).filter { $0 < b.shots }, id: \.self) { Text("Keep \($0)").tag($0) }
+                Text("Keep all").tag(BurstSettings.keepAll)
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("burstKeepPicker")
+        }
+        .controlSize(.small)
+    }
+
     private var shootNote: String {
         switch state.captureMode {
         case .burst:
-            return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
+            let b = state.fastShooting?.burst ?? .standard
+            let keep = b.keepsAll ? "keeps them all" : "keeps the \(b.keep) sharpest"
+            return "Burst takes \(b.shots) photos as fast as the camera can and \(keep). Saving runs behind the shutter. No RAW in burst."
         case .stack:
             return "Stack takes \(CameraModel.stackCount) photos, lines up the \(CameraModel.stackKeep) sharpest and combines them into one with much less grain. Still subjects only. No RAW."
         case .video:
             return "The shutter starts and stops a video (no sound). Picture adjustments are applied. Stabilizing smooths shake but crops slightly."
         case .single:
             break
+        }
+        if state.fastShooting?.fastShutter == true, !state.rawEnabled {
+            return "Fast shutter: each photo is taken with less processing, so the next can follow sooner. Slightly more grain."
         }
         if !state.rawSupported { return "RAW isn't available on this camera." }
         // iOS only takes RAW at 1x zoom; zoomed in, photos are saved without RAW.

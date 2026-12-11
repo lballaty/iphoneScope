@@ -29,6 +29,11 @@ enum RemoteCommand: Codable, Equatable {
     /// What a tap on the picture sets. Sent only to a camera phone whose state has tapAction
     /// (an older one can't read it).
     case setTapAction(TapAction)
+    /// Fast shooting (FastShooting.swift). Sent only to a camera phone whose state has
+    /// fastShooting. Shutter limit in seconds; nil = no limit.
+    case setBurst(shots: Int, keep: Int)
+    case setFastShutter(Bool)
+    case setShutterLimit(Double?)
     case focusAndLockCentre
     case unlock
     case toggleExposureLock
@@ -176,6 +181,9 @@ struct RemoteState: Codable, Equatable {
     /// What a tap on the picture sets on the camera phone. Nil from an older build (taps then
     /// always set focus and exposure, and the remote hides the choice).
     var tapAction: TapAction? = nil
+    /// Burst size, Fast shutter and shutter limit (FastShooting.swift). Nil from an older build
+    /// (burst 10 keep 3, and the remote hides these controls).
+    var fastShooting: FastShootingState? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -212,7 +220,7 @@ struct RemoteState: Codable, Equatable {
         guard let n = burstProgress else { return nil }
         return captureMode == .stack
             ? "Stack \(n) of \(CameraModel.stackCount)"
-            : "Burst \(n) of \(CameraModel.burstCount)"
+            : "Burst \(n) of \(fastShooting?.burst.shots ?? BurstSettings.standard.shots)"
     }
 }
 

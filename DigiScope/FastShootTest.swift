@@ -1,0 +1,150 @@
+//
+// File: DigiScope/FastShootTest.swift
+// Description: Device test for build 4 fast shooting, run on the camera phone after the start-up
+//              restore. -diagFastShootTest sweep: every burst size and keep limit, Fast shutter, each
+//              shutter limit (read back from the camera), the "Action" configuration (added once,
+//              never over a user's), then everything put back as found. -diagFastShootTest count
+//              also takes photos: one burst 5 keep 2 and 4 fast Single presses as fast as allowed,
+//              counting pictures taken against presses (7 photos reach Photos). Every check logs
+//              "fastshoot test: PASS|FAIL <what>"; Tools/DeviceTests/check-fastshoot-logs.py reads them.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
+// Created: 2026-12-11
+//
+
+import Foundation
+
+extension CameraModel {
+    /// "sweep", "count" or nil (diagnostics only).
+    static var fastShootTestPhase: String? {
+        CaptureDiagnostics.isEnabled ? UserDefaults.standard.string(forKey: "diagFastShootTest") : nil
+    }
+
+    func fastShootTestAfterRestore() {
+        guard let phase = Self.fastShootTestPhase else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await self.fastShootTest(count: phase == "count")
+        }
+    }
+
+    @MainActor
+    private func fastShootTest(count: Bool) async {
+        func check(_ ok: Bool, _ what: String) {
+            CaptureDiagnostics.mark("fastshoot test: \(ok ? "PASS" : "FAIL") \(what)")
+        }
+        func pause(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+
+        let found = currentSettings()
+        let foundLimit = await readShutterLimit()
+        CaptureDiagnostics.mark("fastshoot test: start (\(count ? "sweep + count" : "sweep")), found: \(found.summary), camera slowest auto shutter \(foundLimit) s")
+
+        // Burst: in range, clamped out of range, keep all.
+        let bursts: [(asked: BurstSettings, expected: BurstSettings)] = [
+            (BurstSettings(shots: 5, keep: 1), BurstSettings(shots: 5, keep: 1)),
+            (BurstSettings(shots: 30, keep: 10), BurstSettings(shots: 30, keep: 10)),
+            (BurstSettings(shots: 15, keep: BurstSettings.keepAll), BurstSettings(shots: 15, keep: BurstSettings.keepAll)),
+            (BurstSettings(shots: 2, keep: 3), BurstSettings(shots: 5, keep: 3)),
+            (BurstSettings(shots: 40, keep: 12), BurstSettings(shots: 30, keep: 10)),
+            (BurstSettings(shots: 6, keep: 9), BurstSettings(shots: 6, keep: 6)),
+        ]
+        for b in bursts {
+            setBurst(b.asked)
+            check(burst == b.expected, "burst asked \(b.asked.summary) -> \(burst.summary) (expected \(b.expected.summary))")
+            check(snapshot.fastShooting?.burst == b.expected, "burst \(b.expected.summary) in the state sent to the remote")
+        }
+
+        for on in [true, false] {
+            setFastShutter(on)
+            check(fastShutter == on && snapshot.fastShooting?.fastShutter == on, "fast shutter \(on ? "on" : "off")")
+        }
+
+        for limit in ShutterLimit.choices {
+            setShutterLimit(limit)
+            await pause(0.5)
+            let took = await readShutterLimit()
+            if let limit {
+                check(abs(took - limit) <= limit * 0.05, "shutter limit \(ShutterLimit.label(limit)): camera took \(took) s")
+            } else {
+                check(abs(took - foundLimit) <= max(foundLimit, 0.001) * 0.05 || foundLimit <= 0,
+                      "shutter limit Any: camera back to its own \(took) s (found \(foundLimit) s)")
+            }
+        }
+
+        // Saved settings carry the new fields; a configuration with them compares as changed.
+        setBurst(BurstSettings(shots: 15, keep: 3))
+        setFastShutter(true)
+        setShutterLimit(ShutterLimit.action)
+        let s = currentSettings()
+        check(s.burstShots == 15 && s.burstKeep == 3 && s.fastShutter == true && s.shutterLimit == ShutterLimit.action,
+              "settings carry burst, fast shutter, limit: \(s.summary)")
+        var older = s
+        older.burstShots = nil; older.burstKeep = nil; older.fastShutter = nil; older.shutterLimit = nil
+        check(older.burst == .standard, "an older save without the new fields loads as \(older.burst.summary)")
+        let config = currentConfiguration()
+        var plain = config
+        plain.camera = older
+        let diff = config.differences(from: plain)
+        check(diff.contains("burst") && diff.contains("fast shutter") && diff.contains("shutter limit"),
+              "configuration differences name the new settings: \(diff)")
+
+        // Action: present once, with the asked values.
+        if let action = setups.configuration(named: Self.actionConfigurationName)?.configuration.camera {
+            check(action.captureMode == .burst && action.burst == BurstSettings(shots: 15, keep: 3)
+                  && action.fastShutter == true && action.shutterLimit == ShutterLimit.action
+                  && action.lockedLensPosition == nil && action.manualDuration == nil && action.tapAction == .focusOnly,
+                  "\"Action\" configuration: \(action.summary)")
+        } else {
+            check(UserDefaults.standard.bool(forKey: Self.actionOfferedKey),
+                  "\"Action\" not in Setups (already offered once and removed by the user, or a user's own was there)")
+        }
+
+        if count { await fastShootCount(check: check, pause: pause) }
+
+        // Put back as found.
+        applySavedSettings(found, resetOthers: true)
+        await pause(1)
+        let back = currentSettings()
+        let limitBack = await readShutterLimit()
+        check(back.burst == found.burst && back.fastShutter == found.fastShutter && back.shutterLimit == found.shutterLimit
+              && back.captureMode == found.captureMode,
+              "put back: \(back.summary); camera slowest auto shutter \(limitBack) s")
+        CaptureDiagnostics.mark("fastshoot test: end")
+    }
+
+    /// One burst 5 keep 2, then 4 fast Single presses as soon as the shutter is free.
+    @MainActor
+    private func fastShootCount(check: (Bool, String) -> Void, pause: (Double) async -> Void) async {
+        let startShots = shotsTaken
+        setCaptureMode(.burst)
+        setBurst(BurstSettings(shots: 5, keep: 2))
+        await pause(0.5)
+        let burstStart = Date()
+        shutter(delay: 0)
+        while shotsTaken == startShots, Date().timeIntervalSince(burstStart) < 15 { await pause(0.05) }
+        check(shotsTaken == startShots + 1, String(format: "count: burst 5 taken in %.2f s", Date().timeIntervalSince(burstStart)))
+
+        setCaptureMode(.single)
+        setFastShutter(true)
+        await pause(0.5)
+        let presses = 4
+        let before = shotsTaken
+        let started = Date()
+        var pressed = 0
+        while pressed < presses, Date().timeIntervalSince(started) < 20 {
+            if !isBusy {
+                shutter(delay: 0)
+                pressed += 1
+                CaptureDiagnostics.mark(String(format: "fastshoot test: press %d at %.2f s", pressed, Date().timeIntervalSince(started)))
+            }
+            await pause(0.02)
+        }
+        while shotsTaken < before + presses, Date().timeIntervalSince(started) < 25 { await pause(0.05) }
+        let taken = shotsTaken - before
+        check(taken == presses, String(format: "count: %d fast Single presses, %d taken in %.2f s", presses, taken, Date().timeIntervalSince(started)))
+
+        let waitStart = Date()
+        while pendingSaves > 0, Date().timeIntervalSince(waitStart) < 40 { await pause(0.1) }
+        check(pendingSaves == 0, String(format: "count: save queue empty after %.1f s (expect 2 burst + %d single photos in Photos; see \"save done\" lines)",
+                                        Date().timeIntervalSince(waitStart), presses))
+    }
+}

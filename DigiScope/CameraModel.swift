@@ -36,9 +36,6 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Shutter delay value meaning "wait until the phone is steady".
     static let steadyDelay = -1
-    /// Burst: shots taken, and how many of the sharpest are kept.
-    static let burstCount = 10
-    static let burstKeep = 3
     /// Stack: frames taken, and how many of the sharpest are combined.
     static let stackCount = 12
     static let stackKeep = 9
@@ -106,6 +103,11 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var pendingSaves = 0
     /// What a tap on the picture sets (restored with the saved settings; part of configurations).
     @Published var tapAction: TapAction = .focusAndExposure
+    /// Burst shots and sharpest kept; Fast shutter for Single; auto-exposure shutter limit
+    /// (FastShooting.swift). Restored with the saved settings; part of configurations.
+    @Published var burst = BurstSettings.standard
+    @Published var fastShutter = false
+    @Published var shutterLimit: Double?
     /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
     /// again when this changes, even if the busy state flipped too fast to be sent.
     @Published var shotsTaken = 0
@@ -510,6 +512,13 @@ final class CameraModel: NSObject, ObservableObject {
         s.motionTrigger = motionTrigger
         s.armed = isArmed ? true : nil
         s.tapAction = tapAction == .focusAndExposure ? nil : tapAction
+        // Stored only when not the default, so older saves compare equal.
+        if burst != .standard {
+            s.burstShots = burst.shots
+            s.burstKeep = burst.keep
+        }
+        s.fastShutter = fastShutter ? true : nil
+        s.shutterLimit = shutterLimit
         return s
     }
 
@@ -544,6 +553,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
             settingsTestAfterRestore()
             setupsTestAfterRestore()
+            fastShootTestAfterRestore()
         }
         if let s = SavedCameraSettings.load() {
             applySavedSettings(s, resetOthers: false)
@@ -554,6 +564,7 @@ final class CameraModel: NSObject, ObservableObject {
         } else {
             CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
         }
+        offerActionConfigurationOnce()
         // What was restored counts as saved; the device reports locks back a moment later,
         // and the first check after that writes the settings if they really differ.
         savedSettings = SavedCameraSettings.load() ?? currentSettings()
@@ -572,6 +583,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// the armed trigger are first returned to what `s` says even when that is auto or off.
     func applySavedSettings(_ s: SavedCameraSettings, resetOthers: Bool) {
         setTapAction(s.tapAction ?? .focusAndExposure)
+        setBurst(s.burst)
+        setFastShutter(s.fastShutter == true)
+        // Applied every time: the camera forgets the limit when it restarts.
+        setShutterLimit(s.shutterLimit)
         if resetOthers {
             // Focus first: unlock() also returns exposure to auto, so it must come before the
             // exposure below (both queue on the session queue, in order).
@@ -1144,7 +1159,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
+    func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
         sessionQueue.async {
             guard let d = self.device else { return }
             do {
@@ -1798,13 +1813,21 @@ final class CameraModel: NSObject, ObservableObject {
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
+                // Settings read once: a change during the burst applies to the next one.
+                let plan = burst
+                CaptureDiagnostics.mark("burst start: \(plan.summary), \(plan.saved) to save")
+                let burstStarted = Date()
                 var frames: [Task<CapturedPhoto, Error>] = []
-                for i in 1...Self.burstCount {
+                for i in 1...plan.shots {
                     burstProgress = i
                     frames.append(await startPhoto(raw: false, fast: true))
                 }
                 burstProgress = nil
-                await queueSave("burst") {
+                CaptureDiagnostics.mark(String(format: "burst taken: %d frames in %.2f s (%.1f per second)", frames.count,
+                                               Date().timeIntervalSince(burstStarted),
+                                               Double(frames.count) / max(Date().timeIntervalSince(burstStarted), 0.001)))
+                // Counted in the save queue as the photos it will save (memory bound).
+                await queueSave("burst", photos: plan.saved) {
                     var shots: [CapturedPhoto] = []
                     for frame in frames {
                         do {
@@ -1818,6 +1841,12 @@ final class CameraModel: NSObject, ObservableObject {
                         self.show("Capture failed: no burst frames")
                         return
                     }
+                    CaptureDiagnostics.mark("burst frames ready: \(shots.count) of \(plan.shots)")
+                    if plan.keepsAll {
+                        await self.finishAndSave(shots, adjustments: adjustments,
+                                                 success: "Saved all \(shots.count) of \(plan.shots)")
+                        return
+                    }
                     self.show("Picking the sharpest…")
                     let context = self.processingContext
                     let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
@@ -1829,12 +1858,16 @@ final class CameraModel: NSObject, ObservableObject {
                             .sorted { $0.1 > $1.1 }
                             .map(\.0)
                     }.value
-                    await self.finishAndSave(Array(ranked.prefix(Self.burstKeep)), adjustments: adjustments,
-                                             success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
+                    let kept = Array(ranked.prefix(plan.keep))
+                    await self.finishAndSave(kept, adjustments: adjustments,
+                                             success: "Saved sharpest \(kept.count) of \(plan.shots)")
                 }
             case .single:
                 let rawWanted = rawEnabled
-                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: false)
+                // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
+                let fast = fastShutter
+                CaptureDiagnostics.mark("single: \(fast ? "fast shutter (speed)" : "quality")\(fast && rawWanted ? ", RAW on so iOS uses its RAW pipeline" : "")")
+                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)
                 await queueSave("single") {
                     let shot: CapturedPhoto
                     do {
@@ -1976,15 +2009,17 @@ final class CameraModel: NSObject, ObservableObject {
     /// before it (so photos reach Photos in the order taken). A Repeat run waits for its save,
     /// because the run's end collects the timelapse frames and reports the result.
     @MainActor
-    private func queueSave(_ label: String, _ work: @escaping @MainActor () async -> Void) async {
-        pendingSaves += 1
-        CaptureDiagnostics.mark("save queued: \(label) (\(pendingSaves) waiting)")
+    private func queueSave(_ label: String, photos: Int = 1, _ work: @escaping @MainActor () async -> Void) async {
+        // A burst counts as the photos it saves, so a large keep-all burst holds the shutter
+        // until there is room (maxPendingSaves bounds the memory held by waiting photos).
+        pendingSaves += photos
+        CaptureDiagnostics.mark("save queued: \(label), \(photos) photo\(photos == 1 ? "" : "s") (\(pendingSaves) waiting)")
         let previous = saveChain
         let started = Date()
         let task = Task { @MainActor in
             await previous?.value
             await work()
-            self.pendingSaves -= 1
+            self.pendingSaves -= photos
             CaptureDiagnostics.mark(String(format: "save done: %@ after %.2f s (%d waiting)",
                                            label, Date().timeIntervalSince(started), self.pendingSaves))
         }
@@ -2189,7 +2224,8 @@ final class CameraModel: NSObject, ObservableObject {
             loupeAreaSupported: true,
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
-            tapAction: tapAction
+            tapAction: tapAction,
+            fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit)
         )
     }
 
@@ -2242,6 +2278,9 @@ final class CameraModel: NSObject, ObservableObject {
         case .setLensPosition(let value): setLensPosition(value)
         case .focusAtInfinity: focusAtInfinity()
         case .setTapAction(let action): setTapAction(action)
+        case .setBurst(let shots, let keep): setBurst(BurstSettings(shots: shots, keep: keep))
+        case .setFastShutter(let on): setFastShutter(on)
+        case .setShutterLimit(let limit): setShutterLimit(limit)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
         case .unlock: unlock()
         case .toggleExposureLock: toggleExposureLock()
