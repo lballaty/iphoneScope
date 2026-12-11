@@ -175,6 +175,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var setupsNotice: String?
     /// The last configuration timer for the remote to set on its own phone (Setups.swift).
     @Published var setupsTimerLoad: SetupsState.TimerLoad?
+    /// The "changed" list last logged (main; Setups.swift).
+    var lastLoggedChanged = ""
     /// After a configuration load, "changed" is not shown until the camera has settled (main).
     var configurationSettleUntil = Date.distantPast
 

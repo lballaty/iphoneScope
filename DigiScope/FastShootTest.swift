@@ -86,6 +86,10 @@ extension CameraModel {
         let diff = config.differences(from: plain)
         check(diff.contains("burst") && diff.contains("fast shutter") && diff.contains("shutter limit"),
               "configuration differences name the new settings: \(diff)")
+        // Regression (2026-12-11): a changed Tap setting was missing from "changed".
+        var tapChanged = config
+        tapChanged.camera.tapAction = config.camera.tapAction == .focusOnly ? .exposureOnly : .focusOnly
+        check(tapChanged.differences(from: config) == ["tap"], "configuration differences name a changed Tap setting: \(tapChanged.differences(from: config))")
 
         // Action: present once, with the asked values.
         if let action = setups.configuration(named: Self.actionConfigurationName)?.configuration.camera {

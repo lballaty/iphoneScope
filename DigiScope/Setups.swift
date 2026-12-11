@@ -242,6 +242,15 @@ extension CameraModel {
         if let selected = lib.configuration(named: lib.selectedConfiguration), Date() >= configurationSettleUntil {
             changed = currentConfiguration().differences(from: selected.configuration)
         }
+        // Lasting log (operator rule 2026-12-11 23:22): every change of the "changed" list, so a setting
+        // missing from it (Tap was, until 2026-12-11) shows in the log next to the setting's own change.
+        let changedKey = "\(lib.selectedConfiguration ?? "")|\(changed.joined(separator: ","))"
+        if changedKey != lastLoggedChanged {
+            lastLoggedChanged = changedKey
+            if let name = lib.selectedConfiguration {
+                CaptureDiagnostics.mark("setups: \"\(name)\" \(changed.isEmpty ? "matches the settings in use" : "changed: \(changed.joined(separator: ", "))")")
+            }
+        }
         return SetupsState(
             configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.summary) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
