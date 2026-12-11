@@ -399,9 +399,10 @@ final class RemoteLink: NSObject, ObservableObject {
                 guard let self, let session, session === self.session, self.attempts.isActive,
                       self.attempts.number == number, session.connectedPeers.isEmpty else { return }
                 self.attempts.end("given up by the remote after \(giveUp) s")
-                session.cancelConnectPeer(peer)
+                // The cancel's own "not connected" report then asks again (0.3 s later); asking
+                // here as well would overlap two invitations. The retry timer is the fallback.
                 self.invitePendingUntil = .distantPast
-                self.inviteIfNeeded()
+                session.cancelConnectPeer(peer)
             }
         }
     }
