@@ -83,7 +83,9 @@ From top to bottom:
 
 **Phone warnings** (top left of the picture, on both phones)
 
-When something about the camera phone could stop you shooting, a coloured line appears at the top of the picture. **Amber** means take care; **red** means it's likely to affect your photos or video. At most two lines show; tap **+n more** for the rest.
+When something about the camera phone could stop you shooting, a coloured line appears at the top of the picture. **Amber** means take care; **red** means it's likely to affect your photos or video.
+
+On a **phone**, the line shows for about 6 seconds and then shrinks to a small amber or red **icon**, so it never hides what you're looking at. **Tap the icon** to read it again. A warning shows its text again by itself when it gets worse (amber to red). Tap the text to shrink it straight away. On the **iPad** the text stays, since there's room for it.
 
 | Warning | When it appears | What to do |
 |---|---|---|
