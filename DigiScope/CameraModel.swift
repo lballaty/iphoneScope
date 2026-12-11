@@ -2217,12 +2217,31 @@ final class CameraModel: NSObject, ObservableObject {
     /// the photo's data is ready. Lets the shutter be pressed again during processing.
     @MainActor
     private func startPhoto(raw: Bool, fast: Bool) async -> Task<CapturedPhoto, Error> {
+        // A RAW photo never overlaps another capture: 4 RAW presses 50 ms apart made iOS fail the
+        // 4th ("The operation could not be completed"), and the next two Single photos were then
+        // never delivered (device run 2026-12-11 23:45, C10/C12). RAW waits for the photos still
+        // being processed; other photos keep overlapping.
+        // A photo asked while a RAW one is in flight waits for it too (the wedge followed a RAW failure).
+        let waiting = photosInFlight.values.filter { raw || $0.raw }.map(\.task)
+        if !waiting.isEmpty {
+            CaptureDiagnostics.mark("\(raw ? "RAW photo" : "photo") waits for \(waiting.count) photo(s) still being processed (RAW never overlaps)")
+            for earlier in waiting { _ = await earlier.result }
+        }
         var photo: Task<CapturedPhoto, Error>!
         await withCheckedContinuation { (taken: CheckedContinuation<Void, Never>) in
             photo = Task { try await self.takePhoto(raw: raw, fast: fast, onCaptured: { taken.resume() }) }
         }
+        let id = UUID()
+        photosInFlight[id] = (photo, raw)
+        Task { @MainActor in
+            _ = await photo.result
+            self.photosInFlight[id] = nil
+        }
         return photo
     }
+
+    /// Photos asked and not yet delivered or given up (main), so a RAW photo can wait for them.
+    private var photosInFlight: [UUID: (task: Task<CapturedPhoto, Error>, raw: Bool)] = [:]
 
     private func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
         try await withCheckedThrowingContinuation { continuation in
