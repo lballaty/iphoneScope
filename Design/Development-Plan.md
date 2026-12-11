@@ -42,6 +42,24 @@ Also before build 4 ships:
 - A new shimmer recording at 2–3× zoom.
 - The test tools' backup to cover screen state (open tab), not only camera settings.
 
+## Night & astro (after build 4; order and build number to be set with the AI phases)
+
+Operator, 2026-12-11: "let's think more night scenes, night sky, moon, planets and stars overall"; night wildlife is "a long shot" (focus and light). Likely owner: worker-steady (stacking and picture-movement work).
+
+1. **Moon and planets ("lucky imaging"):** many fast frames, keep the sharpest few percent, line them up, combine. Patch-by-patch alignment (prototyped for shimmer) is likely worthwhile on the Moon's surface. The daytime "no gain" result doesn't apply: planets through moving air are this method's purpose.
+2. **Focus aid:** a live sharpness number in the loupe (star size, Moon-edge detail), with the best value so far remembered.
+3. **Drift arrow:** the object's drift speed and direction from the picture-movement meter, and the time until it leaves the field (no tracking mount at 40–60×).
+4. **Long astro stacks:** a chosen number of frames (50–300+), up to 1 s each (the iPhone's limit), combined as they arrive (no memory limit), each aligned on the stars. Also for **night scenes**.
+5. **Dark frames:** capped-scope frames subtracted from the stack (hot pixels, sensor glow).
+6. **Brighter live view for framing:** on-screen gain only; photos unaffected.
+7. **Star trails / lighten combining** in Repeat.
+8. **Ready-made setups:** Moon, Planets, Stars, Night scene.
+
+Limits to keep in mind:
+- The iPhone's 1 s shutter and small sensor make deep-sky results modest; the Moon and planets suit this setup best.
+- Apple's Night mode can't be controlled by apps.
+- Every item needs a clear-night test with the scope outside on a stable mount.
+
 ## Build 5: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
 
 - The command layer exposed as **App Intents and Siri app skills** (Siri, Shortcuts, Spotlight; ChatGPT and Claude via user Shortcuts).
@@ -62,8 +80,12 @@ Also before build 4 ships:
 ## Later
 
 - **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
+- **Cheap devices as the remote** (operator, 2026-12-11: "it might be interesting to have a cheap old phone potentially be the remote since it doesn't have to do much … or an android tablet or phone"):
+  - **Old iPhones:** with today's minimum (iOS 18), an iPhone XR, XS or SE 2nd gen works as remote without changes. Confirm on such a phone. Supporting the iPhone 8/X needs the minimum lowered to iOS 16 (moderate work; test on a real iPhone 8). Decide after the first check.
+  - **Android remote app (phone and tablet), remote only**, as the first Android product: smaller than the camera app, on the cross-platform link. In the field, the Android device creates a local-only hotspot and the iPhone joins it (Apple's direct link and Android's Wi-Fi Direct don't interoperate; Bluetooth is too slow for the live picture).
+  - A **"light remote" setting** (smaller, slower live picture) for old devices' batteries and heat.
 - **Batch metadata correction tool** (small Mac tool on ExifTool, works on exported files), only if field use shows it's needed. Apple Photos owns captions and keywords; DFF only reads the metadata (controller research, 2026-12-11).
-- iPhone 13 test round when the device is available.
+- **iPhone 13 as the scope camera, compared with the iPhone 12** (operator, 2026-12-11: "once we do what we can with the iphone 12 we will do some more with iphone 13 and compare results"). Same scenes and settings on both: daylight detail, dusk/night noise, Stack and Burst, heat and battery over a long session, and the adapter's fit with the 13's diagonal lenses. Expected from the specs, to be measured: larger pixels (1.7 µm vs 1.4 µm) for night work; the A15 for heat and battery. Start with the full test round on the 13 (regression, settings, setups), devices returned to their found state.
 - Repo standards per aidevops (agent guide, operating facts, version and changelog files, tracker).
 - Licence for the public repo. Release plan (branch `release/releaseplan`, worker-c76746): operator to decide merge or keep.
 
