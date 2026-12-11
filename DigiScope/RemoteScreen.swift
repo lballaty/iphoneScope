@@ -162,11 +162,13 @@ struct RemoteScreen: View {
         }
         .onChange(of: link.remoteState.map { $0.loupeAreaSupported == true }) { _, known in
             // The camera's first state tells whether it takes the area (nil until a state has
-            // arrived): send it now (on connect only the plain on/off went, which every camera reads).
+            // arrived): send the loupe now, once, in the form that camera reads. Sending the plain
+            // on/off before the state was known showed the centre for a moment on every reconnect
+            // (device test 2026-12-11, 16:21:01: centre crop, then the saved area).
             guard known != nil, link.connectedPeer != nil else { return }
             CaptureDiagnostics.mark("remote: camera phone \(cameraTakesLoupeArea ? "takes" : "does NOT take (older build)") the loupe area")
+            sendLoupe()
             if cameraTakesLoupeArea {
-                sendLoupe()
                 startLoupeScriptIfRequested()
             } else if loupe {
                 noteIfCameraCannotMoveLoupe()
@@ -176,10 +178,11 @@ struct RemoteScreen: View {
             if let on { localNightMode = on }
         }
         .onChange(of: link.connectedPeer) { _, peer in
-            // A fresh connection starts without loupe on the camera side, so send this remote's
-            // saved choice (with its area once the camera's state says it takes one).
-            // Enhanced/Original is the camera phone's, shared by both.
-            if peer != nil {
+            // A fresh connection starts without loupe on the camera side, so this remote's saved
+            // choice is sent once the camera's state has said which form it reads (handler above).
+            // Only if that state is already here is it sent now. Enhanced/Original is the camera
+            // phone's, shared by both.
+            if peer != nil, link.remoteState != nil {
                 sendLoupe()
             }
         }
