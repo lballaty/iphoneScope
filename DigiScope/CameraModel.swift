@@ -97,7 +97,19 @@ final class CameraModel: NSObject, ObservableObject {
     /// Shake meter: how much the phone is moving right now.
     @Published var shake: ShakeLevel = .still
     @Published var burstProgress: Int?
+    /// True only while the camera is taking the picture (or a burst's or stack's frames). Adjusting
+    /// and saving run behind it, so the shutter is free again for the next shot (operator,
+    /// 2026-12-11: "nothing preventing taking more shots as quick as you can click the button").
     @Published var isCapturing = false
+    /// Photos (or bursts) taken and still being adjusted and saved, in order. At
+    /// maxPendingSaves the shutter waits, so memory stays bounded.
+    @Published var pendingSaves = 0
+    /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
+    /// again when this changes, even if the busy state flipped too fast to be sent.
+    @Published var shotsTaken = 0
+    static let maxPendingSaves = 6
+    /// The last queued save; each save waits for the one before it so photos land in order.
+    private var saveChain: Task<Void, Never>?
     @Published var message: String?
     /// On-screen warnings (too hot, battery, storage, save failed, camera paused, skipped frames).
     @Published var warnings: [DeviceWarning] = []
@@ -847,6 +859,18 @@ final class CameraModel: NSObject, ObservableObject {
                 frameQueue.async { self.framePhotoLongSide = long }
             }
             photoOutput.maxPhotoQualityPrioritization = .quality
+            // Shooting quickly (operator, 2026-12-11): let the next photo be taken while the
+            // previous one is still being processed, and let iOS ease the per-photo processing
+            // when presses come fast. Both need zero shutter lag.
+            if photoOutput.isZeroShutterLagSupported { photoOutput.isZeroShutterLagEnabled = true }
+            if photoOutput.isResponsiveCaptureSupported {
+                photoOutput.isResponsiveCaptureEnabled = true
+                if photoOutput.isFastCapturePrioritizationSupported {
+                    photoOutput.isFastCapturePrioritizationEnabled = true
+                }
+            }
+            CaptureDiagnostics.mark("photo output: zero shutter lag \(photoOutput.isZeroShutterLagEnabled), responsive \(photoOutput.isResponsiveCaptureEnabled), fast prioritization \(photoOutput.isFastCapturePrioritizationEnabled)")
+            log.info("Photo output: zero shutter lag \(self.photoOutput.isZeroShutterLagEnabled, privacy: .public), responsive \(self.photoOutput.isResponsiveCaptureEnabled, privacy: .public), fast prioritization \(self.photoOutput.isFastCapturePrioritizationEnabled, privacy: .public)")
             if session.canAddOutput(videoOutput) {
                 session.addOutput(videoOutput)
                 videoOutput.alwaysDiscardsLateVideoFrames = true
@@ -957,7 +981,31 @@ final class CameraModel: NSObject, ObservableObject {
             },
             device.observe(\.focusMode, options: [.new]) { dev, _ in
                 let locked = dev.focusMode == .locked
-                onMain { $0.isFocusLocked = locked }
+                let mode = dev.focusMode
+                onMain {
+                    $0.isFocusLocked = locked
+                    CaptureDiagnostics.mark("focus mode now \(Self.focusModeName(mode)) (lens \(String(format: "%.3f", dev.lensPosition)))")
+                }
+            },
+            // Single-shot autofocus (tap, AF centre) ends in mode .autoFocus, not .locked: the lens
+            // stays put but the app then counted focus as not held, saved no position, and the next
+            // launch restored continuous autofocus, which hunts in low light (operator 2026-12-11,
+            // at night: "it keeps trying to auto focus"). Lock it at the settled position.
+            // Lock only after the scan has actually run: the camera reports "not adjusting" for a
+            // moment before a single-shot scan starts, and locking then stopped the scan at the old
+            // lens position (device test 2026-12-11 18:20: locked at 0.000 and 1.000 instantly).
+            device.observe(\.isAdjustingFocus, options: [.new]) { [weak self] dev, _ in
+                guard let self else { return }
+                if dev.isAdjustingFocus {
+                    if dev.focusMode == .autoFocus { self.autofocusScanRunning.withLock { $0 = true } }
+                    return
+                }
+                let ran = self.autofocusScanRunning.withLock { running -> Bool in
+                    defer { running = false }
+                    return running
+                }
+                guard ran, dev.focusMode == .autoFocus else { return }
+                self.lockFocusAfterAutofocus()
             },
             device.observe(\.exposureMode, options: [.new]) { dev, _ in
                 let mode = dev.exposureMode
@@ -994,14 +1042,28 @@ final class CameraModel: NSObject, ObservableObject {
     /// not turn off manual focus"). Auto and AF centre clear it (main).
     private(set) var isManualFocus = false
 
+    /// A single-shot autofocus scan has started and not yet finished (KVO thread).
+    private let autofocusScanRunning = OSAllocatedUnfairLock(initialState: false)
+    /// Lens position when the last single-shot autofocus was asked for, to log how far it moved.
+    private let autofocusStartLens = OSAllocatedUnfairLock<Float>(initialState: 0)
+
     /// 0 = closest, 1 = furthest the lens can go.
     func setLensPosition(_ position: Float) {
         let clamped = max(0, min(1, position))
         lensPosition = clamped
         isManualFocus = true
+        let source = commandSource
         withDevice { d in
-            guard d.isLockingFocusWithCustomLensPositionSupported else { return }
-            d.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
+            guard d.isLockingFocusWithCustomLensPositionSupported else {
+                CaptureDiagnostics.mark("focus set to lens \(clamped) refused: this camera can't lock a lens position")
+                return
+            }
+            // Log what the lens actually reached (not only what was asked), with the source, so
+            // the remote's "link sent" and the camera's result can be matched by time.
+            d.setFocusModeLocked(lensPosition: clamped) { _ in
+                CaptureDiagnostics.mark(String(format: "focus set: asked %.3f, lens now %.3f, mode %@ (asked by %@)",
+                                               clamped, d.lensPosition, Self.focusModeName(d.focusMode), source))
+            }
         }
     }
 
@@ -1033,8 +1095,11 @@ final class CameraModel: NSObject, ObservableObject {
     func focusAndLock(atDevicePoint point: CGPoint) {
         isManualFocus = false
         let manual = isManualExposure
+        CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f (asked by %@)", point.x, point.y, commandSource))
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
+                self.autofocusStartLens.withLock { $0 = d.lensPosition }
+                self.autofocusScanRunning.withLock { $0 = false }
                 d.focusPointOfInterest = point
                 d.focusMode = .autoFocus
             }
@@ -1045,8 +1110,30 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// After a single-shot autofocus has settled: lock the lens where it is, so focus is held,
+    /// saved and restored (a device still in .autoFocus reads as "not locked").
+    private func lockFocusAfterAutofocus() {
+        withDevice { d in
+            guard d.focusMode == .autoFocus, d.isFocusModeSupported(.locked) else { return }
+            let lens = d.lensPosition
+            let start = self.autofocusStartLens.withLock { $0 }
+            d.focusMode = .locked
+            CaptureDiagnostics.mark(String(format: "autofocus settled at lens %.3f (started at %.3f): focus locked there", lens, start))
+        }
+    }
+
+    static func focusModeName(_ mode: AVCaptureDevice.FocusMode) -> String {
+        switch mode {
+        case .locked: return "locked"
+        case .autoFocus: return "auto once"
+        case .continuousAutoFocus: return "continuous auto"
+        @unknown default: return "other"
+        }
+    }
+
     /// Back to continuous auto focus and exposure.
     func unlock() {
+        CaptureDiagnostics.mark("focus and exposure back to continuous auto (asked by \(commandSource))")
         isManualFocus = false
         withDevice { d in
             let centre = CGPoint(x: 0.5, y: 0.5)
@@ -1731,7 +1818,19 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - Shutter
 
     var isBusy: Bool {
-        countdown != nil || isWaitingForSteady || isCapturing
+        countdown != nil || isWaitingForSteady || isCapturing || savesFull
+    }
+
+    /// As many photos are waiting to be saved as the app holds in memory.
+    var savesFull: Bool { pendingSaves >= Self.maxPendingSaves }
+
+    /// Why a press is not taken now, for the log (nil: it is taken).
+    private var busyReason: String? {
+        if countdown != nil { return "timer counting down" }
+        if isWaitingForSteady { return "waiting for steady" }
+        if isCapturing { return "previous picture still being taken" }
+        if savesFull { return "\(pendingSaves) photos still being saved" }
+        return nil
     }
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
@@ -1745,8 +1844,17 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("shutter ignored: repeat running")
             return
         }
-        guard !isBusy, case .running = status else { return }
-        CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay))")
+        guard case .running = status else {
+            log.info("Shutter press ignored: camera not running")
+            CaptureDiagnostics.mark("shutter ignored: camera not running")
+            return
+        }
+        if let reason = busyReason {
+            log.info("Shutter press ignored: \(reason, privacy: .public)")
+            CaptureDiagnostics.mark("shutter ignored: \(reason)")
+            return
+        }
+        CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay), \(pendingSaves) saving)")
         // What fired it, for the setup record: the motion trigger, else this phone or the remote,
         // with the timer or Steady.
         pendingTrigger = pendingTriggerOverride
@@ -1827,7 +1935,17 @@ final class CameraModel: NSObject, ObservableObject {
         defer {
             isCapturing = false
             burstProgress = nil
+            shotsTaken += 1
         }
+        // The picture adjustments in force when the shot was taken, not when it is saved.
+        let adjustments = picture
+        // Likewise the setup record (what fired it, framing, camera, adjustments): saving runs behind the
+        // shutter, so a later press or a settings change must not end up in this photo's record. Each
+        // photo's own shutter time and movement are added when it is saved.
+        let setup = recordSetupInPhotos && (captureMode == .single || captureMode == .burst)
+            ? setupRecord(mode: captureMode == .burst ? .burst : .single,
+                          framesTaken: captureMode == .burst ? Self.burstCount : nil)
+            : nil
         do {
             switch captureMode {
             case .video:
@@ -1836,31 +1954,60 @@ final class CameraModel: NSObject, ObservableObject {
             case .stack:
                 try await runStack()
             case .burst:
-                var shots: [CapturedPhoto] = []
+                // Each frame is started as soon as the sensor has taken the one before it;
+                // their processing overlaps, and the shutter is free once the last is taken.
+                var frames: [Task<CapturedPhoto, Error>] = []
                 for i in 1...Self.burstCount {
                     burstProgress = i
-                    shots.append(try await takePhoto(raw: false, fast: true))
+                    frames.append(await startPhoto(raw: false, fast: true))
                 }
                 burstProgress = nil
-                show("Picking the sharpest…")
-                let context = processingContext
-                let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
-                    let scored = shots.map { shot in
-                        let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
-                        return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
+                await queueSave("burst") {
+                    var shots: [CapturedPhoto] = []
+                    for frame in frames {
+                        do {
+                            shots.append(try await frame.value)
+                        } catch {
+                            self.log.error("Burst frame failed: \(error.localizedDescription, privacy: .public)")
+                            CaptureDiagnostics.mark("burst frame failed: \(error.localizedDescription)")
+                        }
                     }
-                    Self.logRanking("burst", scored, keep: Self.burstKeep)
-                    return scored.sorted { $0.score > $1.score }.map(\.shot)
-                }.value
-                await finishAndSave(Array(ranked.prefix(Self.burstKeep)),
-                                    success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
+                    guard !shots.isEmpty else {
+                        self.show("Capture failed: no burst frames")
+                        return
+                    }
+                    self.show("Picking the sharpest…")
+                    let context = self.processingContext
+                    let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
+                        let scored = shots.map { shot in
+                            let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                            return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
+                        }
+                        Self.logRanking("burst", scored, keep: Self.burstKeep)
+                        return scored.sorted { $0.score > $1.score }.map(\.shot)
+                    }.value
+                    await self.finishAndSave(Array(ranked.prefix(Self.burstKeep)), adjustments: adjustments,
+                                             setup: setup,
+                                             success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
+                }
             case .single:
-                let shot = try await takePhoto(raw: rawEnabled && rawFormat != nil, fast: false)
-                let success = !rawEnabled ? "Saved to Photos"
-                    : shot.raw != nil ? "Saved photo + RAW"
-                    : "Saved photo – no RAW: RAW needs 1× zoom"
-                await finishAndSave([shot], success: shot.moved
-                                    ? "Moved during the shot – may be blurred" : success)
+                let rawWanted = rawEnabled
+                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: false)
+                await queueSave("single") {
+                    let shot: CapturedPhoto
+                    do {
+                        shot = try await photo.value
+                    } catch {
+                        self.log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+                        self.show("Capture failed: \(error.localizedDescription)")
+                        return
+                    }
+                    let success = !rawWanted ? "Saved to Photos"
+                        : shot.raw != nil ? "Saved photo + RAW"
+                        : "Saved photo – no RAW: RAW needs 1× zoom"
+                    await self.finishAndSave([shot], adjustments: adjustments, setup: setup, success: shot.moved
+                                             ? "Moved during the shot – may be blurred" : success)
+                }
             }
         } catch {
             log.error("Capture failed: \(error.localizedDescription, privacy: .public)")
@@ -2015,18 +2162,41 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// Runs a taken photo's adjusting and saving behind the shutter, after any saves queued
+    /// before it (so photos reach Photos in the order taken). A Repeat run waits for its save,
+    /// because the run's end collects the timelapse frames and reports the result.
+    @MainActor
+    private func queueSave(_ label: String, _ work: @escaping @MainActor () async -> Void) async {
+        pendingSaves += 1
+        CaptureDiagnostics.mark("save queued: \(label) (\(pendingSaves) waiting)")
+        let previous = saveChain
+        let started = Date()
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+            self.pendingSaves -= 1
+            CaptureDiagnostics.mark(String(format: "save done: %@ after %.2f s (%d waiting)",
+                                           label, Date().timeIntervalSince(started), self.pendingSaves))
+        }
+        saveChain = task
+        if isRepeating { await task.value }
+    }
+
     /// Applies the picture adjustments, sends a review to the remote, saves to Photos.
     @MainActor
-    private func finishAndSave(_ shots: [CapturedPhoto], success: String) async {
-        let settings = picture
+    private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, setup: SetupRecord?,
+                               success: String) async {
+        let settings = adjustments
         let context = processingContext
         let sink = reviewSink
-        // The setup record per photo, built here (main) from the state at the time of saving.
-        let burst = captureMode == .burst
-        let records = recordSetupInPhotos ? shots.indices.map { i in
-            setupRecord(mode: burst ? .burst : .single, shot: shots[i], framesTaken: burst ? Self.burstCount : nil,
-                        keptIndex: burst ? i + 1 : nil, keptCount: burst ? shots.count : nil)
-        } : []
+        // The setup record per photo: the one taken when the shot was taken, plus this photo's own
+        // shutter time, movement and place among the kept photos.
+        let records = setup.map { base in
+            shots.indices.map { i in
+                base.forShot(shots[i], keptIndex: base.mode == .burst ? i + 1 : nil,
+                             keptCount: base.mode == .burst ? shots.count : nil)
+            }
+        } ?? []
         let (outcome, best, setupProblem) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?) in
             var output = shots
             if !settings.isNeutral {
@@ -2122,7 +2292,18 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func takePhoto(raw: Bool, fast: Bool) async throws -> CapturedPhoto {
+    /// Starts a photo and returns once the sensor has taken it; the returned task finishes when
+    /// the photo's data is ready. Lets the shutter be pressed again during processing.
+    @MainActor
+    private func startPhoto(raw: Bool, fast: Bool) async -> Task<CapturedPhoto, Error> {
+        var photo: Task<CapturedPhoto, Error>!
+        await withCheckedContinuation { (taken: CheckedContinuation<Void, Never>) in
+            photo = Task { try await self.takePhoto(raw: raw, fast: fast, onCaptured: { taken.resume() }) }
+        }
+        return photo
+    }
+
+    private func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
         try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
                 if let connection = self.photoOutput.connection(with: .video),
@@ -2147,7 +2328,7 @@ final class CameraModel: NSObject, ObservableObject {
                 let motionToken = self.motionMonitor.beginPeak()
                 let pictureToken = self.picturePeaks.begin()
                 let exposure = self.device?.exposureDuration.seconds ?? 0
-                let processor = PhotoCaptureProcessor { result in
+                let processor = PhotoCaptureProcessor(onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
@@ -2218,7 +2399,8 @@ final class CameraModel: NSObject, ObservableObject {
             isWaitingForSteady: isWaitingForSteady,
             shake: shake,
             burstProgress: burstProgress,
-            isCapturing: isCapturing,
+            // A full save queue holds the shutter too; older remotes only read isCapturing.
+            isCapturing: isCapturing || savesFull,
             message: message,
             warnings: warnings,
             viewEnhanced: viewEnhanced,
@@ -2226,7 +2408,9 @@ final class CameraModel: NSObject, ObservableObject {
             nightMode: nightMode,
             screenDark: screenDark,
             setups: setupsState,
-            loupeAreaSupported: true
+            loupeAreaSupported: true,
+            pendingSaves: pendingSaves,
+            shotsTaken: shotsTaken
         )
     }
 

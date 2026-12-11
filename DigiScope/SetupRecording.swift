@@ -43,7 +43,7 @@ extension CameraModel {
         r.focusMode = isFocusLocked ? "locked" : "auto"
         r.lensPosition = Double(lensPosition)
         r.exposureMode = isManualExposure ? "manual" : isExposureLocked ? "locked" : "auto"
-        r.exposureSeconds = shot.map { $0.exposureSeconds > 0 ? $0.exposureSeconds : exposureDuration } ?? exposureDuration
+        r.exposureSeconds = exposureDuration
         r.iso = Double(iso)
         r.exposureBiasEV = isManualExposure ? nil : Double(exposureBias)
         r.whiteBalanceMode = whiteBalance.rawValue.lowercased()
@@ -52,7 +52,7 @@ extension CameraModel {
             r.tint = Double(tint)
         }
         r.zoom = Double(zoom)
-        r.raw = shot?.raw != nil
+        r.raw = false
         if mode == .video { r.videoStabilization = stabilizeVideo }
         r.pictureHaze = picture.haze.rawValue
         r.pictureDetail = Double(picture.detail)
@@ -60,11 +60,7 @@ extension CameraModel {
         r.pictureShadows = Double(picture.shadows)
         r.pictureHighlights = Double(picture.highlights)
         r.shakeLevel = shake
-        if let shot {
-            r.sensorPeakRadPerSec = shot.motionPeak
-            r.pictureSpeedPhotoPxPerSec = shot.pictureSpeed.map(Double.init)
-            r.shimmerPhotoPx = shot.shimmer.map(Double.init)
-        }
+        if let shot { r = r.forShot(shot, keptIndex: keptIndex, keptCount: keptCount) }
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: r.thermalState = "nominal"
         case .fair: r.thermalState = "fair"
@@ -102,5 +98,22 @@ extension CameraModel {
             }
         }
         return (out, problems)
+    }
+}
+
+extension SetupRecord {
+    /// This record with one photo's own details (any queue): its shutter time (if the camera reported
+    /// one), RAW, its movement during the capture, and its place among the kept photos. The rest stays as
+    /// it was when the shot was taken.
+    func forShot(_ shot: CapturedPhoto, keptIndex: Int?, keptCount: Int?) -> SetupRecord {
+        var r = self
+        if shot.exposureSeconds > 0 { r.exposureSeconds = shot.exposureSeconds }
+        r.raw = shot.raw != nil
+        r.sensorPeakRadPerSec = shot.motionPeak
+        r.pictureSpeedPhotoPxPerSec = shot.pictureSpeed.map(Double.init)
+        r.shimmerPhotoPx = shot.shimmer.map(Double.init)
+        r.keptIndex = keptIndex
+        r.keptCount = keptCount
+        return r
     }
 }
