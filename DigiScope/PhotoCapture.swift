@@ -6,7 +6,7 @@
 //              (CaptureDiagnostics.swift), the camera's bytes and the saved bytes are recorded.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): capture diagnostics hooks, motion peak per shot
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): save results and Photos access logged with capture IDs
 //
 
 import AVFoundation
@@ -120,14 +120,17 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
 enum PhotoLibrary {
     /// Saves a recorded video file to Photos (the file is moved into the library; deleted if saving
     /// fails). Returns nil on success, or a message for the user.
-    static func saveVideo(_ url: URL) async -> String? {
+    /// `capture` names the capture in the log lines (default: the one running now).
+    static func saveVideo(_ url: URL, capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
         if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
             try? FileManager.default.removeItem(at: url)
+            CaptureDiagnostics.mark("video save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
             try? FileManager.default.removeItem(at: url)
+            CaptureDiagnostics.mark("video save FAILED: no Photos access (\(DiagnosticsLog.photosName(status)))", capture: capture)
             return "Allow Photos access in Settings to save videos"
         }
         do {
@@ -136,21 +139,27 @@ enum PhotoLibrary {
                 options.shouldMoveFile = true
                 PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: options)
             }
+            CaptureDiagnostics.mark("video saved to Photos", capture: capture)
             return nil
         } catch {
             try? FileManager.default.removeItem(at: url)
+            let nsError = error as NSError
+            CaptureDiagnostics.mark("video save FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription)", capture: capture)
             return "Saving the video failed: \(error.localizedDescription)"
         }
     }
 
     /// Saves each shot as one Photos item (RAW attached as the alternate when present).
     /// Returns nil on success, or a message for the user.
-    static func save(_ shots: [CapturedPhoto]) async -> String? {
+    /// `capture` names the capture in the log lines (default: the one running now).
+    static func save(_ shots: [CapturedPhoto], capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
         if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
+            CaptureDiagnostics.mark("photo save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
+            CaptureDiagnostics.mark("photo save FAILED: no Photos access (\(DiagnosticsLog.photosName(status)))", capture: capture)
             return "Allow Photos access in Settings to save pictures"
         }
         let stamp = Int64(Date().timeIntervalSince1970 * 1000)
@@ -175,7 +184,7 @@ enum PhotoLibrary {
             }
         } catch {
             rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
-            CaptureDiagnostics.mark("photo save FAILED: RAW temp file \(error.localizedDescription)")
+            CaptureDiagnostics.mark("photo save FAILED: RAW temp file \(error.localizedDescription)", capture: capture)
             return "Save failed: \(error.localizedDescription)"
         }
         defer {
@@ -198,13 +207,28 @@ enum PhotoLibrary {
                     }
                 }
             }
-            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW")
+            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW", capture: capture)
             return nil
         } catch {
             let nsError = error as NSError
-            CaptureDiagnostics.mark("photo save FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription); \(shots.count) item(s), \(rawCount) with RAW, raw type \(shots.compactMap(\.raw).first.flatMap(imageType) ?? "-")")
+            CaptureDiagnostics.mark("photo save FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription); \(shots.count) item(s), \(rawCount) with RAW, raw type \(shots.compactMap(\.raw).first.flatMap(imageType) ?? "-")", capture: capture)
             return "Save failed: \(error.localizedDescription)"
         }
+    }
+
+    /// Photos add-only access, asking if not asked yet. A change (e.g. the user just tapped
+    /// Allow, or Allow did not take) is logged with what iOS reported before and after.
+    private static func photosAccess(capture: String?) async -> PHAuthorizationStatus {
+        let before = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        let after = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        if before != after {
+            CaptureDiagnostics.mark("permission Photos (add): was \(DiagnosticsLog.photosName(before)), now \(DiagnosticsLog.photosName(after))",
+                                    level: after == .authorized || after == .limited ? .info : .warning, capture: capture)
+        } else if after != .authorized && after != .limited {
+            CaptureDiagnostics.mark("permission Photos (add): \(DiagnosticsLog.photosName(after)), save refused", level: .warning, capture: capture)
+        }
+        await MainActor.run { DiagnosticsLog.shared.checkPermissions(reason: "Photos save") }
+        return after
     }
 
     /// Uniform type of image data, read from the data itself.
