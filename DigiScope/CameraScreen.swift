@@ -50,6 +50,12 @@ struct CameraScreen: View {
                 // -diagCameraControlsTest: the all-controls (or fast-shutter) sweep from this phone's
                 // own controls. Was never called before 2026-12-11 21:40: the camera-side sweep did not run.
                 startControlsTestIfRequested()
+                // -diagAFHangTest: why single-shot autofocus sometimes never finishes (AFHangTest.swift).
+                if CameraModel.afHangTestRequested {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak model] in
+                        Task { @MainActor in await model?.runAFHangTest() }
+                    }
+                }
                 if LoupeScriptTest.mode == "camera" {
                     // After the camera has started and the preview has its size.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { startLoupeScriptIfRequested() }

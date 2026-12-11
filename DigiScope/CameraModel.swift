@@ -935,6 +935,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// A single-shot autofocus scan has started and not yet finished (KVO thread).
     private let autofocusScanRunning = OSAllocatedUnfairLock(initialState: false)
+    /// Counts autofocus requests, so a later request cancels an earlier one's recovery.
+    private let autofocusGeneration = OSAllocatedUnfairLock(initialState: 0)
     /// Lens position when the last single-shot autofocus was asked for, to log how far it moved.
     private let autofocusStartLens = OSAllocatedUnfairLock<Float>(initialState: 0)
 
@@ -1023,6 +1025,7 @@ final class CameraModel: NSObject, ObservableObject {
         let manual = isManualExposure || !exposure
         CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f%@ (asked by %@)", point.x, point.y,
                                        exposure ? "" : ", exposure untouched", commandSource))
+        let generation = autofocusGeneration.withLock { g -> Int in g += 1; return g }
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 self.autofocusStartLens.withLock { $0 = d.lensPosition }
@@ -1035,18 +1038,40 @@ final class CameraModel: NSObject, ObservableObject {
                 d.exposureMode = .autoExpose
             }
         }
-        // Log a single-shot autofocus that has not ended in a lock 3 s and 10 s later, with
-        // whether a scan was seen (settings test 2026-12-11 21:23: never locked, cause unknown).
-        for delay in [3.0, 10.0] {
+        watchAutofocus(generation: generation, point: point)
+    }
+
+    /// Recovery for a single-shot autofocus that never finishes. Device suite 2026-12-11 (settings
+    /// test set B, both passes): asked in the same instant as a zoom and exposure-mode change, the
+    /// scan started and was still "adjusting" 10 s later with the lens unmoved, so focus was never
+    /// locked; every autofocus asked on its own finished in 1–2.5 s. Root cause (zoom or exposure
+    /// change at the scan's start) is still being isolated (-diagAFHangTest). Meanwhile: at 6 s
+    /// ask once more; at 12 s hold focus where the lens is and say so. A newer request wins.
+    private func watchAutofocus(generation: Int, point: CGPoint) {
+        func check(after delay: Double, _ act: @escaping (AVCaptureDevice) -> Void) {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self else { return }
+                guard let self, self.autofocusGeneration.withLock({ $0 }) == generation else { return }
                 self.withDevice { d in
                     guard d.focusMode == .autoFocus else { return }
-                    let scanning = self.autofocusScanRunning.withLock { $0 }
-                    CaptureDiagnostics.mark(String(format: "autofocus still single-shot %.0f s after asking: lens %.3f, adjusting %@, scan seen %@",
-                                                   delay, d.lensPosition, d.isAdjustingFocus ? "yes" : "no", scanning ? "yes" : "no"))
+                    act(d)
                 }
             }
+        }
+        check(after: 6) { d in
+            let scanning = self.autofocusScanRunning.withLock { $0 }
+            CaptureDiagnostics.mark(String(format: "autofocus not finished 6 s after asking (lens %.3f, adjusting %@, scan seen %@): asking again",
+                                           d.lensPosition, d.isAdjustingFocus ? "yes" : "no", scanning ? "yes" : "no"))
+            self.autofocusScanRunning.withLock { $0 = false }
+            if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = point }
+            d.focusMode = .autoFocus
+        }
+        check(after: 12) { d in
+            guard d.isFocusModeSupported(.locked) else { return }
+            let lens = d.lensPosition
+            CaptureDiagnostics.mark(String(format: "autofocus did not finish in 12 s (adjusting %@): focus held where the lens is, %.3f",
+                                           d.isAdjustingFocus ? "yes" : "no", lens))
+            d.focusMode = .locked
+            DispatchQueue.main.async { self.show("Autofocus did not finish – focus held where it is") }
         }
     }
 
