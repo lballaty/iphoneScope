@@ -148,7 +148,7 @@ Limits to keep in mind:
 ## Later
 
 - **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later"). To research before scheduling:
-  - **Which languages first:** operator, 2026-12-11 23:05 UTC: **German, Portuguese and Czech** to start, for Europe. Research where the most likely users are (birding and digiscoping communities, scope makers' markets, iPhone share) to confirm the order and pick the next languages; check App Store Connect sales regions once live. Portuguese: decide European vs Brazilian.
+  - **Which languages first:** operator, 2026-12-11 23:05 UTC: **German, Portuguese and Czech** to start, for Europe. Research where the most likely users are (birding and digiscoping communities, scope makers' markets, iPhone share) to confirm the order and pick the next languages; check App Store Connect sales regions once live. Operator's reasons: Czech is one of the operator's own languages (can review it); much time spent in Portugal (so **European Portuguese** first, Brazilian later if the research supports it); many Germans digiscope, and the operator's own scope is German.
   - **The app's text:** Apple's string catalog in Xcode. SwiftUI labels written as text literals (about 66 today) are picked up automatically. Messages built in code (about 30 on-screen messages, warnings and info texts) need marking for translation. Numbers, units and dates use the phone's own format. Fit check for longer words at 320 pt width (German).
   - **Outside the app:** App Store listing and screenshots per language, What to Test, the README/website, the walkthrough video, support replies.
   - **Translation:** machine draft plus a native-speaker check per language; who reviews, and the cost.
