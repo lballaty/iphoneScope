@@ -2309,7 +2309,6 @@ final class CameraModel: NSObject, ObservableObject {
 
     func handle(_ command: RemoteCommand, from source: String = "camera phone") {
         commandSource = source
-        logCommand(command, from: source)
         // An exact repeat within half a second is ignored, whatever its source (remote, this
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
@@ -2398,19 +2397,21 @@ final class CameraModel: NSObject, ObservableObject {
     /// One log line for every command this phone carries out, with where it came from, so a
     /// control that "does nothing" can be traced on the phone that executes it (device test
     /// 2026-12-11: exposure, white balance, zoom, RAW, mode, trigger, picture and Repeat changes
-    /// had no such line). Slider commands at most 4 a second; the last value of a move always.
+    /// had no such line). Always on (worker-logging, 2026-12-11), including this phone's own
+    /// controls ("asked by camera phone"). Slider commands at most 2 a second (4 in test mode);
+    /// the last value of a move always. Setups names appear as tags (logText).
     private func logCommand(_ command: RemoteCommand, source: String) {
-        guard CaptureDiagnostics.isEnabled else { return }
         if case .controlsTestStep = command { return }
         guard let key = command.sliderKey else {
-            CaptureDiagnostics.mark("command \(command) (asked by \(source))")
+            CaptureDiagnostics.mark("command \(command.logText) (asked by \(source))")
             return
         }
         let now = Date()
-        if now.timeIntervalSince(commandLogAt[key] ?? .distantPast) >= 0.25 {
+        let interval = CaptureDiagnostics.isEnabled ? 0.25 : 0.5
+        if now.timeIntervalSince(commandLogAt[key] ?? .distantPast) >= interval {
             commandLogAt[key] = now
             commandLogPending[key] = nil
-            CaptureDiagnostics.mark("command \(command) (asked by \(source))")
+            CaptureDiagnostics.mark("command \(command.logText) (asked by \(source))")
             return
         }
         let first = commandLogPending[key] == nil
@@ -2419,7 +2420,7 @@ final class CameraModel: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, let last = self.commandLogPending.removeValue(forKey: key) else { return }
             self.commandLogAt[key] = Date()
-            CaptureDiagnostics.mark("command \(last) (asked by \(source), last of a slider move)")
+            CaptureDiagnostics.mark("command \(last.logText) (asked by \(source), last of a slider move)")
         }
     }
 
@@ -2428,43 +2429,6 @@ final class CameraModel: NSObject, ObservableObject {
         frameQueue.async {
             let on = self.streamLoupe, area = self.streamLoupeArea
             DispatchQueue.main.async { completion(on, area) }
-        }
-    }
-
-    /// Slider drags being logged, per kind (main): when the last line was written, the latest
-    /// command not yet logged, and how many came in.
-    private var commandLogDrags: [String: (lastLogged: Date, pending: RemoteCommand?, source: String, count: Int)] = [:]
-
-    /// Every command that changes something is logged with where it came from ("on camera phone"
-    /// for this phone's own controls and volume buttons, "from remote"), so a setting change can
-    /// be traced to its source. Slider drags: the first value at once, then at most 2 lines a
-    /// second, and the last value when the drag pauses for 0.7 s.
-    private func logCommand(_ command: RemoteCommand, from source: String) {
-        guard command != .frameAck else { return }
-        let origin = source == "camera phone" ? "on camera phone" : "from \(source)"
-        guard let key = command.sliderKey else {
-            CaptureDiagnostics.mark("command \(command.logText) (\(origin))")
-            return
-        }
-        let now = Date()
-        var drag = commandLogDrags[key] ?? (lastLogged: .distantPast, pending: nil, source: origin, count: 0)
-        drag.count += 1
-        drag.source = origin
-        if now.timeIntervalSince(drag.lastLogged) >= 0.5 {
-            CaptureDiagnostics.mark("command \(command.logText) (\(origin))\(drag.count > 1 ? " (dragging, \(drag.count))" : "")")
-            drag.lastLogged = now
-            drag.pending = nil
-        } else {
-            drag.pending = command
-        }
-        commandLogDrags[key] = drag
-        let count = drag.count
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-            guard let self, let d = self.commandLogDrags[key], d.count == count else { return }
-            self.commandLogDrags[key] = nil
-            if let last = d.pending {
-                CaptureDiagnostics.mark("command \(last.logText) (\(d.source)) (last of \(count))")
-            }
         }
     }
 

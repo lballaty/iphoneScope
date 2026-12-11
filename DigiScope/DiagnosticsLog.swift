@@ -508,10 +508,12 @@ extension CaptureDiagnostics {
         return digest.prefix(2).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Always-on log form: each marked text, and each text in curly quotes (“…”, used only for
-    /// names the user typed), becomes "‹text tag›".
+    /// Always-on log form: each marked text, and each text in curly quotes (“…”, used for names
+    /// the user typed), becomes "‹text tag›". Test-mode "touch:" lines quote control labels (the
+    /// app's own words), so their curly quotes are kept.
     static func redactUserText(_ event: String) -> String {
-        guard event.contains(userTextMark) || event.contains("“") else { return event }
+        let quotesAreUserText = !event.hasPrefix("touch:")
+        guard event.contains(userTextMark) || (quotesAreUserText && event.contains("“")) else { return event }
         var out = ""
         var closing: Character?
         var current = ""
@@ -526,7 +528,7 @@ extension CaptureDiagnostics {
                 }
             } else if ch == userTextMark {
                 closing = userTextMark
-            } else if ch == "“" {
+            } else if ch == "“" && quotesAreUserText {
                 closing = "”"
             } else {
                 out.append(ch)
