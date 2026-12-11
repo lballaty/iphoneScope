@@ -285,7 +285,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 2. **Camera phone** (on the scope): open justScope and leave it on the camera screen.
 3. **Remote phone:** open justScope, tap **⋯**, then **Use this phone as remote**.
 4. Allow **Local Network** access on both phones the first time they ask.
-5. Within a few seconds the remote shows **"Connected to …"** and the live picture. A green antenna appears on both phones.
+5. Within a few seconds the remote shows the live picture, with **"Camera: iPhone 12"** (the camera phone's model) in its top bar, so you can check it's the phone on your scope. A green antenna appears on both phones.
 
 **On the remote**
 
