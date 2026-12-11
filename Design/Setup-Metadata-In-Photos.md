@@ -1,0 +1,95 @@
+# Record the setup in every photo and video (design for build 4)
+
+**File:** Design/Setup-Metadata-In-Photos.md
+**Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **proposal, awaiting the lead's and the operator's confirmation**; nothing built yet.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
+**Created:** 2026-12-11
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady)
+
+## What the operator asked (2026-12-11, operator's words in quotes)
+
+- "for all photos taken we should record the frame and config profile setup and configs that were in place at the
+  time into metadata … knowing that a photo was triggered by motion detection set on low for instance is good
+  information to have and that it was in burst mode or single or stack etc."
+- A metadata **editor** is out of scope (decide later, after using the recorded metadata).
+
+## 1. Two layers in each file
+
+1. **A short caption**, readable in Photos (Info panel) and in any photo viewer. One line, most useful first.
+   Example: `DigiScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
+   Example: `DigiScope · Single · Motion trigger Low · Framing "Feeder" · Config "Birds" · 1/500 s ISO 64 · zoom 3.0×`
+2. **Full detail** as XMP in a DigiScope namespace (`http://ns.digiscope.app/setup/1.0/`, prefix `digiscope`):
+   every field in section 2, machine-readable, so a later tool (or the editor) can read it back.
+
+## 2. Fields (proposal: please strike or add)
+
+| Group | Field | Example | In caption |
+|---|---|---|---|
+| Setup | Framing name and its 5 field values (labels as set in Setups) | "Railing east"; Scope: Kowa 88; Eyepiece: 25x; … | name |
+| | Configuration name | "Daylight 1x" | yes |
+| | Configuration changed after loading (and which settings) | yes: exposure, zoom | "(changed)" |
+| Mode | Mode and counts | Single · Burst 3 of 10 kept · Stack 9 of 12 used (3 dropped) · Video · Repeat timelapse | yes |
+| | Which of the kept photos this is | Burst photo 2 of 3 (sharpness rank) | yes for Burst |
+| Trigger | What fired it | camera shutter / volume button / remote / timer N s / Steady (waited X s) / motion trigger (sensitivity) / Repeat (shot n of N, every T s) | yes |
+| Camera | Focus | manual, lens position 0.83 / locked / auto | no |
+| | Exposure | manual 1/332 s ISO 32 / auto with EV −3.0 / locked | shutter + ISO |
+| | White balance | auto / locked / 5200 K tint +4 | no |
+| | Zoom, RAW on/off, video stabilisation (videos) | 1.0×, RAW on | zoom |
+| Picture | Adjustments applied to the saved image | haze High, detail +1, contrast 0, shadows 0, highlights 0 | no |
+| Steadiness | Shake dot at capture; motion-sensor peak during the shot; picture speed and shimmer at capture | still; 0.004 rad/s; 14 photo px/s, shimmer 0.3 px | no |
+| Phone | Thermal state, battery % (and charging) | nominal, 80% | no |
+| App | App version and build | 1.0 (4) | no |
+| Not recorded | Location, device name, remote's name, install IDs | | |
+
+Notes on fields:
+- The **framing fields are free text the operator types**; they may name places. They travel with the photo when
+  it is shared (see section 4).
+- For **Stack**, the values are those of the reference frame (the one whose metadata the stack already keeps),
+  plus the counts. For **Repeat**, each photo gets its own shot number; the **timelapse video** gets the run's
+  settings and the number of photos in it.
+
+## 3. Where it is written (one place, before saving)
+
+- All saving goes through `PhotoLibrary.save` / `PhotoLibrary.saveVideo` (`PhotoCapture.swift`). worker-fieldlink is
+  changing what happens there (save on camera phone / remote / both, with a hash check). So the metadata is put
+  on the **image bytes before they are handed to saving**: a new `CaptureRecord` (the fields above, filled in by
+  `CameraModel` when the shutter fires) travels with each `CapturedPhoto`, and one function stamps it on.
+  Every path, whether saved here, sent to the remote or both, then carries the same bytes, and the hash check
+  sees the stamped file. No edits in `PhotoLibrary` or `RemoteLink`.
+- **Photos straight from the camera** (Single, Burst with no adjustments): stamped at capture through AVFoundation's
+  photo customiser (replacement metadata), so the image itself is **not re-encoded**.
+- **Adjusted photos and Stacks** are already re-encoded once (`PhotoTools.encode`): the metadata is added there.
+- **RAW (DNG)**: the same customiser if it accepts DNG; otherwise RAW files carry no setup record and the log says
+  so (to be tested; reported before building further).
+- **Videos and timelapses**: QuickTime metadata through `AVAssetWriter` (description = the caption, plus the full
+  record as a DigiScope key).
+- **Check on the device (operator's lesson from 2026-12-10: Photos rewrote camera-JPEG EXIF):** compare the bytes
+  handed to Photos with the library's copy for each kind (HEIC, adjusted, Stack, RAW, video, timelapse), and that
+  the caption shows in Photos > Info. Which tag Photos shows as the caption (IPTC Caption, XMP `dc:description` or
+  TIFF ImageDescription) is checked on the device, not assumed; all three are written if needed.
+
+## 4. Setting and privacy
+
+- **"Record setup in photos"**: on by default; in the Shoot tab's settings on the camera phone, mirrored on the
+  remote. Saved on its own, **not in configurations** (like "Save photos on": it is about the files, not how the
+  camera shoots). Proposal; the operator may prefer it inside configurations.
+- When it is off, nothing DigiScope-specific is written (the camera's own EXIF stays as today).
+- One line in the README: the record travels with the photo when you share it; turn the setting off before
+  sharing if the framing names say where you were. **No location is ever written by DigiScope.**
+
+## 5. Logging and tests
+
+- **Logged** per saved item: "setup recorded: N fields, caption X chars, kind (HEIC/adjusted/stack/RAW/video)",
+  or why not (setting off, DNG not writable, encoder failure). A failure never blocks saving the photo; it is
+  shown on screen once ("Setup not recorded in this photo: …") and logged.
+- **Mac test**: stamp and read back every field for HEIC, adjusted, stacked and video files; caption length limit.
+- **Device test** (Release): one photo of each kind with the record read back from the library copy (byte diff as
+  above); Photos > Info screenshot; setting off = no DigiScope fields.
+
+## 6. Open questions for the operator
+
+1. Strike or add fields in section 2 (e.g. drop battery/thermal from the record; add the scope's eyepiece/magnification if it isn't a framing field).
+2. Caption content: is the example the right length and order?
+3. Setting on by default, outside configurations: agreed?
+4. RAW: if DNG can't carry it, is a record in the HEIC partner enough?
