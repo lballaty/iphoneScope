@@ -8,7 +8,9 @@
 #              4. rotation: with -diagLogCapBytes 6000 the log rolls into app-log.1.jsonl, both under the cap;
 #              5. Send diagnostics on the camera phone and on the remote (-diagSendDiagnostics YES): the package
 #                 (Documents/Diagnostics/last-sent.zip, test copy) holds the logs and summary.txt, and the
-#                 remote's holds the camera phone's package too; no typed name appears in a log as text.
+#                 remote's holds the camera phone's package too; no typed name (the setups test's) and no device
+#                 name appears in either phone's log or summary, and no "log self-check:" error line;
+#              6. View the log on both phones: the shown text holds the summary and the log, nothing forbidden.
 #              Each check is a PASS/FAIL line in $OUT/results.txt; pulled files stay in $OUT.
 #              Adds 2 + 3 photos to the camera phone's Photos (listed in results for the operator's clean-up).
 #              The user's settings are backed up at the start (after putting back any pending backup) and
@@ -36,6 +38,20 @@ cam settings_restore_first 10 -diagSettingsTest restore
 cam settings_backup 8 -diagSettingsTest backup
 
 since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+
+# Strings that must never be in a log or summary: the setups test's typed names (it saves, renames and loads
+# them) and each device's own name as set by its owner (read here, never written to a file in the repo).
+FORBID=("Test framing" "Test A2" "Test B" "Telescope")
+devjson=$(mktemp); xcrun devicectl list devices --json-output "$devjson" >/dev/null 2>&1
+for dev in "$C" "$R"; do
+  devname=$(python3 -I -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+for x in d["result"]["devices"]:
+    if sys.argv[2] in (x.get("identifier"), x.get("hardwareProperties", {}).get("udid")):
+        print(x.get("deviceProperties", {}).get("name", "")); break' "$devjson" "$dev")
+  [[ -n $devname ]] && FORBID+=("$devname") || say "NOTE: could not read the name of device $dev"
+done
+forbid_args=(); for f in $FORBID; do forbid_args+=(--forbid "$f"); done
 
 # 1. Plain session.
 plain "$C" camera; sleep 4; plain "$R" remote; sleep 20
@@ -109,7 +125,7 @@ for side in camera remote; do
   # Sorted, so app-log.1.jsonl (older) comes before app-log.jsonl. Only this run's lines are checked: the
   # package holds the whole log, including lines from earlier builds.
   logs=("${(@f)$(find "$d" -maxdepth 2 -name 'app-log*.jsonl' | sort)}")
-  python3 -I "$HERE/check-applog.py" $logs --summary "$summary" --since "$since" > "$OUT/send-$side-check.txt"
+  python3 -I "$HERE/check-applog.py" $logs --summary "$summary" --since "$since" $forbid_args > "$OUT/send-$side-check.txt"
   ok=$?
   if [[ $side == remote ]]; then
     inner=$(find "$d" -name 'camera-diagnostics-*.zip' | head -1)
@@ -117,13 +133,26 @@ for side in camera remote; do
       mkdir -p "$d/camera"; unzip -q -o "$inner" -d "$d/camera"
       clogs=("${(@f)$(find "$d/camera" -name 'app-log*.jsonl' | sort)}")
       csum=$(find "$d/camera" -name summary.txt | head -1)
-      python3 -I "$HERE/check-applog.py" $clogs --summary "$csum" --since "$since" > "$OUT/send-remote-camera-check.txt" || ok=1
+      python3 -I "$HERE/check-applog.py" $clogs --summary "$csum" --since "$since" $forbid_args > "$OUT/send-remote-camera-check.txt" || ok=1
       grep -q "Camera phone's log: camera phone's log included" "$summary" || ok=1
     else
       ok=1; echo "FAIL camera phone's package missing from the remote's" >> "$OUT/send-$side-check.txt"
     fi
   fi
   result "send-$side" $([[ $ok == 0 ]] && echo PASS || echo FAIL) "$(wc -l < "$d-files.txt" | tr -d ' ') files; $(grep -h '^FAIL' "$OUT"/send-$side*-check.txt | head -2 | tr '\n' ' ')"
+done
+
+# 6. View the log on both: the shown file (tmp, while the preview is open) holds the summary and the log,
+#    and nothing forbidden.
+for side dev in camera "$C" remote "$R"; do
+  if [[ $side == camera ]]; then cam view_camera 10 -diagViewLog YES; else rem view_remote 10 -diagViewLog YES; fi
+  pull "$dev" "tmp/justScope log.txt" "$OUT/view-$side.txt"
+  bad=0; for f in $FORBID; do grep -qF -- "$f" "$OUT/view-$side.txt" 2>/dev/null && bad=$((bad + 1)); done
+  if grep -q "justScope diagnostics" "$OUT/view-$side.txt" 2>/dev/null && grep -q '"sess"' "$OUT/view-$side.txt" && [[ $bad == 0 ]]; then
+    result "view-$side" PASS "$(wc -l < "$OUT/view-$side.txt" | tr -d ' ') lines: summary and log, nothing forbidden"
+  else
+    result "view-$side" FAIL "summary/log missing or $bad forbidden strings found"
+  fi
 done
 
 # The user's settings back (the setups test changed them), then both apps open in plain mode (the share sheet

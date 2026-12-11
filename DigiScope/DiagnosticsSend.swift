@@ -13,6 +13,7 @@
 //
 
 import MessageUI
+import QuickLook
 import SwiftUI
 import UIKit
 
@@ -72,6 +73,57 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             }
             Self.keepTestCopy(package)
             present(package)
+        }
+    }
+
+    // MARK: - View the log
+
+    /// The text file shown by "View the log" (kept while the preview is open).
+    private var viewedFile: URL?
+
+    /// "View the log": exactly what Send diagnostics would send (the summary, then the log files as
+    /// they are), as one plain-text file in the iOS preview, so the user can read it before sending.
+    func view(summary: @escaping @MainActor () -> String) {
+        guard progress == nil else { return }
+        CaptureDiagnostics.mark("diagnostics: View the log tapped (\(DiagnosticsLog.shared.role))")
+        progress = "Preparing the log…"
+        let text = summary()
+        Task { @MainActor in
+            let file = await Task.detached(priority: .userInitiated) { () -> URL? in
+                var out = text + "\n"
+                for url in DiagnosticsLog.shared.filesForSending() where url.pathExtension == "jsonl" {
+                    out += "\n===== \(url.lastPathComponent) =====\n"
+                    out += (try? String(contentsOf: url, encoding: .utf8)) ?? "(could not be read)\n"
+                }
+                let mk = DiagnosticsLog.shared.filesForSending().filter { $0.pathExtension != "jsonl" }
+                if !mk.isEmpty { out += "\n===== MetricKit reports: sent as files in the MetricKit folder =====\n" }
+                let target = FileManager.default.temporaryDirectory.appendingPathComponent("\(DiagnosticsSupport.appName) log.txt")
+                do {
+                    try out.write(to: target, atomically: true, encoding: .utf8)
+                    return target
+                } catch {
+                    CaptureDiagnostics.mark("diagnostics: View the log could not write its file: \(error.localizedDescription)", level: .error)
+                    return nil
+                }
+            }.value
+            progress = nil
+            guard let file, let top = Self.topViewController() else { return }
+            viewedFile = file
+            let preview = QLPreviewController()
+            preview.dataSource = self
+            preview.delegate = self
+            top.present(preview, animated: true)
+            CaptureDiagnostics.mark("diagnostics: log shown in the preview")
+        }
+    }
+
+    /// Test mode only (-diagViewLog YES): runs `action` (the menu's View the log) 4 s after the screen
+    /// appears; the shown file stays in tmp while the preview is open, for a device test to read.
+    static func autoViewIfRequested(_ action: @escaping @MainActor () -> Void) {
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagViewLog") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            CaptureDiagnostics.mark("diagnostics: View the log started by -diagViewLog (test)")
+            action()
         }
     }
 
@@ -187,17 +239,17 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             "Log: \(log.writeFailures) write failures, \(log.droppedLines) lines dropped (rate limit) this session",
             "Test mode (-diagCapture): \(CaptureDiagnostics.isEnabled ? "on" : "off")",
             "",
-            "Names and notes you typed (framings, configurations, field labels) appear below as text and",
-            "in the log only as tags like ‹text 1a2b›; the list below shows which tag is which.",
+            "Names, notes and labels you typed are not included: they appear as ‹text 1›, ‹text 2›, …,",
+            "numbered in this launch, so a log line can be matched to a setup without its name.",
             "",
         ]
         if DiagnosticsSupport.addressIsPlaceholder { lines.append("Support address: not set in this build") }
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// "name ‹text tag›" for the summary.
+    /// User text in the summary: its number only ("‹text 3›"), never the text.
     nonisolated static func tagged(_ text: String) -> String {
-        "\"\(text)\" ‹text \(CaptureDiagnostics.userTextTag(text))›"
+        DiagnosticsText.tag(text)
     }
 
     nonisolated static func setupsSummary(_ s: SetupsState?) -> String {
@@ -209,10 +261,10 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             lines.append("  Configuration \(tagged(c.name)): \(c.summary)")
         }
         for fr in s.framings {
-            let fields = zip(s.fieldLabels, fr.fields).filter { !$0.1.isEmpty }.map { "\($0.0) = \(tagged($0.1))" }
+            let fields = zip(s.fieldLabels, fr.fields).filter { !$0.1.isEmpty }.map { "\(tagged($0.0)) = \(tagged($0.1))" }
             lines.append("  Framing \(tagged(fr.name)) -> \(fr.configuration.map(tagged) ?? "no configuration")\(fields.isEmpty ? "" : "; " + fields.joined(separator: "; "))")
         }
-        if let notice = s.notice { lines.append("  Notice shown: \(notice)") }
+        if let notice = s.notice { lines.append("  Notice shown: \(DiagnosticsText.redactUserText(notice))") }
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -275,6 +327,22 @@ final class DiagnosticsSender: NSObject, ObservableObject {
         var top = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         return top
+    }
+}
+
+extension DiagnosticsSender: QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+    nonisolated func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+
+    nonisolated func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+        MainActor.assumeIsolated { (viewedFile ?? URL(fileURLWithPath: "/dev/null")) as NSURL }
+    }
+
+    nonisolated func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        MainActor.assumeIsolated {
+            if let file = viewedFile { try? FileManager.default.removeItem(at: file) }
+            viewedFile = nil
+            CaptureDiagnostics.mark("diagnostics: log preview closed")
+        }
     }
 }
 

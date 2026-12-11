@@ -145,6 +145,7 @@ struct RemoteScreen: View {
             link.start(role: .remote)
             battery.start()
             DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
+            DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
             LoupeSelfTest.runIfRequested()
             if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "remote, restored") }
             SetupsRemoteTest.startIfRequested(link: link)
@@ -398,6 +399,7 @@ struct RemoteScreen: View {
                     Toggle("Camera phone screen off", isOn: screenOff)
                 }
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
+                Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
                 // An iPad is the remote only.
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
@@ -408,6 +410,12 @@ struct RemoteScreen: View {
             .accessibilityIdentifier("menu")
         }
         .padding(.horizontal)
+    }
+
+    /// View the log: this phone's log and summary, readable before sending.
+    private func viewDiagnostics() {
+        let remoteLink = link
+        DiagnosticsSender.shared.view(summary: { remoteLink.diagnosticsSummary() })
     }
 
     /// Send diagnostics: this phone's log, and the camera phone's when one is connected.

@@ -859,7 +859,8 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 return name != pending.name
             }()
             if connected.isEmpty && !pendingOther {
-                CaptureDiagnostics.mark("link: invitation from \(name) \(id ?? "-") accepted")
+                // The install ID is not logged (operator 2026-12-11: no per-install identifier in the log).
+                CaptureDiagnostics.mark("link: invitation from \(name) (\(id == nil ? "no install ID" : "with install ID")) accepted")
                 self.pendingRemote = (id, name)
                 self.pendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
                 invitationHandler(true, current)
@@ -878,7 +879,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
             } else {
                 // One remote at a time. This one is let in on a separate session only to be told
                 // who has the camera (handleBusySession), so it can say why instead of waiting.
-                CaptureDiagnostics.mark("link: invitation from \(name) \(id ?? "-") turned away, \(self.connectedRemote.map { "\($0.name) \($0.id ?? "-")" } ?? "\(connected.map(\.displayName))") connected")
+                CaptureDiagnostics.mark("link: invitation from \(name) turned away (\(sameRemote ? "same" : "another") remote by install ID), \(self.connectedRemote?.name ?? "\(connected.map(\.displayName))") connected")
                 let busy = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
                 busy.delegate = self
                 self.busySessions.append(busy)

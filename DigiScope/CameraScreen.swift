@@ -83,6 +83,7 @@ struct CameraScreen: View {
                     }
                 }
                 DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
+                DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
                                                          guard let model else { return }
@@ -393,6 +394,7 @@ struct CameraScreen: View {
                 Toggle("Night mode (red)", isOn: night)
                 Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
+                Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
@@ -402,6 +404,13 @@ struct CameraScreen: View {
             .accessibilityIdentifier("menu")
         }
         .padding(.horizontal)
+    }
+
+    /// View the log: what Send diagnostics would send, readable before sending.
+    private func viewDiagnostics() {
+        let model = camera
+        let remoteLink = link
+        DiagnosticsSender.shared.view(summary: { model.diagnosticsSummary(connectedRemote: remoteLink.connectedPeer) })
     }
 
     /// Send diagnostics: this phone's log, MetricKit reports and a settings summary.

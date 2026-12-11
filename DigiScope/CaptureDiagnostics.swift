@@ -22,6 +22,7 @@
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
 //                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
+//                -diagViewLog YES               open View the log 4 s after the screen appears
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>
@@ -201,7 +202,11 @@ enum CaptureDiagnostics {
     /// Lines that come several times a second while something runs: kept in the test-mode log only,
     /// so the always-on log costs nothing noticeable (the events around them are always logged).
     static let testOnlyPrefixes = ["armed tick", "detect tick", "motion score", "loupe moving",
-                                   "stream loupe crop", "load:"]
+                                   "stream loupe crop", "load:",
+                                   // The setups device test names its own fixtures in plain text: test mode only.
+                                   "setups test:",
+                                   // The controls tests (test mode) compare setups names in their lines.
+                                   "controls test"]
 
     private static func isTestOnly(_ event: String) -> Bool {
         testOnlyPrefixes.contains { event.hasPrefix($0) }

@@ -13,14 +13,14 @@
 //              - Permissions (camera, Photos add-only), battery, low power, thermal state and app
 //                state are logged when they change. MetricKit diagnostic reports (crashes, hangs,
 //                CPU and disk-write exceptions) are kept in Documents/Diagnostics/MetricKit/.
-//              User text (framing and configuration names, notes) is replaced by a short tag in this
-//              log (CaptureDiagnostics.userText); the summary sent with "Send diagnostics" has the text.
+//              Text the user typed (framing and configuration names, field values and labels) never reaches
+//              the log or the summary: it is replaced by "‹text N›" (DiagnosticsText.swift). No device name,
+//              serial or per-install ID is logged; the per-launch session ID is the only identifier.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-11
 //
 
 import AVFoundation
-import CryptoKit
 import Foundation
 import MetricKit
 import Photos
@@ -379,6 +379,11 @@ final class DiagnosticsLog: NSObject {
             return
         }
         writeLine(event, level: level, capture: capture, source: source, time: time)
+        // Self-checks: a known defect that comes back shows as an error line (DiagnosticsText.selfCheck).
+        if let problem = DiagnosticsText.selfCheck(event: event, capture: capture) {
+            writeLine("log self-check: \(problem) (from \(source))", level: .error, capture: capture,
+                      source: "DiagnosticsLog", time: time)
+        }
     }
 
     private func writeLine(_ event: String, level: DiagLevel, capture: String?, source: String, time: Date) {
@@ -506,58 +511,14 @@ extension DiagnosticsLog: MXMetricManagerSubscriber {
     }
 }
 
-// MARK: - User text
+// MARK: - User text (rules in DiagnosticsText.swift)
 
 extension CaptureDiagnostics {
-    /// Marker around user-typed text (names, notes) inside a log message.
-    static let userTextMark: Character = "\u{E000}"
-
-    /// Wraps user text so the always-on log shows a tag instead ("‹name a1b2›"); the test-mode
-    /// log and os_log show the text itself.
-    static func userText(_ text: String) -> String {
-        "\(userTextMark)\(text)\(userTextMark)"
-    }
-
-    /// Short stable tag for user text, also listed in the diagnostics summary next to the text.
-    static func userTextTag(_ text: String) -> String {
-        let digest = SHA256.hash(data: Data(text.utf8))
-        return digest.prefix(2).map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// Always-on log form: each marked text, and each text in curly quotes (“…”, used for names
-    /// the user typed), becomes "‹text tag›". Test-mode "touch:" lines quote control labels (the
-    /// app's own words), so their curly quotes are kept.
-    static func redactUserText(_ event: String) -> String {
-        let quotesAreUserText = !event.hasPrefix("touch:")
-        guard event.contains(userTextMark) || (quotesAreUserText && event.contains("“")) else { return event }
-        var out = ""
-        var closing: Character?
-        var current = ""
-        for ch in event {
-            if let close = closing {
-                if ch == close {
-                    out += "‹text \(userTextTag(current))›"
-                    current = ""
-                    closing = nil
-                } else {
-                    current.append(ch)
-                }
-            } else if ch == userTextMark {
-                closing = userTextMark
-            } else if ch == "“" && quotesAreUserText {
-                closing = "”"
-            } else {
-                out.append(ch)
-            }
-        }
-        if closing != nil { out += "‹text \(userTextTag(current))›" }
-        return out
-    }
-
-    /// Test-mode log and os_log form: markers removed, text kept.
-    static func plainUserText(_ event: String) -> String {
-        event.contains(userTextMark) ? event.replacingOccurrences(of: String(userTextMark), with: "") : event
-    }
+    /// Wraps user text (names, notes, labels) so the always-on log shows "‹text N›" instead; the
+    /// test-mode log and os_log show the text itself.
+    static func userText(_ text: String) -> String { DiagnosticsText.userText(text) }
+    static func redactUserText(_ event: String) -> String { DiagnosticsText.redactUserText(event) }
+    static func plainUserText(_ event: String) -> String { DiagnosticsText.plainUserText(event) }
 }
 
 // MARK: - Commands in the log

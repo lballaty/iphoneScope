@@ -2,9 +2,11 @@
 # File: Tools/DeviceTests/check-applog.py
 # Description: Checks a pulled always-on log (app-log.jsonl, optionally with app-log.1.jsonl) against the
 #              logging assignment: every line has the header fields, sequence numbers rise within a session,
-#              captures have IDs and every save line names one, and no name or note the user typed (taken
-#              from a Send diagnostics summary.txt, if given) appears in the log as text.
+#              captures have IDs and every save line names one, no "log self-check:" error line, and none of
+#              the --forbid strings (typed names, the device's own name) appears in a line or in summary.txt.
+#              The forbidden strings are reported by number only, so the output never repeats them.
 #              Usage: check-applog.py LOG [LOG ...] [--summary summary.txt] [--since ISO] [--expect "text" ...]
+#                     [--forbid "text" ...]
 #              Prints one PASS/FAIL line per check and exits 1 if any failed.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 # Created: 2026-12-11
@@ -24,6 +26,8 @@ def main():
     ap.add_argument("--summary")
     ap.add_argument("--since", default="")
     ap.add_argument("--expect", action="append", default=[], help="text that must appear in some event")
+    ap.add_argument("--forbid", action="append", default=[],
+                    help="text that must not appear in any line or in the summary (typed names, the device name)")
     a = ap.parse_args()
 
     lines, bad_json = [], 0
@@ -67,22 +71,22 @@ def main():
     report("every save line names its capture", not unnamed,
            f"{len(saves)} save lines" + (f"; without ID: {[u['ev'][:80] for u in unnamed[:3]]}" if unnamed else ""))
 
+    checks = [l for l in lines if l["ev"].startswith("log self-check:")]
+    report("no self-check errors", not checks, "; ".join(l["ev"][:140] for l in checks[:3]))
+
+    if a.forbid:
+        blobs = [json.dumps(l, ensure_ascii=False) for l in lines]
+        if a.summary:
+            with open(a.summary, encoding="utf-8") as f:
+                blobs.append(f.read())
+        found = sorted({t for t in a.forbid if t and any(t in b for b in blobs)})
+        report("no typed name or device name in the log or summary", not found,
+               f"{len(a.forbid)} forbidden strings; found: {len(found)} (" + ", ".join(f"#{a.forbid.index(t) + 1}" for t in found) + ")")
+
     for text in a.expect:
         hit = [l for l in lines if text in l["ev"]]
         report(f"expected line: {text}", bool(hit), hit[0]["ev"][:160] if hit else "not found")
 
-    if a.summary:
-        with open(a.summary, encoding="utf-8") as f:
-            summary = f.read()
-        typed = set(re.findall(r'"([^"]+)" ‹text [0-9a-f]{4}›', summary))
-        # The default field labels are the app's own words (and "Scope" is in "justScope").
-        defaults = {"Scope", "Eyepiece", "Magnification", "Adapter", "Notes"}
-        typed = {t for t in typed if len(t) >= 3 and t not in defaults}
-        # The setups test's own lines (test mode only) name its made-up fixtures, not user text.
-        events = "\n".join(l["ev"] for l in lines if not l["ev"].startswith("setups test:"))
-        leaked = sorted(t for t in typed if t in events)
-        report("user text appears only as tags", not leaked,
-               f"{len(typed)} typed names/notes in the summary; found as text in the log: {leaked}")
     sys.exit(1 if failed else 0)
 
 
