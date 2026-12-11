@@ -5,7 +5,7 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe commands and state flag
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls-test step command and readback; sample-camera loopback
 //
 
 import MultipeerConnectivity
@@ -65,6 +65,10 @@ enum RemoteCommand: Codable, Equatable {
     case setScreenDark(Bool)
     /// Saved framings and configurations: save, load, rename, delete, select (Setups.swift).
     case setups(SetupAction)
+    /// Diagnostics only (-diagRemoteControlsTest): a controls-test step starts (check false) or is
+    /// to be checked (check true: the camera reads itself back into its state). Logged with the
+    /// step ID on the camera phone, so both phones' logs can be matched step by step.
+    case controlsTestStep(id: String, check: Bool)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
@@ -164,6 +168,8 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone takes setPreviewLoupeArea / moveLoupe (movable loupe). Nil from an older
     /// build: the remote then asks for the centre loupe and says the area can't be moved.
     var loupeAreaSupported: Bool? = nil
+    /// Diagnostics only: the camera's own readback for the controls-test step last checked.
+    var controlsReadback: ControlsReadback? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -377,6 +383,8 @@ final class RemoteLink: NSObject, ObservableObject {
 
     /// A diagnostics sample is on screen (diagnostics only).
     private var showingDiagnosticsSample = false
+    /// Diagnostics only: where commands go while the sample camera is shown (RemoteScreen sets it).
+    var diagnosticsLoopback: ((RemoteCommand) -> Void)?
 
     /// Diagnostics only (-diagFakeRemote YES): show a sample camera state and picture as if a camera
     /// phone were connected, so the remote layout can be checked without one (Simulator, iPad).
@@ -433,6 +441,13 @@ final class RemoteLink: NSObject, ObservableObject {
         }
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.send(command) }
+            return
+        }
+        // Diagnostics sample camera (-diagFakeRemote): commands go to the sample camera model on this
+        // device instead of the network, so the remote's UI tests can run with no camera phone.
+        if showingDiagnosticsSample, let loopback = diagnosticsLoopback {
+            CaptureDiagnostics.mark("link loopback (sample camera) \(command)")
+            loopback(command)
             return
         }
         if let key = command.sliderKey {

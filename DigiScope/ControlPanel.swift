@@ -9,7 +9,7 @@
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): Picture view in Colour tab; Video mode, stabilize, motion trigger, Repeat in Shoot tab
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls register in ControlProbe (tests, touch log), slider identifiers
 //
 
 import SwiftUI
@@ -43,7 +43,9 @@ struct ControlPanel: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Picker("Panel", selection: $tab) {
+            // ControlProbe: each control registers the closure it holds, for the all-controls
+            // device test (diagnostics only; does nothing otherwise).
+            Picker("Panel", selection: ControlProbe.binding("Panel", $tab)) {
                 ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -80,12 +82,12 @@ struct ControlPanel: View {
                 send(.setLensPosition(Float($0)))
             }
             HStack {
-                Button("−") { nudgeLens(-0.002) }
-                Button("+") { nudgeLens(0.002) }
-                Button("∞") { send(.setLensPosition(1)) }
+                Button("−", action: ControlProbe.action("Focus −", scope: "panel") { nudgeLens(-0.002) })
+                Button("+", action: ControlProbe.action("Focus +", scope: "panel") { nudgeLens(0.002) })
+                Button("∞", action: ControlProbe.action("Focus ∞", scope: "panel") { send(.setLensPosition(1)) })
                 Spacer()
-                Button("AF centre") { send(.focusAndLockCentre) }
-                Button("Auto") { send(.unlock) }
+                Button("AF centre", action: ControlProbe.action("AF centre", scope: "panel") { send(.focusAndLockCentre) })
+                Button("Auto", action: ControlProbe.action("Focus Auto", scope: "panel") { send(.unlock) })
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -100,12 +102,12 @@ struct ControlPanel: View {
 
     private var exposurePanel: some View {
         VStack(spacing: 10) {
-            Picker("Exposure mode", selection: Binding(
+            Picker("Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: "panel", Binding(
                 get: { state.isManualExposure },
                 set: { manual in
                     send(manual ? .setManualExposure(duration: state.exposureDuration, iso: state.iso) : .autoExposure)
                 }
-            )) {
+            ))) {
                 Text("Auto").tag(false)
                 Text("Manual").tag(true)
             }
@@ -134,8 +136,9 @@ struct ControlPanel: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Spacer(minLength: 4)
-                    Button("EV 0") { send(.setExposureBias(0)) }
-                    Button(state.isExposureLocked ? "Unlock AE" : "Lock AE") { send(.toggleExposureLock) }
+                    Button("EV 0", action: ControlProbe.action("EV 0", scope: "panel") { send(.setExposureBias(0)) })
+                    Button(state.isExposureLocked ? "Unlock AE" : "Lock AE",
+                           action: ControlProbe.action("AE lock", scope: "panel") { send(.toggleExposureLock) })
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -159,7 +162,7 @@ struct ControlPanel: View {
 
     private var colourPanel: some View {
         VStack(spacing: 10) {
-            Picker("Colour view", selection: $colourView) {
+            Picker("Colour view", selection: ControlProbe.binding("Colour view", scope: "panel", $colourView)) {
                 ForEach(ColourView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -182,7 +185,8 @@ struct ControlPanel: View {
         return VStack(spacing: 6) {
             HStack {
                 Text("Haze").frame(width: 76, alignment: .leading)
-                Picker("Haze", selection: Binding(get: { p.haze }, set: { level in update { $0.haze = level } })) {
+                Picker("Haze", selection: ControlProbe.binding("Haze", scope: "panel",
+                                                               Binding(get: { p.haze }, set: { level in update { $0.haze = level } }))) {
                     ForEach(HazeLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -210,7 +214,7 @@ struct ControlPanel: View {
 
     private var whiteBalanceView: some View {
         VStack(spacing: 10) {
-            Picker("White balance", selection: Binding(
+            Picker("White balance", selection: ControlProbe.binding("White balance", scope: "panel", Binding(
                 get: { state.whiteBalance },
                 set: { mode in
                     switch mode {
@@ -219,7 +223,7 @@ struct ControlPanel: View {
                     case .manual: send(.setWhiteBalance(temperature: state.temperature, tint: state.tint))
                     }
                 }
-            )) {
+            ))) {
                 ForEach(WhiteBalanceMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -252,7 +256,8 @@ struct ControlPanel: View {
             }
             HStack {
                 ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
-                    Button(String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)) { send(.setZoom(z)) }
+                    let label = String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)
+                    Button(label, action: ControlProbe.action("Zoom \(label)", scope: "panel") { send(.setZoom(z)) })
                 }
                 Spacer(minLength: 0)
             }
@@ -267,7 +272,8 @@ struct ControlPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Mode").frame(width: 60, alignment: .leading)
-                Picker("Mode", selection: Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) })) {
+                Picker("Mode", selection: ControlProbe.binding("Mode", scope: "panel", enabled: !(state.isRecording || state.isRepeating),
+                                                               Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
                     ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -279,25 +285,29 @@ struct ControlPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(width: 60, alignment: .leading)
-                Picker("Motion trigger", selection: Binding(get: { state.motionTrigger },
-                                                            set: { send(.setMotionTrigger($0)) })) {
+                Picker("Motion trigger", selection: ControlProbe.binding("Trigger", scope: "panel",
+                                                                         Binding(get: { state.motionTrigger },
+                                                                                 set: { send(.setMotionTrigger($0)) }))) {
                     ForEach(MotionSensitivity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
-            Toggle(isOn: Binding(get: { state.isArmed }, set: { send(.setArmed($0)) })) {
+            Toggle(isOn: ControlProbe.binding("Armed", scope: "panel", enabled: state.motionTrigger != .off,
+                                              Binding(get: { state.isArmed }, set: { send(.setArmed($0)) }))) {
                 Text("Armed: shoot when something moves")
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .disabled(state.motionTrigger == .off)
             if state.captureMode == .video {
-                Toggle(isOn: Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) })) {
+                Toggle(isOn: ControlProbe.binding("Stabilize video", scope: "panel", enabled: !state.isRecording,
+                                                  Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
                     Text("Stabilize video")
                 }
                 .disabled(state.isRecording)
             } else {
-                Toggle(isOn: Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) })) {
+                Toggle(isOn: ControlProbe.binding("RAW", scope: "panel", enabled: state.rawSupported && state.captureMode == .single,
+                                                  Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
                     Text("RAW (DNG) too")
                 }
                 .disabled(!state.rawSupported || state.captureMode != .single)
@@ -313,7 +323,9 @@ struct ControlPanel: View {
 
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
     private var repeatRow: some View {
-        Button { showRepeat = true } label: {
+        Button(action: ControlProbe.action("Repeat", scope: "panel", enabled: !(state.captureMode == .video || state.isRepeating)) {
+            showRepeat = true
+        }) {
             HStack {
                 Text("Repeat")
                     .lineLimit(1)
@@ -360,7 +372,7 @@ struct ControlPanel: View {
             // The timer takes whatever width is left, so the row fits any screen, including
             // Display Zoom (320 pt wide). "Steady" is a hand symbol, the same one the shutter
             // shows while it waits; the word does not fit its segment on a 390 pt phone.
-            Picker("Timer", selection: $timerSeconds) {
+            Picker("Timer", selection: ControlProbe.binding("Timer", $timerSeconds)) {
                 Text("Off").tag(0)
                 Text("2s").tag(2)
                 Text("5s").tag(5)
@@ -404,15 +416,7 @@ struct ShutterButton: View {
     @State private var preflight: String?
 
     var body: some View {
-        Button {
-            guard !pending else { return }
-            if let question = state.preflightQuestion(for: state.shutterCommand(delay: 0)) {
-                CaptureDiagnostics.mark("preflight asked: \(question)")
-                preflight = question
-                return
-            }
-            press()
-        } label: {
+        Button(action: ControlProbe.action("Shutter", enabled: !((state.isBusy && !state.isRepeating) || pending), tapped)) {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
                 if (state.isRecording || state.isRepeating) && !pending {
@@ -459,6 +463,16 @@ struct ShutterButton: View {
         }
     }
 
+    private func tapped() {
+        guard !pending else { return }
+        if let question = state.preflightQuestion(for: state.shutterCommand(delay: 0)) {
+            CaptureDiagnostics.mark("preflight asked: \(question)")
+            preflight = question
+            return
+        }
+        press()
+    }
+
     private func press() {
         pending = true
         pressCount += 1
@@ -499,13 +513,14 @@ struct RepeatPanel: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Repeat", isOn: Binding(get: { settings.enabled },
-                                                   set: { on in update { $0.enabled = on } }))
+                    Toggle("Repeat", isOn: ControlProbe.binding("Repeat on", enabled: !locked,
+                                                                Binding(get: { settings.enabled },
+                                                                        set: { on in update { $0.enabled = on } })))
                 } footer: {
                     Text("When on, the shutter starts a series in the current mode (Single, Burst or Stack) and stops it. Every photo is saved as it is taken.")
                 }
                 Section("Every") {
-                    Picker("Every", selection: Binding(
+                    Picker("Every", selection: ControlProbe.binding("Repeat every", enabled: !locked, Binding(
                         get: { custom ? -1 : settings.interval },
                         set: { value in
                             if value == -1 {
@@ -515,7 +530,7 @@ struct RepeatPanel: View {
                                 update { $0.interval = value }
                             }
                         }
-                    )) {
+                    ))) {
                         ForEach(RepeatSettings.intervalPresets, id: \.self) {
                             Text(RepeatSettings.duration($0)).tag($0)
                         }
@@ -556,8 +571,9 @@ struct RepeatPanel: View {
                     Text("Whichever comes first. At least one is always on.")
                 }
                 Section {
-                    Picker("Stop at battery", selection: Binding(get: { settings.batteryStop },
-                                                                 set: { v in update { $0.batteryStop = v } })) {
+                    Picker("Stop at battery", selection: ControlProbe.binding("Repeat battery stop", enabled: !locked,
+                                                                              Binding(get: { settings.batteryStop },
+                                                                                      set: { v in update { $0.batteryStop = v } }))) {
                         ForEach(RepeatSettings.batteryChoices, id: \.self) { Text($0 == 0 ? "Off" : "\($0)%").tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -567,8 +583,9 @@ struct RepeatPanel: View {
                     Text("The camera phone's battery. The screen stays on during a run.")
                 }
                 Section {
-                    Toggle("Make a timelapse video", isOn: Binding(get: { settings.timelapse },
-                                                                   set: { on in update { $0.timelapse = on } }))
+                    Toggle("Make a timelapse video", isOn: ControlProbe.binding("Repeat timelapse", enabled: !locked,
+                                                                                Binding(get: { settings.timelapse },
+                                                                                        set: { on in update { $0.timelapse = on } })))
                     if settings.timelapse {
                         Picker("Photos per second", selection: Binding(get: { settings.timelapseFPS },
                                                                        set: { v in update { $0.timelapseFPS = v } })) {
@@ -586,7 +603,9 @@ struct RepeatPanel: View {
             .navigationTitle("Repeat")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: ControlProbe.action("Repeat done") { dismiss() })
+                }
             }
         }
         .onAppear { custom = !RepeatSettings.intervalPresets.contains(settings.interval) }
@@ -637,7 +656,7 @@ struct EnhancedViewChip: View {
 
     var body: some View {
         let showing = enhanced && !paused
-        Button { onSet(!enhanced) } label: {
+        Button(action: ControlProbe.action("Live view", enabled: !paused) { onSet(!enhanced) }) {
             Label(paused ? "Original · hot" : (enhanced ? "Enhanced" : "Original"),
                   systemImage: paused ? "thermometer.sun" : (enhanced ? "wand.and.stars" : "camera"))
                 .font(.caption.bold())
@@ -695,32 +714,51 @@ struct ValueSlider: View {
 
     var body: some View {
         let shown = min(max(local ?? value, range.lowerBound), range.upperBound)
+        // All-controls device test: what this slider shows, and its own drag path (diagnostics only).
+        let _ = ControlProbe.slider(title, shown: shown,
+                                    drag: { v in
+                                        if !dragging { editingChanged(true) }
+                                        moved(to: min(max(v, range.lowerBound), range.upperBound))
+                                    },
+                                    end: { editingChanged(false) })
         HStack {
             Text(title)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(width: titleWidth, alignment: .leading)
             Slider(
-                value: Binding(get: { shown }, set: { local = $0; onChange($0) }),
+                value: Binding(get: { shown }, set: { moved(to: $0) }),
                 in: range,
-                onEditingChanged: { editing in
-                    dragging = editing
-                    if !editing {
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 600_000_000)
-                            if !dragging { local = nil }
-                        }
-                    }
-                }
+                onEditingChanged: editingChanged
             )
+            // Identifiers for the UI tests (DigiScopeUITests); no visual effect.
+            .accessibilityIdentifier("slider.\(title)")
             Text(label(shown))
                 .monospacedDigit()
                 .frame(width: labelWidth, alignment: .trailing)
+                .accessibilityIdentifier("value.\(title)")
         }
         .onChange(of: value) { _, new in
             guard !dragging, let held = local, abs(held - new) > 0.0005 else { return }
             CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
             local = nil
+        }
+    }
+
+    private func moved(to v: Double) {
+        local = v
+        onChange(v)
+    }
+
+    private func editingChanged(_ editing: Bool) {
+        // Touch log: which slider a finger moved, from where to where (diagnostics only).
+        CaptureDiagnostics.mark(String(format: "touch: slider %@ drag %@ at %.3f", title, editing ? "started" : "ended", local ?? value))
+        dragging = editing
+        if !editing {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if !dragging { local = nil }
+            }
         }
     }
 }

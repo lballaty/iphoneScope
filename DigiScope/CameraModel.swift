@@ -14,7 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): remote's loupe crops the chosen area
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): every command logged with its source; controls-test readback
 //
 
 import AVFoundation
@@ -68,6 +68,8 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var maxZoom: CGFloat = 10.0
     // Capture options
     @Published var rawSupported = false
+    /// Diagnostics only: the camera's own readback for the controls-test step last checked (ControlsTest.swift).
+    @Published var controlsReadback: ControlsReadback?
     @Published var rawEnabled = false
     @Published var captureMode: CaptureMode = .single
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
@@ -2046,7 +2048,8 @@ final class CameraModel: NSObject, ObservableObject {
             nightMode: nightMode,
             screenDark: screenDark,
             setups: setupsState,
-            loupeAreaSupported: true
+            loupeAreaSupported: true,
+            controlsReadback: controlsReadback
         )
     }
 
@@ -2065,6 +2068,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
             lastHandledCommand = command
             lastHandledTime = now
+            logCommand(command, source: source)
         }
         switch command {
         case .shutter(let delay): shutter(delay: delay)
@@ -2130,6 +2134,47 @@ final class CameraModel: NSObject, ObservableObject {
         case .setNightMode(let on): setNightMode(on)
         case .setScreenDark(let on): setScreenDark(on)
         case .setups(let action): handleSetup(action)
+        case .controlsTestStep(let id, let check): controlsTestStep(id, check: check, source: source)
+        }
+    }
+
+    /// Last time each slider's command was logged, and the newest one not yet logged (main).
+    private var commandLogAt: [String: Date] = [:]
+    private var commandLogPending: [String: RemoteCommand] = [:]
+
+    /// One log line for every command this phone carries out, with where it came from, so a
+    /// control that "does nothing" can be traced on the phone that executes it (device test
+    /// 2026-12-11: exposure, white balance, zoom, RAW, mode, trigger, picture and Repeat changes
+    /// had no such line). Slider commands at most 4 a second; the last value of a move always.
+    private func logCommand(_ command: RemoteCommand, source: String) {
+        guard CaptureDiagnostics.isEnabled else { return }
+        if case .controlsTestStep = command { return }
+        guard let key = command.sliderKey else {
+            CaptureDiagnostics.mark("command \(command) (asked by \(source))")
+            return
+        }
+        let now = Date()
+        if now.timeIntervalSince(commandLogAt[key] ?? .distantPast) >= 0.25 {
+            commandLogAt[key] = now
+            commandLogPending[key] = nil
+            CaptureDiagnostics.mark("command \(command) (asked by \(source))")
+            return
+        }
+        let first = commandLogPending[key] == nil
+        commandLogPending[key] = command
+        guard first else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, let last = self.commandLogPending.removeValue(forKey: key) else { return }
+            self.commandLogAt[key] = Date()
+            CaptureDiagnostics.mark("command \(last) (asked by \(source), last of a slider move)")
+        }
+    }
+
+    /// The remote's loupe as the stream actually crops it (frameQueue's values), for the controls test.
+    func streamLoupeReadback(_ completion: @escaping (Bool, LoupeArea) -> Void) {
+        frameQueue.async {
+            let on = self.streamLoupe, area = self.streamLoupeArea
+            DispatchQueue.main.async { completion(on, area) }
         }
     }
 

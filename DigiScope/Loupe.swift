@@ -145,19 +145,30 @@ struct LoupeTouchSurface: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 8)
                     .onChanged { value in
+                        if lastTranslation == .zero {
+                            CaptureDiagnostics.mark(String(format: "touch: loupe surface drag started at %.0f,%.0f pt: moves the loupe",
+                                                           value.startLocation.x, value.startLocation.y))
+                        }
                         let delta = CGSize(width: value.translation.width - lastTranslation.width,
                                            height: value.translation.height - lastTranslation.height)
                         lastTranslation = value.translation
                         onDrag(delta)
                     }
-                    .onEnded { _ in
+                    .onEnded { value in
+                        CaptureDiagnostics.mark(String(format: "touch: loupe surface drag ended at %.0f,%.0f pt", value.location.x, value.location.y))
                         lastTranslation = .zero
                         onDragEnded()
                     }
             )
             .gesture(
-                SpatialTapGesture(count: 2).onEnded { _ in onDoubleTap() }
-                    .exclusively(before: SpatialTapGesture().onEnded { value in onTap(value.location) })
+                SpatialTapGesture(count: 2).onEnded { value in
+                    CaptureDiagnostics.mark(String(format: "touch: loupe surface double-tap at %.0f,%.0f pt: centres the loupe", value.location.x, value.location.y))
+                    onDoubleTap()
+                }
+                .exclusively(before: SpatialTapGesture().onEnded { value in
+                    CaptureDiagnostics.mark(String(format: "touch: loupe surface tap at %.0f,%.0f pt: focus there", value.location.x, value.location.y))
+                    onTap(value.location)
+                })
             )
             .accessibilityLabel("Loupe picture")
             .accessibilityHint("Drag to move the magnified area, double-tap to centre it, tap to focus")

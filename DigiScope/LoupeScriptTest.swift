@@ -69,6 +69,10 @@ enum LoupeScriptTest {
         return done.sorted().joined(separator: ", ")
     }
 
+    /// The same snapshot and exact put-back, for other device tests (ControlsTest).
+    static func snapshotKeys(_ keys: [String]) -> [String: Any] { snapshot(keys) }
+    static func restoreKeys(_ snap: [String: Any]) -> String { restore(snap) }
+
     static var mode: String? {
         CaptureDiagnostics.isEnabled ? UserDefaults.standard.string(forKey: "diagLoupeScript") : nil
     }

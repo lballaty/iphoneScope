@@ -5,7 +5,7 @@
 //              so a blank screen or an interrupted capture can be matched to what the app was doing.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): app state logging
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): device tests put the screens' keys back (-diagPutBackKeys)
 //
 
 import SwiftUI
@@ -14,6 +14,11 @@ import UIKit
 @main
 struct DigiScopeApp: App {
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).
+        UITestSupport.putBackKeysIfRequested()
+    }
 
     var body: some Scene {
         WindowGroup {

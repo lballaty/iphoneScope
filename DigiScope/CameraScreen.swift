@@ -6,7 +6,7 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (drag, double-tap, mini-map, focus tap)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls test and UI-test bridge, touch logging
 //
 
 import AVKit
@@ -143,14 +143,68 @@ struct CameraScreen: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .nightMode(camera.nightMode)
+        .overlay(alignment: .topLeading) {
+            UITestBridge(prefix: "UC", readback: camera.controlsReadback, shown: camera.snapshot,
+                         extra: "screen.loupe=\(loupe);screen.loupeX=\(String(format: "%.3f", loupeArea.x));screen.loupeY=\(String(format: "%.3f", loupeArea.y));screen.fullScreen=\(fullScreen)") { id, check in
+                camera.handle(.controlsTestStep(id: id, check: check))
+            }
+        }
         .overlay {
             if camera.screenDark {
-                ScreenOffOverlay { camera.handle(.setScreenDark(false)) }
+                ScreenOffOverlay(onWake: ControlProbe.action("Screen on") { camera.handle(.setScreenDark(false)) })
             }
         }
     }
 
+    /// A tap on the live preview: focus there (screen point, and the camera's own point).
+    private func previewTap(_ point: CGPoint, _ devicePoint: CGPoint) {
+        tapPoint = loupe ? nil : point
+        camera.tapToFocus(atDevicePoint: devicePoint)
+    }
+
+    /// All-controls device test (diagnostics only): this screen's gestures and the loupe area.
+    private func registerProbe() {
+        guard ControlProbe.active else { return }
+        // A picture point (0...1); the preview shows the whole frame, so its centre is the camera's.
+        ControlProbe.handler("Picture tap") { (p: CGPoint) in
+            previewTap(CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height),
+                       LoupeArea.devicePoint(fromPicturePoint: p))
+        }
+        // The test drags by a fraction of the picture; this phone's gesture works in points.
+        ControlProbe.handler("Loupe drag") { (f: CGSize) in
+            let r = LoupeView.pictureRect(in: previewSize)
+            moveLoupe(by: CGSize(width: f.width * r.width, height: f.height * r.height))
+        }
+        _ = ControlProbe.action("Loupe drag end") { saveLoupeArea(how: "moved") }
+        _ = ControlProbe.action("Loupe double-tap", centreLoupe)
+        _ = ControlProbe.binding("Loupe area", Binding(get: { loupeArea }, set: { loupeArea = $0 }))
+        _ = ControlProbe.binding("Loupe on", Binding(get: { loupe }, set: { loupe = $0 }))
+    }
+
+    /// Diagnostics: the all-controls test on this phone's own controls (-diagCameraControlsTest YES).
+    private func startControlsTestIfRequested() {
+        guard ControlsTest.cameraRequested else { return }
+        CaptureDiagnostics.mark("controls test (camera phone): starts in 4 s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            ControlsTest.startIfRequested(.init(
+                phone: "camera phone", prefix: "C",
+                shown: { camera.snapshot },
+                mark: { id, check in camera.handle(.controlsTestStep(id: id, check: check)) },
+                readback: { camera.controlsReadback },
+                send: { camera.handle($0) },
+                // Read through what the screen registered while drawing (a copy of the view
+                // read outside its body can show stale values: device test 18:43, R70).
+                loupeOn: { ControlProbe.entries["Loupe on"]?.get?() as? Bool ?? false },
+                loupeArea: { ControlProbe.entries["Loupe area"]?.get?() as? LoupeArea ?? .centre },
+                streamedLoupe: false,
+                savedKeys: ["panelTab", "colourView", "timerSeconds", "cameraLoupe", Self.loupeAreaKey]),
+                requested: true)
+        }
+    }
+
+    @ViewBuilder
     private var cameraScreen: some View {
+        let _ = registerProbe()
         VStack(spacing: 0) {
             if !fullScreen { topBar }
             ZStack {
@@ -159,10 +213,7 @@ struct CameraScreen: View {
                     if camera.screenDark {
                         Color.black
                     } else {
-                        CameraPreview(session: camera.session) { point, devicePoint in
-                            tapPoint = loupe ? nil : point
-                            camera.tapToFocus(atDevicePoint: devicePoint)
-                        }
+                        CameraPreview(session: camera.session, onTap: previewTap)
                     }
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
@@ -172,6 +223,7 @@ struct CameraScreen: View {
                     }
                 }
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
+                .uiTestPictureMarker(LoupeView.pictureRect(in: previewSize))
                 // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
                 .scaleEffect(loupe ? LoupeArea.magnification : 1,
                              anchor: loupe ? LoupeView.anchor(for: loupeArea, viewSize: previewSize) : .center)
@@ -268,7 +320,7 @@ struct CameraScreen: View {
             topBarRow(withSetups: true)
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false)
-                SetupsButton(state: camera.snapshot.setups, maxWidth: 280) { showSetups = true }
+                SetupsButton(state: camera.snapshot.setups, maxWidth: 280, action: ControlProbe.action("Setups") { showSetups = true })
                     .padding(.horizontal)
             }
         }
@@ -287,31 +339,33 @@ struct CameraScreen: View {
             }
             Spacer(minLength: 4)
             if withSetups {
-                SetupsButton(state: camera.snapshot.setups) { showSetups = true }
+                SetupsButton(state: camera.snapshot.setups, action: ControlProbe.action("Setups") { showSetups = true })
             }
             FullScreenButton { fullScreen = true }
-            Button {
-                loupe.toggle()
-            } label: {
+            Button(action: ControlProbe.action("Loupe") { loupe.toggle() }) {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
             .tint(loupe ? .yellow : nil)
+            .accessibilityLabel("Loupe")
+            .accessibilityIdentifier("loupe")
+            // Made here, outside the menu, so the controls test finds them without opening it.
+            // Night mode: one setting for both phones, held by the camera phone.
+            let night = ControlProbe.binding("Night mode", Binding(get: { camera.nightMode },
+                                                                   set: { camera.handle(.setNightMode($0)) }))
+            let screenOff = ControlProbe.action("Screen off") { camera.handle(.setScreenDark(true)) }
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
-                // One setting for both phones, held by the camera phone.
-                Toggle("Night mode (red)", isOn: Binding(get: { camera.nightMode },
-                                                         set: { camera.handle(.setNightMode($0)) }))
-                Button("Screen off (tap to show)", systemImage: "moon.zzz") {
-                    camera.handle(.setScreenDark(true))
-                }
+                Toggle("Night mode (red)", isOn: night)
+                Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
+            .accessibilityIdentifier("menu")
         }
         .padding(.horizontal)
     }
