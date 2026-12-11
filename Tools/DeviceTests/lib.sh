@@ -54,9 +54,30 @@ install_app() {
   if [[ $3 == camera ]]; then launch "$1" camera -isRemoteMode NO; else launch "$1" remote -isRemoteMode YES; fi
 }
 
+# pull <device> <path in the app container> <local file>: copies to a temporary file and only then
+# replaces <local file>. A failed copy is retried (3 tries in all); if it still fails the old local
+# file is REMOVED, so no step ever reads stale data as fresh (the lead's run 2026-12-11 23:44 read a
+# settings log from 15:28 after "copy FAILED"). For a .jsonl log, the newest line's time is said,
+# so a log that stopped growing shows up in run.log.
 pull() {
-  xcrun devicectl device copy from --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
-    --source "$2" --destination "$3" >/dev/null 2>&1 || say "copy $2 from $1 FAILED"
+  local try tmp="$3.pulling"
+  for try in 1 2 3; do
+    rm -f "$tmp"
+    if xcrun devicectl device copy from --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
+        --source "$2" --destination "$tmp" >/dev/null 2>&1 && [[ -s $tmp ]]; then
+      mv -f "$tmp" "$3"
+      if [[ $3 == *.jsonl ]]; then
+        local newest
+        newest=$(tail -1 "$3" | grep -o '"time":"[^"]*"' | head -1)
+        echo "   pulled $2 from $1 (${newest:-no time})" >> "$OUT/run.log"
+      fi
+      return 0
+    fi
+    sleep 3
+  done
+  rm -f "$tmp" "$3"
+  say "copy $2 from $1 FAILED 3 times: $3 removed (no stale data)"
+  return 1
 }
 
 crashes() { xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope; }
