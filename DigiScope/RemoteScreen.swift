@@ -315,10 +315,12 @@ struct RemoteScreen: View {
     private func topBarRow(withSetups: Bool) -> some View {
         HStack(spacing: 8) {
             if let peer = link.connectedPeer {
-                Label(peer, systemImage: "antenna.radiowaves.left.and.right")
-                    .font(.caption)
+                // Which camera this remote drives, by model (a simulator says so).
+                Label("Camera: \(peer)", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
                     .lineLimit(1)
-                    .foregroundStyle(.green)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(peer.hasPrefix("Simulator") ? .orange : .green)
             } else {
                 Text("justScope Remote").font(.headline)
             }

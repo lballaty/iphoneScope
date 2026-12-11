@@ -18,16 +18,18 @@
 import Foundation
 import MultipeerConnectivity
 import Network
+import UIKit
 
 /// Link settings, with the diagnostics-only overrides used to test one hypothesis at a time.
 enum LinkTuning {
     static let defaultInviteTimeout = 10.0
 
-    /// Bonjour service name; the default must match NSBonjourServices in DigiScope-Info.plist.
-    /// -diagLinkService NAME (simulator only: 1–15 lowercase letters, digits, hyphens) keeps
-    /// simulator link tests away from real phones (a simulator remote reached the real camera
-    /// phone on the home Wi-Fi, 2026-12-11). Ignored on a device, where iOS allows only the
-    /// names in Info.plist.
+    /// Bonjour service name; the device default must match NSBonjourServices in DigiScope-Info.plist.
+    /// A Simulator build never uses the real name by default: a simulator remote reached the real
+    /// camera phone (2026-12-11 14:07), and a simulator camera took over the operator's real iPad
+    /// remote during a device test (18:15). Simulators use "digiscope-sim", so they only see each
+    /// other. -diagLinkService NAME (Simulator only, with -diagCapture YES; 1–15 lowercase letters,
+    /// digits, hyphens) picks another; only "-diagLinkService digiscope" joins the real devices.
     static var serviceType: String {
         #if targetEnvironment(simulator)
         if CaptureDiagnostics.isEnabled,
@@ -36,8 +38,31 @@ enum LinkTuning {
            name.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }) {
             return name
         }
-        #endif
+        return "digiscope-sim"
+        #else
         return "digiscope"
+        #endif
+    }
+
+    /// How this device appears on the other one: iOS gives apps only "iPhone" or "iPad" as the
+    /// device name, so the model is added ("iPhone 12"), and "Simulator" for a simulator, so a remote
+    /// can see which camera it is connected to (operator's iPad joined a simulator, 2026-12-11).
+    static var peerName: String {
+        #if targetEnvironment(simulator)
+        let model = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "device"
+        return String("Simulator \(model)".prefix(60))
+        #else
+        var info = utsname()
+        uname(&info)
+        let id = withUnsafeBytes(of: &info.machine) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        let known = ["iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12", "iPhone13,3": "iPhone 12 Pro",
+                     "iPhone13,4": "iPhone 12 Pro Max", "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13",
+                     "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max",
+                     "iPad14,5": "iPad Pro 12.9", "iPad14,6": "iPad Pro 12.9"]
+        return String((known[id] ?? "\(UIDevice.current.name) (\(id))").prefix(60))
+        #endif
     }
 
     /// Invitation timeout (seconds). -diagLinkInviteTimeout S, 2...120.

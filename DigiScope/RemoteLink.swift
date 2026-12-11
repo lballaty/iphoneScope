@@ -255,7 +255,9 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Camera side: called on the main thread for each command received.
     var onCommand: ((RemoteCommand) -> Void)?
 
-    private let peerID = MCPeerID(displayName: UIDevice.current.name)
+    /// "iPhone 12", "iPad Pro 12.9", "Simulator iPhone 17" (LinkTuning.peerName), so each side
+    /// shows which device it is connected to.
+    private let peerID = MCPeerID(displayName: LinkTuning.peerName)
     private let log = Logger(subsystem: "DigiScope", category: "remote")
     private var session: MCSession?
     private var advertiser: MCNearbyServiceAdvertiser?
@@ -330,7 +332,7 @@ final class RemoteLink: NSObject, ObservableObject {
             guard let self, self.session != nil else { return }
             CaptureDiagnostics.mark("link: network changed while \(self.connectedPeer == nil ? "not connected" : "connected to \(self.connectedPeer ?? "")") – \(text)")
         }
-        CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote"), \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
+        CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(LinkTuning.peerName)\" on link name \"\(Self.serviceType)\", \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
         PhotoTransferService.shared.attach(self, role: role)
         switch role {
         case .camera:
