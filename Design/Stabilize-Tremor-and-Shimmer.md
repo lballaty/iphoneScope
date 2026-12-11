@@ -67,6 +67,22 @@ the GPU (a Core Image kernel), not in Swift loops.
   frame's brightness plane with Accelerate: the same speeds (median 11.5 vs 11.4 photo px/s on the test video) at
   about a fifth of the cost on the Mac; the device figure comes from session 2.
 
+## Device session 2 (same place, but the scope indoors and out of focus, 2026-12-11 16:35-16:43 UTC)
+
+- Cost: 2.5-3.5 ms per check on the fast path (session 1: 6.9 ms); none fell back to Core Image. On the Mac the
+  fast path is 0.3 ms, and removing the 282 -> 256 px resize saved little, so the FFTs dominate on the phone.
+  Checks reduced from 15 to 10 a second (~3% of a core); next session measures it.
+- **Defect:** on the out-of-focus indoor picture the tiles' "peaks" were noise: 490-1060 photo px/s, tiles ~60
+  photo px apart, sensors still; the dot was amber/red (370 changes) and Steady gave up after 15 s. Fixed: only tiles
+  within 2 analysis px of the median count (consensus); a jump needs a previous check with 10 or more agreeing
+  tiles. Mac test on the operator's video: as recorded 61/61 checks measurable, all still at 1/331 s (unchanged);
+  blurred 12 px + grain 1/61 measurable (sensors decide); grain only 0/61; a 20 px/frame bump still reads shaking
+  for 2 checks.
+- Not judged (indoors): dot behaviour against a real scene, Steady timing, tremor, shimmer.
+- Settings test: 94 PASS, 1 FAIL "set B – focus after AF centre is not reported as locked". The same FAIL is in
+  session 1 (outdoors), in the lead's run of 2026-12-10 and in another worker's run on `main` today: it predates
+  this branch.
+
 ## Re-running
 
 From the repo root; build commands are in each tool's header.

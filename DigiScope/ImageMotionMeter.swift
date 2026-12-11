@@ -194,9 +194,20 @@ final class ImageMotionMeter {
         }
         guard !shifts.isEmpty else { return nil }
         let dx = TileCorrelator.median(shifts.map(\.dx)), dy = TileCorrelator.median(shifts.map(\.dy))
-        let spread = TileCorrelator.median(shifts.map { (($0.dx - dx) * ($0.dx - dx) + ($0.dy - dy) * ($0.dy - dy)).squareRoot() })
-        return Reading(dx: dx, dy: dy, shimmer: spread, tilesUsed: shifts.count, framePixelsPerUnit: framePixelsPerUnit)
+        // Only tiles that agree with the median count: within consensusRadius of it. Real shimmer
+        // moves tiles by tenths of a pixel; on a featureless or out-of-focus picture the "peaks" are
+        // noise and scatter across the whole search range (iPhone 12 indoors, 2026-12-11: 490-1060
+        // photo px/s with tiles ~20 analysis px apart, the sensors still, Steady gave up).
+        let agreeing = shifts.filter { (($0.dx - dx) * ($0.dx - dx) + ($0.dy - dy) * ($0.dy - dy)).squareRoot() <= Self.consensusRadius }
+        guard !agreeing.isEmpty else { return nil }
+        let cx = TileCorrelator.median(agreeing.map(\.dx)), cy = TileCorrelator.median(agreeing.map(\.dy))
+        let spread = TileCorrelator.median(agreeing.map { (($0.dx - cx) * ($0.dx - cx) + ($0.dy - cy) * ($0.dy - cy)).squareRoot() })
+        return Reading(dx: cx, dy: cy, shimmer: spread, tilesUsed: agreeing.count, framePixelsPerUnit: framePixelsPerUnit)
     }
+
+    /// A tile agrees with the whole-picture shift when within this distance (analysis px, ~6 photo px
+    /// at the app's crop): far above real shimmer, far below the ±32 px a noise peak can land on.
+    static let consensusRadius: Float = 2
 
     /// Grey analysis square from the centre of a live frame (any orientation), and live-frame pixels
     /// per analysis pixel. `fraction`: side of the centre square / the frame's shorter side.
@@ -226,18 +237,32 @@ final class ImageMotionMeter {
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
         let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0), height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
         let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
-        let crop = Int(CGFloat(min(width, height)) * fraction)
-        guard crop >= side / 2, let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return nil }
+        var crop = Int(CGFloat(min(width, height)) * fraction)
+        guard crop >= side / 2, min(width, height) >= side,
+              let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)?.assumingMemoryBound(to: UInt8.self)
+        else { return nil }
+        // Within 25% of the analysis size, take the square at the frame's own resolution: no resizing.
+        // (Resizing 282 -> 256 px was most of the remaining 3 ms per check on the iPhone 12, 2026-12-11.)
+        let native = crop <= side * 5 / 4
+        if native { crop = side }
         let x0 = (width - crop) / 2, y0 = (height - crop) / 2
-        var source = vImage_Buffer(data: base + y0 * rowBytes + x0, height: vImagePixelCount(crop),
-                                   width: vImagePixelCount(crop), rowBytes: rowBytes)
         var small = [UInt8](repeating: 0, count: side * side)
-        let error = small.withUnsafeMutableBytes { bytes -> vImage_Error in
-            var destination = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(side),
-                                            width: vImagePixelCount(side), rowBytes: side)
-            return vImageScale_Planar8(&source, &destination, nil, vImage_Flags(kvImageNoFlags))
+        if native {
+            small.withUnsafeMutableBufferPointer { out in
+                for y in 0..<side {
+                    (out.baseAddress! + y * side).update(from: base + (y0 + y) * rowBytes + x0, count: side)
+                }
+            }
+        } else {
+            var source = vImage_Buffer(data: base + y0 * rowBytes + x0, height: vImagePixelCount(crop),
+                                       width: vImagePixelCount(crop), rowBytes: rowBytes)
+            let error = small.withUnsafeMutableBytes { bytes -> vImage_Error in
+                var destination = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(side),
+                                                width: vImagePixelCount(side), rowBytes: side)
+                return vImageScale_Planar8(&source, &destination, nil, vImage_Flags(kvImageNoFlags))
+            }
+            guard error == kvImageNoError else { return nil }
         }
-        guard error == kvImageNoError else { return nil }
         let count = vDSP_Length(side * side)
         var grey = [Float](repeating: 0, count: side * side)
         vDSP_vfltu8(small, 1, &grey, 1, count)
@@ -264,8 +289,10 @@ final class ImageMotionMeter {
 /// Picture steadiness for the shake dot and Steady: runs ImageMotionMeter on live frames (frameQueue)
 /// and turns its readings into a level (main).
 final class PictureSteadiness {
-    /// Frames analysed per second (the camera delivers 30).
-    static let rate = 15.0
+    /// Frames analysed per second (the camera delivers 30). Was 15: on the iPhone 12 a check costs
+    /// ~3 ms even on the fast path (2026-12-11, Release; 0.3 ms on a Mac), so 10 keeps it near 3% of a
+    /// core; Steady's 0.6 s hold still spans 6 checks.
+    static let rate = 10.0
     /// Centre square analysed, as a fraction of the live frame's shorter side. A quarter keeps the
     /// analysis near the live frame's own resolution (1504x1128 on the iPhone 12, 2026-12-11), so a
     /// 0.05 px reading error is ~0.15 photo px.
@@ -316,8 +343,12 @@ final class PictureSteadiness {
 
     private let meter = ImageMotionMeter()
     private var lastTime: Double?
-    /// Time of the last frame with enough detail to measure (frameQueue).
-    private var lastMeasured: Double?
+    /// Time of the last check where most tiles agreed (solidTiles or more), frameQueue: only such a
+    /// picture can "jump". On a defocused picture the matches flicker around minimumTiles, and every
+    /// drop read as a bump (Mac test 2026-12-11 on the operator's video blurred 12 px: 13 of 61
+    /// checks shaking with the scope still).
+    private var lastSolid: Double?
+    static let solidTiles = 10
     /// When the measurement (re)started, for the warm-up (frameQueue).
     private var startedAt: Double?
     /// Previous measurable check's speed, for confirmedSpeed (frameQueue).
@@ -327,7 +358,7 @@ final class PictureSteadiness {
     func reset() {
         meter.reset()
         lastTime = nil
-        lastMeasured = nil
+        lastSolid = nil
         startedAt = nil
         previousSpeed = nil
     }
@@ -335,8 +366,8 @@ final class PictureSteadiness {
     /// frameQueue. photoScale: photo pixels per live-frame pixel. `fallback` makes the frame for the
     /// Core Image route when the buffer isn't YUV. Nil (ignore) for the first frame, after a gap of
     /// more than half a second, and during the warm-up; otherwise a sample, `measurable` false when
-    /// the picture has too little detail (a loss of every match within a second of a measured frame
-    /// is a jump instead).
+    /// the picture has too little detail (a loss of the matches within a second of a check where most
+    /// tiles agreed is a jump instead).
     func analyse(_ pixelBuffer: CVPixelBuffer, fallback: () -> CIImage, time: Double, photoScale: Float,
                  context: CIContext) -> Sample? {
         let started = CACurrentMediaTime()
@@ -353,7 +384,7 @@ final class PictureSteadiness {
         if let startedAt, time - startedAt < Self.warmUp { return nil }
         let cost = CACurrentMediaTime() - started
         guard let reading, reading.tilesUsed >= Self.minimumTiles else {
-            if let lastMeasured, time - lastMeasured < 1 {
+            if let lastSolid, time - lastSolid < 1 {
                 let confirmed = min(Self.jumpSpeed, previousSpeed ?? Self.jumpSpeed)
                 previousSpeed = Self.jumpSpeed
                 return Sample(time: time, speed: Self.jumpSpeed, confirmedSpeed: confirmed, shimmer: 0,
@@ -363,7 +394,7 @@ final class PictureSteadiness {
             return Sample(time: time, speed: 0, confirmedSpeed: 0, shimmer: 0, tiles: reading?.tilesUsed ?? 0,
                           cost: cost, fastPath: fast != nil)
         }
-        lastMeasured = time
+        if reading.tilesUsed >= Self.solidTiles { lastSolid = time }
         let unit = reading.framePixelsPerUnit * photoScale
         let speed = reading.magnitude * unit / Float(time - previous)
         let confirmed = min(speed, previousSpeed ?? speed)
