@@ -1,7 +1,7 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode, focus aid), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
@@ -115,6 +115,34 @@ Two methods were dropped after failing these gates, and are recorded in the code
 ### README section (for "The loupe")
 
 > **Focus aid.** While the loupe is open, a number in its corner shows how sharp the magnified area is: higher is sharper. The best value so far is shown next to it, and the number turns green when you are back at the best. On a star it also shows the star's size in pixels: smaller is sharper. Turn the focus slowly through the best and back to it. Tap the number to start the best again. It also starts again when you move the loupe or change zoom. Works on both phones.
+
+## 3. Bright view (live pictures only)
+
+### How it works
+
+- **The choice:** ⋯ menu → **Bright view (screen only)**: Off, +1, +2, +3 or +4 stops. It is one setting for both phones, held by the camera phone and kept between launches.
+- **What it changes:** both phones' live pictures, the camera phone's own view and the remote's stream, brightened in linear light (+1 stop doubles the light). A dim night scene or a faint planet can then be framed.
+- **What it never changes:** photos, videos, Lucky frames and the exposure warnings (histogram), which all use the camera's own frames.
+- **While it is on:** a cyan **Bright +N** chip sits in the status row on both phones; tap it to turn Bright view off. The status row moves into the strip below the photo with `feat/loupe`.
+- **With Original chosen:** the view is brightened, not adjusted. With Enhanced, it is adjusted and then brightened.
+- **When the phone is hot:** brightening pauses with the other drawn views (existing thermal rule).
+
+### Mac evidence (`Tools/AstroMeasurements/NightViewCheck`, 9 gates, all pass)
+
+- Off returns the picture itself.
+- +1 to +4 multiply the light by exactly 2, 4, 8 and 16 (linear light, all three colours).
+- The setting is clamped to 0…4.
+- **Read from the app's source:** `BrightView.apply` occurs in exactly two places, both inside the live-frame handler, which makes no photo or video. The recording is handed the camera's own frame before any brightening. A future use in a capture path fails this check.
+
+### Logging and tests
+
+- **Logged:** every change, as `bright view: Bright +3 (live pictures on both phones only; photos and videos unchanged), from the remote|camera phone`. The chip tap is logged as a touch.
+- **All-controls sweep, both ways:** `bright-view-3`, `bright-view-chip-off`, and back to the setting found.
+- **Device:** check that the chip fits the status row at 320 pt, and measure the frame-handler cost with Bright view on and Original chosen (the drawn view now runs then too).
+
+### README section (for "The camera screen")
+
+> **Bright view** (⋯ menu): brightens the live picture on both phones by 1 to 4 stops, so you can frame a dim night scene or find a faint planet. Only the screen is brightened: photos and videos are taken as they are set. While it is on, a **Bright +N** chip shows; tap it to turn Bright view off.
 
 ## README sections (to fold into README.md at merge)
 

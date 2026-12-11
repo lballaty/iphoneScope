@@ -279,7 +279,8 @@ struct CameraScreen: View {
                 if showGrid { GridOverlay().allowsHitTesting(false) }
                 PictureStatusRow(state: camera.snapshot,
                                  onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
-                                 onDismissWarning: { camera.handle(.dismissWarning($0)) })
+                                 onDismissWarning: { camera.handle(.dismissWarning($0)) },
+                                 onBrightOff: { camera.handle(.setViewBoost(0)) })
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if exposureWarnings, let analysis = camera.exposure {
@@ -401,10 +402,13 @@ struct CameraScreen: View {
             let night = ControlProbe.binding("Night mode", Binding(get: { camera.nightMode },
                                                                    set: { camera.handle(.setNightMode($0)) }))
             let screenOff = ControlProbe.action("Screen off") { camera.handle(.setScreenDark(true)) }
+            let bright = ControlProbe.binding("Bright view", Binding(get: { camera.viewBoost },
+                                                                     set: { camera.handle(.setViewBoost($0)) }))
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
+                BrightViewPicker(stops: bright)
                 Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
@@ -498,7 +502,9 @@ struct CameraScreen: View {
     /// Whether this phone's live view is showing the adjusted picture.
     private var showAdjusted: Bool {
         // Not while the screen is off: nobody sees it, and it is the biggest power user.
-        camera.viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused && !camera.screenDark
+        // Bright view (build 5) needs the drawn live view too, even with Original chosen.
+        (camera.viewEnhanced && !camera.picture.isNeutral || camera.viewBoost > 0)
+            && !camera.viewEnhancementPaused && !camera.screenDark
     }
 
     private var progressText: String? {

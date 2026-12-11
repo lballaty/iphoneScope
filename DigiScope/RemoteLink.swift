@@ -60,6 +60,9 @@ enum RemoteCommand: Codable, Equatable {
     case setLuckyTarget(LuckyImaging.Target)
     /// Focus aid: start the best value again. Sent only to a camera phone whose state has a focusReading.
     case resetFocusBest
+    /// Bright view: live pictures brightened by 0...4 stops (never the photos). Sent only to a camera phone
+    /// whose state has viewBoost.
+    case setViewBoost(Int)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -203,6 +206,8 @@ struct RemoteState: Codable, Equatable {
     var luckyTarget: LuckyImaging.Target? = nil
     /// Focus aid reading while a loupe is open. Nil when no loupe is open, and from an older build.
     var focusReading: FocusReading? = nil
+    /// Bright view stops on the camera phone (0 = off). Nil from an older build (no Bright view there).
+    var viewBoost: Int? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

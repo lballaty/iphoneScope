@@ -1014,6 +1014,22 @@ final class ControlsTest {
         await step("night-off") { await self.choose("Night mode", false) } expect: { c in
             [Self.same("night mode", false, c.cam?.nightMode)]
         }
+        // Bright view (build 5): +3 stops, the chip turns it off, then back to what was found.
+        if let found = initial.viewBoost {
+            await step("bright-view-3") { await self.choose("Bright view", 3) } expect: { c in
+                [Self.same("bright view", 3, c.cam?.viewBoost)]
+            }
+            await step("bright-view-chip-off") { await self.tap("Bright view chip") } expect: { c in
+                [Self.same("bright view", 0, c.cam?.viewBoost)]
+            }
+            if found != 0 {
+                await step("bright-view-back") { await self.choose("Bright view", found) } expect: { c in
+                    [Self.same("bright view", found, c.cam?.viewBoost)]
+                }
+            }
+        } else {
+            await step("bright-view") { "SKIP – the camera phone's build has no Bright view" }
+        }
         await step("screen-off") {
             if self.value("Screen off") != nil { return await self.choose("Screen off", true) }
             return await self.tap("Screen off")

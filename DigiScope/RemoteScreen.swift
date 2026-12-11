@@ -290,7 +290,8 @@ struct RemoteScreen: View {
             PictureStatusRow(state: state,
                              onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
                              onDismissWarning: { link.send(.dismissWarning($0)) },
-                             ownWarnings: battery.warning.map { [$0] } ?? [])
+                             ownWarnings: battery.warning.map { [$0] } ?? [],
+                             onBrightOff: { link.send(.setViewBoost(0)) })
                 .padding(8)
         }
         .overlay(alignment: .topTrailing) {
@@ -400,10 +401,17 @@ struct RemoteScreen: View {
                 ControlProbe.binding("Screen off", enabled: link.connectedPeer != nil,
                                      Binding(get: { state.screenDark }, set: { link.send(.setScreenDark($0)) }))
             }
+            let bright = link.remoteState?.viewBoost.map { stops in
+                ControlProbe.binding("Bright view", enabled: link.connectedPeer != nil,
+                                     Binding(get: { stops }, set: { link.send(.setViewBoost($0)) }))
+            }
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
+                if let bright, link.connectedPeer != nil {
+                    BrightViewPicker(stops: bright)
+                }
                 if let screenOff, link.connectedPeer != nil {
                     Toggle("Camera phone screen off", isOn: screenOff)
                 }

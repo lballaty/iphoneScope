@@ -6,6 +6,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope lead-7fdc9f): warnings show their text briefly, then shrink to icons so they never hide the picture
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Bright view chip in the status row
 //
 
 import SwiftUI
@@ -19,6 +20,8 @@ struct PictureStatusRow: View {
     var onDismissWarning: (String) -> Void = { _ in }
     /// This phone's own warnings (the remote's battery), after the camera phone's.
     var ownWarnings: [DeviceWarning] = []
+    /// Turns Bright view off (sends .setViewBoost(0) on either phone).
+    var onBrightOff: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -51,6 +54,9 @@ struct PictureStatusRow: View {
                 if !state.picture.isNeutral {
                     EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
                                      onSet: onSetEnhanced)
+                }
+                if let stops = state.viewBoost, stops > 0 {
+                    BrightViewChip(stops: stops, onOff: onBrightOff)
                 }
             }
             // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.

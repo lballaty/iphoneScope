@@ -176,6 +176,22 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("camera phone screen \(on ? "off (dark)" : "on"), from the \(commandSource)")
     }
 
+    /// Bright view: the live pictures on both phones brightened by this many stops (0 = off). Never the photos.
+    /// Held by the camera phone, kept between launches.
+    @Published private(set) var viewBoost = BrightView.clamped(UserDefaults.standard.integer(forKey: CameraModel.viewBoostKey))
+    static let viewBoostKey = "viewBoost"
+    /// Copy of viewBoost for frameQueue.
+    private var frameBoost = BrightView.clamped(UserDefaults.standard.integer(forKey: CameraModel.viewBoostKey))
+
+    func setViewBoost(_ stops: Int) {
+        let s = BrightView.clamped(stops)
+        guard s != viewBoost else { return }
+        viewBoost = s
+        UserDefaults.standard.set(s, forKey: Self.viewBoostKey)
+        frameQueue.async { self.frameBoost = s }
+        CaptureDiagnostics.mark("bright view: \(BrightView.label(s) ?? "off") (live pictures on both phones only; photos and videos unchanged), from the \(commandSource)")
+    }
+
     func setViewEnhanced(_ on: Bool) {
         guard on != viewEnhanced else { return }
         viewEnhanced = on
@@ -2375,7 +2391,8 @@ final class CameraModel: NSObject, ObservableObject {
             tapAction: tapAction,
             diagnosticsSupported: true,
             luckyTarget: luckyTarget,
-            focusReading: focusReading
+            focusReading: focusReading,
+            viewBoost: viewBoost
         )
     }
 
@@ -2461,6 +2478,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setLuckyTarget(let target): setLuckyTarget(target)
         case .resetFocusBest: focusAid.requestReset(from: source)
+        case .setViewBoost(let stops): setViewBoost(stops)
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
@@ -2659,7 +2677,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantDetect = detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
-        let wantLocal = localEnhanced && !hot && localFrameSink != nil && !framePicture.isNeutral
+        let wantLocal = localEnhanced && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
         let wantStream = streamEnabled && frameSink != nil
@@ -2754,7 +2772,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 .transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
                 .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             var black: HazeFilter.BlackLevels?
-            if framePicture.haze != .off {
+            // With Bright view on and Original chosen, the local view is brightened but not adjusted.
+            let adjustLocal = streamEnhanced && !framePicture.isNeutral
+            if adjustLocal, framePicture.haze != .off {
                 if let cached = localHazeBlack, now.timeIntervalSince(cached.at) < Self.hazeBlackInterval {
                     black = cached.levels
                 } else {
@@ -2763,7 +2783,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                     black = levels
                 }
             }
-            let adjusted = PictureFilter.apply(small, settings: framePicture, context: ciContext, hazeBlack: black)
+            let adjusted = BrightView.apply(adjustLocal ? PictureFilter.apply(small, settings: framePicture, context: ciContext, hazeBlack: black)
+                                                        : small, stops: frameBoost)
             if let image = ciContext.createCGImage(adjusted, from: small.extent) {
                 localSink(image)
             }
@@ -2808,6 +2829,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
             image = PictureFilter.apply(image, settings: framePicture, context: ciContext, hazeBlack: black)
         }
+        if frameBoost > 0 && !hot { image = BrightView.apply(image, stops: frameBoost) }
         guard let colourSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let jpeg = ciContext.jpegRepresentation(
                 of: image, colorSpace: colourSpace,
