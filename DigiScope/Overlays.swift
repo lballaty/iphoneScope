@@ -5,7 +5,7 @@
 //              top left of the live picture (shake dot, Enhanced/Original chip, Repeat progress).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): shake dot, REC and ARMED labels in the status row; Repeat progress line
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope lead-7fdc9f): warnings show their text briefly, then shrink to icons so they never hide the picture
 //
 
 import SwiftUI
@@ -83,37 +83,102 @@ struct TipsBox: View {
     }
 }
 
-/// Device warnings at the top of the live picture: amber or red lines, at most two shown, then
-/// "+n more". Dismissible ones (save failed, skipped video frames) have a close button; ones
-/// with tips (battery) open them when tapped.
+/// Device warnings at the top of the live picture. A new warning (or one that changes level,
+/// e.g. amber to red) shows its full text for a few seconds, then shrinks to a small coloured
+/// icon so it never hides the picture (operator 2026-12-11: on the iPhone the warning lines
+/// overlapped the view through the scope and made it "almost unviewable"; "we can't restrict
+/// usability, just to send a notification"). Tap an icon to read the text again; it shrinks
+/// again after the same time. Dismissible ones (save failed, skipped video frames) keep their
+/// close button; ones with tips (battery) open them when the text is tapped, and stay open while
+/// the tips are being read. Each device decides on its own what is open.
 struct WarningStrip: View {
     let warnings: [DeviceWarning]
     let onDismiss: (String) -> Void
-    @State private var expanded = false
+    /// Warnings showing their full text; the rest are icons.
+    @State private var open: Set<String> = []
+    /// id and level of every warning already shown in full, so only a new warning or a change
+    /// of level shows the text again (not every battery percent).
+    @State private var announced: Set<String> = []
+    /// Per warning, the latest showing; an older timer must not shrink a newer showing.
+    @State private var showing: [String: Int] = [:]
     /// The warning whose tips are open (tap the warning to open or close them).
     @State private var openTips: String?
 
-    private static let visible = 2
+    private static let fullTextSeconds: UInt64 = 6
 
     var body: some View {
-        let shown = expanded ? warnings : Array(warnings.prefix(Self.visible))
+        let full = warnings.filter { open.contains($0.id) }
+        let compact = warnings.filter { !open.contains($0.id) }
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(shown) { warning in
+            ForEach(full) { warning in
                 line(warning)
             }
-            if warnings.count > Self.visible {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    Text(expanded ? "Show less" : "+\(warnings.count - Self.visible) more")
-                        .font(.caption2.bold())
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(.white)
-                        .background(Color.black.opacity(0.6), in: Capsule())
+            if !compact.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(compact) { warning in
+                        icon(warning)
+                    }
                 }
-                .accessibilityLabel(expanded ? "Show fewer warnings" : "\(warnings.count - Self.visible) more warnings")
             }
         }
+        .onAppear { announce(warnings) }
+        .onChange(of: warnings.map(Self.key)) { _, _ in announce(warnings) }
+    }
+
+    private static func key(_ warning: DeviceWarning) -> String { "\(warning.id)|\(warning.level)" }
+
+    /// Shows new warnings (and ones whose level changed) in full; forgets ones that went away,
+    /// so they show in full again if they come back.
+    private func announce(_ list: [DeviceWarning]) {
+        let current = Set(list.map(Self.key))
+        announced.formIntersection(current)
+        open.formIntersection(Set(list.map(\.id)))
+        for warning in list where !announced.contains(Self.key(warning)) {
+            announced.insert(Self.key(warning))
+            show(warning.id, reason: "new \(warning.level)")
+        }
+    }
+
+    /// Full text now; on a phone, back to an icon after fullTextSeconds (unless its tips are
+    /// open). On the iPad the text stays: it has room, and hides little of the picture (operator:
+    /// "on a bigger screen it is no big deal but on a phone it's a problem").
+    private func show(_ id: String, reason: String) {
+        open.insert(id)
+        let token = (showing[id] ?? 0) + 1
+        showing[id] = token
+        CaptureDiagnostics.mark("warning shown in full (\(reason)): \(id)")
+        guard !DeviceKind.isPad else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: Self.fullTextSeconds * 1_000_000_000)
+            guard showing[id] == token, openTips != id, open.contains(id) else { return }
+            open.remove(id)
+            CaptureDiagnostics.mark("warning shrunk to an icon: \(id)")
+        }
+    }
+
+    private func shrink(_ id: String) {
+        guard open.remove(id) != nil else { return }
+        showing[id] = (showing[id] ?? 0) + 1
+        if openTips == id { openTips = nil }
+        CaptureDiagnostics.mark("warning shrunk to an icon (tapped): \(id)")
+    }
+
+    /// Small coloured icon in place of the text; tap to read it.
+    private func icon(_ warning: DeviceWarning) -> some View {
+        let red = warning.level == .red
+        return Button {
+            show(warning.id, reason: "tapped")
+        } label: {
+            Image(systemName: warning.symbol)
+                .font(.caption.bold())
+                .frame(width: 30, height: 24)
+                .foregroundStyle(red ? Color.white : Color.black)
+                .background(red ? Color.red : Color.orange, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(red ? "Warning" : "Caution"): \(warning.text)")
+        .accessibilityHint("Shows the warning text")
     }
 
     @ViewBuilder
@@ -121,8 +186,14 @@ struct WarningStrip: View {
         if let tips = warning.tips, !tips.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Button {
-                    openTips = openTips == warning.id ? nil : warning.id
-                    CaptureDiagnostics.mark("warning tips \(openTips == warning.id ? "opened" : "closed"): \(warning.id)")
+                    if openTips == warning.id {
+                        openTips = nil
+                        CaptureDiagnostics.mark("warning tips closed: \(warning.id)")
+                        show(warning.id, reason: "tips closed")
+                    } else {
+                        openTips = warning.id
+                        CaptureDiagnostics.mark("warning tips opened: \(warning.id)")
+                    }
                 } label: {
                     bar(warning, hasTips: true)
                 }
@@ -133,7 +204,13 @@ struct WarningStrip: View {
                 }
             }
         } else {
-            bar(warning, hasTips: false)
+            Button {
+                shrink(warning.id)
+            } label: {
+                bar(warning, hasTips: false)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shrinks the warning to an icon")
         }
     }
 
