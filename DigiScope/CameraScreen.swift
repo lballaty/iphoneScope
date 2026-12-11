@@ -48,7 +48,7 @@ struct CameraScreen: View {
                                                      shoot: { [weak model] in
                                                          guard let model else { return }
                                                          // Same path as a shutter press (Repeat, video, photo).
-                                                         model.handle(model.snapshot.shutterCommand(delay: 0))
+                                                         model.handle(model.snapshot.shutterCommand(delay: CaptureDiagnostics.autoShootDelay))
                                                      })
             }
             .onDisappear {

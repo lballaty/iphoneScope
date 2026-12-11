@@ -11,6 +11,8 @@
 //                -diagCaptureFormat jpeg|hevc   force the photo format
 //                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
 //                -diagZoom Z                    set zoom to Z before those photos
+//                -diagAutoShootDelay S          shutter delay for those photos: seconds, or -1 = Steady
+//                                               (default 0)
 //                -diagFakeThermal serious|critical, -diagFakeBattery N, -diagFakeStorageMB N,
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
 //                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
@@ -47,6 +49,13 @@ enum CaptureDiagnostics {
     /// Same without zoom control (-diagZoom is ignored).
     static func scheduleAutoShoot(_ shoot: @escaping @MainActor () -> Void) {
         scheduleAutoShoot(setZoom: { _ in }, shoot: shoot)
+    }
+
+    /// Shutter delay for auto-shoot: -diagAutoShootDelay S (seconds; -1 = Steady, CameraModel.steadyDelay),
+    /// so Steady can be tested without touching the phone. 0 when diagnostics are off or it isn't given.
+    static var autoShootDelay: Int {
+        guard isEnabled else { return 0 }
+        return UserDefaults.standard.integer(forKey: "diagAutoShootDelay")
     }
 
     /// Takes -diagAutoShoot N photos, 5 s apart, starting 5 s after this call (diagnostics only).
