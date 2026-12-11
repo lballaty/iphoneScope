@@ -2084,7 +2084,7 @@ final class CameraModel: NSObject, ObservableObject {
         // iOS throws "setPhotoQualityPrioritization: Unsupported when capturing RAW" (seen on iPhone 12,
         // iOS 26.6.2, 2026-12-10: crashed every launch via prepareCapture, and any Single + RAW shot).
         if settings.rawPhotoPixelFormatType == 0 {
-            settings.photoQualityPrioritization = fast ? .speed : .quality
+            settings.photoQualityPrioritization = fast || CaptureDiagnostics.singleSpeedPriority ? .speed : .quality
         }
         settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
         return settings
@@ -2166,6 +2166,13 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 self.processors[id] = processor
                 self.photoOutput.capturePhoto(with: settings, delegate: processor)
+                // A capture iOS never finishes leaves its save, and every save queued after it,
+                // waiting for ever (fast shutter, device suite 2026-12-11 21:57: captures 8 and 9
+                // taken by the sensor, never delivered). Say so in the log.
+                self.sessionQueue.asyncAfter(deadline: .now() + 15) {
+                    guard self.processors[id] != nil else { return }
+                    CaptureDiagnostics.mark("capture \(id) NOT DELIVERED 15 s after it was asked (\(settings.photoQualityPrioritization == .speed ? "speed" : "quality"), RAW \(settings.rawPhotoPixelFormatType != 0), \(self.processors.count) captures in flight: \(self.processors.keys.sorted()))")
+                }
             }
         }
     }
