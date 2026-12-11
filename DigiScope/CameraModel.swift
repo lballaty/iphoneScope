@@ -155,6 +155,10 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var recordSetupInPhotos = UserDefaults.standard.object(forKey: SetupRecord.settingKey) as? Bool ?? true
     /// What fired the capture in progress, for the setup record (main); set at each entry point.
     var pendingTrigger = SetupTrigger()
+    /// Exposure-against-meter check (ExposureProbe.swift): last check, and since when a manual or locked
+    /// exposure has been far below the meter (main).
+    var exposureCheckAt = Date.distantPast
+    var exposureFarSince: Date?
     /// Set by the motion trigger just before it presses the shutter, so the record says so (main).
     var pendingTriggerOverride: SetupTrigger?
     /// QuickTime items (setup record) for the recording being started (set on main before the writer
@@ -701,6 +705,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func handleMotion(rotation: Double, acceleration: Double) {
         let now = Date()
         logLoadIfDue(now)
+        checkExposureAgainstMeter(now)
         recentRotation.append((now, rotation))
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
         // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
@@ -2135,6 +2140,10 @@ final class CameraModel: NSObject, ObservableObject {
                 }
                 let settings = self.photoSettings(raw: raw, fast: fast)
                 let id = settings.uniqueID
+                // Which processing was asked for: RAW captures get none (iOS refuses quality
+                // prioritisation with Bayer RAW), so their processed photo loses Apple's multi-frame
+                // low-light processing (low-light investigation 2026-12-11).
+                CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast ? "speed" : "quality")")
                 let motionToken = self.motionMonitor.beginPeak()
                 let pictureToken = self.picturePeaks.begin()
                 let exposure = self.device?.exposureDuration.seconds ?? 0

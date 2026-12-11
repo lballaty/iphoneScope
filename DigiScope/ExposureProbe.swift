@@ -1,14 +1,17 @@
 //
 // File: DigiScope/ExposureProbe.swift
 // Description: Low-light investigation (2026-12-11, operator: "the regular camera could see much better in the dark
-//              than through the app"). Diagnostics only:
+//              than through the app"). For users: a warning when a manual or locked exposure is far darker
+//              than the camera's meter (the root cause found: a daylight manual exposure restored at dusk).
+//              Diagnostics only:
 //              - at camera start, the active format's real limits (ISO, exposure, frame rates, low-light boost,
 //                binning) and the best on offer among all formats;
 //              - an exposure line every 10 s with the load line: what auto exposure actually chose (mode, shutter,
 //                ISO, EV, how far it is from its target, its ceiling, the frame durations, boost) and the live
 //                picture's brightness;
 //              - with -diagExposureProbe YES, a scripted run that changes one thing at a time and takes one photo
-//                per step: S0 as found, S1 Auto EV 0, S2 + longer auto-exposure ceiling and frame duration,
+//                per step: S0 as found, S1 Auto EV 0, S1b/S1c RAW off/on, S2 + longer auto-exposure ceiling and
+//                frame duration,
 //                S3 + low-light boost (if supported). It resets what it changed at the end; the settings test's
 //                backup/restore (run around it) puts the user's settings back.
 //              The saved photos are kept by capture diagnostics (Documents/Diagnostics/<id>-saved.heic) for
@@ -72,6 +75,50 @@ extension CameraModel {
         readDevice { d in CaptureDiagnostics.mark(Self.exposureState(d, brightness: brightness, why: why)) }
     }
 
+    // MARK: - Exposure against the meter (for users)
+
+    /// More than this many stops below the meter, for warnAfter seconds, with manual or locked exposure:
+    /// warn. Clears above clearAbove (hysteresis, so it doesn't flicker), or in Auto.
+    static let farBelowMeter: Float = 3
+    static let clearAbove: Float = 2
+    static let warnAfter = 2.0
+
+    /// Once a second (main): reads the camera's own exposure mode and its offset from the meter.
+    func checkExposureAgainstMeter(_ now: Date) {
+        guard now.timeIntervalSince(exposureCheckAt) >= 1 else { return }
+        exposureCheckAt = now
+        readDevice { d in
+            let mode = d.exposureMode, offset = d.exposureTargetOffset
+            let shutter = Self.seconds(d.exposureDuration), iso = d.iso
+            DispatchQueue.main.async {
+                self.updateExposureWarning(mode: mode, offset: offset, shutter: shutter, iso: iso, now: now)
+            }
+        }
+    }
+
+    private func updateExposureWarning(mode: AVCaptureDevice.ExposureMode, offset: Float, shutter: String,
+                                       iso: Float, now: Date) {
+        let fixed = mode == .custom || mode == .locked
+        let usable = offset.isFinite
+        if fixed && usable && offset < -Self.farBelowMeter {
+            if exposureFarSince == nil {
+                exposureFarSince = now
+                CaptureDiagnostics.mark(String(format: "exposure far below the meter: %@ %@ ISO %.0f, %.1f EV below", mode == .custom ? "manual" : "locked", shutter, iso, -offset))
+            }
+            if let since = exposureFarSince, now.timeIntervalSince(since) >= Self.warnAfter {
+                MainActor.assumeIsolated {
+                    warningMonitor.exposureFarFromMeter(stopsBelow: Int((-offset).rounded()), locked: mode == .locked)
+                }
+            }
+        } else if !fixed || !usable || offset > -Self.clearAbove {
+            if exposureFarSince != nil {
+                CaptureDiagnostics.mark(String(format: "exposure back near the meter (%@, %.1f EV)", fixed ? "manual/locked" : "auto", offset))
+            }
+            exposureFarSince = nil
+            MainActor.assumeIsolated { warningMonitor.exposureFarFromMeter(stopsBelow: nil, locked: false) }
+        }
+    }
+
     /// -diagExposureProbe YES: the scripted low-light run (main). See the file header.
     @MainActor
     func runExposureProbeIfAsked() async {
@@ -83,6 +130,14 @@ extension CameraModel {
         setAutoExposure()
         setExposureBias(0)
         await probeStep("S1 auto, EV 0")
+        // Hypothesis 7: RAW turns off quality processing (iOS refuses it with Bayer RAW). Same exposure,
+        // RAW off then on; the capture lines say which processing was asked for.
+        let rawWas = rawEnabled
+        setRaw(false)
+        await probeStep("S1b auto, EV 0, RAW off")
+        setRaw(true)
+        await probeStep("S1c auto, EV 0, RAW on")
+        setRaw(rawWas)
         withDevice { d in
             let ceiling = min(Self.probeCeiling, d.activeFormat.maxExposureDuration.seconds)
             let t = CMTime(seconds: ceiling, preferredTimescale: 1_000_000)

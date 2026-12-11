@@ -146,7 +146,9 @@ final class DeviceWarningMonitor {
     private var storageTimer: Timer?
 
     /// Display order: red before amber, then by kind.
-    private static let order = ["camera", "save", "thermal", "battery", "storage", "videoFrames"]
+    private static let order = ["camera", "save", "thermal", "battery", "storage", "exposure", "videoFrames"]
+    /// The exposure warning was dismissed; it stays away until the exposure is fine again.
+    private var exposureDismissed = false
 
     init(onChange: @escaping ([DeviceWarning]) -> Void) {
         self.onChange = onChange
@@ -266,7 +268,28 @@ final class DeviceWarningMonitor {
 
     func dismiss(_ id: String) {
         guard let warning = current[id], warning.dismissible else { return }
+        if id == "exposure" { exposureDismissed = true }
         clear(id)
+    }
+
+    /// Manual or locked exposure far darker than the camera's meter (stops below it), or nil when it
+    /// isn't. Low-light investigation 2026-12-11: a daylight manual exposure (ISO 32-33) was restored at
+    /// every launch and photos at dusk came out ~7 stops darker than Auto would give, with nothing on
+    /// screen saying so.
+    func exposureFarFromMeter(stopsBelow: Int?, locked: Bool) {
+        guard let stops = stopsBelow else {
+            exposureDismissed = false
+            clear("exposure")
+            return
+        }
+        guard !exposureDismissed else { return }
+        let what = locked ? "Locked exposure" : "Manual exposure"
+        set(DeviceWarning(id: "exposure", level: .amber,
+                          text: "\(what) is \(stops) stops darker than the meter",
+                          symbol: "sun.min", dismissible: true,
+                          tips: ["For a brighter picture, tap Auto on the Expo tab.",
+                                 locked ? "The exposure was locked in brighter light." : "A shutter and ISO set for daylight are far too dark at dusk or at night.",
+                                 "If you want it dark on purpose, dismiss this."]))
     }
 
     // MARK: Bookkeeping
