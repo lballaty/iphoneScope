@@ -9,7 +9,7 @@
 //              exposure lock, white-balance lock). Every result is a "settings test:" mark.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): backup/restore include the saved setups
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): Tap setting in both sets and checked
 //
 
 import Foundation
@@ -116,6 +116,7 @@ extension CameraModel {
             handle(.autoExposure)                // set A leaves manual exposure on
             handle(.setZoom(1.7))
             handle(.focusAndLockCentre)          // tap-style autofocus, then locked?
+            handle(.setTapAction(.exposureOnly)) // Tap setting kept over relaunch and update
             handle(.setExposureBias(-0.3))
             handle(.lockWhiteBalance)
             handle(.setCaptureMode(.stack))
@@ -136,6 +137,7 @@ extension CameraModel {
         } else {
             handle(.setZoom(2.5))
             handle(.setLensPosition(0.8))
+            handle(.setTapAction(.focusOnly))
             handle(.setManualExposure(duration: 1.0 / 250, iso: 200))
             handle(.setExposureBias(0.7))
             handle(.setWhiteBalance(temperature: 6200, tint: 5))
@@ -210,6 +212,8 @@ extension CameraModel {
         add("mode", now.captureMode == e.camera.captureMode, "\(now.captureMode.rawValue) vs \(e.camera.captureMode.rawValue)")
         add("trigger", now.motionTrigger == e.camera.motionTrigger, "\(now.motionTrigger.rawValue) vs \(e.camera.motionTrigger.rawValue)")
         add("armed", now.armed == e.camera.armed, "\(now.armed == true) vs \(e.camera.armed == true)")
+        add("tap setting", now.tapAction == e.camera.tapAction,
+            "\(now.tapAction?.rawValue ?? "Focus + exposure") vs \(e.camera.tapAction?.rawValue ?? "Focus + exposure")")
         add("picture adjustments", picture == e.picture, "\(picture) vs \(e.picture)")
         add("Repeat settings", repeatSettings == e.repeatSettings, "\(repeatSettings) vs \(e.repeatSettings)")
         add("stabilize video", stabilizeVideo == e.stabilize, "\(stabilizeVideo) vs \(e.stabilize)")

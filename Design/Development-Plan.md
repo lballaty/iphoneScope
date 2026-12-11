@@ -24,6 +24,35 @@ Rules for every build:
 | 2 | Uploaded, never submitted; skipped | Superseded. |
 | 3 | `main` `0f0b9d7`, on the iPhone 12 and iPad for the operator's testing | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. **Next:** operator tests → build number 3 → upload (operator's OK). |
 
+## Tonight (2026-12-11 evening): build 3 hardening, overnight with the operator offline
+
+Found by the operator on the devices and fixed on `main` (device test pending in the overnight suite):
+- **Focus:** a tap or AF centre left the camera in "auto once", so no position was saved and the next launch hunted. The fix locks after the scan has run (`ebaaf83`, `cad72c3`).
+- **The remote's sliders didn't follow the camera** (∞ and ± changed the phone but not the iPad's slider). Fixed in `cad72c3`.
+- **Correlated logging on both devices** for camera controls (`cad72c3`).
+- A simulator running the app as a camera **hijacked the iPad remote**. Process rule now; product fix on `feat/link` (simulators use their own link; the remote names its camera).
+
+Explained, not defects:
+- a 1 s manual shutter made the live picture refresh once a second (looked like focus hunting);
+- EV −3 plus a locked exposure made the picture black.
+
+Both get on-screen notes and logging (worker-logging).
+
+**Overnight (workers, wired devices):**
+- the all-controls test both ways;
+- **user-simulation touch tests (XCUITest)**: double taps, long holds, sliders released off the track, empty-area taps, both devices at once, a random seeded session;
+- the device regression suite moved into `Tools/DeviceTests/` with `run-all.sh`;
+- every FAIL through `/troubleshoot`;
+- **added to build 3 by the operator (21:25–21:40 UTC):** the fast shutter (`7560fb6`), and the always-on log with **Send diagnostics** for testers (worker-logging; device order loupe → fieldlink → steady → logging → lead);
+- **focus, added to build 3 by the operator (21:55 UTC):** the Tap setting (Focus + exposure / Focus only / Exposure only, `625ce80`), **focus peaking** (worker-steady), and the ± fix (worker-loupe: one real lens step per tap, screen shows the real lens position). Decided against for now: focus that follows a moving subject (the scope's own focus does the work; revisit after field tests). Later: quick recall of focus positions;
+- then build 3 = passing `main`, build number 3, archive checked. **Upload only with the operator's OK.**
+
+**Waiting for the operator:**
+- the Apple Camera low-light comparison (worker-steady's probe is done without it);
+- the iPad reinstall for the Photos permission test;
+- the daylight checks (dot/Steady, AF, shimmer at 2–3×);
+- the decisions on tap behaviour ("Focus only" vs "Focus and exposure"), the support email address, user-triggered direct sending of diagnostics, and free vs. tip jar.
+
 ## Build 4 (in progress, four workers)
 
 | Item | Worker | State |
@@ -36,13 +65,52 @@ Rules for every build:
 | Setup recorded in every photo and video (caption plus XMP; QuickTime keys for video) | worker-steady | Design confirmed (`Design/Setup-Metadata-In-Photos.md`); groundwork done. |
 | Movable loupe (drag, double-tap to centre, tap to focus; phone, remote, iPad) | worker-loupe | Device pass 1 passed; pass 2 running. |
 | Patch-by-patch (local) alignment for shimmer | — | Not built: no gain on the 2026-12-11 material. The movement meter's shimmer log decides later. |
+| Fast shooting for moving subjects: shutter never held up, configurable burst, pre-capture (see below) | worker-steady, with the burst ranking item | Asked by the operator 2026-12-11 21:20 UTC. After build 3 ships. |
+
+### Fast shooting for moving subjects (operator, 2026-12-11)
+
+Operator: "we want to fire as quickly as possible": more photos in a burst, configurable; nothing stopping another shot as fast as the button is pressed; and pre-capture, also configurable.
+
+What holds it up today (read from `CameraModel.swift`, build 3):
+- The shutter stays grey from the press until the photo is **processed and saved to Photos**, not just until the sensor has taken it. A second press in that time is ignored.
+- Single photos ask for the best quality, which adds processing time per shot.
+- Burst takes its 10 photos one after another, each waiting for the previous one to finish, and the count (10, keep 3) is fixed.
+- There is no pre-capture.
+
+Operator, 2026-12-11 21:30 UTC: "yes let's put that into build 3"; "we need to minimize blocking of ability to shoot quickly"; "someone can set up a profile that will then optimize for that kind of thing … and the user preconfigures for it".
+
+What to build:
+1. **Build 3 (lead):** shutter free again as soon as the sensor has the picture (Single and Burst). Processing and saving run behind, in order, up to 6 waiting (yellow number on the shutter). Burst frames overlap: each starts when the sensor has the previous one. iOS responsive capture and fast-capture prioritization on. A press that cannot be taken is logged with the reason. Stack is unchanged (its frames are combined at once). **Build 4:** a "Fast shutter" switch that trades a little per-photo quality for speed.
+2. **Burst, configurable:** number of shots, and keep the sharpest N or keep all. Two speeds: **full-quality burst** (full-size photos, requests overlapped) and **high-speed burst** (frames from the video stream, many per second at a lower resolution). The measured rate on the iPhone 12 goes in the info text.
+3. **Pre-capture, configurable** (off, or 0.5 to 2 s): the last moments before the press, kept in memory from the video stream and saved with the shot. The same applies to the motion trigger, so a take-off isn't missed. Heat and battery cost are measured before it can be left on.
+4. **An "Action" profile the user prepares in advance:** a saved configuration (setups) that sets everything for moving subjects in one tap: fast shutter, burst size and speed, pre-capture length, a fast shutter speed, continuous focus, Steady off. The app offers it as a ready-made configuration the user can adjust and save under their own name.
+5. All of these settings are part of a configuration (setups). Remote and phone show and change them the same way, and the regression suite covers them: rapid taps by user simulation, counting photos taken against taps.
 
 Also before build 4 ships:
 - Outdoor re-tests: shake dot and Steady against real tremor, daylight 30 fps video, the setups AF-centre rerun.
 - A new shimmer recording at 2–3× zoom.
 - The test tools' backup to cover screen state (open tab), not only camera settings.
 
-## Night & astro (after build 4; order and build number to be set with the AI phases)
+## Build 5 overview
+
+**When:** work on build 5 starts only once build 4 is done and looking OK, with at least preliminary testing and the regression run (operator, 2026-12-11 ~21:53 UTC: "wait until build 4 is done and looking ok at least preliminary testing and regression has been run").
+
+Build 5 has two parts (operator, 2026-12-11: "put the plan for build 5 on github as well"; the README roadmap gives the user-facing summary):
+1. **Night & astro:** Moon and planets by lucky imaging, the focus aid and the drift arrow first; then long astro stacks for stars and night scenes, dark frames, a brighter live view for framing, star trails, and ready-made Moon / Planets / Stars / Night-scene setups.
+2. **AI assistants, phase 1:**
+   - App Intents and Siri app skills;
+   - a local MCP connector in the Mac remote;
+   - the **Claude plugin**, submitted to Anthropic's directory once build 5 is live on the App Store (the operator OKs the submission).
+
+**Prerequisites from build 4:**
+- the picture-movement meter (used by the drift arrow and lucky-imaging frame selection);
+- the always-on log;
+- the Mac remote (where the local connector runs);
+- the low-light findings (used by the night features).
+
+**Each feature needs** a clear-night device test with the scope mounted (night & astro) and a test with each assistant (AI). Items that miss build 5 move to build 6, and the README is updated to match.
+
+## Build 5, part 1: Night & astro
 
 Operator, 2026-12-11: "let's think more night scenes, night sky, moon, planets and stars overall"; night wildlife is "a long shot" (focus and light). Likely owner: worker-steady (stacking and picture-movement work).
 
@@ -60,7 +128,7 @@ Limits to keep in mind:
 - Apple's Night mode can't be controlled by apps.
 - Every item needs a clear-night test with the scope outside on a stable mount.
 
-## Build 5: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
+## Build 5, part 2: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
 
 - The command layer exposed as **App Intents and Siri app skills** (Siri, Shortcuts, Spotlight; ChatGPT and Claude via user Shortcuts).
 - A **local MCP server in the Mac remote**, plus a **Claude plugin** in this repository; works with Claude Code, Claude Desktop, Gemini CLI, LM Studio and others.
@@ -79,7 +147,37 @@ Limits to keep in mind:
 
 ## Later
 
+- **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later").
+
+  **PLAN OF RECORD (operator, 2026-12-11 23:11 UTC: "consider your suggestions for the languages as the plan of record"). Order of translation:**
+
+  | Order | Language | Reason |
+  |---|---|---|
+  | 1 | German | Largest European birding and optics market; also Austria and Switzerland; operator's scope is German. |
+  | 2 | Portuguese (Portugal) | Operator spends much time in Portugal. Brazilian Portuguese only if sales show demand. |
+  | 3 | Czech | One of the operator's own languages: the operator reviews it. |
+  | 4 | French | France, Belgium, Switzerland, Quebec; lower English skill. |
+  | 5 | Japanese | 60% iPhone share; established phone-digiscoping culture. Needs a layout check and a plan for support in Japanese. |
+  | 6 | Spanish | Spain and Latin America (strong on eBird); lower iPhone share. |
+  | 7 | Dutch | Dense birding market, but very high English skill. |
+  | 8 | Italian | Moderate market. |
+
+  English stays the base language and covers the US, UK, Nordics and others. The order is checked against App Store Connect sales by country after launch, and any change is recorded here. Not yet scheduled in a build. Before scheduling:
+  - **Which languages first:** operator, 2026-12-11 23:05 UTC: **German, Portuguese and Czech** to start, for Europe. Research where the most likely users are (birding and digiscoping communities, scope makers' markets, iPhone share) to confirm the order and pick the next languages; check App Store Connect sales regions once live. Operator's reasons: Czech is one of the operator's own languages (can review it); much time spent in Portugal (so **European Portuguese** first, Brazilian later if the research supports it); many Germans digiscope, and the operator's own scope is German.
+  - **Research, 2026-12-11** (birding organisation sizes, StatCounter iPhone share Nov 2026, EF English index 2025; no source counts digiscopers by country): German strongly supported (largest European birding membership and optics market; Austria and Switzerland are high-iPhone). Portugal and Czechia are small markets with mid-to-low iPhone share; chosen for the operator's own reasons (review, presence), which is fine. English already covers the largest pool (US, UK, Nordics). **Next after the first three: French, Japanese (60% iPhone, established phone-digiscoping culture), Spanish; then Dutch, Italian.** Re-rank against App Store Connect sales by country after launch.
+  - **The app's text:** Apple's string catalog in Xcode. SwiftUI labels written as text literals (about 66 today) are picked up automatically. Messages built in code (about 30 on-screen messages, warnings and info texts) need marking for translation. Numbers, units and dates use the phone's own format. Fit check for longer words at 320 pt width (German).
+  - **Outside the app:** App Store listing and screenshots per language, What to Test, the README/website, the walkthrough video, support replies.
+  - **Translation:** machine draft plus a native-speaker check per language; who reviews, and the cost.
+  - **Cheap groundwork now:** new on-screen text goes through translatable strings, so later work stays small.
+  - Logs and diagnostics stay in English (for support).
+
 - **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
+- **Live streaming** (operator, 2026-12-11: "I want to be able to stream so that others can watch what I'm looking at"):
+  1. try iOS screen broadcast from the remote (no work);
+  2. "Go live" with the clean picture from the remote to YouTube/Twitch (scope phone stays offline);
+  3. nearby view-only watchers;
+  4. a hosted watch link: not planned.
+- **Logs from testers:** email via "Send diagnostics" now; later one upload service used by a website form and, when online, a user-triggered direct send from the app.
 - **Cheap devices as the remote** (operator, 2026-12-11: "it might be interesting to have a cheap old phone potentially be the remote since it doesn't have to do much … or an android tablet or phone"):
   - **Old iPhones:** with today's minimum (iOS 18), an iPhone XR, XS or SE 2nd gen works as remote without changes. Confirm on such a phone. Supporting the iPhone 8/X needs the minimum lowered to iOS 16 (moderate work; test on a real iPhone 8). Decide after the first check.
   - **Android remote app (phone and tablet), remote only**, as the first Android product: smaller than the camera app, on the cross-platform link. In the field, the Android device creates a local-only hotspot and the iPhone joins it (Apple's direct link and Android's Wi-Fi Direct don't interoperate; Bluetooth is too slow for the live picture).

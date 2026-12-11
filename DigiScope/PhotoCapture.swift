@@ -25,7 +25,15 @@ struct CapturedPhoto {
 
 enum CaptureError: LocalizedError {
     case noData
-    var errorDescription: String? { "the camera returned no image data" }
+    /// iOS took the picture but never delivered it (seen with overlapped quality captures,
+    /// 2026-12-11); the capture is given up so later photos still save.
+    case notDelivered
+    var errorDescription: String? {
+        switch self {
+        case .noData: return "the camera returned no image data"
+        case .notDelivered: return "the camera never delivered the photo"
+        }
+    }
 }
 
 /// Delegate for one capture request. With RAW on, iOS delivers two photos (RAW + processed).
@@ -33,9 +41,52 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     private var result = CapturedPhoto()
     private var firstError: Error?
     private let completion: (Result<CapturedPhoto, Error>) -> Void
+    /// Called once when the sensor has taken the picture (before processing), or at the end if
+    /// that never came (a failed capture), so the shutter can be freed early either way.
+    private var onCaptured: (() -> Void)?
+    /// Guards the two one-time calls, which can come from iOS's queue or from abandon().
+    private let lock = NSLock()
+    private var finished = false
 
-    init(completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+    init(onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        self.onCaptured = onCaptured
         self.completion = completion
+    }
+
+    private func signalCaptured() {
+        lock.lock()
+        let signal = onCaptured
+        onCaptured = nil
+        lock.unlock()
+        signal?()
+    }
+
+    /// Calls the completion once: the first of iOS's answer and abandon() wins.
+    private func finish(_ outcome: Result<CapturedPhoto, Error>) {
+        lock.lock()
+        let first = !finished
+        finished = true
+        lock.unlock()
+        if first { completion(outcome) }
+    }
+
+    /// Gives up on a capture iOS has not delivered: frees the shutter and fails the photo, so
+    /// the save queue moves on. A late answer from iOS is then ignored. Returns false if iOS
+    /// had already answered.
+    @discardableResult
+    func abandon() -> Bool {
+        lock.lock()
+        let open = !finished
+        lock.unlock()
+        guard open else { return false }
+        signalCaptured()
+        finish(.failure(CaptureError.notDelivered))
+        return true
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+        CaptureDiagnostics.mark("capture \(resolvedSettings.uniqueID) taken by the sensor")
+        signalCaptured()
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -55,12 +106,13 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        signalCaptured()
         if let error = error ?? firstError {
-            completion(.failure(error))
+            finish(.failure(error))
         } else if result.processed == nil && result.raw == nil {
-            completion(.failure(CaptureError.noData))
+            finish(.failure(CaptureError.noData))
         } else {
-            completion(.success(result))
+            finish(.success(result))
         }
     }
 }

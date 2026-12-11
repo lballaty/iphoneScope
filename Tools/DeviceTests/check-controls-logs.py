@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+# File: Tools/DeviceTests/check-controls-logs.py
+# Description: Cross-checks the two phones' diagnostics logs after an all-controls test (in-app sweep
+#              R../C.. steps, or UI-test UR../UC.. steps). For every step ID:
+#                - the camera phone logged its begin and its readback (the step reached the executing phone);
+#                - between begin and readback the camera phone logged what it carried out ("command …",
+#                  "touch: …", a focus/exposure/setting line) – a control with no log line there is a FAIL;
+#                - the remote logged receiving the readback, and what it showed then and 1 s later (both
+#                  phones' logs line up step by step).
+#              Also reports the test's own PASS/FAIL lines. Exit 0 = all good, 1 = a FAIL.
+#              Usage: check-controls-logs.py CAMERA_LOG REMOTE_LOG [--since 2026-12-11T19:00:00Z]
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-11
+import json
+import re
+import sys
+
+
+def events(path, since):
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("stage") != "mark" or (since and e.get("time", "") < since):
+                continue
+            out.append(e)
+    return out
+
+
+def main():
+    args = [a for a in sys.argv[1:]]
+    since = ""
+    if "--since" in args:
+        i = args.index("--since")
+        since = args[i + 1]
+        del args[i:i + 2]
+    # Steps where nothing should happen (touches on empty areas, baselines): no "carried out" line needed.
+    quiet = set()
+    if "--expect-quiet" in args:
+        i = args.index("--expect-quiet")
+        quiet = {s for s in args[i + 1].split(",") if s}
+        del args[i:i + 2]
+    if len(args) != 2:
+        print(__doc__ or "usage: check-controls-logs.py CAMERA_LOG REMOTE_LOG [--since T]")
+        return 2
+    cam, rem = events(args[0], since), events(args[1], since)
+    begin = re.compile(r"^controls test step (\S+) begin")
+    readback = re.compile(r"^controls test step (\S+) readback")
+    received = re.compile(r"^controls test step (\S+): remote received the readback")
+    after = re.compile(r"^controls test step (\S+): remote shows after 1 s")
+    acted = re.compile(r"^(command |touch: |focus |autofocus |link received |exposure|white balance|night mode|camera phone screen|live view|stream loupe|setups|configuration|settings saved|repeat|zoom)")
+
+    steps, order = {}, []
+    for idx, e in enumerate(cam):
+        ev = e["event"]
+        m = begin.match(ev)
+        if m:
+            sid = m.group(1)
+            if sid.endswith("-end"):
+                continue
+            if sid not in steps:
+                order.append(sid)
+            steps.setdefault(sid, {})["begin"] = idx
+            continue
+        m = readback.match(ev)
+        if m and m.group(1) in steps:
+            steps[m.group(1)]["readback"] = idx
+    for e in rem:
+        for key, rx in (("received", received), ("after", after)):
+            m = rx.match(e["event"])
+            if m and m.group(1) in steps:
+                steps[m.group(1)][key] = True
+
+    fails = []
+    for sid in order:
+        s = steps[sid]
+        problems = []
+        if "readback" not in s:
+            problems.append("camera phone never read it back")
+        elif sid not in quiet:
+            between = [cam[i]["event"] for i in range(s["begin"] + 1, s["readback"])]
+            if not any(acted.match(ev) for ev in between):
+                problems.append("no log line on the camera phone for what was carried out")
+        if not s.get("received"):
+            problems.append("remote log has no 'received the readback'")
+        if not s.get("after"):
+            problems.append("remote log has no 'shows after 1 s'")
+        if problems:
+            fails.append(f"{sid}: " + "; ".join(problems))
+
+    results = [e["event"] for e in cam + rem if re.search(r"controls test \((remote|camera phone)\): (step \S+ (PASS|FAIL|SKIP)|summary|RESULT)", e["event"])]
+    test_fails = [r for r in results if " FAIL" in r and "summary" not in r and "RESULT" not in r]
+    print(f"steps seen on the camera phone: {len(order)}; log cross-check problems: {len(fails)}; test step FAILs: {len(test_fails)}")
+    for f in fails:
+        print("LOG FAIL " + f)
+    for r in results:
+        if "summary" in r or "RESULT" in r or " FAIL" in r:
+            print(r)
+    return 1 if fails or test_fails or not order else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

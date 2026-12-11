@@ -5,7 +5,8 @@
 //              so a blank screen or an interrupted capture can be matched to what the app was doing.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): transfer queue self-test hook
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): transfer queue self-test hook (merged with
+//               worker-loupe's -diagPutBackKeys)
 //
 
 import SwiftUI
@@ -18,6 +19,8 @@ struct DigiScopeApp: App {
     init() {
         // Diagnostics only (-diagTransferTest YES): self-test of the photo transfer queue.
         PhotoTransferTest.runIfRequested()
+        // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).
+        UITestSupport.putBackKeysIfRequested()
     }
 
     var body: some Scene {

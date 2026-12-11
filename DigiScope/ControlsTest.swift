@@ -1,0 +1,1092 @@
+//
+// File: DigiScope/ControlsTest.swift
+// Description: Diagnostics-only all-controls test on real devices. Every control on the screen under
+//              test (control panel tabs, loupe, night mode, screen off, Enhanced chip, picture tap,
+//              Setups, Repeat sheet, timer and shutter) registers the very closure it holds in
+//              ControlProbe while it is on screen, and each slider the value it shows. The test
+//              switches tabs like a user, calls those closures (sliders through their own drag path)
+//              and after every step checks:
+//                (a) the camera applied it, from the camera's own readback (the capture device itself,
+//                    plus the camera app's state at that moment);
+//                (b) what the screen under test shows (its state and each visible slider) equals the
+//                    camera's readback within tolerance, within 1 s;
+//                (c) the step ID is in the log of the phone that executes it (the remote sends each
+//                    step's begin and check to the camera phone, which logs them with the ID).
+//              Launch with -diagCapture YES and
+//                -diagRemoteControlsTest YES   on the remote (runs once a camera phone is connected)
+//                -diagCameraControlsTest YES   on the camera phone (its own controls, no remote needed)
+//              Writes "controls test <ID> PASS|FAIL|SKIP ..." lines and a summary; puts the screen's own
+//              saved keys and the camera's non-device settings back at the end. Takes 2 photos (timer
+//              and Steady shutter steps).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+// Created: 2026-12-11
+//
+
+import SwiftUI
+
+// MARK: - Probe
+
+/// Where on-screen controls register what they do, while a controls test runs (diagnostics only).
+enum ControlProbe {
+    static let active = CaptureDiagnostics.isEnabled
+        && (UserDefaults.standard.bool(forKey: "diagRemoteControlsTest") || UserDefaults.standard.bool(forKey: "diagCameraControlsTest"))
+
+    struct Entry {
+        var scope: String
+        var enabled: Bool
+        var action: (() -> Void)?
+        var get: (() -> Any)?
+        var set: ((Any) -> Void)?
+        var handler: ((Any) -> Void)?
+    }
+
+    struct SliderEntry {
+        var shown: Double
+        var drag: (Double) -> Void
+        var end: () -> Void
+    }
+
+    private(set) static var entries: [String: Entry] = [:]
+    private(set) static var sliders: [String: SliderEntry] = [:]
+
+    /// With diagnostics on, every use of a control is logged by name (operator 2026-12-11: touches
+    /// "outside the actual controls … can make odd things happen" – the log says what acted).
+    private static let logUse = CaptureDiagnostics.isEnabled
+
+    /// A button's action: registers it, and logs each press when diagnostics are on.
+    static func action(_ name: String, scope: String = "screen", enabled: Bool = true,
+                       _ body: @escaping () -> Void) -> () -> Void {
+        let used: () -> Void = logUse ? {
+            CaptureDiagnostics.mark("touch: button “\(name)” pressed")
+            body()
+        } : body
+        if active { entries[name] = Entry(scope: scope, enabled: enabled, action: used) }
+        return used
+    }
+
+    /// A picker's or toggle's binding: registers it, and logs each change when diagnostics are on.
+    static func binding<T>(_ name: String, scope: String = "screen", enabled: Bool = true,
+                           _ binding: Binding<T>) -> Binding<T> {
+        let used = logUse ? Binding<T>(get: { binding.wrappedValue }, set: { v in
+            CaptureDiagnostics.mark("touch: “\(name)” set to \(v)")
+            binding.wrappedValue = v
+        }) : binding
+        if active {
+            entries[name] = Entry(scope: scope, enabled: enabled, get: { used.wrappedValue },
+                                  set: { if let v = $0 as? T { used.wrappedValue = v } })
+        }
+        return used
+    }
+
+    /// A gesture with an argument (picture tap, loupe drag).
+    static func handler<T>(_ name: String, _ body: @escaping (T) -> Void) {
+        guard active else { return }
+        entries[name] = Entry(scope: "screen", enabled: true, handler: { if let v = $0 as? T { body(v) } })
+    }
+
+    /// A slider: the value it shows, and its own drag path (value under the finger, drag end).
+    static func slider(_ title: String, shown: Double, drag: @escaping (Double) -> Void, end: @escaping () -> Void) {
+        guard active else { return }
+        sliders[title] = SliderEntry(shown: shown, drag: drag, end: end)
+    }
+
+    /// Forget the control panel's registrations before switching tab (they come back when drawn).
+    static func forgetPanel() {
+        entries = entries.filter { $0.value.scope != "panel" }
+        sliders = [:]
+    }
+}
+
+// MARK: - Camera readback
+
+/// What the camera itself is set to at a test step's check: the capture device, the stream loupe as
+/// cropped, and the camera app's whole state (JSON) at the same moment.
+struct ControlsReadback: Codable, Equatable {
+    var step: String
+    var zoom: Double
+    var lens: Float
+    var focus: String
+    var exposure: String
+    var duration: Double
+    var iso: Float
+    var bias: Float
+    var whiteBalance: String
+    var temperature: Float
+    var tint: Float
+    var streamLoupeOn: Bool
+    var streamLoupeX: Double
+    var streamLoupeY: Double
+    var app: Data
+
+    var appState: RemoteState? { try? JSONDecoder().decode(RemoteState.self, from: app) }
+}
+
+extension CameraModel {
+    /// A controls-test step from the remote or this phone's own test: log its ID; on a check, read
+    /// the camera back into the state (the remote reads it from there).
+    func controlsTestStep(_ id: String, check: Bool, source: String) {
+        guard check else {
+            CaptureDiagnostics.mark("controls test step \(id) begin (asked by \(source))")
+            return
+        }
+        deviceReadback { text, d in
+            self.streamLoupeReadback { on, area in
+                var app = self.snapshot
+                app.controlsReadback = nil
+                let data = (try? JSONEncoder().encode(app)) ?? Data()
+                CaptureDiagnostics.mark("controls test step \(id) readback (asked by \(source)): \(text); app: \(ControlsTest.appSummary(app)); stream loupe \(on ? "on" : "off") at \(area.logText)")
+                self.controlsReadback = ControlsReadback(
+                    step: id, zoom: d?.zoom ?? 0, lens: d?.lens ?? -1, focus: d.map { $0.focusLocked ? "locked" : "auto" } ?? "no camera",
+                    exposure: d?.exposure ?? "no camera", duration: d?.duration ?? 0, iso: d?.iso ?? 0, bias: d?.bias ?? 0,
+                    whiteBalance: d?.whiteBalance ?? "no camera", temperature: d?.temperature ?? 0, tint: d?.tint ?? 0,
+                    streamLoupeOn: on, streamLoupeX: area.x, streamLoupeY: area.y, app: data)
+            }
+        }
+    }
+}
+
+// MARK: - Test
+
+@MainActor
+final class ControlsTest {
+    /// What the screen under test gives the test.
+    struct Driver {
+        var phone: String
+        /// Step ID prefix: R (remote) or C (camera phone).
+        var prefix: String
+        /// The state the screen shows (remote: what it received; camera phone: its own).
+        var shown: () -> RemoteState?
+        /// Sends a step's begin (false) or check (true) to the phone that executes the controls.
+        var mark: (String, Bool) -> Void
+        /// The camera's latest readback as this screen has it.
+        var readback: () -> ControlsReadback?
+        /// Direct commands, used only to put things back at the end.
+        var send: (RemoteCommand) -> Void
+        /// The loupe as this screen holds it.
+        var loupeOn: () -> Bool
+        var loupeArea: () -> LoupeArea
+        /// The remote's loupe is cropped by the camera (stream); the camera phone's is local.
+        var streamedLoupe: Bool
+        /// This screen's saved keys, put back exactly as found (absent ones removed).
+        var savedKeys: [String]
+    }
+
+    struct Check {
+        var what: String
+        var expected: String
+        var actual: String
+        var ok: Bool
+    }
+
+    struct Ctx {
+        var rb: ControlsReadback
+        var cam: RemoteState?
+        var shown: RemoteState?
+        var prev: ControlsReadback?
+        var slider: (String) -> Double?
+    }
+
+    static var remoteRequested: Bool { ControlProbe.active && UserDefaults.standard.bool(forKey: "diagRemoteControlsTest") }
+    static var cameraRequested: Bool { ControlProbe.active && UserDefaults.standard.bool(forKey: "diagCameraControlsTest") }
+    /// -diagShutterTest YES (with either controls-test flag): only the fast-shutter sweep.
+    static var shutterOnly: Bool { UserDefaults.standard.bool(forKey: "diagShutterTest") }
+    /// -diagShutterGiveUp YES (with -diagShutterTest; the camera phone launched with -diagGiveUpCapture 3):
+    /// only the 8-press Single step, expecting one photo given up and the rest saved.
+    static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
+    private static var started = false
+
+    static func startIfRequested(_ driver: Driver, requested: Bool) {
+        guard requested, !started else { return }
+        started = true
+        let test = ControlsTest(driver)
+        Task { @MainActor in await test.run() }
+    }
+
+    private let d: Driver
+    private var number = 0
+    private var prev: ControlsReadback?
+    private var passed = 0
+    private var failed: [String] = []
+    private var skipped: [String] = []
+
+    private init(_ driver: Driver) { d = driver }
+
+    private func log(_ text: String) { CaptureDiagnostics.mark("controls test (\(d.phone)): \(text)") }
+
+    private func sleep(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    // MARK: Controls, as a finger would use them
+
+    private func entry(_ name: String) async -> ControlProbe.Entry? {
+        for _ in 0..<20 {
+            if let e = ControlProbe.entries[name] { return e }
+            await sleep(0.1)
+        }
+        return nil
+    }
+
+    /// Taps a button; returns an error text if it isn't on screen or is disabled.
+    private func tap(_ name: String) async -> String? {
+        guard let e = await entry(name), let action = e.action else { return "control “\(name)” not on screen" }
+        guard e.enabled else { return "control “\(name)” is disabled on screen" }
+        log("tap “\(name)”")
+        action()
+        return nil
+    }
+
+    private func choose<T>(_ name: String, _ value: T) async -> String? {
+        guard let e = await entry(name), let set = e.set else { return "control “\(name)” not on screen" }
+        guard e.enabled else { return "control “\(name)” is disabled on screen" }
+        log("set “\(name)” to \(value)")
+        set(value)
+        return nil
+    }
+
+    private func value(_ name: String) -> Any? { ControlProbe.entries[name]?.get?() }
+
+    private func gesture<T>(_ name: String, _ arg: T) async -> String? {
+        guard let e = await entry(name), let h = e.handler else { return "gesture “\(name)” not on screen" }
+        log("gesture “\(name)” \(arg)")
+        h(arg)
+        return nil
+    }
+
+    /// Drags a slider through the values (as a finger would, 15 a second), then lets go.
+    private func drag(_ title: String, to values: [Double]) async -> String? {
+        var s: ControlProbe.SliderEntry?
+        for _ in 0..<20 {
+            s = ControlProbe.sliders[title]
+            if s != nil { break }
+            await sleep(0.1)
+        }
+        guard let s else { return "slider “\(title)” not on screen" }
+        log("drag slider “\(title)” through \(values.map { String(format: "%.3f", $0) }.joined(separator: ", "))")
+        for v in values {
+            s.drag(v)
+            await sleep(1.0 / 15)
+        }
+        s.end()
+        return nil
+    }
+
+    private func showTab(_ tab: ControlPanel.Tab) async -> String? {
+        if let current = value("Panel") as? ControlPanel.Tab, current == tab { return nil }
+        ControlProbe.forgetPanel()
+        let err = await choose("Panel", tab)
+        await sleep(0.4)
+        return err
+    }
+
+    private func showColourView(_ view: ControlPanel.ColourView) async -> String? {
+        if let current = value("Colour view") as? ControlPanel.ColourView, current == view { return nil }
+        ControlProbe.forgetPanel()
+        let err = await choose("Colour view", view)
+        await sleep(0.4)
+        return err
+    }
+
+    // MARK: Checks
+
+    private static func near(_ what: String, _ expected: Double, _ actual: Double, _ tol: Double, _ fmt: String = "%.3f") -> Check {
+        Check(what: what, expected: String(format: fmt, expected) + String(format: " ±" + fmt, tol),
+              actual: String(format: fmt, actual), ok: abs(expected - actual) <= tol)
+    }
+
+    private static func rel(_ what: String, _ expected: Double, _ actual: Double, _ fraction: Double) -> Check {
+        Check(what: what, expected: String(format: "%.5g ±%.0f%%", expected, fraction * 100),
+              actual: String(format: "%.5g", actual), ok: abs(expected - actual) <= abs(expected) * fraction + 1e-9)
+    }
+
+    private static func same<T: Equatable>(_ what: String, _ expected: T, _ actual: T?) -> Check {
+        Check(what: what, expected: "\(expected)", actual: actual.map { "\($0)" } ?? "nothing", ok: actual == expected)
+    }
+
+    /// (b), every step: what the screen shows agrees with the camera's readback. Values that drift
+    /// by themselves (auto focus, auto exposure, auto white balance) only when they are held.
+    private func agreement(_ c: Ctx) -> [Check] {
+        guard let cam = c.cam else { return [Check(what: "camera app state in readback", expected: "present", actual: "missing", ok: false)] }
+        guard let s = c.shown else { return [Check(what: "state on screen", expected: "present", actual: "missing", ok: false)] }
+        var out: [Check] = [
+            Self.same("shown focus held", cam.isFocusLocked, s.isFocusLocked),
+            Self.same("shown manual exposure", cam.isManualExposure, s.isManualExposure),
+            Self.same("shown AE lock", cam.isExposureLocked, s.isExposureLocked),
+            Self.same("shown white balance", cam.whiteBalance, s.whiteBalance),
+            Self.near("shown zoom", cam.zoom, s.zoom, 0.02, "%.2f"),
+            Self.near("shown EV", Double(cam.exposureBias), Double(s.exposureBias), 0.05, "%.2f"),
+            Self.same("shown mode", cam.captureMode, s.captureMode),
+            Self.same("shown RAW", cam.rawEnabled, s.rawEnabled),
+            Self.same("shown stabilize", cam.stabilizeVideo, s.stabilizeVideo),
+            Self.same("shown trigger", cam.motionTrigger, s.motionTrigger),
+            Self.same("shown armed", cam.isArmed, s.isArmed),
+            Self.same("shown picture", cam.picture, s.picture),
+            Self.same("shown repeat", cam.repeatSettings, s.repeatSettings),
+            Self.same("shown night mode", cam.nightMode, s.nightMode),
+            Self.same("shown screen off", cam.screenDark, s.screenDark),
+            Self.same("shown Enhanced", cam.viewEnhanced, s.viewEnhanced),
+            Self.near("camera app zoom vs device", c.rb.zoom, cam.zoom, 0.02, "%.2f"),
+            Self.near("camera app EV vs device", Double(c.rb.bias), Double(cam.exposureBias), 0.05, "%.2f"),
+        ]
+        // The shown focus is the real lens position (it stops only at positions 1/255 apart):
+        // after ±, ∞, a slider release or a load, both screens show exactly where the lens is.
+        // Was ±0.006 (more than one position), which let "asked, not reached" pass (2026-12-11 21:24).
+        if cam.isFocusLocked {
+            out.append(Self.near("shown lens = real lens", Double(c.rb.lens), Double(s.lensPosition), 0.0005, "%.4f"))
+            out.append(Self.near("camera app lens = real lens", Double(c.rb.lens), Double(cam.lensPosition), 0.0005, "%.4f"))
+            if let shown = c.slider("Focus") { out.append(Self.near("Focus slider shows real lens", Double(c.rb.lens), shown, 0.0005, "%.4f")) }
+        }
+        if cam.isManualExposure || cam.isExposureLocked {
+            out.append(Self.rel("shown shutter", c.rb.duration, s.exposureDuration, 0.03))
+            out.append(Self.rel("shown ISO", Double(c.rb.iso), Double(s.iso), 0.03))
+        }
+        if cam.isManualExposure, let shown = c.slider("ISO") {
+            out.append(Self.rel("ISO slider shows", Double(c.rb.iso), shown, 0.03))
+        }
+        if !cam.isManualExposure, let shown = c.slider("EV") {
+            out.append(Self.near("EV slider shows", Double(c.rb.bias), shown, 0.05, "%.2f"))
+        }
+        if let shown = c.slider("Zoom") { out.append(Self.near("Zoom slider shows", c.rb.zoom, shown, 0.02, "%.2f")) }
+        if cam.whiteBalance == .manual {
+            out.append(Self.rel("shown temperature", Double(c.rb.temperature), Double(s.temperature), 0.02))
+            out.append(Self.near("shown tint", Double(c.rb.tint), Double(s.tint), 2, "%.1f"))
+            if let shown = c.slider("Temp") { out.append(Self.rel("Temp slider shows", Double(c.rb.temperature), shown, 0.02)) }
+            if let shown = c.slider("Tint") { out.append(Self.near("Tint slider shows", Double(c.rb.tint), shown, 2, "%.1f")) }
+        }
+        let p = cam.picture
+        for (title, v) in [("Detail", p.detail), ("Contrast", p.contrast), ("Shadows", p.shadows), ("Highlights", p.highlights)] {
+            if let shown = c.slider(title) { out.append(Self.near("\(title) slider shows", Double(v), shown, 0.5, "%.1f")) }
+        }
+        if d.streamedLoupe {
+            out.append(Self.same("camera crops the loupe", d.loupeOn(), c.rb.streamLoupeOn))
+            if d.loupeOn() {
+                out.append(Self.near("loupe x as cropped", d.loupeArea().x, c.rb.streamLoupeX, 0.002))
+                out.append(Self.near("loupe y as cropped", d.loupeArea().y, c.rb.streamLoupeY, 0.002))
+            }
+        }
+        return out
+    }
+
+    // MARK: Steps
+
+    /// One step: begin mark on both phones, the action, settle, the camera's readback, then the
+    /// checks (expectations + agreement), retried for up to 1 s for the screen to catch up.
+    private func step(_ name: String, settle: Double = 1.0,
+                      until: ((RemoteState) -> Bool)? = nil, maxWait: Double = 8,
+                      _ action: () async -> String?,
+                      expect: @escaping (Ctx) -> [Check] = { _ in [] }) async {
+        number += 1
+        let id = String(format: "%@%02d-%@", d.prefix, number, name)
+        log("step \(id) begin")
+        d.mark(id, false)
+        await sleep(0.2)
+        if let err = await action() {
+            if err.hasPrefix("SKIP") {
+                skipped.append(id)
+                log("step \(id) \(err)")
+            } else {
+                failed.append(id)
+                log("step \(id) FAIL – \(err)")
+            }
+            return
+        }
+        // The camera applies lens, exposure and white-balance changes at a frame boundary: with
+        // long exposures (1 s indoors at night) that is up to two frames later. Device test
+        // 2026-12-11 18:43: at 1/1 s the lens reached each asked position 1–2 s after the command.
+        let frame = d.shown()?.exposureDuration ?? 0
+        await sleep(max(settle, 2 * frame + 0.3))
+        if let until {
+            let start = Date()
+            while Date().timeIntervalSince(start) < maxWait {
+                if let s = d.shown(), until(s) { break }
+                await sleep(0.1)
+            }
+            log(String(format: "step %@ waited %.1f s for the camera", id, Date().timeIntervalSince(start)))
+        }
+        d.mark(id, true)
+        var rb: ControlsReadback?
+        for _ in 0..<40 {
+            if let r = d.readback(), r.step == id { rb = r; break }
+            await sleep(0.1)
+        }
+        guard let rb else {
+            failed.append(id)
+            log("step \(id) FAIL – no readback from the camera within 4 s (last readback: \(d.readback()?.step ?? "none"))")
+            return
+        }
+        let cam = rb.appState
+        let shownAt = Date()
+        var checks: [Check] = []
+        repeat {
+            let ctx = Ctx(rb: rb, cam: cam, shown: d.shown(), prev: prev,
+                          slider: { ControlProbe.sliders[$0]?.shown })
+            checks = expect(ctx) + agreement(ctx)
+            if checks.allSatisfy(\.ok) { break }
+            await sleep(0.1)
+        } while Date().timeIntervalSince(shownAt) < 1.0
+        prev = rb
+        let bad = checks.filter { !$0.ok }
+        if bad.isEmpty {
+            passed += 1
+            log("step \(id) PASS (\(checks.count) checks; camera: lens \(String(format: "%.3f", rb.lens)) \(rb.focus), exposure \(rb.exposure), zoom \(String(format: "%.2f", rb.zoom)))")
+        } else {
+            failed.append(id)
+            log("step \(id) FAIL – " + bad.map { "\($0.what): expected \($0.expected), got \($0.actual)" }.joined(separator: "; "))
+        }
+    }
+
+    // MARK: The sweep
+
+    func run() async {
+        log("start; step IDs \(d.prefix)NN-name, executed on the camera phone")
+        let found = LoupeScriptTest.snapshotKeys(d.savedKeys)
+        guard let initial = d.shown() else {
+            log("FAIL – no state to start from")
+            return
+        }
+        let initialTimer = value("Timer") as? Int
+
+        if Self.shutterOnly {
+            await fastShutterSteps(initial)
+            if !Self.giveUpRun { await tapSettingSteps(initial) }
+        } else {
+            await focusSteps()
+            await exposureSteps()
+            await colourSteps()
+            await zoomSteps()
+            await shootSteps(initial)
+            await screenSteps(initial)
+        }
+
+        // Put back what the test changed that is not a device setting (those are restored by the
+        // settings test's restore): picture, Repeat, mode, RAW, stabilize, trigger, night mode,
+        // screen, Enhanced, zoom, timer, the loupe.
+        log("putting back: \(Self.appSummary(initial))")
+        if let t = initialTimer { _ = await choose("Timer", t) }
+        d.send(.setArmed(false))
+        d.send(.setPicture(initial.picture))
+        d.send(.setRepeat(initial.repeatSettings))
+        d.send(.setCaptureMode(initial.captureMode))
+        if initial.captureMode == .single { d.send(.setRaw(initial.rawEnabled)) }
+        if initial.captureMode == .video { d.send(.setStabilizeVideo(initial.stabilizeVideo)) }
+        d.send(.setMotionTrigger(initial.motionTrigger))
+        d.send(.setNightMode(initial.nightMode))
+        d.send(.setScreenDark(initial.screenDark))
+        d.send(.setPreviewEnhanced(initial.viewEnhanced))
+        d.send(.setZoom(initial.zoom))
+        log("saved keys: \(LoupeScriptTest.restoreKeys(found))")
+        await sleep(1.5)
+        if let now = d.shown() { log("after putting back: \(Self.appSummary(now))") }
+        let total = passed + failed.count
+        log("summary: \(total) steps, \(passed) PASS, \(failed.count) FAIL, \(skipped.count) SKIP" +
+            (failed.isEmpty ? "" : "; failed: " + failed.joined(separator: ", ")) +
+            (skipped.isEmpty ? "" : "; skipped: " + skipped.joined(separator: ", ")))
+        log(failed.isEmpty ? "RESULT PASS" : "RESULT FAIL")
+        d.mark("\(d.prefix)-end", false)
+    }
+
+    private func focusSteps() async {
+        _ = await showTab(.focus)
+        await step("focus-slider") { await self.drag("Focus", to: [0.30, 0.34, 0.38, 0.40]) } expect: { c in
+            [Self.near("lens", 0.40, Double(c.rb.lens), 0.01), Self.same("focus", "locked", c.rb.focus)]
+        }
+        await step("focus-infinity") { await self.tap("Focus ∞") } expect: { c in
+            [Self.near("lens", 1.0, Double(c.rb.lens), 0.01), Self.same("focus", "locked", c.rb.focus)]
+        }
+        // At ∞ one "−" must move the lens one position (1/255). Operator: "± don't do stuff"; a
+        // 0.002 step used to round back to where the lens was.
+        let one = Double(1 / ControlPanel.lensPositions)
+        await step("focus-minus-at-infinity") { await self.tap("Focus −") } expect: { c in
+            [Self.near("lens moved by", -one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+        }
+        await step("focus-mid") { await self.drag("Focus", to: [0.6, 0.55, 0.5]) } expect: { c in
+            [Self.near("lens", 0.5, Double(c.rb.lens), 0.01)]
+        }
+        await step("focus-minus") { await self.tap("Focus −") } expect: { c in
+            [Self.near("lens moved by", -one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+        }
+        await step("focus-plus") { await self.tap("Focus +") } expect: { c in
+            [Self.near("lens moved by", one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+        }
+        // Two quick taps, as a user nudging focus does (0.3 s apart).
+        await step("focus-minus-twice") {
+            if let err = await self.tap("Focus −") { return err }
+            await self.sleep(0.3)
+            return await self.tap("Focus −")
+        } expect: { c in
+            [Self.near("lens moved by", -2 * one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+        }
+        // The operator's case: slider moved, then ∞ straight after; the slider must follow.
+        await step("focus-slider-then-infinity") {
+            if let err = await self.drag("Focus", to: [0.5, 0.55, 0.6]) { return err }
+            await self.sleep(0.2)
+            return await self.tap("Focus ∞")
+        } expect: { c in
+            [Self.near("lens", 1.0, Double(c.rb.lens), 0.01)]
+        }
+        await step("focus-auto") { await self.tap("Focus Auto") } expect: { c in
+            [Self.same("focus", "auto", c.rb.focus), Self.same("camera app focus held", false, c.cam?.isFocusLocked)]
+        }
+        // Autofocus in a dark scene takes several frames (3.9 s at 1/5 s, 18:43); wait for the lock.
+        await step("focus-af-centre", until: { $0.isFocusLocked }) { await self.tap("AF centre") } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
+        }
+        await step("focus-auto-again") { await self.tap("Focus Auto") } expect: { c in
+            [Self.same("focus", "auto", c.rb.focus)]
+        }
+        await step("focus-picture-tap", until: { $0.isFocusLocked }) { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
+        }
+        await step("focus-auto-end") { await self.tap("Focus Auto") } expect: { c in
+            [Self.same("focus", "auto", c.rb.focus)]
+        }
+    }
+
+    private func exposureSteps() async {
+        _ = await showTab(.exposure)
+        await step("expo-manual") { await self.choose("Exposure mode", true) } expect: { c in
+            [Self.same("exposure", "manual", c.rb.exposure), Self.same("camera app manual", true, c.cam?.isManualExposure)]
+        }
+        var shutterAsked = 0.0
+        await step("expo-shutter") {
+            guard let s = self.d.shown() else { return "no state" }
+            // Same log scale as the slider: position 0.35 of the camera's shutter range.
+            let lo = max(s.minDuration, 1e-6), hi = max(s.maxDuration, lo * 1.01)
+            shutterAsked = lo * pow(hi / lo, 0.35)
+            return await self.drag("Shutter", to: [0.30, 0.33, 0.35])
+        } expect: { c in
+            [Self.rel("shutter", shutterAsked, c.rb.duration, 0.05), Self.same("exposure", "manual", c.rb.exposure)]
+        }
+        var isoAsked = 0.0
+        await step("expo-iso") {
+            guard let s = self.d.shown() else { return "no state" }
+            isoAsked = Double(s.minISO) + (Double(s.maxISO) - Double(s.minISO)) * 0.1
+            return await self.drag("ISO", to: [isoAsked * 0.9, isoAsked])
+        } expect: { c in
+            [Self.rel("ISO", isoAsked, Double(c.rb.iso), 0.03), Self.rel("shutter kept", shutterAsked, c.rb.duration, 0.05)]
+        }
+        await step("expo-auto") { await self.choose("Exposure mode", false) } expect: { c in
+            [Self.same("exposure", "auto", c.rb.exposure), Self.same("camera app manual", false, c.cam?.isManualExposure)]
+        }
+        await step("expo-ev") { await self.drag("EV", to: [0.5, 0.8, 1.0]) } expect: { c in
+            [Self.near("EV", 1.0, Double(c.rb.bias), 0.06, "%.2f")]
+        }
+        await step("expo-ev-0") { await self.tap("EV 0") } expect: { c in
+            [Self.near("EV", 0, Double(c.rb.bias), 0.01, "%.2f")]
+        }
+        await step("expo-lock-ae") { await self.tap("AE lock") } expect: { c in
+            [Self.same("exposure", "locked", c.rb.exposure), Self.same("camera app AE lock", true, c.cam?.isExposureLocked)]
+        }
+        await step("expo-unlock-ae") { await self.tap("AE lock") } expect: { c in
+            [Self.same("exposure", "auto", c.rb.exposure), Self.same("camera app AE lock", false, c.cam?.isExposureLocked)]
+        }
+    }
+
+    private func colourSteps() async {
+        _ = await showTab(.colour)
+        _ = await showColourView(.whiteBalance)
+        await step("wb-lock") { await self.choose("White balance", WhiteBalanceMode.locked) } expect: { c in
+            [Self.same("white balance", "locked", c.rb.whiteBalance), Self.same("camera app white balance", .locked, c.cam?.whiteBalance)]
+        }
+        await step("wb-manual") { await self.choose("White balance", WhiteBalanceMode.manual) } expect: { c in
+            [Self.same("white balance", "locked", c.rb.whiteBalance), Self.same("camera app white balance", .manual, c.cam?.whiteBalance)]
+        }
+        await step("wb-temperature") { await self.drag("Temp", to: [4800, 4600, 4500]) } expect: { c in
+            [Self.rel("temperature", 4500, Double(c.rb.temperature), 0.03)]
+        }
+        await step("wb-tint") { await self.drag("Tint", to: [5, 10, 15]) } expect: { c in
+            [Self.near("tint", 15, Double(c.rb.tint), 3, "%.1f"), Self.rel("temperature kept", 4500, Double(c.rb.temperature), 0.03)]
+        }
+        await step("wb-auto") { await self.choose("White balance", WhiteBalanceMode.auto) } expect: { c in
+            [Self.same("white balance", "auto", c.rb.whiteBalance), Self.same("camera app white balance", .auto, c.cam?.whiteBalance)]
+        }
+        _ = await showColourView(.picture)
+        let start = d.shown()?.picture ?? PictureSettings()
+        let haze: HazeLevel = start.haze == .low ? .high : .low
+        await step("picture-haze") { await self.choose("Haze", haze) } expect: { c in
+            [Self.same("haze", haze, c.cam?.picture.haze)]
+        }
+        let detail = start.detail == PictureSettings.detailRange.upperBound ? start.detail - 1 : start.detail + 1
+        await step("picture-detail") { await self.drag("Detail", to: [Double(detail)]) } expect: { c in
+            [Self.same("detail", detail, c.cam?.picture.detail)]
+        }
+        let contrast = start.contrast == PictureSettings.contrastRange.upperBound ? start.contrast - 1 : start.contrast + 1
+        await step("picture-contrast") { await self.drag("Contrast", to: [Double(contrast)]) } expect: { c in
+            [Self.same("contrast", contrast, c.cam?.picture.contrast)]
+        }
+        let shadows = start.shadows == PictureSettings.shadowsRange.upperBound ? start.shadows - 1 : start.shadows + 1
+        await step("picture-shadows") { await self.drag("Shadows", to: [Double(shadows)]) } expect: { c in
+            [Self.same("shadows", shadows, c.cam?.picture.shadows)]
+        }
+        let highlights = start.highlights == PictureSettings.highlightsRange.upperBound ? start.highlights - 1 : start.highlights + 1
+        await step("picture-highlights") { await self.drag("Highlights", to: [Double(highlights)]) } expect: { c in
+            [Self.same("highlights", highlights, c.cam?.picture.highlights)]
+        }
+        await step("picture-back") {
+            self.d.send(.setPicture(start))
+            return nil
+        } expect: { c in
+            [Self.same("picture", start, c.cam?.picture)]
+        }
+        _ = await showColourView(.whiteBalance)
+    }
+
+    private func zoomSteps() async {
+        _ = await showTab(.zoom)
+        await step("zoom-slider") { await self.drag("Zoom", to: [1.5, 2.0, 2.5]) } expect: { c in
+            [Self.near("zoom", 2.5, c.rb.zoom, 0.05, "%.2f")]
+        }
+        for (label, z) in [("1×", 1.0), ("1.5×", 1.5), ("2×", 2.0), ("3×", 3.0), ("4×", 4.0), ("1×", 1.0)] {
+            await step("zoom-\(label)") { await self.tap("Zoom \(label)") } expect: { c in
+                [Self.near("zoom", z, c.rb.zoom, 0.02, "%.2f")]
+            }
+        }
+    }
+
+    private func shootSteps(_ initial: RemoteState) async {
+        _ = await showTab(.shoot)
+        for mode in [CaptureMode.burst, .stack, .video, .single] {
+            await step("mode-\(mode.rawValue.lowercased())") { await self.choose("Mode", mode) } expect: { c in
+                [Self.same("mode", mode, c.cam?.captureMode)]
+            }
+        }
+        if d.shown()?.rawSupported == true {
+            let raw = !(d.shown()?.rawEnabled ?? false)
+            await step("raw-\(raw ? "on" : "off")") { await self.choose("RAW", raw) } expect: { c in
+                [Self.same("RAW", raw, c.cam?.rawEnabled)]
+            }
+            await step("raw-\(raw ? "off" : "on")") { await self.choose("RAW", !raw) } expect: { c in
+                [Self.same("RAW", !raw, c.cam?.rawEnabled)]
+            }
+        } else {
+            await step("raw") { "SKIP – this camera has no RAW" }
+        }
+        await step("mode-video-for-stabilize") { await self.choose("Mode", CaptureMode.video) } expect: { c in
+            [Self.same("mode", .video, c.cam?.captureMode)]
+        }
+        let stab = !(d.shown()?.stabilizeVideo ?? false)
+        await step("stabilize-\(stab ? "on" : "off")") { await self.choose("Stabilize video", stab) } expect: { c in
+            [Self.same("stabilize", stab, c.cam?.stabilizeVideo)]
+        }
+        await step("stabilize-\(stab ? "off" : "on")") { await self.choose("Stabilize video", !stab) } expect: { c in
+            [Self.same("stabilize", !stab, c.cam?.stabilizeVideo)]
+        }
+        await step("mode-single") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+            [Self.same("mode", .single, c.cam?.captureMode)]
+        }
+        for s in [MotionSensitivity.low, .medium, .high, .off] {
+            await step("trigger-\(s.rawValue.lowercased())") { await self.choose("Trigger", s) } expect: { c in
+                [Self.same("trigger", s, c.cam?.motionTrigger)]
+            }
+        }
+        // With the trigger Off the Armed switch is greyed out: a finger can't turn it on.
+        await step("armed-greyed-while-trigger-off") {
+            guard let e = await self.entry("Armed") else { return "control “Armed” not on screen" }
+            return e.enabled ? "Armed can be switched on while the trigger is Off" : nil
+        } expect: { c in
+            [Self.same("armed", false, c.cam?.isArmed)]
+        }
+        await step("trigger-high-for-armed") { await self.choose("Trigger", MotionSensitivity.high) } expect: { c in
+            [Self.same("trigger", .high, c.cam?.motionTrigger)]
+        }
+        await step("armed-on") { await self.choose("Armed", true) } expect: { c in
+            [Self.same("armed", true, c.cam?.isArmed)]
+        }
+        await step("armed-off") { await self.choose("Armed", false) } expect: { c in
+            [Self.same("armed", false, c.cam?.isArmed)]
+        }
+        await step("trigger-back") { await self.choose("Trigger", initial.motionTrigger) } expect: { c in
+            [Self.same("trigger", initial.motionTrigger, c.cam?.motionTrigger)]
+        }
+        await repeatSteps(initial)
+        await shutterSteps()
+    }
+
+    private func repeatSteps(_ initial: RemoteState) async {
+        if let err = await tap("Repeat") {
+            await step("repeat-sheet") { err }
+            return
+        }
+        await sleep(1.0)
+        let r = initial.repeatSettings
+        let every = r.interval == 30 ? 60 : 30
+        await step("repeat-every") { await self.choose("Repeat every", every) } expect: { c in
+            [Self.same("repeat every", every, c.cam?.repeatSettings.interval)]
+        }
+        let battery = r.batteryStop == 30 ? 20 : 30
+        await step("repeat-battery-stop") { await self.choose("Repeat battery stop", battery) } expect: { c in
+            [Self.same("repeat battery stop", battery, c.cam?.repeatSettings.batteryStop)]
+        }
+        await step("repeat-timelapse") { await self.choose("Repeat timelapse", !r.timelapse) } expect: { c in
+            [Self.same("repeat timelapse", !r.timelapse, c.cam?.repeatSettings.timelapse)]
+        }
+        await step("repeat-on") { await self.choose("Repeat on", true) } expect: { c in
+            [Self.same("repeat on", true, c.cam?.repeatSettings.enabled), Self.same("not running", false, c.cam?.isRepeating)]
+        }
+        await step("repeat-back") { await self.choose("Repeat on", false) } expect: { c in
+            [Self.same("repeat on", false, c.cam?.repeatSettings.enabled)]
+        }
+        d.send(.setRepeat(r))
+        _ = await tap("Repeat done")
+        await sleep(1.0)
+    }
+
+    /// Timer and Steady: the shutter as the button sends it (one photo each).
+    private func shutterSteps() async {
+        for (name, timer) in [("timer-2s", 2), ("timer-steady", CameraModel.steadyDelay)] {
+            var sawWaiting = false
+            await step("shutter-\(name)", settle: 0.5) {
+                if let err = await self.choose("Timer", timer) { return err }
+                await self.sleep(0.5)
+                if let err = await self.tap("Shutter") { return err }
+                // The countdown (or the Steady hand) must show here within ~1.5 s.
+                for _ in 0..<15 {
+                    if let s = self.d.shown(), s.countdown != nil || s.isWaitingForSteady || s.isCapturing { sawWaiting = true; break }
+                    await self.sleep(0.1)
+                }
+                // Then the photo: wait until the camera is no longer busy (at most 20 s).
+                for _ in 0..<200 {
+                    if let s = self.d.shown(), !s.isBusy { break }
+                    await self.sleep(0.1)
+                }
+                return nil
+            } expect: { c in
+                [Self.same("countdown or Steady shown after the press", true, sawWaiting),
+                 Self.same("camera finished", false, c.cam?.isBusy)]
+            }
+        }
+    }
+
+    // MARK: Fast shutter (build 3, lead ADDITION 2026-12-11 21:30)
+
+    /// Presses the shutter `taps` times as fast as a finger can: again as soon as the button is
+    /// no longer greyed. Logs the tap times and taps per second. Returns an error text, or nil.
+    private func fastTaps(_ id: String, _ taps: Int, between: (Int) async -> Void = { _ in }) async -> String? {
+        var times: [Double] = []
+        let start = Date()
+        for i in 1...taps {
+            let waitStart = Date()
+            var e = ControlProbe.entries["Shutter"]
+            while e?.enabled != true, Date().timeIntervalSince(waitStart) < 20 {
+                await sleep(0.02)
+                e = ControlProbe.entries["Shutter"]
+            }
+            guard let e, e.enabled, let press = e.action else {
+                return "shutter still greyed 20 s after press \(i - 1)"
+            }
+            press()
+            times.append(Date().timeIntervalSince(start))
+            // The finger lifts; the button shows greyed until the camera has the picture.
+            await sleep(0.05)
+            if i < taps { await between(i) }
+        }
+        let span = (times.last ?? 0) - (times.first ?? 0)
+        log(String(format: "fast shutter %@: %d presses in %.2f s (%.1f presses/s); press times %@", id, taps, span,
+                   span > 0 ? Double(taps - 1) / span : 0, times.map { String(format: "%.2f", $0) }.joined(separator: " ")))
+        return nil
+    }
+
+    /// One fast-shutter step: presses, then waits until every photo is saved (≤ 90 s).
+    private func fastShots(_ name: String, taps: Int, shots: Int, between: @escaping (Int) async -> Void = { _ in },
+                           expect more: @escaping (Ctx) -> [Check] = { _ in [] }) async {
+        var before = 0
+        await step(name, settle: 1.0, until: { !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0 }, maxWait: 90) {
+            before = self.d.shown()?.shotsTaken ?? 0
+            return await self.fastTaps(name, taps, between: between)
+        } expect: { c in
+            [Self.same("pictures taken", shots, (c.cam?.shotsTaken ?? 0) - before),
+             Self.same("photos still being saved", 0, c.cam?.pendingSaves)] + more(c)
+        }
+    }
+
+    /// Single ×8, Burst ×2, Single + RAW at 1× ×4, an adjustment changed between two shots, and a
+    /// short Repeat run with its timelapse. Counts in the camera's log are checked by
+    /// Tools/DeviceTests/check-shutter-logs.py (pressed, ignored with reason, saved, RAW, order).
+    private func fastShutterSteps(_ initial: RemoteState) async {
+        log("fast shutter sweep: photos are added to Photos (listed in the log for clean-up)")
+        _ = await showTab(.colour)
+        _ = await showColourView(.picture)
+        await step("shutter-setup-picture-neutral") { await self.choose("Haze", HazeLevel.off) } expect: { c in
+            [Self.same("haze", .off, c.cam?.picture.haze)]
+        }
+        _ = await showTab(.zoom)
+        await step("shutter-setup-zoom-1x") { await self.tap("Zoom 1×") } expect: { c in
+            [Self.near("zoom", 1.0, c.rb.zoom, 0.01, "%.2f")]
+        }
+        _ = await showTab(.shoot)
+        _ = await choose("Timer", 0)
+        await step("shutter-setup-single") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+            [Self.same("mode", .single, c.cam?.captureMode)]
+        }
+        let raw = d.shown()?.rawSupported == true
+        if raw {
+            await step("shutter-setup-raw-off") { await self.choose("RAW", false) } expect: { c in
+                [Self.same("RAW", false, c.cam?.rawEnabled)]
+            }
+        }
+        if Self.giveUpRun {
+            // The camera phone runs with -diagGiveUpCapture 3: the 3rd photo is "never delivered".
+            // Expected: all 8 presses taken (the shutter never sticks), nothing left waiting, and
+            // the sticky "Photo not saved" warning on the camera and on this screen.
+            await fastShots("fast-single-8-give-up", taps: 8, shots: 8) { c in
+                [Self.same("“Photo not saved” warning on the camera", true, c.cam?.warnings.contains { $0.id == "save" }),
+                 Self.same("“Photo not saved” warning on this screen", true, c.shown?.warnings.contains { $0.id == "save" })]
+            }
+            log("dismissing the test's “Photo not saved” warning")
+            d.send(.dismissWarning("save"))
+            await sleep(1.0)
+            return
+        }
+        await fastShots("fast-single-8", taps: 8, shots: 8)
+
+        await step("shutter-setup-burst") { await self.choose("Mode", CaptureMode.burst) } expect: { c in
+            [Self.same("mode", .burst, c.cam?.captureMode)]
+        }
+        await fastShots("fast-burst-twice", taps: 2, shots: 2)
+
+        await step("shutter-setup-single-again") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+            [Self.same("mode", .single, c.cam?.captureMode)]
+        }
+        if raw {
+            await step("shutter-setup-raw-on") { await self.choose("RAW", true) } expect: { c in
+                [Self.same("RAW", true, c.cam?.rawEnabled)]
+            }
+            await fastShots("fast-raw-4", taps: 4, shots: 4)
+            await step("shutter-setup-raw-off-again") { await self.choose("RAW", false) } expect: { c in
+                [Self.same("RAW", false, c.cam?.rawEnabled)]
+            }
+        } else {
+            await step("fast-raw-4") { "SKIP – this camera has no RAW" }
+        }
+
+        // Haze changed to High between two fast shots: the first photo keeps Off, the second High.
+        _ = await showTab(.colour)
+        _ = await showColourView(.picture)
+        await fastShots("fast-adjustment-between", taps: 2, shots: 2, between: { _ in
+            _ = await self.choose("Haze", HazeLevel.high)
+        }) { c in [Self.same("haze now", .high, c.cam?.picture.haze)] }
+        _ = await choose("Haze", initial.picture.haze)
+
+        // A short Repeat run (3 shots, 1 s apart, timelapse on): it must finish with its timelapse.
+        _ = await showTab(.shoot)
+        var r = initial.repeatSettings
+        r.enabled = true
+        r.interval = 1
+        r.limitCount = true
+        r.count = 3
+        r.limitTime = false
+        r.timelapse = true
+        d.send(.setRepeat(r))
+        await sleep(1.0)
+        var started = false
+        await step("repeat-3-with-timelapse", settle: 2.0,
+                   until: { !$0.isRepeating && !$0.isBusy && ($0.pendingSaves ?? 0) == 0 }, maxWait: 60) {
+            if let err = await self.tap("Shutter") { return err }
+            for _ in 0..<30 {
+                if self.d.shown()?.isRepeating == true { started = true; break }
+                await self.sleep(0.1)
+            }
+            return started ? nil : "the Repeat run did not start within 3 s"
+        } expect: { c in
+            [Self.same("run finished", false, c.cam?.isRepeating)]
+        }
+    }
+
+    // MARK: Tap setting (build 3, lead ADDITION 2026-12-11 22:05)
+
+    /// Each Tap choice with a tap on the picture and on the loupe: focus and exposure move only as
+    /// chosen; manual focus never moves; "Exposure only" with manual exposure changes nothing; a
+    /// configuration saved with "Focus only" brings it back on load. (Relaunch: settings test.)
+    private func tapSettingSteps(_ initial: RemoteState) async {
+        guard initial.tapAction != nil else {
+            await step("tap-setting") { "SKIP – the camera phone has no Tap setting (older build)" }
+            return
+        }
+        _ = await showTab(.exposure)
+        await step("tap-setup-expo-auto") { await self.choose("Exposure mode", false) } expect: { c in
+            [Self.same("manual exposure", false, c.cam?.isManualExposure)]
+        }
+        _ = await showTab(.focus)
+        let moved: Set<String> = ["locked", "auto once"]
+        let choices: [(TapAction, String)] = [(.focusOnly, "focus-only"), (.exposureOnly, "expo-only"), (.focusAndExposure, "focus-and-expo")]
+        for (choice, label) in choices {
+            await step("tap-choose-\(label)") { await self.choose("Tap", choice) } expect: { c in
+                [Self.same("tap setting", choice, c.cam?.tapAction)]
+            }
+            for (gesture, place) in [("Picture tap", "picture"), ("Loupe tap", "loupe")] {
+                await step("tap-reset-auto-\(label)-\(place)") { await self.tap("Focus Auto") } expect: { c in
+                    [Self.same("focus", "auto", c.rb.focus), Self.same("exposure", "auto", c.rb.exposure)]
+                }
+                if place == "loupe" { _ = await choose("Loupe on", true); await sleep(0.5) }
+                let focuses = choice != .exposureOnly
+                await step("tap-\(place)-\(label)", settle: 1.5, until: focuses ? { $0.isFocusLocked } : nil) {
+                    await self.gesture(gesture, CGPoint(x: 0.35, y: 0.4))
+                } expect: { c in
+                    let exposure = Check(what: "exposure", expected: choice == .focusOnly ? "auto (untouched)" : "set at the tap",
+                                         actual: c.rb.exposure,
+                                         ok: choice == .focusOnly ? c.rb.exposure == "auto" : moved.contains(c.rb.exposure))
+                    return [Self.same("focus", focuses ? "locked" : "auto", c.rb.focus), exposure]
+                }
+                if place == "loupe" { _ = await choose("Loupe on", false); await sleep(0.5) }
+            }
+        }
+        // Manual focus (slider) never moves on a tap, whatever the choice.
+        await step("tap-setup-manual-focus") { await self.drag("Focus", to: [0.45, 0.5]) } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus)]
+        }
+        for (choice, label) in choices {
+            _ = await choose("Tap", choice)
+            await sleep(0.5)
+            await step("tap-manual-focus-kept-\(label)", settle: 1.5) {
+                await self.gesture("Picture tap", CGPoint(x: 0.3, y: 0.7))
+            } expect: { c in
+                [Self.near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f"),
+                 Self.same("focus", "locked", c.rb.focus)]
+            }
+        }
+        // "Exposure only" with manual exposure: a message, nothing changes.
+        _ = await choose("Tap", TapAction.exposureOnly)
+        _ = await showTab(.exposure)
+        await step("tap-setup-expo-manual") { await self.choose("Exposure mode", true) } expect: { c in
+            [Self.same("exposure", "manual", c.rb.exposure)]
+        }
+        await step("tap-expo-only-manual-exposure", settle: 1.5) {
+            await self.gesture("Picture tap", CGPoint(x: 0.6, y: 0.3))
+        } expect: { c in
+            [Self.same("exposure", "manual", c.rb.exposure),
+             Self.rel("shutter time unchanged", c.prev?.duration ?? -1, c.rb.duration, 0.01),
+             Self.rel("ISO unchanged", Double(c.prev?.iso ?? -1), Double(c.rb.iso), 0.01)]
+        }
+        await step("tap-setup-expo-back-auto") { await self.choose("Exposure mode", false) } expect: { c in
+            [Self.same("manual exposure", false, c.cam?.isManualExposure)]
+        }
+        // A configuration saved with "Focus only" brings it back on load.
+        _ = await showTab(.focus)
+        await step("tap-choose-focus-only-for-configuration") { await self.choose("Tap", TapAction.focusOnly) } expect: { c in
+            [Self.same("tap setting", .focusOnly, c.cam?.tapAction)]
+        }
+        let name = "Tap test"
+        log("saving configuration “\(name)” with Tap = Focus only (deleted afterwards)")
+        d.send(.setups(.saveConfigurationAsNew(name: name)))
+        await sleep(1.5)
+        await step("tap-choose-focus-and-expo-before-load") { await self.choose("Tap", TapAction.focusAndExposure) } expect: { c in
+            [Self.same("tap setting", .focusAndExposure, c.cam?.tapAction)]
+        }
+        if let err = await tap("Setups") {
+            await step("tap-configuration-load") { err }
+        } else {
+            await sleep(1.5)
+            await step("tap-configuration-load", settle: 2.0) { await self.tap("Load \(name)") } expect: { c in
+                [Self.same("tap setting from the configuration", .focusOnly, c.cam?.tapAction)]
+            }
+            _ = await tap("Setups done")
+            await sleep(1.0)
+        }
+        log("deleting the test's configuration “\(name)”; Tap back to \(initial.tapAction?.rawValue ?? "-")")
+        d.send(.setups(.deleteConfiguration(name: name)))
+        if let t = initial.tapAction { _ = await choose("Tap", t) }
+        d.send(.unlock)
+    }
+
+    private func screenSteps(_ initial: RemoteState) async {
+        await step("night-on") { await self.choose("Night mode", true) } expect: { c in
+            [Self.same("night mode", true, c.cam?.nightMode)]
+        }
+        await step("night-off") { await self.choose("Night mode", false) } expect: { c in
+            [Self.same("night mode", false, c.cam?.nightMode)]
+        }
+        await step("screen-off") {
+            if self.value("Screen off") != nil { return await self.choose("Screen off", true) }
+            return await self.tap("Screen off")
+        } expect: { c in
+            [Self.same("screen off", true, c.cam?.screenDark)]
+        }
+        await step("screen-on") {
+            if self.value("Screen off") != nil { return await self.choose("Screen off", false) }
+            return await self.tap("Screen on")
+        } expect: { c in
+            [Self.same("screen off", false, c.cam?.screenDark)]
+        }
+        let enhanced = d.shown()?.viewEnhanced ?? false
+        await step("live-view-\(enhanced ? "original" : "enhanced")") {
+            if self.d.shown()?.viewEnhancementPaused == true { return "SKIP – Enhanced paused (phone hot)" }
+            return await self.tap("Live view")
+        } expect: { c in
+            [Self.same("Enhanced", !enhanced, c.cam?.viewEnhanced)]
+        }
+        await step("live-view-back") {
+            if self.d.shown()?.viewEnhancementPaused == true { return "SKIP – Enhanced paused (phone hot)" }
+            return await self.tap("Live view")
+        } expect: { c in
+            [Self.same("Enhanced", enhanced, c.cam?.viewEnhanced)]
+        }
+        await loupeSteps()
+        await setupsSteps(initial)
+    }
+
+    private func loupeSteps() async {
+        let wasOn = d.loupeOn()
+        let wasArea = d.loupeArea()
+        if !wasOn {
+            await step("loupe-on") { await self.tap("Loupe") } expect: { [self] _ in [Self.same("loupe on", true, d.loupeOn())] }
+        }
+        await step("loupe-move") {
+            if let err = await self.gesture("Loupe drag", CGSize(width: 0.4, height: 0.2)) { return err }
+            return await self.tap("Loupe drag end")
+        } expect: { [self] _ in
+            [Self.same("area moved", true, d.loupeArea() != wasArea)]
+        }
+        await step("loupe-centre") { await self.tap("Loupe double-tap") } expect: { [self] _ in
+            [Self.same("area", LoupeArea.centre, d.loupeArea())]
+        }
+        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] _ in [Self.same("loupe on", false, d.loupeOn())] }
+        // Back as found: the area (as a drag end saves and sends it), then on/off.
+        if wasArea != d.loupeArea(), let e = ControlProbe.entries["Loupe area"], let set = e.set {
+            set(wasArea)
+            _ = await tap("Loupe drag end")
+        }
+        if wasOn { _ = await tap("Loupe") }
+        await sleep(0.5)
+        log("loupe back to \(d.loupeOn() ? "on" : "off") at \(d.loupeArea().logText) (found \(wasOn ? "on" : "off") at \(wasArea.logText))")
+    }
+
+    private func setupsSteps(_ initial: RemoteState) async {
+        // Without a saved configuration, one is made for the test (and deleted after); the settings
+        // test's restore also puts the user's saved setups back exactly.
+        var made: String?
+        if initial.setups != nil, initial.setups?.configurations.isEmpty == true {
+            made = "Controls test"
+            log("no saved configuration: saving one named “Controls test” to load, deleted afterwards")
+            d.send(.setups(.saveConfigurationAsNew(name: "Controls test")))
+            await sleep(1.5)
+        }
+        guard let name = made ?? d.shown()?.setups?.selectedConfiguration
+                ?? d.shown()?.setups?.configurations.first?.name else {
+            await step("setups-load") { "SKIP – no saved configuration to load" }
+            return
+        }
+        defer {
+            if let made {
+                log("deleting the test's configuration “\(made)”")
+                d.send(.setups(.deleteConfiguration(name: made)))
+            }
+        }
+        if let err = await tap("Setups") {
+            await step("setups-load") { err }
+            return
+        }
+        await sleep(1.5)
+        await step("setups-load", settle: 2.0) { await self.tap("Load \(name)") } expect: { c in
+            [Self.same("configuration selected", name, c.cam?.setups?.selectedConfiguration),
+             Self.same("configuration unchanged after load", false, c.cam?.setups?.configurationChanged)]
+        }
+        _ = await tap("Setups done")
+        await sleep(1.0)
+    }
+
+    /// The camera's non-device settings in one line (logged with each readback).
+    nonisolated static func appSummary(_ s: RemoteState) -> String {
+        let p = s.picture
+        return "mode \(s.captureMode.rawValue), RAW \(s.rawEnabled ? "on" : "off"), stabilize \(s.stabilizeVideo ? "on" : "off"), trigger \(s.motionTrigger.rawValue)\(s.isArmed ? " armed" : ""), picture haze \(p.haze.rawValue) detail \(p.detail) contrast \(p.contrast) shadows \(p.shadows) highlights \(p.highlights), repeat \(s.repeatSettings.enabled ? "on" : "off") every \(s.repeatSettings.interval) s battery \(s.repeatSettings.batteryStop)% timelapse \(s.repeatSettings.timelapse ? "on" : "off"), night \(s.nightMode ? "on" : "off"), screen \(s.screenDark ? "off" : "on"), live view \(s.viewEnhanced ? "Enhanced" : "Original"), configuration \(s.setups?.selectedConfiguration ?? "none")\(s.setups?.configurationChanged == true ? " (changed)" : "")"
+    }
+}

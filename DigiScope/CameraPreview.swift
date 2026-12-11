@@ -4,7 +4,7 @@
 //              and the adjusted live view drawn over it when the view is set to Enhanced.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope lead-7fdc9f): adjusted live view
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): preview taps logged with position
 //
 
 import AVFoundation
@@ -40,6 +40,9 @@ struct CameraPreview: UIViewRepresentable {
             guard let view = gesture.view as? PreviewView else { return }
             let point = gesture.location(in: view)
             let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+            // Touch log: where the finger was and what it does (the preview is the whole frame).
+            CaptureDiagnostics.mark(String(format: "touch: camera preview tap at %.0f,%.0f pt of %.0fx%.0f (camera point %.2f,%.2f): focus there",
+                                           point.x, point.y, view.bounds.width, view.bounds.height, devicePoint.x, devicePoint.y))
             parent.onTap(point, devicePoint)
         }
     }

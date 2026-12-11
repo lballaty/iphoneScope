@@ -10,6 +10,8 @@
 //              Further launch arguments for reproducing without touching the phone:
 //                -diagCaptureFormat jpeg|hevc   force the photo format
 //                -diagAutoShoot N               take N photos automatically, 5 s apart, after launch
+//                -diagAutoShootEvery MS         milliseconds between those photos (default 5000)
+//                -diagSinglePriority speed      Single photos with speed (not quality) processing
 //                -diagZoom Z                    set zoom to Z before those photos
 //                -diagFakeThermal serious|critical, -diagFakeBattery N, -diagFakeStorageMB N,
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
@@ -20,6 +22,7 @@
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
 //
 
 import AVFoundation
@@ -44,6 +47,12 @@ enum CaptureDiagnostics {
         return codec
     }
 
+    /// -diagSinglePriority speed: Single photos use speed (not quality) processing, to test whether
+    /// overlapping quality captures are what iOS fails to deliver (fast shutter, 2026-12-11).
+    static var singleSpeedPriority: Bool {
+        isEnabled && UserDefaults.standard.string(forKey: "diagSinglePriority") == "speed"
+    }
+
     /// Same without zoom control (-diagZoom is ignored).
     static func scheduleAutoShoot(_ shoot: @escaping @MainActor () -> Void) {
         scheduleAutoShoot(setZoom: { _ in }, shoot: shoot)
@@ -57,6 +66,8 @@ enum CaptureDiagnostics {
         let count = UserDefaults.standard.integer(forKey: "diagAutoShoot")
         guard count > 0 else { return }
         let zoom = UserDefaults.standard.double(forKey: "diagZoom")
+        let everyMs = UserDefaults.standard.integer(forKey: "diagAutoShootEvery")
+        let every = UInt64(everyMs > 0 ? everyMs : 5000) * 1_000_000
         Task { @MainActor in
             if zoom >= 1 {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -64,7 +75,9 @@ enum CaptureDiagnostics {
                 setZoom(zoom)
             }
             for i in 1...count {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                // The first after 5 s (camera ready), then every -diagAutoShootEvery ms (default 5000).
+                try? await Task.sleep(nanoseconds: i == 1 ? 5_000_000_000 : every)
+                mark("auto-shoot \(i) of \(count)")
                 log.info("auto-shoot \(i) of \(count)")
                 shoot()
             }
@@ -140,6 +153,15 @@ enum CaptureDiagnostics {
     /// Remote shows a sample camera state and picture without a camera phone (-diagFakeRemote YES),
     /// for checking the remote layout in the Simulator and on iPad. Diagnostics only.
     static var fakeRemote: Bool { isEnabled && UserDefaults.standard.bool(forKey: "diagFakeRemote") }
+
+    /// Test of the "photo not delivered" path (-diagGiveUpCapture N, diagnostics only): the Nth
+    /// capture after launch is given up at once, as if iOS never delivered it, so the device
+    /// suite can check the shutter and later saves carry on and the warning shows.
+    static var giveUpCapture: Int? {
+        guard isEnabled else { return nil }
+        let n = UserDefaults.standard.integer(forKey: "diagGiveUpCapture")
+        return n > 0 ? n : nil
+    }
 
     /// Capture mode to start in (-diagCaptureMode single|burst|stack), diagnostics only.
     static var startMode: String? {

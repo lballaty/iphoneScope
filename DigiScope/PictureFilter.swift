@@ -6,6 +6,7 @@
 //              Core Image only, so it can be tested on a Mac.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): logText for the per-shot adjustment log
 //
 
 import CoreImage
@@ -29,6 +30,11 @@ struct PictureSettings: Codable, Equatable {
 
     var isNeutral: Bool {
         haze == .off && detail == 0 && contrast == 0 && shadows == 0 && highlights == 0
+    }
+
+    /// For the diagnostics log: which adjustments a shot was taken and saved with.
+    var logText: String {
+        "haze \(haze.rawValue), detail \(detail), contrast \(contrast), shadows \(shadows), highlights \(highlights)"
     }
 
     /// Values clamped to their ranges.

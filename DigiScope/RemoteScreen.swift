@@ -7,7 +7,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner;
-//               earlier 2026-12-11 by worker-loupe: movable loupe (area sent to the camera phone, older camera told)
+//               earlier 2026-12-11 by worker-loupe: logs the locked focus it shows; movable loupe
 //
 
 import SwiftUI
@@ -59,6 +59,7 @@ struct RemoteScreen: View {
 
     @ViewBuilder
     private func layout(wide: Bool, width: CGFloat) -> some View {
+        let _ = registerProbe()
         VStack(spacing: 8) {
             if !fullScreen {
                 topBar
@@ -128,6 +129,12 @@ struct RemoteScreen: View {
             }
         }
         .padding(.bottom, fullScreen ? 0 : 8)
+        .overlay(alignment: .topLeading) {
+            UITestBridge(prefix: "UR", readback: link.remoteState?.controlsReadback, shown: link.remoteState,
+                         extra: "screen.loupe=\(loupe);screen.loupeX=\(String(format: "%.3f", loupeArea.x));screen.loupeY=\(String(format: "%.3f", loupeArea.y));screen.fullScreen=\(fullScreen)") { id, check in
+                link.send(.controlsTestStep(id: id, check: check))
+            }
+        }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
@@ -175,8 +182,18 @@ struct RemoteScreen: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     let sampleCamera = CameraModel()
                     if SetupsTest.phase == "sample" { sampleCamera.setupsTestSample() }
-                    link.injectDiagnosticsSample(state: sampleCamera.snapshot,
-                                                 frame: Self.sampleFrame(), peer: "Sample camera")
+                    let frame = Self.sampleFrame()
+                    link.injectDiagnosticsSample(state: sampleCamera.snapshot, frame: frame, peer: "Sample camera")
+                    // The sample camera carries out the commands (no capture device: its readback says
+                    // "no camera"), and its new state is shown, as a camera phone's would be.
+                    link.diagnosticsLoopback = { [weak link] command in
+                        sampleCamera.handle(command, from: "remote (sample camera)")
+                        for delay in [0.15, 0.6, 1.2] {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                                link?.injectDiagnosticsSample(state: sampleCamera.snapshot, frame: frame, peer: "Sample camera")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -198,11 +215,29 @@ struct RemoteScreen: View {
             guard known != nil, link.connectedPeer != nil else { return }
             CaptureDiagnostics.mark("remote: camera phone \(cameraTakesLoupeArea ? "takes" : "does NOT take (older build)") the loupe area")
             sendLoupe()
+            startControlsTestIfRequested()
             if cameraTakesLoupeArea {
                 startLoupeScriptIfRequested()
             } else if loupe {
                 noteIfCameraCannotMoveLoupe()
             }
+        }
+        .onChange(of: link.remoteState?.controlsReadback?.step) { _, step in
+            // A test step was checked on the camera phone (driven from either phone): log what this
+            // remote shows then and 1 s later, so both phones' logs can be compared step by step.
+            guard let step, let state = link.remoteState else { return }
+            CaptureDiagnostics.mark("controls test step \(step): remote received the readback; remote shows \(RemoteLink.controlsSummary(state)); \(ControlsTest.appSummary(state))")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard let now = link.remoteState else { return }
+                CaptureDiagnostics.mark("controls test step \(step): remote shows after 1 s \(RemoteLink.controlsSummary(now)); \(ControlsTest.appSummary(now))")
+            }
+        }
+        .onChange(of: link.remoteState.flatMap { $0.isFocusLocked ? $0.lensPosition : nil }) { _, lens in
+            // Asked/reached pair on this side too: "link sent setLensPosition(asked)" above, and
+            // here the lens position the camera reports reaching (shown on this screen). A step that
+            // did not move the lens shows as no new line (2026-12-11: focus ± did nothing).
+            guard let lens else { return }
+            CaptureDiagnostics.mark(String(format: "remote shows focus locked at lens %.4f (as the camera reports it)", lens))
         }
         .onChange(of: link.remoteState?.nightMode) { _, on in
             if let on { localNightMode = on }
@@ -231,10 +266,8 @@ struct RemoteScreen: View {
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
                       onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
-                      onCentreLoupe: centreLoupe) { p in
-            guard loupe else { return link.send(.focusAt(x: p.x, y: p.y)) }
-            _ = loupeFocusTap(p)
-        }
+                      onCentreLoupe: centreLoupe,
+                      onTap: pictureTap)
         .overlay(alignment: .center) {
             if let loupeNotice {
                 Text(loupeNotice)
@@ -293,6 +326,46 @@ struct RemoteScreen: View {
         }
     }
 
+    /// A tap on the live picture (0...1 of the picture): focus there, or through the loupe.
+    private func pictureTap(_ p: CGPoint) {
+        guard loupe else { return link.send(.focusAt(x: p.x, y: p.y)) }
+        _ = loupeFocusTap(p)
+    }
+
+    /// All-controls device test (diagnostics only): the screen's own gestures and the loupe area.
+    private func registerProbe() {
+        guard ControlProbe.active else { return }
+        ControlProbe.handler("Picture tap", pictureTap)
+        // With the loupe on, the picture's tap is the loupe's (a point of the magnified area).
+        ControlProbe.handler("Loupe tap", pictureTap)
+        ControlProbe.handler("Loupe drag") { (f: CGSize) in moveLoupe(by: f) }
+        _ = ControlProbe.action("Loupe drag end") { loupeMoveEnded(how: "moved") }
+        _ = ControlProbe.action("Loupe double-tap", centreLoupe)
+        _ = ControlProbe.binding("Loupe area", Binding(get: { loupeArea }, set: { loupeArea = $0 }))
+        _ = ControlProbe.binding("Loupe on", Binding(get: { loupe }, set: { loupe = $0 }))
+    }
+
+    /// Diagnostics: the all-controls test driven from this remote (-diagRemoteControlsTest YES).
+    private func startControlsTestIfRequested() {
+        guard ControlsTest.remoteRequested else { return }
+        CaptureDiagnostics.mark("controls test (remote): starts in 3 s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            ControlsTest.startIfRequested(.init(
+                phone: "remote", prefix: "R",
+                shown: { link.remoteState },
+                mark: { id, check in link.send(.controlsTestStep(id: id, check: check)) },
+                readback: { link.remoteState?.controlsReadback },
+                send: { link.send($0) },
+                // Read through what the screen registered while drawing: a copy of this view
+                // read here showed the loupe off while it was on (device test 18:43, R70).
+                loupeOn: { ControlProbe.entries["Loupe on"]?.get?() as? Bool ?? false },
+                loupeArea: { ControlProbe.entries["Loupe area"]?.get?() as? LoupeArea ?? .centre },
+                streamedLoupe: cameraTakesLoupeArea,
+                savedKeys: ["panelTab", "colourView", "remoteTimerSeconds", "remoteLoupe", Self.loupeAreaKey, "nightMode"]),
+                requested: true)
+        }
+    }
+
     /// One row when it fits; on a narrow phone the Setups button (current framing) gets its own
     /// row below, as on the camera phone.
     private var topBar: some View {
@@ -308,7 +381,8 @@ struct RemoteScreen: View {
     }
 
     private func setupsButton(maxWidth: CGFloat) -> some View {
-        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth) { showSetups = true }
+        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth,
+                     action: ControlProbe.action("Setups", enabled: link.connectedPeer != nil && link.remoteState != nil) { showSetups = true })
             .disabled(link.connectedPeer == nil || link.remoteState == nil)
     }
 
@@ -328,24 +402,29 @@ struct RemoteScreen: View {
             if withSetups { setupsButton(maxWidth: DeviceKind.isPad ? 260 : 120) }
             FullScreenButton { fullScreenChoice = true }
                 .disabled(link.connectedPeer == nil)
-            Button {
-                loupe.toggle()
-            } label: {
+            Button(action: ControlProbe.action("Loupe", enabled: link.connectedPeer != nil) { loupe.toggle() }) {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
             .tint(loupe ? .yellow : nil)
             .disabled(link.connectedPeer == nil)
+            .accessibilityLabel("Loupe")
+            .accessibilityIdentifier("loupe")
+            // Made here, outside the menu, so the controls test finds them without opening it.
+            let night = ControlProbe.binding("Night mode", Binding(get: { nightMode }, set: { on in
+                localNightMode = on
+                link.send(.setNightMode(on))
+            }))
+            let screenOff = link.remoteState.map { state in
+                ControlProbe.binding("Screen off", enabled: link.connectedPeer != nil,
+                                     Binding(get: { state.screenDark }, set: { link.send(.setScreenDark($0)) }))
+            }
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
-                Toggle("Night mode (red)", isOn: Binding(get: { nightMode }, set: { on in
-                    localNightMode = on
-                    link.send(.setNightMode(on))
-                }))
-                if let state = link.remoteState, link.connectedPeer != nil {
-                    Toggle("Camera phone screen off", isOn: Binding(get: { state.screenDark },
-                                                                    set: { link.send(.setScreenDark($0)) }))
+                Toggle("Night mode (red)", isOn: night)
+                if let screenOff, link.connectedPeer != nil {
+                    Toggle("Camera phone screen off", isOn: screenOff)
                     Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
                            systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
                 }
@@ -356,6 +435,7 @@ struct RemoteScreen: View {
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
+            .accessibilityIdentifier("menu")
         }
         .padding(.horizontal)
     }
@@ -416,6 +496,8 @@ struct RemoteScreen: View {
             tap: { loupeFocusTap($0) },
             // Area moves by minus a quarter of the drag fraction.
             stepForHundredth: CGSize(width: -0.04, height: -0.04),
+            // The remote's loupe picture is the crop itself: a tap moves a quarter of its fraction.
+            tapScale: CGSize(width: 0.25, height: 0.25),
             savedKeys: ["remoteLoupe", Self.loupeAreaKey]), phone: "remote")
     }
 

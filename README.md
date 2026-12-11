@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): choosing where photos are saved; connecting notes (after worker-loupe: movable loupe; lead-7fdc9f: app renamed justScope)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink): choosing where photos are saved; connecting notes (after worker-loupe: device test suite, all-controls and UI tests, touch logging)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -41,6 +41,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Choosing where photos are saved](#choosing-where-photos-are-saved)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
+- [Roadmap](#roadmap)
 - [Building and installing](#building-and-installing)
 - [How it works](#how-it-works)
 
@@ -110,7 +111,7 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 **Picture**
 
 - Shows exactly what the photo will contain.
-- **Tap** anywhere to focus and set the exposure at that spot. A yellow square marks the spot, and focus and exposure stay locked until you change them.
+- **Tap** anywhere to focus and set the exposure at that spot. A yellow square marks the spot, and focus and exposure stay locked until you change them. To have a tap set only focus or only exposure, change **Tap** in the Focus tab.
 - The **grid** shows rule-of-thirds lines and a crosshair in the centre, for aiming.
 - **Shake dot** (top left): how much the phone and scope are moving right now. **Green** = still, **amber** = settling, **red** = shaking. Wait for green before shooting, or use **Steady**.
 - **REC 0:12** (red, top left): a video is recording, with its length so far.
@@ -142,6 +143,7 @@ The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** an
 | **∞** | Moves focus to the far end of its range. Through a scope, the sharpest point is often *near* this end but not exactly at it, so check with the loupe. |
 | **AF centre** | Focuses once on the centre, then locks. |
 | **Auto** | Goes back to continuous automatic focus and exposure. |
+| **Tap** | What a tap on the picture (or in the loupe) sets at that spot: **Focus + expo** (the default), **Focus** only, or **Expo** (exposure) only. One setting for both phones, kept across launches and saved in configurations. Focus set by hand is never moved by a tap. |
 
 ### Exposure
 
@@ -230,7 +232,7 @@ While a series runs, both phones show a blue line such as **"Repeat 3 of 30 · n
 
 - **Off / 2s / 5s:** the delay between pressing the shutter and the photo being taken. Use 2s or 5s whenever you touch the camera phone, so the scope stops shaking first. A large countdown appears on screen.
 - **Steady** (the ✋ hand symbol, last in the timer): after you press the shutter, the camera phone uses its motion sensor and waits until the scope has **stopped moving** (still for about half a second), then shoots. This is usually faster and more reliable than a fixed timer. The same hand symbol shows on the shutter while it waits. If things never settle, it shoots anyway after 15 seconds and tells you.
-- **Shutter button:** takes the photo. It turns grey while busy (counting down, waiting for steady, taking a burst or stack, combining or saving).
+- **Shutter button:** takes the photo. It is ready again as soon as the camera has taken the picture: adjusting and saving carry on behind it, in the order taken, and a small yellow number on the shutter shows how many are still being saved. It turns grey only while counting down, waiting for steady, taking a burst's or stack's frames, combining a stack, or when 6 photos are already waiting to be saved.
 - **Volume buttons** also act as the shutter, and so do cheap Bluetooth shutter clickers, which press "volume up". The timer applies.
 - Photos are saved to **Photos** at the camera's full resolution, with the flash always off.
 
@@ -377,6 +379,44 @@ The setting is kept when the app closes. It is **not** part of a saved configura
 | Volume buttons don't take photos | They only work while justScope is open on the camera screen. |
 | "Untrusted Developer" when opening | Settings → General → VPN & Device Management → your developer account → **Trust**. |
 
+## Roadmap
+
+What each test build brings. Plans change as testing shows what matters most; the detailed plan is in [`Design/Development-Plan.md`](Design/Development-Plan.md).
+
+### Build 3: in testing now
+
+- **Settings remembered** when you close the app, restart the phone or update it, and checked against the camera itself.
+- **Saved setups:** name your framings (scope, eyepiece, magnification, adapter, notes) and configurations (every camera setting), and load them from either phone or the iPad.
+- **Hot phone protection:** the live picture switches to Original to cool down; your photos keep their adjustments.
+- **Battery warning** from 30 %, with tips to make the battery last.
+- **Warnings that don't cover your view:** on a phone they shrink to a small icon after a few seconds; tap to read them again.
+- **Camera phone screen off** while you use the remote, to save battery.
+- **Movable loupe:** drag the magnified area anywhere, double-tap for the centre, tap inside it to focus. Works on the camera phone, the remote and the iPad.
+- **iPad remote** upright or sideways; **one remote at a time**, and a second remote is told why it can't connect.
+- **Fixes:** RAW photos while zoomed in no longer close the app (RAW is taken at 1×); no skipped frames at the start of a video; focus set by a tap or AF centre now stays put; the remote's sliders always show what the camera is doing.
+
+### Build 4: in development
+
+- **Faster connection in the field** without any Wi-Fi network, with "Connecting… attempt 2" shown while it tries.
+- **Save photos on:** the camera phone, the remote (iPhone or iPad), or both. Each photo is checked after sending, and nothing is lost if the link drops. RAW and video can be switched on or off.
+- **A shake meter that sees what the motion sensors can't:** movement measured from the picture itself, so **Steady** waits for truly calm moments; Burst keeps the frames with the least movement.
+- **Your setup recorded in every photo:** framing, configuration, mode and what took the shot (shutter, remote, Steady, motion trigger), visible in Photos under Info. Can be switched off.
+- **Send diagnostics:** a log kept on your device that you can send to us by email when something goes wrong. Nothing leaves your device unless you send it.
+- **Better low-light performance**, and clear notes when settings make the live picture slow or very dark.
+- **A Mac with an Apple chip as the remote.**
+
+### Build 5: planned
+
+- **Night and astro:** Moon and planets by "lucky imaging" (keep only the sharpest moments), a focus aid for stars, an arrow showing which way the object drifts out of view, then long stacks for stars and night scenes.
+- **AI assistants:** control justScope with Siri and Shortcuts, and from Claude and other assistants on a Mac (a free plugin for Claude, submitted to Anthropic's directory once this build is on the App Store).
+
+### Later
+
+- Assistants on any device through an online connector (Claude, ChatGPT and others).
+- An **Android** remote (phone or tablet) and a **Windows** remote for laptops; cheap older iPhones as remotes.
+- **Live streaming** of what the scope sees.
+- An Android camera app.
+
 ## Building and installing
 
 Most people should use the [TestFlight public beta](#install-with-testflight) instead. This section is for building justScope from this source code with Xcode and installing it on your own phone.
@@ -418,6 +458,7 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `SetupsView.swift` | The Setups button and sheet (lists, framing editor, field names), shared by the camera phone and the remote. |
 | `SetupsDeviceTest.swift` | Diagnostics-only device test: `-diagSetupsTest run` (save/load/rename/delete/framing, each load read back from the camera), `check` (lists after relaunch or update), `remote` (the same from the remote), `sample` (sample lists for layout checks); `-diagOpenSetups YES` opens the sheet at launch. Run `-diagSettingsTest backup` first and `restore` after: the backup includes the lists. |
 | `Loupe.swift`, `LoupeScriptTest.swift` | The movable loupe shared by both phones: area, crop and tap maths, the mini-map, the touch surface (drag, double-tap, tap), throttled logging and the self-test; the scripted device test. |
+| `ControlsTest.swift`, `UITestSupport.swift`, `DigiScopeUITests/` | Device tests of every control. The in-app sweep (`-diagRemoteControlsTest` / `-diagCameraControlsTest`) calls the closures the on-screen controls hold, through `ControlProbe`. The XCUITest target drives the real UI with real touches through a hidden bridge (`-diagUITest`). Both check the camera's own readback, what each screen shows and the step IDs in both logs. Run them with `Tools/DeviceTests/run-all.sh` (see `Tools/DeviceTests/README.md`). |
 | `RemoteScreen.swift`, `RemotePreview.swift` | Remote phone UI: live picture, tap-to-focus, loupe, grid. On iPad the controls keep a readable width (`padReadableWidth`). A diagnostics-only launch switch (`-diagCapture YES -diagFakeRemote YES`) shows a sample camera state and picture, for checking the remote layout without a camera phone. |
 | `ContentView.swift` | Chooses Camera or Remote mode on iPhone; an iPad is always the remote (`DeviceKind.isPad`) and never creates the camera. Logs the device, role and screen size at launch (diagnostics). |
 | `CameraPreview.swift` | Camera preview layer with tap handling, and the adjusted live view drawn over it. |
@@ -440,3 +481,5 @@ Shoot-when-steady and the shake dot use Core Motion: the phone counts as still w
 The live picture is sent as portrait JPEGs, 540 px wide, at up to 12 frames per second. Only one frame is in flight at a time: the camera waits for the remote to acknowledge each frame, so the picture never lags behind on a slow link. In loupe mode the camera sends a quarter of the frame each way (one sixteenth of its area) around the remote's chosen point, at the live frames' own resolution: one camera pixel per picture pixel, not scaled down. The live frames are smaller than the sensor (1128×1504 on an iPhone 12, so a 282×376 crop; measured 2026-12-11), so the loupe shows more detail than the normal picture but less than the saved photo (use **Centre 100%** on the last photo for that).
 
 **Movable loupe.** The area is its centre in portrait picture coordinates (0–1, origin top-left), clamped to 1/8–7/8 so the crop stays inside the frame (`LoupeArea` in `Loupe.swift`). The remote sends `setPreviewLoupeArea(on:x:y:)` for on/off, the end of a drag and a double-tap, and `moveLoupe(x:y:)` during a drag (sent like a slider: the latest value, at most 15 a second). A tap at point p of the loupe (0–1) focuses at `area + (p − 0.5) / 4`. The camera phone's own loupe scales its preview 4× about an anchor chosen so the area sits in the middle of the screen, and maps a tap back through the same scale and the 3:4 picture's place on screen. Compatibility: the camera phone's state carries `loupeAreaSupported`; a remote sends the area only when it is there, and otherwise the old `setPreviewLoupe(Bool)` (centre only) with a note on screen. A camera phone treats `setPreviewLoupe` from an older remote as the centre. The log records loupe on/off, moves (at most twice a second), where each drag ended, each focus tap with its mapped point, and the camera's crop in pixels. Tests: `-diagCapture YES -diagLoupeTest YES` checks the maths at launch; `-diagLoupeScript camera|remote|remote-hold` drives the gestures' functions on a device and checks where the area and focus land (`LoupeScriptTest.swift`); `-diagLoupeOldCamera YES` makes a remote treat the camera phone as an older build.
+
+**Device tests and touch logging.** `Tools/DeviceTests/run-all.sh` runs the whole device suite on a wired camera phone and remote. It takes the found state, then runs the capture regression, settings persistence, the all-controls test both ways, the loupe and the user-simulation UI tests. Then it restores both devices, diffs their settings against the found state, checks for new crash reports and prints a PASS/FAIL summary. Details are in `Tools/DeviceTests/README.md`. With diagnostics on, every touch that acts is logged on the phone where it happened: button presses, picker and switch changes, the start and end of slider drags, and taps on the picture, loupe and preview, with their position and what they did. Taps outside the visible picture are logged as ignored. The camera phone logs every command it carries out with its source ("asked by remote" or "camera phone"). Focus and exposure changes land at the next frame, which at a 1 s exposure is 1–2 s after the command.

@@ -75,7 +75,9 @@ struct SetupsSheet: View {
             .navigationTitle("Setups")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
+                }
             }
             .sheet(item: $editing) { draft in
                 FramingEditor(draft: draft, state: state, nightMode: nightMode) { original, framing in
@@ -244,9 +246,7 @@ struct SetupsSheet: View {
 
     private func configurationRow(_ config: SetupsState.ConfigurationInfo, _ s: SetupsState) -> some View {
         HStack {
-            Button {
-                send(.loadConfiguration(name: config.name))
-            } label: {
+            Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(config.name).foregroundStyle(.primary)

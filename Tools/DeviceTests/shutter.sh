@@ -1,0 +1,61 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/shutter.sh
+# Description: The fast-shutter sweep, both ways (lead ADDITION 2026-12-11 21:30, build 3 fast shooting):
+#              from the remote (-diagRemoteControlsTest YES -diagShutterTest YES) and from the camera
+#              phone's own shutter (-diagCameraControlsTest YES -diagShutterTest YES). Each presses the
+#              shutter as fast as the button allows: Single ×8, Burst ×2, Single + RAW at 1× ×4, haze changed
+#              between two shots, and a 3-shot Repeat with its timelapse. Then check-shutter-logs.py counts
+#              the camera's lines (pressed, ignored with reason, saved, RAW, order, press→sensor time).
+#              Adds about 2 × 23 photos and 2 timelapses to Photos on the camera phone: listed in
+#              shutter-*-check.txt for the operator's clean-up.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-11
+source "${0:A:h}/lib.sh"
+require_unlocked
+
+wait_result() {
+  local dev=$1 name=$2 phone=$3 since=$4 i
+  for i in {1..40}; do
+    sleep 15
+    pull "$dev" Documents/Diagnostics/log.jsonl "$OUT/$name.jsonl"
+    if log_since "$OUT/$name.jsonl" "$since" | grep -q "\"event\":\"controls test ($phone): RESULT"; then return 0; fi
+  done
+  return 1
+}
+
+# sweep <camera|remote> [give-up]: the sweep driven from that phone; "give-up" launches the camera
+# phone with -diagGiveUpCapture 3 and runs only the 8-press step (one photo lost, the rest saved).
+sweep() {
+  local which=$1 mode=${2:-} since summary rc first tag camargs=() driveargs=()
+  tag="shutter-$which${mode:+-$mode}"
+  if [[ $mode == give-up ]]; then camargs=(-diagGiveUpCapture 3); driveargs=(-diagShutterGiveUp YES); fi
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if [[ $which == remote ]]; then
+    cam camera_plain 6 "${camargs[@]}"
+    rem "${tag}_test" 5 -diagRemoteControlsTest YES -diagShutterTest YES "${driveargs[@]}"
+    wait_result "$R" "$tag-remote" remote "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
+    pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$tag-camera.jsonl"
+    summary=$(log_since "$OUT/$tag-remote.jsonl" "$since" | grep -o '"event":"controls test (remote): summary[^"]*"' | tail -1)
+    python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" "$OUT/$tag-remote.jsonl" --since "$since" > "$OUT/$tag-check.txt"
+  else
+    rem remote_plain 5
+    cam "${tag}_test" 5 -diagCameraControlsTest YES -diagShutterTest YES "${driveargs[@]}" "${camargs[@]}"
+    wait_result "$C" "$tag-camera" "camera phone" "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
+    summary=$(log_since "$OUT/$tag-camera.jsonl" "$since" | grep -o '"event":"controls test (camera phone): summary[^"]*"' | tail -1)
+    python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" --since "$since" > "$OUT/$tag-check.txt"
+  fi
+  rc=$?
+  first=$(head -1 "$OUT/$tag-check.txt")
+  if [[ $rc -eq 0 ]]; then
+    result "$tag" PASS "${summary#*summary: }; logs: $first"
+  else
+    result "$tag" FAIL "${summary#*summary: }; logs: $first (details $OUT/$tag-check.txt)"
+  fi
+}
+
+sweep camera
+sweep remote
+sweep camera give-up
+sweep remote give-up
+# The last sweep's camera launch carried -diagGiveUpCapture: open it once more without it.
+cam camera_plain 5

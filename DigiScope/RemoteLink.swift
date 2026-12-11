@@ -7,7 +7,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): per-attempt connection log, network log,
 //               diagnostics switches for connection tests (LinkAttempts.swift), "Connecting… attempt N" on the remote;
-//               earlier 2026-12-11 by worker-loupe: movable loupe commands and state flag
+//               earlier 2026-12-11 by worker-loupe: controls-test step command and readback; sample-camera loopback
 //
 
 import MultipeerConnectivity
@@ -28,6 +28,9 @@ enum RemoteCommand: Codable, Equatable {
     case dismissWarning(String)
     case setLensPosition(Float)
     case focusAtInfinity
+    /// What a tap on the picture sets. Sent only to a camera phone whose state has tapAction
+    /// (an older one can't read it).
+    case setTapAction(TapAction)
     case focusAndLockCentre
     case unlock
     case toggleExposureLock
@@ -67,6 +70,10 @@ enum RemoteCommand: Codable, Equatable {
     case setScreenDark(Bool)
     /// Saved framings and configurations: save, load, rename, delete, select (Setups.swift).
     case setups(SetupAction)
+    /// Diagnostics only (-diagRemoteControlsTest): a controls-test step starts (check false) or is
+    /// to be checked (check true: the camera reads itself back into its state). Logged with the
+    /// step ID on the camera phone, so both phones' logs can be matched step by step.
+    case controlsTestStep(id: String, check: Bool)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
@@ -166,6 +173,17 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone takes setPreviewLoupeArea / moveLoupe (movable loupe). Nil from an older
     /// build: the remote then asks for the centre loupe and says the area can't be moved.
     var loupeAreaSupported: Bool? = nil
+    /// Diagnostics only: the camera's own readback for the controls-test step last checked.
+    var controlsReadback: ControlsReadback? = nil
+    /// Photos taken and still being adjusted and saved on the camera phone (shown on the shutter).
+    /// Nil from an older build.
+    var pendingSaves: Int? = nil
+    /// Count of shutter presses whose picture has been taken; a change means the camera is ready
+    /// for the next press, even when the busy state flipped too fast to be sent. Nil from an older build.
+    var shotsTaken: Int? = nil
+    /// What a tap on the picture sets on the camera phone. Nil from an older build (taps then
+    /// always set focus and exposure, and the remote hides the choice).
+    var tapAction: TapAction? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -226,12 +244,27 @@ private struct Packet: Codable {
 final class RemoteLink: NSObject, ObservableObject {
     enum Role { case camera, remote }
 
-    /// Bonjour service name; must match NSBonjourServices in DigiScope-Info.plist.
-    /// Diagnostics may switch to a separate name (LinkTuning.serviceType) for simulator tests.
+    /// Bonjour service name; the device name must match NSBonjourServices in DigiScope-Info.plist.
+    /// A Simulator build uses "digiscope-sim" unless -diagLinkService says otherwise (LinkTuning), so it
+    /// only sees other simulators: simulators reached the real devices three times on 2026-12-11 (14:07 a
+    /// remote reached the camera phone, 18:15 a camera took the iPad remote, 21:48 a fake-remote layout
+    /// check joined the iPhone 12 mid-test).
     static var serviceType: String { LinkTuning.serviceType }
 
     @Published private(set) var connectedPeer: String?
     @Published var remoteState: RemoteState?
+    /// Last camera-controls summary logged by the remote (only changes are logged).
+    private var lastControlsSummary = ""
+
+    /// The camera controls a remote shows, in one comparable line (lens to 3 decimals).
+    static func controlsSummary(_ s: RemoteState) -> String {
+        String(format: "focus %@ lens %.3f, exposure %@%@ %@ ISO %.0f EV %+.1f, zoom %.2f",
+               s.isFocusLocked ? "locked" : "auto", s.lensPosition,
+               s.isManualExposure ? "manual" : "auto", s.isExposureLocked ? " locked" : "",
+               s.exposureDuration >= 1 ? String(format: "%.1f s", s.exposureDuration)
+                                       : String(format: "1/%.0f s", 1 / max(s.exposureDuration, 1e-6)),
+               s.iso, s.exposureBias, s.zoom)
+    }
     /// Remote side: latest live picture from the camera phone.
     @Published private(set) var frame: UIImage?
     /// Remote side: the last photo taken (overview + full-resolution centre).
@@ -414,6 +447,8 @@ final class RemoteLink: NSObject, ObservableObject {
 
     /// A diagnostics sample is on screen (diagnostics only).
     private var showingDiagnosticsSample = false
+    /// Diagnostics only: where commands go while the sample camera is shown (RemoteScreen sets it).
+    var diagnosticsLoopback: ((RemoteCommand) -> Void)?
 
     /// Diagnostics only (-diagFakeRemote YES): show a sample camera state and picture as if a camera
     /// phone were connected, so the remote layout can be checked without one (Simulator, iPad).
@@ -488,6 +523,13 @@ final class RemoteLink: NSObject, ObservableObject {
         }
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.send(command) }
+            return
+        }
+        // Diagnostics sample camera (-diagFakeRemote): commands go to the sample camera model on this
+        // device instead of the network, so the remote's UI tests can run with no camera phone.
+        if showingDiagnosticsSample, let loopback = diagnosticsLoopback {
+            CaptureDiagnostics.mark("link loopback (sample camera) \(command)")
+            loopback(command)
             return
         }
         if let key = command.sliderKey {
@@ -704,6 +746,15 @@ extension RemoteLink: MCSessionDelegate {
                 self.onCommand?(command)
             }
             if let state = packet.state {
+                // Camera controls as the remote receives them, so a remote control that doesn't
+                // follow the camera can be matched against the camera's own log (operator
+                // 2026-12-11: "get proper logging in both the remote and the scope camera and
+                // correlate").
+                let controls = Self.controlsSummary(state)
+                if controls != self.lastControlsSummary {
+                    CaptureDiagnostics.mark("link state: controls \(controls)")
+                    self.lastControlsSummary = controls
+                }
                 if let old = self.remoteState {
                     if old.isRepeating != state.isRepeating {
                         CaptureDiagnostics.mark("link state: repeating \(state.isRepeating)")
