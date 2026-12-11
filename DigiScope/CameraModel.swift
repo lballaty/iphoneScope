@@ -831,7 +831,19 @@ final class CameraModel: NSObject, ObservableObject {
             },
             device.observe(\.focusMode, options: [.new]) { dev, _ in
                 let locked = dev.focusMode == .locked
-                onMain { $0.isFocusLocked = locked }
+                let mode = dev.focusMode
+                onMain {
+                    $0.isFocusLocked = locked
+                    CaptureDiagnostics.mark("focus mode now \(Self.focusModeName(mode)) (lens \(String(format: "%.3f", dev.lensPosition)))")
+                }
+            },
+            // Single-shot autofocus (tap, AF centre) ends in mode .autoFocus, not .locked: the lens
+            // stays put but the app then counted focus as not held, saved no position, and the next
+            // launch restored continuous autofocus, which hunts in low light (operator 2026-12-11,
+            // at night: "it keeps trying to auto focus"). Lock it at the settled position.
+            device.observe(\.isAdjustingFocus, options: [.new]) { [weak self] dev, _ in
+                guard !dev.isAdjustingFocus, dev.focusMode == .autoFocus else { return }
+                self?.lockFocusAfterAutofocus()
             },
             device.observe(\.exposureMode, options: [.new]) { dev, _ in
                 let mode = dev.exposureMode
@@ -919,8 +931,29 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// After a single-shot autofocus has settled: lock the lens where it is, so focus is held,
+    /// saved and restored (a device still in .autoFocus reads as "not locked").
+    private func lockFocusAfterAutofocus() {
+        withDevice { d in
+            guard d.focusMode == .autoFocus, d.isFocusModeSupported(.locked) else { return }
+            let lens = d.lensPosition
+            d.focusMode = .locked
+            CaptureDiagnostics.mark(String(format: "autofocus settled at lens %.3f: focus locked there", lens))
+        }
+    }
+
+    static func focusModeName(_ mode: AVCaptureDevice.FocusMode) -> String {
+        switch mode {
+        case .locked: return "locked"
+        case .autoFocus: return "auto once"
+        case .continuousAutoFocus: return "continuous auto"
+        @unknown default: return "other"
+        }
+    }
+
     /// Back to continuous auto focus and exposure.
     func unlock() {
+        CaptureDiagnostics.mark("focus and exposure back to continuous auto (asked by \(commandSource))")
         isManualFocus = false
         withDevice { d in
             let centre = CGPoint(x: 0.5, y: 0.5)
