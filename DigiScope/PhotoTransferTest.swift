@@ -5,7 +5,8 @@
 //              (Application Support/TransferQueueTest) and its own settings domain, never the real
 //              queue or settings, and removes both at the end. Checks: hashes, the queue surviving
 //              a reload, a hash mismatch or "not saved" never deleting, a confirmed item deleted,
-//              an interrupted write kept aside, and the setting's save/load. Every result is a
+//              an interrupted write kept aside, the setting's save/load, and that each always-on
+//              self-check (TransferSelfCheck.swift) fires on its defect and not on normal use. Every result is a
 //              "transfer test:" mark, ending in "PASS n/n" or "FAIL".
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
@@ -128,6 +129,41 @@ enum PhotoTransferTest {
         } else {
             check(false, "test settings domain unavailable")
         }
+
+        // Self-checks (TransferSelfCheck.swift): each fires on the defect it watches for, and not on normal use.
+        let sc = TransferSelfCheck.shared
+        sc.testing = true
+        defer { sc.testing = false }
+        sc.reset()
+        let normal = (1...TransferSelfCheck.sendLimitPerMinute).map { sc.sending(id: "t\($0)", label: "test \($0)", attempt: 1) }
+        check(!normal.contains(true), "self-check: \(TransferSelfCheck.sendLimitPerMinute) sends in a minute pass")
+        check(sc.sending(id: "storm", label: "test storm", attempt: 1), "self-check: one more send in that minute is a resend storm")
+        sc.reset()
+        check(!sc.sending(id: "a", label: "test a", attempt: TransferSelfCheck.attemptLimit), "self-check: attempt \(TransferSelfCheck.attemptLimit) passes")
+        check(sc.sending(id: "a", label: "test a", attempt: TransferSelfCheck.attemptLimit + 1), "self-check: attempt \(TransferSelfCheck.attemptLimit + 1) fails")
+        sc.reset()
+        let access = (1...TransferSelfCheck.messageLimit).map { _ in sc.messageSent(TransferMessage(remoteAccess: .allowed)) }
+        check(!access.contains(true), "self-check: \(TransferSelfCheck.messageLimit) access messages in 10 s pass")
+        check(sc.messageSent(TransferMessage(remoteAccess: .allowed)), "self-check: one more is a message loop")
+        sc.reset()
+        let statuses = (1...TransferSelfCheck.messageLimit + 5).map { _ in sc.messageSent(TransferMessage(status: TransferStatus(settings: TransferSettings(), waiting: 0, waitingBytes: 0))) }
+        check(!statuses.contains(true), "self-check: status messages have their own higher limit")
+        sc.reset()
+        check(sc.photosPromptRequested(), "self-check: Photos prompt without a Continue tap fails")
+        sc.userContinued()
+        check(!sc.photosPromptRequested(), "self-check: Photos prompt right after Continue passes")
+        sc.reset()
+
+        // Banner fit (BannerFitCheck): the longest real texts fit 2 lines on a 320 pt phone (288 pt after the
+        // banner's side padding); a text too long for it is caught (text measuring is safe off the main thread).
+        let longest = ["Storage low (99999.9 MB free), 999 waiting to send. Connect the remote, or choose Camera phone.",
+                       "999 items waiting to send (99999.9 MB) · sending photo 1 of 999"]
+        for text in longest {
+            let lines = BannerFitCheck.linesNeeded(text, width: 288)
+            check(lines <= 2, "banner: \(lines) line(s) at 288 pt: \(text)")
+        }
+        let tooLong = String(repeating: "Storage low, photos waiting to send, connect the remote. ", count: 3)
+        check(BannerFitCheck.linesNeeded(tooLong, width: 288) > 2, "banner: a text too long for 2 lines is caught")
 
         let total = passed + failed.count
         CaptureDiagnostics.mark(failed.isEmpty

@@ -49,7 +49,9 @@ for t in ${=ONLY}; do
     loupe) zsh "$HERE/loupe.sh" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter afhang ui)" ;;
+    transfer) zsh "$HERE/transfer.sh" ;;
+    link) zsh "$HERE/link.sh" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter afhang transfer link ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done

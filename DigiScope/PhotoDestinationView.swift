@@ -143,6 +143,33 @@ struct LocalAccessLine: View {
 }
 
 /// One line on both screens: reminder, storage warning, problem, or "N waiting to send".
+/// Self-check (operator rule 2026-12-11 23:22): the storage warning was cut off on a 320 pt wide phone
+/// (2026-12-11). Each banner text is logged once with the width it got; if it needs more than its 2 lines
+/// even at the smallest allowed size (80 % of caption), an error-level line says so. Main thread.
+enum BannerFitCheck {
+    private static var checked: Set<String> = []
+
+    /// Lines the text needs at `width` pt, at the smallest size the banner allows.
+    static func linesNeeded(_ text: String, width: CGFloat) -> Int {
+        let base = UIFont.preferredFont(forTextStyle: .caption1)
+        let font = base.withSize(base.pointSize * 0.8)
+        let rect = (text as NSString).boundingRect(with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude),
+                                                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                    attributes: [.font: font], context: nil)
+        return Int(ceil(rect.height / font.lineHeight - 0.01))
+    }
+
+    static func check(_ text: String, width: CGFloat) {
+        guard width > 0, checked.insert("\(text)|\(Int(width))").inserted else { return }
+        let lines = linesNeeded(text, width: width)
+        if lines > 2 {
+            CaptureDiagnostics.mark("layout self-check FAILED: transfer banner needs \(lines) lines at \(Int(width)) pt (2 shown), cut off: \"\(text)\"")
+        } else {
+            CaptureDiagnostics.mark("transfer banner shown at \(Int(width)) pt (\(lines) line\(lines == 1 ? "" : "s")): \"\(text)\"")
+        }
+    }
+}
+
 struct TransferBanner: View {
     @ObservedObject var service = PhotoTransferService.shared
     var openSettings: () -> Void
@@ -164,13 +191,17 @@ struct TransferBanner: View {
             .background(Color.blue.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal)
         } else if let text = status.storageWarning ?? status.accessNote ?? status.problem ?? status.waitingText {
+            let shown = status.sending.map { "\(text) · sending \($0)" } ?? text
             Button(action: openSettings) {
-                Text(status.sending.map { "\(text) · sending \($0)" } ?? text)
+                Text(shown)
                     .font(.caption)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(status.storageWarning != nil || status.accessNote != nil ? .orange : status.problem != nil ? .red : .secondary)
                     .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                        BannerFitCheck.check(shown, width: width)
+                    }
             }
             .buttonStyle(.plain)
             .padding(.horizontal)

@@ -500,6 +500,7 @@ final class RemoteLink: NSObject, ObservableObject {
 
     /// "Save photos on" message (PhotoTransferService). Safe to call from any thread.
     func sendTransfer(_ message: TransferMessage) {
+        TransferSelfCheck.shared.messageSent(message)
         send(Packet(command: nil, state: nil, transfer: message))
     }
 
@@ -648,6 +649,7 @@ extension RemoteLink: MCSessionDelegate {
             guard session === self.session, !self.showingDiagnosticsSample else { return }
             let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
             CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
+            if state == .connected { LinkTuning.checkPeer(peerID.displayName) }
             self.attempts.stateChanged(state, peer: LinkAttemptLog.tag(peerID))
             // Connected, or the invitation ended without connecting: either way none is pending.
             if state != .connecting { self.invitePendingUntil = .distantPast }

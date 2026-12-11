@@ -30,6 +30,24 @@ enum LinkTuning {
     /// remote during a device test (18:15). Simulators use "digiscope-sim", so they only see each
     /// other. -diagLinkService NAME (Simulator only, with -diagCapture YES; 1–15 lowercase letters,
     /// digits, hyphens) picks another; only "-diagLinkService digiscope" joins the real devices.
+    /// Self-check (operator rule 2026-12-11 23:22): simulators joined the real devices three times on
+    /// 2026-12-11. On a device, a connected peer named "Simulator …" means a simulator is on the real link
+    /// again; in a simulator, a connected peer without that name means the reverse. Error-level line; the
+    /// device tests' log checks fail on it.
+    static func checkPeer(_ name: String) {
+        let peerIsSimulator = name.hasPrefix("Simulator ")
+        #if targetEnvironment(simulator)
+        let deliberate = serviceType != "digiscope-sim"
+        if !peerIsSimulator {
+            CaptureDiagnostics.mark("link self-check \(deliberate ? "WARNING" : "FAILED"): this simulator connected to a real device \"\(name)\" on link name \"\(serviceType)\"\(deliberate ? " (chosen with -diagLinkService)" : "")")
+        }
+        #else
+        if peerIsSimulator {
+            CaptureDiagnostics.mark("link self-check FAILED: a simulator (\"\(name)\") connected to this device on link name \"\(serviceType)\"")
+        }
+        #endif
+    }
+
     static var serviceType: String {
         #if targetEnvironment(simulator)
         if CaptureDiagnostics.isEnabled,

@@ -299,6 +299,7 @@ final class PhotoTransferService: ObservableObject {
                                        LinkNetwork.shared.summary))
         let started = Date()
         sendStarted = started
+        TransferSelfCheck.shared.sending(id: item.id, label: item.label, attempt: item.sendAttempts + 1)
         sendFiles(item, index: 0, link: link, started: started)
     }
 
@@ -488,6 +489,7 @@ final class PhotoTransferService: ObservableObject {
             return
         }
         askingPhotosAccess = true
+        TransferSelfCheck.shared.userContinued()
         CaptureDiagnostics.mark("transfer: remote: pre-prompt Continue; showing the system Photos prompt")
         Self.requestPhotosAccess { _ in
             self.askingPhotosAccess = false
@@ -527,6 +529,7 @@ final class PhotoTransferService: ObservableObject {
     }
 
     private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {
+        TransferSelfCheck.shared.photosPromptRequested()
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
             CaptureDiagnostics.mark("transfer: Photos add-only request answered: \(name(auth))")
             DispatchQueue.main.async { done(auth == .authorized || auth == .limited) }
