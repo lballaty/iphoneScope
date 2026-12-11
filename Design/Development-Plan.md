@@ -1,0 +1,79 @@
+# justScope development plan
+
+**File:** Design/Development-Plan.md
+**Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
+**Created:** 2026-12-11
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
+
+Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
+
+Rules for every build:
+- Every issue leaves logging that would reveal it next time.
+- Nothing goes on a device untested.
+- Devices are returned to the state they were found in.
+- Defects found are fixed right away.
+- Every TestFlight or App Store upload, and every directory submission, needs the operator's explicit OK.
+
+## Released and in testing
+
+| Build | State | Contents |
+|---|---|---|
+| 1 | TestFlight, approved, external tester | First test build. Crashes on a RAW photo while zoomed (testers told to keep RAW off). |
+| 2 | Uploaded, never submitted; skipped | Superseded. |
+| 3 | `main` `0f0b9d7`, on the iPhone 12 and iPad for the operator's testing | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. **Next:** operator tests → build number 3 → upload (operator's OK). |
+
+## Build 4 (in progress, four workers)
+
+| Item | Worker | State |
+|---|---|---|
+| Fast connection without a shared network; "Connecting… attempt N" | worker-fieldlink | Being measured on the devices. The iOS link framework gives up at 10–11 s per attempt, and success falls the longer a device is offline. The field case (both offline) is next. |
+| "Save photos on: camera phone / remote / both", with a hash check, a queue that survives relaunch, a storage warning, and a reminder when a setup loads | worker-fieldlink | Design confirmed by the operator (`Design/Photo-Destination.md`); being built. |
+| Mac with an Apple chip as remote (iPad app on the Mac) | worker-fieldlink, after the above | Lead's as-is check first. |
+| Picture-based movement meter for the shake dot and Steady (the sensors can't see the tremor) | worker-steady | Built; CPU fix being verified on the device. |
+| Burst ranked by sharpness and picture movement (instead of a Sharpest-of-N mode) | worker-steady | Next. |
+| Setup recorded in every photo and video (caption plus XMP; QuickTime keys for video) | worker-steady | Design confirmed (`Design/Setup-Metadata-In-Photos.md`); groundwork done. |
+| Movable loupe (drag, double-tap to centre, tap to focus; phone, remote, iPad) | worker-loupe | Device pass 1 passed; pass 2 running. |
+| Patch-by-patch (local) alignment for shimmer | — | Not built: no gain on the 2026-12-11 material. The movement meter's shimmer log decides later. |
+
+Also before build 4 ships:
+- Outdoor re-tests: shake dot and Steady against real tremor, daylight 30 fps video, the setups AF-centre rerun.
+- A new shimmer recording at 2–3× zoom.
+- The test tools' backup to cover screen state (open tab), not only camera settings.
+
+## Build 5: AI assistants, phase 1 (see `Design/AI-Assistant-Control.md`)
+
+- The command layer exposed as **App Intents and Siri app skills** (Siri, Shortcuts, Spotlight; ChatGPT and Claude via user Shortcuts).
+- A **local MCP server in the Mac remote**, plus a **Claude plugin** in this repository; works with Claude Code, Claude Desktop, Gemini CLI, LM Studio and others.
+- **Submit the Claude plugin to Anthropic as soon as build 5 is live on the App Store** (operator's goal; the operator's OK for the submission).
+
+## Build 6: AI assistants, phase 2
+
+- **Online relay connector** (HTTPS, OAuth, pairing) with the iPhone, iPad or Mac remote as the bridge; the scope phone stays offline.
+- Submissions: Anthropic Connectors Directory, OpenAI app directory, Google Connected Apps, others as relevant.
+- Needs:
+  - hosting and its running cost;
+  - accounts;
+  - website pages (privacy, terms, support);
+  - reviewer test accounts;
+  - the operator's go for every live deployment and every submission.
+
+## Later
+
+- **Android app** (camera and remote) and a **Windows app** (remote, for laptops); operator, 2026-12-11: "eventually we need to also do android anyway and windows for laptops too". Today's link (Apple MultipeerConnectivity) exists only on Apple devices, so both need a **cross-platform link**: local Wi-Fi with a documented message format. Build it as one general link, so the Windows/LAN option in the assistant design is the same work, not a second mechanism. Decide the platform approach (native or cross-platform toolkit) when the work is scheduled.
+- **Batch metadata correction tool** (small Mac tool on ExifTool, works on exported files), only if field use shows it's needed. Apple Photos owns captions and keywords; DFF only reads the metadata (controller research, 2026-12-11).
+- iPhone 13 test round when the device is available.
+- Repo standards per aidevops (agent guide, operating facts, version and changelog files, tracker).
+- Licence for the public repo. Release plan (branch `release/releaseplan`, worker-c76746): operator to decide merge or keep.
+
+## Operator actions (only the operator can do these)
+
+- **App Store Connect:** set the app name **justScope** and the subtitle (e.g. "Spotting scope camera & remote"); later the Support and Marketing URLs `https://justscope.searchingfool.com`.
+- **Uploads:** OK each TestFlight/App Store upload (build 3 next).
+- **Website:** launch a SearchingFool Publishing lead so the site assignment can start (filed by the controller as `gfc-justscope-site-01`).
+- **Clean-up:**
+  - Delete test photos on the iPhone 12, 2026-12-10: about 15:29, 16:54–17:09 and 17:52–18:01 UTC.
+  - Delete test photos on the iPhone 12, 2026-12-11: 14:01–14:03, 14:12–14:14, 15:28–15:32 and today's later worker sessions (the workers list the times).
+  - Remove the two stale inbox files in the fleet mailbox.
+- **Directory submissions:** OK each one (Anthropic plugin at build 5; others at build 6).
