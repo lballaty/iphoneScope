@@ -1,0 +1,60 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/peaking.sh
+# Description: Focus peaking on the devices (build 3). Four 30 s steps, peaking set by launch argument only (nothing
+#              saved): camera phone without peaking (baseline), with peaking on the whole picture, with peaking in
+#              the loupe, then the remote with peaking on (the camera phone's own off). PASS when:
+#              - camera, whole picture: a 10 s peaking line with >= 100 frames (15 a second), < 5 ms per frame, no
+#                frames NOT PEAKED; loupe: the same with < 2 ms per frame;
+#              - the camera phone's CPU (load lines) rises by less than 15 points with peaking on;
+#              - remote: a 10 s peaking line with >= 20 frames, and the camera phone's load lines during that step
+#                show no peaking work (it pays nothing for the remote's peaking).
+#              Uses lib.sh (worker-loupe's harness): devices, launch, pull, results.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
+# Created: 2026-12-11
+source "${0:A:h}/lib.sh"
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+require_unlocked
+T0=$(now); cam peaking_baseline 32 -focusPeaking NO -cameraLoupe NO
+T1=$(now); cam peaking_whole 32 -focusPeaking YES -cameraLoupe NO
+T2=$(now); cam peaking_loupe 32 -focusPeaking YES -cameraLoupe YES
+T3=$(now); cam camera_for_remote 6 -focusPeaking NO -cameraLoupe NO
+rem peaking_remote 32 -focusPeaking YES
+T4=$(now)
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/peaking-camera.jsonl"
+pull "$R" Documents/Diagnostics/log.jsonl "$OUT/peaking-remote.jsonl"
+
+# Lines of a log between two UTC times.
+between() { awk -v a="$2" -v b="$3" -F'"time":"' '{ split($2, t, "\""); if (t[1] >= a && t[1] < b) print }' "$1"; }
+# Mean CPU % of the load lines in a window.
+cpu() { between "$1" "$2" "$3" | grep -o '"event":"load: CPU [0-9]*' | grep -o '[0-9]*$' | awk '{ s += $1; n++ } END { if (n) printf "%.0f", s / n; else print "none" }'; }
+# The last peaking line of a window: "frames ms failed".
+peak() {
+  between "$1" "$2" "$3" | grep -o "\"event\":\"peaking ($4): [^\"]*" | tail -1 |
+    sed -E 's/.*: ([0-9]+) frames in [0-9]+ s, ([0-9.]+) ms per frame.*/\1 \2/;' | awk '{ print $1, $2 }'
+}
+failed() { between "$1" "$2" "$3" | grep -c "NOT PEAKED"; }
+
+base=$(cpu "$OUT/peaking-camera.jsonl" "$T0" "$T1")
+read wf wms <<< "$(peak "$OUT/peaking-camera.jsonl" "$T1" "$T2" "camera phone")"
+withp=$(cpu "$OUT/peaking-camera.jsonl" "$T1" "$T2")
+read lf lms <<< "$(peak "$OUT/peaking-camera.jsonl" "$T2" "$T3" "camera phone")"
+nf=$(( $(failed "$OUT/peaking-camera.jsonl" "$T1" "$T3") ))
+read rf rms <<< "$(peak "$OUT/peaking-remote.jsonl" "$T3" "$T4" "remote")"
+campaid=$(between "$OUT/peaking-camera.jsonl" "$T3" "$T4" | grep -o 'peaking [0-9]* x' | grep -vc 'peaking 0 x')
+
+note="whole ${wf:-none} frames ${wms:-?} ms; loupe ${lf:-none} frames ${lms:-?} ms; not peaked $nf; CPU ${base}% -> ${withp}%"
+if [[ -n $wf && $wf -ge 100 && ${wms%.*} -lt 5 && -n $lf && $lf -ge 100 && ${lms%.*} -lt 2 && $nf -eq 0 ]]; then
+  result peaking_camera PASS "$note"
+else
+  result peaking_camera FAIL "$note (want >= 100 frames per 10 s, < 5 ms whole, < 2 ms loupe, none not peaked)"
+fi
+if [[ $base != none && $withp != none && $(( withp - base )) -lt 15 ]]; then
+  result peaking_cpu PASS "CPU ${base}% without, ${withp}% with peaking"
+else
+  result peaking_cpu FAIL "CPU ${base}% without, ${withp}% with peaking (want a rise under 15 points)"
+fi
+if [[ -n $rf && $rf -ge 20 && $campaid -eq 0 ]]; then
+  result peaking_remote PASS "remote ${rf} frames, ${rms} ms per frame; camera phone peaking work during it: none"
+else
+  result peaking_remote FAIL "remote ${rf:-none} frames, ${rms:-?} ms; camera load lines with peaking work: $campaid (want >= 20 frames, 0)"
+fi
