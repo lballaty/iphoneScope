@@ -89,6 +89,19 @@ struct ControlPanel: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            // Hidden for a camera phone on an older build, which can't take the setting.
+            if let tap = state.tapAction {
+                HStack {
+                    Text("Tap").font(.caption).foregroundStyle(.secondary)
+                    Picker("Tap sets", selection: Binding(get: { tap }, set: { send(.setTapAction($0)) })) {
+                        Text("Focus + expo").tag(TapAction.focusAndExposure)
+                        Text("Focus").tag(TapAction.focusOnly)
+                        Text("Expo").tag(TapAction.exposureOnly)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("tapActionPicker")
+                }
+            }
         }
     }
 
