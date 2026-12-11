@@ -23,6 +23,7 @@
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
 //                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
 //                -diagViewLog YES               open View the log 4 s after the screen appears
+//                -diagPictureCheck dark|long, -diagNudgeLens YES   live-picture check tests (CameraPictureChecks.swift)
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>

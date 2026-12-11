@@ -2,11 +2,13 @@
 // File: DigiScope/DeviceWarnings.swift
 // Description: Warnings shown on the live picture of both phones when the camera phone's state
 //              threatens shooting or recording: too hot, battery low, storage low, a photo or video
-//              that couldn't be saved, the camera paused by iOS, and frames a video skipped.
+//              that couldn't be saved, the camera paused by iOS, frames a video skipped, a very dark
+//              picture explained by a setting, and a live picture that updates slowly (long shutter).
 //              The camera phone computes them (DeviceWarningMonitor); RemoteState mirrors them.
 //              Every change is written to the diagnostics log.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): very dark picture and slow live picture notes
 //
 
 import AVFoundation
@@ -146,7 +148,7 @@ final class DeviceWarningMonitor {
     private var storageTimer: Timer?
 
     /// Display order: red before amber, then by kind.
-    private static let order = ["camera", "save", "thermal", "battery", "storage", "videoFrames"]
+    private static let order = ["camera", "save", "thermal", "battery", "storage", "videoFrames", "dark", "slowView"]
 
     init(onChange: @escaping ([DeviceWarning]) -> Void) {
         self.onChange = onChange
@@ -262,6 +264,31 @@ final class DeviceWarningMonitor {
         guard frames > 2 else { return }
         set(DeviceWarning(id: "videoFrames", level: .amber, text: "Video skipped \(frames) frames – phone busy",
                           symbol: "film", dismissible: true))
+    }
+
+    /// The live picture is very dark and a setting explains it ("EV −3, exposure locked"); nil clears.
+    /// Amber, compact, never blocking (lead addition 2026-12-11 18:24).
+    func pictureDark(_ cause: String?) {
+        guard let cause else {
+            clear("dark")
+            return
+        }
+        set(DeviceWarning(id: "dark", level: .amber, text: "Picture very dark – \(cause)",
+                          symbol: "moon.haze", dismissible: true,
+                          tips: ["Set EV back towards 0 (Expo).", "Tap Auto in Expo to let the camera expose again.",
+                                 "With manual exposure, use a longer shutter or a higher ISO."]))
+    }
+
+    /// The live picture updates slowly: a long shutter (1/4 s or longer) or a low frame rate; nil clears.
+    /// Amber, compact (lead addition 2026-12-11 18:17: a 1 s shutter smeared the live picture unexplained).
+    func liveViewSlow(_ text: String?) {
+        guard let text else {
+            clear("slowView")
+            return
+        }
+        set(DeviceWarning(id: "slowView", level: .amber, text: text, symbol: "tortoise", dismissible: true,
+                          tips: ["Each live frame waits for the shutter: a shorter shutter (Expo) makes it smooth again.",
+                                 "Photos are not affected by this."]))
     }
 
     func dismiss(_ id: String) {
