@@ -5,7 +5,7 @@
 //              shutter limit (read back from the camera), the "Action" configuration (added once,
 //              never over a user's), then everything put back as found. -diagFastShootTest count
 //              also takes photos: one burst 5 keep 2 and 4 fast Single presses as fast as allowed,
-//              counting pictures taken against presses (7 photos reach Photos). Every check logs
+//              counting pictures taken against presses (6 photos reach Photos: 2 kept from the burst, 4 singles). Every check logs
 //              "fastshoot test: PASS|FAIL <what>"; Tools/DeviceTests/check-fastshoot-logs.py reads them.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 // Created: 2026-12-11
