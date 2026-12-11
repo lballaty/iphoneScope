@@ -20,6 +20,7 @@
 //              and Steady shutter steps).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and target, focus aid reading and reset
 //
 
 import SwiftUI
@@ -1057,7 +1058,20 @@ final class ControlsTest {
         await step("loupe-centre") { await self.tap("Loupe double-tap") } expect: { [self] _ in
             [Self.same("area", LoupeArea.centre, d.loupeArea())]
         }
-        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] _ in [Self.same("loupe on", false, d.loupeOn())] }
+        // Focus aid (build 5): a reading while the loupe is open, the number's reset, none once it closes.
+        if d.shown()?.focusReading != nil || ControlProbe.entries["Focus aid reset"] != nil {
+            await step("focus-aid-reading") { nil } expect: { c in
+                [Self.same("focus aid reading shown", true, c.cam?.focusReading != nil)]
+            }
+            await step("focus-aid-reset") { await self.tap("Focus aid reset") } expect: { c in
+                [Self.same("focus aid reading after reset", true, c.cam?.focusReading != nil)]
+            }
+        } else {
+            await step("focus-aid-reading") { "SKIP – the camera phone's build has no focus aid" }
+        }
+        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] c in
+            [Self.same("loupe on", false, d.loupeOn()), Self.same("focus aid reading cleared", true, c.cam?.focusReading == nil)]
+        }
         // Back as found: the area (as a drag end saves and sends it), then on/off.
         if wasArea != d.loupeArea(), let e = ControlProbe.entries["Loupe area"], let set = e.set {
             set(wasArea)

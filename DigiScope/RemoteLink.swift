@@ -8,6 +8,7 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls-test step command and readback; sample-camera loopback
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): diagnostics request over the link, link failures logged
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky capture mode, setLuckyTarget, RemoteState.luckyTarget
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): resetFocusBest, RemoteState.focusReading
 //
 
 import MultipeerConnectivity
@@ -57,6 +58,8 @@ enum RemoteCommand: Codable, Equatable {
     case setCaptureMode(CaptureMode)
     /// Lucky mode: Moon or planet. Sent only to a camera phone whose state has luckyTarget.
     case setLuckyTarget(LuckyImaging.Target)
+    /// Focus aid: start the best value again. Sent only to a camera phone whose state has a focusReading.
+    case resetFocusBest
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -198,6 +201,8 @@ struct RemoteState: Codable, Equatable {
     var diagnosticsSupported: Bool? = nil
     /// Lucky mode's target on the camera phone. Nil from an older build (no Lucky mode there).
     var luckyTarget: LuckyImaging.Target? = nil
+    /// Focus aid reading while a loupe is open. Nil when no loupe is open, and from an older build.
+    var focusReading: FocusReading? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

@@ -8,6 +8,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): logs the locked focus it shows (asked/reached pair)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): Send diagnostics in the ⋯ menu (with the camera phone's log)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; tap sends resetFocusBest
 //
 
 import SwiftUI
@@ -252,6 +253,14 @@ struct RemoteScreen: View {
                     .foregroundStyle(.orange)
                     .padding(.horizontal)
                     .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // Focus aid (build 5): the camera phone measures this remote's loupe area; tap to start the best again.
+            if loupe, let reading = state.focusReading {
+                FocusAidBadge(reading: reading) { link.send(.resetFocusBest) }
+                    .padding(.trailing, 8)
+                    .padding(.bottom, (fullScreen ? 96 : 8) + 34)
             }
         }
         .overlay(alignment: .bottom) {

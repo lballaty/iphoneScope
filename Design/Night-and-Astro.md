@@ -1,7 +1,7 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode first), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
@@ -74,6 +74,47 @@ LUCKY_SWEEP=1 /tmp/lucky-check                     # keep fraction × noise tabl
 - **Device slot needed:** one short run of `lucky.sh` on the wired iPhone 12, indoors at anything bright, for the frame-rate measurement. Clear-night tests need the operator.
 - **Lucky's resolution** is the live stream's (1128 × 1504 on an iPhone 12), not the photo's. For a planet this is enough, since it covers a small part of the frame. A higher-resolution stream for Lucky is a later option.
 - **The 320 pt layout is unchecked:** the Mode row's label gives way when five modes don't fit (`ViewThatFits`). Check this on the device in the slot (not in a simulator).
+
+## 2. Focus aid
+
+### How it works
+
+- **Where it shows:** while a loupe is open on either phone, a number appears in the loupe's corner, for example `Focus 42 · best 45 · star 3.1 px`. It turns green when it is within 5 % of the best so far. **Tap it** to start the best again.
+- **What is measured:** the camera phone measures the loupe's area of the live frame 5 times a second (`FocusMeter`, `FocusAid`). The remote's loupe area is used while the remote's loupe is on; otherwise the camera phone's own.
+- **The number:** the gradient energy over the squared mean brightness, after a light 3 × 3 smoothing. Blur never changes the mean, so the number falls steadily with blur in any scene. It ignores brightness changes, and it is smoothed over readings (the air and sensor noise make single readings jump).
+- **Star size**, when the brightest thing in the area is a star: its width at half brightness, from its light divided by its peak above a local sky level. Smaller is better.
+- **When the best starts again:** when asked (either phone), when the loupe area moves, or when the zoom changes. Numbers from different areas or zooms do not compare.
+- **Why not Lucky's score:** the Mac check showed it rising again at strong blur on a daytime texture, because its background level moves with blur. It stays right for ranking the frames of one object within a Lucky run.
+
+### Mac evidence (`Tools/AstroMeasurements/FocusAidCheck`, 2026-12-11; 21 gates, all pass)
+
+| Scene (282 × 376 px loupe area, noise 1 %) | Number at blur 0 / 0.6 / 1.2 / 2 / 3 / 4.5 px |
+|---|---|
+| Stars | 66.5 / 56.2 / 45.0 / 36.7 / 34.7 / 33.5 |
+| Moon edge | 16.4 / 13.6 / 10.1 / 6.8 / 4.6 / 3.0 |
+| Daytime texture | 17.3 / 14.4 / 11.6 / 8.5 / 5.2 / 1.7 |
+
+- **Star size against the truth** (2.355 × √(1 + blur²)): 2.70 vs 2.35, 3.25 vs 3.02, 4.38 vs 4.25, 6.85 vs 6.34 px.
+- **No star is reported** for the daytime texture, the empty sky or the Moon's edge.
+- **Brightness:** at 60 % brightness the number is unchanged.
+- **Steadiness:** at fixed focus with 2 % noise, the shown number varies by 0.2 %.
+- **Focus sweep:** in a simulated sweep, the highest number came at 0.60 against a true focus of 0.62 (step 0.02).
+- **Tracker:** best kept, and started again on reset, on an area move and on a zoom change.
+
+Two methods were dropped after failing these gates, and are recorded in the code:
+- the half-brightness pixel count, which overstated stars under 3 px;
+- a brightness-weighted spread, which sky noise dominated for wider stars.
+
+### Logging, self-checks and tests
+
+- **Logged:** `focus aid on: remote's loupe | camera phone's loupe at x,y` and `focus aid off`; every `best started again` with its reason or who asked; a reading every 5 s; the badge tap (`touch: button "Focus aid reset"`).
+- **Self-check:** `focus aid SELF-CHECK PASS: first reading N ms after the loupe opened`, or `FAIL` when none arrives within 3 s.
+- **All-controls sweep, both ways:** `focus-aid-reading`, `focus-aid-reset`, and the reading cleared at `loupe-off`.
+- **Device:** check the badge's place at 320 × 693 pt, and the cost of 5 readings a second (the frame-load line).
+
+### README section (for "The loupe")
+
+> **Focus aid.** While the loupe is open, a number in its corner shows how sharp the magnified area is: higher is sharper. The best value so far is shown next to it, and the number turns green when you are back at the best. On a star it also shows the star's size in pixels: smaller is sharper. Turn the focus slowly through the best and back to it. Tap the number to start the best again. It also starts again when you move the loupe or change zoom. Works on both phones.
 
 ## README sections (to fold into README.md at merge)
 

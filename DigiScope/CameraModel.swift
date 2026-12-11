@@ -17,6 +17,7 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): shown focus = where the lens went; adjustments logged per shot
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode (runLucky in LuckyCapture.swift), Lucky target saved, frames fed to LuckyRunner
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid measured on the frame queue, reading in the state, reset command
 //
 
 import AVFoundation
@@ -88,6 +89,11 @@ final class CameraModel: NSObject, ObservableObject {
     /// Lucky mode's frame collector (fed from the frame queue) and its own Core Image context.
     let lucky = LuckyRunner()
     let luckyContext = CIContext()
+    /// Focus aid: the loupe area's sharpness and the best so far, shown on both phones while a loupe is open.
+    @Published var focusReading: FocusReading?
+    let focusAid = FocusAid()
+    /// A focus reading is on screen (frameQueue), so closing the loupe clears it once.
+    private var focusShown = false
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
     @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
     // Video recording
@@ -2368,7 +2374,8 @@ final class CameraModel: NSObject, ObservableObject {
             shotsTaken: shotsTaken,
             tapAction: tapAction,
             diagnosticsSupported: true,
-            luckyTarget: luckyTarget
+            luckyTarget: luckyTarget,
+            focusReading: focusReading
         )
     }
 
@@ -2453,6 +2460,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setLuckyTarget(let target): setLuckyTarget(target)
+        case .resetFocusBest: focusAid.requestReset(from: source)
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
@@ -2657,7 +2665,12 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamFPS
-        guard wantAnalysis || wantLocal || wantStream || wantDetect,
+        let focusPick = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now)
+        if focusShown, !focusAid.isOn {
+            focusShown = false
+            DispatchQueue.main.async { self.focusReading = nil }
+        }
+        guard wantAnalysis || wantLocal || wantStream || wantDetect || focusPick != nil,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
@@ -2703,6 +2716,18 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 }
                 setTriggerStatus(.pausedPhoneMoving)
                 detector.reset()
+            }
+        }
+
+        if let pick = focusPick,
+           let reading = focusAid.measure(frame, area: pick.area, whose: pick.whose,
+                                          zoom: Double(device?.videoZoomFactor ?? 1), now: now) {
+            focusShown = true
+            DispatchQueue.main.async {
+                // Published when what is shown changes, not on every reading (the state goes to the remote).
+                if self.focusReading?.text != reading.text || self.focusReading?.atBest != reading.atBest {
+                    self.focusReading = reading
+                }
             }
         }
 

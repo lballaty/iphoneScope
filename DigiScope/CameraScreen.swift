@@ -8,6 +8,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): camera-side controls test actually started
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): Send diagnostics in the ⋯ menu
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; loupe on/area given to the focus aid
 //
 
 import AVKit
@@ -38,6 +39,7 @@ struct CameraScreen: View {
             .diagnosticsProgress()
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
+                camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
                 link.onCommand = { [weak model] command in model?.handle(command, from: "remote") }
                 let remoteLink = link
@@ -106,7 +108,11 @@ struct CameraScreen: View {
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
+            .onChange(of: loupeArea) { _, area in
+                camera.focusAid.setLocalLoupe(on: loupe, area: area)
+            }
             .onChange(of: loupe) { _, on in
+                camera.focusAid.setLocalLoupe(on: on, area: loupeArea)
                 tapPoint = nil
                 LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
             }
@@ -313,6 +319,13 @@ struct CameraScreen: View {
                         .padding(.bottom, fullScreen ? 96 : 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .allowsHitTesting(false)
+                    // Focus aid (build 5): sharpness of the loupe's area, best so far; tap to start the best again.
+                    if let reading = camera.focusReading {
+                        FocusAidBadge(reading: reading) { camera.handle(.resetFocusBest) }
+                            .padding(.trailing, 8)
+                            .padding(.bottom, (fullScreen ? 96 : 8) + 34)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    }
                 }
                 if let n = camera.countdown {
                     Text("\(n)")

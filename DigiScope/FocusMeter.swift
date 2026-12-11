@@ -1,0 +1,170 @@
+//
+// File: DigiScope/FocusMeter.swift
+// Description: Focus aid (build 5): a live sharpness number for the loupe's area, with the best value since the
+//              last reset, shown on both phones.
+//              - FocusMeter.measure(): the area's sharpness (gradient energy over the squared mean brightness, after
+//                a light smoothing: blur never changes the mean, so the number falls steadily with blur in any scene,
+//                and it ignores brightness changes and sensor noise), and, when the brightest thing in the area is a
+//                star, its size: the width at half its peak brightness (from the star's brightness-weighted spread,
+//                pixels of the live frame). Smaller star = better focus; higher number = better focus.
+//                (Lucky's per-frame score divides by the object's signal instead: right for ranking frames of one
+//                object, but on a daytime texture it rose again at strong blur, seen in the Mac check 2026-12-11.)
+//              - FocusTracker: smooths the readings (the air and the noise make single readings jump), remembers the
+//                best, and starts again when asked, when the loupe area moves, or when the zoom changes (numbers
+//                from different areas or zooms do not compare).
+//              Core Image only, so it is checked on a Mac (Tools/AstroMeasurements/FocusAidCheck).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
+// Created: 2026-12-11
+//
+
+import CoreImage
+
+/// What both phones show in the loupe.
+struct FocusReading: Codable, Equatable {
+    /// Sharpness now (smoothed). Higher = sharper.
+    var score: Double
+    /// Highest smoothed sharpness since the last reset.
+    var best: Double
+    /// Star size (width at half brightness, live-frame pixels) when the area's brightest thing is a star.
+    var starSize: Double?
+
+    /// Within 5% of the best: focus is as good as it has been.
+    var atBest: Bool { best > 0 && score >= best * 0.95 }
+
+    /// "Focus 42 · best 45 · star 3.1 px" (one decimal under 10).
+    var text: String {
+        func n(_ v: Double) -> String { v < 10 ? String(format: "%.1f", v) : String(format: "%.0f", v) }
+        var parts = ["Focus \(n(score))", "best \(n(best))"]
+        if let starSize { parts.append(String(format: "star %.1f px", starSize)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+enum FocusMeter {
+    /// A star is something whose half-brightness area is no larger than this (pixels).
+    static let largestStarArea = 400
+    /// The star must stand out from the sky by at least this much (0...1).
+    static let minStarContrast: Float = 0.08
+
+    /// Sharpness and star size of an area (any extent; it is measured at its own resolution, at most 512 px).
+    static func measure(_ area: CIImage, context: CIContext) -> (score: Float, starSize: Float?)? {
+        let e = area.extent
+        guard e.width >= 8, e.height >= 8, e.width.isFinite else { return nil }
+        let scale = min(1, 512 / max(e.width, e.height))
+        let w = Int(e.width * scale), h = Int(e.height * scale)
+        let g = LuckyImaging.grey(area, rect: e, scale: scale, width: w, height: h, context: context)
+        let background = LuckyImaging.percentile(g, 0.2)
+        let star = starSize(g, width: w, height: h, background: background)
+        return (sharpness(g, width: w, height: h), star.map { $0 / Float(scale) })
+    }
+
+    /// Mean gradient energy over the squared mean brightness (x1000), after a 3x3 smoothing.
+    static func sharpness(_ g: [Float], width w: Int, height h: Int) -> Float {
+        guard w >= 4, h >= 4 else { return 0 }
+        let s = LuckyImaging.boxSmooth(g, width: w, height: h)
+        var gradient: Double = 0, sum: Double = 0, n = 0.0
+        for y in 1..<(h - 1) {
+            for x in 1..<(w - 1) {
+                let i = y * w + x
+                let gx = Double(s[i + 1] - s[i - 1]), gy = Double(s[i + w] - s[i - w])
+                gradient += gx * gx + gy * gy
+                sum += Double(s[i])
+                n += 1
+            }
+        }
+        let mean = sum / n
+        guard mean > 1e-4 else { return 0 }
+        return Float(gradient / n / (mean * mean) * 1000)
+    }
+
+    /// Width at half brightness of the brightest spot, if it is a star (small, standing out, not cut by the edge).
+    static func starSize(_ g: [Float], width w: Int, height h: Int, background: Float) -> Float? {
+        // The peak is found on a smoothed copy (a single hot pixel is not a star); the size on the pixels as taken.
+        let smooth = LuckyImaging.boxSmooth(g, width: w, height: h)
+        guard let peakIndex = smooth.indices.max(by: { smooth[$0] < smooth[$1] }) else { return nil }
+        let peak = smooth[peakIndex]
+        guard peak - background >= minStarContrast else { return nil }
+        let half = background + (peak - background) / 2
+        // Flood the half-brightness region from the peak; stop if it grows past a star's size or reaches the edge.
+        var seen = Set<Int>([peakIndex]), stack = [peakIndex], count = 0
+        while let i = stack.popLast() {
+            count += 1
+            if count > largestStarArea { return nil }
+            let x = i % w, y = i / w
+            if x == 0 || y == 0 || x == w - 1 || y == h - 1 { return nil }
+            for j in [i - 1, i + 1, i - w, i + w] where !seen.contains(j) && smooth[j] >= half {
+                seen.insert(j)
+                stack.append(j)
+            }
+        }
+        // The star's light out to 3x its rough radius, above the sky level measured in a ring just outside (signed,
+        // so sky noise cancels), divided by its peak. (Mac check 2026-12-11: counting pixels overstated stars under
+        // 3 px; a brightness-weighted spread was dominated by sky noise for wider stars.)
+        let rough = max(1.5, (Float(count) / .pi).squareRoot())
+        let reach = Int((3 * rough).rounded(.up)) + 1, ring = reach + 3
+        let px = peakIndex % w, py = peakIndex / w
+        guard px - ring >= 0, py - ring >= 0, px + ring < w, py + ring < h else { return nil }
+        var sky: [Float] = []
+        for y in (py - ring)...(py + ring) { for x in (px - ring)...(px + ring) {
+            let d2 = (x - px) * (x - px) + (y - py) * (y - py)
+            if d2 > reach * reach, d2 <= ring * ring { sky.append(g[y * w + x]) }
+        } }
+        sky.sort()
+        let level = Double(sky[sky.count / 2])
+        var sw: Double = 0
+        for y in (py - reach)...(py + reach) { for x in (px - reach)...(px + reach)
+            where (x - px) * (x - px) + (y - py) * (y - py) <= reach * reach {
+            sw += Double(g[y * w + x]) - level
+        } }
+        guard sw > 0 else { return nil }
+        // Peak as taken, at or next to the smoothed peak.
+        var top: Float = 0
+        for y in (py - 1)...(py + 1) { for x in (px - 1)...(px + 1) { top = max(top, g[y * w + x]) } }
+        let amplitude = Double(top) - level
+        guard amplitude > 0 else { return nil }
+        // A round star's light is 2 pi sigma^2 x its peak; width at half brightness = 2.355 sigma.
+        return Float(2.355 * (sw / (2 * .pi * amplitude)).squareRoot())
+    }
+}
+
+/// Smoothing and best-so-far for the focus aid. Not thread-safe: use from one queue.
+struct FocusTracker {
+    /// Weight of the newest reading in the smoothed value.
+    static let smoothing = 0.4
+    private(set) var smoothed: Double?
+    private(set) var smoothedStar: Double?
+    private(set) var best = 0.0
+    private var area: (x: Double, y: Double)?
+    private var zoom: Double?
+
+    /// Adds a reading for the given loupe area and zoom. Returns the reading to show and, when the best started
+    /// again because the area moved or the zoom changed, the reason (for the log).
+    mutating func update(score: Float, starSize: Float?, area newArea: (x: Double, y: Double), zoom newZoom: Double)
+        -> (reading: FocusReading, reset: String?) {
+        var reason: String?
+        if let a = area, abs(a.x - newArea.x) > 0.01 || abs(a.y - newArea.y) > 0.01 {
+            reason = "loupe area moved"
+        } else if let z = zoom, abs(z - newZoom) > 0.02 {
+            reason = "zoom changed"
+        }
+        if reason != nil { reset() }
+        area = newArea
+        zoom = newZoom
+        let s = Double(score)
+        smoothed = smoothed.map { $0 + Self.smoothing * (s - $0) } ?? s
+        if let star = starSize.map(Double.init) {
+            smoothedStar = smoothedStar.map { $0 + Self.smoothing * (star - $0) } ?? star
+        } else {
+            smoothedStar = nil
+        }
+        best = max(best, smoothed ?? 0)
+        return (FocusReading(score: smoothed ?? 0, best: best, starSize: smoothedStar), reason)
+    }
+
+    /// Forget the best (and the smoothing), e.g. when the user taps the number.
+    mutating func reset() {
+        smoothed = nil
+        smoothedStar = nil
+        best = 0
+    }
+}
