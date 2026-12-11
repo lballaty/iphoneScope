@@ -42,7 +42,7 @@ KNOWN ISSUES
 - AF centre can occasionally stay unlocked in dim light; tap Auto, then AF centre again.
 - Connecting the remote can take from a few seconds to over 40 seconds without a shared Wi-Fi network.
 
-Feedback: use TestFlight's feedback (screenshot) or Send diagnostics. Thank you!
+Feedback: use TestFlight's feedback (screenshot), Send diagnostics, or email justscope@searchingfool.com. Thank you!
 
 ## Notes for the lead (not for TestFlight)
 
