@@ -6,7 +6,8 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe (area sent to the camera phone, older camera told)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N" while connecting;
+//               earlier 2026-12-11 by worker-loupe: movable loupe (area sent to the camera phone, older camera told)
 //
 
 import SwiftUI
@@ -96,7 +97,20 @@ struct RemoteScreen: View {
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
                 }
-                if link.unreadablePeer == nil {
+                if link.unreadablePeer == nil, link.cameraBusyWith == nil, let peer = link.connectingTo {
+                    // Found the camera phone and connecting: say so, with the attempt number, so a
+                    // slow connection without a shared Wi-Fi network is not a silent spinner.
+                    Text(link.connectAttempt > 1
+                         ? "Connecting to \(peer)… attempt \(link.connectAttempt)"
+                         : "Connecting to \(peer)…")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("Without a shared Wi-Fi network this can take a few seconds.")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                } else if link.unreadablePeer == nil {
                     Text(DeviceKind.isPad
                          ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                          : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")

@@ -5,7 +5,9 @@
 //              and receives the camera's state.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): movable loupe commands and state flag
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): per-attempt connection log, network log,
+//               diagnostics switches for connection tests (LinkAttempts.swift), "Connecting… attempt N" on the remote;
+//               earlier 2026-12-11 by worker-loupe: movable loupe commands and state flag
 //
 
 import MultipeerConnectivity
@@ -223,7 +225,8 @@ final class RemoteLink: NSObject, ObservableObject {
     enum Role { case camera, remote }
 
     /// Bonjour service name; must match NSBonjourServices in DigiScope-Info.plist.
-    static let serviceType = "digiscope"
+    /// Diagnostics may switch to a separate name (LinkTuning.serviceType) for simulator tests.
+    static var serviceType: String { LinkTuning.serviceType }
 
     @Published private(set) var connectedPeer: String?
     @Published var remoteState: RemoteState?
@@ -299,14 +302,33 @@ final class RemoteLink: NSObject, ObservableObject {
     private var foundPeers: [MCPeerID] = []
     private var invitePendingUntil = Date.distantPast
     private var retryTimer: Timer?
-    private static let inviteTimeout = 10.0
+    private static var inviteTimeout: Double { LinkTuning.inviteTimeout }
     private static let retryInterval = 4.0
+    /// Per-attempt connection log (LinkAttempts.swift); main thread.
+    private var attempts = LinkAttemptLog(side: "remote")
+    /// Remote side: the camera phone being connected to, and the attempt number, shown while
+    /// connecting ("Connecting to iPhone… attempt 2") instead of a silent spinner (main).
+    @Published private(set) var connectingTo: String?
+    @Published private(set) var connectAttempt = 0
+
+    /// A link session with the current encryption setting.
+    private func makeSession() -> MCSession {
+        let session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: LinkTuning.encryption)
+        session.delegate = self
+        return session
+    }
 
     func start(role: Role) {
         stop()
-        let session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: .required)
-        session.delegate = self
-        self.session = session
+        self.session = makeSession()
+        attempts = LinkAttemptLog(side: role == .camera ? "camera" : "remote")
+        attempts.searchStarting()
+        LinkNetwork.shared.start()
+        LinkNetwork.shared.onChange = { [weak self] text in
+            guard let self, self.session != nil else { return }
+            CaptureDiagnostics.mark("link: network changed while \(self.connectedPeer == nil ? "not connected" : "connected to \(self.connectedPeer ?? "")") – \(text)")
+        }
+        CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote"), \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
         switch role {
         case .camera:
             advertise()
@@ -356,10 +378,18 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Remote side (main thread): invite the most recently seen camera phone unless connected or
     /// an invitation is still pending.
     private func inviteIfNeeded() {
-        guard let browser, let session, session.connectedPeers.isEmpty,
+        guard let browser, var session, session.connectedPeers.isEmpty,
               Date() >= invitePendingUntil, Date() >= busyRetryAfter, let peer = foundPeers.last else { return }
+        if LinkTuning.freshSessionPerAttempt, attempts.number > 0 {
+            // Hypothesis test: a session that failed once may keep failing.
+            session.disconnect()
+            session = makeSession()
+            self.session = session
+        }
         invitePendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
-        CaptureDiagnostics.mark("link: inviting \(peer.displayName)")
+        attempts.begin(peer: peer.displayName, detail: "inviting")
+        connectingTo = peer.displayName
+        connectAttempt = attempts.number
         browser.invitePeer(peer, to: session, withContext: Data(Self.installID.utf8), timeout: Self.inviteTimeout)
     }
 
@@ -379,6 +409,9 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     func stop() {
+        attempts.end("link stopped")
+        connectingTo = nil
+        connectAttempt = 0
         retryTimer?.invalidate()
         retryTimer = nil
         lastSliderValues.removeAll()
@@ -539,8 +572,21 @@ extension RemoteLink: MCSessionDelegate {
             guard session === self.session, !self.showingDiagnosticsSample else { return }
             let label = state == .connected ? "connected" : state == .connecting ? "connecting" : "not connected"
             CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)")
+            self.attempts.stateChanged(state, peer: peerID.displayName)
             // Connected, or the invitation ended without connecting: either way none is pending.
             if state != .connecting { self.invitePendingUntil = .distantPast }
+            if self.browser != nil {
+                if state == .connected {
+                    self.connectingTo = nil
+                    self.connectAttempt = 0
+                } else if state == .notConnected, name == nil {
+                    // Set again by the next invitation; cleared so a turned-away or dropped
+                    // link never shows a stale "Connecting…".
+                    self.connectingTo = nil
+                    // Ask again straight away rather than at the next retry tick (up to 4 s).
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.inviteIfNeeded() }
+                }
+            }
             // Camera side: which remote is connected (by install ID), for telling others apart.
             if self.advertiser != nil, state != .connecting {
                 self.connectedRemote = name.map { connectedName in
@@ -677,17 +723,27 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
             }()
             if connected.isEmpty && !pendingOther {
                 CaptureDiagnostics.mark("link: invitation from \(name) \(id ?? "-") accepted")
+                var target = current
+                if LinkTuning.freshSessionPerAttempt {
+                    // Hypothesis test: never accept into a session that may hold a half-open
+                    // connection from an earlier, failed attempt.
+                    current.disconnect()
+                    target = self.makeSession()
+                    self.session = target
+                }
+                self.attempts.begin(peer: name, detail: "accepted invitation from")
                 self.pendingRemote = (id, name)
                 self.pendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
-                invitationHandler(true, current)
+                invitationHandler(true, target)
             } else if !connected.isEmpty && sameRemote {
                 // The same phone asking again: its old connection is stale (it restarted or
                 // dropped out). Refusing it kept the remote out until the stale link timed out.
                 CaptureDiagnostics.mark("link: invitation from \(name) replaces its stale connection")
                 current.disconnect()
-                let fresh = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
-                fresh.delegate = self
+                let fresh = self.makeSession()
                 self.session = fresh
+                self.attempts.stateChanged(.notConnected, peer: name)
+                self.attempts.begin(peer: name, detail: "accepted (replacing a stale connection) invitation from")
                 self.connectedPeer = nil
                 self.lastSentState = nil
                 self.pendingRemote = (id, name)
@@ -696,8 +752,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 // One remote at a time. This one is let in on a separate session only to be told
                 // who has the camera (handleBusySession), so it can say why instead of waiting.
                 CaptureDiagnostics.mark("link: invitation from \(name) \(id ?? "-") turned away, \(self.connectedRemote.map { "\($0.name) \($0.id ?? "-")" } ?? "\(connected.map(\.displayName))") connected")
-                let busy = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
-                busy.delegate = self
+                let busy = self.makeSession()
                 self.busySessions.append(busy)
                 invitationHandler(true, busy)
             }
