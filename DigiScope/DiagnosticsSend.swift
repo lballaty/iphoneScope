@@ -247,7 +247,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                 The attached file holds the app's log and settings summary; no photos.
                 """, isHTML: false)
             mail.addAttachmentData(data, mimeType: "application/zip", fileName: package.lastPathComponent)
-            CaptureDiagnostics.mark("diagnostics: Mail opened with \(package.lastPathComponent) (\(data.count) bytes)")
+            CaptureDiagnostics.mark("diagnostics: Mail opened with \(package.lastPathComponent) (\(data.count) bytes), to \(DiagnosticsSupport.addressIsPlaceholder ? "nobody (placeholder address)" : DiagnosticsSupport.supportAddress)")
             top.present(mail, animated: true)
             try? FileManager.default.removeItem(at: package)
         } else {
