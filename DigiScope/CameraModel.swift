@@ -14,7 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): saved framings and configurations (applySavedSettings shared with the start-up restore)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01): shake dot and Steady also use movement measured from the picture (PictureSteadiness)
 //
 
 import AVFoundation
@@ -234,7 +234,33 @@ final class CameraModel: NSObject, ObservableObject {
         var black = 0.0, blackCount = 0
         /// Motion trigger: making the small picture (grid) and comparing it (feed).
         var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
+        /// Picture steadiness (movement measured from the picture).
+        var picture = 0.0, pictureCount = 0
     }
+
+    // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
+    // the motion sensors, for the shake dot and Steady. The sensors missed the scope's tremor in a
+    // breeze entirely (2026-12-11: 0.002-0.007 rad/s while the picture moved a median 14 photo px/s).
+    private let pictureSteadiness = PictureSteadiness()
+    /// Frame time of the last analysed frame (frameQueue).
+    private var lastPictureCheck = -Double.infinity
+    /// Photo pixels per live-frame pixel (frameQueue): photo long side / live frame long side.
+    private var framePhotoLongSide: Float = 4032
+    /// Latest picture sample, for the per-capture log line (any queue).
+    private let latestPicture = OSAllocatedUnfairLock<PictureSteadiness.Sample?>(initialState: nil)
+    /// Recent picture speeds (main): time, photo px/s.
+    private var recentPictureSpeed: [(Date, Float)] = []
+    /// Picture level and when it was last measured (main); nil = no usable picture measurement.
+    private var pictureLevel: ShakeLevel?
+    private var pictureLevelAt = Date.distantPast
+    /// Level from the motion sensors alone (main).
+    private var sensorLevel: ShakeLevel = .still
+    /// Since when the picture has been still (main).
+    private var pictureCalmSince: Date?
+    /// Main-queue copy of frameShakeStill, so it is only sent when it changes (main).
+    private var frameShakeStillMain = true
+    /// Last once-a-second picture line while waiting for Steady (main).
+    private var lastPictureTick = Date.distantPast
     /// Thermal state as last read by the frame handler, re-read once a second (frameQueue).
     private var frameThermal = ProcessInfo.ThermalState.nominal
     private var frameThermalRead = Date.distantPast
@@ -630,14 +656,15 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
                                            thermal, Int(battery * 100), charging ? " charging" : "",
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
                                            w.blackCount, ms(w.black, w.blackCount),
-                                           w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount)))
+                                           w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
+                                           w.pictureCount, ms(w.picture, w.pictureCount)))
         }
     }
 
@@ -658,13 +685,17 @@ final class CameraModel: NSObject, ObservableObject {
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
         // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
         let peak = recentRotation.map(\.1).max() ?? rotation
-        let level: ShakeLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
+        sensorLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
             ? .still : peak < MotionMonitor.settlingRotation ? .settling : .shaking
-        if level != shake {
-            shake = level
-            let still = level == .still
-            frameQueue.async { self.frameShakeStill = still }
+        // The motion trigger keeps following the sensors only: it already cancels whole-picture
+        // shifts itself (SceneMotionDetector), and must not pause for the tremor it was tuned with.
+        let sensorsStill = sensorLevel == .still
+        if sensorsStill != frameShakeStillMain {
+            frameShakeStillMain = sensorsStill
+            frameQueue.async { self.frameShakeStill = sensorsStill }
         }
+        updateShakeLevel(now)
+        let level = sensorLevel
         if level != .still {
             // Hold the motion trigger until 1 s after the phone is still again. Checking only at
             // its 5-a-second ticks missed short bumps entirely (operator, 2026-12-10: a bump fired it).
@@ -685,10 +716,80 @@ final class CameraModel: NSObject, ObservableObject {
         } else {
             calmSince = nil
         }
-        if let calmSince, now.timeIntervalSince(calmSince) >= Self.steadyHold, let waiter = steadyWaiter {
-            steadyWaiter = nil
-            waiter.resume(returning: true)
+        resumeSteadyIfCalm(now)
+    }
+
+    /// Steady: the sensors still for steadyHold, and the picture too unless it can't be measured
+    /// (no detail, or no frames); logs which signal held it up last (main).
+    private func resumeSteadyIfCalm(_ now: Date) {
+        guard let waiter = steadyWaiter, let calmSince, now.timeIntervalSince(calmSince) >= Self.steadyHold else { return }
+        let pictureMeasured = pictureLevel != nil && now.timeIntervalSince(pictureLevelAt) < 0.5
+        if pictureMeasured {
+            guard let pictureCalmSince, now.timeIntervalSince(pictureCalmSince) >= Self.steadyHold else { return }
         }
+        steadyWaiter = nil
+        let speed = recentPictureSpeed.map(\.1).max()
+        CaptureDiagnostics.mark(pictureMeasured
+            ? String(format: "steady: sensors and picture still for %.1f s (picture %.1f photo px/s, exposure 1/%.0f s)",
+                     Self.steadyHold, speed ?? -1, 1 / max(exposureDuration, 1e-6))
+            : "steady: sensors still for \(Self.steadyHold) s; picture not measurable (no detail or no frames), sensors decided alone")
+        waiter.resume(returning: true)
+    }
+
+    /// Shake dot: the less steady of the sensors and the picture (picture ignored when its last
+    /// measurement is over 0.5 s old). Logs every change with the signal that decided it (main).
+    private func updateShakeLevel(_ now: Date) {
+        let picture = now.timeIntervalSince(pictureLevelAt) < 0.5 ? pictureLevel : nil
+        let level = picture.map { sensorLevel.worse($0) } ?? sensorLevel
+        guard level != shake else { return }
+        let decider = picture == nil ? "sensors (picture not measured)"
+            : picture == sensorLevel ? "both" : level == sensorLevel ? "sensors" : "picture"
+        CaptureDiagnostics.mark(String(format: "shake %@ -> %@, decided by %@: sensors %@, picture %@ (%.1f photo px/s at 1/%.0f s)",
+                                       shake.rawValue, level.rawValue, decider, sensorLevel.rawValue,
+                                       picture?.rawValue ?? "none", recentPictureSpeed.map(\.1).max() ?? -1,
+                                       1 / max(exposureDuration, 1e-6)))
+        shake = level
+    }
+
+    /// A picture-steadiness sample from the frame queue (main).
+    private func handlePictureSample(_ sample: PictureSteadiness.Sample?) {
+        let now = Date()
+        if let sample, sample.jumped {
+            CaptureDiagnostics.mark("picture steadiness: picture jumped (no tile matched, \(sample.tiles) of 16 with detail): shaking")
+        }
+        guard let sample, sample.jumped || sample.tiles >= PictureSteadiness.minimumTiles else {
+            if pictureLevel != nil {
+                CaptureDiagnostics.mark("picture steadiness: not measurable (\(sample.map { "\($0.tiles) of 16 tiles with detail" } ?? "no reading")); sensors decide alone")
+            }
+            pictureLevel = nil
+            pictureCalmSince = nil
+            updateShakeLevel(now)
+            return
+        }
+        recentPictureSpeed.append((now, sample.speed))
+        recentPictureSpeed.removeAll { now.timeIntervalSince($0.0) > PictureSteadiness.window }
+        let speed = recentPictureSpeed.map(\.1).max() ?? sample.speed
+        let level = PictureSteadiness.level(speed: speed, exposure: exposureDuration)
+        if pictureLevel == nil {
+            CaptureDiagnostics.mark("picture steadiness: measuring (\(sample.tiles) of 16 tiles with detail)")
+        }
+        pictureLevel = level
+        pictureLevelAt = now
+        // Calm uses this sample's speed, not the window peak, as the sensors' calmSince does.
+        if PictureSteadiness.level(speed: sample.speed, exposure: exposureDuration) == .still {
+            if pictureCalmSince == nil { pictureCalmSince = now }
+        } else {
+            pictureCalmSince = nil
+        }
+        if (isWaitingForSteady || isArmed), now.timeIntervalSince(lastPictureTick) >= 1 {
+            lastPictureTick = now
+            CaptureDiagnostics.mark(String(format: "picture tick: %@, speed %.1f photo px/s (peak %.1f), blur at 1/%.0f s %.2f px (still < %.2f), shimmer %.2f px, tiles %d, %.2f ms",
+                                           level.rawValue, sample.speed, speed, 1 / max(exposureDuration, 1e-6),
+                                           speed * Float(exposureDuration), PictureSteadiness.stillBlur,
+                                           sample.shimmer, sample.tiles, sample.cost * 1000))
+        }
+        updateShakeLevel(now)
+        resumeSteadyIfCalm(now)
     }
 
     private func configureSession() {
@@ -716,6 +817,8 @@ final class CameraModel: NSObject, ObservableObject {
             session.addOutput(photoOutput)
             if let largest = device.activeFormat.supportedMaxPhotoDimensions.last {
                 photoOutput.maxPhotoDimensions = largest
+                let long = Float(max(largest.width, largest.height))
+                frameQueue.async { self.framePhotoLongSide = long }
             }
             photoOutput.maxPhotoQualityPrioritization = .quality
             if session.canAddOutput(videoOutput) {
@@ -1015,6 +1118,8 @@ final class CameraModel: NSObject, ObservableObject {
     func setZoom(_ factor: CGFloat) {
         let clamped = max(1, min(maxZoom, factor))
         zoom = clamped
+        // The picture jumps when zoom changes; start picture steadiness afresh.
+        frameQueue.async { self.pictureSteadiness.reset() }
         withDevice { d in
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
         }
@@ -1594,13 +1699,15 @@ final class CameraModel: NSObject, ObservableObject {
             show("No motion sensor; shooting now")
             return
         }
-        if let calmSince, Date().timeIntervalSince(calmSince) >= Self.steadyHold { return }
         isWaitingForSteady = true
         defer { isWaitingForSteady = false }
         steadyWaitID += 1
         let waitID = steadyWaitID
+        let waitStarted = Date()
         let settled = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             steadyWaiter = continuation
+            // Already calm (sensors and picture): resumes at once.
+            resumeSteadyIfCalm(Date())
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
                 if self.steadyWaitID == waitID, let waiter = self.steadyWaiter {
@@ -1609,7 +1716,18 @@ final class CameraModel: NSObject, ObservableObject {
                 }
             }
         }
-        if !settled { show("Never fully steady; shot anyway") }
+        if settled {
+            CaptureDiagnostics.mark(String(format: "steady: waited %.1f s", Date().timeIntervalSince(waitStarted)))
+        } else {
+            let sensorsCalm = calmSince.map { Date().timeIntervalSince($0) >= Self.steadyHold } ?? false
+            CaptureDiagnostics.mark(String(format: "steady: gave up after 15 s; sensors %@ (%@), picture %@ (%.1f photo px/s at 1/%.0f s)",
+                                           sensorLevel.rawValue, sensorsCalm ? "calm" : "not calm",
+                                           pictureLevel?.rawValue ?? "not measured", recentPictureSpeed.map(\.1).max() ?? -1,
+                                           1 / max(exposureDuration, 1e-6)))
+            show(sensorsCalm && pictureLevel != nil
+                 ? "Picture never fully steady; shot anyway"
+                 : "Never fully steady; shot anyway")
+        }
     }
 
     @MainActor
@@ -1900,7 +2018,9 @@ final class CameraModel: NSObject, ObservableObject {
                 let processor = PhotoCaptureProcessor { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
-                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s", id, peak))
+                    let picture = self.latestPicture.withLock { $0 }
+                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@", id, peak,
+                                                   picture.map { String(format: "%.1f photo px/s, shimmer %.2f px, %d tiles", $0.speed, $0.shimmer, $0.tiles) } ?? "not measured"))
                     continuation.resume(with: result.map { shot in
                         var shot = shot
                         shot.motionPeak = peak
@@ -2163,11 +2283,27 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamFPS
-        guard wantAnalysis || wantLocal || wantStream || wantDetect,
+        let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        let wantPicture = frameTime.isFinite && frameTime - lastPictureCheck >= 1 / PictureSteadiness.rate - 0.005
+        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        if wantPicture {
+            lastPictureCheck = frameTime
+            let frameLong = Float(max(frame.extent.width, frame.extent.height))
+            let sample = pictureSteadiness.analyse(frame, time: frameTime,
+                                                   photoScale: framePhotoLongSide / max(frameLong, 1),
+                                                   context: ciContext)
+            if let sample {
+                frameWork.picture += sample.cost
+                frameWork.pictureCount += 1
+            }
+            latestPicture.withLock { $0 = sample }
+            DispatchQueue.main.async { self.handlePictureSample(sample) }
+        }
 
         if wantDetect {
             lastDetect = now
