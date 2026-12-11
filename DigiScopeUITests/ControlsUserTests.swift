@@ -21,6 +21,9 @@ typealias Check = UserSimulation.Check
 
 /// The sweeps, shared by both roles.
 enum Sweeps {
+    /// One focus ± press moves the lens one position; the lens stops only at positions 1/255 apart.
+    static let lensStep = 1.0 / 255
+
     static func near(_ w: String, _ e: Double, _ s: [String: String], _ k: String, _ tol: Double) -> Check {
         UserSimulation.near(w, e, UserSimulation.num(s, k), tol)
     }
@@ -51,24 +54,24 @@ enum Sweeps {
         u.step("∞") { u.tap("∞") } expect: { s in [near("lens", 1.0, s, "dev.lens", 0.005)] }
         var before = 1.0
         u.step("− at ∞") { u.tap("−") } expect: { s in
-            [near("lens moved by", -0.002, s, "dev.lens", 0.0015).shifted(by: before)]
+            [near("lens moved by", -lensStep, s, "dev.lens", 0.0015).shifted(by: before)]
         }
         let mid = u.step("focus slider to the middle") { u.adjustSlider("Focus", to: 0.5) } expect: { s in
             [near("lens", 0.5, s, "dev.lens", 0.03)]
         }
         before = UserSimulation.num(mid, "dev.lens") ?? 0.5
         let afterMinus = u.step("−") { u.tap("−") } expect: { s in
-            [near("lens moved by", -0.002, s, "dev.lens", 0.0015).shifted(by: before)]
+            [near("lens moved by", -lensStep, s, "dev.lens", 0.0015).shifted(by: before)]
         }
         before = UserSimulation.num(afterMinus, "dev.lens") ?? before
         let afterPlus = u.step("+") { u.tap("+") } expect: { s in
-            [near("lens moved by", 0.002, s, "dev.lens", 0.0015).shifted(by: before)]
+            [near("lens moved by", lensStep, s, "dev.lens", 0.0015).shifted(by: before)]
         }
         before = UserSimulation.num(afterPlus, "dev.lens") ?? before
         u.step("+ tapped 5 times quickly") {
             for _ in 0..<5 { u.tap("+"); u.pause(0.2) }
         } expect: { s in
-            [near("lens moved by", 0.010, s, "dev.lens", 0.003).shifted(by: before)]
+            [near("lens moved by", 5 * lensStep, s, "dev.lens", 0.003).shifted(by: before)]
         }
         // The operator's case: slider moved, then ∞ at once; the slider must follow the camera.
         u.step("slider then ∞ straight after") {
@@ -299,7 +302,7 @@ enum Sweeps {
         u.step("focus slider to the middle") { u.adjustSlider("Focus", to: 0.5) }
         let before = UserSimulation.num(u.state(), "dev.lens") ?? 0.5
         u.step("+ held for 1.5 s (one nudge)") { u.button("+").press(forDuration: 1.5) } expect: { s in
-            [near("lens moved by", 0.002, s, "dev.lens", 0.0015).shifted(by: before)]
+            [near("lens moved by", lensStep, s, "dev.lens", 0.0015).shifted(by: before)]
         }
         u.step("focus slider released below the slider") { u.dragSlider("Focus", to: 0.8, releaseOutside: true) } expect: { s in
             [Check(what: "lens held, not stuck", expected: "focus locked", actual: s["dev.focus"] ?? "nothing", ok: s["dev.focus"] == "locked")]

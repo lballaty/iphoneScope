@@ -9,7 +9,7 @@
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls register in ControlProbe (tests, touch log), slider identifiers
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): focus ± moves one lens position (1/255)
 //
 
 import SwiftUI
@@ -82,8 +82,8 @@ struct ControlPanel: View {
                 send(.setLensPosition(Float($0)))
             }
             HStack {
-                Button("−", action: ControlProbe.action("Focus −", scope: "panel") { nudgeLens(-0.002) })
-                Button("+", action: ControlProbe.action("Focus +", scope: "panel") { nudgeLens(0.002) })
+                Button("−", action: ControlProbe.action("Focus −", scope: "panel") { nudgeLens(-1) })
+                Button("+", action: ControlProbe.action("Focus +", scope: "panel") { nudgeLens(1) })
                 Button("∞", action: ControlProbe.action("Focus ∞", scope: "panel") { send(.setLensPosition(1)) })
                 Spacer()
                 Button("AF centre", action: ControlProbe.action("AF centre", scope: "panel") { send(.focusAndLockCentre) })
@@ -94,8 +94,21 @@ struct ControlPanel: View {
         }
     }
 
-    private func nudgeLens(_ delta: Float) {
-        send(.setLensPosition(max(0, min(1, state.lensPosition + delta))))
+    /// The lens only stops at positions 1/255 apart and goes to the next one at or above what is
+    /// asked (iPhone 12, measured 2026-12-11: asked 0.500 → 0.502, 0.735 → 0.737). A smaller step
+    /// (it was 0.002) rounds back to where the lens is, so "−" never moved it. ± therefore moves one
+    /// whole position from the lens's real position (the shown value), and asks a quarter-position
+    /// below the target so the round-up lands on it.
+    static let lensPositions: Float = 255
+
+    private func nudgeLens(_ steps: Int) {
+        let n = Self.lensPositions
+        let current = Int((state.lensPosition * n).rounded())
+        let target = max(0, min(Int(n), current + steps))
+        let asked = max(0, (Float(target) - 0.25) / n)
+        CaptureDiagnostics.mark(String(format: "focus %@: lens %.4f (position %d of %d) → position %d, asking %.4f",
+                                       steps < 0 ? "−" : "+", state.lensPosition, current, Int(n), target, asked))
+        send(.setLensPosition(asked))
     }
 
     // MARK: Exposure
@@ -437,11 +450,24 @@ struct ShutterButton: View {
                 .foregroundStyle(.black)
             }
             .frame(width: 64, height: 64)
+            // Photos still being saved behind the shutter (the shutter stays usable).
+            .overlay(alignment: .topTrailing) {
+                if let saving = state.pendingSaves, saving > 0 {
+                    Text("\(saving)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.black)
+                        .padding(4)
+                        .background(Circle().fill(Color.yellow))
+                        .offset(x: 6, y: -6)
+                        .accessibilityLabel("\(saving) saving")
+                }
+            }
         }
         // During a Repeat run Stop stays available even while one of its shots is being taken.
         .disabled((state.isBusy && !state.isRepeating) || pending)
         // The camera confirmed (started, finished, began/stopped recording or a run): ready again.
         .onChange(of: state.isBusy) { _, _ in pending = false }
+        .onChange(of: state.shotsTaken) { _, _ in pending = false }
         .onChange(of: state.isRecording) { _, _ in pending = false }
         .onChange(of: state.isRepeating) { _, _ in pending = false }
         .accessibilityLabel(state.isRecording ? "Stop recording"
@@ -464,7 +490,10 @@ struct ShutterButton: View {
     }
 
     private func tapped() {
-        guard !pending else { return }
+        guard !pending else {
+            CaptureDiagnostics.mark("shutter press ignored: waiting for the camera to confirm the last press")
+            return
+        }
         if let question = state.preflightQuestion(for: state.shutterCommand(delay: 0)) {
             CaptureDiagnostics.mark("preflight asked: \(question)")
             preflight = question

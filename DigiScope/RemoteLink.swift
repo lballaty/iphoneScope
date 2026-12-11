@@ -170,6 +170,12 @@ struct RemoteState: Codable, Equatable {
     var loupeAreaSupported: Bool? = nil
     /// Diagnostics only: the camera's own readback for the controls-test step last checked.
     var controlsReadback: ControlsReadback? = nil
+    /// Photos taken and still being adjusted and saved on the camera phone (shown on the shutter).
+    /// Nil from an older build.
+    var pendingSaves: Int? = nil
+    /// Count of shutter presses whose picture has been taken; a change means the camera is ready
+    /// for the next press, even when the busy state flipped too fast to be sent. Nil from an older build.
+    var shotsTaken: Int? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

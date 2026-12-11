@@ -6,7 +6,7 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls test and UI-test bridge, touch logging
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): camera-side controls test actually started
 //
 
 import AVKit
@@ -47,6 +47,9 @@ struct CameraScreen: View {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
                 }
                 LoupeSelfTest.runIfRequested()
+                // -diagCameraControlsTest: the all-controls (or fast-shutter) sweep from this phone's
+                // own controls. Was never called before 2026-12-11 21:40: the camera-side sweep did not run.
+                startControlsTestIfRequested()
                 if LoupeScriptTest.mode == "camera" {
                     // After the camera has started and the preview has its size.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { startLoupeScriptIfRequested() }

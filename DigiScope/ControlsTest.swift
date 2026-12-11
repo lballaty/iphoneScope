@@ -188,6 +188,8 @@ final class ControlsTest {
 
     static var remoteRequested: Bool { ControlProbe.active && UserDefaults.standard.bool(forKey: "diagRemoteControlsTest") }
     static var cameraRequested: Bool { ControlProbe.active && UserDefaults.standard.bool(forKey: "diagCameraControlsTest") }
+    /// -diagShutterTest YES (with either controls-test flag): only the fast-shutter sweep.
+    static var shutterOnly: Bool { UserDefaults.standard.bool(forKey: "diagShutterTest") }
     private static var started = false
 
     static func startIfRequested(_ driver: Driver, requested: Bool) {
@@ -438,12 +440,16 @@ final class ControlsTest {
         }
         let initialTimer = value("Timer") as? Int
 
-        await focusSteps()
-        await exposureSteps()
-        await colourSteps()
-        await zoomSteps()
-        await shootSteps(initial)
-        await screenSteps(initial)
+        if Self.shutterOnly {
+            await fastShutterSteps(initial)
+        } else {
+            await focusSteps()
+            await exposureSteps()
+            await colourSteps()
+            await zoomSteps()
+            await shootSteps(initial)
+            await screenSteps(initial)
+        }
 
         // Put back what the test changed that is not a device setting (those are restored by the
         // settings test's restore): picture, Repeat, mode, RAW, stabilize, trigger, night mode,
@@ -480,18 +486,20 @@ final class ControlsTest {
         await step("focus-infinity") { await self.tap("Focus ∞") } expect: { c in
             [Self.near("lens", 1.0, Double(c.rb.lens), 0.01), Self.same("focus", "locked", c.rb.focus)]
         }
-        // At ∞ (lens 1.000) one "−" asks 0.998: does the lens move? (Operator: "± don't do stuff".)
+        // At ∞ one "−" must move the lens one position (1/255). Operator: "± don't do stuff"; a
+        // 0.002 step used to round back to where the lens was.
+        let one = Double(1 / ControlPanel.lensPositions)
         await step("focus-minus-at-infinity") { await self.tap("Focus −") } expect: { c in
-            [Self.near("lens moved by", -0.002, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+            [Self.near("lens moved by", -one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
         }
         await step("focus-mid") { await self.drag("Focus", to: [0.6, 0.55, 0.5]) } expect: { c in
             [Self.near("lens", 0.5, Double(c.rb.lens), 0.01)]
         }
         await step("focus-minus") { await self.tap("Focus −") } expect: { c in
-            [Self.near("lens moved by", -0.002, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+            [Self.near("lens moved by", -one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
         }
         await step("focus-plus") { await self.tap("Focus +") } expect: { c in
-            [Self.near("lens moved by", 0.002, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+            [Self.near("lens moved by", one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
         }
         // Two quick taps, as a user nudging focus does (0.3 s apart).
         await step("focus-minus-twice") {
@@ -499,7 +507,7 @@ final class ControlsTest {
             await self.sleep(0.3)
             return await self.tap("Focus −")
         } expect: { c in
-            [Self.near("lens moved by", -0.004, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
+            [Self.near("lens moved by", -2 * one, Double(c.rb.lens - (c.prev?.lens ?? 0)), 0.0015, "%.4f")]
         }
         // The operator's case: slider moved, then ∞ straight after; the slider must follow.
         await step("focus-slider-then-infinity") {
@@ -739,6 +747,128 @@ final class ControlsTest {
                 [Self.same("countdown or Steady shown after the press", true, sawWaiting),
                  Self.same("camera finished", false, c.cam?.isBusy)]
             }
+        }
+    }
+
+    // MARK: Fast shutter (build 3, lead ADDITION 2026-12-11 21:30)
+
+    /// Presses the shutter `taps` times as fast as a finger can: again as soon as the button is
+    /// no longer greyed. Logs the tap times and taps per second. Returns an error text, or nil.
+    private func fastTaps(_ id: String, _ taps: Int, between: (Int) async -> Void = { _ in }) async -> String? {
+        var times: [Double] = []
+        let start = Date()
+        for i in 1...taps {
+            let waitStart = Date()
+            var e = ControlProbe.entries["Shutter"]
+            while e?.enabled != true, Date().timeIntervalSince(waitStart) < 20 {
+                await sleep(0.02)
+                e = ControlProbe.entries["Shutter"]
+            }
+            guard let e, e.enabled, let press = e.action else {
+                return "shutter still greyed 20 s after press \(i - 1)"
+            }
+            press()
+            times.append(Date().timeIntervalSince(start))
+            // The finger lifts; the button shows greyed until the camera has the picture.
+            await sleep(0.05)
+            if i < taps { await between(i) }
+        }
+        let span = (times.last ?? 0) - (times.first ?? 0)
+        log(String(format: "fast shutter %@: %d presses in %.2f s (%.1f presses/s); press times %@", id, taps, span,
+                   span > 0 ? Double(taps - 1) / span : 0, times.map { String(format: "%.2f", $0) }.joined(separator: " ")))
+        return nil
+    }
+
+    /// One fast-shutter step: presses, then waits until every photo is saved (≤ 90 s).
+    private func fastShots(_ name: String, taps: Int, shots: Int, between: @escaping (Int) async -> Void = { _ in },
+                           expect more: @escaping (Ctx) -> [Check] = { _ in [] }) async {
+        var before = 0
+        await step(name, settle: 1.0, until: { !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0 }, maxWait: 90) {
+            before = self.d.shown()?.shotsTaken ?? 0
+            return await self.fastTaps(name, taps, between: between)
+        } expect: { c in
+            [Self.same("pictures taken", shots, (c.cam?.shotsTaken ?? 0) - before),
+             Self.same("photos still being saved", 0, c.cam?.pendingSaves)] + more(c)
+        }
+    }
+
+    /// Single ×8, Burst ×2, Single + RAW at 1× ×4, an adjustment changed between two shots, and a
+    /// short Repeat run with its timelapse. Counts in the camera's log are checked by
+    /// Tools/DeviceTests/check-shutter-logs.py (pressed, ignored with reason, saved, RAW, order).
+    private func fastShutterSteps(_ initial: RemoteState) async {
+        log("fast shutter sweep: photos are added to Photos (listed in the log for clean-up)")
+        _ = await showTab(.colour)
+        _ = await showColourView(.picture)
+        await step("shutter-setup-picture-neutral") { await self.choose("Haze", HazeLevel.off) } expect: { c in
+            [Self.same("haze", .off, c.cam?.picture.haze)]
+        }
+        _ = await showTab(.zoom)
+        await step("shutter-setup-zoom-1x") { await self.tap("Zoom 1×") } expect: { c in
+            [Self.near("zoom", 1.0, c.rb.zoom, 0.01, "%.2f")]
+        }
+        _ = await showTab(.shoot)
+        _ = await choose("Timer", 0)
+        await step("shutter-setup-single") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+            [Self.same("mode", .single, c.cam?.captureMode)]
+        }
+        let raw = d.shown()?.rawSupported == true
+        if raw {
+            await step("shutter-setup-raw-off") { await self.choose("RAW", false) } expect: { c in
+                [Self.same("RAW", false, c.cam?.rawEnabled)]
+            }
+        }
+        await fastShots("fast-single-8", taps: 8, shots: 8)
+
+        await step("shutter-setup-burst") { await self.choose("Mode", CaptureMode.burst) } expect: { c in
+            [Self.same("mode", .burst, c.cam?.captureMode)]
+        }
+        await fastShots("fast-burst-twice", taps: 2, shots: 2)
+
+        await step("shutter-setup-single-again") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+            [Self.same("mode", .single, c.cam?.captureMode)]
+        }
+        if raw {
+            await step("shutter-setup-raw-on") { await self.choose("RAW", true) } expect: { c in
+                [Self.same("RAW", true, c.cam?.rawEnabled)]
+            }
+            await fastShots("fast-raw-4", taps: 4, shots: 4)
+            await step("shutter-setup-raw-off-again") { await self.choose("RAW", false) } expect: { c in
+                [Self.same("RAW", false, c.cam?.rawEnabled)]
+            }
+        } else {
+            await step("fast-raw-4") { "SKIP – this camera has no RAW" }
+        }
+
+        // Haze changed to High between two fast shots: the first photo keeps Off, the second High.
+        _ = await showTab(.colour)
+        _ = await showColourView(.picture)
+        await fastShots("fast-adjustment-between", taps: 2, shots: 2, between: { _ in
+            _ = await self.choose("Haze", HazeLevel.high)
+        }) { c in [Self.same("haze now", .high, c.cam?.picture.haze)] }
+        _ = await choose("Haze", initial.picture.haze)
+
+        // A short Repeat run (3 shots, 1 s apart, timelapse on): it must finish with its timelapse.
+        _ = await showTab(.shoot)
+        var r = initial.repeatSettings
+        r.enabled = true
+        r.interval = 1
+        r.limitCount = true
+        r.count = 3
+        r.limitTime = false
+        r.timelapse = true
+        d.send(.setRepeat(r))
+        await sleep(1.0)
+        var started = false
+        await step("repeat-3-with-timelapse", settle: 2.0,
+                   until: { !$0.isRepeating && !$0.isBusy && ($0.pendingSaves ?? 0) == 0 }, maxWait: 60) {
+            if let err = await self.tap("Shutter") { return err }
+            for _ in 0..<30 {
+                if self.d.shown()?.isRepeating == true { started = true; break }
+                await self.sleep(0.1)
+            }
+            return started ? nil : "the Repeat run did not start within 3 s"
+        } expect: { c in
+            [Self.same("run finished", false, c.cam?.isRepeating)]
         }
     }
 

@@ -33,9 +33,24 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     private var result = CapturedPhoto()
     private var firstError: Error?
     private let completion: (Result<CapturedPhoto, Error>) -> Void
+    /// Called once when the sensor has taken the picture (before processing), or at the end if
+    /// that never came (a failed capture), so the shutter can be freed early either way.
+    private var onCaptured: (() -> Void)?
 
-    init(completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+    init(onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        self.onCaptured = onCaptured
         self.completion = completion
+    }
+
+    private func signalCaptured() {
+        let signal = onCaptured
+        onCaptured = nil
+        signal?()
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+        CaptureDiagnostics.mark("capture \(resolvedSettings.uniqueID) taken by the sensor")
+        signalCaptured()
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -55,6 +70,7 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        signalCaptured()
         if let error = error ?? firstError {
             completion(.failure(error))
         } else if result.processed == nil && result.raw == nil {

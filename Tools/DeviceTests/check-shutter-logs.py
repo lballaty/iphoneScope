@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# File: Tools/DeviceTests/check-shutter-logs.py
+# Description: Checks the camera phone's diagnostics log after the fast-shutter sweep (-diagShutterTest,
+#              steps R..-fast-* / C..-fast-*, lead ADDITION 2026-12-11 21:30). Per step, from the camera's
+#              own lines between the step's begin and the next step's begin:
+#                - presses: "shutter pressed" = presses made; "shutter ignored" only with the reason
+#                  "N photos still being saved" (any other reason is a FAIL);
+#                - saves: "save done" per picture; "photos saved: N item(s), K with RAW" (no "save FAILED");
+#                - Single ×8: 8 pressed, 8 saved; Burst ×2: 2 saves of 3 photos, frames taken in order;
+#                  RAW ×4: 4 photos each with RAW; adjustment between shots: each photo saved with the
+#                  adjustments it was taken with; Repeat: "repeat finished" and its timelapse saved;
+#                - seconds from each press to "taken by the sensor", and presses per second (from the test).
+#              Prints the photos added to Photos (for the operator's clean-up). Exit 0 = all good, 1 = a FAIL.
+#              Usage: check-shutter-logs.py CAMERA_LOG [REMOTE_LOG] [--since 2026-12-11T19:00:00Z]
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-11
+import json
+import re
+import sys
+
+
+def events(path, since):
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("stage") != "mark" or (since and e.get("time", "") < since):
+                continue
+            out.append(e)
+    return out
+
+
+BEGIN = re.compile(r"^controls test step (\S+) begin")
+SAVED = re.compile(r"^photos saved: (\d+) item\(s\), (\d+) with RAW")
+TAKEN_WITH = re.compile(r"^shot \d+ \(\w+\) taken with picture (.*)$")
+ADJUSTING = re.compile(r"^adjusting \d+ photo\(s\) with picture (.*)$")
+SENSOR = re.compile(r"^capture (\d+) taken by the sensor")
+RATE = re.compile(r"fast shutter (\S+): (\d+) presses in ([\d.]+) s \(([\d.]+) presses/s\)")
+
+
+def windows(evs):
+    """Step id -> its camera events (from its begin to the next step's begin)."""
+    out, current = {}, None
+    for e in evs:
+        m = BEGIN.match(e.get("event", ""))
+        if m:
+            current = m.group(1)
+            out.setdefault(current, [])
+        if current:
+            out[current].append(e)
+    return out
+
+
+def check(name, w, problems, report):
+    ev = [e["event"] for e in w]
+    pressed = [e for e in w if e["event"].startswith("shutter pressed")]
+    ignored = [x for x in ev if x.startswith("shutter ignored")]
+    bad_ignored = [x for x in ignored if not re.search(r"\d+ photos still being saved", x)]
+    saves = [x for x in ev if x.startswith("save done")]
+    saved = [SAVED.match(x) for x in ev if SAVED.match(x)]
+    failed = [x for x in ev if "save FAILED" in x or "Capture failed" in x or "frame failed" in x]
+    lag = []
+    sensor = [(e["ms"], int(SENSOR.match(e["event"]).group(1))) for e in w if SENSOR.match(e["event"])]
+    for p in pressed:
+        after = [ms for ms, _ in sensor if ms >= p["ms"]]
+        if after:
+            lag.append((after[0] - p["ms"]) / 1000)
+    report.append(f"{name}: {len(pressed)} pressed, {len(ignored)} ignored, {len(saves)} saves done, "
+                  f"photos saved {[int(m.group(1)) for m in saved]} (RAW {[int(m.group(2)) for m in saved]}), "
+                  f"press→sensor s {[round(x, 2) for x in lag]}")
+    if bad_ignored:
+        problems.append(f"{name}: shutter ignored for another reason: {bad_ignored}")
+    if failed:
+        problems.append(f"{name}: capture or save failed: {failed}")
+
+    def want(label, expected, actual):
+        if expected != actual:
+            problems.append(f"{name}: {label}: expected {expected}, got {actual}")
+
+    if name.endswith("fast-single-8"):
+        want("shutter pressed", 8, len(pressed))
+        want("saves done", 8, len(saves))
+        want("photos saved", 8, sum(int(m.group(1)) for m in saved))
+    elif name.endswith("fast-burst-twice"):
+        want("shutter pressed", 2, len(pressed))
+        want("burst saves done", 2, len([x for x in saves if x.startswith("save done: burst")]))
+        want("photos saved per burst", [3, 3], [int(m.group(1)) for m in saved])
+        ids = [i for _, i in sensor]
+        if ids != sorted(ids):
+            problems.append(f"{name}: frames taken out of order: {ids}")
+    elif name.endswith("fast-raw-4"):
+        want("shutter pressed", 4, len(pressed))
+        want("photos saved with RAW", [(1, 1)] * 4, [(int(m.group(1)), int(m.group(2))) for m in saved])
+    elif name.endswith("fast-adjustment-between"):
+        want("shutter pressed", 2, len(pressed))
+        taken = [TAKEN_WITH.match(x).group(1) for x in ev if TAKEN_WITH.match(x)]
+        adjusted = [ADJUSTING.match(x).group(1) for x in ev if ADJUSTING.match(x)]
+        want("adjustments saved = adjustments when taken", taken, adjusted)
+        if len(taken) == 2 and not (taken[0].startswith("haze Off") and taken[1].startswith("haze High")):
+            problems.append(f"{name}: expected the first shot with haze Off and the second with High, got {taken}")
+    elif name.endswith("repeat-3-with-timelapse"):
+        finished = [x for x in ev if x.startswith("repeat finished")]
+        if not finished:
+            problems.append(f"{name}: no 'repeat finished' line")
+        if not any(x.startswith("timelapse saved") for x in ev):
+            problems.append(f"{name}: timelapse not saved: {[x for x in ev if 'timelapse' in x]}")
+        report.append(f"{name}: {finished[:1]}")
+    return sum(int(m.group(1)) for m in saved) + len([x for x in ev if x.startswith("timelapse saved")])
+
+
+def main():
+    args = sys.argv[1:]
+    since = ""
+    if "--since" in args:
+        i = args.index("--since")
+        since = args[i + 1]
+        del args[i:i + 2]
+    cam = events(args[0], since)
+    remote = events(args[1], since) if len(args) > 1 else []
+    problems, report = [], []
+    added = 0
+    for name, w in windows(cam).items():
+        if "-fast-" in name or name.endswith("repeat-3-with-timelapse"):
+            added += check(name, w, problems, report)
+    for e in cam + remote:
+        m = RATE.search(e.get("event", ""))
+        if m:
+            report.append(f"{m.group(1)}: {m.group(2)} presses in {m.group(3)} s = {m.group(4)} presses/s")
+    remote_ignored = [e["event"] for e in remote if e["event"].startswith("shutter press ignored")]
+    if remote_ignored:
+        report.append(f"remote shutter presses ignored while waiting for the camera: {len(remote_ignored)}")
+    results = [e["event"] for e in cam + remote if "): step " in e.get("event", "") and ("PASS" in e["event"] or "FAIL" in e["event"])]
+    test_fails = [x for x in results if " FAIL" in x and "-fast-" in x or (" FAIL" in x and "repeat-3" in x)]
+    print(f"fast shutter: {len(problems)} log problem(s), {len(test_fails)} test step FAIL(s); photos added to Photos: {added}")
+    for line in report + problems + test_fails:
+        print(line)
+    return 1 if problems or test_fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
