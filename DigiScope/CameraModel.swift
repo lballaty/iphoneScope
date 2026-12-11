@@ -841,9 +841,21 @@ final class CameraModel: NSObject, ObservableObject {
             // stays put but the app then counted focus as not held, saved no position, and the next
             // launch restored continuous autofocus, which hunts in low light (operator 2026-12-11,
             // at night: "it keeps trying to auto focus"). Lock it at the settled position.
+            // Lock only after the scan has actually run: the camera reports "not adjusting" for a
+            // moment before a single-shot scan starts, and locking then stopped the scan at the old
+            // lens position (device test 2026-12-11 18:20: locked at 0.000 and 1.000 instantly).
             device.observe(\.isAdjustingFocus, options: [.new]) { [weak self] dev, _ in
-                guard !dev.isAdjustingFocus, dev.focusMode == .autoFocus else { return }
-                self?.lockFocusAfterAutofocus()
+                guard let self else { return }
+                if dev.isAdjustingFocus {
+                    if dev.focusMode == .autoFocus { self.autofocusScanRunning.withLock { $0 = true } }
+                    return
+                }
+                let ran = self.autofocusScanRunning.withLock { running -> Bool in
+                    defer { running = false }
+                    return running
+                }
+                guard ran, dev.focusMode == .autoFocus else { return }
+                self.lockFocusAfterAutofocus()
             },
             device.observe(\.exposureMode, options: [.new]) { dev, _ in
                 let mode = dev.exposureMode
@@ -880,14 +892,28 @@ final class CameraModel: NSObject, ObservableObject {
     /// not turn off manual focus"). Auto and AF centre clear it (main).
     private(set) var isManualFocus = false
 
+    /// A single-shot autofocus scan has started and not yet finished (KVO thread).
+    private let autofocusScanRunning = OSAllocatedUnfairLock(initialState: false)
+    /// Lens position when the last single-shot autofocus was asked for, to log how far it moved.
+    private let autofocusStartLens = OSAllocatedUnfairLock<Float>(initialState: 0)
+
     /// 0 = closest, 1 = furthest the lens can go.
     func setLensPosition(_ position: Float) {
         let clamped = max(0, min(1, position))
         lensPosition = clamped
         isManualFocus = true
+        let source = commandSource
         withDevice { d in
-            guard d.isLockingFocusWithCustomLensPositionSupported else { return }
-            d.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
+            guard d.isLockingFocusWithCustomLensPositionSupported else {
+                CaptureDiagnostics.mark("focus set to lens \(clamped) refused: this camera can't lock a lens position")
+                return
+            }
+            // Log what the lens actually reached (not only what was asked), with the source, so
+            // the remote's "link sent" and the camera's result can be matched by time.
+            d.setFocusModeLocked(lensPosition: clamped) { _ in
+                CaptureDiagnostics.mark(String(format: "focus set: asked %.3f, lens now %.3f, mode %@ (asked by %@)",
+                                               clamped, d.lensPosition, Self.focusModeName(d.focusMode), source))
+            }
         }
     }
 
@@ -919,8 +945,11 @@ final class CameraModel: NSObject, ObservableObject {
     func focusAndLock(atDevicePoint point: CGPoint) {
         isManualFocus = false
         let manual = isManualExposure
+        CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f (asked by %@)", point.x, point.y, commandSource))
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
+                self.autofocusStartLens.withLock { $0 = d.lensPosition }
+                self.autofocusScanRunning.withLock { $0 = false }
                 d.focusPointOfInterest = point
                 d.focusMode = .autoFocus
             }
@@ -937,8 +966,9 @@ final class CameraModel: NSObject, ObservableObject {
         withDevice { d in
             guard d.focusMode == .autoFocus, d.isFocusModeSupported(.locked) else { return }
             let lens = d.lensPosition
+            let start = self.autofocusStartLens.withLock { $0 }
             d.focusMode = .locked
-            CaptureDiagnostics.mark(String(format: "autofocus settled at lens %.3f: focus locked there", lens))
+            CaptureDiagnostics.mark(String(format: "autofocus settled at lens %.3f (started at %.3f): focus locked there", lens, start))
         }
     }
 

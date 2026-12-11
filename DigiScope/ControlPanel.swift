@@ -685,7 +685,13 @@ struct ValueSlider: View {
     var labelWidth: CGFloat = 64
     let onChange: (Double) -> Void
 
+    /// The value under the finger while dragging, so the slider doesn't jitter while the camera
+    /// catches up. Dropped once the drag ends, and whenever the camera reports a new value
+    /// while no drag is going on: otherwise a missed "drag ended" left the remote's slider stuck
+    /// and ∞, ± and AF on the other phone no longer showed on it (operator 2026-12-11: "if I
+    /// click infinity … on the iPad … the slider doesn't move although on the phone it seems to").
     @State private var local: Double?
+    @State private var dragging = false
 
     var body: some View {
         let shown = min(max(local ?? value, range.lowerBound), range.upperBound)
@@ -698,10 +704,11 @@ struct ValueSlider: View {
                 value: Binding(get: { shown }, set: { local = $0; onChange($0) }),
                 in: range,
                 onEditingChanged: { editing in
+                    dragging = editing
                     if !editing {
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 600_000_000)
-                            local = nil
+                            if !dragging { local = nil }
                         }
                     }
                 }
@@ -709,6 +716,11 @@ struct ValueSlider: View {
             Text(label(shown))
                 .monospacedDigit()
                 .frame(width: labelWidth, alignment: .trailing)
+        }
+        .onChange(of: value) { _, new in
+            guard !dragging, let held = local, abs(held - new) > 0.0005 else { return }
+            CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
+            local = nil
         }
     }
 }

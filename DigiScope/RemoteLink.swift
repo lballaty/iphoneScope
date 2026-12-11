@@ -227,6 +227,18 @@ final class RemoteLink: NSObject, ObservableObject {
 
     @Published private(set) var connectedPeer: String?
     @Published var remoteState: RemoteState?
+    /// Last camera-controls summary logged by the remote (only changes are logged).
+    private var lastControlsSummary = ""
+
+    /// The camera controls a remote shows, in one comparable line (lens to 3 decimals).
+    static func controlsSummary(_ s: RemoteState) -> String {
+        String(format: "focus %@ lens %.3f, exposure %@%@ %@ ISO %.0f EV %+.1f, zoom %.2f",
+               s.isFocusLocked ? "locked" : "auto", s.lensPosition,
+               s.isManualExposure ? "manual" : "auto", s.isExposureLocked ? " locked" : "",
+               s.exposureDuration >= 1 ? String(format: "%.1f s", s.exposureDuration)
+                                       : String(format: "1/%.0f s", 1 / max(s.exposureDuration, 1e-6)),
+               s.iso, s.exposureBias, s.zoom)
+    }
     /// Remote side: latest live picture from the camera phone.
     @Published private(set) var frame: UIImage?
     /// Remote side: the last photo taken (overview + full-resolution centre).
@@ -623,6 +635,15 @@ extension RemoteLink: MCSessionDelegate {
                 self.onCommand?(command)
             }
             if let state = packet.state {
+                // Camera controls as the remote receives them, so a remote control that doesn't
+                // follow the camera can be matched against the camera's own log (operator
+                // 2026-12-11: "get proper logging in both the remote and the scope camera and
+                // correlate").
+                let controls = Self.controlsSummary(state)
+                if controls != self.lastControlsSummary {
+                    CaptureDiagnostics.mark("link state: controls \(controls)")
+                    self.lastControlsSummary = controls
+                }
                 if let old = self.remoteState {
                     if old.isRepeating != state.isRepeating {
                         CaptureDiagnostics.mark("link state: repeating \(state.isRepeating)")
