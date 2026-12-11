@@ -16,6 +16,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): shown focus = where the lens went; adjustments logged per shot
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode (runLucky in LuckyCapture.swift), Lucky target saved, frames fed to LuckyRunner
 //
 
 import AVFoundation
@@ -82,6 +83,11 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var controlsReadback: ControlsReadback?
     @Published var rawEnabled = false
     @Published var captureMode: CaptureMode = .single
+    /// Lucky mode: Moon or planet (frames taken and kept). Saved with the camera settings.
+    @Published var luckyTarget: LuckyImaging.Target = .moon
+    /// Lucky mode's frame collector (fed from the frame queue) and its own Core Image context.
+    let lucky = LuckyRunner()
+    let luckyContext = CIContext()
     /// Video mode: iOS video stabilization on the live frames (and so the recording). Kept between launches.
     @Published var stabilizeVideo: Bool = UserDefaults.standard.object(forKey: CameraModel.stabilizeKey) as? Bool ?? true
     // Video recording
@@ -529,6 +535,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         s.raw = diagRawUnder ?? rawEnabled
         s.captureMode = diagModeUnder ?? captureMode
+        s.luckyTarget = luckyTarget == .moon ? nil : luckyTarget
         s.motionTrigger = motionTrigger
         s.armed = isArmed ? true : nil
         s.tapAction = tapAction == .focusAndExposure ? nil : tapAction
@@ -641,6 +648,7 @@ final class CameraModel: NSObject, ObservableObject {
         if let lens = s.lockedLensPosition { setLensPosition(lens) }
         setRaw(s.raw)
         setCaptureMode(s.captureMode)
+        setLuckyTarget(s.luckyTarget ?? .moon)
         setMotionTrigger(s.motionTrigger)
         if s.armed == true { setArmed(true) }
     }
@@ -1255,6 +1263,23 @@ final class CameraModel: NSObject, ObservableObject {
         applyVideoStabilization()
     }
 
+    /// How to turn live-stream frames (sensor landscape) upright for a Lucky photo: level with the horizon,
+    /// as photos are (the live view itself always uses portrait).
+    func luckyOrientation() -> CGImagePropertyOrientation {
+        let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
+        switch Int(angle.rounded()) {
+        case 0: return .up
+        case 180: return .down
+        case 270: return .left
+        default: return .right
+        }
+    }
+
+    func setLuckyTarget(_ target: LuckyImaging.Target) {
+        guard !isCapturing else { return }
+        luckyTarget = target
+    }
+
     func setStabilizeVideo(_ on: Bool) {
         stabilizeVideo = on
         UserDefaults.standard.set(on, forKey: Self.stabilizeKey)
@@ -1767,7 +1792,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Keeps a saved photo for the run's timelapse (main). Written to a temporary file on
     /// timelapseQueue, so frames stay on disk, not in memory.
     @MainActor
-    private func collectTimelapseFrame(_ data: Data) {
+    func collectTimelapseFrame(_ data: Data) {
         guard isRepeating, repeatRunSettings.timelapse else { return }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("DigiScope-repeat-\(repeatRunID)-\(repeatFrames.count).heic")
@@ -1903,6 +1928,8 @@ final class CameraModel: NSObject, ObservableObject {
                 break
             case .stack:
                 try await runStack()
+            case .lucky:
+                await runLucky()
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
@@ -2036,7 +2063,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// Focus, exposure and white balance modes before a stack, so they can be restored.
-    private struct HeldModes {
+    struct HeldModes {
         var focus: AVCaptureDevice.FocusMode
         var exposure: AVCaptureDevice.ExposureMode
         var whiteBalance: AVCaptureDevice.WhiteBalanceMode
@@ -2044,7 +2071,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Locks focus, exposure and white balance where they are continuous, so every frame of a stack
     /// matches. Runs before the first frame (same serial queue as the captures).
-    private func holdCameraSettings() async -> HeldModes? {
+    func holdCameraSettings() async -> HeldModes? {
         await withCheckedContinuation { (continuation: CheckedContinuation<HeldModes?, Never>) in
             sessionQueue.async {
                 guard let d = self.device else {
@@ -2070,7 +2097,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Puts back only the modes that were continuous before the stack. One-shot (tap) focus and
     /// exposure, manual exposure and anything already locked stay as they are.
-    private func restoreCameraSettings(_ held: HeldModes?) {
+    func restoreCameraSettings(_ held: HeldModes?) {
         guard let held else { return }
         withDevice { d in
             if held.focus == .continuousAutoFocus, d.isFocusModeSupported(.continuousAutoFocus) {
@@ -2150,7 +2177,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// "Save failed: X" -> "X", for the shorter warning text.
-    private static func reason(_ message: String) -> String {
+    static func reason(_ message: String) -> String {
         message.hasPrefix("Save failed: ") ? String(message.dropFirst("Save failed: ".count)) : message
     }
 
@@ -2340,7 +2367,8 @@ final class CameraModel: NSObject, ObservableObject {
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
             tapAction: tapAction,
-            diagnosticsSupported: true
+            diagnosticsSupported: true,
+            luckyTarget: luckyTarget
         )
     }
 
@@ -2424,6 +2452,7 @@ final class CameraModel: NSObject, ObservableObject {
             frameQueue.async { self.awaitingAck = false }
         case .setRaw(let on): setRaw(on)
         case .setCaptureMode(let mode): setCaptureMode(mode)
+        case .setLuckyTarget(let target): setLuckyTarget(target)
         case .setStabilizeVideo(let on): setStabilizeVideo(on)
         case .setMotionTrigger(let sensitivity): setMotionTrigger(sensitivity)
         case .setArmed(let on): setArmed(on)
@@ -2561,6 +2590,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     private func handleFrame(_ sampleBuffer: CMSampleBuffer) {
+        if lucky.isActive, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            lucky.offer(pixelBuffer)
+        }
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
             lastFrameSize = (CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb))
         }

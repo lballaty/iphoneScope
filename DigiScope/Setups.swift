@@ -10,6 +10,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): user text in log lines marked for redaction
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky target compared when a configuration is checked
 //
 
 import Foundation
@@ -59,6 +60,7 @@ struct CameraConfiguration: Codable, Equatable {
         }
         if a.raw != b.raw { out.append("RAW") }
         if a.captureMode != b.captureMode { out.append("mode") }
+        if (a.luckyTarget ?? .moon) != (b.luckyTarget ?? .moon) { out.append("Lucky target") }
         if a.motionTrigger != b.motionTrigger { out.append("trigger") }
         if (a.armed == true) != (b.armed == true) { out.append("armed") }
         if picture != other.picture { out.append("picture adjustments") }

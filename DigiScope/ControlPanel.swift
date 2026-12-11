@@ -10,6 +10,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): focus ± moves one lens position (1/255)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and its Moon/Planet target; Mode label gives way at 320 pt
 //
 
 import SwiftUI
@@ -297,14 +298,28 @@ struct ControlPanel: View {
 
     private var shootPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Mode").frame(width: 60, alignment: .leading)
-                Picker("Mode", selection: ControlProbe.binding("Mode", scope: "panel", enabled: !(state.isRecording || state.isRepeating),
-                                                               Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
-                    ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            // Five modes may not fit beside the label at 320 pt (Display Zoom): the label then gives way.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Mode").frame(width: 60, alignment: .leading)
+                    modePicker
                 }
-                .pickerStyle(.segmented)
-                .disabled(state.isRecording || state.isRepeating)
+                modePicker
+            }
+            if state.captureMode == .lucky {
+                HStack {
+                    Text("Target")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: 60, alignment: .leading)
+                    Picker("Lucky target", selection: ControlProbe.binding("Lucky target", scope: "panel", enabled: !state.isCapturing,
+                                                                           Binding(get: { state.luckyTarget ?? .moon },
+                                                                                   set: { send(.setLuckyTarget($0)) }))) {
+                        ForEach(LuckyImaging.Target.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(state.isCapturing)
+                }
             }
             repeatRow
             HStack {
@@ -332,7 +347,8 @@ struct ControlPanel: View {
                     Text("Stabilize video")
                 }
                 .disabled(state.isRecording)
-            } else {
+            } else if state.captureMode != .lucky {
+                // Lucky shows its Target row instead (no RAW there), so the panel keeps its height.
                 Toggle(isOn: ControlProbe.binding("RAW", scope: "panel", enabled: state.rawSupported && state.captureMode == .single,
                                                   Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
                     Text("RAW (DNG) too")
@@ -346,6 +362,16 @@ struct ControlPanel: View {
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var modePicker: some View {
+        Picker("Mode", selection: ControlProbe.binding("Mode", scope: "panel", enabled: !(state.isRecording || state.isRepeating),
+                                                       Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
+            ForEach(CaptureMode.offered(cameraHasLucky: state.luckyTarget != nil), id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .disabled(state.isRecording || state.isRepeating)
+        .accessibilityLabel("Mode")
     }
 
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
@@ -382,6 +408,10 @@ struct ControlPanel: View {
             return "Stack takes \(CameraModel.stackCount) photos, lines up the \(CameraModel.stackKeep) sharpest and combines them into one with much less grain. Still subjects only. No RAW."
         case .video:
             return "The shutter starts and stops a video (no sound). Picture adjustments are applied. Stabilizing smooths shake but crops slightly."
+        case .lucky:
+            let t = state.luckyTarget ?? .moon
+            let keep = LuckyImaging.keepCount(of: t.frameCount, fraction: t.keepFraction)
+            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the \(t == .moon ? "Moon" : "planet")."
         case .single:
             break
         }

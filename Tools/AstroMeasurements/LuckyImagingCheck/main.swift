@@ -9,11 +9,14 @@
 //                 comparison only.
 //              2. Edge cases: dark frames are refused with a reason, one frame comes back as itself, the
 //                 streaming selector keeps exactly the best N, and the score ignores brightness changes.
+//              2b. The app's frame collector (LuckyRunner) fed camera-format (4:2:0) frames at 30 a second: every
+//                 frame counted, the best kept, faithful frame copies, the in-app brightness self-check, and the
+//                 saved HEIC with the setup in its description and the shutter and ISO in EXIF.
 //              3. Real material (optional): a folder of photos or a video (.mov/.mp4) -> stacked PNG + report.
 //              Exit status 0 = all gates passed.
 //              Build and run (from the repo root; keep outputs out of git):
 //                swiftc -O -o /tmp/lucky-check Tools/AstroMeasurements/LuckyImagingCheck/main.swift \
-//                  DigiScope/LuckyImaging.swift DigiScope/PhotoStacker.swift
+//                  DigiScope/LuckyImaging.swift DigiScope/LuckyRunner.swift DigiScope/PhotoStacker.swift
 //                /tmp/lucky-check                                  (synthetic gates)
 //                /tmp/lucky-check <folder|video> [keep fraction] [output.png]   (real frames)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
@@ -304,6 +307,89 @@ func runEdgeCases() {
     }
 }
 
+// MARK: - The app's frame collector and the saved photo
+
+/// A frame as the camera delivers it: 4:2:0 YUV in a pixel buffer.
+func cameraBuffer(_ img: CIImage) -> CVPixelBuffer? {
+    var pb: CVPixelBuffer?
+    let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
+    guard CVPixelBufferCreate(nil, Int(img.extent.width), Int(img.extent.height),
+                              kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, attrs, &pb) == kCVReturnSuccess, let pb
+    else { return nil }
+    context.render(img, to: pb)
+    return pb
+}
+
+func waitFor(_ seconds: Double, until done: () -> Bool) {
+    let end = Date().addingTimeInterval(seconds)
+    while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+}
+
+func runCollector() {
+    print("\n== The app's frame collector (LuckyRunner), fed 4:2:0 camera frames at 30 a second")
+    let s = makeFrames(planetTruth(), count: 60, seed: 5, noise: 0.04)
+    let buffers = s.frames.compactMap(cameraBuffer)
+    gate(buffers.count == 60, "60 synthetic frames turned into camera-format buffers")
+    let runner = LuckyRunner()
+    var summary: LuckyRunner.Summary?
+    var progressSeen = 0
+    let plan = LuckyRunner.Plan(target: .planet, frames: 60, keep: 3, orientation: .up)
+    runner.start(plan, progress: { progressSeen = $0 }) { summary = $0 }
+    gate(runner.isActive, "collector is active once started")
+    let feeder = DispatchQueue(label: "feeder")
+    feeder.async {
+        for b in buffers { runner.offer(b); Thread.sleep(forTimeInterval: 1.0 / 30) }
+        // As in the app: frames keep coming until the run has what it needs or its time limit ends it.
+        Thread.sleep(forTimeInterval: 0.5)
+        if runner.isActive { runner.finish(reason: "time limit (test)") }
+    }
+    waitFor(20) { summary != nil }
+    guard let r = summary else { gate(false, "collector finished"); return }
+    let unusable = r.unmeasured.values.reduce(0, +)
+    print(String(format: "  %@ after %.2f s: received %d (%.1f/s), scored %d (%.1f/s), skipped while scoring %d, unusable %d, progress shown %d",
+                 r.stopReason, r.seconds, r.received, r.receivedPerSecond, r.measured, r.usablePerSecond, r.skippedBusy, unusable, progressSeen))
+    gate(r.received == 60 && r.measured + r.skippedBusy + unusable == 60, "every frame counted: scored + skipped + unusable = received = 60")
+    gate(r.skippedBusy > 0 || r.stopReason == "all frames taken", "a run with nothing skipped ends with all frames taken")
+    gate(r.kept.count == 3 && r.kept.map(\.measure.quality) == r.kept.map(\.measure.quality).sorted(by: >),
+         "keeps 3, best first")
+    gate(!runner.isActive, "collector is idle after the run")
+    if let best = r.kept.first, let i = s.frames.indices.min(by: { s.sigma[$0] < s.sigma[$1] }) {
+        print(String(format: "  sharpest kept score %.2f; truly sharpest frame #%d blur %.2f px", best.measure.quality, i, s.sigma[i]))
+    }
+    // The copy must be a faithful frame (the camera's buffer goes back to its pool at once).
+    if let first = buffers.first, let copy = LuckyRunner.copy(first) {
+        let a = luminance(CIImage(cvPixelBuffer: first), rect: CGRect(x: 0, y: 0, width: W, height: H))
+        let b = luminance(CIImage(cvPixelBuffer: copy), rect: CGRect(x: 0, y: 0, width: W, height: H))
+        let diff = zip(a, b).map { abs($0 - $1) }.max() ?? 1
+        gate(diff == 0 && copy != first, "frame copy is a separate, identical buffer")
+    } else {
+        gate(false, "frame copy is a separate, identical buffer")
+    }
+    // Combining what the collector kept, and the photo that is saved.
+    guard let combined = LuckyImaging.combine(r.kept.map(\.image), measures: r.kept.map(\.measure), context: context) else {
+        gate(false, "kept frames combine"); return
+    }
+    if let check = LuckyImaging.brightnessCheck(combined, frames: r.kept.map(\.image), context: context) {
+        gate(abs(check.stack / check.frames - 1) < 0.01, String(format: "in-app brightness self-check passes (%.4f vs %.4f)", check.stack, check.frames))
+    }
+    let record = LuckyImaging.Record(target: .planet, kept: 3, scored: r.measured, exposureSeconds: 1.0 / 250, iso: 640,
+                                     zoom: 2, lensPosition: 0.812, configuration: "Planets", taken: Date(timeIntervalSince1970: 1_797_033_600))
+    guard let data = LuckyImaging.encodeHEIC(combined.image, record: record, context: context),
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    else { gate(false, "photo encodes as HEIC and reads back"); return }
+    let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+    let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+    let w = props[kCGImagePropertyPixelWidth] as? Int, h = props[kCGImagePropertyPixelHeight] as? Int
+    print("  photo: \(data.count) bytes, \(w ?? 0)x\(h ?? 0), \"\(tiff[kCGImagePropertyTIFFImageDescription] as? String ?? "")\"")
+    gate(CGImageSourceGetType(source) as String? == "public.heic" && w == W && h == H, "photo is HEIC at full frame size")
+    gate(tiff[kCGImagePropertyTIFFImageDescription] as? String == record.text
+         && record.text == "justScope Lucky Planet: best 3 of \(r.measured) frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Planets",
+         "photo records the setup in its description")
+    gate(abs((exif[kCGImagePropertyExifExposureTime] as? Double ?? 0) - 0.004) < 1e-6
+         && (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int]) == [640], "photo's EXIF has the shutter and ISO")
+}
+
 // MARK: - Real material
 
 func loadFrames(_ path: String) -> [CIImage] {
@@ -346,9 +432,9 @@ func runReal(_ path: String, fraction: Double, outPath: String?) {
     let t0 = Date()
     let out = LuckyImaging.process(frames, fraction: fraction, context: context)
     let reasons = Dictionary(grouping: out.unmeasured) { LuckyImaging.measure(frames[$0], context: context).failure?.rawValue ?? "?" }
-    print(String(format: "  measured %d, unmeasured %d %@, kept %d (%.0f%%) in %.1f s",
+    print(String(format: "  measured %d, unmeasured %d%@, kept %d (%.0f%%) in %.1f s",
                  frames.count - out.unmeasured.count, out.unmeasured.count,
-                 reasons.isEmpty ? "" : "\(reasons.mapValues(\.count))", out.kept.count, fraction * 100,
+                 reasons.isEmpty ? "" : " \(reasons.mapValues(\.count))", out.kept.count, fraction * 100,
                  Date().timeIntervalSince(t0)))
     guard let r = out.result else { print("  could not combine"); exit(1) }
     let q = out.measures.compactMap { $0?.quality }.sorted()
@@ -375,6 +461,21 @@ if args.count >= 2 {
 let planet = planetTruth(), moon = moonTruth()
 let planetWindow = CGRect(x: W / 2 - 80, y: H / 2 - 80, width: 160, height: 160)
 let moonWindow = CGRect(x: W / 2 - 200, y: H / 2 - 200, width: 400, height: 400)
+if let dir = ProcessInfo.processInfo.environment["LUCKY_WRITE_FRAMES"] {
+    // Writes 40 synthetic Moon frames as PNG, to try the real-material path on files.
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let s = makeFrames(moon, count: 40, seed: 3, noise: 0.015)
+    for (i, f) in s.frames.enumerated() {
+        let url = URL(fileURLWithPath: dir).appendingPathComponent(String(format: "frame-%03d.png", i))
+        if let cg = context.createCGImage(f, from: f.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!),
+           let d = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) {
+            CGImageDestinationAddImage(d, cg, nil)
+            CGImageDestinationFinalize(d)
+        }
+    }
+    print("wrote 40 frames to \(dir)")
+    exit(0)
+}
 if ProcessInfo.processInfo.environment["LUCKY_SWEEP"] != nil {
     // Information only: how noise and the keep fraction trade off (gates are not meaningful here).
     for noise in [0.015, 0.04] { for fraction in [0.03, 0.05, 0.1, 0.2] {
@@ -387,5 +488,6 @@ if ProcessInfo.processInfo.environment["LUCKY_SWEEP"] != nil {
 runScene("Planet", truth: planet, seed: 1, window: planetWindow, noise: 0.04, fraction: LuckyImaging.Target.planet.keepFraction)
 runScene("Moon", truth: moon, seed: 2, window: moonWindow, noise: 0.015, fraction: LuckyImaging.Target.moon.keepFraction)
 runEdgeCases()
+runCollector()
 print(failures.isEmpty ? "\nALL GATES PASSED" : "\n\(failures.count) GATE(S) FAILED:\n  " + failures.joined(separator: "\n  "))
 exit(failures.isEmpty ? 0 : 1)

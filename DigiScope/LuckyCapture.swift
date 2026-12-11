@@ -1,0 +1,144 @@
+//
+// File: DigiScope/LuckyCapture.swift
+// Description: Lucky mode on the camera phone (Moon and planets). One shutter press takes the target's
+//              number of frames from the live video stream at its full rate (about 30 a second), scores each
+//              as it arrives (LuckyImaging.measure), keeps only the best few in memory, then aligns and
+//              averages them, applies the picture adjustments and saves one photo with the setup recorded.
+//              Focus, exposure and white balance are held for the run, as for Stack.
+//              Every run logs: the frame rate reached, frames skipped because scoring was still busy, frames
+//              with nothing bright in them, the scores, the alignment, the time taken and the outcome. These
+//              numbers answer whether the video stream or fast photos give more usable frames on a device.
+//              Self-checks (logged "SELF-CHECK"): the run reached its frames or its time limit, brightness
+//              was kept by the averaging, and at least one frame was usable.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
+// Created: 2026-12-11
+//
+
+import AVFoundation
+import CoreImage
+import ImageIO
+import os
+
+extension CameraModel {
+    /// Lucky: frames from the live stream, the best kept, aligned, averaged, saved as one photo.
+    @MainActor
+    func runLucky() async {
+        // Test mode only (-diagCapture YES): -diagLuckyTarget moon|planet and -diagLuckyFrames N for this run,
+        // never saved as the user's choice.
+        let target = CaptureDiagnostics.luckyTarget ?? luckyTarget
+        let frames = CaptureDiagnostics.luckyFrames ?? target.frameCount
+        let plan = LuckyRunner.Plan(target: target, frames: frames,
+                                    keep: LuckyImaging.keepCount(of: frames, fraction: target.keepFraction),
+                                    orientation: luckyOrientation())
+        let shutterText = exposureDuration > 0 ? String(format: "1/%.0f s", 1 / exposureDuration) : "?"
+        CaptureDiagnostics.mark(String(format: "lucky start: target %@, %d frames, keep %d, shutter %@, ISO %.0f, zoom %.2f, focus %@",
+                                       target.rawValue, plan.frames, plan.keep, shutterText, iso, zoom,
+                                       isFocusLocked ? String(format: "locked %.3f", lensPosition) : "auto"))
+        // Air moves in hundredths of a second: longer shutters blur every frame the same way.
+        if exposureDuration > LuckyImaging.longestUsefulShutter {
+            CaptureDiagnostics.mark("lucky warning: shutter \(shutterText) is long for lucky imaging (1/100 s or faster recommended)", level: .warning)
+            show("Lucky works best at 1/100 s or faster (now \(shutterText))")
+        }
+        warningMonitor.checkStorage()
+        let held = await holdCameraSettings()
+        CaptureDiagnostics.mark("lucky: settings held")
+
+        let summary: LuckyRunner.Summary = await withCheckedContinuation { continuation in
+            lucky.start(plan, progress: { [weak self] n in self?.burstProgress = n }) { continuation.resume(returning: $0) }
+            // Time limit: twice the time the frames need at 30 a second, plus 10 s.
+            let limit = Double(plan.frames) / 30 * 2 + 10
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
+                guard let self, self.lucky.isActive else { return }
+                self.lucky.finish(reason: String(format: "time limit %.0f s", limit))
+            }
+        }
+        restoreCameraSettings(held)
+        burstProgress = nil
+        logLuckyFrames(summary)
+
+        guard !summary.kept.isEmpty else {
+            let why = summary.unmeasured.max { $0.value < $1.value }?.key ?? "no frames arrived"
+            CaptureDiagnostics.mark("lucky failed: no usable frame (\(why)); SELF-CHECK FAIL: at least one usable frame", level: .error)
+            show("Lucky: nothing to stack – centre the Moon or planet and check exposure")
+            return
+        }
+        show("Lining up \(summary.kept.count) sharpest of \(summary.measured)…")
+        let settings = picture
+        let sink = reviewSink
+        let record = luckyRecord(summary)
+        let context = luckyContext
+        let combineStarted = Date()
+        let made = await Task.detached(priority: .userInitiated) { () -> (data: Data?, result: LuckyImaging.Result?, brightness: (Double, Double)?) in
+            let kept = summary.kept
+            guard let result = LuckyImaging.combine(kept.map(\.image), measures: kept.map(\.measure), context: context)
+            else { return (nil, nil, nil) }
+            let brightness = LuckyImaging.brightnessCheck(result, frames: kept.map(\.image), context: context)
+            let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
+            let data = LuckyImaging.encodeHEIC(adjusted, record: record, context: context)
+            if let data, let review = PhotoTools.reviewPayload(data, context: context) { sink?(review) }
+            return (data, result, brightness)
+        }.value
+        let combineSeconds = Date().timeIntervalSince(combineStarted)
+        guard let data = made.data, let result = made.result else {
+            CaptureDiagnostics.mark(String(format: "lucky failed: %d kept frames could not be combined or encoded (%.1f s)",
+                                           summary.kept.count, combineSeconds), level: .error)
+            show("Lucky failed: the frames could not be combined")
+            return
+        }
+        let shifts = result.shifts.map { hypot($0.x, $0.y) }
+        CaptureDiagnostics.mark(String(format: "lucky combined: used %d, rejected %d (alignment), largest shift %.1f px, %.1f s",
+                                       result.used.count, result.rejected.count, shifts.max() ?? 0, combineSeconds))
+        if let (stack, frames) = made.brightness {
+            let ok = frames > 0 && abs(stack / frames - 1) < 0.05
+            CaptureDiagnostics.mark(String(format: "lucky SELF-CHECK %@: brightness kept by averaging (stack %.4f, frames %.4f)",
+                                           ok ? "PASS" : "FAIL", stack, frames), level: ok ? .info : .error)
+        }
+        let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+        CaptureDiagnostics.mark(saveError == nil ? "lucky saved (\(data.count) bytes)" : "lucky save failed: \(saveError ?? "")",
+                                level: saveError == nil ? .info : .error)
+        if let saveError {
+            warningMonitor.saveFailed("Lucky photo not saved – \(Self.reason(saveError))")
+        } else {
+            collectTimelapseFrame(data)
+            show("Saved Lucky \(target.rawValue): best \(result.used.count) of \(summary.measured)")
+        }
+    }
+
+    /// The run's frame numbers, one line (and the self-check on the frame count).
+    private func logLuckyFrames(_ s: LuckyRunner.Summary) {
+        let q = s.qualities.sorted()
+        let spread = q.isEmpty ? "none" : String(format: "best %.2f, median %.2f, worst %.2f, kept down to %.2f",
+                                                  q.last!, q[q.count / 2], q.first!, s.kept.last?.measure.quality ?? 0)
+        let unmeasured = s.unmeasured.isEmpty ? "none" : s.unmeasured.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+        CaptureDiagnostics.mark(String(format: "lucky frames: %@ after %.1f s; received %d (%.1f/s), scored %d (%.1f/s usable), skipped while scoring %d, unusable: %@; scores %@; object %.0f px%@",
+                                       s.stopReason, s.seconds, s.received, s.receivedPerSecond, s.measured, s.usablePerSecond,
+                                       s.skippedBusy, unmeasured, spread, s.kept.first?.measure.objectSide ?? 0,
+                                       s.kept.first?.measure.filled == true ? " (fills the frame)" : ""))
+        let reached = s.stopReason == "all frames taken"
+        CaptureDiagnostics.mark("lucky SELF-CHECK \(reached ? "PASS" : "FAIL"): \(s.plan.frames) frames handled (\(s.stopReason))",
+                                level: reached ? .info : .warning)
+    }
+
+    /// What the photo records about how it was made.
+    private func luckyRecord(_ s: LuckyRunner.Summary) -> LuckyImaging.Record {
+        LuckyImaging.Record(target: s.plan.target, kept: s.kept.count, scored: s.measured,
+                            exposureSeconds: exposureDuration, iso: iso, zoom: Double(zoom),
+                            lensPosition: isFocusLocked ? lensPosition : nil,
+                            configuration: setups.selectedConfiguration, taken: s.started)
+    }
+}
+
+extension CaptureDiagnostics {
+    /// -diagLuckyTarget moon|planet (test mode only).
+    static var luckyTarget: LuckyImaging.Target? {
+        guard isEnabled, let v = UserDefaults.standard.string(forKey: "diagLuckyTarget") else { return nil }
+        return LuckyImaging.Target(rawValue: v.capitalized)
+    }
+
+    /// -diagLuckyFrames N (test mode only; 10...2000).
+    static var luckyFrames: Int? {
+        guard isEnabled else { return nil }
+        let n = UserDefaults.standard.integer(forKey: "diagLuckyFrames")
+        return n > 0 ? min(2000, max(10, n)) : nil
+    }
+}

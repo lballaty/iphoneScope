@@ -650,6 +650,24 @@ final class ControlsTest {
                 [Self.same("mode", mode, c.cam?.captureMode)]
             }
         }
+        // Lucky (build 5): the mode, then its Moon / Planet target both ways, back to the target found.
+        if initial.luckyTarget != nil {
+            await step("mode-lucky") { await self.choose("Mode", CaptureMode.lucky) } expect: { c in
+                [Self.same("mode", .lucky, c.cam?.captureMode)]
+            }
+            let found = initial.luckyTarget ?? .moon
+            let other: LuckyImaging.Target = found == .moon ? .planet : .moon
+            for t in [other, found] {
+                await step("lucky-target-\(t.rawValue.lowercased())") { await self.choose("Lucky target", t) } expect: { c in
+                    [Self.same("Lucky target", t, c.cam?.luckyTarget)]
+                }
+            }
+            await step("mode-single-after-lucky") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+                [Self.same("mode", .single, c.cam?.captureMode)]
+            }
+        } else {
+            await step("mode-lucky") { "SKIP – the camera phone's build has no Lucky mode" }
+        }
         if d.shown()?.rawSupported == true {
             let raw = !(d.shown()?.rawEnabled ?? false)
             await step("raw-\(raw ? "on" : "off")") { await self.choose("RAW", raw) } expect: { c in

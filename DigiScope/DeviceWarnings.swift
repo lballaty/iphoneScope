@@ -121,7 +121,7 @@ extension RemoteState {
         let starts: Bool
         switch command {
         case .record(let start, _), .repeatRun(let start, _): starts = start
-        case .shutter: starts = captureMode == .stack
+        case .shutter: starts = captureMode == .stack || captureMode == .lucky
         default: starts = false
         }
         guard starts,

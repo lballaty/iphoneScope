@@ -1,0 +1,91 @@
+# Night & astro (build 5, part 1)
+
+**File:** Design/Night-and-Astro.md
+**Description:** How the build 5 night and astro features work (Lucky mode first), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
+**Created:** 2026-12-11
+**Last Updated:** 2026-12-11
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-astro)
+
+## 1. Lucky mode (Moon and planets)
+
+### How it works
+
+Moving air blurs the Moon and planets by a different amount from one moment to the next. Lucky imaging takes many short frames, keeps the few that the air left sharp, lines them up and averages them.
+
+- **Frames:** from the live video stream at its full rate (about 30 a second, 1128 × 1504 on an iPhone 12), not from photos. Photos at speed priority come several times slower. Which gives more *usable* frames is measured on the device: every run logs the rate (see 1.4).
+- **Score per frame** (`LuckyImaging.measure`): find the bright object (planet disc, or the Moon filling the frame), then take its gradient energy divided by its signal energy, after a light 3 × 3 smoothing. Dividing by the signal makes the score ignore brightness flicker (scintillation). The smoothing stops sensor noise counting as detail. The score rewards a crisp planet edge and bands, and crisp craters along the Moon's terminator.
+- **Keeping the best:** only the best N frames stay in memory while the frames stream in (`LuckyImaging.Selector`). A 400-frame run never holds more than 20 frames.
+- **Aligning:** translation onto the sharpest frame. For a planet, the coarse step uses the object's centre; for a Moon close-up, a two-level search on small copies. Then a ±4 px search at full resolution, with sub-pixel refinement on brightness-normalised windows. Patch-by-patch alignment for the Moon's surface is a later step.
+- **Averaging:** the Stack's own mean (`PhotoStacker.average`), then the picture adjustments, then one HEIC photo.
+- **Setup recorded in the photo:** description and EXIF user comment, for example `justScope Lucky Moon: best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon`. The shutter, ISO and time also go into EXIF. Worker-steady's setup metadata (caption and XMP, build 4) should replace this when it reaches main.
+- **Settings held:** focus, exposure and white balance are held for the run, as for Stack.
+
+| Target | Frames | Kept | Why |
+|---|---|---|---|
+| Moon | 200 | 10 % (20) | Bright, quiet frames: averaging more frames lowers grain, and the Moon's blur is milder at its size. |
+| Planet | 400 | 5 % (20) | Small and dim, so short exposures at high ISO make noisy frames; only the sharpest few are worth keeping. |
+
+### Mac evidence (`Tools/AstroMeasurements/LuckyImagingCheck`, 2026-12-11)
+
+Synthetic runs of 120 frames each, 720 × 960. Seeing blur σ varied per frame from 0.6 to 6 px (log-normal around 2.2 px). The frames also had drift with ±2.5 px jitter, ±15 % brightness flicker and sensor noise. 31 gates in all; every one passes:
+
+| | Planet (noise 4 %, keep 5 %) | Moon (noise 1.5 %, keep 10 %) |
+|---|---|---|
+| Score against the true blur (Spearman) | −0.995 | −0.999 |
+| Kept frames among the truly sharpest 2N | 100 % | 100 % |
+| Alignment error against the known shifts | RMS 0.031 px, worst 0.049 px | RMS 0.012 px, worst 0.023 px |
+| Error against the true picture: Lucky | **0.0208** | **0.0061** |
+| … sharpest single frame | 0.0274 | 0.0104 |
+| … all 120 frames averaged (perfectly aligned) | 0.0376 | 0.0150 |
+| … today's Stack (Vision alignment) on the same kept frames | 0.0237 | 0.0077 |
+| Time on a Mac (score 120 frames + combine) | 0.23 s | 0.33 s |
+
+Also checked:
+- **Edge cases:** dark frames are refused with their reason; one frame comes back as itself; the selector keeps exactly the best N; the score is unchanged at 70 % brightness.
+- **The app's frame collector:** fed 4:2:0 camera-format frames at 30 a second, it counts every frame and keeps the best, best first. Its frame copies are identical and separate from the camera's buffers, so the camera's pool is never held.
+- **The in-app brightness self-check** passes.
+- **The saved HEIC** carries the setup text and the shutter and ISO.
+
+**Finding (keep fraction):** with quiet frames (noise 1.5 %), the planet's single sharpest frame beat every Lucky stack. Keeping 3 % scored 0.0181 against the single frame's 0.0173. With realistically noisy frames (4 %), Lucky won at 3–10 % and was best at 5 %. Hence 5 % for planets. On real frames, the Picture → Detail adjustment (sharpening) is expected to add the rest, as in desktop lucky-imaging software.
+
+Re-run:
+
+```
+swiftc -O -o /tmp/lucky-check Tools/AstroMeasurements/LuckyImagingCheck/main.swift DigiScope/LuckyImaging.swift DigiScope/LuckyRunner.swift DigiScope/PhotoStacker.swift
+/tmp/lucky-check                                   # gates
+LUCKY_SWEEP=1 /tmp/lucky-check                     # keep fraction × noise table
+/tmp/lucky-check <folder of photos | video file> [keep fraction] [out.png]   # real frames
+```
+
+### 1.4 Logging, self-checks and tests
+
+- **Every run logs one line**, `lucky frames: …`, with the frames received, the rate, frames scored, frames skipped while scoring was busy, unusable frames by reason, the score spread and the object size. The device test prints these lines: they are the frame-rate measurement.
+- **Also logged:** the start (target, frames, keep, shutter, ISO, zoom, focus), a warning when the shutter is longer than 1/60 s, `lucky combined` (used, rejected, largest shift, time), and `lucky saved` or `lucky failed`.
+- **Self-checks:** `lucky SELF-CHECK PASS/FAIL` for the frame count reached (or the time limit, which is twice the frames' time at 30 a second plus 10 s), for brightness kept by the averaging (within 5 %), and for at least one usable frame.
+- **User actions:** the mode and the Moon/Planet target come in through the command layer like every other control. They are logged with their source (camera phone or remote) through the existing touch and command logging.
+- **Device test:** `Tools/DeviceTests/lucky.sh`, part `lucky` of `run-all.sh`. It does a Moon run and a planet run, pointed at anything bright, and checks both self-checks, the save, and that nothing failed.
+- **All-controls sweep:** Lucky mode and its target both ways (`mode-lucky`, `lucky-target-*`), from either phone. It is skipped for a camera phone without Lucky.
+
+### Limits and open points
+
+- **Both phones need the Lucky build.** A remote on an older build cannot read a camera state whose mode is Lucky. A remote never offers Lucky to a camera phone that lacks it.
+- **Not yet measured on a device:** the frame rate and scoring time on an iPhone 12 (scoring may skip frames), heat over a 400-frame run, and how many frames a real planet drifts out of.
+- **Device slot needed:** one short run of `lucky.sh` on the wired iPhone 12, indoors at anything bright, for the frame-rate measurement. Clear-night tests need the operator.
+- **Lucky's resolution** is the live stream's (1128 × 1504 on an iPhone 12), not the photo's. For a planet this is enough, since it covers a small part of the frame. A higher-resolution stream for Lucky is a later option.
+- **The 320 pt layout is unchecked:** the Mode row's label gives way when five modes don't fit (`ViewThatFits`). Check this on the device in the slot (not in a simulator).
+
+## README sections (to fold into README.md at merge)
+
+### For "The control panel → Shoot" (after Stack)
+
+> **Lucky** (Moon and planets): one press takes 200 frames (Moon) or 400 frames (Planet) from the live picture in a few seconds. The app keeps the sharpest 20, the moments the air was steadiest, lines them up and combines them into one photo. Choose **Moon** or **Planet** under **Target**.
+> - Use a short shutter, 1/100 s or faster (Exposure → Manual).
+> - Lock the focus first.
+> - Keep the Moon or planet near the middle: it drifts across the view, because the scope doesn't track the sky.
+>
+> The photo's description records how it was made (frames kept, shutter, ISO, zoom, focus). Picture → Detail sharpens the result further. Lucky works on both phones. As with Stack, the shutter is busy until the photo has been combined and saved.
+
+### For "Roadmap → Build 5"
+
+> Lucky mode for the Moon and planets is in development (`feat/astro`).

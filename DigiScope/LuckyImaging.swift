@@ -19,6 +19,7 @@
 //
 
 import CoreImage
+import ImageIO
 
 enum LuckyImaging {
     /// One frame's measurement.
@@ -265,6 +266,91 @@ enum LuckyImaging {
         let result = Result(image: r.image, reference: kept[r.reference], used: r.used.map { kept[$0] },
                             rejected: r.rejected.map { kept[$0] }, shifts: r.shifts)
         return (result, measures, kept, unmeasured)
+    }
+
+    // MARK: - Checking and saving the result
+
+    /// Shutters longer than this blur every frame the same way, so there is little luck to pick from.
+    static let longestUsefulShutter = 1.0 / 60
+
+    /// Mean brightness of the stack and of the frames it used (each moved onto the reference), over the
+    /// reference window. Equal within a few percent unless the averaging went wrong (self-check).
+    static func brightnessCheck(_ result: Result, frames: [CIImage], context: CIContext) -> (stack: Double, frames: Double)? {
+        guard result.used.count == result.shifts.count, !result.used.isEmpty else { return nil }
+        let e = result.image.extent
+        let window = windowRect(around: CGPoint(x: e.midX, y: e.midY), in: e)
+        func mean(_ img: CIImage) -> Double {
+            let g = grey(img, rect: window, scale: 1, width: Int(window.width), height: Int(window.height), context: context)
+            return g.isEmpty ? 0 : Double(g.reduce(0, +)) / Double(g.count)
+        }
+        var total = 0.0
+        for (k, i) in result.used.enumerated() where i < frames.count {
+            total += mean(frames[i].transformed(by: CGAffineTransform(translationX: result.shifts[k].x, y: result.shifts[k].y))
+                .clampedToExtent().cropped(to: e))
+        }
+        return (mean(result.image), total / Double(result.used.count))
+    }
+
+    /// How a lucky photo was made, written into the photo.
+    struct Record {
+        var target: Target
+        var kept: Int
+        var scored: Int
+        var exposureSeconds: Double
+        var iso: Float
+        var zoom: Double
+        /// Locked lens position; nil = autofocus.
+        var lensPosition: Float?
+        /// The configuration (Setups) in use, if any.
+        var configuration: String?
+        var taken: Date
+
+        /// "justScope Lucky Moon: best 20 of 200 frames, 1/250 s, ISO 640, zoom 2.0x, focus 0.812, configuration Moon"
+        var text: String {
+            var parts = [String(format: "best %d of %d frames", kept, scored)]
+            if exposureSeconds > 0 { parts.append(String(format: "1/%.0f s", 1 / exposureSeconds)) }
+            parts.append(String(format: "ISO %.0f", iso))
+            parts.append(String(format: "zoom %.1fx", zoom))
+            parts.append(lensPosition.map { String(format: "focus %.3f", $0) } ?? "focus auto")
+            if let configuration { parts.append("configuration \(configuration)") }
+            return "justScope Lucky \(target.rawValue): " + parts.joined(separator: ", ")
+        }
+    }
+
+    /// HEIC (as the app's other photos, see CameraModel.photoSettings) with the record in the description
+    /// and user comment, and the shutter, ISO and time in EXIF. nil if encoding fails.
+    static func encodeHEIC(_ image: CIImage, record: Record, context: CIContext) -> Data? {
+        let extent = image.extent
+        guard let colourSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpace(name: CGColorSpace.sRGB),
+              let cg = context.createCGImage(image, from: extent, format: .RGBA8, colorSpace: colourSpace)
+        else { return nil }
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let when = stamp.string(from: record.taken)
+        var exif: [CFString: Any] = [
+            kCGImagePropertyExifDateTimeOriginal: when,
+            kCGImagePropertyExifDateTimeDigitized: when,
+            kCGImagePropertyExifISOSpeedRatings: [Int(record.iso.rounded())],
+            kCGImagePropertyExifUserComment: record.text,
+        ]
+        if record.exposureSeconds > 0 { exif[kCGImagePropertyExifExposureTime] = record.exposureSeconds }
+        let properties: [CFString: Any] = [
+            kCGImagePropertyOrientation: 1,
+            kCGImageDestinationLossyCompressionQuality: 0.9,
+            kCGImagePropertyExifDictionary: exif,
+            kCGImagePropertyTIFFDictionary: [
+                kCGImagePropertyTIFFImageDescription: record.text,
+                kCGImagePropertyTIFFSoftware: "justScope",
+                kCGImagePropertyTIFFMake: "Apple",
+                kCGImagePropertyTIFFOrientation: 1,
+            ] as [CFString: Any],
+        ]
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, "public.heic" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, cg, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 
     // MARK: - Pixels

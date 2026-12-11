@@ -7,6 +7,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls-test step command and readback; sample-camera loopback
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): diagnostics request over the link, link failures logged
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky capture mode, setLuckyTarget, RemoteState.luckyTarget
 //
 
 import MultipeerConnectivity
@@ -54,6 +55,8 @@ enum RemoteCommand: Codable, Equatable {
     case frameAck
     case setRaw(Bool)
     case setCaptureMode(CaptureMode)
+    /// Lucky mode: Moon or planet. Sent only to a camera phone whose state has luckyTarget.
+    case setLuckyTarget(LuckyImaging.Target)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -75,12 +78,19 @@ enum RemoteCommand: Codable, Equatable {
     case controlsTestStep(id: String, check: Bool)
 }
 
-/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
+/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
+/// lucky imaging (Moon and planets: many frames from the live stream, the sharpest few combined).
 enum CaptureMode: String, Codable, CaseIterable {
     case single = "Single"
     case burst = "Burst"
     case stack = "Stack"
     case video = "Video"
+    case lucky = "Lucky"
+
+    /// Modes a remote may offer: Lucky only when the camera phone has it (its state has luckyTarget).
+    static func offered(cameraHasLucky: Bool) -> [CaptureMode] {
+        cameraHasLucky ? allCases : allCases.filter { $0 != .lucky }
+    }
 }
 
 extension RemoteCommand {
@@ -186,6 +196,8 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil
+    /// Lucky mode's target on the camera phone. Nil from an older build (no Lucky mode there).
+    var luckyTarget: LuckyImaging.Target? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -220,9 +232,11 @@ struct RemoteState: Codable, Equatable {
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
     var frameProgressText: String? {
         guard let n = burstProgress else { return nil }
-        return captureMode == .stack
-            ? "Stack \(n) of \(CameraModel.stackCount)"
-            : "Burst \(n) of \(CameraModel.burstCount)"
+        switch captureMode {
+        case .stack: return "Stack \(n) of \(CameraModel.stackCount)"
+        case .lucky: return "Lucky \(n) of \((luckyTarget ?? .moon).frameCount)"
+        default: return "Burst \(n) of \(CameraModel.burstCount)"
+        }
     }
 }
 
