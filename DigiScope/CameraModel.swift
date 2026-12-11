@@ -196,6 +196,10 @@ final class CameraModel: NSObject, ObservableObject {
     private var processors: [Int64: PhotoCaptureProcessor] = [:]
     /// Captures asked since launch (sessionQueue only), for -diagGiveUpCapture.
     private var capturesAsked = 0
+    /// The user's RAW and mode while a diagnostics launch switch overrides them for this launch;
+    /// saved instead of the override. Cleared when the user (or a configuration) sets them.
+    private var diagRawUnder: Bool?
+    private var diagModeUnder: CaptureMode?
     /// Context for photo processing off the main thread.
     private let processingContext = CIContext()
 
@@ -509,8 +513,8 @@ final class CameraModel: NSObject, ObservableObject {
         if whiteBalance == .locked {
             s.lockedGains = whiteBalanceGains
         }
-        s.raw = rawEnabled
-        s.captureMode = captureMode
+        s.raw = diagRawUnder ?? rawEnabled
+        s.captureMode = diagModeUnder ?? captureMode
         s.motionTrigger = motionTrigger
         s.armed = isArmed ? true : nil
         s.tapAction = tapAction == .focusAndExposure ? nil : tapAction
@@ -538,13 +542,19 @@ final class CameraModel: NSObject, ObservableObject {
         settingsTestBeforeRestore()
         defer {
             // Diagnostics launch switches win over the saved settings for that launch.
+            // They are not the user's settings: the user's values are kept for saving
+            // (-diagRaw YES was saved as "RAW on" and stayed on, 2026-12-11 22:21).
             if CaptureDiagnostics.startWithRaw, rawSupported {
+                let user = rawEnabled
                 rawEnabled = true
-                CaptureDiagnostics.mark("RAW on (diagnostics)")
+                diagRawUnder = user
+                CaptureDiagnostics.mark("RAW on (diagnostics; the user's RAW \(user ? "on" : "off") is what gets saved)")
             }
             if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
+                let user = captureMode
                 setCaptureMode(mode)
-                CaptureDiagnostics.mark("mode \(mode.rawValue) (diagnostics)")
+                diagModeUnder = user
+                CaptureDiagnostics.mark("mode \(mode.rawValue) (diagnostics; the user's mode \(user.rawValue) is what gets saved)")
             }
             settingsTestAfterRestore()
             setupsTestAfterRestore()
@@ -1220,11 +1230,13 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setRaw(_ on: Bool) {
         rawEnabled = on && rawSupported
+        diagRawUnder = nil
     }
 
     func setCaptureMode(_ mode: CaptureMode) {
         guard !isRecording, !isRepeating else { return }
         captureMode = mode
+        diagModeUnder = nil
         applyVideoStabilization()
     }
 
