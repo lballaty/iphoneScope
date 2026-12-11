@@ -6,8 +6,9 @@
 //                -diagLoupeScript camera       camera phone's own loupe
 //                -diagLoupeScript remote       remote's loupe (needs a connected camera phone)
 //                -diagLoupeScript remote-hold  leaves the remote's loupe on at 0.300,0.700 (reconnect test)
-//              Writes "loupe script: PASS/FAIL ..." lines to the diagnostics log; restores the loupe's
-//              on/off and area at the end (except remote-hold, restored by the settings test restore).
+//                -diagLoupeScript remote-restore  puts back what remote-hold found
+//              Writes "loupe script: PASS/FAIL ..." lines to the diagnostics log; puts the loupe's saved
+//              keys back exactly as found at the end (a key that was absent is removed again).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-01)
 // Created: 2026-12-11
 //
@@ -31,6 +32,41 @@ enum LoupeScriptTest {
         var tap: (CGPoint) -> CGPoint?
         /// One drag step that moves the area by +0.01 of the frame each way, in the drag's unit.
         var stepForHundredth: CGSize
+        /// This phone's saved loupe keys (on/off, area): put back exactly as found at the end,
+        /// including removing a key that was not there, so the device is left as it was.
+        var savedKeys: [String]
+    }
+
+    /// Where remote-hold keeps the found values for remote-restore.
+    private static let foundKey = "diagLoupeScriptFound"
+
+    private static func snapshot(_ keys: [String]) -> [String: Any] {
+        let defaults = UserDefaults.standard
+        var present: [String: Any] = [:]
+        var absent: [String] = []
+        for key in keys {
+            // persistentDomain: the app's own saved values, not launch arguments.
+            if let value = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[key] {
+                present[key] = value
+            } else {
+                absent.append(key)
+            }
+        }
+        return ["present": present, "absent": absent]
+    }
+
+    private static func restore(_ snap: [String: Any]) -> String {
+        let defaults = UserDefaults.standard
+        var done: [String] = []
+        for (key, value) in snap["present"] as? [String: Any] ?? [:] {
+            defaults.set(value, forKey: key)
+            done.append("\(key)=\(value)")
+        }
+        for key in snap["absent"] as? [String] ?? [] {
+            defaults.removeObject(forKey: key)
+            done.append("\(key) removed")
+        }
+        return done.sorted().joined(separator: ", ")
     }
 
     static var mode: String? {
@@ -45,6 +81,7 @@ enum LoupeScriptTest {
         ran = true
         let hold = mode == "remote-hold"
         let savedOn = d.isLoupeOn(), savedArea = d.area()
+        let found = snapshot(d.savedKeys)
         var failures: [String] = []
         func mark(_ s: String) { CaptureDiagnostics.mark("loupe script (\(d.phone)): \(s)") }
         func check(_ name: String, _ ok: Bool, _ detail: String) {
@@ -58,8 +95,26 @@ enum LoupeScriptTest {
         var t = 0.0
         func at(_ delay: Double, _ step: @escaping () -> Void) { t += delay; steps.append((t, step)) }
 
-        if hold {
-            at(0.5) { d.setArea(LoupeArea(x: 0.3, y: 0.7)); d.setLoupe(true); d.dragEnded() }
+        if mode == "remote-restore" {
+            at(0.5) {
+                guard let held = UserDefaults.standard.dictionary(forKey: foundKey) else {
+                    mark("FAIL nothing to restore (no remote-hold run before)")
+                    return
+                }
+                let present = held["present"] as? [String: Any] ?? [:]
+                d.setArea(LoupeArea(text: present[d.savedKeys.last ?? ""] as? String ?? ""))
+                d.setLoupe(present[d.savedKeys.first ?? ""] as? Bool ?? false)
+                mark("restored as found before remote-hold: \(restore(held))")
+                UserDefaults.standard.removeObject(forKey: foundKey)
+                mark("PASS (restored)")
+            }
+        } else if hold {
+            at(0.5) {
+                if UserDefaults.standard.dictionary(forKey: foundKey) == nil {
+                    UserDefaults.standard.set(found, forKey: foundKey)
+                }
+                d.setArea(LoupeArea(x: 0.3, y: 0.7)); d.setLoupe(true); d.dragEnded()
+            }
             at(1.0) {
                 let a = d.area()
                 check("hold area", near(a.x, 0.3) && near(a.y, 0.7), a.logText)
@@ -113,7 +168,7 @@ enum LoupeScriptTest {
                 d.setArea(savedArea)
                 d.dragEnded()
                 d.setLoupe(savedOn)
-                mark("restored loupe \(savedOn ? "on" : "off") at \(savedArea.logText)")
+                mark("restored loupe \(savedOn ? "on" : "off") at \(savedArea.logText); saved keys as found: \(restore(found))")
                 mark(failures.isEmpty ? "PASS (all checks)" : "FAIL \(failures.count): \(failures.joined(separator: ", "))")
             }
         }

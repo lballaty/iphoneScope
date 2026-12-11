@@ -373,7 +373,8 @@ struct RemoteScreen: View {
             doubleTap: { centreLoupe() },
             tap: { loupeFocusTap($0) },
             // Area moves by minus a quarter of the drag fraction.
-            stepForHundredth: CGSize(width: -0.04, height: -0.04)), phone: "remote")
+            stepForHundredth: CGSize(width: -0.04, height: -0.04),
+            savedKeys: ["remoteLoupe", Self.loupeAreaKey]), phone: "remote")
     }
 
     /// The area the camera actually crops: the chosen one, or the centre for an older camera phone.

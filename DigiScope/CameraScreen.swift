@@ -371,7 +371,8 @@ struct CameraScreen: View {
             doubleTap: { centreLoupe() },
             tap: { p in loupeFocusTap(at: CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height)) },
             // Area moves by minus the drag over the fitted picture's size, divided by 4.
-            stepForHundredth: CGSize(width: -0.04 * r.width, height: -0.04 * r.height)), phone: "camera")
+            stepForHundredth: CGSize(width: -0.04 * r.width, height: -0.04 * r.height),
+            savedKeys: ["cameraLoupe", Self.loupeAreaKey]), phone: "camera")
     }
 
     /// Whether this phone's live view is showing the adjusted picture.
