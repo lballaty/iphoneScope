@@ -14,7 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-10 by Claude Opus 5.5 (iphonescope worker-setups): saved framings and configurations (applySavedSettings shared with the start-up restore)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): remote's loupe crops the chosen area
 //
 
 import AVFoundation
@@ -190,6 +190,11 @@ final class CameraModel: NSObject, ObservableObject {
     private let ciContext = CIContext()
     private var streamEnabled = false
     private var streamLoupe = false
+    /// Where the remote's loupe is (frameQueue); the centre for a remote on an older build.
+    private var streamLoupeArea = LoupeArea.centre
+    /// Last crop written to the log, and when (frameQueue): a moved area is logged twice a second at most.
+    private var loggedCropArea: LoupeArea?
+    private var loggedCropAt = Date.distantPast
     /// Adjustments applied to live frames (copy of `picture` for frameQueue).
     private var framePicture = CameraModel.loadPicture()
     /// Copy of `viewEnhanced` for frameQueue: the remote's live picture shows the adjustments.
@@ -1977,7 +1982,8 @@ final class CameraModel: NSObject, ObservableObject {
             viewEnhancementPaused: viewEnhancementPaused,
             nightMode: nightMode,
             screenDark: screenDark,
-            setups: setupsState
+            setups: setupsState,
+            loupeAreaSupported: true
         )
     }
 
@@ -2043,7 +2049,12 @@ final class CameraModel: NSObject, ObservableObject {
             // Portrait picture point -> camera sensor point (back camera, sensor is landscape).
             tapToFocus(atDevicePoint: CGPoint(x: y, y: 1 - x))
         case .setPreviewLoupe(let on):
-            frameQueue.async { self.streamLoupe = on }
+            // A remote on an older build: its loupe is always the centre.
+            setStreamLoupe(on, area: .centre)
+        case .setPreviewLoupeArea(let on, let x, let y):
+            setStreamLoupe(on, area: LoupeArea(x: x, y: y))
+        case .moveLoupe(let x, let y):
+            setStreamLoupe(nil, area: LoupeArea(x: x, y: y))
         case .frameAck:
             frameQueue.async { self.awaitingAck = false }
         case .setRaw(let on): setRaw(on)
@@ -2059,6 +2070,23 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// The remote's loupe: on/off (nil keeps it) and the area cropped for its stream. Moves are
+    /// logged at most twice a second; on/off and where it is always.
+    private func setStreamLoupe(_ on: Bool?, area: LoupeArea) {
+        if let on {
+            CaptureDiagnostics.mark("stream loupe \(on ? "on" : "off") at \(area.logText) (asked by \(commandSource))")
+        } else {
+            LoupeLog.moving(area, phone: "camera phone, stream for remote")
+        }
+        frameQueue.async {
+            if let on {
+                self.streamLoupe = on
+                self.loggedCropArea = nil
+            }
+            self.streamLoupeArea = area
+        }
+    }
+
     /// Start or stop streaming the live picture to a connected remote.
     func setStreaming(_ on: Bool) {
         frameQueue.async {
@@ -2066,6 +2094,7 @@ final class CameraModel: NSObject, ObservableObject {
             self.awaitingAck = false
             if !on {
                 self.streamLoupe = false
+                self.streamLoupeArea = .centre
             }
         }
     }
@@ -2275,9 +2304,17 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         var image = frame
         let full = image.extent
         if streamLoupe {
-            // Centre quarter at full sensor resolution, for judging focus.
-            let w = full.width / 4, h = full.height / 4
-            image = image.cropped(to: CGRect(x: full.midX - w / 2, y: full.midY - h / 2, width: w, height: h))
+            // A quarter of the frame each way, at the remote's chosen area, at the live frame's own
+            // resolution (not the sensor's: 1128x1504 frames on an iPhone 12), for judging focus.
+            let crop = streamLoupeArea.cropRect(in: full)
+            image = image.cropped(to: crop)
+            if streamLoupeArea != loggedCropArea, now.timeIntervalSince(loggedCropAt) >= 0.5 {
+                loggedCropArea = streamLoupeArea
+                loggedCropAt = now
+                CaptureDiagnostics.mark(String(format: "stream loupe crop: area %@ -> x %.0f y %.0f (from bottom) %.0fx%.0f of %.0fx%.0f",
+                                               streamLoupeArea.logText, crop.minX - full.minX, crop.minY - full.minY,
+                                               crop.width, crop.height, full.width, full.height))
+            }
         }
         let scale = min(1, Self.streamWidth / image.extent.width)
         image = image
