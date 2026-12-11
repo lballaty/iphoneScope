@@ -306,6 +306,8 @@ struct RemoteScreen: View {
     private func registerProbe() {
         guard ControlProbe.active else { return }
         ControlProbe.handler("Picture tap", pictureTap)
+        // With the loupe on, the picture's tap is the loupe's (a point of the magnified area).
+        ControlProbe.handler("Loupe tap", pictureTap)
         ControlProbe.handler("Loupe drag") { (f: CGSize) in moveLoupe(by: f) }
         _ = ControlProbe.action("Loupe drag end") { loupeMoveEnded(how: "moved") }
         _ = ControlProbe.action("Loupe double-tap", centreLoupe)

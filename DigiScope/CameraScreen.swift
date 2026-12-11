@@ -180,6 +180,10 @@ struct CameraScreen: View {
         }
         _ = ControlProbe.action("Loupe drag end") { saveLoupeArea(how: "moved") }
         _ = ControlProbe.action("Loupe double-tap", centreLoupe)
+        // A tap on the magnified picture, at a point of the loupe view (0...1), as the touch surface does.
+        ControlProbe.handler("Loupe tap") { (p: CGPoint) in
+            loupeFocusTap(at: CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height))
+        }
         _ = ControlProbe.binding("Loupe area", Binding(get: { loupeArea }, set: { loupeArea = $0 }))
         _ = ControlProbe.binding("Loupe on", Binding(get: { loupe }, set: { loupe = $0 }))
     }

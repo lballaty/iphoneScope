@@ -95,7 +95,8 @@ struct ControlPanel: View {
             if let tap = state.tapAction {
                 HStack {
                     Text("Tap").font(.caption).foregroundStyle(.secondary)
-                    Picker("Tap sets", selection: Binding(get: { tap }, set: { send(.setTapAction($0)) })) {
+                    Picker("Tap sets", selection: ControlProbe.binding("Tap", scope: "panel",
+                                                                       Binding(get: { tap }, set: { send(.setTapAction($0)) }))) {
                         Text("Focus + expo").tag(TapAction.focusAndExposure)
                         Text("Focus").tag(TapAction.focusOnly)
                         Text("Expo").tag(TapAction.exposureOnly)

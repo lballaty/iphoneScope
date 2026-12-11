@@ -445,6 +445,7 @@ final class ControlsTest {
 
         if Self.shutterOnly {
             await fastShutterSteps(initial)
+            await tapSettingSteps(initial)
         } else {
             await focusSteps()
             await exposureSteps()
@@ -873,6 +874,102 @@ final class ControlsTest {
         } expect: { c in
             [Self.same("run finished", false, c.cam?.isRepeating)]
         }
+    }
+
+    // MARK: Tap setting (build 3, lead ADDITION 2026-12-11 22:05)
+
+    /// Each Tap choice with a tap on the picture and on the loupe: focus and exposure move only as
+    /// chosen; manual focus never moves; "Exposure only" with manual exposure changes nothing; a
+    /// configuration saved with "Focus only" brings it back on load. (Relaunch: settings test.)
+    private func tapSettingSteps(_ initial: RemoteState) async {
+        guard initial.tapAction != nil else {
+            await step("tap-setting") { "SKIP – the camera phone has no Tap setting (older build)" }
+            return
+        }
+        _ = await showTab(.exposure)
+        await step("tap-setup-expo-auto") { await self.choose("Exposure mode", false) } expect: { c in
+            [Self.same("manual exposure", false, c.cam?.isManualExposure)]
+        }
+        _ = await showTab(.focus)
+        let moved: Set<String> = ["locked", "auto once"]
+        let choices: [(TapAction, String)] = [(.focusOnly, "focus-only"), (.exposureOnly, "expo-only"), (.focusAndExposure, "focus-and-expo")]
+        for (choice, label) in choices {
+            await step("tap-choose-\(label)") { await self.choose("Tap", choice) } expect: { c in
+                [Self.same("tap setting", choice, c.cam?.tapAction)]
+            }
+            for (gesture, place) in [("Picture tap", "picture"), ("Loupe tap", "loupe")] {
+                await step("tap-reset-auto-\(label)-\(place)") { await self.tap("Focus Auto") } expect: { c in
+                    [Self.same("focus", "auto", c.rb.focus), Self.same("exposure", "auto", c.rb.exposure)]
+                }
+                if place == "loupe" { _ = await choose("Loupe on", true); await sleep(0.5) }
+                let focuses = choice != .exposureOnly
+                await step("tap-\(place)-\(label)", settle: 1.5, until: focuses ? { $0.isFocusLocked } : nil) {
+                    await self.gesture(gesture, CGPoint(x: 0.35, y: 0.4))
+                } expect: { c in
+                    let exposure = Check(what: "exposure", expected: choice == .focusOnly ? "auto (untouched)" : "set at the tap",
+                                         actual: c.rb.exposure,
+                                         ok: choice == .focusOnly ? c.rb.exposure == "auto" : moved.contains(c.rb.exposure))
+                    return [Self.same("focus", focuses ? "locked" : "auto", c.rb.focus), exposure]
+                }
+                if place == "loupe" { _ = await choose("Loupe on", false); await sleep(0.5) }
+            }
+        }
+        // Manual focus (slider) never moves on a tap, whatever the choice.
+        await step("tap-setup-manual-focus") { await self.drag("Focus", to: [0.45, 0.5]) } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus)]
+        }
+        for (choice, label) in choices {
+            _ = await choose("Tap", choice)
+            await sleep(0.5)
+            await step("tap-manual-focus-kept-\(label)", settle: 1.5) {
+                await self.gesture("Picture tap", CGPoint(x: 0.3, y: 0.7))
+            } expect: { c in
+                [Self.near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f"),
+                 Self.same("focus", "locked", c.rb.focus)]
+            }
+        }
+        // "Exposure only" with manual exposure: a message, nothing changes.
+        _ = await choose("Tap", TapAction.exposureOnly)
+        _ = await showTab(.exposure)
+        await step("tap-setup-expo-manual") { await self.choose("Exposure mode", true) } expect: { c in
+            [Self.same("exposure", "manual", c.rb.exposure)]
+        }
+        await step("tap-expo-only-manual-exposure", settle: 1.5) {
+            await self.gesture("Picture tap", CGPoint(x: 0.6, y: 0.3))
+        } expect: { c in
+            [Self.same("exposure", "manual", c.rb.exposure),
+             Self.rel("shutter time unchanged", c.prev?.duration ?? -1, c.rb.duration, 0.01),
+             Self.rel("ISO unchanged", Double(c.prev?.iso ?? -1), Double(c.rb.iso), 0.01)]
+        }
+        await step("tap-setup-expo-back-auto") { await self.choose("Exposure mode", false) } expect: { c in
+            [Self.same("manual exposure", false, c.cam?.isManualExposure)]
+        }
+        // A configuration saved with "Focus only" brings it back on load.
+        _ = await showTab(.focus)
+        await step("tap-choose-focus-only-for-configuration") { await self.choose("Tap", TapAction.focusOnly) } expect: { c in
+            [Self.same("tap setting", .focusOnly, c.cam?.tapAction)]
+        }
+        let name = "Tap test"
+        log("saving configuration “\(name)” with Tap = Focus only (deleted afterwards)")
+        d.send(.setups(.saveConfigurationAsNew(name: name)))
+        await sleep(1.5)
+        await step("tap-choose-focus-and-expo-before-load") { await self.choose("Tap", TapAction.focusAndExposure) } expect: { c in
+            [Self.same("tap setting", .focusAndExposure, c.cam?.tapAction)]
+        }
+        if let err = await tap("Setups") {
+            await step("tap-configuration-load") { err }
+        } else {
+            await sleep(1.5)
+            await step("tap-configuration-load", settle: 2.0) { await self.tap("Load \(name)") } expect: { c in
+                [Self.same("tap setting from the configuration", .focusOnly, c.cam?.tapAction)]
+            }
+            _ = await tap("Setups done")
+            await sleep(1.0)
+        }
+        log("deleting the test's configuration “\(name)”; Tap back to \(initial.tapAction?.rawValue ?? "-")")
+        d.send(.setups(.deleteConfiguration(name: name)))
+        if let t = initial.tapAction { _ = await choose("Tap", t) }
+        d.send(.unlock)
     }
 
     private func screenSteps(_ initial: RemoteState) async {
