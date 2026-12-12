@@ -15,10 +15,11 @@
 source "${0:A:h}/lib.sh"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 require_unlocked
-T0=$(now); cam peaking_baseline 32 -focusPeaking NO -cameraLoupe NO
-T1=$(now); cam peaking_whole 32 -focusPeaking YES -cameraLoupe NO
-T2=$(now); cam peaking_loupe 32 -focusPeaking YES -cameraLoupe YES
-T3=$(now); cam camera_for_remote 6 -focusPeaking NO -cameraLoupe NO
+# A saved dark screen disables camera peaking. Keep the preview on for every test launch.
+T0=$(now); cam peaking_baseline 32 -cameraScreenDark NO -focusPeaking NO -cameraLoupe NO
+T1=$(now); cam peaking_whole 32 -cameraScreenDark NO -focusPeaking YES -cameraLoupe NO
+T2=$(now); cam peaking_loupe 32 -cameraScreenDark NO -focusPeaking YES -cameraLoupe YES
+T3=$(now); cam camera_for_remote 6 -cameraScreenDark NO -focusPeaking NO -cameraLoupe NO
 rem peaking_remote 32 -focusPeaking YES
 T4=$(now)
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/peaking-camera.jsonl" || exit 1
