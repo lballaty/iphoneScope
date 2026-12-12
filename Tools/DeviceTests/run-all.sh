@@ -6,7 +6,7 @@
 #              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
 #              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
-#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
+#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe … script:/path/extra.sh"]
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
@@ -51,15 +51,19 @@ for t in ${=ONLY}; do
     afhang) zsh "$HERE/af-hang.sh" ;;
     assistant) zsh "$HERE/assistant.sh" ;;
     connector) zsh "$HERE/connector.sh" ;;
+    overlays) zsh "$HERE/overlays.sh" ;;
+    screens) zsh "$HERE/screenshots.sh" ;;
     transfer) zsh "$HERE/transfer.sh" ;;
     link) zsh "$HERE/link.sh" 6 mc ;;
     linknw) zsh "$HERE/link.sh" 6 nw ;;
     linkdecoy) zsh "$HERE/link.sh" 4 mc decoy ;;
     linknwdecoy) zsh "$HERE/link.sh" 4 nw decoy ;;
-    overlays) zsh "$HERE/overlays.sh" ;;
-    screens) zsh "$HERE/screenshots.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang assistant connector transfer link linknw linkdecoy linknwdecoy ui)" ;;
+    # An extra test script inside this run's backup and restore (e.g. another worker's feature on its own build,
+    # which the script installs); it reports through lib.sh's result lines like the built-in parts.
+    script:*) zsh "${t#script:}" ;;
+    # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang assistant connector transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 

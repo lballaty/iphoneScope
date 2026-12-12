@@ -7,8 +7,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
-//               "Save photos on" menu item, sheet and banner; by worker-logging: Send diagnostics in the ⋯ menu;
-//               by worker-loupe (2026-12-11): loupe, grid and box within the photo; taps outside the photo ignored; layout log
+//               "Save photos on" menu item, sheet and banner; by worker-loupe: loupe, grid and box within the photo;
+//               taps outside the photo ignored; layout log; camera-side controls test; by worker-logging: Send
+//               diagnostics in the ⋯ menu
 //
 
 import AVKit

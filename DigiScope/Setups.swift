@@ -298,7 +298,7 @@ extension CameraModel {
             lib.framings = SetupLibrary.sortedByName(lib.framings, \.name)
             setups = lib
             let link = framing.configuration.map { "“\($0)”\(setups.configuration(named: $0) == nil ? " (not found)" : "")" } ?? "none"
-            CaptureDiagnostics.mark("setups: framing “\(framing.name)” \(original == nil ? "added" : "edited\(original != framing.name ? " (was “\(original!)”)" : "")"), from the \(from); configuration \(link); fields \(framing.fields.map(CaptureDiagnostics.userText))")
+            CaptureDiagnostics.mark("setups: framing “\(framing.name)” \(original == nil ? "added" : "edited\(original != framing.name ? " (was “\(original!)”)" : "")"), from the \(from); configuration \(link); fields [\(CaptureDiagnostics.userTextList(framing.fields))]")
 
         case .selectFraming(let name):
             guard let framing = setups.framing(named: name) else {
@@ -332,7 +332,7 @@ extension CameraModel {
 
         case .setFieldLabels(let labels):
             let clean = SetupLibrary.cleanLabels(labels)
-            CaptureDiagnostics.mark("setups: field labels \(setups.fieldLabels.map(CaptureDiagnostics.userText)) -> \(clean.map(CaptureDiagnostics.userText)), from the \(from) (framing values kept)")
+            CaptureDiagnostics.mark("setups: field labels [\(CaptureDiagnostics.userTextList(setups.fieldLabels))] -> [\(CaptureDiagnostics.userTextList(clean))], from the \(from) (framing values kept)")
             setups.fieldLabels = clean
         }
     }

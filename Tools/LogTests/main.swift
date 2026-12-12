@@ -42,6 +42,15 @@ check("straight-quoted name in a setups line replaced", !s.contains(secret), s)
 check("self-check reports it", DiagnosticsText.selfCheck(event: straight, capture: nil) != nil)
 check("settings values kept", s.contains("zoom 2.50"), s)
 
+// 3b. Regression 2026-12-12 08:38 (device): the framing fields and field labels were logged as a Swift array, whose
+//     strings print in straight quotes, so the self-check fired. The list form must not trip it, and must hide the text.
+let arrayForm = "setups: framing “F” added, from the camera phone; fields \([secret, ""].map(DiagnosticsText.userText))"
+check("array form trips the self-check (why the list form exists)", DiagnosticsText.selfCheck(event: arrayForm, capture: nil) != nil)
+let listForm = "setups: framing “F” added, from the camera phone; fields [\(DiagnosticsText.userTextList([secret, "Eyepiece", ""]))]"
+check("list form passes the self-check", DiagnosticsText.selfCheck(event: listForm, capture: nil) == nil)
+let listOut = DiagnosticsText.redactUserText(listForm)
+check("list form hides the text, keeps app words", !listOut.contains(secret) && listOut.contains("Eyepiece") && listOut.contains("‹empty›"), listOut)
+
 // 4. Regression 2026-12-11: a save line without a capture ID.
 check("self-check: save line without capture ID", DiagnosticsText.selfCheck(event: "save done: single after 1.09 s (0 waiting)", capture: nil) != nil)
 check("self-check: save line with capture ID passes", DiagnosticsText.selfCheck(event: "save done: single after 1.09 s (0 waiting)", capture: "single-2") == nil)

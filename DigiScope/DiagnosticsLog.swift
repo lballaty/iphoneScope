@@ -518,6 +518,9 @@ extension CaptureDiagnostics {
     /// Wraps user text (names, notes, labels) so the always-on log shows "‹text N›" instead; the
     /// test-mode log and os_log show the text itself.
     static func userText(_ text: String) -> String { DiagnosticsText.userText(text) }
+    /// A list of user texts for a log line, comma-separated, each marked. Not "\(array)": Swift prints an array's
+    /// strings in straight quotes, which the self-check rightly flags in a setups line (device test 2026-12-12 08:38).
+    static func userTextList(_ texts: [String]) -> String { DiagnosticsText.userTextList(texts) }
     static func redactUserText(_ event: String) -> String { DiagnosticsText.redactUserText(event) }
     static func plainUserText(_ event: String) -> String { DiagnosticsText.plainUserText(event) }
 }
