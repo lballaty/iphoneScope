@@ -8,7 +8,7 @@
 //              Build and run (from the repo root; any HEIC photo as input, output folder outside git):
 //                swiftc -O -o /tmp/setupcheck Tools/StabilizeMeasurements/SetupRecordCheck/main.swift \
 //                  DigiScope/SetupRecord.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
-//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift
+//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/DiagnosticsText.swift
 //                /tmp/setupcheck <photo.heic> /tmp/setupcheck-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
@@ -48,6 +48,12 @@ let expectedCaption = "justScope · Stack 9 of 12 · Steady · Framing \"Railing
 print("caption:", r.caption)
 check(r.caption == expectedCaption, "caption matches the design note's example")
 check(SetupRecord.number(0.1 + 0.2) == "0.3" && SetupRecord.number(-3) == "-3", "numbers are plain decimals")
+// Typed names never reach the log (build 4, operator rule 2026-12-11): the logged caption marks them as user
+// text, and the always-on log's redaction turns them into tags.
+let logged = DiagnosticsText.redactUserText(r.caption(name: DiagnosticsText.userText))
+print("logged caption:", logged)
+check(!logged.contains("Railing east") && !logged.contains("Daylight 1x") && logged.contains("‹text"),
+      "logged caption carries no typed name (tags instead)")
 
 func pixels(_ data: Data) -> Data? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),

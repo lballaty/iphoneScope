@@ -91,7 +91,12 @@ struct SetupRecord: Equatable {
     /// One line, most useful first (operator-confirmed example, 2026-12-11):
     /// `justScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×`
     /// Starts with the product name people see (justScope since 2026-12-11; code names stay DigiScope).
-    var caption: String {
+    var caption: String { caption(name: { $0 }) }
+
+    /// The caption with each name the user typed (framing, configuration) passed through `name`. The log
+    /// line uses CaptureDiagnostics.userText, so the always-on log shows "‹text N›" instead of the name
+    /// (operator rule 2026-12-11: typed text never reaches the log; it does go into the user's own photo).
+    func caption(name: (String) -> String) -> String {
         var parts = ["justScope"]
         switch mode {
         case .stack:
@@ -116,9 +121,9 @@ struct SetupRecord: Equatable {
         case .remote: parts.append("Remote")
         case .shutter, .volumeButton: break
         }
-        if let framingName, !framingName.isEmpty { parts.append("Framing \"\(framingName)\"") }
+        if let framingName, !framingName.isEmpty { parts.append("Framing \"\(name(framingName))\"") }
         if let configurationName, !configurationName.isEmpty {
-            parts.append("Config \"\(configurationName)\"" + (configurationChanged ? " (changed)" : ""))
+            parts.append("Config \"\(name(configurationName))\"" + (configurationChanged ? " (changed)" : ""))
         }
         if let exposureSeconds, exposureSeconds > 0 {
             let shutter = exposureSeconds >= 1 ? "\(Self.number(exposureSeconds)) s" : "1/\(Int((1 / exposureSeconds).rounded())) s"

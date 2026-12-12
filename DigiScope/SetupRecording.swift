@@ -90,7 +90,7 @@ extension CameraModel {
                                                records[i].fields.count, records[i].caption.count,
                                                "\(data.count)", "\(stamped.count)", (CACurrentMediaTime() - started) * 1000,
                                                out[i].raw != nil ? ", RAW not stamped (record in this photo)" : "",
-                                               records[i].caption))
+                                               records[i].caption(name: CaptureDiagnostics.userText)))
             } else {
                 let reason = result.problem ?? "unknown"
                 problems.append(reason)
