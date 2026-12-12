@@ -45,6 +45,7 @@ struct ControlPanel: View {
     /// Diagnostics launch argument -diagShowMoreCard YES opens it at start (screenshots, layout checks).
     @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
     @State private var moreClosedBy = "swipe or tap outside"
+    @State private var rawNotice: String?
     /// The card's measured content height (its detent).
     @State private var moreHeight: CGFloat = 260
 
@@ -497,11 +498,27 @@ struct ControlPanel: View {
     /// The Shoot tab's less-used settings, in the More… card.
     private var shootMore: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope, enabled: state.rawSupported && state.captureMode == .single,
-                                              Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
-                Text("RAW (DNG) too")
+            if let reason = rawUnavailableReason {
+                Button(action: ControlProbe.action("RAW unavailable: \(reason)", scope: probeScope) {
+                    rawNotice = reason
+                }) {
+                    HStack {
+                        Text("RAW (DNG) too")
+                        Spacer()
+                        Image(systemName: "info.circle").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue("Unavailable")
+                .accessibilityHint("Shows why RAW is unavailable")
+            } else {
+                Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope,
+                                                  Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
+                    Text("RAW (DNG) too")
+                }
             }
-            .disabled(!state.rawSupported || state.captureMode != .single)
             Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
                                               Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
                 Text("Stabilize video")
@@ -512,6 +529,19 @@ struct ControlPanel: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .alert("RAW unavailable", isPresented: Binding(get: { rawNotice != nil }, set: { if !$0 { rawNotice = nil } }),
+               presenting: rawNotice) { _ in
+            Button("OK", role: .cancel) { rawNotice = nil }
+        } message: { notice in
+            Text(notice)
+        }
+    }
+
+    private var rawUnavailableReason: String? {
+        if state.captureMode != .single {
+            return "RAW is unavailable in \(state.captureMode.rawValue) mode. Choose Single in Shoot. A DNG is saved only at 1× zoom."
+        }
+        return state.rawSupported ? nil : "The connected camera doesn’t support RAW capture."
     }
 
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
