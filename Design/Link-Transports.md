@@ -60,10 +60,12 @@ Transfer names are `xfer|<item id>|<kind>|<role>|<index>|<count>|<extension>` (`
 
 | Case | Multipeer | Network.framework | When |
 |---|---|---|---|
-| Shared Wi-Fi | 0.7 s median, 5/5 (from earlier logs) | to measure | next device slot (no operator needed) |
+| Shared Wi-Fi | 0.7 s median, 5/5 (2026-12-11 22:21–22:27); **12.3 s median, 6/6, every launch 2 attempts** (2026-12-12 00:57–01:01, see below) | **0.98 s median, 6/6, 1 attempt each** (2026-12-12 01:01–01:05) | done (device session 4) |
 | No network (Control Center Wi-Fi off) | 8.7 s median, 8/10 | to measure | morning, with the operator |
 | Wi-Fi on, not joined to a network | to measure | to measure | morning, with the operator |
 | After a network change | 47 s to reconnect (once) | to measure | morning |
+
+**Why Multipeer took 12 s on shared Wi-Fi in session 4:** in all six launches the remote's first invitation went to a peer named plain "iPhone" (older justScope builds name themselves so), found 0.8 s after starting to look; it never answered, the attempt ended after 10.6 s, and the second invitation, to "iPhone 12", connected in under 0.6 s. So another phone nearby was running justScope as a camera on the Multipeer service (not identified; the iPhone 13 belongs to another fleet tonight and was not touched). The Network.framework prototype uses its own service type and never saw it, so this comparison is not like for like; it does show a real weakness of the current link: with two cameras nearby the remote invites whichever it found last and loses ~10 s on one that does not answer. To fix whichever link stays: prefer the camera phone last connected (by name and install ID), and try another found camera at once instead of waiting out a silent one.
 
 Transfers: `transfer.sh` runs on either link (add `-diagLinkTransport nw` to its launches) for the photo, RAW and video times.
 
