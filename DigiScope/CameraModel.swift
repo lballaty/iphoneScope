@@ -2243,7 +2243,7 @@ final class CameraModel: NSObject, ObservableObject {
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
             let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
-            let before = await frameCollector.preCapture(before: now, on: frameQueue)
+            let before = await frameCollector.preCapture(before: now, duration: fast.preCapture, on: frameQueue)
             CaptureDiagnostics.mark(String(format: "pre-capture: %d frames from the last %.1f s%@", before.count, fast.preCapture,
                                            before.first.map { String(format: " (oldest %.2f s before)", now - $0.time) } ?? ""))
             if !before.isEmpty {

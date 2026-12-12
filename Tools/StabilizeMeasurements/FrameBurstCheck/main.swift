@@ -70,18 +70,22 @@ do {
         }
     }
     run {
-        let all = await c.preCapture(before: 100, on: queue)
+        let all = await c.preCapture(before: 2.98, duration: 1.5, on: queue)
         let times = all.map(\.time)
         let span = (times.last ?? 0) - (times.first ?? 0)
         check("pre-capture: 10 a second for the last 1.5 s", all.count >= 14 && all.count <= 16 && span <= 1.51 && (times.last ?? 0) > 2.85,
               "\(all.count) frames, \(String(format: "%.2f-%.2f s", times.first ?? -1, times.last ?? -1))")
-        let before = await c.preCapture(before: 2.5, on: queue)
+        let before = await c.preCapture(before: 2.5, duration: 1.5, on: queue)
         check("pre-capture: only frames before the press", before.allSatisfy { $0.time <= 2.5 } && before.count < all.count,
               "\(before.count) frames at or before 2.5 s")
+        let betweenFrames = await c.preCapture(before: 3.04, duration: 1.5, on: queue)
+        check("pre-capture: expired frames are dropped at the press", !betweenFrames.isEmpty
+              && betweenFrames.count < all.count && betweenFrames.allSatisfy { $0.time >= 1.54 },
+              "\(betweenFrames.count) frames at or after 1.54 s")
     }
     queue.sync { c.offer(sources[0], time: 3.1, exposure: { 0.001 }, pictureSpeed: nil, preCaptureSeconds: 0) }
     run {
-        let off = await c.preCapture(before: 100, on: queue)
+        let off = await c.preCapture(before: 3.1, duration: 1.5, on: queue)
         check("pre-capture off empties the ring", off.isEmpty, "\(off.count) frames")
     }
 }

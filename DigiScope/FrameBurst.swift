@@ -123,10 +123,14 @@ final class FrameCollector {
         }
     }
 
-    /// The pre-capture frames kept before `time` (the press), oldest first.
-    func preCapture(before time: Double, on queue: DispatchQueue) async -> [KeptFrame] {
-        await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: self.ring.filter { $0.time <= time }) }
+    /// The pre-capture frames within the window ending at the press, oldest first.
+    func preCapture(before time: Double, duration: Double, on queue: DispatchQueue) async -> [KeptFrame] {
+        // The last ring update can precede the shutter by a frame interval.
+        let earliest = time - duration
+        return await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: self.ring.filter { $0.time >= earliest && $0.time <= time })
+            }
         }
     }
 
