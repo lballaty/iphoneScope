@@ -110,11 +110,8 @@ final class FramingEditTests: XCTestCase {
     private func deleteFixture(named name: String) -> Bool {
         guard app.navigationBars["Setups"].exists else { return false }
         let edit = app.buttons["Edit framing \(name)"].firstMatch
-        let menu = app.buttons["More for framing \(name)"].firstMatch
-        guard reveal(menu) else { return false }
-        menu.tap()
-        let delete = app.buttons["Delete…"].firstMatch
-        guard delete.waitForExistence(timeout: 4) else { return false }
+        let delete = app.buttons["Delete framing \(name)"].firstMatch
+        guard reveal(delete) else { return false }
         delete.tap()
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "After tapping Delete for the framing fixture"

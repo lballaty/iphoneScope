@@ -144,6 +144,8 @@ final class UserSimulation {
     }
 
     func summary(_ test: String) {
+        // The remote writes its second independent display sample one second after readback.
+        pause(1.2)
         print("UISIM \(role.rawValue) SUMMARY \(test): \(passed + failed.count) steps, \(passed) PASS, \(failed.count) FAIL" +
               (failed.isEmpty ? "" : "; failed: " + failed.joined(separator: ", ")))
         XCTAssertTrue(failed.isEmpty, "\(failed.count) steps failed: \(failed.joined(separator: ", "))")
@@ -181,7 +183,9 @@ final class UserSimulation {
             out.append(Self.near("shown zoom", z, Self.num(s, "shown.zoom"), 0.02))
             if let label = onScreenNumber("value.Zoom") { out.append(Self.near("Zoom value on screen", z, label, 0.06)) }
         }
-        if let b = Self.num(s, "dev.bias") { out.append(Self.near("shown EV", b, Self.num(s, "shown.bias"), 0.06)) }
+        // Manual exposure retains the user's compensation for the next Auto session.
+        let biasSource = s["cam.manual"] == "true" ? "cam.bias" : "dev.bias"
+        if let b = Self.num(s, biasSource) { out.append(Self.near("shown EV", b, Self.num(s, "shown.bias"), 0.06)) }
         if s["cam.focusHeld"] == "true", let lens = Self.num(s, "dev.lens") {
             out.append(Self.near("shown lens", lens, Self.num(s, "shown.lens"), 0.006))
             if let label = onScreenNumber("value.Focus") { out.append(Self.near("Focus value on screen", lens, label, 0.006)) }

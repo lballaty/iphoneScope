@@ -18,7 +18,7 @@ import SwiftUI
 struct PictureStatusRow: View {
     let state: RemoteState
     /// Sets Enhanced/Original for both phones (sends .setPreviewEnhanced on either phone).
-    let onSetEnhanced: (Bool) -> Void
+    let onToggleEnhanced: () -> Void
     /// Close a dismissible warning (sends .dismissWarning on either phone).
     var onDismissWarning: (String) -> Void = { _ in }
     /// This phone's own warnings (the remote's battery), after the camera phone's.
@@ -80,7 +80,7 @@ struct PictureStatusRow: View {
         }
         if showEnhanced && !state.picture.isNeutral {
             EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
-                             onSet: onSetEnhanced)
+                             onToggle: onToggleEnhanced)
                 .photoOverlay("Enhanced chip")
         }
     }
@@ -90,7 +90,7 @@ struct PictureStatusRow: View {
 /// or progress on the right. Always the same height, so the photo keeps one size.
 struct PhotoInfoStrip: View {
     let state: RemoteState
-    let onSetEnhanced: (Bool) -> Void
+    let onToggleEnhanced: () -> Void
     var onDismissWarning: (String) -> Void = { _ in }
     var ownWarnings: [DeviceWarning] = []
     /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
@@ -105,7 +105,7 @@ struct PhotoInfoStrip: View {
         // cut off at the strip's edge; the message gives way first.
         GeometryReader { geo in
             HStack(spacing: 6) {
-                PictureStatusRow(state: state, onSetEnhanced: onSetEnhanced, onDismissWarning: onDismissWarning,
+                PictureStatusRow(state: state, onToggleEnhanced: onToggleEnhanced, onDismissWarning: onDismissWarning,
                                  ownWarnings: ownWarnings, inline: true)
                     .layoutPriority(1)
                 Spacer(minLength: 4)

@@ -301,8 +301,8 @@ final class CameraModel: NSObject, ObservableObject {
     // the motion sensors, for the shake dot and Steady. The sensors missed the scope's tremor in a
     // breeze entirely (2026-12-11: 0.002-0.007 rad/s while the picture moved a median 14 photo px/s).
     private let pictureSteadiness = PictureSteadiness()
-    /// Frame time of the last analysed frame (frameQueue).
-    private var lastPictureCheck = -Double.infinity
+    /// Presentation-time sampling cadence (frameQueue).
+    private var pictureCadence = FrameCadence()
     /// The picture check's CPU budget self-check has been logged in this launch (frameQueue).
     private var pictureBudgetLogged = false
     /// Photo pixels per live-frame pixel (frameQueue): photo long side / live frame long side.
@@ -3162,8 +3162,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamFPS
         let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        let wantPicture = frameTime.isFinite
-            && frameTime - lastPictureCheck >= 1 / PictureSteadiness.rate(hot: hot) - 0.005
+        let wantPicture = pictureCadence.take(frameTime, rate: PictureSteadiness.rate(hot: hot))
         guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
@@ -3171,7 +3170,6 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
 
         if wantPicture {
-            lastPictureCheck = frameTime
             let frameLong = Float(max(CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer)))
             let sample = pictureSteadiness.analyse(pixelBuffer, fallback: { frame }, time: frameTime,
                                                    photoScale: framePhotoLongSide / max(frameLong, 1),

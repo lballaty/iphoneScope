@@ -263,12 +263,17 @@ struct RemoteScreen: View {
             // (operator 2026-12-11 23:34–23:36). In full screen there is no room: see the overlays.
             if !fullScreen {
                 PhotoInfoStrip(state: state,
-                               onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                               onToggleEnhanced: toggleEnhanced,
                                onDismissWarning: { link.send(.dismissWarning($0)) },
                                ownWarnings: battery.warning.map { [$0] } ?? [],
                                text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil))
             }
         }
+    }
+
+    private func toggleEnhanced() {
+        guard let state = link.remoteState, !state.viewEnhancementPaused else { return }
+        link.send(.setPreviewEnhanced(!state.viewEnhanced))
     }
 
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
@@ -315,7 +320,7 @@ struct RemoteScreen: View {
         .overlay(alignment: .topLeading) {
             if fullScreen {
                 PictureStatusRow(state: state,
-                                 onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                                 onToggleEnhanced: toggleEnhanced,
                                  onDismissWarning: { link.send(.dismissWarning($0)) },
                                  ownWarnings: battery.warning.map { [$0] } ?? [],
                                  overPhoto: true)
@@ -335,7 +340,7 @@ struct RemoteScreen: View {
                 FullScreenControls(state: state, loupe: $loupe,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
                                    onExit: { fullScreenChoice = false },
-                                   onSetEnhanced: { link.send(.setPreviewEnhanced($0)) })
+                                   onToggleEnhanced: toggleEnhanced)
                     .photoOverlay("full-screen buttons", userOpened: true)
             }
         }

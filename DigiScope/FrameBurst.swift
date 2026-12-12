@@ -62,12 +62,33 @@ struct KeptFrame {
     let pictureSpeed: Float?
 }
 
+/// Samples a stream against presentation-time deadlines. Carry the fractional interval across
+/// frames so a 15 fps source can provide ten samples a second without duplicating frames.
+struct FrameCadence {
+    private var next = -Double.infinity
+    private var last = -Double.infinity
+    private var previousRate = 0.0
+
+    mutating func take(_ time: Double, rate: Double) -> Bool {
+        guard time.isFinite else { return false }
+        let interval = 1 / rate
+        if rate != previousRate || time < last || time - next >= interval {
+            next = time
+            previousRate = rate
+        }
+        last = time
+        guard time + 0.005 >= next else { return false }
+        next += interval
+        return true
+    }
+}
+
 /// Keeps live frames (frameQueue only, except the async requests).
 final class FrameCollector {
     private var pool: CVPixelBufferPool?
     private var poolKey: (Int, Int, OSType)?
     private var ring: [KeptFrame] = []
-    private var lastRingTime = -Double.infinity
+    private var ringCadence = FrameCadence()
     private var burst: (count: Int, frames: [KeptFrame], done: ([KeptFrame]) -> Void)?
     /// Pool buffers allowed (beyond this a copy is refused and counted): 2 s of pre-capture at
     /// 10 a second plus a 30-frame burst, plus some kept frames still being saved.
@@ -80,13 +101,15 @@ final class FrameCollector {
     func offer(_ pixelBuffer: CVPixelBuffer, time: Double, exposure: () -> Double, pictureSpeed: Float?,
                preCaptureSeconds: Double) {
         let wantBurst = burst != nil
-        let wantRing = preCaptureSeconds > 0 && time - lastRingTime >= 1 / FrameBurstSettings.preCaptureRate - 0.005
-        if preCaptureSeconds <= 0, !ring.isEmpty { ring.removeAll() }
+        let wantRing = preCaptureSeconds > 0 && ringCadence.take(time, rate: FrameBurstSettings.preCaptureRate)
+        if preCaptureSeconds <= 0, !ring.isEmpty {
+            ring.removeAll()
+            ringCadence = FrameCadence()
+        }
         guard wantBurst || wantRing else { return }
         guard let copy = copyOf(pixelBuffer) else { return }
         let frame = KeptFrame(buffer: copy, time: time, exposure: exposure(), pictureSpeed: pictureSpeed)
         if wantRing {
-            lastRingTime = time
             ring.append(frame)
             ring.removeAll { time - $0.time > preCaptureSeconds + 0.001 }
         }

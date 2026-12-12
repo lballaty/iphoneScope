@@ -2,7 +2,7 @@
 // File: DigiScopeUITests/ControlsUserTests.swift
 // Description: User-simulation UI tests with real touches on the real devices. The same sweeps run on
 //              the camera phone (CameraPhoneUserTests) and on the remote (RemoteUserTests):
-//                testAllControls     every control on every tab, as a person uses it
+//                two control cases covering every tab, as a person uses it
 //                testHumanMistakes   double taps, long holds, slider released off the slider, quick taps
 //                                    on a slider track, fast repeated ±, backgrounding and reopening
 //                testEmptyAreas      taps, holds and drags outside the controls and the visible picture:
@@ -34,10 +34,13 @@ enum Sweeps {
 
     // MARK: Every control
 
-    static func allControls(_ u: UserSimulation) {
+    static func focusExposureColour(_ u: UserSimulation) {
         focus(u)
         exposure(u)
         colour(u)
+    }
+
+    static func zoomShootScreen(_ u: UserSimulation) {
         zoom(u)
         shoot(u)
         screen(u)
@@ -83,6 +86,10 @@ enum Sweeps {
             [same("focus", "locked", s, "dev.focus")]
         }
         u.step("Auto again") { u.tap("Auto") } expect: { s in [same("focus", "auto", s, "dev.focus")] }
+        let focusTap = u.app.segmentedControls["tapActionPicker"].buttons["Focus"]
+        if focusTap.exists, !focusTap.isSelected {
+            u.step("set picture taps to Focus") { focusTap.tap() }
+        }
         u.step("tap on the picture", until: { $0["shown.focusHeld"] == "true" }) { u.picturePoint(0.5, 0.5).tap() } expect: { s in
             [same("focus", "locked", s, "dev.focus")]
         }
@@ -452,9 +459,13 @@ class UserTestCase: XCTestCase {
 
 /// Run on the camera phone (the remote can be connected or not).
 final class CameraPhoneUserTests: UserTestCase {
-    func testAllControls() throws {
+    func testFocusExposureColour() throws {
         let u = UserSimulation(role: .camera); try u.launch()
-        Sweeps.allControls(u); u.summary("camera all controls")
+        Sweeps.focusExposureColour(u); u.summary("camera focus, exposure and colour")
+    }
+    func testZoomShootScreen() throws {
+        let u = UserSimulation(role: .camera); try u.launch()
+        Sweeps.zoomShootScreen(u); u.summary("camera zoom, shoot and screen")
     }
     func testHumanMistakes() throws {
         let u = UserSimulation(role: .camera); try u.launch()
@@ -480,7 +491,14 @@ final class RemoteUserTests: UserTestCase {
         let u = UserSimulation(role: .remote); try u.launch()
         return u
     }
-    func testAllControls() throws { let u = try remote(); Sweeps.allControls(u); u.summary("remote all controls") }
+    func testFocusExposureColour() throws {
+        let u = try remote()
+        Sweeps.focusExposureColour(u); u.summary("remote focus, exposure and colour")
+    }
+    func testZoomShootScreen() throws {
+        let u = try remote()
+        Sweeps.zoomShootScreen(u); u.summary("remote zoom, shoot and screen")
+    }
     func testHumanMistakes() throws { let u = try remote(); Sweeps.mistakes(u); u.summary("remote human mistakes") }
     func testEmptyAreas() throws { let u = try remote(); Sweeps.emptyAreas(u); u.summary("remote empty areas") }
     func testRandomSession() throws {

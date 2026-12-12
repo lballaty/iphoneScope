@@ -355,7 +355,7 @@ struct CameraScreen: View {
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {
                     PictureStatusRow(state: camera.snapshot,
-                                     onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
+                                     onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                      onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                      overPhoto: true)
                         .padding(6)
@@ -430,7 +430,7 @@ struct CameraScreen: View {
                         FullScreenControls(state: camera.snapshot, loupe: $loupe,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false },
-                                           onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) })
+                                           onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) })
                             .photoOverlay("full-screen buttons", userOpened: true)
                     }
                 }
@@ -441,7 +441,7 @@ struct CameraScreen: View {
             if !fullScreen {
                 // Status, warnings, the Enhanced button and messages: below the photo, never on it.
                 PhotoInfoStrip(state: camera.snapshot,
-                               onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
+                               onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                text: camera.message ?? progressText)
                 ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)

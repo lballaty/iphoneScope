@@ -36,12 +36,15 @@ import datetime, json, re, sys
 path, started = sys.argv[1], sys.argv[2]
 since = (datetime.datetime.fromisoformat(started) + datetime.timedelta(seconds=15)).strftime("%Y-%m-%dT%H:%M:%S")
 events = []
+budget = []
 for line in open(path, encoding="utf-8"):
     try:
         j = json.loads(line)
     except ValueError:
         continue
     t, e = j.get("time", ""), j.get("event", "")
+    if t >= started and e.startswith("log self-check: picture steadiness"):
+        budget.append(e)
     if t >= since:
         events.append(e)
 load = re.compile(r"thermal (\w+).*picture steadiness (\d+) x ([\d.]+) ms \(CPU ([\d.]+) ms, (\d+) by the slow path\)")
@@ -61,7 +64,6 @@ else:
     wall = [float(l[2]) for l in loads]
     say("steadiness-cost", mean < 2.0 and slow == 0,
         f"CPU {mean:.2f} ms per check (wall clock {min(wall):.2f}-{max(wall):.2f} ms), {slow} by the slow path")
-budget = [e for e in events if e.startswith("log self-check: picture steadiness")]
 say("steadiness-budget-self-check", not budget, budget[0][:140] if budget else "no budget self-check line")
 seconds = [e for e in events if e.startswith("picture second:")]
 nodrift = [e for e in seconds if "drift" not in e]

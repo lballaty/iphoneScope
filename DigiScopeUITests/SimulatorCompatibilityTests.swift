@@ -21,6 +21,7 @@ final class SimulatorCompatibilityTests: XCTestCase {
         waitForHaze("Off")
         app.buttons["Low"].firstMatch.tap()
         waitForHaze("Low")
+        assertEnhancedRoundTrip()
         openSetups()
         let saveNew = app.buttons["Save current settings as new…"]
         if !saveNew.isHittable { app.swipeUp() }
@@ -66,6 +67,7 @@ final class SimulatorCompatibilityTests: XCTestCase {
         waitForHaze("Off")
         app.buttons["High"].firstMatch.tap()
         waitForHaze("High")
+        assertEnhancedRoundTrip()
         assertPortraitOnlyWithControlsAfterRotation()
         XCTAssertTrue(picture.exists)
         XCTAssertGreaterThan(picture.frame.height, 120)
@@ -82,6 +84,14 @@ final class SimulatorCompatibilityTests: XCTestCase {
         XCTAssertTrue(picture.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(picture.frame.height, 120)
         XCTAssertEqual(picture.frame.width, picture.frame.height * 0.75, accuracy: 1)
+        driver.showTab("Focus")
+        let slider = driver.app.sliders["slider.Focus"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        slider.adjust(toNormalizedSliderPosition: 0.4)
+        driver.app.buttons["∞"].tap()
+        let focus = driver.app.staticTexts["value.Focus"]
+        let followed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "1.000"), object: focus)
+        XCTAssertEqual(XCTWaiter.wait(for: [followed], timeout: 5), .completed)
     }
 
     private func launch(remote: Bool) {
@@ -97,6 +107,17 @@ final class SimulatorCompatibilityTests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         button.tap()
         XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+    }
+
+    private func assertEnhancedRoundTrip() {
+        let toggle = app.buttons["enhancedButton"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let original = toggle.label
+        for label in [original == "Enhanced view on" ? "Enhanced view off" : "Enhanced view on", original] {
+            toggle.tap()
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: toggle)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+        }
     }
 
     private func waitForHaze(_ level: String) {

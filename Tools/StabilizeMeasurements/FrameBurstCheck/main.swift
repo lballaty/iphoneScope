@@ -55,6 +55,14 @@ func marker(_ b: CVPixelBuffer) -> UInt8 {
 
 let queue = DispatchQueue(label: "check.frames")
 let sources = (0..<8).map { frame(UInt8(20 + $0 * 20)) }
+for sourceRate in [15, 30, 60] {
+    var cadence = FrameCadence()
+    let samples = (0..<(sourceRate * 10)).filter { frame in
+        cadence.take(Double(frame) / Double(sourceRate), rate: 10)
+    }
+    check("cadence at \(sourceRate) fps", samples.count == 100, "\(samples.count) samples in 10 s")
+    check("cadence after a gap at \(sourceRate) fps", cadence.take(20, rate: 10), "samples the first frame after a gap")
+}
 func run(_ body: @escaping () async -> Void) {
     let done = DispatchSemaphore(value: 0)
     Task { await body(); done.signal() }

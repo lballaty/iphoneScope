@@ -256,13 +256,15 @@ struct SetupsSheet: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Edit framing \(framing.name)")
-            Menu {
-                Button("Use", systemImage: "checkmark.circle") { send(.selectFraming(name: framing.name)) }
-                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteFraming = framing.name }
+            Button {
+                confirmDeleteFraming = framing.name
             } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
+                Image(systemName: "trash")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("More for framing \(framing.name)")
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Delete framing \(framing.name)")
         }
     }
 

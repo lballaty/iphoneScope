@@ -346,28 +346,28 @@ final class ImageMotionMeter {
         let native = crop <= side * 5 / 4
         if native { crop = side }
         let x0 = (width - crop) / 2, y0 = (height - crop) / 2
-        var small = [UInt8](repeating: 0, count: side * side)
-        if native {
-            small.withUnsafeMutableBufferPointer { out in
-                for y in 0..<side {
-                    (out.baseAddress! + y * side).update(from: base + (y0 + y) * rowBytes + x0, count: side)
-                }
+        var source = vImage_Buffer(data: base + y0 * rowBytes + x0, height: vImagePixelCount(crop),
+                                   width: vImagePixelCount(crop), rowBytes: rowBytes)
+        var grey = [Float](repeating: 0, count: side * side)
+        let convert: (inout vImage_Buffer) -> vImage_Error = { input in
+            grey.withUnsafeMutableBytes { bytes in
+                var destination = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(side),
+                                                width: vImagePixelCount(side), rowBytes: side * MemoryLayout<Float>.stride)
+                return vImageConvert_Planar8toPlanarF(&input, &destination, 1, 0, vImage_Flags(kvImageNoFlags))
             }
+        }
+        if native {
+            guard convert(&source) == kvImageNoError else { return nil }
         } else {
-            var source = vImage_Buffer(data: base + y0 * rowBytes + x0, height: vImagePixelCount(crop),
-                                       width: vImagePixelCount(crop), rowBytes: rowBytes)
+            var small = [UInt8](repeating: 0, count: side * side)
             let error = small.withUnsafeMutableBytes { bytes -> vImage_Error in
                 var destination = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(side),
                                                 width: vImagePixelCount(side), rowBytes: side)
-                return vImageScale_Planar8(&source, &destination, nil, vImage_Flags(kvImageNoFlags))
+                let scaled = vImageScale_Planar8(&source, &destination, nil, vImage_Flags(kvImageNoFlags))
+                return scaled == kvImageNoError ? convert(&destination) : scaled
             }
             guard error == kvImageNoError else { return nil }
         }
-        let count = vDSP_Length(side * side)
-        var grey = [Float](repeating: 0, count: side * side)
-        vDSP_vfltu8(small, 1, &grey, 1, count)
-        var scale: Float = 1 / 255
-        vDSP_vsmul(grey, 1, &scale, &grey, 1, count)
         return (grey, Float(crop) / Float(side))
     }
 

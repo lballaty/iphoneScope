@@ -956,7 +956,7 @@ struct FullScreenControls: View {
     let onShutter: () -> Void
     let onExit: () -> Void
     /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
-    var onSetEnhanced: ((Bool) -> Void)? = nil
+    var onToggleEnhanced: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -973,8 +973,8 @@ struct FullScreenControls: View {
                     .background(.black.opacity(0.55), in: Circle())
             }
             .accessibilityLabel("Loupe")
-            if let onSetEnhanced, !state.picture.isNeutral {
-                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onSet: onSetEnhanced)
+            if let onToggleEnhanced, !state.picture.isNeutral {
+                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onToggle: onToggleEnhanced)
             }
             Spacer()
             ShutterButton(state: state, action: onShutter)
@@ -994,14 +994,14 @@ struct FullScreenControls: View {
 struct EnhancedViewChip: View {
     let enhanced: Bool
     let paused: Bool
-    let onSet: (Bool) -> Void
+    let onToggle: () -> Void
 
     /// A small round button with the wand (operator 2026-12-11 23:36): filled yellow when Enhanced,
     /// an outline when Original, greyed with a thermometer badge while the phone is hot (not tappable).
     /// It sits off the photo: in the strip below it, or in the full-screen button row.
     var body: some View {
         let showing = enhanced && !paused
-        Button(action: ControlProbe.action("Live view", enabled: !paused) { onSet(!enhanced) }) {
+        Button(action: ControlProbe.action("Live view", enabled: !paused, onToggle)) {
             Image(systemName: "wand.and.stars")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 28, height: 28)
@@ -1056,13 +1056,10 @@ struct ValueSlider: View {
     var labelWidth: CGFloat = 64
     let onChange: (Double) -> Void
 
-    /// The value under the finger while dragging, so the slider doesn't jitter while the camera
-    /// catches up. Dropped once the drag ends, and whenever the camera reports a new value
-    /// while no drag is going on: otherwise a missed "drag ended" left the remote's slider stuck
-    /// and ∞, ± and AF on the other phone no longer showed on it (operator 2026-12-11: "if I
-    /// click infinity … on the iPad … the slider doesn't move although on the phone it seems to").
+    /// Keep the value under the finger while input is active and the camera catches up.
     @State private var local: Double?
     @State private var dragging = false
+    @State private var activity = 0
     @Environment(\.controlProbeOff) private var probeOff
 
     var body: some View {
@@ -1097,11 +1094,20 @@ struct ValueSlider: View {
             CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
             local = nil
         }
+        .task(id: activity) {
+            guard dragging || local != nil else { return }
+            // Some slider gestures never deliver an editing-ended callback.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            dragging = false
+            local = nil
+        }
         .onDisappear { if !probeOff { ControlProbe.forgetSlider(title) } }
     }
 
     private func moved(to v: Double) {
         local = v
+        activity += 1
         onChange(v)
     }
 
@@ -1109,11 +1115,6 @@ struct ValueSlider: View {
         // Touch log: which slider a finger moved, from where to where (diagnostics only).
         CaptureDiagnostics.mark(String(format: "touch: slider %@ drag %@ at %.3f", title, editing ? "started" : "ended", local ?? value))
         dragging = editing
-        if !editing {
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                if !dragging { local = nil }
-            }
-        }
+        activity += 1
     }
 }

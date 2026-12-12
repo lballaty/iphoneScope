@@ -83,7 +83,7 @@ uitest() {
   pull "$R" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-remote.jsonl"
   # Steps where nothing should be carried out (empty-area touches, baselines, the session's final check).
   local quiet
-  quiet=$(grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" "$OUT/ui-$name.txt" | awk '{print $3}' | paste -sd, -)
+  quiet=$(tr -d '\r' < "$OUT/ui-$name.txt" | grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" | awk '{print $3}' | paste -sd, -)
   python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
     --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt"
   local logrc=$?
@@ -101,7 +101,7 @@ xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-i
 
 # 1. Operated on the scope phone; the remote just shows what happens.
 rem remote_watching 5
-for t in AllControls HumanMistakes EmptyAreas RandomSession; do
+for t in FocusExposureColour ZoomShootScreen HumanMistakes EmptyAreas RandomSession; do
   uitest "$C" "camera-$t" "CameraPhoneUserTests/test$t"
 done
 
@@ -110,7 +110,7 @@ cam camera_running 5
 framing_rc=0
 uitest "$R" remote-sideways-FramingEdit "FramingEditTests/testConnectedRemoteFramingEdit" || framing_rc=1
 for o in sideways upright; do
-  for t in AllControls HumanMistakes EmptyAreas; do
+  for t in FocusExposureColour ZoomShootScreen HumanMistakes EmptyAreas; do
     uitest "$R" "remote-$o-$t" "RemoteUserTests/test$t" TEST_RUNNER_UISIM_ORIENTATION=$o
   done
 done
