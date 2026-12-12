@@ -651,6 +651,20 @@ final class ControlsTest {
                 [Self.same("mode", mode, c.cam?.captureMode)]
             }
         }
+        // Long stacks (build 5): Stack's Frames choice, 50 and back to the count found.
+        if let found = initial.stackFrames {
+            await step("mode-stack-for-frames") { await self.choose("Mode", CaptureMode.stack) } expect: { c in
+                [Self.same("mode", .stack, c.cam?.captureMode)]
+            }
+            let other = found == 50 ? 100 : 50
+            for n in [other, found] {
+                await step("stack-frames-\(n)") { await self.choose("Stack frames", n) } expect: { c in
+                    [Self.same("stack frames", n, c.cam?.stackFrames)]
+                }
+            }
+        } else {
+            await step("stack-frames") { "SKIP – the camera phone's build has no long stacks" }
+        }
         // Lucky (build 5): the mode, then its Moon / Planet target both ways, back to the target found.
         if initial.luckyTarget != nil {
             await step("mode-lucky") { await self.choose("Mode", CaptureMode.lucky) } expect: { c in
@@ -738,6 +752,13 @@ final class ControlsTest {
         }
         await step("repeat-timelapse") { await self.choose("Repeat timelapse", !r.timelapse) } expect: { c in
             [Self.same("repeat timelapse", !r.timelapse, c.cam?.repeatSettings.timelapse)]
+        }
+        // Star trails (build 5): on, then off; the found settings are sent back below.
+        if initial.stackFrames != nil {
+            let trails = r.trails != true
+            await step("repeat-star-trails") { await self.choose("Repeat star trails", trails) } expect: { c in
+                [Self.same("repeat star trails", trails, c.cam?.repeatSettings.trails == true)]
+            }
         }
         await step("repeat-on") { await self.choose("Repeat on", true) } expect: { c in
             [Self.same("repeat on", true, c.cam?.repeatSettings.enabled), Self.same("not running", false, c.cam?.isRepeating)]
