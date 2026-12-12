@@ -21,7 +21,7 @@ extension CameraModel {
     private static let expectedKey = "diagSettingsExpected"
     /// Everything the camera phone saves (screen options are saved by the views).
     private static let savedKeys = ["cameraSettings", "pictureSettings", "repeatSettings",
-                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark",
+                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark", "recordSetupInPhotos",
                                     // Saved framings and configurations (setups device test).
                                     "setupLibrary"]
 
@@ -66,6 +66,8 @@ extension CameraModel {
         setNightMode(defaults.bool(forKey: "nightMode"))
         setScreenDark(defaults.bool(forKey: "cameraScreenDark"))
         setups = SetupLibrary.load()
+        // In memory only: an unset key stays unset (on by default).
+        recordSetupInPhotos = defaults.object(forKey: SetupRecord.settingKey) as? Bool ?? true
         CaptureDiagnostics.mark("settings test: restore – setups: \(setups.configurations.count) configurations, \(setups.framings.count) framings")
         CaptureDiagnostics.mark("settings test: restore – the user's settings are back")
     }

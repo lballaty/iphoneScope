@@ -10,12 +10,8 @@
 import CoreMotion
 import Foundation
 
-/// How much the phone (and scope) is moving, shown as a green / amber / red dot.
-enum ShakeLevel: String, Codable {
-    case still
-    case settling
-    case shaking
-}
+// ShakeLevel (the green / amber / red dot) is in ImageMotionMeter.swift, which also uses it and
+// has to build on a Mac (CoreMotion doesn't).
 
 final class MotionMonitor {
     /// Still: rotation and acceleration below these (rad/s, g). Same as shoot-when-steady.

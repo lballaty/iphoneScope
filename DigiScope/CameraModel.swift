@@ -16,6 +16,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): live-picture checks hooked in (CameraPictureChecks.swift)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01): shake dot and Steady also use movement measured from the picture (PictureSteadiness); merged with worker-loupe's movable loupe (remote's loupe crops the chosen area)
 //
 
 import AVFoundation
@@ -177,6 +178,15 @@ final class CameraModel: NSObject, ObservableObject {
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
+    /// "Record setup in photos" (SetupRecord): on unless turned off; saved on its own, not in configurations.
+    @Published var recordSetupInPhotos = UserDefaults.standard.object(forKey: SetupRecord.settingKey) as? Bool ?? true
+    /// What fired the capture in progress, for the setup record (main); set at each entry point.
+    var pendingTrigger = SetupTrigger()
+    /// Set by the motion trigger just before it presses the shutter, so the record says so (main).
+    var pendingTriggerOverride: SetupTrigger?
+    /// QuickTime items (setup record) for the recording being started (set on main before the writer
+    /// is made on recordingQueue).
+    private var recordingMetadata: [AVMetadataItem] = []
     @Published var setups = SetupLibrary.load() {
         didSet { if setups != oldValue { setups.save() } }
     }
@@ -271,7 +281,38 @@ final class CameraModel: NSObject, ObservableObject {
         var black = 0.0, blackCount = 0
         /// Motion trigger: making the small picture (grid) and comparing it (feed).
         var detectGrid = 0.0, detectFeed = 0.0, detectCount = 0
+        /// Picture steadiness (movement measured from the picture); checks that needed the slower
+        /// Core Image route because the frame wasn't YUV.
+        var picture = 0.0, pictureCount = 0, pictureSlowPath = 0
     }
+
+    // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
+    // the motion sensors, for the shake dot and Steady. The sensors missed the scope's tremor in a
+    // breeze entirely (2026-12-11: 0.002-0.007 rad/s while the picture moved a median 14 photo px/s).
+    private let pictureSteadiness = PictureSteadiness()
+    /// Frame time of the last analysed frame (frameQueue).
+    private var lastPictureCheck = -Double.infinity
+    /// Photo pixels per live-frame pixel (frameQueue): photo long side / live frame long side.
+    private var framePhotoLongSide: Float = 4032
+    /// Picture speed peak during each capture, for ranking Burst and Stack frames (any queue).
+    private let picturePeaks = PicturePeakRecorder()
+    /// Once-a-second picture summary for the log (frameQueue).
+    private var pictureSecond = PictureSummary()
+    /// Latest picture sample, for the per-capture log line (any queue).
+    private let latestPicture = OSAllocatedUnfairLock<PictureSteadiness.Sample?>(initialState: nil)
+    /// Recent picture speeds (main): time, photo px/s.
+    private var recentPictureSpeed: [(Date, Float)] = []
+    /// Picture level and when it was last measured (main); nil = no usable picture measurement.
+    private var pictureLevel: ShakeLevel?
+    private var pictureLevelAt = Date.distantPast
+    /// Level from the motion sensors alone (main).
+    private var sensorLevel: ShakeLevel = .still
+    /// Since when the picture has been still (main).
+    private var pictureCalmSince: Date?
+    /// Main-queue copy of frameShakeStill, so it is only sent when it changes (main).
+    private var frameShakeStillMain = true
+    /// Last once-a-second picture line while waiting for Steady (main).
+    private var lastPictureTick = Date.distantPast
     /// Thermal state as last read by the frame handler, re-read once a second (frameQueue).
     private var frameThermal = ProcessInfo.ThermalState.nominal
     private var frameThermalRead = Date.distantPast
@@ -706,7 +747,7 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, live picture %.1f fps",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (%d by the slow path), live picture %.1f fps",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -714,6 +755,7 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
                                            w.blackCount, ms(w.black, w.blackCount),
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
+                                           w.pictureCount, ms(w.picture, w.pictureCount), w.pictureSlowPath,
                                            self.liveFrameRate))
         }
     }
@@ -736,13 +778,17 @@ final class CameraModel: NSObject, ObservableObject {
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
         // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
         let peak = recentRotation.map(\.1).max() ?? rotation
-        let level: ShakeLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
+        sensorLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
             ? .still : peak < MotionMonitor.settlingRotation ? .settling : .shaking
-        if level != shake {
-            shake = level
-            let still = level == .still
-            frameQueue.async { self.frameShakeStill = still }
+        // The motion trigger keeps following the sensors only: it already cancels whole-picture
+        // shifts itself (SceneMotionDetector), and must not pause for the tremor it was tuned with.
+        let sensorsStill = sensorLevel == .still
+        if sensorsStill != frameShakeStillMain {
+            frameShakeStillMain = sensorsStill
+            frameQueue.async { self.frameShakeStill = sensorsStill }
         }
+        updateShakeLevel(now)
+        let level = sensorLevel
         if level != .still {
             // Hold the motion trigger until 1 s after the phone is still again. Checking only at
             // its 5-a-second ticks missed short bumps entirely (operator, 2026-12-10: a bump fired it).
@@ -763,10 +809,81 @@ final class CameraModel: NSObject, ObservableObject {
         } else {
             calmSince = nil
         }
-        if let calmSince, now.timeIntervalSince(calmSince) >= Self.steadyHold, let waiter = steadyWaiter {
-            steadyWaiter = nil
-            waiter.resume(returning: true)
+        resumeSteadyIfCalm(now)
+    }
+
+    /// Steady: the sensors still for steadyHold, and the picture too unless it can't be measured
+    /// (no detail, or no frames); logs which signal held it up last (main).
+    private func resumeSteadyIfCalm(_ now: Date) {
+        guard let waiter = steadyWaiter, let calmSince, now.timeIntervalSince(calmSince) >= Self.steadyHold else { return }
+        let pictureMeasured = pictureLevel != nil && now.timeIntervalSince(pictureLevelAt) < 0.5
+        if pictureMeasured {
+            guard let pictureCalmSince, now.timeIntervalSince(pictureCalmSince) >= Self.steadyHold else { return }
         }
+        steadyWaiter = nil
+        let speed = recentPictureSpeed.map(\.1).max()
+        CaptureDiagnostics.mark(pictureMeasured
+            ? String(format: "steady: sensors and picture still for %.1f s (picture %.1f photo px/s, exposure 1/%.0f s)",
+                     Self.steadyHold, speed ?? -1, 1 / max(exposureDuration, 1e-6))
+            : "steady: sensors still for \(Self.steadyHold) s; picture not measurable (no detail or no frames), sensors decided alone")
+        waiter.resume(returning: true)
+    }
+
+    /// Shake dot: the less steady of the sensors and the picture (picture ignored when its last
+    /// measurement is over 0.5 s old). Logs every change with the signal that decided it (main).
+    private func updateShakeLevel(_ now: Date) {
+        let picture = now.timeIntervalSince(pictureLevelAt) < 0.5 ? pictureLevel : nil
+        let level = picture.map { sensorLevel.worse($0) } ?? sensorLevel
+        guard level != shake else { return }
+        let decider = picture == nil ? "sensors (picture not measured)"
+            : picture == sensorLevel ? "both" : level == sensorLevel ? "sensors" : "picture"
+        CaptureDiagnostics.mark(String(format: "shake %@ -> %@, decided by %@: sensors %@, picture %@ (%.1f photo px/s at 1/%.0f s)",
+                                       shake.rawValue, level.rawValue, decider, sensorLevel.rawValue,
+                                       picture?.rawValue ?? "none", recentPictureSpeed.map(\.1).max() ?? -1,
+                                       1 / max(exposureDuration, 1e-6)))
+        shake = level
+    }
+
+    /// A picture-steadiness sample from the frame queue (main).
+    private func handlePictureSample(_ sample: PictureSteadiness.Sample) {
+        let now = Date()
+        if sample.jumped {
+            CaptureDiagnostics.mark("picture steadiness: picture jumped (no tile matched, \(sample.tiles) of 16 with detail): shaking")
+        }
+        guard sample.measurable else {
+            if pictureLevel != nil {
+                CaptureDiagnostics.mark("picture steadiness: not measurable (\(sample.tiles) of 16 tiles with detail); sensors decide alone")
+            }
+            pictureLevel = nil
+            pictureCalmSince = nil
+            updateShakeLevel(now)
+            return
+        }
+        // Two checks in a row: the confirmed speed (see PictureSteadiness.Sample).
+        recentPictureSpeed.append((now, sample.confirmedSpeed))
+        recentPictureSpeed.removeAll { now.timeIntervalSince($0.0) > PictureSteadiness.window }
+        let speed = recentPictureSpeed.map(\.1).max() ?? sample.confirmedSpeed
+        let level = PictureSteadiness.level(speed: speed, exposure: exposureDuration)
+        if pictureLevel == nil {
+            CaptureDiagnostics.mark("picture steadiness: measuring (\(sample.tiles) of 16 tiles with detail)")
+        }
+        pictureLevel = level
+        pictureLevelAt = now
+        // Calm uses this sample's speed, not the window peak, as the sensors' calmSince does.
+        if PictureSteadiness.level(speed: sample.confirmedSpeed, exposure: exposureDuration) == .still {
+            if pictureCalmSince == nil { pictureCalmSince = now }
+        } else {
+            pictureCalmSince = nil
+        }
+        if (isWaitingForSteady || isArmed), now.timeIntervalSince(lastPictureTick) >= 1 {
+            lastPictureTick = now
+            CaptureDiagnostics.mark(String(format: "picture tick: %@, speed %.1f photo px/s (peak %.1f), blur at 1/%.0f s %.2f px (still < %.2f), shimmer %.2f px, tiles %d, %.2f ms",
+                                           level.rawValue, sample.speed, speed, 1 / max(exposureDuration, 1e-6),
+                                           speed * Float(exposureDuration), PictureSteadiness.stillBlur,
+                                           sample.shimmer, sample.tiles, sample.cost * 1000))
+        }
+        updateShakeLevel(now)
+        resumeSteadyIfCalm(now)
     }
 
     private func configureSession() {
@@ -794,6 +911,8 @@ final class CameraModel: NSObject, ObservableObject {
             session.addOutput(photoOutput)
             if let largest = device.activeFormat.supportedMaxPhotoDimensions.last {
                 photoOutput.maxPhotoDimensions = largest
+                let long = Float(max(largest.width, largest.height))
+                frameQueue.async { self.framePhotoLongSide = long }
             }
             photoOutput.maxPhotoQualityPrioritization = .quality
             // Shooting quickly (operator, 2026-12-11): let the next photo be taken while the
@@ -1274,6 +1393,8 @@ final class CameraModel: NSObject, ObservableObject {
     func setZoom(_ factor: CGFloat) {
         let clamped = max(1, min(maxZoom, factor))
         zoom = clamped
+        // The picture jumps when zoom changes; start picture steadiness afresh.
+        frameQueue.async { self.pictureSteadiness.reset() }
         withDevice { d in
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
         }
@@ -1382,9 +1503,12 @@ final class CameraModel: NSObject, ObservableObject {
         }
         show("Motion detected")
         CaptureDiagnostics.mark("motion trigger fired (mode \(captureMode.rawValue))")
+        let fired = SetupTrigger(kind: .motionTrigger, motionSensitivity: motionTrigger.rawValue)
         if captureMode == .video {
+            pendingTrigger = fired
             startRecording(maxSeconds: Self.triggeredVideoSeconds)
         } else {
+            pendingTriggerOverride = fired
             shutter(delay: 0)
         }
         // Cooldown starts when the capture (or the 10 s video) has finished.
@@ -1409,6 +1533,9 @@ final class CameraModel: NSObject, ObservableObject {
         MainActor.assumeIsolated { warningMonitor.checkStorage() }
         isRecording = true
         recordingSeconds = 0
+        recordingMetadata = recordSetupInPhotos ? setupRecord(mode: .video).quickTimeMetadata : []
+        CaptureDiagnostics.mark(recordSetupInPhotos
+            ? "setup record for the video: \(recordingMetadata.count) QuickTime items" : "setup record off for the video")
         recordingID += 1
         let id = recordingID
         let settings = picture
@@ -1554,7 +1681,8 @@ final class CameraModel: NSObject, ObservableObject {
         do {
             // Back camera frames are landscape; rotate 90° for the portrait app.
             let made = try VideoRecorder(url: url, sourceWidth: width, sourceHeight: height,
-                                         transform: CGAffineTransform(rotationAngle: .pi / 2))
+                                         transform: CGAffineTransform(rotationAngle: .pi / 2),
+                                         metadata: recordingMetadata)
             recorder = made
             CaptureDiagnostics.mark("recording writer \(width)x\(height) -> \(made.width)x\(made.height) \(made.codec.rawValue), made \(when)")
             return true
@@ -1754,6 +1882,11 @@ final class CameraModel: NSObject, ObservableObject {
             if index > 1 && late >= interval {
                 log.info("Repeat shot \(index) started \(late, format: .fixed(precision: 1)) s late: the previous shot took longer than the interval")
             }
+            var fired = SetupTrigger(kind: .repeatRun, repeatShot: index,
+                                     repeatTotal: settings.limitCount ? settings.count : nil,
+                                     repeatIntervalSeconds: Double(settings.interval))
+            if delay == Self.steadyDelay { fired.steadyWaitSeconds = pendingTrigger.steadyWaitSeconds }
+            pendingTrigger = fired
             await runCapture()
             guard repeatRunID == runID else { return "superseded" }
         }
@@ -1788,12 +1921,18 @@ final class CameraModel: NSObject, ObservableObject {
         let capture = CaptureDiagnostics.beginCapture("timelapse", detail: "\(frames.count) frames")
         let context = timelapseContext
         let fps = settings.timelapseFPS
+        var timelapseRecord = setupRecord(mode: .timelapse, framesUsed: frames.count)
+        timelapseRecord.repeatTotal = shots
+        timelapseRecord.repeatShot = nil
+        timelapseRecord.repeatIntervalSeconds = Double(settings.interval)
+        let timelapseMetadata = recordSetupInPhotos ? timelapseRecord.quickTimeMetadata : []
         // After the frame files queued before it have been written (same serial queue).
         timelapseQueue.async {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("DigiScope-timelapse-\(UUID().uuidString).mov")
             let started = Date()
-            let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context) })
+            let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context,
+                                                                         metadata: timelapseMetadata) })
             Self.removeFiles(frames)
             switch result {
             case .success(let video):
@@ -1895,6 +2034,17 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay), \(pendingSaves) saving)")
+        // What fired it, for the setup record: the motion trigger, else this phone or the remote,
+        // with the timer or Steady.
+        pendingTrigger = pendingTriggerOverride
+            ?? SetupTrigger(kind: commandSource == "camera phone" ? .shutter : .remote)
+        pendingTriggerOverride = nil
+        if delay == Self.steadyDelay {
+            pendingTrigger.kind = .steady
+        } else if delay > 0 {
+            pendingTrigger.kind = .timer
+            pendingTrigger.timerSeconds = Double(delay)
+        }
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 await waitUntilSteady()
@@ -1921,13 +2071,15 @@ final class CameraModel: NSObject, ObservableObject {
             show("No motion sensor; shooting now")
             return
         }
-        if let calmSince, Date().timeIntervalSince(calmSince) >= Self.steadyHold { return }
         isWaitingForSteady = true
         defer { isWaitingForSteady = false }
         steadyWaitID += 1
         let waitID = steadyWaitID
+        let waitStarted = Date()
         let settled = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             steadyWaiter = continuation
+            // Already calm (sensors and picture): resumes at once.
+            resumeSteadyIfCalm(Date())
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
                 if self.steadyWaitID == waitID, let waiter = self.steadyWaiter {
@@ -1936,7 +2088,19 @@ final class CameraModel: NSObject, ObservableObject {
                 }
             }
         }
-        if !settled { show("Never fully steady; shot anyway") }
+        pendingTrigger.steadyWaitSeconds = Date().timeIntervalSince(waitStarted)
+        if settled {
+            CaptureDiagnostics.mark(String(format: "steady: waited %.1f s", Date().timeIntervalSince(waitStarted)))
+        } else {
+            let sensorsCalm = calmSince.map { Date().timeIntervalSince($0) >= Self.steadyHold } ?? false
+            CaptureDiagnostics.mark(String(format: "steady: gave up after 15 s; sensors %@ (%@), picture %@ (%.1f photo px/s at 1/%.0f s)",
+                                           sensorLevel.rawValue, sensorsCalm ? "calm" : "not calm",
+                                           pictureLevel?.rawValue ?? "not measured", recentPictureSpeed.map(\.1).max() ?? -1,
+                                           1 / max(exposureDuration, 1e-6)))
+            show(sensorsCalm && pictureLevel != nil
+                 ? "Picture never fully steady; shot anyway"
+                 : "Never fully steady; shot anyway")
+        }
     }
 
     @MainActor
@@ -1959,6 +2123,13 @@ final class CameraModel: NSObject, ObservableObject {
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
         CaptureDiagnostics.mark("shot \(shotsTaken + 1) (\(captureMode.rawValue)) taken with picture \(adjustments.logText)")
+        // Likewise the setup record (what fired it, framing, camera, adjustments): saving runs behind the
+        // shutter, so a later press or a settings change must not end up in this photo's record. Each
+        // photo's own shutter time and movement are added when it is saved.
+        let setup = recordSetupInPhotos && (captureMode == .single || captureMode == .burst)
+            ? setupRecord(mode: captureMode == .burst ? .burst : .single,
+                          framesTaken: captureMode == .burst ? Self.burstCount : nil)
+            : nil
         do {
             switch captureMode {
             case .video:
@@ -1992,15 +2163,15 @@ final class CameraModel: NSObject, ObservableObject {
                     self.show("Picking the sharpest…")
                     let context = self.processingContext
                     let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
-                        shots
-                            .map { shot in
-                                let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
-                                return (shot, Self.motionAdjusted(sharpness, moved: shot.moved))
-                            }
-                            .sorted { $0.1 > $1.1 }
-                            .map(\.0)
+                        let scored = shots.map { shot in
+                            let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                            return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
+                        }
+                        Self.logRanking("burst", scored, keep: Self.burstKeep)
+                        return scored.sorted { $0.score > $1.score }.map(\.shot)
                     }.value
                     await self.finishAndSave(Array(ranked.prefix(Self.burstKeep)), adjustments: adjustments,
+                                             setup: setup,
                                              success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
                 }
             case .single:
@@ -2020,7 +2191,7 @@ final class CameraModel: NSObject, ObservableObject {
                     let success = !rawWanted ? "Saved to Photos"
                         : shot.raw != nil ? "Saved photo + RAW"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
-                    await self.finishAndSave([shot], adjustments: adjustments, success: shot.moved
+                    await self.finishAndSave([shot], adjustments: adjustments, setup: setup, success: shot.moved
                                              ? "Moved during the shot – may be blurred" : success)
                 }
             }
@@ -2062,19 +2233,33 @@ final class CameraModel: NSObject, ObservableObject {
         let settings = picture
         let context = processingContext
         let sink = reviewSink
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int) in
+        // One setup record per frame (main); the reference frame's is stamped on the result.
+        let records = recordSetupInPhotos ? withData.map { setupRecord(mode: .stack, shot: $0, framesTaken: Self.stackCount) } : []
+        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?) in
             let images = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard images.count == frames.count else { return (nil, 0, 0) }
-            let scores = zip(frames, moved).map { frame, moved in
-                Self.motionAdjusted(PhotoTools.sharpness(frame, context: context), moved: moved)
+            guard images.count == frames.count else { return (nil, 0, 0, nil) }
+            let scored = withData.map { shot in
+                let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
             }
-            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0) }
+            Self.logRanking("stack", scored, keep: Self.stackKeep)
+            let scores = scored.map(\.score)
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
-            let data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
+            var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
+            // One place, before saving: every save path gets the stamped bytes.
+            var setupProblem: String?
+            if let encoded = data, result.reference < records.count {
+                var record = records[result.reference]
+                record.framesUsed = result.used
+                let stamped = Self.stampSetup([CapturedPhoto(processed: encoded, raw: nil)], records: [record])
+                data = stamped.shots[0].processed
+                setupProblem = stamped.problems.first
+            }
             if let data, let review = PhotoTools.reviewPayload(data, context: context) {
                 sink?(review)
             }
-            return (data, result.used, Self.stackCount - result.used)
+            return (data, result.used, Self.stackCount - result.used, setupProblem)
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
@@ -2089,13 +2274,31 @@ final class CameraModel: NSObject, ObservableObject {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
         } else {
             collectTimelapseFrame(data)
-            show("Saved stack of \(outcome.used) (\(outcome.dropped) dropped)")
+            let saved = "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
+            show(outcome.setupProblem.map { "\(saved) – setup not recorded: \($0)" } ?? saved)
         }
     }
 
-    /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone moved.
+    /// Sharpness score used to rank burst and stack frames: halved for frames taken while the phone
+    /// moved (sensors) or the picture moved enough to blur them at their shutter speed.
     static func motionAdjusted(_ sharpness: Float, moved: Bool) -> Float {
         moved ? sharpness * 0.5 : sharpness
+    }
+
+    /// One log line per frame: sharpness, both movement signals, score, rank, kept or not. On the
+    /// 2026-12-11 railing test the frames' sharpness differed by only 0.6%, so the movement signals
+    /// are what separate a blurred frame; this shows which one did.
+    static func logRanking(_ what: String, _ scored: [(shot: CapturedPhoto, sharpness: Float, score: Float)], keep: Int) {
+        let rank = scored.indices.sorted { scored[$0].score > scored[$1].score }
+        for (place, i) in rank.enumerated() {
+            let s = scored[i].shot
+            CaptureDiagnostics.mark(String(format: "%@ frame %d: rank %d%@, sharpness %.5f, score %.5f, sensors %.3f rad/s%@, picture %@%@",
+                                           what, i + 1, place + 1, place < keep ? " KEPT" : "", scored[i].sharpness,
+                                           scored[i].score, s.motionPeak,
+                                           s.motionPeak > MotionMonitor.movedRotation ? " (moved)" : "",
+                                           s.pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px at 1/%.0f s", $0, s.pictureBlur ?? 0, 1 / max(s.exposureSeconds, 1e-6)) } ?? "not measured",
+                                           s.pictureMoved ? " (moved)" : ""))
+        }
     }
 
     /// Focus, exposure and white balance modes before a stack, so they can be restored.
@@ -2177,14 +2380,23 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Applies the picture adjustments, sends a review to the remote, saves to Photos.
     @MainActor
-    private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, success: String) async {
+    private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, setup: SetupRecord?,
+                               success: String) async {
         let settings = adjustments
         CaptureDiagnostics.mark("adjusting \(shots.count) photo(s) with picture \(settings.logText)")
         let context = processingContext
         let sink = reviewSink
         // Read here: a detached task does not carry the capture's ID.
         let capture = CaptureDiagnostics.currentCapture
-        let (outcome, best) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?) in
+        // The setup record per photo: the one taken when the shot was taken, plus this photo's own
+        // shutter time, movement and place among the kept photos.
+        let records = setup.map { base in
+            shots.indices.map { i in
+                base.forShot(shots[i], keptIndex: base.mode == .burst ? i + 1 : nil,
+                             keptCount: base.mode == .burst ? shots.count : nil)
+            }
+        } ?? []
+        let (outcome, best, setupProblem) = await Task.detached(priority: .userInitiated) { () -> (String?, Data?, String?) in
             var output = shots
             if !settings.isNeutral {
                 for i in output.indices {
@@ -2194,11 +2406,14 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                 }
             }
+            // One place, before saving: every save path gets the stamped bytes.
+            var problems: [String] = []
+            if !records.isEmpty { (output, problems) = Self.stampSetup(output, records: records) }
             let best = output.first?.processed
             if let best, let review = PhotoTools.reviewPayload(best, context: context) {
                 sink?(review)
             }
-            return (await PhotoLibrary.save(output, capture: capture), best)
+            return (await PhotoLibrary.save(output, capture: capture), best, problems.first)
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
@@ -2208,7 +2423,7 @@ final class CameraModel: NSObject, ObservableObject {
                 // Burst: the sharpest of the kept photos; Single: the photo.
                 collectTimelapseFrame(best)
             }
-            show(success)
+            show(setupProblem.map { "\(success) – setup not recorded: \($0)" } ?? success)
         }
     }
 
@@ -2336,13 +2551,29 @@ final class CameraModel: NSObject, ObservableObject {
                     CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
                 }
                 let motionToken = self.motionMonitor.beginPeak()
+                let pictureToken = self.picturePeaks.begin()
+                let exposure = self.device?.exposureDuration.seconds ?? 0
                 let processor = PhotoCaptureProcessor(onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
-                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s", id, peak))
+                    // Picture speed: the peak during the capture; a quick capture can fall between two
+                    // picture checks (every ~67 ms), so then the latest check if under 0.3 s old.
+                    let latest = self.latestPicture.withLock { $0 }
+                    let fresh = latest.flatMap { CACurrentMediaTime() - $0.time < 0.3 && $0.measurable ? $0 : nil }
+                    let duringCapture = self.picturePeaks.end(pictureToken)
+                    let pictureSpeed = duringCapture ?? fresh?.confirmedSpeed
+                    CaptureDiagnostics.mark(String(format: "capture %lld motion peak %.3f rad/s, picture %@ (%@), shimmer %@, shutter 1/%.0f s",
+                                                   id, peak,
+                                                   pictureSpeed.map { String(format: "%.1f photo px/s, blur %.2f px", $0, $0 * Float(exposure)) } ?? "not measured",
+                                                   duringCapture != nil ? "peak during capture" : fresh != nil ? "latest check" : "no recent usable check",
+                                                   fresh.map { String(format: "%.2f px, %d tiles", $0.shimmer, $0.tiles) } ?? "n/a",
+                                                   1 / max(exposure, 1e-6)))
                     continuation.resume(with: result.map { shot in
                         var shot = shot
                         shot.motionPeak = peak
+                        shot.pictureSpeed = pictureSpeed
+                        shot.shimmer = fresh?.shimmer
+                        shot.exposureSeconds = exposure
                         return shot
                     })
                 }
@@ -2353,7 +2584,7 @@ final class CameraModel: NSObject, ObservableObject {
                 // taken by the sensor, never delivered). Say so in the log.
                 // Give it up after 15 s plus 4 exposures (long manual shutters), so the shutter
                 // and every later save carry on, and the user is told a photo was lost.
-                let exposure = self.device.map { CMTimeGetSeconds($0.exposureDuration) } ?? 0
+                // (exposure: this capture's shutter time, read above.)
                 self.capturesAsked += 1
                 let forced = CaptureDiagnostics.giveUpCapture == self.capturesAsked
                 if forced { CaptureDiagnostics.mark("capture \(id): will be given up at once (-diagGiveUpCapture \(self.capturesAsked))") }
@@ -2713,11 +2944,33 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantStream = streamEnabled && frameSink != nil
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamFPS
-        guard wantAnalysis || wantLocal || wantStream || wantDetect,
+        let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        let wantPicture = frameTime.isFinite && frameTime - lastPictureCheck >= 1 / PictureSteadiness.rate - 0.005
+        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        if wantPicture {
+            lastPictureCheck = frameTime
+            let frameLong = Float(max(CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer)))
+            let sample = pictureSteadiness.analyse(pixelBuffer, fallback: { frame }, time: frameTime,
+                                                   photoScale: framePhotoLongSide / max(frameLong, 1),
+                                                   context: ciContext)
+            if let sample {
+                frameWork.picture += sample.cost
+                frameWork.pictureCount += 1
+                if !sample.fastPath { frameWork.pictureSlowPath += 1 }
+                if sample.measurable { picturePeaks.record(sample.confirmedSpeed) }
+                latestPicture.withLock { $0 = sample }
+                pictureSecond.add(sample)
+                if let line = pictureSecond.lineIfDue(now: frameTime) { CaptureDiagnostics.mark(line) }
+                // Nil (first frame, warm-up) changes nothing: the dot keeps the sensors' level until a
+                // measurement arrives, and a stale one is ignored after 0.5 s.
+                DispatchQueue.main.async { self.handlePictureSample(sample) }
+            }
+        }
 
         if wantDetect {
             lastDetect = now
