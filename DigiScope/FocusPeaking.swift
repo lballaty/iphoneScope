@@ -27,6 +27,8 @@ enum FocusPeaking {
     static let defaultsKey = "focusPeaking"
     /// Peaking updates per second on the camera phone (halved when the phone is hot).
     static let rate = 15.0
+    /// Longest side of the whole picture that is peaked (pixels): about what the phone's screen shows.
+    static let wholeLongSide = 1024
     /// Marked when the edge strength is at least this share of the picture's 99.9th percentile ...
     static let shareOfSharpest = 0.55
     /// ... and at least noiseFactor × the median edge strength + noiseFloor (the median is mostly noise).
@@ -69,11 +71,14 @@ enum FocusPeaking {
         guard sw >= 8, sh >= 8 else { return nil }
         var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: y.advanced(by: sy0 * rowBytes + sx0)),
                                    height: vImagePixelCount(sh), width: vImagePixelCount(sw), rowBytes: rowBytes)
-        // Whole picture: half size (a 2 × 2 average, which also lowers the noise).
+        // Whole picture: at most half size and at most `wholeLongSide` on the long side (averaging also lowers the
+        // noise). The cap only matters for formats whose live frames are larger than the screen needs; the iPhone
+        // 12's live frames are 1504 × 1128 (device test 2026-12-12: 0.42 Mpx peaked), so there it is half size.
         var binned: [UInt8] = []
         var bw = sw, bh = sh
         if crop == nil {
-            bw = sw / 2; bh = sh / 2
+            let scale = min(0.5, Double(wholeLongSide) / Double(max(sw, sh)))
+            bw = max(8, Int(Double(sw) * scale)); bh = max(8, Int(Double(sh) * scale))
             binned = [UInt8](repeating: 0, count: bw * bh)
             let ok = binned.withUnsafeMutableBytes { out -> Bool in
                 var dest = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(bh),
@@ -206,7 +211,7 @@ enum FocusPeaking {
 
 /// Peaking time per frame for the log, once every 10 s (any one queue).
 struct PeakingTally {
-    var total = 0.0, count = 0, markedShare = 0.0, lastThreshold = 0
+    var total = 0.0, count = 0, markedShare = 0.0, lastThreshold = 0, lastPixels = 0
     /// Frames that could not be peaked (not YUV, too small a crop).
     var failed = 0
     var since = Date()
@@ -215,11 +220,13 @@ struct PeakingTally {
         total += seconds; count += 1
         markedShare += Double(result.marked) / Double(max(result.pixels, 1))
         lastThreshold = result.threshold
+        lastPixels = result.pixels
     }
 
-    /// Most a peaking frame may cost before the self-check calls it a problem (the camera phone peaks
-    /// 15 frames a second: 20 ms each would be 30 % of a processor core).
-    static let budgetSeconds = 0.020
+    /// Most of a processor core peaking may use before the self-check calls it a problem: 12 %. Per second,
+    /// not per frame: the camera phone peaks 15 frames a second, the remote about 7.5 (device test 2026-12-12:
+    /// camera phone 11.8 ms × 15 = 18 % is a problem; the remote's 10.3 ms × 7.5 = 8 % is not).
+    static let budgetShare = 0.12
 
     /// The self-check's finding for the last 10 s, set by lineIfDue (nil = fine). Logged by the caller as
     /// "log self-check: …" at error level (worker-logging, 2026-12-12: every feature leaves a self-check).
@@ -228,23 +235,24 @@ struct PeakingTally {
     /// The log line when 10 s have passed (and resets), else nil. Sets `problem` for the same 10 s.
     mutating func lineIfDue(_ who: String, now: Date = Date()) -> String? {
         guard now.timeIntervalSince(since) >= 10 else { return nil }
-        let found = Self.problem(who: who, count: count, failed: failed, total: total)
+        let found = Self.problem(who: who, count: count, failed: failed, total: total,
+                                 seconds: now.timeIntervalSince(since))
         defer { self = PeakingTally(since: now); problem = found }
         guard count > 0 || failed > 0 else { return nil }
-        return String(format: "peaking (%@): %d frames in %.0f s, %.2f ms per frame, %.1f%% of pixels marked on average, last threshold %d%@",
+        return String(format: "peaking (%@): %d frames in %.0f s, %.2f ms per frame, %.2f Mpx per frame, %.1f%% of pixels marked on average, last threshold %d%@",
                       who, count, now.timeIntervalSince(since), total / Double(max(count, 1)) * 1000,
-                      markedShare / Double(max(count, 1)) * 100, lastThreshold,
+                      Double(lastPixels) / 1_000_000, markedShare / Double(max(count, 1)) * 100, lastThreshold,
                       failed > 0 ? ", \(failed) frames NOT PEAKED (unusable frame)" : "")
     }
 
     /// Peaking is on but nothing could be peaked, or it costs more than its budget.
-    static func problem(who: String, count: Int, failed: Int, total: Double) -> String? {
+    static func problem(who: String, count: Int, failed: Int, total: Double, seconds: Double = 10) -> String? {
         if count == 0, failed > 0 {
             return "peaking (\(who)) is on but no frame could be peaked in 10 s (\(failed) unusable)"
         }
-        if count > 0, total / Double(count) > budgetSeconds {
-            return String(format: "peaking (%@) costs %.1f ms per frame (budget %.0f ms)", who,
-                          total / Double(count) * 1000, budgetSeconds * 1000)
+        if count > 0, seconds > 0, total / seconds > budgetShare {
+            return String(format: "peaking (%@) uses %.0f %% of a processor core (%.1f ms per frame, %.1f frames a second; budget %.0f %%)",
+                          who, total / seconds * 100, total / Double(count) * 1000, Double(count) / seconds, budgetShare * 100)
         }
         return nil
     }
