@@ -20,8 +20,11 @@ final class MCPServer {
     /// Called with the client's name at initialize (the camera phone's log label).
     var onClient: ((String?) -> Void)?
 
-    init(tools: [ConnectorTool] = ConnectorTools.all, write: @escaping (Data) -> Void) {
-        self.tools = tools
+    /// Every tool the connector offers: camera control (stage A) and the log (stage B).
+    static var allTools: [ConnectorTool] { ConnectorTools.all + LogTools.all }
+
+    init(tools: [ConnectorTool]? = nil, write: @escaping (Data) -> Void) {
+        self.tools = tools ?? Self.allTools
         self.write = write
     }
 

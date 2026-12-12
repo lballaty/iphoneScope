@@ -129,6 +129,7 @@ struct RemoteState: Codable, Equatable {
     var setups: SetupsState? = nil
     var pendingSaves: Int? = nil
     var shotsTaken: Int? = nil
+    var diagnosticsSupported: Bool? = nil
 
     /// RemoteLink.swift: RemoteState.isBusy
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
@@ -191,6 +192,9 @@ enum MessageKind: UInt8 {
     case packet = 1
     case jpegFrame = 2
     case review = 3
+    /// Payload: "<request id>" or "<request id>|<reason>"; the camera answers with the file
+    /// "camera-diagnostics-<request id>.zip" (the Send diagnostics package).
+    case diagnosticsRequest = 4
 }
 
 /// The camera's numbers the handlers mention (CameraModel.swift; checked by check-wire-contract.py).

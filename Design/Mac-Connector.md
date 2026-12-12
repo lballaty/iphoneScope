@@ -1,7 +1,7 @@
 # The Mac connector: Claude and other assistants control justScope from a Mac
 
 **File:** Design/Mac-Connector.md
-**Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stage A (camera control) is built; stages B (logs) and C (photos) are planned below.
+**Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stages A (camera control) and B (logs) are built; stage C (photos) is planned below.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 **Created:** 2026-12-12
 **Last Updated:** 2026-12-12
@@ -97,7 +97,23 @@ Example prompts: "What's the camera doing?", "Zoom to 4 and focus on the centre"
   - loopback: a fake camera on the real `NWLink.swift` (its own test-only Bonjour type) and the tools called as Claude calls them: answers, rate limit, a long stack, the preflight refusal, a spoken configuration name, the source label on every command, no IDs in the log.
 - **Devices, only inside a device slot** (`Tools/DeviceTests/run-all.sh --only connector`): the connector joins the real camera phone (Network.framework link) and runs status, setups, zoom, mode, focus and one photo; the camera phone's log must show the commands "asked by Claude (Mac connector)" and no connector ID.
 
-## Stages B and C (planned, from the operator's ADDs of 2026-12-12 08:21 UTC)
+## Log tools (stage B, built; operator's ADD of 2026-12-12 08:21 UTC: "analyze logs to make sure all is working well")
 
-- **B, logs:** `log_summary`, `log_errors`, `log_since` / `log_search` (capped, by capture ID) and `health_check`, over the same package "Send diagnostics" makes (same "no typed text, no identifiers" rules). Needs "Send diagnostics" over the Network.framework link (not built yet; agreed with worker-fieldlink that whoever takes it tells the other first).
+Read-only tools over the camera phone's **always-on log**, exactly as "Send diagnostics" and "View the log" give it, and nothing more:
+
+| Tool | What it returns |
+|---|---|
+| `log_summary` | The package's `summary.txt` (version, model, session, settings, warnings, self-check results) and the log's line, error, warning and self-check counts |
+| `log_errors` (`since` or `minutes`, `context` 0–5) | Every error, warning and self-check line, with the lines around it (» marks the problem lines) |
+| `log_since` (`since` or `minutes`, `limit` ≤ 500) | The lines since a time, the newest kept when over the limit |
+| `log_search` (`query` and/or `capture`, `since`/`minutes`, `limit` ≤ 500) | Lines containing a text, or every line of one capture ID (a photo from the shutter to Photos) |
+| `health_check` (`minutes`, default 30) | One verdict: warnings, battery, heat and storage now; then, over the last N minutes, self-check failures, photos not saved, saves still pending, ignored shutter presses (with reasons), link drops, unexpected ends, memory warnings, heat and log overflow. "All working" or what isn't. |
+
+- **How:** the connector asks the camera phone for its Send-diagnostics package over the link. This was built for this stage: the camera phone now answers the request on the Network.framework link too, through `NWLink`'s file channel; agreed with worker-fieldlink 2026-12-12. The connector unpacks the package with macOS's `ditto` into a temporary folder, reads it and removes it. A package is reused for 20 s, so a few calls in a row ask the phone once.
+- **Logged on the camera phone:** "Mac connector asked for this phone's log over the Network.framework link (request N); log read by Mac connector health_check last 30 min". The request carries a fixed label, never an identifier. An older camera that doesn't know the label still answers, because the reply is matched by its request number.
+- **Privacy:** the phone has already replaced typed names with ‹text N› and logs no device or install ID. As a second guard, every line and the summary pass again through the app's own redaction (`DiagnosticsText.swift`, compiled into the connector). The tools show time, level, capture ID and event; the per-line app/device/iOS fields are left out.
+- **Tests:** in the loopback, the fake camera sends a real zip: 707 lines with a planted self-check failure, a failed save, an ignored press, one capture to follow, and a typed name in curly quotes. `health_check` must report all three problems, `log_since` must cap at 500 lines, and no output may contain the typed name or any camera, connector or device ID. On the devices, `connector.sh` runs `health_check`, `log_summary` and `log_search`, and needs the camera's "log read by Mac connector" line.
+
+## Stage C (planned, from the operator's ADD of 2026-12-12 08:21 UTC)
+
 - **C, photos:** `live_frame` (the live JPEG the camera already sends, one per request) and `latest_photo` (the review payload the camera already sends after each photo: overview plus full-resolution centre) as MCP image content with the shot's settings; an analysis guide in the descriptions; photos by index and burst/stack frames need new camera-side messages. Images leave the phone only when the assistant asks; the camera phone logs "photo N sent to the Mac connector".

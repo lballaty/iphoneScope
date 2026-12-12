@@ -3,7 +3,8 @@
 # Description: Drives the Mac connector (justscope-connector --test-network) as an MCP client would (Claude Code's
 #              client name), against the real camera phone: camera_status (waits for the link), list_setups,
 #              set_zoom 2, set_mode burst, set_focus infinity then auto, take_photo (Single), then puts the zoom and
-#              mode back as found. Checks each answer and prints one line per step plus "SESSION PASS|FAIL".
+#              mode back as found; then the log tools (health_check, log_summary, log_search), which fetch the camera
+#              phone's Send diagnostics package over the Network.framework link. Checks each answer and prints one line per step plus "SESSION PASS|FAIL".
 #              Only inside a device slot (it joins the phones' link as a remote). Usage:
 #              connector-session.py <justscope-connector> <transcript file>
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
@@ -61,6 +62,10 @@ def main():
     tool("camera_status", expect=r"Battery")
     tool("set_zoom", {"zoom": zoom}, expect=r"Zoom")
     tool("set_mode", {"mode": mode}, expect=r"Mode")
+    # Stage B: the camera phone's log over the Network.framework link (Send diagnostics package).
+    tool("health_check", {"minutes": 15}, expect=r"^Health of the camera phone")
+    tool("log_summary", expect=r"Log: \d+ lines")
+    tool("log_search", {"query": "Mac connector", "minutes": 15}, expect=r"lines matching")
     proc.stdin.close()
     proc.wait(timeout=10)
     print("SESSION PASS" if not failures else f"SESSION FAIL ({', '.join(failures)})")

@@ -27,8 +27,8 @@ else
   echo "tool schema: FAIL"; cat "$DIR/schema.txt"; rc=1
 fi
 
-SHARED=("$APP/NWLink.swift" "$APP/AssistantControl.swift" "$APP/AssistantText.swift" "$APP/RepeatRun.swift")
-CONNECTOR=("$HERE/WireMirror.swift" "$HERE/LinkSupport.swift" "$HERE/ConnectorLink.swift" "$HERE/ConnectorTools.swift" "$HERE/MCPServer.swift")
+SHARED=("$APP/NWLink.swift" "$APP/AssistantControl.swift" "$APP/AssistantText.swift" "$APP/RepeatRun.swift" "$APP/DiagnosticsText.swift")
+CONNECTOR=("$HERE/WireMirror.swift" "$HERE/LinkSupport.swift" "$HERE/ConnectorLink.swift" "$HERE/ConnectorTools.swift" "$HERE/LogTools.swift" "$HERE/MCPServer.swift")
 cp "$HERE/Tests/LoopbackTests.swift" "$DIR/main.swift"
 if xcrun swiftc -O -swift-version 5 $SHARED $CONNECTOR "$DIR/main.swift" -o "$DIR/loopback" > "$DIR/loopback-build.txt" 2>&1; then
   if "$DIR/loopback" > "$DIR/loopback.txt" 2>&1; then

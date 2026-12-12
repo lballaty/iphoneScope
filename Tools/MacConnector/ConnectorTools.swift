@@ -188,7 +188,8 @@ enum ConnectorTools {
     ]
 }
 
-/// Actions at most one a second and 20 a minute; reads at most three a second.
+/// Actions at most one a second and 20 a minute; reads at most ten a second (reads cost the phone nothing:
+/// the state is the one it already sent, and the log tools reuse one package for 20 s).
 @MainActor
 final class RateLimiter {
     private var actions: [Date] = []
@@ -196,7 +197,7 @@ final class RateLimiter {
 
     func check(readOnly: Bool, now: Date = Date()) -> String? {
         if readOnly {
-            if now.timeIntervalSince(lastRead) < 0.33 { return "Too many requests: wait a moment and ask again." }
+            if now.timeIntervalSince(lastRead) < 0.1 { return "Too many requests: wait a moment and ask again." }
             lastRead = now
             return nil
         }

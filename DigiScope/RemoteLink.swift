@@ -849,8 +849,12 @@ extension RemoteLink: MCSessionDelegate {
             DispatchQueue.main.async { self.review = review }
             return
         case .diagnosticsRequest:
-            // Handled by the Multipeer receiver above; the Network.framework prototype cannot send the log yet.
-            CaptureDiagnostics.mark("diagnostics: a log request arrived on the Network.framework link, which cannot send the log yet (prototype)")
+            // Multipeer requests are handled by its receiver above; this is the Network.framework link (a phone
+            // remote on it, or the Mac connector): the same package as Send diagnostics, on the link's file channel.
+            let request = String(decoding: payload, as: UTF8.self)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.sendDiagnosticsOverNetworkLink(request: request, from: peerName) }
+            }
             return
         case .packet:
             break
@@ -965,6 +969,7 @@ extension RemoteLink {
     /// Returns the file, or nil with the reason (not connected, older build, no answer in time).
     @MainActor
     func requestCameraDiagnostics(timeout: Double = 30) async -> (url: URL?, note: String) {
+        if nwLink != nil { return await requestCameraDiagnosticsOverNetworkLink(timeout: timeout) }
         guard let session, let peer = session.connectedPeers.first else {
             return (nil, "no camera phone connected")
         }
@@ -1002,6 +1007,102 @@ extension RemoteLink {
             return (url, "camera phone's log included")
         }
         return (nil, "the camera phone's log did not arrive (link dropped, or no answer within \(Int(timeout)) s)")
+    }
+
+    /// Remote side on the Network.framework link (main): the same request, sent on that link; the camera
+    /// answers on the link's file channel (startNetworkLink routes "camera-diagnostics-…" files here).
+    @MainActor
+    private func requestCameraDiagnosticsOverNetworkLink(timeout: Double) async -> (url: URL?, note: String) {
+        guard connectedPeer != nil else { return (nil, "no camera phone connected") }
+        guard remoteState?.diagnosticsSupported == true else {
+            CaptureDiagnostics.mark("diagnostics: camera phone is on an older build without Send diagnostics; not asked")
+            return (nil, "camera phone is on an older build that cannot send its log")
+        }
+        if let old = pendingDiagnostics {
+            pendingDiagnostics = nil
+            old.continuation.resume(returning: nil)
+        }
+        let id = String(UUID().uuidString.prefix(8)).lowercased()
+        send(kind: .diagnosticsRequest, payload: Data(id.utf8))
+        CaptureDiagnostics.mark("diagnostics: asked the camera phone for its log over the Network.framework link (request \(id))")
+        let started = Date()
+        let url: URL? = await withCheckedContinuation { continuation in
+            pendingDiagnostics = (id, continuation)
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+                guard let pending = self.pendingDiagnostics, pending.id == id else { return }
+                self.pendingDiagnostics = nil
+                CaptureDiagnostics.mark("diagnostics: no log from the camera phone within \(Int(timeout)) s (request \(id))")
+                pending.continuation.resume(returning: nil)
+            }
+        }
+        if url != nil {
+            CaptureDiagnostics.mark(String(format: "diagnostics: camera phone's log arrived after %.1f s (Network.framework link)",
+                                           Date().timeIntervalSince(started)))
+            return (url, "camera phone's log included")
+        }
+        return (nil, "the camera phone's log did not arrive (link dropped, or no answer within \(Int(timeout)) s)")
+    }
+
+    /// Remote side, Network.framework link (framework queue, before the callback returns: the file is
+    /// removed after): a "camera-diagnostics-<id>…" file is kept and handed to the waiting request. Matched
+    /// by prefix, so an older camera that took "id|reason" as its whole ID still answers the request.
+    fileprivate func networkDiagnosticsReceived(name: String, at url: URL?, error: Error?) {
+        var kept: URL?
+        if let url, error == nil {
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent("camera-diagnostics-\(UUID().uuidString.prefix(8)).zip")
+            do {
+                try FileManager.default.moveItem(at: url, to: target)
+                kept = target
+            } catch {
+                CaptureDiagnostics.mark("diagnostics: camera phone's log received but could not be kept: \(error.localizedDescription)")
+            }
+        } else if let error {
+            CaptureDiagnostics.mark("diagnostics: receiving the camera phone's log failed: \(error.localizedDescription)")
+        }
+        DispatchQueue.main.async {
+            guard let pending = self.pendingDiagnostics, name.hasPrefix("camera-diagnostics-\(pending.id)") else {
+                // No request waiting (it timed out): the file is not kept.
+                if let kept { try? FileManager.default.removeItem(at: kept) }
+                return
+            }
+            self.pendingDiagnostics = nil
+            pending.continuation.resume(returning: kept)
+        }
+    }
+
+    /// Camera side, Network.framework link (main): the request is "<id>" or "<id>|<reason>" (the Mac connector
+    /// says which of its tools reads the log). The ID is a short random request number; the reason is kept to
+    /// letters, digits, spaces and "_:-." (fixed labels, no device or user identifier) for the log line
+    /// "log read by <reason>".
+    @MainActor
+    fileprivate func sendDiagnosticsOverNetworkLink(request: String, from peerName: String) {
+        let parts = request.split(separator: "|", maxSplits: 1).map(String.init)
+        let id = parts.first ?? ""
+        guard !id.isEmpty, id.count <= 16, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            CaptureDiagnostics.mark("diagnostics: unreadable log request on the Network.framework link (\(request.count) characters) ignored")
+            return
+        }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " _:-."))
+        let reason = parts.count > 1
+            ? String(parts[1].unicodeScalars.filter { allowed.contains($0) && $0.isASCII }.prefix(80).map(Character.init)) : nil
+        CaptureDiagnostics.mark("diagnostics: \(peerName) asked for this phone's log over the Network.framework link (request \(id))"
+                                + (reason.map { "; log read by \($0)" } ?? ""))
+        guard let provider = diagnosticsProvider, let link = nwLink else {
+            CaptureDiagnostics.mark("diagnostics: no log to send (camera screen not open)")
+            return
+        }
+        Task { @MainActor in
+            guard let url = await provider() else {
+                CaptureDiagnostics.mark("diagnostics: this phone's log could not be packed")
+                return
+            }
+            let name = "camera-diagnostics-\(id).zip"
+            link.sendFile(at: url, name: name) { error in
+                CaptureDiagnostics.mark(error == nil ? "diagnostics: \(name) sent over the Network.framework link"
+                                        : "diagnostics: sending \(name) failed: \(error!.localizedDescription)")
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     /// Camera side (main): makes this phone's diagnostics file and sends it to the asking remote.
@@ -1165,11 +1266,17 @@ extension RemoteLink {
         }
         link.onMessage = { [weak self] data, name in self?.handleMessage(data, from: name) }
         link.onFileStarting = { name in
+            // Only photo transfers ("xfer|…") go to the transfer service; the camera's log has its own path.
+            guard name.hasPrefix("xfer|") else { return }
             CaptureDiagnostics.mark("transfer: receiving \(name.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) (Network.framework link)")
             PhotoTransferService.shared.fileStarting(name: name)
         }
-        link.onFileReceived = { name, url, error in
-            PhotoTransferService.shared.fileReceived(name: name, at: url, error: error)
+        link.onFileReceived = { [weak self] name, url, error in
+            if name.hasPrefix("camera-diagnostics-") {
+                self?.networkDiagnosticsReceived(name: name, at: url, error: error)
+            } else {
+                PhotoTransferService.shared.fileReceived(name: name, at: url, error: error)
+            }
         }
         link.mayConnect = { [weak self] in Date() >= (self?.busyRetryAfter ?? .distantPast) }
         link.busyMessage = { busyName in

@@ -105,7 +105,7 @@ def main():
 
     # Message kinds (RemoteLink.Kind) and the camera's numbers.
     kinds = cases(block(src["RemoteLink.swift"], "enum", "Kind") or "")
-    for name, value in [("packet", "1"), ("jpegFrame", "2"), ("review", "3")]:
+    for name, value in [("packet", "1"), ("jpegFrame", "2"), ("review", "3"), ("diagnosticsRequest", "4")]:
         checked += 1
         if kinds.get(name, ("", None))[1] != value:
             problems.append(f"message kind {name}: app {kinds.get(name)} vs mirror {value}")

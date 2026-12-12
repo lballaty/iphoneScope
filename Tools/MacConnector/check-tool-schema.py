@@ -21,8 +21,9 @@ INTENT_TOOL = {
     "SetExposureCompensationIntent": "set_exposure_compensation", "LoadConfigurationIntent": "load_configuration",
     "SelectFramingIntent": "select_framing",
 }
-READ_ONLY = {"camera_status", "list_setups"}
-EXTRA = {"list_setups"}
+LOG_TOOLS = {"log_summary", "log_errors", "log_since", "log_search", "health_check"}
+READ_ONLY = {"camera_status", "list_setups"} | LOG_TOOLS
+EXTRA = {"list_setups"} | LOG_TOOLS
 FORBIDDEN = re.compile(r"delete|remove|erase|clear|send|share|upload|export|email", re.I)
 
 
@@ -89,7 +90,7 @@ def main():
         for p in problems:
             print(f"  - {p}")
         return 1
-    print(f"PASS {len(tools)} tools (one per App Intent + list_setups), schemas valid, read-only marked, "
+    print(f"PASS {len(tools)} tools (one per App Intent, list_setups and 5 log tools), schemas valid, read-only marked, "
           f"none deletes or sends; gate refuses without --test-network; stdio handshake OK")
     return 0
 

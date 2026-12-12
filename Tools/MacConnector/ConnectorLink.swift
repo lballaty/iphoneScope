@@ -93,6 +93,15 @@ final class ConnectorTarget: AssistantTarget {
         link.onMessage = { [weak self] data, _ in
             DispatchQueue.main.async { self?.received(data) }
         }
+        link.onFileReceived = { [weak self] name, url, error in
+            // Connection queue, before returning: NWLink removes the file afterwards.
+            var kept: URL?
+            if name.hasPrefix("camera-diagnostics-"), let url, error == nil {
+                let target = FileManager.default.temporaryDirectory.appendingPathComponent("justscope-log-\(UUID().uuidString.prefix(8)).zip")
+                kept = (try? FileManager.default.moveItem(at: url, to: target)).map { target }
+            }
+            DispatchQueue.main.async { self?.logPackageArrived(name: name, at: kept) }
+        }
         self.link = link
         note("connector: looking for a camera phone on \(LinkTuning.networkServiceType) (it must run -diagLinkTransport nw)")
         link.start()
@@ -113,6 +122,9 @@ final class ConnectorTarget: AssistantTarget {
             lastFrame = (payload, Date())
         case .review:
             lastReview = (payload, Date())
+        case .diagnosticsRequest:
+            break   // only a remote asks; a camera phone never sends one
+
         case .packet:
             guard let packet = try? JSONDecoder().decode(Packet.self, from: payload) else {
                 note("connector: could not read a message from the camera phone (\(payload.count) bytes) – different app versions?")
@@ -135,6 +147,46 @@ final class ConnectorTarget: AssistantTarget {
         guard let body = try? JSONEncoder().encode(packet) else { return }
         sentSources.append(packet.source)
         link?.send(message: Data([MessageKind.packet.rawValue]) + body)
+    }
+
+    /// The log package request waiting for its file.
+    private var pendingLog: (id: String, continuation: CheckedContinuation<URL?, Never>)?
+
+    /// Asks the camera phone for its diagnostics package (what Send diagnostics sends); `reason` is a fixed
+    /// label the camera logs ("log read by Mac connector log_errors"). Nil when it doesn't arrive in time.
+    func requestLogPackage(reason: String, timeout: Double = 30) async throws -> URL {
+        guard let s = state else { throw AssistantError("No camera phone: \(connection).") }
+        guard s.diagnosticsSupported == true else {
+            throw AssistantError("The camera phone runs an older justScope that cannot send its log.")
+        }
+        if let old = pendingLog { pendingLog = nil; old.continuation.resume(returning: nil) }
+        let id = String(UUID().uuidString.prefix(8)).lowercased()
+        link?.send(message: Data([MessageKind.diagnosticsRequest.rawValue]) + Data("\(id)|\(reason)".utf8))
+        note("connector: asked the camera phone for its log (\(reason))")
+        let started = Date()
+        let url: URL? = await withCheckedContinuation { continuation in
+            pendingLog = (id, continuation)
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                guard let self, let pending = self.pendingLog, pending.id == id else { return }
+                self.pendingLog = nil
+                pending.continuation.resume(returning: nil)
+            }
+        }
+        guard let url else {
+            note("connector: no log from the camera phone within \(Int(timeout)) s")
+            throw AssistantError("The camera phone's log did not arrive within \(Int(timeout)) s.")
+        }
+        note(String(format: "connector: camera phone's log arrived after %.1f s", Date().timeIntervalSince(started)))
+        return url
+    }
+
+    private func logPackageArrived(name: String, at url: URL?) {
+        guard let pending = pendingLog, name.hasPrefix("camera-diagnostics-\(pending.id)") else {
+            if let url { try? FileManager.default.removeItem(at: url) }
+            return
+        }
+        pendingLog = nil
+        pending.continuation.resume(returning: url)
     }
 
     /// Asks the camera for its next live frame (it sends one per acknowledgement).

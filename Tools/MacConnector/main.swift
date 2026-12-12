@@ -20,7 +20,7 @@ if let unknown = arguments.subtracting(known).first {
 
 MainActor.assumeIsolated {
     if arguments.contains("--list-tools") {
-        let list = ConnectorTools.all.map(\.listing)
+        let list = MCPServer.allTools.map(\.listing)
         if let data = try? JSONSerialization.data(withJSONObject: ["tools": list], options: [.prettyPrinted, .sortedKeys]) {
             FileHandle.standardOutput.write(data + Data([0x0A]))
         }
