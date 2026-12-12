@@ -11,6 +11,8 @@
 #                 remote's holds the camera phone's package too; no typed name (the setups test's) and no device
 #                 name appears in either phone's log or summary, and no "log self-check:" error line;
 #              6. View the log on both phones: the shown text holds the summary and the log, nothing forbidden.
+#              Forbidden: typed names, each device's own name, and the link identifiers (the remote's install ID and
+#              the camera ID it remembers; added by worker-fieldlink 2026-12-12 for the lead's CHECK 01:14).
 #              Each check is a PASS/FAIL line in $OUT/results.txt; pulled files stay in $OUT.
 #              Adds 2 + 3 photos to the camera phone's Photos (listed in results for the operator's clean-up).
 #              The user's settings are backed up at the start (after putting back any pending backup) and
@@ -116,6 +118,20 @@ plain "$C" camera; sleep 10
 rem send_remote 30 -diagSendDiagnostics YES
 pull "$R" Documents/Diagnostics/last-sent.zip "$OUT/sent-remote.zip"
 pull_logs "$C" s5-camera; pull_logs "$R" s5-remote
+# Link identifiers (lead CHECK 2026-12-12 01:14): the remote's install ID and the camera ID it remembers for "last
+# camera first" ("linkLastCamera" = name TAB id) must never be in a log, summary or package. Read from the remote's
+# settings now (it has connected in this run), added to the forbidden strings, never printed or written to the repo.
+prefs "$R" "$OUT/link-ids-remote.plist"
+link_ids=("${(@f)$(python3 -I -c 'import plistlib,sys
+p=plistlib.load(open(sys.argv[1],"rb"))
+ids=[p.get("linkInstallID","")]
+last=p.get("linkLastCamera","")
+if "\t" in last: ids.append(last.split("\t",1)[1])
+print("\n".join(i for i in ids if len(i) >= 6))' "$OUT/link-ids-remote.plist" 2>/dev/null)}")
+for id in $link_ids; do [[ -n $id ]] && FORBID+=("$id"); done
+say "link identifiers added to the forbidden strings: ${#link_ids[@]} (values not shown)"
+forbid_args=(); for f in $FORBID; do forbid_args+=(--forbid "$f"); done
+
 for side in camera remote; do
   # A fresh folder per run: an earlier run's package must not mix in.
   d="$OUT/sent-$side-$(date -u +%H%M%S)"; mkdir -p "$d"

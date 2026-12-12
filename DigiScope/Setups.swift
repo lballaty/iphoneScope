@@ -9,7 +9,8 @@
 //              same path as the start-up restore and then reads the camera back to check it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
 // Created: 2026-12-10
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): user text in log lines marked for redaction
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" reminder after loading;
+//               earlier by worker-logging: user text in log lines marked for redaction
 //
 
 import Foundation
@@ -360,6 +361,8 @@ extension CameraModel {
         setNightMode(c.nightMode)
         setups.selectedConfiguration = name
         CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
+        // "Save photos on" is not part of configurations: remind both screens (operator, 2026-12-11).
+        PhotoTransferService.shared.remindAfterSetupLoaded(name)
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }

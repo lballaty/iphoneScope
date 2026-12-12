@@ -50,7 +50,12 @@ for t in ${=ONLY}; do
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
     assistant) zsh "$HERE/assistant.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter afhang ui)" ;;
+    transfer) zsh "$HERE/transfer.sh" ;;
+    link) zsh "$HERE/link.sh" 6 mc ;;
+    linknw) zsh "$HERE/link.sh" 6 nw ;;
+    linkdecoy) zsh "$HERE/link.sh" 4 mc decoy ;;
+    linknwdecoy) zsh "$HERE/link.sh" 4 nw decoy ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter afhang assistant transfer link linknw linkdecoy linknwdecoy ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done

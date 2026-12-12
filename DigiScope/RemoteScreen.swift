@@ -6,8 +6,9 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): logs the locked focus it shows (asked/reached pair)
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): Send diagnostics in the ⋯ menu (with the camera phone's log)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner;
+//               earlier 2026-12-11 by worker-logging: Send diagnostics in the ⋯ menu (with the camera phone's log);
+//               by worker-loupe: logs the locked focus it shows; movable loupe
 //
 
 import SwiftUI
@@ -32,6 +33,9 @@ struct RemoteScreen: View {
     @State private var loupeNotice: String?
     @State private var showReview = false
     @State private var showSetups = false
+    /// "Save photos on" (PhotoDestinationView.swift); the setting is held by the camera phone.
+    @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    @ObservedObject private var transfer = PhotoTransferService.shared
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
@@ -58,7 +62,10 @@ struct RemoteScreen: View {
     private func layout(wide: Bool, width: CGFloat) -> some View {
         let _ = registerProbe()
         VStack(spacing: 8) {
-            if !fullScreen { topBar }
+            if !fullScreen {
+                topBar
+                if link.connectedPeer != nil { TransferBanner { showPhotoDestination = true } }
+            }
             if let state = link.remoteState, link.connectedPeer != nil {
                 if wide && !fullScreen {
                     HStack(alignment: .top, spacing: 12) {
@@ -98,7 +105,20 @@ struct RemoteScreen: View {
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
                 }
-                if link.unreadablePeer == nil {
+                if link.unreadablePeer == nil, link.cameraBusyWith == nil, let peer = link.connectingTo {
+                    // Found the camera phone and connecting: say so, with the attempt number, so a
+                    // slow connection without a shared Wi-Fi network is not a silent spinner.
+                    Text(link.connectAttempt > 1
+                         ? "Connecting to \(peer)… attempt \(link.connectAttempt)"
+                         : "Connecting to \(peer)…")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("Without a shared Wi-Fi network this can take a few seconds.")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                } else if link.unreadablePeer == nil {
                     Text(DeviceKind.isPad
                          ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                          : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
@@ -123,6 +143,16 @@ struct RemoteScreen: View {
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
             SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode) { link.send(.setups($0)) }
+        }
+        .sheet(isPresented: $showPhotoDestination) {
+            PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
+                // Choosing Remote/Both inside the sheet offers the explanation there.
+                .sheet(isPresented: $transfer.showPhotosPrePrompt) { PhotosPrePromptView() }
+        }
+        // At pairing, or after "Allow…" in the warning line: the explanation before the system prompt.
+        .sheet(isPresented: Binding(get: { transfer.showPhotosPrePrompt && !showPhotoDestination },
+                                    set: { if !$0 { transfer.showPhotosPrePrompt = false } })) {
+            PhotosPrePromptView()
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
@@ -367,10 +397,12 @@ struct RemoteScreen: View {
     private func topBarRow(withSetups: Bool) -> some View {
         HStack(spacing: 8) {
             if let peer = link.connectedPeer {
-                Label(peer, systemImage: "antenna.radiowaves.left.and.right")
-                    .font(.caption)
+                // Which camera this remote drives, by model (a simulator says so).
+                Label("Camera: \(peer)", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
                     .lineLimit(1)
-                    .foregroundStyle(.green)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(peer.hasPrefix("Simulator") ? .orange : .green)
             } else {
                 Text("justScope Remote").font(.headline)
             }
@@ -401,6 +433,8 @@ struct RemoteScreen: View {
                 Toggle("Night mode (red)", isOn: night)
                 if let screenOff, link.connectedPeer != nil {
                     Toggle("Camera phone screen off", isOn: screenOff)
+                    Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
+                           systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
                 }
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }

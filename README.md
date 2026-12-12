@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts (after worker-fieldlink: choosing where photos are saved; connecting notes; worker-loupe: device test suite, all-controls and UI tests, touch logging)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -39,6 +39,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
 - [Siri and Shortcuts](#siri-and-shortcuts)
+- [Choosing where photos are saved](#choosing-where-photos-are-saved)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
 - [Sending diagnostics](#sending-diagnostics)
@@ -82,7 +83,7 @@ From top to bottom:
 | **Setups** button (stacked rectangles) | Shows the name of the framing in use (or **Setups**), with an orange dot when a setting has changed since its configuration was loaded. Opens the [Setups](#framings-and-configurations-setups) sheet. On a narrow screen it sits on its own line under the top bar. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view, for judging focus. It only changes what you see, not the photo. See [The loupe](#the-loupe) below. |
-| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Screen off (tap to show)**, and **Use this phone as remote**. |
+| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Save photos on** (see [Choosing where photos are saved](#choosing-where-photos-are-saved)), **Screen off (tap to show)**, and **Use this phone as remote**. |
 
 **Phone warnings** (top left of the picture, on both phones)
 
@@ -288,7 +289,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 2. **Camera phone** (on the scope): open justScope and leave it on the camera screen.
 3. **Remote phone:** open justScope, tap **⋯**, then **Use this phone as remote**.
 4. Allow **Local Network** access on both phones the first time they ask.
-5. Within a few seconds the remote shows **"Connected to …"** and the live picture. A green antenna appears on both phones.
+5. Within a few seconds the remote shows the live picture, with **"Camera: iPhone 12"** (the camera phone's model) in its top bar, so you can check it's the phone on your scope. A green antenna appears on both phones.
 
 **On the remote**
 
@@ -306,13 +307,14 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Last photo:** after each shot, a thumbnail appears next to the shutter. Tap it to see the photo. **Whole photo** shows all of it; **Centre 100%** shows the middle at full resolution (drag to look around), so you can check sharpness without touching the scope phone. For a burst, it shows the sharpest shot; for a stack, the combined photo.
 - **Exposure warnings** and **Night mode** in the ⋯ menu work on the remote's picture too.
 - **Camera phone screen off** (⋯ menu on the remote, or **Screen off** in the camera phone's ⋯ menu): blacks out the camera phone's screen at the lowest brightness while you work from the remote, to save its battery. Photos, video, Repeat, the motion trigger and the remote's picture keep working. To see the camera phone's screen again (for example to re-aim the scope), **tap it anywhere**, or switch it back on from the remote. Its normal brightness comes back. The setting is remembered.
-- Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone**.
+- Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone** unless you choose otherwise: see [Choosing where photos are saved](#choosing-where-photos-are-saved).
 
 **Connection notes**
 
 - No Wi-Fi network or internet is needed. The phones connect to each other directly, as AirDrop does.
 - Keep **Wi-Fi and Bluetooth switched on** in Control Center on **both** phones. They don't need to be joined to a network. Airplane mode is fine as long as you turn Wi-Fi and Bluetooth back on.
 - The range is similar to AirDrop, roughly 10–30 m in the open.
+- While connecting, the remote shows **"Connecting to iPhone…"**, with the attempt number from the second attempt on. On a shared Wi-Fi network it connects in under a second. Without one it usually takes 3–4 seconds, but an attempt sometimes hangs for about 10 seconds before the next one is tried.
 - One remote can be connected at a time. Any nearby phone running justScope as a remote can connect, so close the app on phones you don't want connected. A second remote (phone or iPad) shows **"The camera phone is connected to another remote"** with that remote's name, and connects by itself once the first one closes justScope (it checks every 10 seconds).
 
 ## Using an iPad as the remote
@@ -352,6 +354,21 @@ What to expect:
 - A **video, a stack or a Repeat run** asks first when the camera phone is too hot, its battery is very low or it's almost out of storage, just like the shutter button. Confirm to go ahead, or say "Cancel" and nothing starts.
 - Siri and Shortcuts can't delete photos, change or delete your saved setups, or send anything anywhere.
 - Every command is written to the camera phone's log as "asked by Siri/Shortcuts" (or "… on the remote"), so it can be told apart from a tap.
+
+## Choosing where photos are saved
+
+By default every photo and video is saved on the **camera phone**. With a remote connected you can choose to save them on the **remote** (iPhone or iPad) instead, or on **both**.
+
+1. On either device, tap **⋯**, then **Save photos on: …**.
+2. Choose **Camera phone**, **Remote** or **Both**.
+3. With **Remote** or **Both**, choose whether to **Send RAW too** (about 10 MB more per photo) and **Send videos too** (tens of MB per minute). Photos, stacks and bursts are always sent (about 1–6 MB each). Anything not sent stays on the camera phone.
+4. The remote needs permission to **add photos to its Photos library**. When you choose Remote or Both (or connect with it already chosen), the remote explains why; tap **Continue**, then **Allow**. Until it's allowed, photos wait on the camera phone and both screens say so. Tap **Allow…** there to be asked, or **Open Settings** if it was refused (Settings > justScope > Photos > Add Photos Only).
+
+**Nothing is lost.** Each photo waits on the camera phone until the remote confirms that it arrived intact (checked against a fingerprint of the file) and is saved in its Photos. Only then, with **Remote**, does the camera phone delete its copy. If the connection drops, or the app is closed, the waiting photos are sent when the remote connects again. They go to whichever remote connects next.
+
+**On screen:** a line under the top bar on both devices shows **"3 items waiting to send"** while photos are on their way, a problem in red if one failed (it is sent again by itself), and a warning **before** the camera phone's storage runs low while photos are waiting. Tap the line to open the setting.
+
+The setting is kept when the app closes. It is **not** part of a saved configuration, so after you load a framing or configuration, both screens remind you where photos are saved now, with **Change** and **OK**.
 
 ## Digiscoping tips
 
