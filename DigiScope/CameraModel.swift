@@ -289,6 +289,8 @@ final class CameraModel: NSObject, ObservableObject {
     let lensWatch = OSAllocatedUnfairLock(initialState: LensLockWatch())
     /// Main: the state the notes are built from.
     var pictureIsDark = false
+    /// Main: the cause text last logged and shown for the dark picture ("" = none explains it).
+    var darkCauseShown: String?
     var liveSlow: (slow: Bool, rate: Double) = (false, 0)
     private static let pictureKey = "pictureSettings"
     private static let stabilizeKey = "stabilizeVideo"

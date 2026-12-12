@@ -46,6 +46,10 @@ extension CameraModel {
         lastLuma = mean
         if let dark = darkWatch.update(mean: mean, at: t) {
             DispatchQueue.main.async { self.pictureDarkChanged(dark, mean: mean) }
+        } else if darkWatch.isDark {
+            // Still dark: the settings that explain it may have changed (device test 2026-12-12 00:50: a night
+            // scene was already dark at auto exposure, so a manual 1/71429 s set afterwards never got its note).
+            DispatchQueue.main.async { self.recheckDarkCause(mean: mean) }
         }
     }
 
@@ -73,14 +77,33 @@ extension CameraModel {
         pictureIsDark = dark
         let percent = Int((mean * 100).rounded())
         guard dark else {
+            darkCauseShown = nil
             CaptureDiagnostics.mark("picture brightness back to normal (\(percent) % mean)")
             MainActor.assumeIsolated { warningMonitor.pictureDark(nil) }
             return
         }
+        logDark(mean: mean, changed: false)
+    }
+
+    /// Main, while the picture stays dark: logs and updates the note only when the explaining settings change.
+    private func recheckDarkCause(mean: Double) {
+        guard pictureIsDark, currentDarkCause() != darkCauseShown else { return }
+        logDark(mean: mean, changed: true)
+    }
+
+    private func currentDarkCause() -> String {
+        PictureChecks.darkCause(bias: exposureBias, exposureLocked: isExposureLocked,
+                                manual: isManualExposure, duration: exposureDuration, iso: iso).joined(separator: ", ")
+    }
+
+    private func logDark(mean: Double, changed: Bool) {
+        let percent = Int((mean * 100).rounded())
         let cause = PictureChecks.darkCause(bias: exposureBias, exposureLocked: isExposureLocked,
                                             manual: isManualExposure, duration: exposureDuration, iso: iso)
+        darkCauseShown = cause.joined(separator: ", ")
         let exposure = "shutter \(PictureChecks.shutterText(exposureDuration)), ISO \(Int(iso.rounded())), EV \(String(format: "%.1f", exposureBias))"
-        CaptureDiagnostics.mark("picture very dark: \(percent) % mean brightness for \(Int(DarkPictureWatch.darkFor)) s; "
+        CaptureDiagnostics.mark("picture very dark: \(percent) % mean brightness"
+                                + (changed ? ", settings changed while dark; " : " for \(Int(DarkPictureWatch.darkFor)) s; ")
                                 + (cause.isEmpty ? "no setting explains it (auto exposure, EV 0): the scene is dark"
                                                  : "likely cause: \(cause.joined(separator: ", "))")
                                 + "; \(exposure)\(screenDark ? "; camera phone screen is off" : "")",
