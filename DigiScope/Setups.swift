@@ -280,7 +280,8 @@ extension CameraModel {
             CaptureDiagnostics.mark("setups: configuration “\(name)” deleted, from the \(from); framings now without it: \(orphaned.isEmpty ? "none" : orphaned.map { "“\($0)”" }.joined(separator: ", "))")
 
         case .saveFraming(let original, var framing):
-            framing.name = SetupLibrary.clean(framing.name)
+            // Editing details must preserve a stored name even if it exceeds today's limit.
+            if framing.name != original { framing.name = SetupLibrary.clean(framing.name) }
             framing.fields = (0..<SetupLibrary.fieldCount).map { i in
                 i < framing.fields.count ? String(framing.fields[i].trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) : ""
             }
