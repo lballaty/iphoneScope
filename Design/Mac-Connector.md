@@ -1,7 +1,7 @@
 # The Mac connector: Claude and other assistants control justScope from a Mac
 
 **File:** Design/Mac-Connector.md
-**Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stages A (camera control), B (logs) and the first part of C (latest photo, live frame) are built; the rest of C needs camera-side work (below).
+**Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stages A (camera control), B (logs) and C (photos) are built; device check pending.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 **Created:** 2026-12-12
 **Last Updated:** 2026-12-12
@@ -114,12 +114,20 @@ Read-only tools over the camera phone's **always-on log**, exactly as "Send diag
 - **Privacy:** the phone has already replaced typed names with ‹text N› and logs no device or install ID. As a second guard, every line and the summary pass again through the app's own redaction (`DiagnosticsText.swift`, compiled into the connector). The tools show time, level, capture ID and event; the per-line app/device/iOS fields are left out.
 - **Tests:** in the loopback, the fake camera sends a real zip: 707 lines with a planted self-check failure, a failed save, an ignored press, one capture to follow, and a typed name in curly quotes. `health_check` must report all three problems, `log_since` must cap at 500 lines, and no output may contain the typed name or any camera, connector or device ID. On the devices, `connector.sh` runs `health_check`, `log_summary` and `log_search`, and needs the camera's "log read by Mac connector" line.
 
-## Picture tools (stage C, first part built; operator's ADD of 2026-12-12 08:21 UTC: "have claude analyze the images being taken for issues")
+## Picture tools (stage C, built; operator's ADD of 2026-12-12 08:21 UTC: "have claude analyze the images being taken for issues"; camera-side changes approved by the lead 08:54, on feat/assist)
 
 | Tool | What it returns |
 |---|---|
-| `latest_photo` (`include_log`, default on) | The last photo since the connector connected, as two JPEG images the assistant can see: the overview (1280 px on the long side) and the **full-resolution centre** (1024 × 1024 px at 100%, where focus can be judged). With them, the camera's settings and that shot's lines from the camera's log (mode, picture adjustments, motion peak, save), found by its capture ID. |
+| `latest_photo` (`back` 0–4, `include_log`, default on) | One of the camera's last 5 photos (`back` 0 = the newest), as two JPEG images the assistant can see: the overview (1280 px on the long side) and the **full-resolution centre** (1024 × 1024 px at 100%, where focus can be judged). With them, the **settings it was taken with** (shutter, ISO, EV, focus and lens position, white balance, zoom, RAW, picture adjustments), its motion peak and "moved during the shot", for a burst or stack the frame scores, and that shot's lines from the camera's log, found by its capture ID. |
+| `burst_or_stack_frames` (`back` 0–4) | Every frame of a burst or stack as a 320 px picture, with its score (sharpness, halved when the phone moved), its motion peak and whether it was kept: to explain a ranking or a soft stack. |
 | `live_frame` | One fresh live picture (about 540 px wide, or the loupe area when a remote's loupe is on), to check framing before shooting. |
+
+- **On the camera phone** (`DigiScope/ShotRecords.swift`, `ShotInfo.swift`; small hooks in `CameraModel.swift`):
+  - The camera keeps its last 5 photos **in memory only**: each one's settings as it was taken, its motion, the frames' scores and 320 px thumbnails, and its review. Nothing is written to disk.
+  - The newest photo's record is in the state (`lastShot`, optional; older remotes ignore it).
+  - A remote asks for one with message kind 7 and gets kind 8: `[4-byte JSON length][ShotReply][review]`. Kinds 5 and 6 are taken or left free: 5 is main's diagnostics package.
+  - The connector asks only a camera whose state has `lastShot`. With an older camera, `latest_photo` falls back to the newest review it received.
+  - Logged: "shot record: photo N (…settings…)", and "photo N (review K KB[, 10 frame thumbnails]) sent to the remote Mac connector on request", with no ID.
 
 - **Analysis guide** in both descriptions:
   - focus is judged on the 100% centre;
@@ -134,13 +142,17 @@ Read-only tools over the camera phone's **always-on log**, exactly as "Send diag
   - After every photo it sends a review (overview and centre) to its connected remote, as it does to a phone remote. The connector keeps only the newest in memory and gives it to the assistant only when `latest_photo` is called. Nothing is saved on the Mac.
   - Live frames come one per acknowledgement. The connector doesn't acknowledge frames unless `live_frame` is called, so the camera doesn't stream to the Mac all the time.
 - **Logged on the camera phone:** "photo review sent to the remote Mac connector (N KB: overview and full-resolution centre)", with no ID. Every remote gets this line, not only the connector. This needs a line in the privacy text (for Publishing): with the connector, photos reach the user's assistant only when it asks for them.
-- **Not built yet; each needs a camera-side change in `CameraModel.swift`, to agree with the lead:**
-  - the shot's settings as a message of their own (shutter, ISO, EV, lens position, white balance, sharpness score, "moved during the shot"), instead of the current settings plus the log lines;
-  - photos by index (the last N);
-  - burst and stack frames with their scores (`burst_or_stack_frames`);
-  - a 1600 px review instead of 1280.
+- **Not done:**
+  - A 1600 px review instead of 1280. It would make every remote's review bigger; left as it is unless asked.
+  - A sharpness score for Single photos. The camera computes scores only to rank burst and stack frames, and doesn't spend the work on a single photo.
 - **Example prompts:** "Why is this blurry?", "Is my focus right?", "Is the exposure OK for the moon?", "Look at the live picture: is the bird in the middle?".
 - **Tests:**
-  - Loopback: the fake camera sends a real review (two JPEGs) after a shot and a frame per acknowledgement. `latest_photo` must say "no photo yet" before any shot, then return two JPEG image contents of 1280 × 960 and 1024 × 1024 with the settings and the shot's log lines. `live_frame` must ask for exactly one frame.
-  - Schema: both tools read-only.
-  - Devices: `connector.sh` calls both after its photo and needs the camera's "photo review sent to the remote Mac connector" line.
+  - **Loopback:**
+    - The fake camera keeps photo records like the real one and answers kind 7 in the real format.
+    - `latest_photo` must say "no photo yet" before any shot.
+    - After a stack and a Single photo, the newest must come with the settings it was taken with and its log lines, as two JPEG image contents of 1280 × 960 and 1024 × 1024.
+    - `back` 1 must give the stack, with "12 frames, 9 kept"; `back` 3 must say only 2 are kept.
+    - `burst_or_stack_frames` must give 12 frame pictures with their scores, and say a Single photo has none.
+    - `live_frame` must ask for exactly one frame.
+  - **Schema:** the three picture tools are read-only.
+  - **Devices:** `connector.sh` takes a Single photo and a burst, then calls `latest_photo` (newest and `back` 1), `burst_or_stack_frames` (10 pictures) and `live_frame`. It needs the camera's "photo review sent to the remote Mac connector" line.

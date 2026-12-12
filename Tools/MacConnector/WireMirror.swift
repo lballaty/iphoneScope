@@ -130,6 +130,9 @@ struct RemoteState: Codable, Equatable {
     var pendingSaves: Int? = nil
     var shotsTaken: Int? = nil
     var diagnosticsSupported: Bool? = nil
+    /// DigiScope/ShotInfo.swift (compiled as it is): the newest photo as it was taken; present only on a camera
+    /// that answers shot requests.
+    var lastShot: ShotInfo? = nil
 
     /// RemoteLink.swift: RemoteState.isBusy
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
@@ -195,6 +198,11 @@ enum MessageKind: UInt8 {
     /// Payload: "<request id>" or "<request id>|<reason>"; the camera answers with the file
     /// "camera-diagnostics-<request id>.zip" (the Send diagnostics package).
     case diagnosticsRequest = 4
+    /// The package itself, up to 2 MB, as one message: [1 byte ID length][request ID][zip] (larger ones as a file).
+    case diagnosticsFile = 5
+    /// ShotRequest JSON (DigiScope/ShotInfo.swift); answered with shotReply [4-byte JSON length][ShotReply][review].
+    case shotRequest = 7
+    case shotReply = 8
 }
 
 /// The camera's numbers the handlers mention (CameraModel.swift; checked by check-wire-contract.py).

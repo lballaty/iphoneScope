@@ -59,15 +59,25 @@ def main():
     tool("set_mode", {"mode": "single"}, expect=r"Single")
     tool("take_photo", {"when": "now"}, expect=r"Photo taken|Photo started")
     time.sleep(3)
-    # Stage C: pictures as MCP image content (the photo just taken, one live frame).
-    for name, count in [("latest_photo", 2), ("live_frame", 1)]:
+    # Stage C: pictures as MCP image content. A burst after the Single photo: the camera's records (settings
+    # it was taken with, frame scores, frame pictures) for both.
+    tool("set_mode", {"mode": "burst"}, expect=r"Burst")
+    tool("take_photo", {"when": "now"}, expect=r"Burst taken|Burst started")
+    time.sleep(8)
+    for name, args, count, expect in [("latest_photo", {}, 2, r"Taken with: photo \d+ \(Burst\).*10 frames, 3 kept"),
+                                      ("latest_photo", {"back": 1, "include_log": False}, 2, r"Taken with: photo \d+ \(Single\)"),
+                                      ("burst_or_stack_frames", {}, 10, r"10 frames, 3 kept"),
+                                      ("live_frame", {}, 1, r"Live picture")]:
         time.sleep(0.2)
-        r = rpc("tools/call", {"name": name, "arguments": {}})["result"]
+        r = rpc("tools/call", {"name": name, "arguments": args})["result"]
         images = [c for c in r["content"] if c.get("type") == "image"]
-        ok = not r["isError"] and len(images) == count and all(c.get("mimeType") == "image/jpeg" for c in images)
-        print(f"{'PASS' if ok else 'FAIL'} {name}: {len(images)} images; {r['content'][0]['text'][:160]}")
+        text = r["content"][0]["text"]
+        ok = (not r["isError"] and len(images) == count and all(c.get("mimeType") == "image/jpeg" for c in images)
+              and re.search(expect, text, re.S) is not None)
+        print(f"{'PASS' if ok else 'FAIL'} {name} {json.dumps(args)}: {len(images)} images; {text[:200]}")
         if not ok:
             failures.append(name)
+    tool("set_mode", {"mode": "single"}, expect=r"Single")
     tool("camera_status", expect=r"Battery")
     tool("set_zoom", {"zoom": zoom}, expect=r"Zoom")
     tool("set_mode", {"mode": mode}, expect=r"Mode")

@@ -7,7 +7,7 @@
 #              back; then health_check, log_summary and log_search, which fetch the camera phone's Send diagnostics
 #              package over the Network.framework link); then the camera phone's log must show each command "asked
 #              by Claude (Mac connector)", a "log read by Mac connector …" line, and not the connector's link ID. The camera phone is left on its default link.
-#              Takes 1 photo. Part "connector" of run-all.sh.
+#              Takes 1 photo and 1 burst (3 photos kept). Part "connector" of run-all.sh.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 # Created: 2026-12-12
 source "${0:A:h}/lib.sh"

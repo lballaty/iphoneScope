@@ -122,8 +122,17 @@ final class ConnectorTarget: AssistantTarget {
             lastFrame = (payload, Date())
         case .review:
             lastReview = (payload, Date())
-        case .diagnosticsRequest:
+        case .diagnosticsRequest, .shotRequest:
             break   // only a remote asks; a camera phone never sends one
+        case .diagnosticsFile:
+            // [1 byte ID length][request ID][zip] (packages up to 2 MB; larger ones come as a file).
+            guard let n = payload.first.map(Int.init), payload.count > 1 + n else { return }
+            let id = String(decoding: payload.dropFirst().prefix(n), as: UTF8.self)
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent("justscope-log-\(UUID().uuidString.prefix(8)).zip")
+            let kept = (try? payload.dropFirst(1 + n).write(to: target, options: .atomic)).map { target }
+            logPackageArrived(name: "camera-diagnostics-\(id).zip", at: kept)
+        case .shotReply:
+            shotReplyArrived(payload)
 
         case .packet:
             guard let packet = try? JSONDecoder().decode(Packet.self, from: payload) else {
@@ -187,6 +196,47 @@ final class ConnectorTarget: AssistantTarget {
         }
         pendingLog = nil
         pending.continuation.resume(returning: url)
+    }
+
+    /// The shot request waiting for its reply (one at a time).
+    private var pendingShot: CheckedContinuation<(reply: ShotReply, review: Data)?, Never>?
+
+    /// Asks the camera for one of its last photos (0 = the newest); nil from a camera that keeps none (older build).
+    func requestShot(back: Int, frames: Bool, timeout: Double = 10) async throws -> (reply: ShotReply, review: Data) {
+        let s = try await ready()
+        guard s.lastShot != nil else {
+            throw AssistantError("No photo taken yet, or the camera phone runs an older justScope that doesn't keep its photos for an assistant.")
+        }
+        if let old = pendingShot { pendingShot = nil; old.resume(returning: nil) }
+        let body = (try? JSONEncoder().encode(ShotRequest(back: back, frames: frames))) ?? Data()
+        link?.send(message: Data([MessageKind.shotRequest.rawValue]) + body)
+        let answer: (reply: ShotReply, review: Data)? = await withCheckedContinuation { continuation in
+            pendingShot = continuation
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                guard let self, let pending = self.pendingShot else { return }
+                self.pendingShot = nil
+                pending.resume(returning: nil)
+            }
+        }
+        guard let answer else { throw AssistantError("The camera phone didn't send the photo within \(Int(timeout)) s.") }
+        if let error = answer.reply.error { throw AssistantError(error) }
+        return answer
+    }
+
+    /// [4-byte big-endian JSON length][ShotReply JSON][review payload].
+    private func shotReplyArrived(_ payload: Data) {
+        guard let pending = pendingShot else { return }
+        pendingShot = nil
+        guard payload.count >= 4 else { pending.resume(returning: nil); return }
+        let length = payload.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        let start = payload.startIndex + 4
+        guard payload.count >= 4 + length,
+              let reply = try? JSONDecoder().decode(ShotReply.self, from: payload[start..<(start + length)]) else {
+            note("connector: a photo reply from the camera phone could not be read (\(payload.count) bytes)")
+            pending.resume(returning: nil)
+            return
+        }
+        pending.resume(returning: (reply, Data(payload[(start + length)...])))
     }
 
     /// Asks the camera for its next live frame (it sends one per acknowledgement) and waits for it.

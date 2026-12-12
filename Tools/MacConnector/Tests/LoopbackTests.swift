@@ -55,13 +55,59 @@ final class FakeCamera {
     var frameAcks = 0
 
     /// The review after a photo: [length][overview JPEG][centre JPEG], as the camera's reviewPayload.
-    func sendReview() {
+    static func reviewPayload() -> Data {
         let overview = testJPEG(width: 1280, height: 960, grey: 0.4), centre = testJPEG(width: 1024, height: 1024, grey: 0.6)
         var length = UInt32(overview.count).bigEndian
         var payload = Data(bytes: &length, count: 4)
         payload.append(overview)
         payload.append(centre)
-        link.send(message: Data([MessageKind.review.rawValue]) + payload)
+        return payload
+    }
+
+    /// The camera's photo records (as ShotHistory keeps them): info, review, frame thumbnails.
+    var shots: [(info: ShotInfo, review: Data, thumbs: [Data])] = []
+
+    /// After a photo: its record (a stack gets 12 scored frames, the 9 best kept) and its review to the remote.
+    func photoDone() {
+        let s = state
+        let number = s.shotsTaken ?? shots.count + 1
+        var info = ShotInfo(number: number, time: "2026-12-12T09:00:0\(number)Z", mode: s.captureMode.rawValue, exposure: "auto",
+                            shutterSeconds: s.exposureDuration, iso: s.iso, exposureBias: s.exposureBias, lensPosition: s.lensPosition,
+                            focusLocked: s.isFocusLocked, whiteBalance: "auto", temperature: 5200, zoom: s.zoom, raw: false,
+                            picture: "haze off", motionPeak: 0.012, moved: false, frames: nil, hasReview: true)
+        var thumbs: [Data] = []
+        if s.captureMode == .stack {
+            let scores: [Float] = [900, 880, 300, 870, 860, 850, 200, 840, 830, 820, 810, 100]
+            let kept = Set(scores.enumerated().sorted { $0.element > $1.element }.prefix(9).map(\.offset))
+            info.frames = scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: 0.01, kept: kept.contains($0.offset)) }
+            thumbs = scores.map { _ in testJPEG(width: 320, height: 240, grey: 0.5) }
+        }
+        let review = Self.reviewPayload()
+        shots.append((info, review, thumbs))
+        if shots.count > 5 { shots.removeFirst() }
+        state.lastShot = info
+        link.send(message: Data([MessageKind.review.rawValue]) + review)
+    }
+
+    /// A shot request: [4-byte JSON length][ShotReply JSON][review], as RemoteLink answers it.
+    func answerShot(_ body: Data) {
+        let request = (try? JSONDecoder().decode(ShotRequest.self, from: body)) ?? ShotRequest(back: 0, frames: false)
+        let index = shots.count - 1 - request.back
+        var reply = ShotReply()
+        var review = Data()
+        if shots.indices.contains(index) {
+            reply.info = shots[index].info
+            review = shots[index].review
+            if request.frames, !shots[index].thumbs.isEmpty { reply.frameThumbnails = shots[index].thumbs.map { $0.base64EncodedString() } }
+        } else {
+            reply.error = "Only the last \(shots.count) photos are kept on the camera phone."
+        }
+        let json = try! JSONEncoder().encode(reply)
+        var length = UInt32(json.count).bigEndian
+        var payload = Data(bytes: &length, count: 4)
+        payload.append(json)
+        payload.append(review)
+        link.send(message: Data([MessageKind.shotReply.rawValue]) + payload)
     }
     let link = NWLink(role: .camera, name: "Test Camera", installID: cameraID, attempts: LinkAttemptLog(side: "camera"))
 
@@ -109,7 +155,7 @@ final class FakeCamera {
         line(150, "error", "photo save FAILED: no Photos access", cap: "c8")
         line(120, "info", "setups: configuration “Zebra Finch Hide 7” loaded")   // a typed name that leaked
         line(100, "info", "shutter ignored: previous picture still being taken")
-        line(60, "info", "shot 8 (Single) taken with picture haze off, detail 0", cap: "c9")
+        line(60, "info", "shot 2 (Single) taken with picture haze off, detail 0", cap: "c9")
         line(59, "info", "capture 9 motion peak 0.012 rad/s", cap: "c9")
         line(58, "info", "save done: photos saved", cap: "c9")
         try! lines.joined(separator: "\n").write(to: folder.appendingPathComponent("app-log.jsonl"), atomically: true, encoding: .utf8)
@@ -125,11 +171,22 @@ final class FakeCamera {
     }
 
     private func received(_ data: Data) {
+        if data.first == MessageKind.shotRequest.rawValue {
+            answerShot(Data(data.dropFirst()))
+            return
+        }
         if data.first == MessageKind.diagnosticsRequest.rawValue {
             let request = String(decoding: data.dropFirst(), as: UTF8.self)
             logRequests.append(request)
             let id = request.split(separator: "|").first.map(String.init) ?? ""
-            link.sendFile(at: Self.samplePackage(), name: "camera-diagnostics-\(id).zip") { _ in }
+            let zip = Self.samplePackage()
+            if logRequests.count == 1, let bytes = try? Data(contentsOf: zip) {
+                // As the camera does for packages up to 2 MB: one message, [ID length][ID][zip].
+                link.send(message: Data([MessageKind.diagnosticsFile.rawValue, UInt8(id.utf8.count)]) + Data(id.utf8) + bytes)
+            } else {
+                // Larger packages: the link's file channel.
+                link.sendFile(at: zip, name: "camera-diagnostics-\(id).zip") { _ in }
+            }
             return
         }
         guard data.first == MessageKind.packet.rawValue,
@@ -156,7 +213,7 @@ final class FakeCamera {
         case .shutter:
             state.isCapturing = true
             let seconds = state.captureMode == .stack ? 7.0 : 0.6
-            later(seconds) { $0.state.isCapturing = false; $0.state.shotsTaken = ($0.state.shotsTaken ?? 0) + 1; $0.sendReview() }
+            later(seconds) { $0.state.isCapturing = false; $0.state.shotsTaken = ($0.state.shotsTaken ?? 0) + 1; $0.photoDone() }
         case .record(let start, _): state.isRecording = start
         case .repeatRun(let start, _): state.isRepeating = start
         case .setMotionTrigger(let s): state.motionTrigger = s
@@ -296,12 +353,22 @@ func run() async {
     check(!r.isError && r.text.contains("justScope 1.0") && r.text.contains("710 lines") && r.text.contains("1 self-check lines"),
           "log_summary gives the summary and the counts", r.text)
     check(camera.logRequests.count == 1, "calls within 20 s reuse one package (\(camera.logRequests.count) requests)")
+    // The first package came as one message (kind 5); a second one, as a larger package would, comes as a file.
+    LogTools.forgetPackage()
+    r = await call(server, 25, "log_summary")
+    check(!r.isError && r.text.contains("710 lines") && camera.logRequests.count == 2,
+          "log packages arrive both ways: as one message and as a file", r.text)
     check(!outputs.contains { $0.contains("Zebra Finch") } && outputs.contains { $0.contains("‹text ") },
           "no typed name in any log tool output (the second redaction guard)")
     check(!outputs.contains { $0.contains(cameraID) || $0.contains(connectorID) || $0.contains("iPhone13,2") },
           "no camera, connector or device ID in any log tool output")
 
-    // Stage C: pictures as MCP image content.
+    // Stage C: pictures as MCP image content. A Single photo after the stack, so the camera keeps two.
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    _ = await call(server, 40, "set_mode", ["mode": "single"])
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    r = await call(server, 41, "take_photo")
+    check(!r.isError && r.text.hasPrefix("Photo taken"), "a Single photo for the picture tools", r.text)
     let photo = await callImages(server, 31, "latest_photo")
     let jpegs = photo.images.allSatisfy { $0.starts(with: [0xFF, 0xD8]) && $0.suffix(2) == Data([0xFF, 0xD9]) }
     let sizes = photo.images.compactMap { data -> String? in
@@ -311,8 +378,20 @@ func run() async {
     }
     check(!photo.isError && photo.images.count == 2 && jpegs && photo.types == ["image/jpeg", "image/jpeg"] && sizes == ["1280x960", "1024x1024"],
           "latest_photo returns the overview and the 100% centre as JPEG image content (\(sizes.joined(separator: ", ")))", photo.text)
-    check(photo.text.contains("Camera settings now: Mode") && photo.text.contains("shot 8 (Single) taken") && photo.text.contains("motion peak 0.012"),
-          "latest_photo gives the settings and the shot's log lines", photo.text)
+    check(photo.text.hasPrefix("Photo 2, taken") && photo.text.contains("Taken with: photo 2 (Single)") && photo.text.contains("ISO 100")
+            && photo.text.contains("motion peak 0.012") && photo.text.contains("shot 2 (Single) taken"),
+          "latest_photo gives the settings the photo was taken with and its log lines", photo.text)
+    let older = await callImages(server, 33, "latest_photo", ["back": 1, "include_log": false])
+    check(!older.isError && older.images.count == 2 && older.text.contains("photo 1 (Stack)") && older.text.contains("12 frames, 9 kept"),
+          "latest_photo back 1 gives the stack before it", older.text)
+    let tooOld = await callImages(server, 34, "latest_photo", ["back": 3])
+    check(tooOld.isError && tooOld.text.contains("Only the last 2 photos"), "latest_photo further back than kept says so", tooOld.text)
+    let frames = await callImages(server, 35, "burst_or_stack_frames", ["back": 1])
+    check(!frames.isError && frames.images.count == 12 && frames.text.contains("12 frames, 9 kept") && frames.text.contains("frame 3: score 300")
+            && frames.text.contains("not kept"),
+          "burst_or_stack_frames gives the 12 frame pictures with scores and which were kept", String(frames.text.prefix(200)))
+    let single = await callImages(server, 36, "burst_or_stack_frames")
+    check(single.isError && single.text.contains("not a burst or stack"), "burst_or_stack_frames on a Single photo says so", single.text)
     let acksBefore = camera.frameAcks
     let frame = await callImages(server, 32, "live_frame")
     check(!frame.isError && frame.images.count == 1 && frame.images[0].starts(with: [0xFF, 0xD8]) && camera.frameAcks == acksBefore + 1,

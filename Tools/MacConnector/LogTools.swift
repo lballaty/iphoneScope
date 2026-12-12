@@ -91,6 +91,9 @@ enum LogTools {
     /// How the package is obtained (the connector's link; the loopback test may replace it).
     static var fetch: (String) async throws -> URL = { reason in try await ConnectorTarget.shared.requestLogPackage(reason: reason) }
 
+    /// Forgets the reused package (the loopback test, to fetch a second one).
+    static func forgetPackage() { cached = nil }
+
     static func package(for tool: String, range: String) async throws -> LogPackage {
         if let cached, Date().timeIntervalSince(cached.arrived) < reuseFor { return cached }
         let zip = try await fetch("Mac connector \(tool)\(range.isEmpty ? "" : " \(range)")")
