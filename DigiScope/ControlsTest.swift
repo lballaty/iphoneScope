@@ -213,6 +213,8 @@ final class ControlsTest {
     static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
     /// -diagLayoutOnly YES (with a controls-test flag): only the overlay walk (Tools/DeviceTests/overlays.sh).
     static var layoutOnly: Bool { UserDefaults.standard.bool(forKey: "diagLayoutOnly") }
+    /// -diagScopeFocusOnly YES with either controls-test flag.
+    static var scopeFocusOnly: Bool { UserDefaults.standard.bool(forKey: "diagScopeFocusOnly") }
     private static var started = false
 
     static func startIfRequested(_ driver: Driver, requested: Bool) {
@@ -488,13 +490,16 @@ final class ControlsTest {
         }
         let initialTimer = value("Timer") as? Int
 
-        if Self.layoutOnly {
+        if Self.scopeFocusOnly {
+            await scopeFocusSteps()
+        } else if Self.layoutOnly {
             await overlaySteps()
         } else if Self.shutterOnly {
             await fastShutterSteps(initial)
             if !Self.giveUpRun { await tapSettingSteps(initial) }
         } else {
             await focusSteps()
+            await scopeFocusSteps()
             await exposureSteps()
             await colourSteps()
             await zoomSteps()
@@ -508,17 +513,19 @@ final class ControlsTest {
         // screen, Enhanced, zoom, timer, the loupe.
         log("putting back: \(Self.appSummary(initial))")
         if let t = initialTimer { _ = await choose("Timer", t) }
-        d.send(.setArmed(false))
-        d.send(.setPicture(initial.picture))
-        d.send(.setRepeat(initial.repeatSettings))
-        d.send(.setCaptureMode(initial.captureMode))
-        if initial.captureMode == .single { d.send(.setRaw(initial.rawEnabled)) }
-        if initial.captureMode == .video { d.send(.setStabilizeVideo(initial.stabilizeVideo)) }
-        d.send(.setMotionTrigger(initial.motionTrigger))
-        d.send(.setNightMode(initial.nightMode))
-        d.send(.setScreenDark(initial.screenDark))
-        d.send(.setPreviewEnhanced(initial.viewEnhanced))
-        d.send(.setZoom(initial.zoom))
+        if !Self.scopeFocusOnly {
+            d.send(.setArmed(false))
+            d.send(.setPicture(initial.picture))
+            d.send(.setRepeat(initial.repeatSettings))
+            d.send(.setCaptureMode(initial.captureMode))
+            if initial.captureMode == .single { d.send(.setRaw(initial.rawEnabled)) }
+            if initial.captureMode == .video { d.send(.setStabilizeVideo(initial.stabilizeVideo)) }
+            d.send(.setMotionTrigger(initial.motionTrigger))
+            d.send(.setNightMode(initial.nightMode))
+            d.send(.setScreenDark(initial.screenDark))
+            d.send(.setPreviewEnhanced(initial.viewEnhanced))
+            d.send(.setZoom(initial.zoom))
+        }
         log("saved keys: \(LoupeScriptTest.restoreKeys(found))")
         await sleep(1.5)
         if let now = d.shown() { log("after putting back: \(Self.appSummary(now))") }
@@ -528,6 +535,54 @@ final class ControlsTest {
             (skipped.isEmpty ? "" : "; skipped: " + skipped.joined(separator: ", ")))
         log(failed.isEmpty ? "RESULT PASS" : "RESULT FAIL")
         d.mark("\(d.prefix)-end", false)
+    }
+
+    private func scopeFocusSteps() async {
+        _ = await showTab(.focus)
+        let owner: ScopeFocusOwner = d.streamedLoupe ? .remote : .camera
+        let wasLoupeOn = d.loupeOn()
+        await step("scope-focus-auto-before") { await self.tap("Focus Auto") } expect: { c in
+            [Self.same("autofocus", "auto", c.rb.focus)]
+        }
+        await step("scope-focus-start", until: { $0.scopeFocus?.reading != nil }) {
+            await self.tap("Scope focus")
+        } expect: { c in
+            [Self.same("owner shown", owner, c.shown?.scopeFocus?.owner),
+             Self.same("lens locked", "locked", c.rb.focus),
+             Self.same("scope reading", true, c.cam?.scopeFocus?.reading != nil),
+             Self.same("loupe forced on", true, self.d.loupeOn()),
+             Self.same("sound defaults off", false, self.value("Scope focus Sound") as? Bool),
+             Self.same("haptic defaults off", false, self.value("Scope focus Haptic") as? Bool)]
+        }
+        await step("scope-focus-done", until: { $0.scopeFocus == nil }) {
+            await self.tap("Scope focus Done")
+        } expect: { c in
+            [Self.same("autofocus restored", "auto", c.rb.focus),
+             Self.same("helper cleared", true, c.shown?.scopeFocus == nil),
+             Self.same("loupe restored", wasLoupeOn, self.d.loupeOn())]
+        }
+        await step("scope-focus-manual-before") {
+            await self.drag("Focus", to: [0.4, 0.5])
+        } expect: { c in
+            [Self.same("manual focus", "locked", c.rb.focus),
+             Self.near("lens", 0.5, Double(c.rb.lens), 0.01)]
+        }
+        await step("scope-focus-start-manual", until: { $0.scopeFocus?.reading != nil }) {
+            await self.tap("Scope focus")
+        } expect: { c in
+            [Self.same("owner shown", owner, c.shown?.scopeFocus?.owner),
+             Self.same("lens locked", "locked", c.rb.focus),
+             Self.near("lens held", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005)]
+        }
+        await step("scope-focus-done-manual", until: { $0.scopeFocus == nil }) {
+            await self.tap("Scope focus Done")
+        } expect: { c in
+            [Self.same("manual focus restored", "locked", c.rb.focus),
+             Self.near("lens restored", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005),
+             Self.same("loupe restored", wasLoupeOn, self.d.loupeOn())]
+        }
+        d.send(.setScopeFocus(false))
+        if !Self.scopeFocusOnly { _ = await tap("Focus Auto") }
     }
 
     private func focusSteps() async {

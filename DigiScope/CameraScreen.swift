@@ -20,7 +20,18 @@ struct CameraScreen: View {
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     /// Saved between launches (operator request 2026-12-10), as is full screen.
-    @AppStorage("cameraLoupe") private var loupe = false
+    @AppStorage("cameraLoupe") private var savedLoupe = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var scopeFocusSound = false
+    @State private var scopeFocusHaptic = false
+    private var localScopeFocus: ScopeFocusState? {
+        camera.scopeFocus?.owner == .camera ? camera.scopeFocus : nil
+    }
+    private var loupe: Bool {
+        get { localScopeFocus != nil || savedLoupe }
+        nonmutating set { if localScopeFocus == nil { savedLoupe = newValue } }
+    }
+    private var loupeBinding: Binding<Bool> { Binding(get: { loupe }, set: { loupe = $0 }) }
     /// Where this phone's loupe looks (movable, 2026-12-11); saved when a move ends.
     @State private var loupeArea = LoupeArea(text: UserDefaults.standard.string(forKey: CameraScreen.loupeAreaKey) ?? "")
     static let loupeAreaKey = "cameraLoupeArea"
@@ -43,6 +54,8 @@ struct CameraScreen: View {
     var body: some View {
         content
             .diagnosticsProgress()
+            .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
+                                         sound: scopeFocusSound, haptic: scopeFocusHaptic))
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 let model = camera
@@ -57,6 +70,7 @@ struct CameraScreen: View {
                         summary: model.diagnosticsSummary(connectedRemote: remoteLink?.connectedPeer))
                 }
                 camera.setExposureAnalysis(exposureWarnings)
+                camera.setScopeFocusCameraArea(loupeArea)
                 camera.setLocalEnhanced(showAdjusted, reason: "camera screen shown")
                 if !camera.screenDark {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
@@ -117,6 +131,16 @@ struct CameraScreen: View {
             .onChange(of: loupe) { _, on in
                 tapPoint = nil
                 LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
+            }
+            .onChange(of: loupeArea) { _, area in camera.setScopeFocusCameraArea(area) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { camera.stopScopeFocus(source: "camera backgrounded") }
+            }
+            .onChange(of: scopeFocusSound) { _, on in
+                CaptureDiagnostics.mark("focus helper: sound \(on ? "on" : "off") (camera phone)")
+            }
+            .onChange(of: scopeFocusHaptic) { _, on in
+                CaptureDiagnostics.mark("focus helper: haptic \(on ? "on" : "off") (camera phone)")
             }
             .onChange(of: showAdjusted) { _, on in
                 camera.setLocalEnhanced(on, reason: "Enhanced chip, adjustments or phone temperature changed")
@@ -427,7 +451,7 @@ struct CameraScreen: View {
                 if fullScreen {
                     VStack {
                         Spacer()
-                        FullScreenControls(state: camera.snapshot, loupe: $loupe,
+                        FullScreenControls(state: camera.snapshot, loupe: loupeBinding,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false },
                                            onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) })
@@ -438,13 +462,18 @@ struct CameraScreen: View {
             // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
             // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
             .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
+            if let localScopeFocus {
+                ScopeFocusStrip(state: localScopeFocus,
+                                done: fullScreen || panelTab != "Focus" ? { camera.handle(.setScopeFocus(false)) } : nil)
+            }
             if !fullScreen {
                 // Status, warnings, the Enhanced button and messages: below the photo, never on it.
                 PhotoInfoStrip(state: camera.snapshot,
                                onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                text: camera.message ?? progressText)
-                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
+                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
+                             scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
                     .padding(.horizontal)
                     .padding(.bottom)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
@@ -555,6 +584,7 @@ struct CameraScreen: View {
             .tint(loupe ? .yellow : nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
+            .disabled(localScopeFocus != nil)
             // Made here, outside the menu, so the controls test finds them without opening it.
             // Night mode: one setting for both phones, held by the camera phone.
             let night = ControlProbe.binding("Night mode", Binding(get: { camera.nightMode },

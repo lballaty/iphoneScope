@@ -27,6 +27,7 @@ enum RemoteCommand: Codable, Equatable {
     case dismissWarning(String)
     case setLensPosition(Float)
     case focusAtInfinity
+    case setScopeFocus(Bool)
     /// What a tap on the picture sets. Sent only to a camera phone whose state has tapAction
     /// (an older one can't read it).
     case setTapAction(TapAction)
@@ -186,6 +187,9 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil
+    /// Optional so camera and remote can still pair with older builds.
+    var scopeFocusSupported: Bool? = nil
+    var scopeFocus: ScopeFocusState? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

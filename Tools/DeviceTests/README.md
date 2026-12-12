@@ -127,3 +127,7 @@ Every FAIL is worked through with `/troubleshoot`:
 4. Test the ranked hypotheses one at a time.
 5. Fix the root cause and add the log line that would have shown it.
 6. Run the step, then the suite, again.
+
+## Scope focus device check
+
+Run `zsh Tools/DeviceTests/run-all.sh --only focushelper` in an authorized device slot. The camera and remote sweeps check that Scope focus opens the loupe, receives camera measurements, holds the lens, and restores continuous auto or the same locked lens position on Done. The suite backs up and restores the camera settings. Check the physical knob, audible pitch, and haptic feedback in the operator's field test.
