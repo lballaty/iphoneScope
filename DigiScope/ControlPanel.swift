@@ -42,7 +42,8 @@ struct ControlPanel: View {
     /// Diagnostics launch argument -diagShowRepeatPanel YES opens it at start (layout checks).
     @State private var showRepeat = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowRepeatPanel")
     /// The More… card of the Colour or Shoot tab, and how it was last closed (for the log).
-    @State private var showMore = false
+    /// Diagnostics launch argument -diagShowMoreCard YES opens it at start (screenshots, layout checks).
+    @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
     @State private var moreClosedBy = "swipe or tap outside"
     /// The card's measured content height (its detent).
     @State private var moreHeight: CGFloat = 260
