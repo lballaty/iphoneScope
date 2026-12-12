@@ -56,6 +56,23 @@ enum FocusPeaking {
         var greySeconds = 0.0, edgeSeconds = 0.0, imageSeconds = 0.0
     }
 
+    /// Working memory kept from frame to frame, so a frame does not allocate and zero-fill ~4 MB afresh
+    /// (2026-12-12: the camera phone's peaking cost 11.8 ms a frame on the iPhone 12 vs 0.85 ms on the Mac for
+    /// the same picture; allocation is the leading suspect, checked with the stage timings in the log line).
+    /// One instance per queue: never shared between the camera's frame queue and the remote's.
+    final class Buffers {
+        var binned: [UInt8] = []
+        var upright: [UInt8] = []
+        var strength: [UInt16] = []
+        var rgba: [UInt8] = []
+        public init() {}
+
+        /// `array` with exactly `count` elements: reused when the size is unchanged, else made afresh (zeroed).
+        static func sized<T: Numeric>(_ array: inout [T], _ count: Int) {
+            if array.count != count { array = [T](repeating: 0, count: count) }
+        }
+    }
+
     /// Seconds since `start` (DispatchTime uptime, nanoseconds).
     static func since(_ start: UInt64) -> Double { Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9 }
 
@@ -64,7 +81,8 @@ enum FocusPeaking {
     /// From the camera's luma plane: `y` points at a sensor-orientation (landscape) plane of `width` × `height`
     /// with `rowBytes`. The app shows it rotated a quarter turn clockwise (portrait). `crop` is the part to use,
     /// in portrait picture coordinates (0...1, origin top-left); nil = the whole picture, binned to half size.
-    static func grey(y: UnsafeRawPointer, width: Int, height: Int, rowBytes: Int, crop: CGRect?) -> Grey? {
+    static func grey(y: UnsafeRawPointer, width: Int, height: Int, rowBytes: Int, crop: CGRect?,
+                     buffers: Buffers? = nil) -> Grey? {
         // Portrait (px, py) <-> sensor (sx, sy) = (py × W, (1 - px) × H); see LoupeArea.devicePoint.
         var sx0 = 0, sy0 = 0, sw = width, sh = height
         if let c = crop {
@@ -79,13 +97,13 @@ enum FocusPeaking {
         // Whole picture: at most half size and at most `wholeLongSide` on the long side (averaging also lowers the
         // noise). The cap only matters for formats whose live frames are larger than the screen needs; the iPhone
         // 12's live frames are 1504 × 1128 (device test 2026-12-12: 0.42 Mpx peaked), so there it is half size.
-        var binned: [UInt8] = []
+        let work = buffers ?? Buffers()
         var bw = sw, bh = sh
         if crop == nil {
             let scale = min(0.5, Double(wholeLongSide) / Double(max(sw, sh)))
             bw = max(8, Int(Double(sw) * scale)); bh = max(8, Int(Double(sh) * scale))
-            binned = [UInt8](repeating: 0, count: bw * bh)
-            let ok = binned.withUnsafeMutableBytes { out -> Bool in
+            Buffers.sized(&work.binned, bw * bh)
+            let ok = work.binned.withUnsafeMutableBytes { out -> Bool in
                 var dest = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(bh),
                                          width: vImagePixelCount(bw), rowBytes: bw)
                 return vImageScale_Planar8(&source, &dest, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
@@ -93,12 +111,12 @@ enum FocusPeaking {
             guard ok else { return nil }
         }
         // A quarter turn clockwise: sensor bw × bh -> portrait bh × bw.
-        var upright = [UInt8](repeating: 0, count: bw * bh)
-        let rotated = upright.withUnsafeMutableBytes { out -> Bool in
+        Buffers.sized(&work.upright, bw * bh)
+        let rotated = work.upright.withUnsafeMutableBytes { out -> Bool in
             var dest = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(bw),
                                      width: vImagePixelCount(bh), rowBytes: bh)
             if crop == nil {
-                return binned.withUnsafeMutableBytes { b -> Bool in
+                return work.binned.withUnsafeMutableBytes { b -> Bool in
                     var src = vImage_Buffer(data: b.baseAddress, height: vImagePixelCount(bh),
                                             width: vImagePixelCount(bw), rowBytes: bw)
                     return vImageRotate90_Planar8(&src, &dest, UInt8(kRotate90DegreesClockwise), 0,
@@ -109,7 +127,8 @@ enum FocusPeaking {
                                           vImage_Flags(kvImageNoFlags)) == kvImageNoError
         }
         guard rotated else { return nil }
-        return Grey(pixels: upright, width: bh, height: bw)
+        // Shares the buffer's storage (no copy); the Grey must not outlive this frame's work.
+        return Grey(pixels: work.upright, width: bh, height: bw)
     }
 
     /// From a picture (the remote's received frames), at most `maxLongSide` on the long side.
@@ -134,14 +153,16 @@ enum FocusPeaking {
 
     /// The marks for a grey picture: red where the edges are sharpest, see-through elsewhere; with `rim`
     /// (night mode) a dark rim around each mark.
-    static func marks(_ g: Grey, rim: Bool) -> Result? {
+    static func marks(_ g: Grey, rim: Bool, buffers: Buffers? = nil) -> Result? {
         let t0 = DispatchTime.now().uptimeNanoseconds
         let w = g.width, h = g.height
         guard w >= 3, h >= 3, g.pixels.count >= w * h else { return nil }
-        var strength = [UInt16](repeating: 0, count: w * h)
+        let work = buffers ?? Buffers()
+        // Only the inner pixels are written; the border stays 0 from when the buffer was made at this size.
+        Buffers.sized(&work.strength, w * h)
         var histogram = [Int](repeating: 0, count: 511)
         g.pixels.withUnsafeBufferPointer { p in
-            strength.withUnsafeMutableBufferPointer { s in
+            work.strength.withUnsafeMutableBufferPointer { s in
                 for y in 1..<(h - 1) {
                     let row = y * w
                     for x in 1..<(w - 1) {
@@ -169,10 +190,11 @@ enum FocusPeaking {
         let threshold = max(Int(Double(p999) * shareOfSharpest), noiseFactor * median + noiseFloor, minimumStrength)
         let edgeSeconds = since(t0)
         let t1 = DispatchTime.now().uptimeNanoseconds
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        Buffers.sized(&work.rgba, w * h * 4)
+        work.rgba.withUnsafeMutableBytes { _ = memset($0.baseAddress!, 0, $0.count) }
         var marked = 0
-        strength.withUnsafeBufferPointer { s in
-            rgba.withUnsafeMutableBufferPointer { o in
+        work.strength.withUnsafeBufferPointer { s in
+            work.rgba.withUnsafeMutableBufferPointer { o in
                 for i in 0..<(w * h) where Int(s[i]) >= threshold {
                     marked += 1
                     o[i * 4] = 255; o[i * 4 + 1] = 0; o[i * 4 + 2] = 0; o[i * 4 + 3] = 255
@@ -191,7 +213,8 @@ enum FocusPeaking {
                 }
             }
         }
-        guard let provider = CGDataProvider(data: Data(rgba) as CFData),
+        // The image keeps its own copy: the screen shows it while the next frame is worked out.
+        guard let provider = CGDataProvider(data: Data(work.rgba) as CFData),
               let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
@@ -202,7 +225,7 @@ enum FocusPeaking {
     }
 
     /// The camera phone's peaking for one frame (frameQueue): grey picture from the luma plane, then the marks.
-    static func marks(from pixelBuffer: CVPixelBuffer, crop: CGRect?, rim: Bool) -> Result? {
+    static func marks(from pixelBuffer: CVPixelBuffer, crop: CGRect?, rim: Bool, buffers: Buffers? = nil) -> Result? {
         // The camera's live frames are YUV (luma plane first); anything else is not peaked (logged by the caller).
         let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
         guard format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
@@ -214,9 +237,10 @@ enum FocusPeaking {
         let t0 = DispatchTime.now().uptimeNanoseconds
         guard let g = grey(y: base, width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 0),
                            height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 0),
-                           rowBytes: CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0), crop: crop) else { return nil }
+                           rowBytes: CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0), crop: crop,
+                           buffers: buffers) else { return nil }
         let greySeconds = since(t0)
-        guard var result = marks(g, rim: rim) else { return nil }
+        guard var result = marks(g, rim: rim, buffers: buffers) else { return nil }
         result.greySeconds = greySeconds
         return result
     }

@@ -1,6 +1,6 @@
 //
 // File: Tools/StabilizeMeasurements/FocusPeakingCheck/main.swift
-// Description: Mac checks for DigiScope/FocusPeaking.swift (focus peaking, build 3), on synthetic pictures only:
+// Description: Mac checks for DigiScope/FocusPeaking.swift (focus peaking, build 4), on synthetic pictures only:
 //              1. orientation: a mark in the sensor's top-left corner lands in the portrait picture's top-right
 //                 corner, whole picture and loupe crop (the app shows the landscape sensor a quarter turn clockwise);
 //              2. response: a sharp picture gets marks, the same picture blurred gets far fewer, plain noise and flat
@@ -52,8 +52,10 @@ func box(_ p: [UInt8], _ w: Int, _ h: Int, radius r: Int) -> [UInt8] {
     return out
 }
 
-func grey(_ p: [UInt8], _ w: Int, _ h: Int, crop: CGRect?) -> FocusPeaking.Grey? {
-    p.withUnsafeBytes { FocusPeaking.grey(y: $0.baseAddress!, width: w, height: h, rowBytes: w, crop: crop) }
+func grey(_ p: [UInt8], _ w: Int, _ h: Int, crop: CGRect?, buffers: FocusPeaking.Buffers? = nil) -> FocusPeaking.Grey? {
+    p.withUnsafeBytes {
+        FocusPeaking.grey(y: $0.baseAddress!, width: w, height: h, rowBytes: w, crop: crop, buffers: buffers)
+    }
 }
 
 /// Centre of the bright pixels, as a fraction of the picture.
@@ -142,6 +144,32 @@ var tally = PeakingTally(since: Date(timeIntervalSinceNow: -11))
 tally.failed = 150
 _ = tally.lineIfDue("camera phone")
 check("self-check: lineIfDue keeps the finding for the caller", tally.problem != nil, "")
+
+// 5. Buffer reuse (2026-12-12): the same marks with reused buffers, frame after frame, and after a size change.
+let buffers = FocusPeaking.Buffers()
+if let g1 = grey(sharp, W, H, crop: nil), let fresh = FocusPeaking.marks(g1, rim: false) {
+    var same = true
+    for _ in 0..<3 {
+        guard let g = grey(sharp, W, H, crop: nil, buffers: buffers),
+              let r = FocusPeaking.marks(g, rim: false, buffers: buffers),
+              r.marked == fresh.marked else { same = false; break }
+    }
+    check("reused buffers give the same marks, frame after frame", same, "\(fresh.marked) marked")
+    let crop = CGRect(x: 0.375, y: 0.375, width: 0.25, height: 0.25)
+    let loupeFresh = grey(sharp, W, H, crop: crop).flatMap { FocusPeaking.marks($0, rim: false) }?.marked
+    let loupeReused = grey(sharp, W, H, crop: crop, buffers: buffers)
+        .flatMap { FocusPeaking.marks($0, rim: false, buffers: buffers) }?.marked
+    check("reused buffers after a size change (loupe) give the same marks", loupeFresh != nil && loupeFresh == loupeReused,
+          "\(String(describing: loupeFresh)) vs \(String(describing: loupeReused))")
+    let t0 = CFAbsoluteTimeGetCurrent()
+    for _ in 0..<30 {
+        _ = grey(sharp, W, H, crop: nil, buffers: buffers).flatMap { FocusPeaking.marks($0, rim: false, buffers: buffers) }
+    }
+    print(String(format: "INFO time with reused buffers, whole picture: %.2f ms per frame on this Mac",
+                 (CFAbsoluteTimeGetCurrent() - t0) / 30 * 1000))
+} else {
+    check("buffer reuse comparison", false, "no reference overlay")
+}
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
