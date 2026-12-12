@@ -7,6 +7,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): camera-side controls test actually started
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): Send diagnostics in the ⋯ menu
 //
 
 import AVKit
@@ -34,6 +35,7 @@ struct CameraScreen: View {
 
     var body: some View {
         content
+            .diagnosticsProgress()
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 let model = camera
@@ -41,6 +43,12 @@ struct CameraScreen: View {
                 let remoteLink = link
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
+                // The remote's "Send diagnostics" asks for this phone's log too.
+                link.diagnosticsProvider = { [weak model, weak remoteLink] in
+                    guard let model else { return nil }
+                    return await DiagnosticsSender.shared.packageForLink(
+                        summary: model.diagnosticsSummary(connectedRemote: remoteLink?.connectedPeer))
+                }
                 camera.setExposureAnalysis(exposureWarnings)
                 camera.setLocalEnhanced(showAdjusted, reason: "camera screen shown")
                 if !camera.screenDark {
@@ -77,6 +85,8 @@ struct CameraScreen: View {
                         model?.handle(.setExposureBias(0))
                     }
                 }
+                DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
+                DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
                                                          guard let model else { return }
@@ -89,6 +99,7 @@ struct CameraScreen: View {
                 // since onDisappear can fire after the next screen's onAppear.
                 link.onCommand = nil
                 AssistantBridge.shared.detachCamera(camera)
+                link.diagnosticsProvider = nil
                 camera.frameSink = nil
                 camera.reviewSink = nil
                 camera.setStreaming(false)
@@ -390,6 +401,8 @@ struct CameraScreen: View {
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
                 Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
+                Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
+                Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
@@ -399,6 +412,20 @@ struct CameraScreen: View {
             .accessibilityIdentifier("menu")
         }
         .padding(.horizontal)
+    }
+
+    /// View the log: what Send diagnostics would send, readable before sending.
+    private func viewDiagnostics() {
+        let model = camera
+        let remoteLink = link
+        DiagnosticsSender.shared.view(summary: { model.diagnosticsSummary(connectedRemote: remoteLink.connectedPeer) })
+    }
+
+    /// Send diagnostics: this phone's log, MetricKit reports and a settings summary.
+    private func sendDiagnostics() {
+        let model = camera
+        let remoteLink = link
+        DiagnosticsSender.shared.send(summary: { model.diagnosticsSummary(connectedRemote: remoteLink.connectedPeer) })
     }
 
     /// Loupe drag: the magnified picture follows the finger. On screen the picture is 4× its

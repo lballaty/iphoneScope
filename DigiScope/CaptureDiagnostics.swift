@@ -1,7 +1,9 @@
 //
 // File: DigiScope/CaptureDiagnostics.swift
-// Description: Optional capture diagnostics for tracing damaged photo metadata (EXIF).
-//              Off unless the app is launched with the argument "-diagCapture YES"
+// Description: Log calls (mark) and test-mode capture diagnostics.
+//              mark() always writes to the always-on log (DiagnosticsLog.swift), with capture IDs
+//              (beginCapture / endCapture) and levels. Everything below is test mode:
+//              off unless the app is launched with the argument "-diagCapture YES"
 //              (e.g. xcrun devicectl device process launch ... -- -diagCapture YES).
 //              When on, for every photo it writes to Documents/Diagnostics/:
 //                - the exact bytes the camera delivered ("camera") and the bytes handed to Photos ("saved")
@@ -17,12 +19,21 @@
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
 //                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
+//                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
+//                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
+//                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
+//                -diagClearCaptures YES         remove the kept photo bytes and video copies (hand-back; capped at 50 MB)
+//                -diagViewLog YES               open View the log 4 s after the screen appears
+//                -diagPictureCheck dark|long, -diagNudgeLens YES   live-picture check tests (CameraPictureChecks.swift)
+//              log.jsonl is rotated by size (TestLogFiles.swift): over 1 MB at a launch's first line, 3 MB while
+//              running; the newest 2 MB is kept as log.1.jsonl.
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
 //
 
 import AVFoundation
@@ -168,17 +179,88 @@ enum CaptureDiagnostics {
         isEnabled ? UserDefaults.standard.string(forKey: "diagCaptureMode") : nil
     }
 
-    /// Timing mark: one JSON line {"stage":"mark","event":..., "ms": since first mark}.
-    static func mark(_ event: String) {
+    /// Log line. Always written to the always-on log (DiagnosticsLog), except the high-rate
+    /// test-only lines (see `testOnlyPrefixes`); with test mode on (-diagCapture YES) also one JSON
+    /// line {"stage":"mark","event":..., "ms": since first mark} in log.jsonl, as before.
+    /// The level is taken from the text when not given ("FAIL", "failed", "error" -> error;
+    /// "warning" -> warning). The capture ID defaults to the capture running now (beginCapture).
+    static func mark(_ event: String, level: DiagLevel? = nil, capture: String? = nil,
+                     file: String = #fileID, line: Int = #line) {
+        if !isTestOnly(event) {
+            let source = "\((file as NSString).lastPathComponent):\(line)"
+            DiagnosticsLog.shared.write(event, level: level ?? inferredLevel(event),
+                                        capture: capture ?? currentCapture, source: source)
+        }
         guard isEnabled else { return }
         let now = Date()
+        let plain = plainUserText(event)
         queue.async {
             if firstMark == nil { firstMark = now }
             let ms = Int(now.timeIntervalSince(firstMark ?? now) * 1000)
-            appendLine(["stage": "mark", "event": event, "ms": ms,
+            appendLine(["stage": "mark", "event": plain, "ms": ms,
                         "time": ISO8601DateFormatter().string(from: now)])
-            log.info("mark \(event, privacy: .public) +\(ms) ms")
+            log.info("mark \(plain, privacy: .public) +\(ms) ms")
         }
+    }
+
+    /// Lines that come several times a second while something runs: kept in the test-mode log only,
+    /// so the always-on log costs nothing noticeable (the events around them are always logged).
+    static let testOnlyPrefixes = ["armed tick", "detect tick", "motion score", "loupe moving",
+                                   "stream loupe crop", "load:",
+                                   // The setups device test names its own fixtures in plain text: test mode only.
+                                   "setups test:",
+                                   // The controls tests (test mode) compare setups names in their lines.
+                                   "controls test"]
+
+    private static func isTestOnly(_ event: String) -> Bool {
+        testOnlyPrefixes.contains { event.hasPrefix($0) }
+    }
+
+    static func inferredLevel(_ event: String) -> DiagLevel {
+        let lower = event.lowercased()
+        if event.contains("FAIL") || lower.contains("failed") || lower.contains(" error") || lower.hasPrefix("error")
+            || lower.contains("unexpectedly") || lower.contains("could not") || lower.contains("not delivered")
+            || lower.contains("not saved") {
+            return .error
+        }
+        let uiOnly = ["warning cleared", "warning shrunk", "warning shown", "warning tips"].contains { lower.hasPrefix($0) }
+        if (lower.hasPrefix("warning") && !uiOnly) || lower.contains("interrupted") || lower.contains("given up") {
+            return .warning
+        }
+        return .info
+    }
+
+    // MARK: - Capture IDs
+
+    /// The capture running now (photo, burst, stack, video, timelapse), named on every line
+    /// logged while it runs, and on its save lines.
+    private static let current = OSAllocatedUnfairLock<(id: String?, count: Int)>(initialState: (nil, 0))
+
+    /// A capture's ID carried into work that runs after the capture has ended (the queued save):
+    /// set with `$savingCapture.withValue(id) { ... }`; wins over the running capture.
+    @TaskLocal static var savingCapture: String?
+
+    static var currentCapture: String? { savingCapture ?? current.withLock { $0.id } }
+
+    /// Starts a capture: a new ID ("burst-3": kind and number in this session) becomes current.
+    @discardableResult
+    static func beginCapture(_ kind: String, detail: String = "",
+                             file: String = #fileID, line: Int = #line) -> String {
+        let id = current.withLock { value -> String in
+            value.count += 1
+            let id = "\(kind)-\(value.count)"
+            value.id = id
+            return id
+        }
+        mark("capture start: \(kind)\(detail.isEmpty ? "" : ", \(detail)")", capture: id, file: file, line: line)
+        return id
+    }
+
+    /// Ends a capture with its outcome; it stops being current (unless another has started since).
+    static func endCapture(_ id: String, outcome: String, level: DiagLevel = .info,
+                           file: String = #fileID, line: Int = #line) {
+        mark("capture end: \(outcome)", level: level, capture: id, file: file, line: line)
+        current.withLock { if $0.id == id { $0.id = nil } }
     }
 
     /// Time of the first mark (queue only).
@@ -186,18 +268,34 @@ enum CaptureDiagnostics {
 
     private static func appendLine(_ entry: [String: Any]) {
         do {
-            let dir = try folder()
             let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
-            let logURL = dir.appendingPathComponent("log.jsonl")
-            if !FileManager.default.fileExists(atPath: logURL.path) {
-                FileManager.default.createFile(atPath: logURL.path, contents: nil)
-            }
-            let handle = try FileHandle(forWritingTo: logURL)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: line + Data("\n".utf8))
+            try appendTestLog(line)
         } catch {
             log.error("diag log write failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The first test-log line of this launch has been written (queue only).
+    private static var testLogStarted = false
+    /// The over-size self-check has been logged in this launch (queue only).
+    private static var testLogAlarmed = false
+
+    /// Queue only. Appends one line to the test log, rotated by size (TestLogFiles.swift): each launch starts a
+    /// small file (rotated at its first line when over 1 MB), and a running launch rotates at 3 MB.
+    private static func appendTestLog(_ line: Data) throws {
+        let cap = testLogStarted ? TestLogFiles.runCap : TestLogFiles.launchCap
+        testLogStarted = true
+        let outcome = try TestLogFiles.append(line, in: try folder(), cap: cap)
+        if let rotated = outcome.rotated {
+            log.info("\(rotated, privacy: .public)")
+            // Logged through mark (queued after this line): the test log and the always-on log both show it.
+            queue.async { mark(rotated) }
+        }
+        if outcome.tooBig, !testLogAlarmed {
+            testLogAlarmed = true
+            let text = String(format: "log self-check: test log over %d MB (%.1f MB): rotation is not working",
+                              TestLogFiles.alarmBytes / 1_000_000, Double(outcome.size) / 1_000_000)
+            DiagnosticsLog.shared.write(text, level: .error, capture: nil, source: "CaptureDiagnostics")
         }
     }
 
@@ -210,6 +308,7 @@ enum CaptureDiagnostics {
             try? FileManager.default.removeItem(at: target)
             try FileManager.default.copyItem(at: url, to: target)
             mark("kept copy \(url.lastPathComponent)")
+            queue.async { capCaptureCopies() }
         } catch {
             log.error("diag copy of \(url.lastPathComponent, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -244,18 +343,32 @@ enum CaptureDiagnostics {
                     entry["cameraMetadata"] = summary(cameraMetadata)
                 }
                 let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
-                let logURL = dir.appendingPathComponent("log.jsonl")
-                if !FileManager.default.fileExists(atPath: logURL.path) {
-                    FileManager.default.createFile(atPath: logURL.path, contents: nil)
-                }
-                let handle = try FileHandle(forWritingTo: logURL)
-                defer { try? handle.close() }
-                try handle.seekToEnd()
-                try handle.write(contentsOf: line + Data("\n".utf8))
+                try appendTestLog(line)
+                if data != nil { capCaptureCopies() }
                 log.info("diag \(stage, privacy: .public) id=\(id) \(String(decoding: line, as: UTF8.self), privacy: .public)")
             } catch {
                 log.error("diag \(stage, privacy: .public) id=\(id) failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// Queue only. Keeps the capture copies (photo bytes, video copies) within 50 MB, oldest removed first
+    /// (TestLogFiles.capCaptureCopies), with a line saying what went.
+    private static func capCaptureCopies() {
+        guard let dir = try? folder(), let text = TestLogFiles.capCaptureCopies(in: dir) else { return }
+        mark(text)
+    }
+
+    /// Test mode, at launch (DiagnosticsLog.start): -diagClearCaptures YES removes every capture copy and the Send
+    /// diagnostics test copy, for a device hand-back (lead 2026-12-12 00:19). Logged with what was removed.
+    static func clearCapturesIfRequested() {
+        guard isEnabled, UserDefaults.standard.bool(forKey: "diagClearCaptures") else { return }
+        queue.async {
+            guard let dir = try? folder() else { return }
+            var text = TestLogFiles.clearCaptureCopies(in: dir)
+            let sent = dir.appendingPathComponent("last-sent.zip")
+            if (try? FileManager.default.removeItem(at: sent)) != nil { text += "; last-sent.zip removed" }
+            mark(text + " (-diagClearCaptures)")
         }
     }
 

@@ -59,13 +59,16 @@ done
 require_unlocked
 install_app "$C" "$APP" camera
 restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")"
-rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")"
+# -diagClearCaptures: test mode's photo-byte and video copies are removed at hand-back (lead 2026-12-12 00:19).
+cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES
+rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
 # The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
 for side in camera remote; do
   line=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"put back keys[^"]*"' | tail -1)
   if [[ -n $line && $line != *FAIL* ]]; then result "put-back-$side" PASS "${line#*: }"; else result "put-back-$side" FAIL "${line:-no put back keys line}"; fi
+  cleared=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"test captures cleared[^"]*"' | tail -1)
+  if [[ -n $cleared ]]; then result "captures-cleared-$side" PASS "${cleared#*: }"; else result "captures-cleared-$side" FAIL "no \"test captures cleared\" line"; fi
 done
 # Once more without arguments, as the user opens it.
 cam camera_plain 5

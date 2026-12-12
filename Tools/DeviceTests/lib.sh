@@ -54,9 +54,71 @@ install_app() {
   if [[ $3 == camera ]]; then launch "$1" camera -isRemoteMode NO; else launch "$1" remote -isRemoteMode YES; fi
 }
 
+# pull <device> <source in the app container> <destination>: copies a file from the device, up to 3 tries.
+# Never leaves a stale file to be judged (defect 2026-12-11 23:44: a failed copy kept an earlier copy in place,
+# and the reason was thrown away). On failure: devicectl's own error in run.log, the destination removed, and a
+# result line "copy-<file> FAIL log not copied …", so the part can't pass on old content. A copied log (.jsonl,
+# not a rotated .1.jsonl) whose newest line is older than this run's start gives "copy-<file> FAIL log stale".
+# Each try is limited to PULL_TIMEOUT seconds (default 60; defect 2026-12-12 00:12: a copy hung 17.5 min) and a
+# timed-out try is killed and reported as "timed out". The test log is rotated on the phone (TestLogFiles.swift):
+# a copy of log.jsonl also fetches log.1.jsonl and puts it in front, so a part never loses lines to a rotation.
+# Returns 1 on any failure.
+RUN_START=${RUN_START:-$(date -u +%Y-%m-%dT%H:%M:%S)}
+export RUN_START
+
+# devicectl_copy <device> <source> <destination>: one copy, killed after PULL_TIMEOUT s (exit 142 = timed out).
+# The copy runs in its own process group and the whole group is killed: a helper process left holding the output
+# pipe would otherwise keep the caller waiting (seen in test-lib-pull.sh).
+devicectl_copy() {
+  perl -e '$t = shift @ARGV; $pid = fork; if ($pid == 0) { setpgrp(0, 0); exec @ARGV or exit 127 }
+           $SIG{ALRM} = sub { kill "KILL", -$pid; exit 142 }; alarm $t; waitpid($pid, 0); exit($? >> 8)' \
+    "${PULL_TIMEOUT:-60}" \
+    xcrun devicectl device copy from --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
+    --source "$2" --destination "$3" 2>&1
+}
+
 pull() {
-  xcrun devicectl device copy from --device "$1" --domain-type appDataContainer --domain-identifier "$B" \
-    --source "$2" --destination "$3" >/dev/null 2>&1 || say "copy $2 from $1 FAILED"
+  local dev=$1 src=$2 dest=$3 try err rc last="" name=${3:t}
+  for try in 1 2 3; do
+    err=$(devicectl_copy "$dev" "$src" "$dest"); rc=$?
+    if [[ $rc == 0 ]]; then
+      if [[ $src == */log.jsonl || $src == log.jsonl ]]; then
+        # The rotated part (may be absent): placed in front, so the lines stay in time order.
+        local older="$dest.older.$$"
+        if pull_optional "$dev" "${src%log.jsonl}log.1.jsonl" "$older"; then
+          cat "$older" "$dest" > "$dest.joined.$$" && mv "$dest.joined.$$" "$dest"
+          rm -f "$older"
+        fi
+      fi
+      if [[ $src == *.jsonl && $src != *.1.jsonl ]]; then
+        local newest
+        newest=$(tail -c 4000 "$dest" 2>/dev/null | grep -o '"t\(ime\)\{0,1\}":"[0-9T:.-]*' | tail -1 | cut -d'"' -f4)
+        if [[ -z $newest || $newest < $RUN_START ]]; then
+          say "copy $src from $dev: STALE (newest line ${newest:-none}, run started $RUN_START)"
+          result "copy-$name" FAIL "log stale: newest line ${newest:-none} is older than the run's start $RUN_START"
+          return 1
+        fi
+      fi
+      [[ $try -gt 1 ]] && say "copy $src from $dev: OK on try $try"
+      return 0
+    fi
+    if [[ $rc == 142 ]]; then
+      last="timed out after ${PULL_TIMEOUT:-60} s"
+    else
+      last=$(echo "$err" | grep -m1 -iE 'error|fail|reason' | cut -c1-200)
+    fi
+    say "copy $src from $dev FAILED (try $try): $last"
+    sleep "${PULL_RETRY_WAIT:-2}"
+  done
+  rm -f "$dest"
+  result "copy-$name" FAIL "log not copied: $src from $dev after 3 tries, last: $last (details in run.log)"
+  return 1
+}
+
+# pull_optional <device> <source> <destination>: for a file that may legitimately be absent (a rotated
+# app-log.1.jsonl): one try, no result line; the destination is removed when it isn't there, never left stale.
+pull_optional() {
+  devicectl_copy "$1" "$2" "$3" >/dev/null || { rm -f "$3"; return 1; }
 }
 
 crashes() { xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope; }
