@@ -121,6 +121,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
     /// again when this changes, even if the busy state flipped too fast to be sent.
     @Published var shotsTaken = 0
+    /// The newest photo as it was taken (ShotRecords.swift), sent in the state for an assistant's picture tools.
+    @Published var lastShot: ShotInfo?
     static let maxPendingSaves = 6
     /// The last queued save; each save waits for the one before it so photos land in order.
     private var saveChain: Task<Void, Never>?
@@ -435,6 +437,7 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - Lifecycle
 
     func start() {
+        ShotHistory.shared.onChange = { [weak self] info in self?.lastShot = info }
         #if targetEnvironment(simulator)
         // No camera in the Simulator: show the controls anyway so the layout can be checked.
         status = .running
@@ -1959,6 +1962,9 @@ final class CameraModel: NSObject, ObservableObject {
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
         CaptureDiagnostics.mark("shot \(shotsTaken + 1) (\(captureMode.rawValue)) taken with picture \(adjustments.logText)")
+        if captureMode != .video {
+            ShotHistory.shared.begin(number: shotsTaken + 1, state: snapshot, picture: adjustments.logText)
+        }
         do {
             switch captureMode {
             case .video:
@@ -1992,13 +1998,17 @@ final class CameraModel: NSObject, ObservableObject {
                     self.show("Picking the sharpest…")
                     let context = self.processingContext
                     let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
-                        shots
-                            .map { shot in
-                                let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
-                                return (shot, Self.motionAdjusted(sharpness, moved: shot.moved))
-                            }
-                            .sorted { $0.1 > $1.1 }
-                            .map(\.0)
+                        let scored = shots.enumerated().map { i, shot in
+                            let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
+                            return (i, shot, Self.motionAdjusted(sharpness, moved: shot.moved))
+                        }
+                        let sorted = scored.sorted { $0.2 > $1.2 }
+                        // Each frame's score and whether it was kept, with a thumbnail (assistant picture tools).
+                        let keptFrames = Set(sorted.prefix(Self.burstKeep).map(\.0))
+                        ShotHistory.shared.frames(
+                            scored.map { FrameInfo(frame: $0.0 + 1, score: $0.2, motionPeak: $0.1.motionPeak, kept: keptFrames.contains($0.0)) },
+                            thumbnails: scored.compactMap { $0.1.processed.flatMap { ShotHistory.thumbnail($0, context: context) } })
+                        return sorted.map(\.1)
                     }.value
                     await self.finishAndSave(Array(ranked.prefix(Self.burstKeep)), adjustments: adjustments,
                                              success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
@@ -2017,6 +2027,7 @@ final class CameraModel: NSObject, ObservableObject {
                         self.warningMonitor.saveFailed("Photo not saved – \(error.localizedDescription)")
                         return
                     }
+                    ShotHistory.shared.motion(peak: shot.motionPeak, moved: shot.moved)
                     let success = !rawWanted ? "Saved to Photos"
                         : shot.raw != nil ? "Saved photo + RAW"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
@@ -2057,6 +2068,7 @@ final class CameraModel: NSObject, ObservableObject {
         let withData = shots.filter { $0.processed != nil }
         let frames = withData.compactMap(\.processed)
         let moved = withData.map(\.moved)
+        let peaks = withData.map(\.motionPeak)
         CaptureDiagnostics.mark("combining start (\(moved.filter { $0 }.count) frames moved)")
         show("Combining \(min(Self.stackKeep, frames.count)) frames…")
         let settings = picture
@@ -2068,10 +2080,16 @@ final class CameraModel: NSObject, ObservableObject {
             let scores = zip(frames, moved).map { frame, moved in
                 Self.motionAdjusted(PhotoTools.sharpness(frame, context: context), moved: moved)
             }
+            // Each frame's score and whether it was among the sharpest combined, with a thumbnail (assistant tools).
+            let combined = Set(scores.enumerated().sorted { $0.element > $1.element }.prefix(Self.stackKeep).map(\.offset))
+            ShotHistory.shared.frames(
+                scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: peaks[$0.offset], kept: combined.contains($0.offset)) },
+                thumbnails: frames.compactMap { ShotHistory.thumbnail($0, context: context) })
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             let data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
             if let data, let review = PhotoTools.reviewPayload(data, context: context) {
+                ShotHistory.shared.review(review)
                 sink?(review)
             }
             return (data, result.used, Self.stackCount - result.used)
@@ -2196,6 +2214,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
             let best = output.first?.processed
             if let best, let review = PhotoTools.reviewPayload(best, context: context) {
+                ShotHistory.shared.review(review)
                 sink?(review)
             }
             return (await PhotoLibrary.save(output, capture: capture), best)
@@ -2426,7 +2445,8 @@ final class CameraModel: NSObject, ObservableObject {
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
             tapAction: tapAction,
-            diagnosticsSupported: true
+            diagnosticsSupported: true,
+            lastShot: lastShot
         )
     }
 

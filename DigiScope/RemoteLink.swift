@@ -189,6 +189,9 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil
+    /// The newest photo as it was taken (settings, motion, burst/stack frame scores; ShotRecords.swift). Nil
+    /// from an older build, which also cannot answer shot requests.
+    var lastShot: ShotInfo? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -294,6 +297,12 @@ final class RemoteLink: NSObject, ObservableObject {
         /// Remote asks the camera phone for its diagnostics log; payload: request ID (UTF-8).
         /// The camera answers with a file resource named "camera-diagnostics-<request ID>.zip".
         case diagnosticsRequest = 4
+        /// Remote asks for one of the camera's last photos (ShotRecords.swift: ShotRequest JSON); sent only to a
+        /// camera whose state has lastShot (an older one would ignore it). 7 and 8: main uses 5 for the
+        /// diagnostics package (c24ebf3) and 6 is left free next to it.
+        case shotRequest = 7
+        /// Camera's answer: [4-byte JSON length][ShotReply JSON][review payload].
+        case shotReply = 8
     }
 
     /// Camera side: called on the main thread for each command received, with who asked for it
@@ -861,6 +870,15 @@ extension RemoteLink: MCSessionDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.sendDiagnosticsOverNetworkLink(request: request, from: peerName) }
             }
+            return
+        case .shotRequest:
+            // Camera side: one of the last photos, as kept in memory (ShotRecords.swift); logged with the asker.
+            let answer = ShotHistory.shared.reply(to: Data(payload))
+            send(kind: .shotReply, payload: answer.data)
+            CaptureDiagnostics.mark("\(answer.logText) sent to the remote \(peerName) on request")
+            return
+        case .shotReply:
+            // Only the Mac connector asks for photos; a phone remote never gets one.
             return
         case .packet:
             break
