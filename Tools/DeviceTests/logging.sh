@@ -157,8 +157,10 @@ done
 
 # The user's settings back (the setups test changed them), then both apps open in plain mode (the share sheet
 # is closed by the relaunch).
-cam settings_restore 10 -diagSettingsTest restore
+cam settings_restore 10 -diagSettingsTest restore -diagClearCaptures YES
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore.jsonl"
+grep -q '"event":"test captures cleared' "$OUT/restore.jsonl" \
+  && result captures-cleared PASS "photo-byte and video copies removed" || result captures-cleared FAIL "no \"test captures cleared\" line"
 grep -q "settings test: restore – the user's settings are back" "$OUT/restore.jsonl" \
   && result settings-restored PASS "the user's settings are back" || result settings-restored FAIL "no restore line"
 plain "$C" camera; sleep 3; plain "$R" remote

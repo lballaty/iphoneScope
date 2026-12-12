@@ -22,6 +22,7 @@
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
 //                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
+//                -diagClearCaptures YES         remove the kept photo bytes and video copies (hand-back; capped at 50 MB)
 //                -diagViewLog YES               open View the log 4 s after the screen appears
 //              log.jsonl is rotated by size (TestLogFiles.swift): over 1 MB at a launch's first line, 3 MB while
 //              running; the newest 2 MB is kept as log.1.jsonl.
@@ -306,6 +307,7 @@ enum CaptureDiagnostics {
             try? FileManager.default.removeItem(at: target)
             try FileManager.default.copyItem(at: url, to: target)
             mark("kept copy \(url.lastPathComponent)")
+            queue.async { capCaptureCopies() }
         } catch {
             log.error("diag copy of \(url.lastPathComponent, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -341,10 +343,31 @@ enum CaptureDiagnostics {
                 }
                 let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
                 try appendTestLog(line)
+                if data != nil { capCaptureCopies() }
                 log.info("diag \(stage, privacy: .public) id=\(id) \(String(decoding: line, as: UTF8.self), privacy: .public)")
             } catch {
                 log.error("diag \(stage, privacy: .public) id=\(id) failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// Queue only. Keeps the capture copies (photo bytes, video copies) within 50 MB, oldest removed first
+    /// (TestLogFiles.capCaptureCopies), with a line saying what went.
+    private static func capCaptureCopies() {
+        guard let dir = try? folder(), let text = TestLogFiles.capCaptureCopies(in: dir) else { return }
+        mark(text)
+    }
+
+    /// Test mode, at launch (DiagnosticsLog.start): -diagClearCaptures YES removes every capture copy and the Send
+    /// diagnostics test copy, for a device hand-back (lead 2026-12-12 00:19). Logged with what was removed.
+    static func clearCapturesIfRequested() {
+        guard isEnabled, UserDefaults.standard.bool(forKey: "diagClearCaptures") else { return }
+        queue.async {
+            guard let dir = try? folder() else { return }
+            var text = TestLogFiles.clearCaptureCopies(in: dir)
+            let sent = dir.appendingPathComponent("last-sent.zip")
+            if (try? FileManager.default.removeItem(at: sent)) != nil { text += "; last-sent.zip removed" }
+            mark(text + " (-diagClearCaptures)")
         }
     }
 
