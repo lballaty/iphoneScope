@@ -442,9 +442,22 @@ enum AssistantActions {
                 return "Focus and exposure back to auto\(s.isFocusLocked ? String(format: " (focus was locked at lens %.2f)", s.lensPosition) : "")."
             case .centre:
                 bridge.send(.focusAndLockCentre)
-                // A single autofocus scan; the camera recovers a scan that never finishes after 6–12 s.
+                // "Locked" follows the camera's focus mode: off while the single autofocus scan runs,
+                // on again once it has settled. When focus was already locked (e.g. at infinity), the
+                // answer must wait for that off-then-on, not take the old lock as the new one (device
+                // test 2026-12-12 01:09, AC10/AR10: answered "locked" at once while the camera was
+                // still scanning). The camera recovers a scan that never finishes after 6–12 s.
+                var scanSeen = !s.isFocusLocked
+                let started = await bridge.wait(3) { !$0.isFocusLocked }
+                scanSeen = scanSeen || started.ok
+                if !scanSeen {
+                    bridge.note("assistant: set focus (centre): no autofocus scan seen within 3 s (focus stayed locked)")
+                }
                 let r = await bridge.wait(14) { $0.isFocusLocked }
                 guard r.ok, let now = r.state else { throw AssistantError("Autofocus on the centre didn't lock.") }
+                bridge.note(String(format: "assistant: set focus (centre): scan %@, locked at lens %.3f (was %@ %.3f)",
+                                   scanSeen ? "seen" : "not seen", now.lensPosition,
+                                   s.isFocusLocked ? "locked" : "auto", s.lensPosition))
                 return String(format: "Focused on the centre and locked (lens %.2f).", now.lensPosition)
             case .infinity:
                 bridge.send(.focusAtInfinity)

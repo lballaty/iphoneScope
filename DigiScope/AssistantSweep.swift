@@ -258,6 +258,9 @@ final class AssistantSweep {
         // Setups: an unknown name is refused with the saved names; a real one loads.
         await step("config-unknown", refusal: true, expectError: "No configuration called",
                    { try await AssistantActions.loadConfiguration("zz no such configuration zz") }) { _, _, _ in [] }
+        // A phone with no saved setups gets a test configuration and framing, deleted again at the
+        // end (device test 2026-12-12 01:09: the iPhone 12 had none, so both steps were skipped).
+        await makeTestSetupsIfNone()
         let setups = bridge.state?.setups
         if let name = setups?.selectedConfiguration ?? setups?.configurations.first?.name {
             await step("config-load", { try await AssistantActions.loadConfiguration(name) }) { _, _, cam in
@@ -318,10 +321,42 @@ final class AssistantSweep {
         }
     }
 
+    static let testConfiguration = "Siri test"
+    static let testFraming = "Siri test framing"
+    private var createdConfiguration = false
+    private var createdFraming = false
+
+    /// Diagnostics only: a configuration (the current settings) and a framing linked to it, when the
+    /// camera phone has none. Made with the Setups commands directly (no assistant action saves or
+    /// deletes setups); removed in putBack.
+    private func makeTestSetupsIfNone() async {
+        guard let setups = bridge.state?.setups else { return }
+        if setups.configurations.isEmpty {
+            bridge.send(.setups(.saveConfigurationAsNew(name: Self.testConfiguration)))
+            createdConfiguration = await bridge.wait(3) { $0.setups?.hasConfiguration(Self.testConfiguration) == true }.ok
+            log("test configuration \"\(Self.testConfiguration)\" \(createdConfiguration ? "made" : "NOT made")")
+        }
+        if setups.framings.isEmpty, let config = bridge.state?.setups?.configurations.first?.name {
+            bridge.send(.setups(.saveFraming(original: nil, framing: Framing(name: Self.testFraming, configuration: config))))
+            createdFraming = await bridge.wait(3) { $0.setups?.framings.contains { $0.name == Self.testFraming } == true }.ok
+            log("test framing \"\(Self.testFraming)\" \(createdFraming ? "made" : "NOT made")")
+        }
+    }
+
     /// The settings the sweep changed, back as found (the user's saved settings are also restored
     /// by the device scripts' settings backup).
     private func putBack(_ initial: RemoteState) async {
         _ = await bridge.wait(15) { !$0.isBusy && !$0.isRecording && !$0.isRepeating }
+        if createdFraming {
+            bridge.send(.setups(.deleteFraming(name: Self.testFraming)))
+            let gone = await bridge.wait(3) { $0.setups?.framings.contains { $0.name == Self.testFraming } == false }.ok
+            log("test framing \(gone ? "deleted" : "NOT deleted")")
+        }
+        if createdConfiguration {
+            bridge.send(.setups(.deleteConfiguration(name: Self.testConfiguration)))
+            let gone = await bridge.wait(3) { $0.setups?.hasConfiguration(Self.testConfiguration) == false }.ok
+            log("test configuration \(gone ? "deleted" : "NOT deleted")")
+        }
         log("putting back: \(AssistantActions.settingsText(initial))")
         bridge.send(.setArmed(false))
         bridge.send(.setMotionTrigger(initial.motionTrigger))
