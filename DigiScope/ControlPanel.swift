@@ -969,6 +969,7 @@ struct ValueSlider: View {
             CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
             local = nil
         }
+        .onDisappear { if !probeOff { ControlProbe.forgetSlider(title) } }
     }
 
     private func moved(to v: Double) {

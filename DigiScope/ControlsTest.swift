@@ -103,6 +103,12 @@ enum ControlProbe {
     }
 
     /// Forget the control panel's registrations before switching tab (they come back when drawn).
+    /// A slider leaving the screen (the More… card closed): its entry goes, so a test never reads a
+    /// slider that is no longer shown (R32 read the closed card's values, 2026-12-12 00:2x).
+    static func forgetSlider(_ title: String) {
+        sliders[title] = nil
+    }
+
     static func forgetPanel() {
         entries = entries.filter { $0.value.scope != "panel" }
         sliders = [:]
@@ -562,6 +568,9 @@ final class ControlsTest {
         await step("focus-auto-again") { await self.tap("Focus Auto") } expect: { c in
             [Self.same("focus", "auto", c.rb.focus)]
         }
+        // A tap focuses only with Tap = Focus + exposure (the settings test's set B leaves "Exposure
+        // only", and this sweep runs after it: C12/R12 failed 2026-12-12 00:2x).
+        if d.shown()?.tapAction != nil { _ = await choose("Tap", TapAction.focusAndExposure) }
         await step("focus-picture-tap", until: { $0.isFocusLocked }) { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { c in
             [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
         }
@@ -1065,6 +1074,8 @@ final class ControlsTest {
             [Self.same("haze", .low, c.cam?.picture.haze)]
         }
         _ = await showTab(.focus)
+        // Tap = Focus + exposure, so the tap below gives its message (set B leaves "Exposure only").
+        if d.shown()?.tapAction != nil { _ = await choose("Tap", TapAction.focusAndExposure) }
         // A message: a tap on the photo with manual focus says "Manual focus kept…".
         await step("overlay-setup-manual-focus") { await self.tap("Focus ∞") } expect: { c in
             [Self.same("focus", "locked", c.rb.focus)]

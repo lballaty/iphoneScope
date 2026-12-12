@@ -290,7 +290,6 @@ struct CameraScreen: View {
                     }
                 }
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
-                .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
                 .uiTestPictureMarker(LoupeView.pictureRect(in: previewSize))
                 // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
                 .scaleEffect(loupe ? LoupeArea.magnification : 1,
@@ -405,6 +404,9 @@ struct CameraScreen: View {
                     }
                 }
             }
+            // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
+            // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
+            .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
             if !fullScreen {
                 // Status, warnings, the Enhanced button and messages: below the photo, never on it.
                 PhotoInfoStrip(state: camera.snapshot,

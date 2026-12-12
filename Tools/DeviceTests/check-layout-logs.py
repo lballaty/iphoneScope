@@ -61,7 +61,12 @@ def main():
         if parts.get("panel") == "0" or photo.endswith(" 0x0") or " 0x" in photo:
             continue
         key =(phone, parts.get("screen", "?"), parts.get("full", "?"))
-        groups.setdefault(key, {}).setdefault(photo, []).append(parts.get("tab", "?"))
+        # The same rectangle within 1 pt (rounding: 92,47 689x919 vs 93,48 689x918 on the iPad, 2026-12-12).
+        nums = [int(v) for v in re.findall(r"-?\d+", photo)]
+        bucket = groups.setdefault(key, {})
+        same = next((p for p in bucket if len(nums) == 4 and all(abs(a - b) <= 1 for a, b in
+                     zip(nums, [int(v) for v in re.findall(r"-?\d+", p)]))), photo)
+        bucket.setdefault(same, []).append(parts.get("tab", "?"))
     for (phone, screen, full), photos in sorted(groups.items()):
         if len(photos) > 1:
             problems.append(f"{phone}, screen {screen}, full {full}: the photo changed size or place with the layout: "
