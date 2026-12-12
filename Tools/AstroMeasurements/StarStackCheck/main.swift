@@ -245,6 +245,18 @@ let shift = StarField.pictureShift(of: moved, onto: night, context: context)
 gate(nightStars < StarField.minStarsForStarAlignment && shift.map { hypot($0.x + 7.4, $0.y - 3.2) < 0.5 } == true,
      String(format: "night scene without stars (%d found): aligned by picture instead, shift (%.2f, %.2f) for (-7.40, 3.20)",
             nightStars, shift?.x ?? .nan, shift?.y ?? .nan))
+// Regression (device slot 2026-12-12 02:17: black, noisy frames gave an accepted shift of (-266, -172) px).
+func blackFrame(_ seed: UInt64) -> CIImage {
+    var r = SplitMix(state: seed)
+    return render((0..<(W * H)).map { _ in Float(max(0, 0.004 + 0.003 * r.normal())) })
+}
+let b1 = blackFrame(301), b2 = blackFrame(302)
+gate(StarField.pictureShift(of: b2, onto: b1, context: context) == nil,
+     "two black, noisy frames: no false alignment accepted (normalised correlation below \(StarField.minPictureCorrelation))")
+let dBlack = StarField.detail(b1, context: context), dNight = StarField.detail(night, context: context)
+gate(dBlack < StarField.minDetail && dNight >= StarField.minDetail,
+     String(format: "detail: black frame %.4f (combined as taken), night scene %.4f (lined up by picture); limit %.2f",
+            dBlack, dNight, StarField.minDetail))
 if let today = PhotoStacker.alignment(of: moved, to: night) {
     // Information for the lead: today's Stack alignment on the same frames (not used by long stacks).
     print(String(format: "  (info) today's Stack alignment on the same night scene: (%.2f, %.2f) for (-7.40, 3.20)", today.x, today.y))

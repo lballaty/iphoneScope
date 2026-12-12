@@ -22,6 +22,9 @@ final class LuckyRunner {
         var frames: Int
         var keep: Int
         var orientation: CGImagePropertyOrientation
+        /// Test mode only (-diagLuckyTestDisc YES): a bright disc that wanders a little is drawn into every frame
+        /// before scoring, so a device test runs the whole path (score, keep, align, combine, save) in a dark room.
+        var testDisc = false
     }
 
     struct Summary {
@@ -79,7 +82,7 @@ final class LuckyRunner {
 
     /// Camera frame queue: copies the frame (the camera's buffers must go back at once) and scores it.
     func offer(_ pixelBuffer: CVPixelBuffer) {
-        let accepted = run.withLock { r -> CGImagePropertyOrientation? in
+        let accepted = run.withLock { r -> (CGImagePropertyOrientation, Bool)? in
             guard var current = r, !current.finished else { return nil }
             current.summary.received += 1
             defer { r = current }
@@ -88,9 +91,9 @@ final class LuckyRunner {
                 return nil
             }
             current.pending += 1
-            return current.summary.plan.orientation
+            return (current.summary.plan.orientation, current.summary.plan.testDisc)
         }
-        guard let orientation = accepted else { return }
+        guard let (orientation, testDisc) = accepted else { return }
         guard let copy = Self.copy(pixelBuffer) else {
             run.withLock { r in
                 r?.pending -= 1
@@ -98,13 +101,14 @@ final class LuckyRunner {
             }
             return
         }
-        queue.async { self.score(copy, orientation: orientation) }
+        queue.async { self.score(copy, orientation: orientation, testDisc: testDisc) }
     }
 
-    private func score(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) {
+    private func score(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, testDisc: Bool) {
         let oriented = CIImage(cvPixelBuffer: buffer).oriented(orientation)
         let e = oriented.extent
-        let image = oriented.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+        let base = oriented.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+        let image = testDisc ? Self.withTestDisc(base) : base
         let outcome = LuckyImaging.measure(image, context: context)
         let (handled, done, progress) = run.withLock { r -> (Int, Bool, ((Int) -> Void)?) in
             guard var current = r else { return (0, false, nil) }
@@ -143,6 +147,25 @@ final class LuckyRunner {
         // Frames still being scored land on this queue after this point and are ignored (finished).
         run.withLock { $0 = nil }
         DispatchQueue.main.async { completion(summary) }
+    }
+
+    /// Test mode: a bright banded disc near the centre, moved up to 6 px each way and blurred by a random amount,
+    /// drawn over the frame (as a planet would be through moving air).
+    static func withTestDisc(_ image: CIImage) -> CIImage {
+        let e = image.extent
+        let radius = max(12, min(e.width, e.height) / 25)
+        let centre = CIVector(x: e.midX + CGFloat.random(in: -6...6), y: e.midY + CGFloat.random(in: -6...6))
+        let disc = CIFilter(name: "CIRadialGradient", parameters: [
+            "inputCenter": centre, "inputRadius0": radius * 0.85, "inputRadius1": radius,
+            "inputColor0": CIColor(red: 0.95, green: 0.85, blue: 0.7), "inputColor1": CIColor(red: 0, green: 0, blue: 0, alpha: 0),
+        ])?.outputImage?.cropped(to: e)
+        let bands = CIFilter(name: "CIStripesGenerator", parameters: [
+            "inputCenter": centre, "inputColor0": CIColor(red: 1, green: 1, blue: 1, alpha: 0),
+            "inputColor1": CIColor(red: 0, green: 0, blue: 0, alpha: 0.35), "inputWidth": radius / 4, "inputSharpness": 0.5,
+        ])?.outputImage?.transformed(by: CGAffineTransform(rotationAngle: .pi / 2)).cropped(to: e)
+        guard let disc else { return image }
+        let banded = bands.map { $0.composited(over: disc).applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: disc]) } ?? disc
+        return banded.applyingGaussianBlur(sigma: Double.random(in: 0.3...3)).cropped(to: e).composited(over: image)
     }
 
     /// A copy of a camera frame in a buffer of our own, so the camera's pool is never held.

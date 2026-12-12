@@ -21,6 +21,8 @@ struct DigiScopeApp: App {
         DiagnosticsLog.shared.start()
         // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).
         UITestSupport.putBackKeysIfRequested()
+        // Device tests: the setups lists and "offered" flags put back as found (NightSetups.swift).
+        NightSetups.putBackIfRequested()
     }
 
     var body: some Scene {

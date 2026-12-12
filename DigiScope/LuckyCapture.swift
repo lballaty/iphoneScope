@@ -27,9 +27,11 @@ extension CameraModel {
         // never saved as the user's choice.
         let target = CaptureDiagnostics.luckyTarget ?? luckyTarget
         let frames = CaptureDiagnostics.luckyFrames ?? target.frameCount
-        let plan = LuckyRunner.Plan(target: target, frames: frames,
+        var plan = LuckyRunner.Plan(target: target, frames: frames,
                                     keep: LuckyImaging.keepCount(of: frames, fraction: target.keepFraction),
                                     orientation: luckyOrientation())
+        plan.testDisc = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagLuckyTestDisc")
+        if plan.testDisc { CaptureDiagnostics.mark("lucky: test disc drawn into every frame (-diagLuckyTestDisc, test mode)") }
         let shutterText = exposureDuration > 0 ? String(format: "1/%.0f s", 1 / exposureDuration) : "?"
         CaptureDiagnostics.mark(String(format: "lucky start: target %@, %d frames, keep %d, shutter %@, ISO %.0f, zoom %.2f, focus %@",
                                        target.rawValue, plan.frames, plan.keep, shutterText, iso, zoom,

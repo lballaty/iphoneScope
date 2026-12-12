@@ -1,8 +1,10 @@
 #!/bin/zsh
 # File: Tools/DeviceTests/lucky.sh
 # Description: Lucky mode on the camera phone (build 5): a Moon run (200 frames) and a planet run (400 frames)
-#              from the live stream, started by -diagAutoShoot, with the remote connected. Point the scope or
-#              phone at anything bright (indoors is fine: the pipeline is tested, not the sky).
+#              from the live stream, started by -diagAutoShoot, with the remote connected. Both draw a wandering test
+#              disc into every frame (-diagLuckyTestDisc YES), so the whole path runs in any light, a dark room included
+#              (device slot 2026-12-12 02:14: without it every frame was refused as "no bright object" and nothing
+#              was combined). A third run on the real scene (no disc) is reported for the frame-rate record only.
 #              Checks the camera's log for each run: "lucky frames:" (frame rate reached, frames scored, skipped
 #              while scoring, unusable), both self-checks PASS (frames handled, brightness kept), "lucky combined"
 #              and "lucky saved", and no "SELF-CHECK FAIL" or "lucky failed". Prints the frame-rate lines: they
@@ -14,10 +16,14 @@ source "${0:A:h}/lib.sh"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 require_unlocked
 rem remote_for_lucky 4
-cam lucky_moon 40 -diagCaptureMode lucky -diagLuckyTarget moon -diagAutoShoot 1
-cam lucky_planet 55 -diagCaptureMode lucky -diagLuckyTarget planet -diagAutoShoot 1
+cam lucky_moon 40 -diagCaptureMode lucky -diagLuckyTarget moon -diagLuckyTestDisc YES -diagAutoShoot 1
+cam lucky_planet 55 -diagCaptureMode lucky -diagLuckyTarget planet -diagLuckyTestDisc YES -diagAutoShoot 1
+SCENE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cam lucky_real_scene 30 -diagCaptureMode lucky -diagLuckyTarget moon -diagAutoShoot 1
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/lucky-camera.jsonl"
-L=$(log_since "$OUT/lucky-camera.jsonl" "$START")
+L=$(log_since "$OUT/lucky-camera.jsonl" "$START" | awk -v t="$SCENE" -F'"time":"' '{ split($2, a, "\""); if (a[1] < t) print }')
+SCENE_L=$(log_since "$OUT/lucky-camera.jsonl" "$SCENE")
+echo "$SCENE_L" | grep -o '"event":"lucky frames: [^"]*' | sed 's/^"event":"/  real scene (information): /' | tee -a "$OUT/run.log"
 runs=$(echo "$L" | grep -c '"event":"lucky frames: ')
 handled=$(echo "$L" | grep -c 'lucky SELF-CHECK PASS: [0-9]* frames handled')
 bright=$(echo "$L" | grep -c 'lucky SELF-CHECK PASS: brightness kept')

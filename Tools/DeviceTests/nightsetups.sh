@@ -26,9 +26,11 @@ added=$(echo "$L" | grep -c 'ready-made \\".*\\" added (offered once)')
 passed=$(echo "$L" | grep -c 'night setups SELF-CHECK PASS')
 failed=$(echo "$L" | grep -c 'night setups SELF-CHECK FAIL')
 again=$(echo "$L2" | grep -c 'ready-made \\"\(Moon\|Planets\|Stars\|Night scene\)\\"')
+# A plain test launch never offers them (device slot 2026-12-12: a test launch added them to the user's setups).
+skipped=$(echo "$L2" | grep -c 'ready-made night configurations not offered (test-mode launch')
 echo "$L" | grep -o '"event":"\(setups: ready-made\|night setups\)[^"]*' | sed 's/^"event":"/  /' | tee -a "$OUT/run.log"
-note="4 names judged: $judged, added $added, read back PASS $passed, FAIL $failed, offered again on a plain launch $again"
-if [[ $judged -eq 4 && $passed -eq $added && $failed -eq 0 && $again -eq 0 ]]; then
+note="4 names judged: $judged, added $added, read back PASS $passed, FAIL $failed, offered again on a plain launch $again, test launch said not offered $skipped"
+if [[ $judged -eq 4 && $passed -eq $added && $failed -eq 0 && $again -eq 0 && $skipped -ge 1 ]]; then
   result nightsetups PASS "$note"
 else
   result nightsetups FAIL "$note (log $OUT/nightsetups-camera.jsonl)"

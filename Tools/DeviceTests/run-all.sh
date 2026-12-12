@@ -64,7 +64,9 @@ require_unlocked
 install_app "$C" "$APP" camera
 restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # -diagClearCaptures: test mode's photo-byte and video copies are removed at hand-back (lead 2026-12-12 00:19).
-cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES
+# -diagPutBackSetups: the setups lists and "offered" flags as found (build 5; a test launch once added configurations).
+cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES \
+  -diagPutBackSetups "$(putback_setups_json "$OUT/found-camera.plist")"
 rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
 # The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"

@@ -133,7 +133,33 @@ enum StarField {
                                                           width: ws, height: ws, context: context))
         guard let fine = LuckyImaging.bestOffset(frame: f, reference: r, width: ws, height: ws,
                                                  inset: LuckyImaging.fineRange, range: LuckyImaging.fineRange) else { return nil }
+        // The match must be a real one: on black, noisy frames the search still finds a "best" place (device slot
+        // 2026-12-12 02:17: a shift of (-266, -172) px was accepted). Normalised correlation at that place >= 0.5.
+        let ix = Int(fine.x.rounded()), iy = Int(fine.y.rounded())
+        let inset = LuckyImaging.fineRange
+        var sum = 0.0, n = 0.0
+        for y in inset..<(ws - inset) { for x in inset..<(ws - inset) {
+            sum += Double(f[(y + iy) * ws + x + ix] * r[y * ws + x]); n += 1
+        } }
+        guard n > 0, sum / n >= minPictureCorrelation else { return nil }
         return CGPoint(x: coarse.x - fine.x, y: coarse.y + fine.y)
+    }
+
+    /// Lowest normalised correlation accepted for a picture alignment.
+    static let minPictureCorrelation = 0.5
+    /// A frame whose smoothed small copy varies less than this (0...1) has no detail to line up.
+    static let minDetail = 0.01
+
+    /// Whether a frame has detail to line frames up on, and how much (spread of a smoothed small copy, 0...1).
+    /// Without it (a black or flat frame), long-stack frames are combined as taken, as on a tripod.
+    static func detail(_ image: CIImage, context: CIContext) -> Double {
+        let e = image.extent
+        let scale = min(1, LuckyImaging.findLongSide / max(e.width, e.height))
+        let w = Int(e.width * scale), h = Int(e.height * scale)
+        let g = LuckyImaging.boxSmooth(LuckyImaging.grey(image, rect: e, scale: scale, width: w, height: h, context: context), width: w, height: h)
+        guard !g.isEmpty else { return 0 }
+        let mean = g.reduce(0, +) / Float(g.count)
+        return Double((g.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Float(g.count)).squareRoot())
     }
 
     /// Least-squares rotation + shift taking the first point of each pair onto the second (2D Kabsch).

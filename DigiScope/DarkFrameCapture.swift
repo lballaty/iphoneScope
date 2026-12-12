@@ -127,8 +127,10 @@ extension CameraModel {
         guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagDarkTest") else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
-            // The user's own dark frames, put back at the end (devices are returned as found).
+            // The user's own dark frames and camera settings, put back at the end (devices are returned as found;
+            // the test's manual 1/30 s ISO 400 once carried into the next test parts, device slot 2026-12-12).
             let found = darkForStack()
+            let foundSettings = currentSettings()
             CaptureDiagnostics.mark("dark test: manual 1/30 s ISO 400 for this launch, Stack mode; dark frames found: \(found?.info.summary ?? "none")")
             setManualExposure(duration: 1.0 / 30, iso: 400)
             setCaptureMode(.stack)
@@ -148,7 +150,8 @@ extension CameraModel {
             } else {
                 removeDarkFrames()
             }
-            CaptureDiagnostics.mark("dark test done: dark frames put back as found (\(darkFrame?.summary ?? "none"))")
+            applySavedSettings(foundSettings, resetOthers: true)
+            CaptureDiagnostics.mark("dark test done: dark frames put back as found (\(darkFrame?.summary ?? "none")); camera settings put back: \(foundSettings.summary)")
         }
     }
 }

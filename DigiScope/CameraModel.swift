@@ -1885,7 +1885,7 @@ final class CameraModel: NSObject, ObservableObject {
         for url in urls { try? FileManager.default.removeItem(at: url) }
     }
 
-    private func updateBattery() {
+    func updateBattery() {
         // -diagFakeBattery N also drives the Repeat battery stop, so it can be tested on a
         // charged phone (the stop levels go no higher than 50%).
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? UIDevice.current.batteryLevel

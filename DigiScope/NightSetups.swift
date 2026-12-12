@@ -23,6 +23,38 @@ import Foundation
 
 enum NightSetups {
     static let offeredKey = "nightConfigurationsOffered"
+    /// Keys -diagPutBackSetups may set or remove: the setups lists, their unreadable copy, the "offered" flags.
+    static let putBackKeys = ["setupLibrary", "setupLibrary.unreadable", offeredKey, "actionConfigurationOffered"]
+
+    /// Device tests: -diagPutBackSetups '<JSON {"present": {key: value}, "absent": [key]}>' (data values as
+    /// {"data": "<base64>"}) puts the setups keys back as found, before anything reads them. Test mode only; only
+    /// `putBackKeys`. Read from the launch arguments, as UITestSupport.putBackKeysIfRequested does (UserDefaults
+    /// drops a JSON argument value).
+    static func putBackIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard CaptureDiagnostics.isEnabled, let i = args.firstIndex(of: "-diagPutBackSetups") else { return }
+        guard i + 1 < args.count, let data = args[i + 1].data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            CaptureDiagnostics.mark("put back setups: FAIL – -diagPutBackSetups has no readable value", level: .error)
+            return
+        }
+        let defaults = UserDefaults.standard
+        var done: [String] = []
+        for (key, value) in json["present"] as? [String: Any] ?? [:] where putBackKeys.contains(key) {
+            if let wrapped = value as? [String: Any], let b64 = wrapped["data"] as? String, let bytes = Data(base64Encoded: b64) {
+                defaults.set(bytes, forKey: key)
+                done.append("\(key)=<\(bytes.count) bytes>")
+            } else {
+                defaults.set(value, forKey: key)
+                done.append("\(key)=\(value)")
+            }
+        }
+        for key in json["absent"] as? [String] ?? [] where putBackKeys.contains(key) {
+            defaults.removeObject(forKey: key)
+            done.append("\(key) removed")
+        }
+        CaptureDiagnostics.mark("put back setups: \(done.sorted().joined(separator: ", "))")
+    }
     static let names = ["Moon", "Planets", "Stars", "Night scene"]
 
     /// The four configurations, each built from `base`.
@@ -77,9 +109,19 @@ extension CameraModel {
     /// Main, once per install (or again with -diagNightSetupsOffer YES in test mode).
     func offerNightConfigurationsOnce() {
         let defaults = UserDefaults.standard
-        let again = CaptureDiagnostics.isEnabled && defaults.bool(forKey: "diagNightSetupsOffer")
+        let testLaunch = CaptureDiagnostics.isEnabled
+        let again = testLaunch && defaults.bool(forKey: "diagNightSetupsOffer")
+        if testLaunch && !again {
+            // Never on a test launch: a device run must not add them to the user's setups (device slot 2026-12-12
+            // 02:13: the suite's first launch offered them before its settings backup, and the restore kept them).
+            if !defaults.bool(forKey: NightSetups.offeredKey) {
+                CaptureDiagnostics.mark("setups: ready-made night configurations not offered (test-mode launch; the user's setups stay as they are)")
+            }
+            return
+        }
         guard again || !defaults.bool(forKey: NightSetups.offeredKey) else { return }
-        defaults.set(true, forKey: NightSetups.offeredKey)
+        // A test offer (-diagNightSetupsOffer) does not set the flag, so the user still gets the real offer later.
+        if !again { defaults.set(true, forKey: NightSetups.offeredKey) }
         let (lib, lines, added) = NightSetups.offer(into: setups, base: currentConfiguration())
         for line in lines { CaptureDiagnostics.mark(line) }
         guard !added.isEmpty else { return }

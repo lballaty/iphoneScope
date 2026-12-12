@@ -18,16 +18,25 @@
 
 import CoreImage
 import Foundation
+import UIKit
 import os
 
 /// Combines long-stack frames on its own queue, one at a time. Unchecked Sendable: every mutable member is used only
 /// on `queue` (serial); the rest is set once in init.
 final class LongStacker: @unchecked Sendable {
+    enum Alignment: String {
+        case stars = "on the stars"
+        case picture = "by picture (night scene)"
+        /// No stars and no detail (a black or flat first frame): combined as taken, as on a tripod.
+        case asTaken = "not at all: no detail to line up, combined as taken (tripod)"
+    }
+
     struct Outcome {
         var combined = 0
         var skipped: [String: Int] = [:]
         var skippedInARow = 0
-        var byStars: Bool?
+        /// How frames are lined up, decided by the first frame.
+        var alignment: Alignment?
         /// Mean brightness of each combined frame (after alignment), for the self-check.
         var frameMeans: [Double] = []
     }
@@ -85,7 +94,9 @@ final class LongStacker: @unchecked Sendable {
         guard let first else {
             // The first frame decides how the rest are aligned.
             let stars = StarField.detect(image, context: context)
-            outcome.byStars = stars.count >= StarField.minStarsForStarAlignment
+            let detail = StarField.detail(image, context: context)
+            outcome.alignment = stars.count >= StarField.minStarsForStarAlignment ? .stars
+                : detail >= StarField.minDetail ? .picture : .asTaken
             previousStars = stars
             self.first = image
             mean = RunningMean(extent: extent)
@@ -94,11 +105,13 @@ final class LongStacker: @unchecked Sendable {
             outcome.combined = 1
             outcome.skippedInARow = 0
             outcome.frameMeans.append(DarkFrames.measure(image.transformed(by: CGAffineTransform(scaleX: 0.25, y: 0.25)), context: context).mean)
-            return "long stack frame \(number): first frame, \(stars.count) stars → aligned \(outcome.byStars == true ? "on the stars" : "by picture (night scene)")"
+            return String(format: "long stack frame %d: first frame, %d stars, detail %.4f → aligned %@",
+                          number, stars.count, detail, outcome.alignment?.rawValue ?? "?")
         }
         guard extent == first.extent, let mean else { return skip("size differs from the first frame (phone turned?)", number) }
         var detail: String
-        if outcome.byStars == true {
+        switch outcome.alignment {
+        case .stars?:
             let stars = StarField.detect(image, context: context)
             // Not matched: the next frame is compared with the last frame that was.
             guard let m = StarField.match(stars, to: previousStars) else {
@@ -109,12 +122,15 @@ final class LongStacker: @unchecked Sendable {
             let turn = atan2(Double(chain.b), Double(chain.a)) * 180 / .pi
             detail = String(format: "%d stars, %d matched, fit %.2f px, turn %.2f deg, shift (%.1f, %.1f)",
                             stars.count, m.matched, m.rms, turn, chain.tx, chain.ty)
-        } else {
+        case .picture?:
             guard let shift = StarField.pictureShift(of: image, onto: first, context: context) else {
                 return skip("picture could not be lined up", number)
             }
             chain = CGAffineTransform(translationX: shift.x, y: shift.y)
             detail = String(format: "by picture, shift (%.1f, %.1f)", shift.x, shift.y)
+        case .asTaken?, nil:
+            chain = .identity
+            detail = "combined as taken"
         }
         let onto = image.transformed(by: chain).clampedToExtent().cropped(to: extent)
         mean.add(onto)
@@ -169,6 +185,10 @@ extension CameraModel {
         let batteryStop = CaptureDiagnostics.stackBatteryStop ?? repeatSettings.batteryStop
         let shutterText = exposureDuration >= 1 ? String(format: "%.0f s", exposureDuration) : String(format: "1/%.0f s", 1 / exposureDuration)
         let thermal = { CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState }
+        // The battery is read here, not only during Repeat (device slot 2026-12-12: "battery unknown", so the
+        // battery stop never acted outside Repeat).
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        updateBattery()
         CaptureDiagnostics.mark("long stack start: \(total) frames, \(shutterText) ISO \(Int(iso)), exposure \(isManualExposure ? "manual" : "auto (held)"), dark frames \(darkFrame?.summary ?? "none kept"), thermal \(DiagnosticsLog.thermalName(thermal())), battery \(batteryPercent.map { "\($0)%" } ?? "unknown"), battery stop \(batteryStop)%")
         warningMonitor.checkStorage()
         let stacker = LongStacker(context: luckyContext, dark: darkForStack(), exposure: exposureDuration, iso: iso)
@@ -193,12 +213,17 @@ extension CameraModel {
                 hotLogged = true
                 CaptureDiagnostics.mark("long stack: phone hot (thermal serious) at frame \(i); continuing, stops if critical", level: .warning)
             }
+            updateBattery()
             if let b = batteryPercent, b <= batteryStop {
                 reason = "battery at \(b)% (stop at \(batteryStop)%)"
                 break
             }
-            if (await stacker.snapshot()).skippedInARow >= Self.longStackMaxSkippedInARow {
-                reason = "stars left the view (\(Self.longStackMaxSkippedInARow) frames in a row not matched)"
+            let sofar = await stacker.snapshot()
+            if sofar.skippedInARow >= Self.longStackMaxSkippedInARow {
+                // Say what happened for the way frames are lined up (it said "stars left the view" for night scenes).
+                reason = sofar.alignment == .stars
+                    ? "stars left the view (\(Self.longStackMaxSkippedInARow) frames in a row not matched)"
+                    : "the scene could not be lined up (\(Self.longStackMaxSkippedInARow) frames in a row)"
                 break
             }
             burstProgress = i
@@ -231,7 +256,8 @@ extension CameraModel {
             return
         }
         let expected = outcome.frameMeans.isEmpty ? 0 : outcome.frameMeans.reduce(0, +) / Double(outcome.frameMeans.count)
-        let kept = expected > 0 && abs(result.mean / expected - 1) < 0.05
+        // Within 5%, with a floor for black frames (0 against 0 failed on the device, 2026-12-12).
+        let kept = abs(result.mean - expected) <= max(0.05 * expected, 0.002)
         CaptureDiagnostics.mark(String(format: "long stack SELF-CHECK %@: brightness kept by the running mean (%.4f, frames %.4f)",
                                        kept ? "PASS" : "FAIL", result.mean, expected), level: kept ? .info : .error)
         show("Combining \(outcome.combined) frames…")

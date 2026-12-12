@@ -137,5 +137,20 @@ print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for
 EOF
 }
 
+# The setups keys (lists, unreadable copy, "offered" flags) of a found preferences file, as the app's
+# -diagPutBackSetups JSON; data values as {"data": "<base64>"}. Build 5: a test launch had added the night
+# configurations to the user's setups (worker-astro slot, 2026-12-12 02:13).
+putback_setups_json() {
+  python3 -I - "$1" <<'EOF'
+import base64, json, plistlib, sys
+keys = ["setupLibrary", "setupLibrary.unreadable", "nightConfigurationsOffered", "actionConfigurationOffered"]
+with open(sys.argv[1], "rb") as f:
+    p = plistlib.load(f)
+def wrap(v):
+    return {"data": base64.b64encode(v).decode()} if isinstance(v, bytes) else v
+print(json.dumps({"present": {k: wrap(p[k]) for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))
+EOF
+}
+
 # Lines of a pulled log written since a UTC time (ISO 8601, e.g. 2026-12-11T19:00:00Z).
 log_since() { awk -v t="$2" -F'"time":"' '{ split($2, a, "\""); if (a[1] >= t) print }' "$1"; }
