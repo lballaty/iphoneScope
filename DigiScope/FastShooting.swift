@@ -45,6 +45,9 @@ struct FastShootingState: Codable, Equatable {
     var fastShutter: Bool
     /// Seconds; nil = no limit.
     var shutterLimit: Double?
+    /// Nil from older camera builds, which did not expose these controls.
+    var preCaptureSeconds: Double? = nil
+    var highSpeedBurst: Bool? = nil
 }
 
 /// The longest shutter time auto exposure may use. Faster shutters freeze movement; auto
@@ -135,6 +138,8 @@ extension CameraModel {
         c.camera.burstKeep = 3
         c.camera.fastShutter = true
         c.camera.shutterLimit = ShutterLimit.action
+        c.camera.highSpeedBurst = true
+        c.camera.preCaptureSeconds = 1
         c.repeatSettings.enabled = false
         c.timer = 0   // Steady and countdowns off (lead decision 2026-12-11 21:58)
         return c

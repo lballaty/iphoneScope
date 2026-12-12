@@ -107,6 +107,23 @@ extension CameraModel {
         }
         await fastShootTimerCheck(check: check, pause: pause)
 
+        handle(.setPreCapture(1.7))
+        handle(.setHighSpeedBurst(true))
+        let frameConfig = currentConfiguration()
+        check(frameConfig.camera.preCaptureSeconds == 1.5 && frameConfig.camera.highSpeedBurst == true
+              && snapshot.fastShooting?.preCaptureSeconds == 1.5 && snapshot.fastShooting?.highSpeedBurst == true,
+              "frame settings saved in the configuration and reflected to the remote")
+        var oldFrameConfig = frameConfig
+        oldFrameConfig.camera.preCaptureSeconds = nil
+        oldFrameConfig.camera.highSpeedBurst = nil
+        check(Set(frameConfig.differences(from: oldFrameConfig)) == ["pre-capture", "high-speed burst"],
+              "pre-capture and high-speed burst appear in the configuration change list")
+        let actionPreset = Self.actionConfiguration(from: oldFrameConfig)
+        check(actionPreset.camera.preCaptureSeconds == 1 && actionPreset.camera.highSpeedBurst == true,
+              "new Action presets include high-speed burst and a one-second pre-capture buffer")
+        handle(.setPreCapture(0))
+        handle(.setHighSpeedBurst(false))
+
         if count { await fastShootCount(check: check, pause: pause) }
 
         // Put back as found.
@@ -115,7 +132,8 @@ extension CameraModel {
         let back = currentSettings()
         let limitBack = await readShutterLimit()
         check(back.burst == found.burst && back.fastShutter == found.fastShutter && back.shutterLimit == found.shutterLimit
-              && back.captureMode == found.captureMode,
+              && back.captureMode == found.captureMode && back.preCaptureSeconds == found.preCaptureSeconds
+              && back.highSpeedBurst == found.highSpeedBurst,
               "put back: \(back.summary); camera slowest auto shutter \(limitBack) s")
         CaptureDiagnostics.mark("fastshoot test: end")
     }

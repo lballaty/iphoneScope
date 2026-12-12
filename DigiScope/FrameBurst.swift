@@ -32,11 +32,23 @@ enum FrameBurstSettings {
     /// Pre-capture frames per second: enough to catch a moment, a tenth of the memory of every frame.
     static let preCaptureRate = 10.0
 
-    static var preCaptureSeconds: Double {
-        let v = UserDefaults.standard.double(forKey: preCaptureKey)
-        return preCaptureChoices.min { abs($0 - v) < abs($1 - v) } ?? 0
+    static func roundedPreCapture(_ seconds: Double) -> Double {
+        guard seconds.isFinite else { return 0 }
+        let clamped = min(2, max(0, seconds))
+        return preCaptureChoices.min { abs($0 - clamped) < abs($1 - clamped) } ?? 0
     }
+
+    static var preCaptureSeconds: Double { roundedPreCapture(UserDefaults.standard.double(forKey: preCaptureKey)) }
     static var highSpeedBurst: Bool { UserDefaults.standard.bool(forKey: highSpeedKey) }
+
+    // Launch arguments can override the active values for a device test without changing a setup.
+    private static var savedPreferences: [String: Any] {
+        guard let domain = Bundle.main.bundleIdentifier else { return [:] }
+        return UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
+    }
+
+    static var savedPreCaptureSeconds: Double { roundedPreCapture(savedPreferences[preCaptureKey] as? Double ?? 0) }
+    static var savedHighSpeedBurst: Bool { savedPreferences[highSpeedKey] as? Bool ?? false }
 }
 
 /// A live frame kept for saving.

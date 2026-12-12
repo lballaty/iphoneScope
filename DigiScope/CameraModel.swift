@@ -333,6 +333,21 @@ final class CameraModel: NSObject, ObservableObject {
         }
         return value
     }
+
+    private func setPreCapture(_ seconds: Double) {
+        let duration = FrameBurstSettings.roundedPreCapture(seconds)
+        guard duration != FrameBurstSettings.savedPreCaptureSeconds else { return }
+        objectWillChange.send()
+        UserDefaults.standard.set(duration, forKey: FrameBurstSettings.preCaptureKey)
+        refreshFrameSettings()
+    }
+
+    private func setHighSpeedBurst(_ enabled: Bool) {
+        guard enabled != FrameBurstSettings.savedHighSpeedBurst else { return }
+        objectWillChange.send()
+        UserDefaults.standard.set(enabled, forKey: FrameBurstSettings.highSpeedKey)
+        refreshFrameSettings()
+    }
     /// Once-a-second picture summary for the log (frameQueue).
     private var pictureSecond = PictureSummary()
     /// Latest picture sample, for the per-capture log line (any queue).
@@ -642,6 +657,9 @@ final class CameraModel: NSObject, ObservableObject {
         }
         s.fastShutter = fastShutter ? true : nil
         s.shutterLimit = shutterLimit
+        let preCapture = FrameBurstSettings.savedPreCaptureSeconds
+        s.preCaptureSeconds = preCapture > 0 ? preCapture : nil
+        s.highSpeedBurst = FrameBurstSettings.savedHighSpeedBurst ? true : nil
         return s
     }
 
@@ -718,6 +736,8 @@ final class CameraModel: NSObject, ObservableObject {
         // Applied every time: the camera forgets the limit when it restarts.
         setShutterLimit(s.shutterLimit)
         if resetOthers {
+            setPreCapture(s.preCaptureSeconds ?? 0)
+            setHighSpeedBurst(s.highSpeedBurst == true)
             // Focus first: unlock() also returns exposure to auto, so it must come before the
             // exposure below (both queue on the session queue, in order).
             if s.lockedLensPosition == nil, isFocusLocked || isManualFocus { unlock() }
@@ -2834,7 +2854,9 @@ final class CameraModel: NSObject, ObservableObject {
             shotsTaken: shotsTaken,
             tapAction: tapAction,
             diagnosticsSupported: true,
-            fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit)
+            fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit,
+                                            preCaptureSeconds: FrameBurstSettings.preCaptureSeconds,
+                                            highSpeedBurst: FrameBurstSettings.highSpeedBurst)
         )
     }
 
@@ -2897,6 +2919,8 @@ final class CameraModel: NSObject, ObservableObject {
         case .setBurst(let shots, let keep): setBurst(BurstSettings(shots: shots, keep: keep))
         case .setFastShutter(let on): setFastShutter(on)
         case .setShutterLimit(let limit): setShutterLimit(limit)
+        case .setPreCapture(let seconds): setPreCapture(seconds)
+        case .setHighSpeedBurst(let enabled): setHighSpeedBurst(enabled)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
         case .unlock: unlock()
         case .toggleExposureLock: toggleExposureLock()

@@ -122,6 +122,12 @@ struct ControlPanel: View {
         case .shoot:
             if state.rawEnabled { changed.append("RAW on") }
             if !state.stabilizeVideo { changed.append("video stabilizing off") }
+            if let fast = state.fastShooting {
+                if fast.fastShutter { changed.append("fast shutter on") }
+                if fast.burst != .standard { changed.append("burst size or keep count changed") }
+                if fast.highSpeedBurst == true { changed.append("high-speed burst on") }
+                if (fast.preCaptureSeconds ?? 0) > 0 { changed.append("pre-capture on") }
+            }
         case .colour:
             if state.whiteBalance == .manual { changed.append("manual white balance") }
             let p = state.picture
@@ -521,11 +527,27 @@ struct ControlPanel: View {
             if let fast = state.fastShooting {
                 if state.captureMode == .burst {
                     burstRow(fast.burst)
+                    if let highSpeed = fast.highSpeedBurst {
+                        Toggle("High-speed burst", isOn: Binding(
+                            get: { highSpeed }, set: { send(.setHighSpeedBurst($0)) }
+                        ))
+                        .accessibilityIdentifier("highSpeedBurstToggle")
+                    }
                 } else if state.captureMode == .single {
                     Toggle("Fast shutter", isOn: Binding(
                         get: { fast.fastShutter }, set: { send(.setFastShutter($0)) }
                     ))
                     .accessibilityIdentifier("fastShutterToggle")
+                }
+                if let preCapture = fast.preCaptureSeconds, state.captureMode == .single || state.captureMode == .burst {
+                    Picker("Pre-capture", selection: Binding(
+                        get: { preCapture }, set: { send(.setPreCapture($0)) }
+                    )) {
+                        ForEach(FrameBurstSettings.preCaptureChoices, id: \.self) { duration in
+                            Text(duration == 0 ? "Off" : String(format: "%.1f s", duration)).tag(duration)
+                        }
+                    }
+                    .accessibilityIdentifier("preCapturePicker")
                 }
             }
             Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
@@ -591,7 +613,8 @@ struct ControlPanel: View {
         case .burst:
             let b = state.fastShooting?.burst ?? .standard
             let keep = b.keepsAll ? "keeps them all" : "keeps the \(b.keep) sharpest"
-            return "Burst takes \(b.shots) photos as fast as the camera can and \(keep). Saving runs behind the shutter. No RAW in burst."
+            let source = state.fastShooting?.highSpeedBurst == true ? "lower-resolution live frames" : "full-resolution photos"
+            return "Burst takes \(b.shots) \(source) and \(keep). Saving runs behind the shutter. No RAW in burst."
         case .stack:
             return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. No RAW."
         case .video:

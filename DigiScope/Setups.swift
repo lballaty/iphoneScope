@@ -74,6 +74,8 @@ struct CameraConfiguration: Codable, Equatable {
         if a.burst != b.burst { out.append("burst") }
         if (a.fastShutter == true) != (b.fastShutter == true) { out.append("fast shutter") }
         if !near(a.shutterLimit, b.shutterLimit, 0.000_01) { out.append("shutter limit") }
+        if (a.preCaptureSeconds ?? 0) != (b.preCaptureSeconds ?? 0) { out.append("pre-capture") }
+        if (a.highSpeedBurst == true) != (b.highSpeedBurst == true) { out.append("high-speed burst") }
         if picture != other.picture { out.append("picture adjustments") }
         if repeatSettings != other.repeatSettings { out.append("Repeat") }
         if stabilizeVideo != other.stabilizeVideo { out.append("stabilize video") }

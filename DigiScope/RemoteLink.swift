@@ -35,6 +35,8 @@ enum RemoteCommand: Codable, Equatable {
     case setBurst(shots: Int, keep: Int)
     case setFastShutter(Bool)
     case setShutterLimit(Double?)
+    case setPreCapture(Double)
+    case setHighSpeedBurst(Bool)
     case focusAndLockCentre
     case unlock
     case toggleExposureLock

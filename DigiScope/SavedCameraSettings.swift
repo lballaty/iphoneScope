@@ -50,6 +50,10 @@ struct SavedCameraSettings: Codable, Equatable {
     var fastShutter: Bool?
     /// Longest shutter time auto exposure may use, in seconds; nil = the camera's own choice.
     var shutterLimit: Double?
+    /// Duration of the live-frame buffer; nil = off (including older configurations).
+    var preCaptureSeconds: Double?
+    /// Save a burst from live frames instead of full-resolution captures; nil = off.
+    var highSpeedBurst: Bool?
 
     var burst: BurstSettings {
         BurstSettings(shots: burstShots ?? BurstSettings.standard.shots, keep: burstKeep ?? BurstSettings.standard.keep).clamped
