@@ -37,6 +37,17 @@ checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
 Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS/FAIL line per part),
 `run.log`, each device's pulled log, and the preferences before and after.
 
+**Pulled logs are never judged stale.** `lib.sh`'s `pull` tries a copy up to 3 times and writes devicectl's own error
+to `run.log`. If it never succeeds, the old copy is removed and `results.txt` gets `copy-<file> FAIL log not copied`.
+A copied log whose newest line is older than the run's start gives `copy-<file> FAIL log stale`. Files that may be
+absent (a rotated `app-log.1.jsonl`) use `pull_optional`. Each try is limited to `PULL_TIMEOUT` seconds (default 60)
+and a hung copy is killed with its helpers ("timed out"). The phone rotates its test log (`log.jsonl`: over 1 MB at a
+launch's first line, 3 MB while running, the newest 2 MB kept as `log.1.jsonl`), and a copy of `log.jsonl` fetches
+`log.1.jsonl` too and puts it in front. `test-lib-pull.sh` (Mac, devicectl stubbed) checks all of this; the rotation
+itself is checked by `Tools/LogTests/run.sh`. Test mode's capture copies on the phone (each photo's bytes, video
+copies) are capped at 50 MB, oldest removed first, and the restore step removes them all (`-diagClearCaptures YES`,
+checked as `captures-cleared-<phone>`).
+
 | Part | Script | What it checks |
 |---|---|---|
 | Found state | `run-all.sh` | Both devices' preferences and crash-report lists, before anything runs |

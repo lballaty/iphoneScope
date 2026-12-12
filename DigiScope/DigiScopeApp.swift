@@ -6,7 +6,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): transfer queue self-test hook (merged with
-//               worker-loupe's -diagPutBackKeys)
+//               worker-loupe's -diagPutBackKeys and worker-logging's always-on log start, session state)
 //
 
 import SwiftUI
@@ -17,6 +17,8 @@ struct DigiScopeApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // First thing: the always-on log, so the start and the previous session's end are recorded.
+        DiagnosticsLog.shared.start()
         // Diagnostics only (-diagTransferTest YES): self-test of the photo transfer queue.
         PhotoTransferTest.runIfRequested()
         // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).
@@ -37,6 +39,7 @@ struct DigiScopeApp: App {
             }
             UIDevice.current.isBatteryMonitoringEnabled = true
             let battery = UIDevice.current.batteryLevel
+            DiagnosticsLog.shared.appState(name)
             CaptureDiagnostics.mark("app \(name), battery \(battery < 0 ? "unknown" : "\(Int(battery * 100))%")")
         }
     }

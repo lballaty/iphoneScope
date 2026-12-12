@@ -7,7 +7,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner;
-//               earlier 2026-12-11 by worker-loupe: logs the locked focus it shows; movable loupe
+//               earlier 2026-12-11 by worker-logging: Send diagnostics in the ⋯ menu (with the camera phone's log);
+//               by worker-loupe: logs the locked focus it shows; movable loupe
 //
 
 import SwiftUI
@@ -136,6 +137,7 @@ struct RemoteScreen: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
+        .diagnosticsProgress()
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .nightMode(nightMode)
@@ -172,6 +174,8 @@ struct RemoteScreen: View {
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
             battery.start()
+            DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
+            DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
             LoupeSelfTest.runIfRequested()
             if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "remote, restored") }
             SetupsRemoteTest.startIfRequested(link: link)
@@ -428,6 +432,8 @@ struct RemoteScreen: View {
                     Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
                            systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
                 }
+                Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
+                Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
                 // An iPad is the remote only.
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
@@ -438,6 +444,22 @@ struct RemoteScreen: View {
             .accessibilityIdentifier("menu")
         }
         .padding(.horizontal)
+    }
+
+    /// View the log: this phone's log and summary, readable before sending.
+    private func viewDiagnostics() {
+        let remoteLink = link
+        DiagnosticsSender.shared.view(summary: { remoteLink.diagnosticsSummary() })
+    }
+
+    /// Send diagnostics: this phone's log, and the camera phone's when one is connected.
+    private func sendDiagnostics() {
+        let remoteLink = link
+        var cameraLog: (@MainActor () async -> (url: URL?, note: String))?
+        if remoteLink.connectedPeer != nil {
+            cameraLog = { await remoteLink.requestCameraDiagnostics() }
+        }
+        DiagnosticsSender.shared.send(summary: { remoteLink.diagnosticsSummary() }, cameraLog: cameraLog)
     }
 
     /// Diagnostics sample picture: a scope-like circle on black, the camera's 3:4 portrait shape.
