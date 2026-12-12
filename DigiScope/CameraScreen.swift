@@ -151,7 +151,7 @@ struct CameraScreen: View {
                 Text("The phone may stop recording or fail to save.")
             }
             .sheet(isPresented: $showSetups) {
-                SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode) {
+                SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode, timer: timerSeconds) {
                     camera.handle(.setups($0))
                 }
             }
@@ -518,7 +518,8 @@ struct CameraScreen: View {
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false)
                 HStack(spacing: 8) {
-                    SetupsButton(state: camera.snapshot.setups, maxWidth: 250, action: ControlProbe.action("Setups") { showSetups = true })
+                    SetupsButton(state: camera.snapshot.setups, maxWidth: 250, timer: timerSeconds,
+                                 action: ControlProbe.action("Setups") { showSetups = true })
                     linkIcon
                 }
                 .padding(.horizontal)
@@ -545,7 +546,8 @@ struct CameraScreen: View {
             if withSetups { linkIcon }
             Spacer(minLength: 4)
             if withSetups {
-                SetupsButton(state: camera.snapshot.setups, action: ControlProbe.action("Setups") { showSetups = true })
+                SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
+                             action: ControlProbe.action("Setups") { showSetups = true })
             }
             FullScreenButton { fullScreen = true }
             Button(action: ControlProbe.action("Loupe") { loupe.toggle() }) {

@@ -39,9 +39,6 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Shutter delay value meaning "wait until the phone is steady".
     static let steadyDelay = -1
-    /// Burst: shots taken, and how many of the sharpest are kept.
-    static let burstCount = 10
-    static let burstKeep = 3
     /// Stack: frames taken, and how many of the sharpest are combined.
     static let stackCount = 12
     static let stackKeep = 9
@@ -120,6 +117,11 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var pendingSaves = 0
     /// What a tap on the picture sets (restored with the saved settings; part of configurations).
     @Published var tapAction: TapAction = .focusAndExposure
+    /// Burst shots and sharpest kept; Fast shutter for Single; auto-exposure shutter limit
+    /// (FastShooting.swift). Restored with the saved settings; part of configurations.
+    @Published var burst = BurstSettings.standard
+    @Published var fastShutter = false
+    @Published var shutterLimit: Double?
     /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
     /// again when this changes, even if the busy state flipped too fast to be sent.
     @Published var shotsTaken = 0
@@ -194,6 +196,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// Last problem with a setups action (name taken, configuration not found, camera did not
     /// take a loaded setting), shown in the Setups sheet on both phones until the next action.
     @Published var setupsNotice: String?
+    /// The last configuration timer for the remote to set on its own phone (Setups.swift).
+    @Published var setupsTimerLoad: SetupsState.TimerLoad?
+    /// The "changed" list last logged (main; Setups.swift).
+    var lastLoggedChanged = ""
     /// After a configuration load, "changed" is not shown until the camera has settled (main).
     var configurationSettleUntil = Date.distantPast
 
@@ -629,6 +635,13 @@ final class CameraModel: NSObject, ObservableObject {
         s.motionTrigger = motionTrigger
         s.armed = isArmed ? true : nil
         s.tapAction = tapAction == .focusAndExposure ? nil : tapAction
+        // Stored only when not the default, so older saves compare equal.
+        if burst != .standard {
+            s.burstShots = burst.shots
+            s.burstKeep = burst.keep
+        }
+        s.fastShutter = fastShutter ? true : nil
+        s.shutterLimit = shutterLimit
         return s
     }
 
@@ -669,6 +682,7 @@ final class CameraModel: NSObject, ObservableObject {
             }
             settingsTestAfterRestore()
             setupsTestAfterRestore()
+            fastShootTestAfterRestore()
         }
         CaptureDiagnostics.mark("settings restored: picture \(picture), live view \(viewEnhanced ? "Enhanced" : "Original"), night mode \(nightMode), screen off \(screenDark), repeat \(repeatSettings)")
         if let s = SavedCameraSettings.load() {
@@ -680,6 +694,7 @@ final class CameraModel: NSObject, ObservableObject {
         } else {
             CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
         }
+        offerActionConfigurationOnce()
         // What was restored counts as saved; the device reports locks back a moment later,
         // and the first check after that writes the settings if they really differ.
         savedSettings = SavedCameraSettings.load() ?? currentSettings()
@@ -698,6 +713,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// the armed trigger are first returned to what `s` says even when that is auto or off.
     func applySavedSettings(_ s: SavedCameraSettings, resetOthers: Bool) {
         setTapAction(s.tapAction ?? .focusAndExposure)
+        setBurst(s.burst)
+        setFastShutter(s.fastShutter == true)
+        // Applied every time: the camera forgets the limit when it restarts.
+        setShutterLimit(s.shutterLimit)
         if resetOthers {
             // Focus first: unlock() also returns exposure to auto, so it must come before the
             // exposure below (both queue on the session queue, in order).
@@ -2194,10 +2213,11 @@ final class CameraModel: NSObject, ObservableObject {
         // shutter, so a later press or a settings change must not end up in this photo's record. Each
         // photo's own shutter time and movement are added when it is saved.
         let fast = refreshFrameSettings()
+        let burstPlan = burst
         let highSpeed = captureMode == .burst && fast.highSpeed
         let setup = recordSetupInPhotos && (captureMode == .single || captureMode == .burst)
             ? setupRecord(mode: captureMode == .burst ? (highSpeed ? .highSpeedBurst : .burst) : .single,
-                          framesTaken: captureMode == .burst ? Self.burstCount : nil, trigger: trigger)
+                          framesTaken: captureMode == .burst ? burstPlan.shots : nil, trigger: trigger)
             : nil
         // Pre-capture: the frames kept from just before now (the press, or the motion trigger firing),
         // saved first, as they come first in time.
@@ -2208,7 +2228,7 @@ final class CameraModel: NSObject, ObservableObject {
                                            before.first.map { String(format: " (oldest %.2f s before)", now - $0.time) } ?? ""))
             if !before.isEmpty {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
-                await queueSave("pre-capture") {
+                await queueSave("pre-capture", photos: before.count) {
                     await self.savePreCapture(before, adjustments: adjustments, setup: preSetup)
                 }
             }
@@ -2221,17 +2241,25 @@ final class CameraModel: NSObject, ObservableObject {
             case .stack:
                 try await runStack(trigger: trigger)
             case .burst where highSpeed:
-                try await runHighSpeedBurst(adjustments: adjustments, setup: setup)
+                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup)
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
+                // Settings read once: a change during the burst applies to the next one.
+                let plan = burstPlan
+                CaptureDiagnostics.mark("burst start: \(plan.summary), \(plan.saved) to save")
+                let burstStarted = Date()
                 var frames: [Task<CapturedPhoto, Error>] = []
-                for i in 1...Self.burstCount {
+                for i in 1...plan.shots {
                     burstProgress = i
                     frames.append(await startPhoto(raw: false, fast: true))
                 }
                 burstProgress = nil
-                await queueSave("burst") {
+                CaptureDiagnostics.mark(String(format: "burst taken: %d frames in %.2f s (%.1f per second)", frames.count,
+                                               Date().timeIntervalSince(burstStarted),
+                                               Double(frames.count) / max(Date().timeIntervalSince(burstStarted), 0.001)))
+                // Counted in the save queue as the photos it will save (memory bound).
+                await queueSave("burst", photos: plan.saved) {
                     var shots: [CapturedPhoto] = []
                     for frame in frames {
                         do {
@@ -2245,6 +2273,12 @@ final class CameraModel: NSObject, ObservableObject {
                         self.show("Capture failed: no burst frames")
                         return
                     }
+                    CaptureDiagnostics.mark("burst frames ready: \(shots.count) of \(plan.shots)")
+                    if plan.keepsAll {
+                        await self.finishAndSave(shots, adjustments: adjustments, setup: setup,
+                                                 success: "Saved all \(shots.count) of \(plan.shots)")
+                        return
+                    }
                     self.show("Picking the sharpest…")
                     let context = self.processingContext
                     let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
@@ -2252,16 +2286,19 @@ final class CameraModel: NSObject, ObservableObject {
                             let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
                             return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
                         }
-                        Self.logRanking("burst", scored, keep: Self.burstKeep)
+                        Self.logRanking("burst", scored, keep: plan.keep)
                         return scored.sorted { $0.score > $1.score }.map(\.shot)
                     }.value
-                    await self.finishAndSave(Array(ranked.prefix(Self.burstKeep)), adjustments: adjustments,
-                                             setup: setup,
-                                             success: "Saved sharpest \(Self.burstKeep) of \(Self.burstCount)")
+                    let kept = Array(ranked.prefix(plan.keep))
+                    await self.finishAndSave(kept, adjustments: adjustments, setup: setup,
+                                             success: "Saved sharpest \(kept.count) of \(plan.shots)")
                 }
             case .single:
                 let rawWanted = rawEnabled
-                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: false)
+                // Fast shutter: speed over quality (iOS ignores the choice with RAW, see photoSettings).
+                let fast = fastShutter
+                CaptureDiagnostics.mark("single: \(fast ? "fast shutter (speed)" : "quality")\(fast && rawWanted ? ", RAW on so iOS uses its RAW pipeline" : "")")
+                let photo = await startPhoto(raw: rawWanted && rawFormat != nil, fast: fast)
                 await queueSave("single") {
                     let shot: CapturedPhoto
                     do {
@@ -2441,8 +2478,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// High-speed burst (build 4): burstCount frames straight from the live picture (every frame), ranked
     /// like Burst (sharpness, halved if the picture moved enough to blur the frame), the sharpest kept.
     @MainActor
-    private func runHighSpeedBurst(adjustments: PictureSettings, setup: SetupRecord?) async throws {
-        let count = Self.burstCount, keep = Self.burstKeep
+    private func runHighSpeedBurst(plan: BurstSettings, adjustments: PictureSettings, setup: SetupRecord?) async throws {
+        let count = plan.shots
         let started = Date()
         let frames = await frameCollector.collect(count: count, timeout: 1 + Double(count) / 15, on: frameQueue)
         let seconds = Date().timeIntervalSince(started)
@@ -2450,27 +2487,30 @@ final class CameraModel: NSObject, ObservableObject {
                                        frames.count, seconds, Double(frames.count) / max(seconds, 0.001),
                                        frames.first.map { String(format: ", %dx%d", CVPixelBufferGetHeight($0.buffer), CVPixelBufferGetWidth($0.buffer)) } ?? ""))
         guard !frames.isEmpty else { throw CaptureError.noData }
-        await queueSave("high-speed burst") {
-            self.show("Picking the sharpest…")
+        await queueSave("high-speed burst", photos: min(plan.saved, frames.count)) {
+            if !plan.keepsAll { self.show("Picking the sharpest…") }
             let context = self.processingContext
             let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
                 let shots = frames.compactMap { FrameSaving.photo($0, context: context) }
                 if shots.count < frames.count {
                     CaptureDiagnostics.mark("high-speed burst: \(frames.count - shots.count) frames could not be made into photos")
                 }
+                if plan.keepsAll { return shots }
                 let scored = shots.map { shot in
                     let sharpness = shot.processed.map { PhotoTools.sharpness($0, context: context) } ?? 0
                     return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
                 }
-                Self.logRanking("high-speed burst", scored, keep: keep)
+                Self.logRanking("high-speed burst", scored, keep: plan.keep)
                 return scored.sorted { $0.score > $1.score }.map(\.shot)
             }.value
             guard !ranked.isEmpty else {
                 self.show("Capture failed: no burst frames")
                 return
             }
-            await self.finishAndSave(Array(ranked.prefix(keep)), adjustments: adjustments, setup: setup,
-                                     success: "Saved sharpest \(min(keep, ranked.count)) of \(frames.count) (high speed)")
+            let kept = plan.keepsAll ? ranked : Array(ranked.prefix(plan.keep))
+            let success = plan.keepsAll ? "Saved all \(kept.count) of \(frames.count) (high speed)"
+                : "Saved sharpest \(kept.count) of \(frames.count) (high speed)"
+            await self.finishAndSave(kept, adjustments: adjustments, setup: setup, success: success)
         }
     }
 
@@ -2491,9 +2531,11 @@ final class CameraModel: NSObject, ObservableObject {
     /// before it (so photos reach Photos in the order taken). A Repeat run waits for its save,
     /// because the run's end collects the timelapse frames and reports the result.
     @MainActor
-    private func queueSave(_ label: String, _ work: @escaping @MainActor () async -> Void) async {
-        pendingSaves += 1
-        CaptureDiagnostics.mark("save queued: \(label) (\(pendingSaves) waiting)")
+    private func queueSave(_ label: String, photos: Int = 1, _ work: @escaping @MainActor () async -> Void) async {
+        // A burst counts as the photos it saves, so a large keep-all burst holds the shutter
+        // until there is room (maxPendingSaves bounds the memory held by waiting photos).
+        pendingSaves += photos
+        CaptureDiagnostics.mark("save queued: \(label), \(photos) photo\(photos == 1 ? "" : "s") (\(pendingSaves) waiting)")
         let previous = saveChain
         let started = Date()
         // The save runs after the capture has ended: its lines keep the capture's ID.
@@ -2503,7 +2545,7 @@ final class CameraModel: NSObject, ObservableObject {
             await CaptureDiagnostics.$savingCapture.withValue(capture) {
                 await work()
             }
-            self.pendingSaves -= 1
+            self.pendingSaves -= photos
             // Outside the block above, so the capture's ID is given here (device test 2026-12-11:
             // "save done" lines had none).
             CaptureDiagnostics.mark(String(format: "save done: %@ after %.2f s (%d waiting)",
@@ -2791,7 +2833,8 @@ final class CameraModel: NSObject, ObservableObject {
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
             tapAction: tapAction,
-            diagnosticsSupported: true
+            diagnosticsSupported: true,
+            fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit)
         )
     }
 
@@ -2851,6 +2894,9 @@ final class CameraModel: NSObject, ObservableObject {
         case .setLensPosition(let value): setLensPosition(value)
         case .focusAtInfinity: focusAtInfinity()
         case .setTapAction(let action): setTapAction(action)
+        case .setBurst(let shots, let keep): setBurst(BurstSettings(shots: shots, keep: keep))
+        case .setFastShutter(let on): setFastShutter(on)
+        case .setShutterLimit(let limit): setShutterLimit(limit)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
         case .unlock: unlock()
         case .toggleExposureLock: toggleExposureLock()
