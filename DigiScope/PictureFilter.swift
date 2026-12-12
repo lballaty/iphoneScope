@@ -22,19 +22,28 @@ struct PictureSettings: Codable, Equatable {
     var shadows: Int = 0
     /// Pulls back bright areas, 0...10.
     var highlights: Int = 0
+    /// An absent value preserves the rendering of older presets and remote messages.
+    var edgeProtection: Int? = nil
 
     static let detailRange = 0...10
     static let contrastRange = -5...5
     static let shadowsRange = 0...10
     static let highlightsRange = 0...10
+    static let edgeProtectionRange = 0...10
+
+    var edgeProtectionStrength: Int {
+        min(max(edgeProtection ?? 0, Self.edgeProtectionRange.lowerBound), Self.edgeProtectionRange.upperBound)
+    }
 
     var isNeutral: Bool {
+        // Edge protection limits other adjustments and has no effect on a neutral photo.
         haze == .off && detail == 0 && contrast == 0 && shadows == 0 && highlights == 0
     }
 
     /// For the diagnostics log: which adjustments a shot was taken and saved with.
     var logText: String {
-        "haze \(haze.rawValue), detail \(detail), contrast \(contrast), shadows \(shadows), highlights \(highlights)"
+        let tone = "haze \(haze.rawValue), detail \(detail), contrast \(contrast), shadows \(shadows), highlights \(highlights)"
+        return edgeProtectionStrength == 0 ? tone : "\(tone), edge protection \(edgeProtectionStrength)"
     }
 
     /// Values clamped to their ranges.
@@ -44,6 +53,7 @@ struct PictureSettings: Codable, Equatable {
         s.contrast = min(max(contrast, Self.contrastRange.lowerBound), Self.contrastRange.upperBound)
         s.shadows = min(max(shadows, Self.shadowsRange.lowerBound), Self.shadowsRange.upperBound)
         s.highlights = min(max(highlights, Self.highlightsRange.lowerBound), Self.highlightsRange.upperBound)
+        s.edgeProtection = edgeProtectionStrength == 0 ? nil : edgeProtectionStrength
         return s
     }
 }
@@ -59,7 +69,9 @@ enum PictureFilter {
         let s = settings.clamped
         guard !s.isNeutral else { return image }
         let extent = image.extent
-        var out = HazeFilter.apply(image, level: s.haze, context: context, black: hazeBlack)
+        let protection = Double(s.edgeProtectionStrength) / Double(PictureSettings.edgeProtectionRange.upperBound)
+        var out = HazeFilter.apply(image, level: s.haze, context: context, black: hazeBlack,
+                                   edgeProtection: protection)
 
         if s.shadows != 0 || s.highlights != 0 {
             // Radius 0 = global tone mapping: no halos, and identical on the live view and the photo.
@@ -90,19 +102,18 @@ enum PictureFilter {
         if s.detail > 0 {
             let amount = Double(s.detail) / 10
             let scale = max(extent.width, extent.height) / referenceLongSide
-            out = out.clampedToExtent()
+            let denoised = out.clampedToExtent()
                 .applyingFilter("CINoiseReduction", parameters: [
                     "inputNoiseLevel": 0.01 + 0.015 * amount,
                     kCIInputSharpnessKey: 0,
                 ])
-                // Radius tuned on real digiscoped photos (2x zoom, 12 MP): their blur is several
-                // pixels wide, and a 1.6 px radius made no visible difference. Luminance only, so
-                // the scope's purple fringes are not sharpened too.
-                .applyingFilter("CISharpenLuminance", parameters: [
+            // Radius tuned on real digiscoped photos (2x zoom, 12 MP), whose blur spans several pixels.
+            let sharpened = denoised.applyingFilter("CISharpenLuminance", parameters: [
                     kCIInputSharpnessKey: 1.0 * amount,
                     kCIInputRadiusKey: max(0.75, 3.5 * scale),
                 ])
                 .cropped(to: extent)
+            out = EdgeProtection.limit(sharpened, reference: denoised, strength: protection)
         }
         return out
     }

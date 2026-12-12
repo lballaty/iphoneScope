@@ -428,6 +428,13 @@ struct ControlPanel: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.top, 4)
             stepSlider("Detail", p.detail, PictureSettings.detailRange, signed: false) { v in update { $0.detail = v } }
+            ValueSlider(title: "Edge protection", value: Double(p.edgeProtectionStrength),
+                        range: 0...Double(PictureSettings.edgeProtectionRange.upperBound),
+                        label: { $0.rounded() == 0 ? "Off" : String(Int($0.rounded())) },
+                        titleWidth: 96, labelWidth: 30) { v in
+                let strength = Int(v.rounded())
+                update { $0.edgeProtection = strength == 0 ? nil : strength }
+            }
             stepSlider("Contrast", p.contrast, PictureSettings.contrastRange, signed: true) { v in update { $0.contrast = v } }
             stepSlider("Shadows", p.shadows, PictureSettings.shadowsRange, signed: false) { v in update { $0.shadows = v } }
             stepSlider("Highlights", p.highlights, PictureSettings.highlightsRange, signed: false) { v in update { $0.highlights = v } }
