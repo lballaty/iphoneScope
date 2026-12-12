@@ -310,9 +310,14 @@ final class ControlsTest {
         await sleep(1.0)
     }
 
+    /// Waits for the Colour tab's view switch to be registered (just after a tab change it may not be yet),
+    /// then switches without clearing the registrations: clearing needed a later redraw to bring them
+    /// back, and an idle camera phone may not redraw for seconds (C22–C31, C80 "not on screen",
+    /// device pass 2026-12-12 00:2x; the remote redraws with every picture). The two views' controls
+    /// have different names, so nothing stale can be mistaken for a control on screen.
     private func showColourView(_ view: ControlPanel.ColourView) async -> String? {
-        if let current = value("Colour view") as? ControlPanel.ColourView, current == view { return nil }
-        ControlProbe.forgetPanel()
+        guard let e = await entry("Colour view") else { return "control “Colour view” not on screen" }
+        if let current = e.get?() as? ControlPanel.ColourView, current == view { return nil }
         let err = await choose("Colour view", view)
         await sleep(0.4)
         return err
