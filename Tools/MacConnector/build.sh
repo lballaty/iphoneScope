@@ -13,6 +13,6 @@ APP="$HERE/../../DigiScope"
 OUT="${1:-$HERE/build/justscope-connector}"
 mkdir -p "${OUT:h}"
 SHARED=("$APP/NWLink.swift" "$APP/AssistantControl.swift" "$APP/AssistantText.swift" "$APP/RepeatRun.swift" "$APP/DiagnosticsText.swift")
-CONNECTOR=("$HERE/WireMirror.swift" "$HERE/LinkSupport.swift" "$HERE/ConnectorLink.swift" "$HERE/ConnectorTools.swift" "$HERE/LogTools.swift" "$HERE/MCPServer.swift")
+CONNECTOR=("$HERE/WireMirror.swift" "$HERE/LinkSupport.swift" "$HERE/ConnectorLink.swift" "$HERE/ConnectorTools.swift" "$HERE/LogTools.swift" "$HERE/PhotoReviewTools.swift" "$HERE/MCPServer.swift")
 xcrun swiftc -O -swift-version 5 $SHARED $CONNECTOR "$HERE/main.swift" -o "$OUT" || { echo "BUILD FAILED"; exit 1; }
 echo "built $OUT"

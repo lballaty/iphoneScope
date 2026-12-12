@@ -22,13 +22,14 @@ session=$(tail -1 "$OUT/connector-session.txt")
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/connector-camera.jsonl"
 asked=$(log_since "$OUT/connector-camera.jsonl" "$since" | grep -c 'asked by Claude (Mac connector)')
 logread=$(log_since "$OUT/connector-camera.jsonl" "$since" | grep -c 'log read by Mac connector')
+reviews=$(log_since "$OUT/connector-camera.jsonl" "$since" | grep -c 'photo review sent to the remote Mac connector')
 id_file="$HOME/Library/Application Support/justScope Connector/link-id"
 leak=0
 if [[ -s $id_file ]] && log_since "$OUT/connector-camera.jsonl" "$since" | grep -qF "$(cat "$id_file")"; then leak=1; fi
 cam camera_plain 5
 
-if [[ $session == "SESSION PASS" && $asked -ge 6 && $logread -ge 1 && $leak -eq 0 ]]; then
-  result connector PASS "$(grep '^INFO' "$OUT/connector-session.txt" | head -1); $asked commands asked by Claude (Mac connector) on the camera phone; log read $logread× over the Network.framework link; no connector ID in its log"
+if [[ $session == "SESSION PASS" && $asked -ge 6 && $logread -ge 1 && $reviews -ge 1 && $leak -eq 0 ]]; then
+  result connector PASS "$(grep '^INFO' "$OUT/connector-session.txt" | head -1); $asked commands asked by Claude (Mac connector) on the camera phone; log read $logread×; photo review sent $reviews× (logged); no connector ID in its log"
 else
-  result connector FAIL "${session:-no session result}; $asked commands with the connector's source (need 6); log reads logged: $logread (need 1); ID in camera log: $leak (details $OUT/connector-session.txt)"
+  result connector FAIL "${session:-no session result}; $asked commands with the connector's source (need 6); log reads logged: $logread (need 1); reviews logged: $reviews (need 1); ID in camera log: $leak (details $OUT/connector-session.txt)"
 fi

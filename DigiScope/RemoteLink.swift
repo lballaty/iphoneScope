@@ -559,6 +559,12 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Camera side: send the review of the photo just taken. Safe to call from any thread.
     func sendReview(_ payload: Data) {
         send(kind: .review, payload: payload)
+        // Which remote got the photo (its name, e.g. "Mac connector"; no ID) and how much, for the privacy record.
+        let kb = payload.count / 1024
+        DispatchQueue.main.async {
+            guard let peer = self.connectedPeer else { return }
+            CaptureDiagnostics.mark("photo review sent to the remote \(peer) (\(kb) KB: overview and full-resolution centre)")
+        }
     }
 
     /// "Save photos on" message (PhotoTransferService). Safe to call from any thread.

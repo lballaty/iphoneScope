@@ -18,6 +18,8 @@ struct ConnectorTool {
     var required: [String]
     var readOnly: Bool
     var run: @MainActor ([String: Any]) async throws -> String
+    /// Tools that return pictures (MCP image content): text plus JPEGs. When set, used instead of `run`.
+    var runImages: (@MainActor ([String: Any]) async throws -> (text: String, jpegs: [Data]))? = nil
 
     var listing: [String: Any] {
         ["name": name, "title": title, "description": description,

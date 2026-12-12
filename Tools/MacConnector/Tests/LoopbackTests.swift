@@ -10,9 +10,25 @@
 //              connector ID in any log line. Run with Tools/MacConnector/test.sh.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-12
+import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 var failures = 0
+
+/// A plain grey JPEG of the given size (test picture).
+func testJPEG(width: Int, height: Int, grey: CGFloat) -> Data {
+    let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    ctx.setFillColor(CGColor(gray: grey, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let out = NSMutableData()
+    let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+    CGImageDestinationFinalize(dest)
+    return out as Data
+}
 func check(_ ok: Bool, _ what: String, _ detail: @autoclosure () -> String = "") {
     print("\(ok ? "PASS" : "FAIL") \(what)\(ok ? "" : " – " + detail())")
     if !ok { failures += 1 }
@@ -36,6 +52,17 @@ final class FakeCamera {
     var sources: [String?] = []
     /// Log requests received ("<id>|<reason>").
     var logRequests: [String] = []
+    var frameAcks = 0
+
+    /// The review after a photo: [length][overview JPEG][centre JPEG], as the camera's reviewPayload.
+    func sendReview() {
+        let overview = testJPEG(width: 1280, height: 960, grey: 0.4), centre = testJPEG(width: 1024, height: 1024, grey: 0.6)
+        var length = UInt32(overview.count).bigEndian
+        var payload = Data(bytes: &length, count: 4)
+        payload.append(overview)
+        payload.append(centre)
+        link.send(message: Data([MessageKind.review.rawValue]) + payload)
+    }
     let link = NWLink(role: .camera, name: "Test Camera", installID: cameraID, attempts: LinkAttemptLog(side: "camera"))
 
     func start() {
@@ -82,6 +109,9 @@ final class FakeCamera {
         line(150, "error", "photo save FAILED: no Photos access", cap: "c8")
         line(120, "info", "setups: configuration “Zebra Finch Hide 7” loaded")   // a typed name that leaked
         line(100, "info", "shutter ignored: previous picture still being taken")
+        line(60, "info", "shot 8 (Single) taken with picture haze off, detail 0", cap: "c9")
+        line(59, "info", "capture 9 motion peak 0.012 rad/s", cap: "c9")
+        line(58, "info", "save done: photos saved", cap: "c9")
         try! lines.joined(separator: "\n").write(to: folder.appendingPathComponent("app-log.jsonl"), atomically: true, encoding: .utf8)
         try! "justScope 1.0 · camera phone · session s1\nWarnings: none\nConfiguration “Zebra Finch Hide 7”".write(
             to: folder.appendingPathComponent("summary.txt"), atomically: true, encoding: .utf8)
@@ -105,7 +135,11 @@ final class FakeCamera {
         guard data.first == MessageKind.packet.rawValue,
               let packet = try? JSONDecoder().decode(Packet.self, from: data.dropFirst()), let command = packet.command
         else { return }
-        if command == .frameAck { return }
+        if command == .frameAck {
+            frameAcks += 1
+            link.send(message: Data([MessageKind.jpegFrame.rawValue]) + testJPEG(width: 540, height: 720, grey: 0.5))
+            return
+        }
         commands.append(command)
         sources.append(packet.source)
         switch command {
@@ -122,7 +156,7 @@ final class FakeCamera {
         case .shutter:
             state.isCapturing = true
             let seconds = state.captureMode == .stack ? 7.0 : 0.6
-            later(seconds) { $0.state.isCapturing = false; $0.state.shotsTaken = ($0.state.shotsTaken ?? 0) + 1 }
+            later(seconds) { $0.state.isCapturing = false; $0.state.shotsTaken = ($0.state.shotsTaken ?? 0) + 1; $0.sendReview() }
         case .record(let start, _): state.isRecording = start
         case .repeatRun(let start, _): state.isRepeating = start
         case .setMotionTrigger(let s): state.motionTrigger = s
@@ -133,6 +167,23 @@ final class FakeCamera {
         }
         publish()
     }
+}
+
+/// A tool call returning images: its text, the decoded image bytes and their MIME types.
+@MainActor
+func callImages(_ server: MCPServer, _ id: Int, _ tool: String, _ args: [String: Any] = [:]) async -> (text: String, images: [Data], types: [String], isError: Bool) {
+    try? await Task.sleep(nanoseconds: 150_000_000)
+    let request: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": "tools/call", "params": ["name": tool, "arguments": args]]
+    // Through JSON both ways, as a client receives it.
+    guard let response = await server.handle(line: try! JSONSerialization.data(withJSONObject: request)),
+          let wire = try? JSONSerialization.data(withJSONObject: response),
+          let back = try? JSONSerialization.jsonObject(with: wire) as? [String: Any],
+          let result = back["result"] as? [String: Any], let content = result["content"] as? [[String: Any]]
+    else { return ("no result", [], [], true) }
+    let text = content.first { $0["type"] as? String == "text" }?["text"] as? String ?? ""
+    let images = content.filter { $0["type"] as? String == "image" }
+    return (text, images.compactMap { ($0["data"] as? String).flatMap { Data(base64Encoded: $0) } },
+            images.compactMap { $0["mimeType"] as? String }, result["isError"] as? Bool ?? true)
 }
 
 @MainActor
@@ -168,6 +219,9 @@ func run() async {
     check(!status.isError && status.text.contains("Battery 80%") && status.text.contains("connected to camera phone Test Camera"),
           String(format: "connected and camera_status read in %.1f s", Date().timeIntervalSince(t0)), status.text)
     check(camera.commands.isEmpty, "camera_status sent no command")
+    let noPhoto = await callImages(server, 30, "latest_photo", ["include_log": false])
+    check(noPhoto.isError && noPhoto.text.contains("No photo since the connector connected") && noPhoto.images.isEmpty,
+          "latest_photo before any photo says so", noPhoto.text)
 
     var r = await call(server, 2, "set_zoom", ["zoom": 3])
     check(!r.isError && r.text == "Zoom 3.0× (was 1.0×).", "set_zoom answers like the App Intent", r.text)
@@ -239,13 +293,32 @@ func run() async {
           "log_since is capped at 500 lines", String(r.text.prefix(80)))
     r = await call(server, 24, "log_summary")
     outputs.append(r.text)
-    check(!r.isError && r.text.contains("justScope 1.0") && r.text.contains("707 lines") && r.text.contains("1 self-check lines"),
+    check(!r.isError && r.text.contains("justScope 1.0") && r.text.contains("710 lines") && r.text.contains("1 self-check lines"),
           "log_summary gives the summary and the counts", r.text)
     check(camera.logRequests.count == 1, "calls within 20 s reuse one package (\(camera.logRequests.count) requests)")
     check(!outputs.contains { $0.contains("Zebra Finch") } && outputs.contains { $0.contains("‹text ") },
           "no typed name in any log tool output (the second redaction guard)")
     check(!outputs.contains { $0.contains(cameraID) || $0.contains(connectorID) || $0.contains("iPhone13,2") },
           "no camera, connector or device ID in any log tool output")
+
+    // Stage C: pictures as MCP image content.
+    let photo = await callImages(server, 31, "latest_photo")
+    let jpegs = photo.images.allSatisfy { $0.starts(with: [0xFF, 0xD8]) && $0.suffix(2) == Data([0xFF, 0xD9]) }
+    let sizes = photo.images.compactMap { data -> String? in
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return nil }
+        return "\(props[kCGImagePropertyPixelWidth] ?? 0)x\(props[kCGImagePropertyPixelHeight] ?? 0)"
+    }
+    check(!photo.isError && photo.images.count == 2 && jpegs && photo.types == ["image/jpeg", "image/jpeg"] && sizes == ["1280x960", "1024x1024"],
+          "latest_photo returns the overview and the 100% centre as JPEG image content (\(sizes.joined(separator: ", ")))", photo.text)
+    check(photo.text.contains("Camera settings now: Mode") && photo.text.contains("shot 8 (Single) taken") && photo.text.contains("motion peak 0.012"),
+          "latest_photo gives the settings and the shot's log lines", photo.text)
+    let acksBefore = camera.frameAcks
+    let frame = await callImages(server, 32, "live_frame")
+    check(!frame.isError && frame.images.count == 1 && frame.images[0].starts(with: [0xFF, 0xD8]) && camera.frameAcks == acksBefore + 1,
+          "live_frame asks for one fresh frame and returns it", frame.text)
+    check(!photo.text.contains(cameraID) && !photo.text.contains(connectorID) && !frame.text.contains(connectorID),
+          "no ID in the picture tools' text")
 
     check(!camera.sources.isEmpty && camera.sources.allSatisfy { $0 == "Claude (Mac connector)" },
           "every command marked \"Claude (Mac connector)\" (\(camera.sources.count) commands)", "\(camera.sources)")

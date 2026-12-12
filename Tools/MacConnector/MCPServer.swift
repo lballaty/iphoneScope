@@ -21,7 +21,7 @@ final class MCPServer {
     var onClient: ((String?) -> Void)?
 
     /// Every tool the connector offers: camera control (stage A) and the log (stage B).
-    static var allTools: [ConnectorTool] { ConnectorTools.all + LogTools.all }
+    static var allTools: [ConnectorTool] { ConnectorTools.all + LogTools.all + PhotoReviewTools.all }
 
     init(tools: [ConnectorTool]? = nil, write: @escaping (Data) -> Void) {
         self.tools = tools ?? Self.allTools
@@ -72,6 +72,11 @@ final class MCPServer {
                 return Self.result(id: id, Self.toolResult(refusal, isError: true))
             }
             do {
+                if let runImages = tool.runImages {
+                    let out = try await runImages(args)
+                    let images: [[String: Any]] = out.jpegs.map { ["type": "image", "data": $0.base64EncodedString(), "mimeType": "image/jpeg"] }
+                    return Self.result(id: id, ["content": [["type": "text", "text": out.text]] + images, "isError": false])
+                }
                 return Self.result(id: id, Self.toolResult(try await tool.run(args), isError: false))
             } catch {
                 return Self.result(id: id, Self.toolResult((error as? AssistantError)?.message ?? "\(error)", isError: true))

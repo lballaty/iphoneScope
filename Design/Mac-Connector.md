@@ -1,7 +1,7 @@
 # The Mac connector: Claude and other assistants control justScope from a Mac
 
 **File:** Design/Mac-Connector.md
-**Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stages A (camera control) and B (logs) are built; stage C (photos) is planned below.
+**Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stages A (camera control), B (logs) and the first part of C (latest photo, live frame) are built; the rest of C needs camera-side work (below).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 **Created:** 2026-12-12
 **Last Updated:** 2026-12-12
@@ -114,6 +114,33 @@ Read-only tools over the camera phone's **always-on log**, exactly as "Send diag
 - **Privacy:** the phone has already replaced typed names with ‹text N› and logs no device or install ID. As a second guard, every line and the summary pass again through the app's own redaction (`DiagnosticsText.swift`, compiled into the connector). The tools show time, level, capture ID and event; the per-line app/device/iOS fields are left out.
 - **Tests:** in the loopback, the fake camera sends a real zip: 707 lines with a planted self-check failure, a failed save, an ignored press, one capture to follow, and a typed name in curly quotes. `health_check` must report all three problems, `log_since` must cap at 500 lines, and no output may contain the typed name or any camera, connector or device ID. On the devices, `connector.sh` runs `health_check`, `log_summary` and `log_search`, and needs the camera's "log read by Mac connector" line.
 
-## Stage C (planned, from the operator's ADD of 2026-12-12 08:21 UTC)
+## Picture tools (stage C, first part built; operator's ADD of 2026-12-12 08:21 UTC: "have claude analyze the images being taken for issues")
 
-- **C, photos:** `live_frame` (the live JPEG the camera already sends, one per request) and `latest_photo` (the review payload the camera already sends after each photo: overview plus full-resolution centre) as MCP image content with the shot's settings; an analysis guide in the descriptions; photos by index and burst/stack frames need new camera-side messages. Images leave the phone only when the assistant asks; the camera phone logs "photo N sent to the Mac connector".
+| Tool | What it returns |
+|---|---|
+| `latest_photo` (`include_log`, default on) | The last photo since the connector connected, as two JPEG images the assistant can see: the overview (1280 px on the long side) and the **full-resolution centre** (1024 × 1024 px at 100%, where focus can be judged). With them, the camera's settings and that shot's lines from the camera's log (mode, picture adjustments, motion peak, save), found by its capture ID. |
+| `live_frame` | One fresh live picture (about 540 px wide, or the loupe area when a remote's loupe is on), to check framing before shooting. |
+
+- **Analysis guide** in both descriptions:
+  - focus is judged on the 100% centre;
+  - blur with a direction or a high motion peak means shake;
+  - wavy detail that changes between shots means heat shimmer;
+  - softness everywhere means focus;
+  - exposure from the overview: blown whites, too dark;
+  - eyepiece vignetting.
+
+  Changes are **suggested as tool calls for the user to confirm**, never made from an analysis unless asked.
+- **Where the pictures come from:** what the camera already sends a remote.
+  - After every photo it sends a review (overview and centre) to its connected remote, as it does to a phone remote. The connector keeps only the newest in memory and gives it to the assistant only when `latest_photo` is called. Nothing is saved on the Mac.
+  - Live frames come one per acknowledgement. The connector doesn't acknowledge frames unless `live_frame` is called, so the camera doesn't stream to the Mac all the time.
+- **Logged on the camera phone:** "photo review sent to the remote Mac connector (N KB: overview and full-resolution centre)", with no ID. Every remote gets this line, not only the connector. This needs a line in the privacy text (for Publishing): with the connector, photos reach the user's assistant only when it asks for them.
+- **Not built yet; each needs a camera-side change in `CameraModel.swift`, to agree with the lead:**
+  - the shot's settings as a message of their own (shutter, ISO, EV, lens position, white balance, sharpness score, "moved during the shot"), instead of the current settings plus the log lines;
+  - photos by index (the last N);
+  - burst and stack frames with their scores (`burst_or_stack_frames`);
+  - a 1600 px review instead of 1280.
+- **Example prompts:** "Why is this blurry?", "Is my focus right?", "Is the exposure OK for the moon?", "Look at the live picture: is the bird in the middle?".
+- **Tests:**
+  - Loopback: the fake camera sends a real review (two JPEGs) after a shot and a frame per acknowledgement. `latest_photo` must say "no photo yet" before any shot, then return two JPEG image contents of 1280 × 960 and 1024 × 1024 with the settings and the shot's log lines. `live_frame` must ask for exactly one frame.
+  - Schema: both tools read-only.
+  - Devices: `connector.sh` calls both after its photo and needs the camera's "photo review sent to the remote Mac connector" line.

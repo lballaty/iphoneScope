@@ -189,9 +189,16 @@ final class ConnectorTarget: AssistantTarget {
         pending.continuation.resume(returning: url)
     }
 
-    /// Asks the camera for its next live frame (it sends one per acknowledgement).
-    func requestFrame() {
+    /// Asks the camera for its next live frame (it sends one per acknowledgement) and waits for it.
+    func freshFrame(timeout: Double = 4) async throws -> Data {
+        _ = try await ready()
+        let asked = Date()
         sendPacket(Packet(command: .frameAck))
+        while Date().timeIntervalSince(asked) < timeout {
+            if let f = lastFrame, f.at > asked { return f.jpeg }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        throw AssistantError("No live picture from the camera phone within \(Int(timeout)) s (is its screen showing the camera?).")
     }
 
     // MARK: AssistantTarget

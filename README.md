@@ -355,7 +355,7 @@ What to expect:
 - Siri and Shortcuts can't delete photos, change or delete your saved setups, or send anything anywhere.
 - Every command is written to the camera phone's log as "asked by Siri/Shortcuts" (or "… on the remote"), so it can be told apart from a tap.
 
-**Claude and other assistants on a Mac** (*build 5, test version*): a small Mac program, the justScope connector, lets Claude Code, Claude Desktop or the ChatGPT desktop app control the camera with the same actions and the same answers as Siri ("Zoom to 4 and focus on the centre", "take a stack when steady", "what's the camera doing?"). For now it works only on a network you trust and must be started with `--test-network`, because the phones' new link isn't encrypted yet. Setup, safety and the config for each assistant: [`Design/Mac-Connector.md`](Design/Mac-Connector.md).
+**Claude and other assistants on a Mac** (*build 5, test version*): a small Mac program, the justScope connector, lets Claude Code, Claude Desktop or the ChatGPT desktop app control the camera with the same actions and the same answers as Siri ("Zoom to 4 and focus on the centre", "take a stack when steady", "what's the camera doing?"), check that all is working from the camera phone's log ("is everything OK?", "why didn't the last photo save?"), and look at the photos to find problems ("why is this blurry?", "is my focus right?"). It never changes settings from what it sees unless you ask. For now it works only on a network you trust and must be started with `--test-network`, because the phones' new link isn't encrypted yet. Setup, safety and the config for each assistant: [`Design/Mac-Connector.md`](Design/Mac-Connector.md).
 
 ## Choosing where photos are saved
 
