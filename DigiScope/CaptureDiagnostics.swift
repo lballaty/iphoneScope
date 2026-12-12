@@ -22,7 +22,10 @@
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
 //                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
+//                -diagClearCaptures YES         remove the kept photo bytes and video copies (hand-back; capped at 50 MB)
 //                -diagViewLog YES               open View the log 4 s after the screen appears
+//              log.jsonl is rotated by size (TestLogFiles.swift): over 1 MB at a launch's first line, 3 MB while
+//              running; the newest 2 MB is kept as log.1.jsonl.
 //              Pull the folder with: xcrun devicectl device copy from --device <id>
 //                --domain-type appDataContainer --domain-identifier <bundle id>
 //                --source Documents/Diagnostics --destination <dir>
@@ -267,18 +270,34 @@ enum CaptureDiagnostics {
 
     private static func appendLine(_ entry: [String: Any]) {
         do {
-            let dir = try folder()
             let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
-            let logURL = dir.appendingPathComponent("log.jsonl")
-            if !FileManager.default.fileExists(atPath: logURL.path) {
-                FileManager.default.createFile(atPath: logURL.path, contents: nil)
-            }
-            let handle = try FileHandle(forWritingTo: logURL)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: line + Data("\n".utf8))
+            try appendTestLog(line)
         } catch {
             log.error("diag log write failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The first test-log line of this launch has been written (queue only).
+    private static var testLogStarted = false
+    /// The over-size self-check has been logged in this launch (queue only).
+    private static var testLogAlarmed = false
+
+    /// Queue only. Appends one line to the test log, rotated by size (TestLogFiles.swift): each launch starts a
+    /// small file (rotated at its first line when over 1 MB), and a running launch rotates at 3 MB.
+    private static func appendTestLog(_ line: Data) throws {
+        let cap = testLogStarted ? TestLogFiles.runCap : TestLogFiles.launchCap
+        testLogStarted = true
+        let outcome = try TestLogFiles.append(line, in: try folder(), cap: cap)
+        if let rotated = outcome.rotated {
+            log.info("\(rotated, privacy: .public)")
+            // Logged through mark (queued after this line): the test log and the always-on log both show it.
+            queue.async { mark(rotated) }
+        }
+        if outcome.tooBig, !testLogAlarmed {
+            testLogAlarmed = true
+            let text = String(format: "log self-check: test log over %d MB (%.1f MB): rotation is not working",
+                              TestLogFiles.alarmBytes / 1_000_000, Double(outcome.size) / 1_000_000)
+            DiagnosticsLog.shared.write(text, level: .error, capture: nil, source: "CaptureDiagnostics")
         }
     }
 
@@ -291,6 +310,7 @@ enum CaptureDiagnostics {
             try? FileManager.default.removeItem(at: target)
             try FileManager.default.copyItem(at: url, to: target)
             mark("kept copy \(url.lastPathComponent)")
+            queue.async { capCaptureCopies() }
         } catch {
             log.error("diag copy of \(url.lastPathComponent, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -325,18 +345,32 @@ enum CaptureDiagnostics {
                     entry["cameraMetadata"] = summary(cameraMetadata)
                 }
                 let line = try JSONSerialization.data(withJSONObject: sanitized(entry), options: [.sortedKeys])
-                let logURL = dir.appendingPathComponent("log.jsonl")
-                if !FileManager.default.fileExists(atPath: logURL.path) {
-                    FileManager.default.createFile(atPath: logURL.path, contents: nil)
-                }
-                let handle = try FileHandle(forWritingTo: logURL)
-                defer { try? handle.close() }
-                try handle.seekToEnd()
-                try handle.write(contentsOf: line + Data("\n".utf8))
+                try appendTestLog(line)
+                if data != nil { capCaptureCopies() }
                 log.info("diag \(stage, privacy: .public) id=\(id) \(String(decoding: line, as: UTF8.self), privacy: .public)")
             } catch {
                 log.error("diag \(stage, privacy: .public) id=\(id) failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// Queue only. Keeps the capture copies (photo bytes, video copies) within 50 MB, oldest removed first
+    /// (TestLogFiles.capCaptureCopies), with a line saying what went.
+    private static func capCaptureCopies() {
+        guard let dir = try? folder(), let text = TestLogFiles.capCaptureCopies(in: dir) else { return }
+        mark(text)
+    }
+
+    /// Test mode, at launch (DiagnosticsLog.start): -diagClearCaptures YES removes every capture copy and the Send
+    /// diagnostics test copy, for a device hand-back (lead 2026-12-12 00:19). Logged with what was removed.
+    static func clearCapturesIfRequested() {
+        guard isEnabled, UserDefaults.standard.bool(forKey: "diagClearCaptures") else { return }
+        queue.async {
+            guard let dir = try? folder() else { return }
+            var text = TestLogFiles.clearCaptureCopies(in: dir)
+            let sent = dir.appendingPathComponent("last-sent.zip")
+            if (try? FileManager.default.removeItem(at: sent)) != nil { text += "; last-sent.zip removed" }
+            mark(text + " (-diagClearCaptures)")
         }
     }
 

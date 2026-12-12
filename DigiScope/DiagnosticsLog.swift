@@ -181,6 +181,7 @@ final class DiagnosticsLog: NSObject {
               + (CaptureDiagnostics.isEnabled ? ", test mode on" : ""),
               level: .info, capture: nil, source: "DiagnosticsLog")
         reportPreviousSession(previous)
+        CaptureDiagnostics.clearCapturesIfRequested()
 
         UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
