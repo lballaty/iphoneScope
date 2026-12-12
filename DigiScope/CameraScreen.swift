@@ -36,6 +36,8 @@ struct CameraScreen: View {
     @AppStorage("panelTab") private var panelTab = "Focus"
     @State private var tapPoint: CGPoint?
     @AppStorage("cameraFullScreen") private var fullScreen = false
+    /// Focus peaking on this phone's screen (per phone, like the grid; not in configurations).
+    @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (question: String, command: RemoteCommand)?
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
@@ -76,6 +78,8 @@ struct CameraScreen: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { startLoupeScriptIfRequested() }
                 }
                 if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "camera phone, restored") }
+                if peaking { CaptureDiagnostics.mark("peaking on (camera phone, restored at launch)") }
+                updatePeaking()
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
@@ -109,6 +113,7 @@ struct CameraScreen: View {
                 camera.setStreaming(false)
                 camera.setExposureAnalysis(false)
                 camera.setLocalEnhanced(false, reason: "camera screen closed")
+                camera.peakingRequest.withLock { $0 = nil }
                 camera.stop()
             }
             .onChange(of: exposureWarnings) { _, on in
@@ -117,7 +122,15 @@ struct CameraScreen: View {
             .onChange(of: loupe) { _, on in
                 tapPoint = nil
                 LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
+                updatePeaking()
             }
+            .onChange(of: peaking) { _, on in
+                CaptureDiagnostics.mark("peaking \(on ? "on" : "off") (camera phone\(loupe ? ", loupe" : ""))")
+                updatePeaking()
+            }
+            .onChange(of: loupeArea) { _, _ in updatePeaking() }
+            .onChange(of: camera.nightMode) { _, _ in updatePeaking() }
+            .onChange(of: camera.screenDark) { _, _ in updatePeaking() }
             .onChange(of: showAdjusted) { _, on in
                 camera.setLocalEnhanced(on, reason: "Enhanced chip, adjustments or phone temperature changed")
             }
@@ -314,6 +327,10 @@ struct CameraScreen: View {
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
                     }
+                    // Inside the loupe's magnification, so the marks enlarge with the picture.
+                    if peaking && !camera.screenDark {
+                        PeakingOverlay(camera: camera).allowsHitTesting(false)
+                    }
                     if exposureWarnings, let mask = camera.exposure?.clipMask {
                         ClipMaskView(mask: mask)
                     }
@@ -427,7 +444,7 @@ struct CameraScreen: View {
                 if fullScreen {
                     VStack {
                         Spacer()
-                        FullScreenControls(state: camera.snapshot, loupe: $loupe,
+                        FullScreenControls(state: camera.snapshot, loupe: $loupe, peaking: $peaking,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false },
                                            onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) })
@@ -594,6 +611,15 @@ struct CameraScreen: View {
 
     /// Loupe drag: the magnified picture follows the finger. On screen the picture is 4× its
     /// fitted size, so a drag across the fitted width moves the area a quarter of the frame.
+    /// What the camera model should peak: nothing (off, or the screen is off), the whole picture, or the
+    /// loupe's area at full resolution; with a dark rim in night mode.
+    private func updatePeaking() {
+        let request = peaking && !camera.screenDark
+            ? CameraModel.PeakingRequest(crop: loupe ? loupeArea.pictureRect : nil, rim: camera.nightMode)
+            : nil
+        camera.peakingRequest.withLock { $0 = request }
+    }
+
     private func moveLoupe(by delta: CGSize) {
         let r = LoupeView.pictureRect(in: previewSize)
         guard r.width > 0, r.height > 0 else { return }

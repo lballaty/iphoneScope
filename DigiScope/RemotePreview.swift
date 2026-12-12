@@ -18,6 +18,8 @@ struct RemotePreview: View {
     let loupeArea: LoupeArea?
     /// Blown-highlight marks for the current picture (exposure warnings).
     var clipMask: CGImage? = nil
+    /// Focus peaking's marks for the current picture (computed on this phone; RemotePeaking).
+    var peakMarks: CGImage? = nil
     /// Space kept free at the bottom (full-screen buttons) for the mini-map.
     var bottomInset: CGFloat = 8
     /// Loupe drag since the last call, as a fraction of the shown picture's size.
@@ -63,6 +65,14 @@ struct RemotePreview: View {
                 }
                 if image != nil, let clipMask {
                     Image(decorative: clipMask, scale: 1)
+                        .resizable()
+                        .interpolation(.none)
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .allowsHitTesting(false)
+                }
+                if image != nil, let peakMarks {
+                    Image(decorative: peakMarks, scale: 1)
                         .resizable()
                         .interpolation(.none)
                         .frame(width: rect.width, height: rect.height)
