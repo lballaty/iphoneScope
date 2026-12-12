@@ -83,7 +83,7 @@ struct SetupsSheet: View {
                     Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
                 }
             }
-            .sheet(item: $editing) { draft in
+            .navigationDestination(item: $editing) { draft in
                 FramingEditor(draft: draft, state: state, nightMode: nightMode) { original, framing in
                     send(.saveFraming(original: original, framing: framing))
                 }
@@ -247,9 +247,17 @@ struct SetupsSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            Button {
+                editing = FramingDraft(original: framing.name, framing: framing)
+            } label: {
+                Image(systemName: "pencil")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Edit framing \(framing.name)")
             Menu {
                 Button("Use", systemImage: "checkmark.circle") { send(.selectFraming(name: framing.name)) }
-                Button("Edit…", systemImage: "pencil") { editing = FramingDraft(original: framing.name, framing: framing) }
                 Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteFraming = framing.name }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
@@ -295,10 +303,14 @@ struct SetupsSheet: View {
 }
 
 /// A framing being added (original nil) or edited.
-struct FramingDraft: Identifiable {
+struct FramingDraft: Hashable {
     var original: String?
     var framing: Framing
-    let id = UUID()
+    private let id = UUID()
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 struct FramingEditor: View {
@@ -321,50 +333,49 @@ struct FramingEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $framing.name)
-                    if let problem = nameProblem {
-                        Text(problem).font(.caption).foregroundStyle(.orange)
-                    }
-                }
-                Section("Details") {
-                    ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
-                        let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
-                        LabeledContent(label) {
-                            TextField(label, text: $framing.fields[i])
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                }
-                Section {
-                    Picker("Configuration", selection: Binding(get: { framing.configuration ?? "" },
-                                                               set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
-                        Text("None").tag("")
-                        ForEach(state?.configurations ?? []) { c in
-                            Text(c.name).tag(c.name)
-                        }
-                        // A linked configuration that no longer exists stays visible until changed.
-                        if let c = framing.configuration, state?.hasConfiguration(c) != true {
-                            Text("\(c) (not found)").tag(c)
-                        }
-                    }
-                } footer: {
-                    Text("Using this framing loads this configuration.")
+        Form {
+            Section {
+                TextField("Name", text: $framing.name)
+                if let problem = nameProblem {
+                    Text(problem).font(.caption).foregroundStyle(.orange)
                 }
             }
-            .navigationTitle(draft.original == nil ? "New framing" : "Edit framing")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        save(draft.original, framing)
-                        dismiss()
+            Section("Details") {
+                ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
+                    let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
+                    LabeledContent(label) {
+                        TextField(label, text: $framing.fields[i])
+                            .multilineTextAlignment(.trailing)
                     }
-                    .disabled(nameProblem != nil)
                 }
+            }
+            Section {
+                Picker("Configuration", selection: Binding(get: { framing.configuration ?? "" },
+                                                           set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
+                    Text("None").tag("")
+                    ForEach(state?.configurations ?? []) { c in
+                        Text(c.name).tag(c.name)
+                    }
+                    // A linked configuration that no longer exists stays visible until changed.
+                    if let c = framing.configuration, state?.hasConfiguration(c) != true {
+                        Text("\(c) (not found)").tag(c)
+                    }
+                }
+            } footer: {
+                Text("Using this framing loads this configuration.")
+            }
+        }
+        .navigationTitle(draft.original == nil ? "New framing" : "Edit framing")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    save(draft.original, framing)
+                    dismiss()
+                }
+                .disabled(nameProblem != nil)
             }
         }
         .preferredColorScheme(.dark)
@@ -373,7 +384,7 @@ struct FramingEditor: View {
 
     /// Checked here as well as on the camera phone, so the sheet can say why Save is off.
     private var nameProblem: String? {
-        let name = SetupLibrary.clean(framing.name)
+        let name = framing.name == draft.original ? framing.name : SetupLibrary.clean(framing.name)
         if name.isEmpty { return "Give the framing a name" }
         let others = (state?.framings ?? []).map(\.name).filter { $0 != draft.original }
         if others.contains(where: { SetupLibrary.sameName($0, name) }) { return "A framing called “\(name)” already exists" }
