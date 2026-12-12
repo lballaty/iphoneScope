@@ -6,9 +6,9 @@
 //              Also obeys commands from a second iPhone in Remote mode and mirrors its state back.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" menu item, sheet and banner;
-//               earlier 2026-12-11 by worker-logging: Send diagnostics in the ⋯ menu; by worker-loupe: camera-side
-//               controls test actually started; movable loupe
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" menu item, sheet and banner;
+//               earlier by worker-loupe: loupe, grid and box within the photo; taps outside the photo ignored; layout
+//               log; camera-side controls test; by worker-logging: Send diagnostics in the ⋯ menu
 //
 
 import AVKit
@@ -28,6 +28,14 @@ struct CameraScreen: View {
     static let loupeAreaKey = "cameraLoupeArea"
     /// Size of the live picture's area on screen, for the loupe's maths.
     @State private var previewSize = CGSize.zero
+    /// For the layout log: the preview's place on screen, the screen and the control panel's height.
+    @State private var previewOrigin = CGPoint.zero
+    @State private var screenSize = CGSize.zero
+    @State private var panelHeight: CGFloat = 0
+    /// The layout as it was before the changes not yet logged, and which change is the latest.
+    @State private var layoutLogFrom: [String]?
+    @State private var layoutLogToken = 0
+    @AppStorage("panelTab") private var panelTab = "Focus"
     @State private var tapPoint: CGPoint?
     /// "Save photos on" (PhotoDestinationView.swift).
     @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
@@ -76,6 +84,7 @@ struct CameraScreen: View {
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
+                Task { @MainActor in await model.runExposureProbeIfAsked() }
                 // Diagnostics: -diagAutoExposure YES sets auto exposure at EV 0 (short shutter times) for
                 // capture experiments. These are saved like a user's change, so use it only inside a
                 // settings backup/restore. (The capture mode comes from -diagCaptureMode, which the
@@ -195,18 +204,48 @@ struct CameraScreen: View {
 
     /// A tap on the live preview: focus there (screen point, and the camera's own point).
     private func previewTap(_ point: CGPoint, _ devicePoint: CGPoint) {
-        tapPoint = loupe ? nil : point
+        // Only the photo itself takes taps: in the margins beside or above it (normal and full
+        // screen) a tap focused there and drew the focus box there (operator 2026-12-11 23:18).
+        let r = LoupeView.pictureRect(in: previewSize)
+        guard r.contains(point), !loupe else {
+            CaptureDiagnostics.mark(String(format: "tap ignored: %@ (%.0f,%.0f pt; photo rect %.0f,%.0f %.0fx%.0f pt)",
+                                           loupe ? "outside the photo, loupe on" : "outside the photo",
+                                           point.x, point.y, r.minX, r.minY, r.width, r.height))
+            return
+        }
+        CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
+                                       point.x, point.y, r.minX, r.minY, r.width, r.height,
+                                       (point.x - r.minX) / r.width, (point.y - r.minY) / r.height))
+        tapPoint = point
         camera.tapToFocus(atDevicePoint: devicePoint)
     }
 
     /// All-controls device test (diagnostics only): this screen's gestures and the loupe area.
     private func registerProbe() {
         guard ControlProbe.active else { return }
-        // A picture point (0...1); the preview shows the whole frame, so its centre is the camera's.
+        // A picture point (0...1 of the photo as shown); the preview shows the whole frame.
         ControlProbe.handler("Picture tap") { (p: CGPoint) in
-            previewTap(CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height),
+            let r = LoupeView.pictureRect(in: previewSize)
+            previewTap(CGPoint(x: r.minX + p.x * r.width, y: r.minY + p.y * r.height),
                        LoupeArea.devicePoint(fromPicturePoint: p))
         }
+        // A tap anywhere on the preview space (0...1 of it), margins beside the photo included: as a
+        // finger there; outside the photo it must be ignored (operator 2026-12-11 23:18).
+        ControlProbe.handler("Screen tap") { (p: CGPoint) in
+            let point = CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height)
+            let r = LoupeView.pictureRect(in: previewSize)
+            if loupe, r.contains(point) {
+                loupeFocusTap(at: point)
+            } else {
+                let q = CGPoint(x: min(max((point.x - r.minX) / max(r.width, 1), 0), 1),
+                                y: min(max((point.y - r.minY) / max(r.height, 1), 0), 1))
+                previewTap(point, LoupeArea.devicePoint(fromPicturePoint: q))
+            }
+        }
+        // Where the photo sits in that space (0...1), so the test taps only real margins.
+        _ = ControlProbe.binding("Photo in screen", Binding(get: {
+            Self.unitRect(LoupeView.pictureRect(in: previewSize), in: previewSize)
+        }, set: { (_: CGRect) in }))
         // The test drags by a fraction of the picture; this phone's gesture works in points.
         ControlProbe.handler("Loupe drag") { (f: CGSize) in
             let r = LoupeView.pictureRect(in: previewSize)
@@ -214,19 +253,43 @@ struct CameraScreen: View {
         }
         _ = ControlProbe.action("Loupe drag end") { saveLoupeArea(how: "moved") }
         _ = ControlProbe.action("Loupe double-tap", centreLoupe)
-        // A tap on the magnified picture, at a point of the loupe view (0...1), as the touch surface does.
+        // A tap on the magnified picture, at a point of the loupe (0...1 of the photo's rectangle).
         ControlProbe.handler("Loupe tap") { (p: CGPoint) in
-            loupeFocusTap(at: CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height))
+            let r = LoupeView.pictureRect(in: previewSize)
+            loupeFocusTap(at: CGPoint(x: r.minX + p.x * r.width, y: r.minY + p.y * r.height))
         }
         _ = ControlProbe.binding("Loupe area", Binding(get: { loupeArea }, set: { loupeArea = $0 }))
         _ = ControlProbe.binding("Loupe on", Binding(get: { loupe }, set: { loupe = $0 }))
+        // Full screen in and out, as its buttons set it (layout test).
+        _ = ControlProbe.binding("Full screen", Binding(get: { fullScreen }, set: { fullScreen = $0 }))
+    }
+
+    /// A rectangle as fractions (0...1) of a space of the given size.
+    static func unitRect(_ r: CGRect, in size: CGSize) -> CGRect {
+        guard size.width > 0, size.height > 0 else { return .zero }
+        return CGRect(x: r.minX / size.width, y: r.minY / size.height,
+                      width: r.width / size.width, height: r.height / size.height)
     }
 
     /// Diagnostics: the all-controls test on this phone's own controls (-diagCameraControlsTest YES).
     private func startControlsTestIfRequested() {
         guard ControlsTest.cameraRequested else { return }
-        CaptureDiagnostics.mark("controls test (camera phone): starts in 4 s")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        CaptureDiagnostics.mark("controls test (camera phone): starts in 4 s, once the remote is linked")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { startControlsTestWhenLinked(waited: 0) }
+    }
+
+    /// The remote checks every step's readback, so the test waits (up to 30 s) for it to be linked:
+    /// launched together, the remote rejoined ~15 s after the test began and missed C01–C06
+    /// (device pass 2026-12-12 02:50).
+    private func startControlsTestWhenLinked(waited: Double) {
+        if link.connectedPeer == nil, waited < 30 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { startControlsTestWhenLinked(waited: waited + 0.5) }
+            return
+        }
+        CaptureDiagnostics.mark(link.connectedPeer != nil
+            ? String(format: "controls test (camera phone): remote linked (%@) after %.1f s more; starting", link.connectedPeer ?? "", waited)
+            : "controls test (camera phone): FAIL – no remote linked after 30 s; starting anyway (remote checks will be missing)")
+        do {
             ControlsTest.startIfRequested(.init(
                 phone: "camera phone", prefix: "C",
                 shown: { camera.snapshot },
@@ -271,38 +334,65 @@ struct CameraScreen: View {
                 // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
                 .scaleEffect(loupe ? LoupeArea.magnification : 1,
                              anchor: loupe ? LoupeView.anchor(for: loupeArea, viewSize: previewSize) : .center)
+                // The loupe shows only inside the photo's own rectangle, never over the margins or
+                // the controls (operator 2026-12-11 23:16).
+                .mask(alignment: .topLeading) {
+                    let r = loupe ? LoupeView.pictureRect(in: previewSize) : CGRect(origin: .zero, size: previewSize)
+                    Rectangle().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                }
                 .clipped()
 
                 if loupe {
+                    // Exactly over the photo: touches in the margins reach the preview, which
+                    // ignores them (logged). Its tap locations are local, so offset to the preview's.
+                    let r = LoupeView.pictureRect(in: previewSize)
                     LoupeTouchSurface(onDrag: moveLoupe(by:),
                                       onDragEnded: { saveLoupeArea(how: "moved") },
                                       onDoubleTap: centreLoupe,
-                                      onTap: { loupeFocusTap(at: $0) })
+                                      onTap: { loupeFocusTap(at: CGPoint(x: r.minX + $0.x, y: r.minY + $0.y)) })
+                        .frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY)
                 }
 
-                if showGrid { GridOverlay().allowsHitTesting(false) }
-                PictureStatusRow(state: camera.snapshot,
-                                 onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
-                                 onDismissWarning: { camera.handle(.dismissWarning($0)) })
-                    .padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // Over the photo only, like on the remote (not over the margins beside it).
+                if showGrid {
+                    let r = LoupeView.pictureRect(in: previewSize)
+                    GridOverlay()
+                        .frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY)
+                        .allowsHitTesting(false)
+                }
+                // Status row over the photo only in full screen (no room elsewhere): small, top left,
+                // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
+                if fullScreen {
+                    PictureStatusRow(state: camera.snapshot,
+                                     onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
+                                     onDismissWarning: { camera.handle(.dismissWarning($0)) },
+                                     overPhoto: true)
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
                 if exposureWarnings, let analysis = camera.exposure {
                     VStack {
                         HStack {
                             Spacer()
                             HistogramView(analysis: analysis)
+                                .photoOverlay("histogram", userOpened: true)
                         }
                         Spacer()
                     }
                     .padding(8)
                     .allowsHitTesting(false)
                 }
-                if let status = progressText {
+                if fullScreen, let status = progressText {
                     Text(status)
-                        .font(.headline)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.black.opacity(0.7), in: Capsule())
+                        .font(.caption)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 6)
                         .allowsHitTesting(false)
+                        .photoOverlay("progress")
                 }
                 if let tapPoint {
                     Rectangle()
@@ -310,18 +400,17 @@ struct CameraScreen: View {
                         .frame(width: 70, height: 70)
                         .position(tapPoint)
                         .allowsHitTesting(false)
+                        .photoOverlay("focus tap box", userOpened: true)
                 }
                 if loupe {
-                    VStack {
-                        Text("LOUPE 4× — preview only").font(.caption.bold())
-                            .padding(4).background(.black.opacity(0.6))
-                        Spacer()
-                    }
-                    .allowsHitTesting(false)
+                    // The position box in the photo's corner, small and see-through (it sat at the preview
+                    // space's corner, over the margins: operator 23:15–23:16). No "LOUPE" banner: the
+                    // magnifier button shows the loupe is on (operator 23:34).
+                    let r = LoupeView.pictureRect(in: previewSize)
+                    let mapW = LoupeMiniMap.phoneWidth, mapHeight = mapW * 4 / 3
                     LoupeMiniMap(area: loupeArea)
-                        .padding(.leading, 8)
-                        .padding(.bottom, fullScreen ? 96 : 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .position(x: r.minX + 6 + mapW / 2,
+                                  y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapHeight / 2)
                         .allowsHitTesting(false)
                 }
                 if let n = camera.countdown {
@@ -329,32 +418,105 @@ struct CameraScreen: View {
                         .font(.system(size: 120, weight: .bold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.85))
                         .allowsHitTesting(false)
+                        .photoOverlay("countdown", userOpened: true)
                 }
-                if let message = camera.message {
-                    VStack {
-                        Spacer()
-                        Text(message)
-                            .font(.footnote)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(.black.opacity(0.7), in: Capsule())
-                            .padding(.bottom, fullScreen ? 96 : 8)
-                    }
-                    .allowsHitTesting(false)
+                // Messages: in the strip below the photo; over it only in full screen, small, at the top
+                // edge, for the message's 2 s (operator 23:34).
+                if fullScreen, let message = camera.message {
+                    Text(message)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        // Measured here, the capsule as seen: measured after the full-size frame
+                        // below it read as covering 100% of the photo (device pass 02:54).
+                        .photoOverlay("message")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 6)
+                        .allowsHitTesting(false)
                 }
                 if fullScreen {
                     VStack {
                         Spacer()
                         FullScreenControls(state: camera.snapshot, loupe: $loupe,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
-                                           onExit: { fullScreen = false })
+                                           onExit: { fullScreen = false },
+                                           onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) })
+                            .photoOverlay("full-screen buttons", userOpened: true)
                     }
                 }
             }
+            // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
+            // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
+            .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
             if !fullScreen {
+                // Status, warnings, the Enhanced button and messages: below the photo, never on it.
+                PhotoInfoStrip(state: camera.snapshot,
+                               onSetEnhanced: { camera.handle(.setPreviewEnhanced($0)) },
+                               onDismissWarning: { camera.handle(.dismissWarning($0)) },
+                               text: camera.message ?? progressText)
                 ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
-                    .padding()
+                    .padding(.horizontal)
+                    .padding(.bottom)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
             }
         }
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) {
+            screenSize = $0
+            LayoutLog.checkWidth(phone: "camera phone", width: $0.width, display: UIScreen.main.bounds.width)
+        }
+        .onChange(of: layoutKey) { old, _ in logLayoutWhenSettled(from: old) }
+        .onChange(of: loupeKey) { _, _ in checkLoupeBox() }
+    }
+
+    // MARK: Layout and loupe checks (always-on log, LayoutLog in Loupe.swift)
+
+    /// Where the photo is shown, in screen points.
+    private var photoOnScreen: CGRect {
+        LoupeView.pictureRect(in: previewSize).offsetBy(dx: previewOrigin.x, dy: previewOrigin.y)
+    }
+
+    /// What the layout is: one log line whenever any part changes (not per frame).
+    private var layoutKey: [String] {
+        let r = photoOnScreen
+        return ["tab \(panelTab)", "full screen \(fullScreen ? "on" : "off")",
+                String(format: "screen %.0fx%.0f", screenSize.width, screenSize.height),
+                fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight),
+                String(format: "photo %.0f,%.0f %.0fx%.0f", r.minX, r.minY, r.width, r.height)]
+    }
+
+    /// One line per settled layout, 0.35 s after the last change: logged at the instant full screen
+    /// flipped, the line still had the photo's old place and size (the preview is measured a moment
+    /// later), and mid-change sizes were logged too (device pass 2026-12-12 02:54).
+    private func logLayoutWhenSettled(from old: [String]) {
+        if layoutLogFrom == nil { layoutLogFrom = old }
+        layoutLogToken += 1
+        let token = layoutLogToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard token == layoutLogToken, let from = layoutLogFrom else { return }
+            layoutLogFrom = nil
+            if from != layoutKey { logLayout(old: from, new: layoutKey) }
+        }
+    }
+
+    private func logLayout(old: [String], new: [String]) {
+        guard previewSize.width > 0 else { return }
+        let changes = zip(old, new).filter { $0 != $1 }.map { "\($0.0) → \($0.1)" }
+        LayoutLog.changed(phone: "camera phone", reason: changes.isEmpty ? "first layout" : changes.joined(separator: ", "),
+                          context: Array(new.dropLast()), photo: photoOnScreen, loupeOn: loupe, area: loupeArea)
+        checkLoupeBox()
+    }
+
+    private var loupeKey: String { "\(loupe) \(loupeArea.logText) \(layoutKey.joined())" }
+
+    /// The loupe's position box (mini-map) must be inside the photo as shown (operator 23:15–23:16).
+    private func checkLoupeBox() {
+        guard loupe, previewSize.width > 0 else { return }
+        let r = LoupeView.pictureRect(in: previewSize)
+        let mapW = LoupeMiniMap.phoneWidth, mapH = mapW * 4 / 3
+        let centre = CGPoint(x: r.minX + 6 + mapW / 2, y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapH / 2)
+        let box = CGRect(x: centre.x - mapW / 2 + previewOrigin.x, y: centre.y - mapH / 2 + previewOrigin.y, width: mapW, height: mapH)
+        LayoutLog.loupeBox(phone: "camera phone", area: loupeArea, box: box, photo: photoOnScreen)
     }
 
     /// One row when it fits; on a narrow phone (320 pt with Display Zoom) the Setups button gets
@@ -362,13 +524,28 @@ struct CameraScreen: View {
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
             topBarRow(withSetups: true)
+            // The remote-connected icon goes to the second row too: in the first row it made the bar
+            // 6 pt wider than a 320 pt phone once the iPad linked (self-check, device pass 2026-12-12 03:06).
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false)
-                SetupsButton(state: camera.snapshot.setups, maxWidth: 280, action: ControlProbe.action("Setups") { showSetups = true })
-                    .padding(.horizontal)
+                HStack(spacing: 8) {
+                    SetupsButton(state: camera.snapshot.setups, maxWidth: 250, action: ControlProbe.action("Setups") { showSetups = true })
+                    linkIcon
+                }
+                .padding(.horizontal)
             }
         }
         .padding(.vertical, 6)
+    }
+
+    /// Green antenna while a remote is linked.
+    @ViewBuilder
+    private var linkIcon: some View {
+        if let peer = link.connectedPeer {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .foregroundStyle(.green)
+                .accessibilityLabel("Remote connected: \(peer)")
+        }
     }
 
     private func topBarRow(withSetups: Bool) -> some View {
@@ -376,11 +553,7 @@ struct CameraScreen: View {
             badge("AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
             badge("WB", on: camera.whiteBalance != .auto)
-            if let peer = link.connectedPeer {
-                Image(systemName: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(.green)
-                    .accessibilityLabel("Remote connected: \(peer)")
-            }
+            if withSetups { linkIcon }
             Spacer(minLength: 4)
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, action: ControlProbe.action("Setups") { showSetups = true })
@@ -486,12 +659,12 @@ struct CameraScreen: View {
             drag: { moveLoupe(by: $0) },
             dragEnded: { saveLoupeArea(how: "moved (script)") },
             doubleTap: { centreLoupe() },
-            tap: { p in loupeFocusTap(at: CGPoint(x: p.x * previewSize.width, y: p.y * previewSize.height)) },
+            // A point of the loupe, which is the photo's own rectangle (as on the remote).
+            tap: { p in loupeFocusTap(at: CGPoint(x: r.minX + p.x * r.width, y: r.minY + p.y * r.height)) },
             // Area moves by minus the drag over the fitted picture's size, divided by 4.
             stepForHundredth: CGSize(width: -0.04 * r.width, height: -0.04 * r.height),
-            // A tap moves 1/4 of its view distance, measured against the picture fitted in the
-            // preview (which is narrower than the view when the panel below is tall).
-            tapScale: CGSize(width: previewSize.width / (4 * r.width), height: previewSize.height / (4 * r.height)),
+            // The loupe shows exactly the area: a tap moves a quarter of its distance from the middle.
+            tapScale: CGSize(width: 0.25, height: 0.25),
             savedKeys: ["cameraLoupe", Self.loupeAreaKey]), phone: "camera")
     }
 

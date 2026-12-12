@@ -4,7 +4,8 @@
 #              remote with the build under test installed. The oracle is the always-on log (app-log.jsonl) on
 #              both phones:
 #              1. dark  (-diagPictureCheck dark: shortest shutter, lowest ISO): camera "picture very dark … likely
-#                 cause: manual …", the "Picture very dark – manual …" warning, and the note shown on the remote;
+#                 cause: manual …" and "exposure far below the meter: manual …", ONE note with the meter's text
+#                 ("Manual exposure is N stops darker than the meter"), shown on the remote, shrinking to an icon;
 #              2. long  (-diagPictureCheck long: 1/2 s): "long shutter 1/2 s", "live picture slow: … fps", the
 #                 "Long shutter (1/2 s)" warning on the camera and the note shown on the remote;
 #              3. nudge (-diagNudgeLens YES): "focus: lens moved while locked";
@@ -46,7 +47,15 @@ for check in dark long; do
   pull "$R" Documents/Diagnostics/app-log.jsonl "$OUT/pc-$check-remote.jsonl"
   if [[ $check == dark ]]; then
     expect pc-dark-log "$OUT/pc-dark-camera.jsonl" "$since" '^warning picture very dark: .*likely cause: manual' "camera logged it with its cause"
-    expect pc-dark-note "$OUT/pc-dark-camera.jsonl" "$since" 'warning amber: Picture very dark – manual' "note set on the camera phone"
+    # One note for a dark picture (2026-12-12): here the meter check (worker-steady's low-light warning) explains it,
+    # so its text wins over "Picture very dark – manual …".
+    expect pc-lowlight-log "$OUT/pc-dark-camera.jsonl" "$since" 'exposure far below the meter: manual' "meter check logged it"
+    expect pc-dark-note "$OUT/pc-dark-camera.jsonl" "$since" 'warning amber: Manual exposure is [0-9]+ stops darker than the meter' "one note, the meter's text, on the camera phone"
+    if ev_since "$OUT/pc-dark-camera.jsonl" "$since" | grep -q 'warning amber: Picture very dark'; then
+      result pc-one-note FAIL "a second dark note was set (must be one note)"
+    else
+      result pc-one-note PASS "no second dark note"
+    fi
     expect pc-dark-remote "$OUT/pc-dark-remote.jsonl" "$since" 'warning shown in full .*: dark' "note shown on the remote"
     expect pc-dark-icon "$OUT/pc-dark-camera.jsonl" "$since" 'warning shrunk to an icon: dark' "note shrinks to an icon on the phone"
   else

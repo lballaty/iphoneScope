@@ -17,6 +17,7 @@
 import json
 import re
 import sys
+from datetime import datetime
 
 
 def events(path, since):
@@ -54,11 +55,14 @@ def windows(evs):
     return out
 
 
-def check(name, w, problems, report):
+def check(name, w, problems, report, later=()):
     ev = [e["event"] for e in w]
     pressed = [e for e in w if e["event"].startswith("shutter pressed")]
     ignored = [x for x in ev if x.startswith("shutter ignored")]
-    bad_ignored = [x for x in ignored if not re.search(r"\d+ photos still being saved", x)]
+    # Refused presses with an expected reason: the save queue full, or a repeat of the same press
+    # within the duplicate window (main f210d1f: "shutter ignored: duplicate within 0.15 s (from …)").
+    duplicates = [x for x in ignored if x.startswith("shutter ignored: duplicate within")]
+    bad_ignored = [x for x in ignored if not re.search(r"\d+ photos still being saved", x) and x not in duplicates]
     saves = [x for x in ev if x.startswith("save done")]
     saved = [SAVED.match(x) for x in ev if SAVED.match(x)]
     failed = [x for x in ev if "save FAILED" in x or "Capture failed" in x or "frame failed" in x]
@@ -68,13 +72,18 @@ def check(name, w, problems, report):
         after = [ms for ms, _ in sensor if ms >= p["ms"]]
         if after:
             lag.append((after[0] - p["ms"]) / 1000)
-    report.append(f"{name}: {len(pressed)} pressed, {len(ignored)} ignored, {len(saves)} saves done, "
+    report.append(f"{name}: {len(pressed)} pressed, {len(ignored)} refused ({len(duplicates)} as duplicates), {len(saves)} saves done, "
                   f"photos saved {[int(m.group(1)) for m in saved]} (RAW {[int(m.group(2)) for m in saved]}), "
                   f"press→sensor s {[round(x, 2) for x in lag]}")
     if bad_ignored:
         problems.append(f"{name}: shutter ignored for another reason: {bad_ignored}")
     if failed:
         problems.append(f"{name}: capture or save failed: {failed}")
+    # A photo lost in any step but the lost-photo run is a FAIL (lead's run 2026-12-11 23:44: steps PASSed
+    # while a RAW failed and two Singles were never delivered).
+    lost = [x for x in ev if x.startswith("single photo not saved") or "Photo not saved" in x or "NOT DELIVERED" in x]
+    if lost and not name.endswith("give-up"):
+        problems.append(f"{name}: photo(s) lost: {lost[:3]}")
 
     def want(label, expected, actual):
         if expected != actual:
@@ -118,9 +127,13 @@ def check(name, w, problems, report):
         finished = [x for x in ev if x.startswith("repeat finished")]
         if not finished:
             problems.append(f"{name}: no 'repeat finished' line")
-        if not any(x.startswith("timelapse saved") for x in ev):
-            problems.append(f"{name}: timelapse not saved: {[x for x in ev if 'timelapse' in x]}")
-        report.append(f"{name}: {finished[:1]}")
+        # The timelapse is written after the run, possibly after the next step began (worker-logging's
+        # run 2026-12-11 23:03: saved 1 s after this step's window): look up to 120 s after the step began.
+        tl = [e["event"] for e in later if "timelapse" in e["event"]]
+        if not any(x.startswith("timelapse saved") for x in tl):
+            problems.append(f"{name}: timelapse not saved within 120 s: {tl[:4]}")
+        report.append(f"{name}: {finished[:1]}; {[x for x in tl if x.startswith('timelapse')][:2]}")
+        return sum(int(m.group(1)) for m in saved) + (1 if any(x.startswith("timelapse saved") for x in tl) else 0)
     return sum(int(m.group(1)) for m in saved) + len([x for x in ev if x.startswith("timelapse saved")])
 
 
@@ -137,7 +150,13 @@ def main():
     added = 0
     for name, w in windows(cam).items():
         if "-fast-" in name or name.endswith("repeat-3-with-timelapse"):
-            added += check(name, w, problems, report)
+            later = []
+            if w:
+                start = w[0]
+                begin = datetime.fromisoformat(start["time"].replace("Z", "+00:00"))
+                later = [e for e in cam if e.get("time", "") >= start["time"]
+                         and (datetime.fromisoformat(e["time"].replace("Z", "+00:00")) - begin).total_seconds() <= 120]
+            added += check(name, w, problems, report, later)
     for e in cam + remote:
         m = RATE.search(e.get("event", ""))
         if m:

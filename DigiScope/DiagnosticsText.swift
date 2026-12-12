@@ -37,6 +37,11 @@ enum DiagnosticsText {
         "\(userTextMark)\(text)\(userTextMark)"
     }
 
+    /// Comma-separated marked user texts (never an array's description, whose strings are in straight quotes).
+    static func userTextList(_ texts: [String]) -> String {
+        texts.map(userText).joined(separator: ", ")
+    }
+
     /// "‹text N›" for a user text: the same N for the same text during this launch.
     static func tag(_ text: String) -> String {
         if appWords.contains(text) { return text }

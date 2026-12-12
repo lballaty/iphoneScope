@@ -47,6 +47,15 @@ sweep() {
   else
     result "controls-$which" FAIL "${summary#*summary: }; logs: $first (details $OUT/controls-$which-check.txt)"
   fi
+  # Layout and loupe rules from the always-on log lines (photo one size on every tab, loupe aim kept,
+  # box inside the photo, taps outside the photo ignored): check-layout-logs.py.
+  python3 -I "$HERE/check-layout-logs.py" "$OUT/controls-$which-camera.jsonl" "$OUT/controls-$which-remote.jsonl" \
+    --since "$since" > "$OUT/layout-$which-check.txt"
+  if [[ $? -eq 0 ]]; then
+    result "layout-$which" PASS "$(head -1 "$OUT/layout-$which-check.txt")"
+  else
+    result "layout-$which" FAIL "$(head -1 "$OUT/layout-$which-check.txt") (details $OUT/layout-$which-check.txt)"
+  fi
 }
 
 sweep remote

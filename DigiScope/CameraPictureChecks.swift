@@ -44,6 +44,7 @@ extension CameraModel {
               let mean = Self.meanLuma(pb) else { return }
         lastLumaCheck = t
         lastLuma = mean
+        liveLuma.withLock { $0 = mean }
         if let dark = darkWatch.update(mean: mean, at: t) {
             DispatchQueue.main.async { self.pictureDarkChanged(dark, mean: mean) }
         } else if darkWatch.isDark {

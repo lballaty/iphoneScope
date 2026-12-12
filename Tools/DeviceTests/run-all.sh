@@ -11,7 +11,7 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe shutter ui"
+UI=1; ONLY="regression settings controls loupe shutter overlays ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -49,6 +49,8 @@ for t in ${=ONLY}; do
     loupe) zsh "$HERE/loupe.sh" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
+    overlays) zsh "$HERE/overlays.sh" ;;
+    screens) zsh "$HERE/screenshots.sh" ;;
     transfer) zsh "$HERE/transfer.sh" ;;
     link) zsh "$HERE/link.sh" 6 mc ;;
     linknw) zsh "$HERE/link.sh" 6 nw ;;
@@ -57,7 +59,7 @@ for t in ${=ONLY}; do
     # An extra test script inside this run's backup and restore (e.g. another worker's feature on its own build,
     # which the script installs); it reports through lib.sh's result lines like the built-in parts.
     script:*) zsh "${t#script:}" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter afhang transfer link linknw linkdecoy linknwdecoy ui)" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done
@@ -121,5 +123,7 @@ fi
 
 say "SUMMARY"
 cat "$OUT/results.txt"
-grep -q " FAIL" "$OUT/results.txt" && { say "RESULT FAIL"; exit 1; }
+# A part fails only by its own verdict (the 2nd field): notes such as "26 PASS, 0 FAIL" made a
+# clean run read as FAIL (assistant run 2026-12-12 01:16).
+awk '$2 == "FAIL" { f = 1 } END { exit !f }' "$OUT/results.txt" && { say "RESULT FAIL"; exit 1; }
 say "RESULT PASS"

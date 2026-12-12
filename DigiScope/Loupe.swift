@@ -7,6 +7,7 @@
 //              throttled logging, and a self-test (-diagCapture YES -diagLoupeTest YES).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe shown and mapped within the photo's rectangle; always-on LayoutLog checks
 //
 
 import CoreGraphics
@@ -77,22 +78,26 @@ enum LoupeView {
         return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
-    /// Scale anchor that puts the area in the middle of the 4× view. The visible part of a view
-    /// magnified about anchor a is centred at a + (0.5 - a) / 4, solved here for the area's place.
+    /// Scale anchor for the 4× loupe. The magnified view is shown only inside the photo's own
+    /// rectangle (masked to it): the part shown is centred at A + (c - A) / m, c being that
+    /// rectangle's centre; solved for A so it is the area's centre. For an area within its 1/8–7/8
+    /// limits A stays inside the photo, so the loupe shows exactly the area and never the margins
+    /// (operator 2026-12-11 23:16: the loupe sat over the controls and side margins when the
+    /// magnified view filled the whole preview space).
     static func anchor(for area: LoupeArea, viewSize size: CGSize) -> UnitPoint {
         let r = pictureRect(in: size)
-        guard r.width > 0 else { return .center }
+        guard r.width > 0, size.width > 0, size.height > 0 else { return .center }
         let m = LoupeArea.magnification
-        func solve(_ u: Double) -> Double { min(max((u - 0.5 / m) / (1 - 1 / m), 0), 1) }
-        let ux = (r.minX + area.x * r.width) / size.width
-        let uy = (r.minY + area.y * r.height) / size.height
-        return UnitPoint(x: solve(ux), y: solve(uy))
+        let px = r.minX + area.x * r.width, py = r.minY + area.y * r.height
+        let ax = (px - r.midX / m) / (1 - 1 / m), ay = (py - r.midY / m) / (1 - 1 / m)
+        return UnitPoint(x: ax / size.width, y: ay / size.height)
     }
 
-    /// A touch on the magnified screen to the true picture position (0...1), or nil off the picture.
+    /// A touch on the magnified photo to the true picture position (0...1), or nil when the touch
+    /// is outside the photo's rectangle (the loupe is not shown there).
     static func picturePoint(fromScreen s: CGPoint, area: LoupeArea, viewSize size: CGSize) -> CGPoint? {
         let r = pictureRect(in: size)
-        guard r.width > 0 else { return nil }
+        guard r.width > 0, r.contains(s) else { return nil }
         let a = anchor(for: area, viewSize: size)
         let m = LoupeArea.magnification
         let ax = a.x * size.width, ay = a.y * size.height
@@ -106,14 +111,17 @@ enum LoupeView {
 /// Small inset showing where the loupe is in the whole frame while it is on.
 struct LoupeMiniMap: View {
     let area: LoupeArea
-    var width: CGFloat = 45
+    /// Small and see-through, in the photo's corner (operator 2026-12-11 23:34: minimise what covers the photo).
+    static let phoneWidth: CGFloat = 36
+    static let padWidth: CGFloat = 56
+    var width: CGFloat = LoupeMiniMap.phoneWidth
 
     var body: some View {
         let height = width * 4 / 3
         let m = CGFloat(LoupeArea.magnification)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Color.black.opacity(0.55))
-            Rectangle().stroke(Color.white.opacity(0.8), lineWidth: 1)
+            Rectangle().fill(Color.black.opacity(0.3))
+            Rectangle().stroke(Color.white.opacity(0.6), lineWidth: 1)
             Rectangle()
                 .fill(Color.yellow.opacity(0.25))
                 .overlay(Rectangle().stroke(Color.yellow, lineWidth: 1.5))
@@ -121,7 +129,10 @@ struct LoupeMiniMap: View {
                 .offset(x: area.x * width - width / m / 2, y: area.y * height - height / m / 2)
         }
         .frame(width: width, height: height)
+        .opacity(0.8)
         .allowsHitTesting(false)
+        // The loupe is turned on by the user: its box counts as user-opened.
+        .photoOverlay("loupe box", userOpened: true)
         .accessibilityElement()
         .accessibilityLabel("Loupe position")
         .accessibilityValue(String(format: "%.0f%% across, %.0f%% down", area.x * 100, area.y * 100))
@@ -176,15 +187,134 @@ struct LoupeTouchSurface: View {
 }
 
 /// Loupe events in the diagnostics log; area moves at most twice a second, plus where a drag ended.
+/// Always-on layout and loupe checks (operator 2026-12-11 23:18: "add logs as necessary to catch that
+/// in the future"). They would have shown tonight's defects without a report: the photo changing
+/// size with the tab, the loupe box outside the photo, and the loupe's aim moving with the layout.
+/// "ERROR" lines are logged at error level. Device tests read these lines as their oracle.
+enum LayoutLog {
+    /// The loupe area each screen last had from the user (drag, double-tap, on/off, launch restore).
+    private static var userArea: [String: LoupeArea] = [:]
+    private static var lastLoupeCheck: [String: String] = [:]
+
+    private static func key(_ phone: String) -> String { phone.replacingOccurrences(of: ", restored", with: "") }
+
+    /// A user (or saved-state) change of the loupe area: the baseline the layout must keep.
+    static func userSet(_ area: LoupeArea, phone: String) { userArea[key(phone)] = area }
+
+    private static var lastTooWide: [String: Int] = [:]
+
+    /// Self-check (always on, error level): the screen's content must not be wider than the display.
+    /// With several warnings in full text the strip below the photo pushed the camera screen to
+    /// 344–575 pt on a 320 pt phone, beyond both edges (device pass 2026-12-12 02:54).
+    static func checkWidth(phone: String, width: CGFloat, display: CGFloat) {
+        guard display > 0, width > 0 else { return }
+        let over = Int((width - display).rounded())
+        if over >= 1 {
+            guard lastTooWide[phone] != over else { return }
+            lastTooWide[phone] = over
+            CaptureDiagnostics.mark(String(format: "layout ERROR (%@): screen content %.0f pt wide on a %.0f pt display (%d pt off screen)",
+                                           phone, width, display, over))
+        } else {
+            lastTooWide[phone] = nil
+        }
+    }
+
+    static func rectText(_ r: CGRect) -> String {
+        String(format: "%.0f,%.0f %.0fx%.0f pt", r.minX, r.minY, r.width, r.height)
+    }
+
+    /// One line per layout change (call it only when something changed): what changed, the screen,
+    /// the control panel's height and where the photo is shown, in screen points. Also checks that the
+    /// layout change left the loupe's aim (its area in the photo) exactly where the user put it.
+    /// `context`: the whole layout ("tab Shoot", "full screen off", "screen 320x693", "panel 214"),
+    /// logged every time so each line stands on its own.
+    static func changed(phone: String, reason: String, context: [String], photo: CGRect,
+                        loupeOn: Bool, area: LoupeArea) {
+        ControlProbe.photoFrame = photo
+        OverlayLog.photoChanged(photo, phone: phone)
+        CaptureDiagnostics.mark("layout (\(phone)): \(reason); now \(context.joined(separator: ", ")); photo \(rectText(photo)); loupe \(loupeOn ? "on" : "off") \(area.logText)")
+        if let before = userArea[key(phone)], before != area {
+            CaptureDiagnostics.mark("layout ERROR (\(phone)): loupe aim changed by layout: \(before.logText) -> \(area.logText) (\(reason))")
+        }
+        userArea[key(phone)] = area
+    }
+
+    /// The loupe box (its position marker) must lie inside the photo as shown. Logged when the area or
+    /// the display changes; "NO" at error level.
+    static func loupeBox(phone: String, area: LoupeArea, box: CGRect, photo: CGRect) {
+        let inside = photo.insetBy(dx: -0.5, dy: -0.5).contains(box)
+        let text = "area \(area.logText), box \(rectText(box)), photo \(rectText(photo)), box inside photo: \(inside ? "yes" : "NO")"
+        guard lastLoupeCheck[key(phone)] != text else { return }
+        lastLoupeCheck[key(phone)] = text
+        CaptureDiagnostics.mark(inside ? "loupe check (\(phone)): \(text)" : "loupe ERROR (\(phone)): box outside the photo: \(text)")
+    }
+}
+
+/// What is drawn over the photo, and how much of it each thing covers (operator 2026-12-11 23:34–23:36:
+/// "minimize notifications overlapping the photo itself"). Every message, warning, chip and box that
+/// could sit on the photo reports its place (`photoOverlay`); one always-on line lists them with their
+/// share of the photo whenever that changes, and anything not opened by the user that covers 5% or
+/// more is logged as "overlay ERROR". Read by Tools/DeviceTests/check-layout-logs.py.
+enum OverlayLog {
+    private static var phone = "this phone"
+    private static var photo: CGRect = .zero
+    private static var items: [String: (rect: CGRect, userOpened: Bool)] = [:]
+    private static var lastLine = ""
+    static let errorShare = 5.0
+
+    static func photoChanged(_ rect: CGRect, phone: String) {
+        photo = rect
+        self.phone = phone
+        evaluate()
+    }
+
+    /// An overlay's place on screen (nil: gone).
+    static func report(_ name: String, rect: CGRect?, userOpened: Bool) {
+        if let rect, rect.width > 0, rect.height > 0 { items[name] = (rect, userOpened) } else { items[name] = nil }
+        evaluate()
+    }
+
+    private static func share(_ r: CGRect) -> Int {
+        let i = r.intersection(photo)
+        guard !i.isNull, photo.width > 0, photo.height > 0 else { return 0 }
+        return Int((i.width * i.height / (photo.width * photo.height) * 100).rounded())
+    }
+
+    private static func evaluate() {
+        guard photo.width > 1 else { return }
+        let sorted = items.sorted { $0.key < $1.key }
+        let parts = sorted.map { "\($0.key) \(share($0.value.rect))%\($0.value.userOpened ? " (opened by the user)" : "")" }
+        let line = "overlays on the photo (\(phone)): " + (parts.isEmpty ? "none" : parts.joined(separator: ", "))
+        guard line != lastLine else { return }
+        lastLine = line
+        CaptureDiagnostics.mark(line)
+        for (name, item) in sorted where !item.userOpened && Double(share(item.rect)) >= errorShare {
+            CaptureDiagnostics.mark("overlay ERROR (\(phone)): \(name) covers \(share(item.rect))% of the photo")
+        }
+    }
+}
+
+extension View {
+    /// Reports this view's place to OverlayLog (what covers the photo, and how much).
+    func photoOverlay(_ name: String, userOpened: Bool = false) -> some View {
+        onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+            OverlayLog.report(name, rect: rect, userOpened: userOpened)
+        }
+        .onDisappear { OverlayLog.report(name, rect: nil, userOpened: userOpened) }
+    }
+}
+
 enum LoupeLog {
     private static var lastMove: [String: Date] = [:]
     private static let moveInterval = 0.5
 
     static func toggled(_ on: Bool, area: LoupeArea, phone: String) {
+        LayoutLog.userSet(area, phone: phone)
         CaptureDiagnostics.mark("loupe \(on ? "on" : "off") (\(phone)), area \(area.logText)")
     }
 
     static func moving(_ area: LoupeArea, phone: String) {
+        LayoutLog.userSet(area, phone: phone)
         let now = Date()
         if let last = lastMove[phone], now.timeIntervalSince(last) < moveInterval { return }
         lastMove[phone] = now
@@ -192,6 +322,7 @@ enum LoupeLog {
     }
 
     static func moved(_ area: LoupeArea, phone: String, how: String) {
+        LayoutLog.userSet(area, phone: phone)
         lastMove[phone] = nil
         CaptureDiagnostics.mark("loupe \(how) (\(phone)): area \(area.logText)")
     }

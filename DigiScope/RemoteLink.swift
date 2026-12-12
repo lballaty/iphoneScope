@@ -290,6 +290,11 @@ final class RemoteLink: NSObject, ObservableObject {
         /// Remote asks the camera phone for its diagnostics log; payload: request ID (UTF-8).
         /// The camera answers with a file resource named "camera-diagnostics-<request ID>.zip".
         case diagnosticsRequest = 4
+        /// Camera to remote: its diagnostics package as one message (packages up to 2 MB); payload: one byte
+        /// with the request ID's length, the request ID (UTF-8), then the zip. Device test 2026-12-12 08:44: the
+        /// resource transfer of a 10 KB package stalled silently (no completion, nothing arrived) while commands on
+        /// this reliable channel kept flowing.
+        case diagnosticsFile = 5
     }
 
     /// Camera side: called on the main thread for each command received.
@@ -822,6 +827,24 @@ extension RemoteLink: MCSessionDelegate {
             }
             DispatchQueue.main.async { self.review = review }
             return
+        case .diagnosticsFile:
+            let bytes = Data(payload)
+            guard let n = bytes.first.map(Int.init), bytes.count > 1 + n else {
+                CaptureDiagnostics.mark("link: diagnostics package from \(peerName) unreadable (\(bytes.count) bytes)", level: .error)
+                return
+            }
+            let id = String(decoding: bytes.dropFirst().prefix(n), as: UTF8.self)
+            let name = "camera-diagnostics-\(id).zip"
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            do {
+                try bytes.dropFirst(1 + n).write(to: target, options: .atomic)
+                CaptureDiagnostics.mark("link: received \(name) (\(bytes.count - 1 - n) bytes) over the data channel from \(peerName)")
+                DispatchQueue.main.async { self.diagnosticsArrived(name: name, url: target) }
+            } catch {
+                CaptureDiagnostics.mark("link: \(name) received but could not be kept: \(error.localizedDescription)", level: .error)
+                DispatchQueue.main.async { self.diagnosticsArrived(name: name, url: nil) }
+            }
+            return
         case .diagnosticsRequest:
             // Handled by the Multipeer receiver above; the Network.framework prototype cannot send the log yet.
             CaptureDiagnostics.mark("diagnostics: a log request arrived on the Network.framework link, which cannot send the log yet (prototype)")
@@ -924,11 +947,14 @@ extension RemoteLink: MCSessionDelegate {
         let size = kept.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
         CaptureDiagnostics.mark(error == nil ? "link: received \(resourceName) (\(size) bytes) from \(peerID.displayName)"
                                 : "link: receiving \(resourceName) failed: \(error!.localizedDescription)")
-        DispatchQueue.main.async {
-            guard let pending = self.pendingDiagnostics, resourceName == "camera-diagnostics-\(pending.id).zip" else { return }
-            self.pendingDiagnostics = nil
-            pending.continuation.resume(returning: kept)
-        }
+        DispatchQueue.main.async { self.diagnosticsArrived(name: resourceName, url: kept) }
+    }
+
+    /// Remote (main): the camera phone's package arrived (data channel or resource); answers the waiting request.
+    fileprivate func diagnosticsArrived(name: String, url: URL?) {
+        guard let pending = pendingDiagnostics, name == "camera-diagnostics-\(pending.id).zip" else { return }
+        pendingDiagnostics = nil
+        pending.continuation.resume(returning: url)
     }
 }
 
@@ -992,10 +1018,34 @@ extension RemoteLink {
                 return
             }
             let name = "camera-diagnostics-\(requestID).zip"
-            session.sendResource(at: url, withName: name, toPeer: peer) { error in
-                CaptureDiagnostics.mark(error == nil ? "diagnostics: \(name) sent to \(peer.displayName)"
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            // Small packages go as one message on the reliable channel (the resource transfer stalled silently
+            // in the device test of 2026-12-12 08:44); larger ones as a resource, watched for 25 s.
+            if size > 0, size <= 2_000_000, let zip = try? Data(contentsOf: url) {
+                var data = Data([Kind.diagnosticsFile.rawValue, UInt8(requestID.utf8.count)])
+                data.append(Data(requestID.utf8))
+                data.append(zip)
+                do {
+                    try session.send(data, toPeers: [peer], with: .reliable)
+                    CaptureDiagnostics.mark("diagnostics: \(name) (\(size) bytes) sent to \(peer.displayName) over the data channel")
+                } catch {
+                    CaptureDiagnostics.mark("diagnostics: sending \(name) over the data channel failed: \(error.localizedDescription)", level: .error)
+                }
+                try? FileManager.default.removeItem(at: url)
+                return
+            }
+            var finished = false
+            let progress = session.sendResource(at: url, withName: name, toPeer: peer) { error in
+                DispatchQueue.main.async { finished = true }
+                CaptureDiagnostics.mark(error == nil ? "diagnostics: \(name) (\(size) bytes) sent to \(peer.displayName) as a resource"
                                         : "diagnostics: sending \(name) failed: \(error!.localizedDescription)")
                 try? FileManager.default.removeItem(at: url)
+            }
+            CaptureDiagnostics.mark("diagnostics: sending \(name) (\(size) bytes) to \(peer.displayName) as a resource")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
+                guard !finished else { return }
+                CaptureDiagnostics.mark(String(format: "diagnostics: sending %@ not finished after 25 s (%.0f %% done)", name,
+                                               (progress?.fractionCompleted ?? 0) * 100), level: .error)
             }
         }
     }

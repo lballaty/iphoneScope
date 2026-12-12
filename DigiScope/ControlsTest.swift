@@ -26,6 +26,11 @@ import SwiftUI
 
 // MARK: - Probe
 
+extension EnvironmentValues {
+    /// True inside the control panel's invisible sizing copies: their sliders don't register.
+    @Entry var controlProbeOff: Bool = false
+}
+
 /// Where on-screen controls register what they do, while a controls test runs (diagnostics only).
 enum ControlProbe {
     static let active = CaptureDiagnostics.isEnabled
@@ -46,6 +51,13 @@ enum ControlProbe {
         var end: () -> Void
     }
 
+    /// Scope of the control panel's invisible sizing copies (one panel height for every tab):
+    /// they register nothing, so the tests only ever reach the controls on screen.
+    static let sizingScope = "sizing"
+
+    /// Where this screen shows the photo (screen points), as last logged by LayoutLog.changed.
+    static var photoFrame: CGRect = .zero
+
     private(set) static var entries: [String: Entry] = [:]
     private(set) static var sliders: [String: SliderEntry] = [:]
 
@@ -60,7 +72,7 @@ enum ControlProbe {
             CaptureDiagnostics.mark("touch: button “\(name)” pressed")
             body()
         } : body
-        if active { entries[name] = Entry(scope: scope, enabled: enabled, action: used) }
+        if active && scope != sizingScope { entries[name] = Entry(scope: scope, enabled: enabled, action: used) }
         return used
     }
 
@@ -71,7 +83,7 @@ enum ControlProbe {
             CaptureDiagnostics.mark("touch: “\(name)” set to \(v)")
             binding.wrappedValue = v
         }) : binding
-        if active {
+        if active && scope != sizingScope {
             entries[name] = Entry(scope: scope, enabled: enabled, get: { used.wrappedValue },
                                   set: { if let v = $0 as? T { used.wrappedValue = v } })
         }
@@ -91,6 +103,12 @@ enum ControlProbe {
     }
 
     /// Forget the control panel's registrations before switching tab (they come back when drawn).
+    /// A slider leaving the screen (the More… card closed): its entry goes, so a test never reads a
+    /// slider that is no longer shown (R32 read the closed card's values, 2026-12-12 00:2x).
+    static func forgetSlider(_ title: String) {
+        sliders[title] = nil
+    }
+
     static func forgetPanel() {
         entries = entries.filter { $0.value.scope != "panel" }
         sliders = [:]
@@ -193,6 +211,8 @@ final class ControlsTest {
     /// -diagShutterGiveUp YES (with -diagShutterTest; the camera phone launched with -diagGiveUpCapture 3):
     /// only the 8-press Single step, expecting one photo given up and the rest saved.
     static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
+    /// -diagLayoutOnly YES (with a controls-test flag): only the overlay walk (Tools/DeviceTests/overlays.sh).
+    static var layoutOnly: Bool { UserDefaults.standard.bool(forKey: "diagLayoutOnly") }
     private static var started = false
 
     static func startIfRequested(_ driver: Driver, requested: Bool) {
@@ -272,16 +292,38 @@ final class ControlsTest {
     }
 
     private func showTab(_ tab: ControlPanel.Tab) async -> String? {
-        if let current = value("Panel") as? ControlPanel.Tab, current == tab { return nil }
+        if let current = value("Panel") as? ControlPanel.Tab, current == tab {
+            log("no change: tab \(tab.rawValue) already shown")
+            return nil
+        }
         ControlProbe.forgetPanel()
         let err = await choose("Panel", tab)
         await sleep(0.4)
         return err
     }
 
+    /// The Colour or Shoot tab's More… card, opened and closed with its buttons.
+    private func openMore() async {
+        _ = await tap("More")
+        await sleep(1.2)
+    }
+
+    private func closeMore() async {
+        _ = await tap("More done")
+        await sleep(1.0)
+    }
+
+    /// Waits for the Colour tab's view switch to be registered (just after a tab change it may not be yet),
+    /// then switches without clearing the registrations: clearing needed a later redraw to bring them
+    /// back, and an idle camera phone may not redraw for seconds (C22–C31, C80 "not on screen",
+    /// device pass 2026-12-12 00:2x; the remote redraws with every picture). The two views' controls
+    /// have different names, so nothing stale can be mistaken for a control on screen.
     private func showColourView(_ view: ControlPanel.ColourView) async -> String? {
-        if let current = value("Colour view") as? ControlPanel.ColourView, current == view { return nil }
-        ControlProbe.forgetPanel()
+        guard let e = await entry("Colour view") else { return "control “Colour view” not on screen" }
+        if let current = e.get?() as? ControlPanel.ColourView, current == view {
+            log("no change: Colour view \(view.rawValue) already shown")
+            return nil
+        }
         let err = await choose("Colour view", view)
         await sleep(0.4)
         return err
@@ -446,7 +488,9 @@ final class ControlsTest {
         }
         let initialTimer = value("Timer") as? Int
 
-        if Self.shutterOnly {
+        if Self.layoutOnly {
+            await overlaySteps()
+        } else if Self.shutterOnly {
             await fastShutterSteps(initial)
             if !Self.giveUpRun { await tapSettingSteps(initial) }
         } else {
@@ -456,6 +500,7 @@ final class ControlsTest {
             await zoomSteps()
             await shootSteps(initial)
             await screenSteps(initial)
+            await layoutSteps()
         }
 
         // Put back what the test changed that is not a device setting (those are restored by the
@@ -534,6 +579,9 @@ final class ControlsTest {
         await step("focus-auto-again") { await self.tap("Focus Auto") } expect: { c in
             [Self.same("focus", "auto", c.rb.focus)]
         }
+        // A tap focuses only with Tap = Focus + exposure (the settings test's set B leaves "Exposure
+        // only", and this sweep runs after it: C12/R12 failed 2026-12-12 00:2x).
+        if d.shown()?.tapAction != nil { _ = await choose("Tap", TapAction.focusAndExposure) }
         await step("focus-picture-tap", until: { $0.isFocusLocked }) { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { c in
             [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
         }
@@ -588,15 +636,18 @@ final class ControlsTest {
         await step("wb-lock") { await self.choose("White balance", WhiteBalanceMode.locked) } expect: { c in
             [Self.same("white balance", "locked", c.rb.whiteBalance), Self.same("camera app white balance", .locked, c.cam?.whiteBalance)]
         }
+        // Choosing Manual opens the More… card with Temp and Tint (operator 2026-12-11 23:14).
         await step("wb-manual") { await self.choose("White balance", WhiteBalanceMode.manual) } expect: { c in
             [Self.same("white balance", "locked", c.rb.whiteBalance), Self.same("camera app white balance", .manual, c.cam?.whiteBalance)]
         }
+        await sleep(1.2)
         await step("wb-temperature") { await self.drag("Temp", to: [4800, 4600, 4500]) } expect: { c in
             [Self.rel("temperature", 4500, Double(c.rb.temperature), 0.03)]
         }
         await step("wb-tint") { await self.drag("Tint", to: [5, 10, 15]) } expect: { c in
             [Self.near("tint", 15, Double(c.rb.tint), 3, "%.1f"), Self.rel("temperature kept", 4500, Double(c.rb.temperature), 0.03)]
         }
+        await closeMore()
         await step("wb-auto") { await self.choose("White balance", WhiteBalanceMode.auto) } expect: { c in
             [Self.same("white balance", "auto", c.rb.whiteBalance), Self.same("camera app white balance", .auto, c.cam?.whiteBalance)]
         }
@@ -606,6 +657,8 @@ final class ControlsTest {
         await step("picture-haze") { await self.choose("Haze", haze) } expect: { c in
             [Self.same("haze", haze, c.cam?.picture.haze)]
         }
+        // Detail, Contrast, Shadows and Highlights are in the More… card.
+        await openMore()
         let detail = start.detail == PictureSettings.detailRange.upperBound ? start.detail - 1 : start.detail + 1
         await step("picture-detail") { await self.drag("Detail", to: [Double(detail)]) } expect: { c in
             [Self.same("detail", detail, c.cam?.picture.detail)]
@@ -622,6 +675,7 @@ final class ControlsTest {
         await step("picture-highlights") { await self.drag("Highlights", to: [Double(highlights)]) } expect: { c in
             [Self.same("highlights", highlights, c.cam?.picture.highlights)]
         }
+        await closeMore()
         await step("picture-back") {
             self.d.send(.setPicture(start))
             return nil
@@ -650,14 +704,17 @@ final class ControlsTest {
                 [Self.same("mode", mode, c.cam?.captureMode)]
             }
         }
+        // RAW and Stabilize video are in the More… card.
         if d.shown()?.rawSupported == true {
             let raw = !(d.shown()?.rawEnabled ?? false)
+            await openMore()
             await step("raw-\(raw ? "on" : "off")") { await self.choose("RAW", raw) } expect: { c in
                 [Self.same("RAW", raw, c.cam?.rawEnabled)]
             }
             await step("raw-\(raw ? "off" : "on")") { await self.choose("RAW", !raw) } expect: { c in
                 [Self.same("RAW", !raw, c.cam?.rawEnabled)]
             }
+            await closeMore()
         } else {
             await step("raw") { "SKIP – this camera has no RAW" }
         }
@@ -665,12 +722,14 @@ final class ControlsTest {
             [Self.same("mode", .video, c.cam?.captureMode)]
         }
         let stab = !(d.shown()?.stabilizeVideo ?? false)
+        await openMore()
         await step("stabilize-\(stab ? "on" : "off")") { await self.choose("Stabilize video", stab) } expect: { c in
             [Self.same("stabilize", stab, c.cam?.stabilizeVideo)]
         }
         await step("stabilize-\(stab ? "off" : "on")") { await self.choose("Stabilize video", !stab) } expect: { c in
             [Self.same("stabilize", !stab, c.cam?.stabilizeVideo)]
         }
+        await closeMore()
         await step("mode-single") { await self.choose("Mode", CaptureMode.single) } expect: { c in
             [Self.same("mode", .single, c.cam?.captureMode)]
         }
@@ -682,7 +741,9 @@ final class ControlsTest {
         // With the trigger Off the Armed switch is greyed out: a finger can't turn it on.
         await step("armed-greyed-while-trigger-off") {
             guard let e = await self.entry("Armed") else { return "control “Armed” not on screen" }
-            return e.enabled ? "Armed can be switched on while the trigger is Off" : nil
+            if e.enabled { return "Armed can be switched on while the trigger is Off" }
+            self.log("no change: Armed is greyed out (checked, not pressed)")
+            return nil
         } expect: { c in
             [Self.same("armed", false, c.cam?.isArmed)]
         }
@@ -787,15 +848,30 @@ final class ControlsTest {
     }
 
     /// One fast-shutter step: presses, then waits until every photo is saved (≤ 90 s).
-    private func fastShots(_ name: String, taps: Int, shots: Int, between: @escaping (Int) async -> Void = { _ in },
+    /// `lossExpected`: the lost-photo run (-diagGiveUpCapture), where the "Photo not saved" warning is the point.
+    private func fastShots(_ name: String, taps: Int, shots: Int, lossExpected: Bool = false,
+                           between: @escaping (Int) async -> Void = { _ in },
                            expect more: @escaping (Ctx) -> [Check] = { _ in [] }) async {
         var before = 0
+        // A lost photo (not delivered, RAW failed, save failed) shows as the sticky "Photo not saved"
+        // warning (id "save"): clear an older one first, so one now belongs to this step. The step
+        // used to count pictures taken only and PASSed with photos lost (lead's run 2026-12-11 23:44:
+        // C10 one RAW failed, C12 two Singles never delivered).
+        d.send(.dismissWarning("save"))
+        await sleep(0.5)
+        // Judged once every save has finished (nothing waiting), not before.
         await step(name, settle: 1.0, until: { !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0 }, maxWait: 90) {
             before = self.d.shown()?.shotsTaken ?? 0
             return await self.fastTaps(name, taps, between: between)
         } expect: { c in
-            [Self.same("pictures taken", shots, (c.cam?.shotsTaken ?? 0) - before),
-             Self.same("photos still being saved", 0, c.cam?.pendingSaves)] + more(c)
+            let lost = c.cam?.warnings.first { $0.id == "save" }
+            var checks = [Self.same("pictures taken", shots, (c.cam?.shotsTaken ?? 0) - before),
+                          Self.same("photos still being saved", 0, c.cam?.pendingSaves)]
+            if !lossExpected {
+                checks.append(Check(what: "no photo lost", expected: "no “Photo not saved” warning",
+                                    actual: lost?.text ?? "none", ok: lost == nil))
+            }
+            return checks + more(c)
         }
     }
 
@@ -820,15 +896,17 @@ final class ControlsTest {
         }
         let raw = d.shown()?.rawSupported == true
         if raw {
+            await openMore()
             await step("shutter-setup-raw-off") { await self.choose("RAW", false) } expect: { c in
                 [Self.same("RAW", false, c.cam?.rawEnabled)]
             }
+            await closeMore()
         }
         if Self.giveUpRun {
             // The camera phone runs with -diagGiveUpCapture 3: the 3rd photo is "never delivered".
             // Expected: all 8 presses taken (the shutter never sticks), nothing left waiting, and
             // the sticky "Photo not saved" warning on the camera and on this screen.
-            await fastShots("fast-single-8-give-up", taps: 8, shots: 8) { c in
+            await fastShots("fast-single-8-give-up", taps: 8, shots: 8, lossExpected: true) { c in
                 [Self.same("“Photo not saved” warning on the camera", true, c.cam?.warnings.contains { $0.id == "save" }),
                  Self.same("“Photo not saved” warning on this screen", true, c.shown?.warnings.contains { $0.id == "save" })]
             }
@@ -848,13 +926,17 @@ final class ControlsTest {
             [Self.same("mode", .single, c.cam?.captureMode)]
         }
         if raw {
+            await openMore()
             await step("shutter-setup-raw-on") { await self.choose("RAW", true) } expect: { c in
                 [Self.same("RAW", true, c.cam?.rawEnabled)]
             }
+            await closeMore()
             await fastShots("fast-raw-4", taps: 4, shots: 4)
+            await openMore()
             await step("shutter-setup-raw-off-again") { await self.choose("RAW", false) } expect: { c in
                 [Self.same("RAW", false, c.cam?.rawEnabled)]
             }
+            await closeMore()
         } else {
             await step("fast-raw-4") { "SKIP – this camera has no RAW" }
         }
@@ -879,6 +961,8 @@ final class ControlsTest {
         d.send(.setRepeat(r))
         await sleep(1.0)
         var started = false
+        d.send(.dismissWarning("save"))
+        await sleep(0.5)
         await step("repeat-3-with-timelapse", settle: 2.0,
                    until: { !$0.isRepeating && !$0.isBusy && ($0.pendingSaves ?? 0) == 0 }, maxWait: 60) {
             if let err = await self.tap("Shutter") { return err }
@@ -888,7 +972,9 @@ final class ControlsTest {
             }
             return started ? nil : "the Repeat run did not start within 3 s"
         } expect: { c in
-            [Self.same("run finished", false, c.cam?.isRepeating)]
+            let lost = c.cam?.warnings.first { $0.id == "save" }
+            return [Self.same("run finished", false, c.cam?.isRepeating),
+                    Check(what: "no photo lost", expected: "no “Photo not saved” warning", actual: lost?.text ?? "none", ok: lost == nil)]
         }
     }
 
@@ -986,6 +1072,129 @@ final class ControlsTest {
         d.send(.setups(.deleteConfiguration(name: name)))
         if let t = initial.tapAction { _ = await choose("Tap", t) }
         d.send(.unlock)
+    }
+
+    // MARK: Overlays (operator 2026-12-11 23:34–23:36)
+
+    /// What is drawn over the photo, with the camera phone's simulated warnings on (overlays.sh): a
+    /// picture adjustment so the Enhanced button shows, a message, then the layout walk (every tab,
+    /// More…, edge taps, full screen with a message over the photo). The oracle is the always-on
+    /// "overlays on the photo" and "overlay ERROR" lines (check-layout-logs.py --expect …).
+    private func overlaySteps() async {
+        _ = await showTab(.colour)
+        _ = await showColourView(.picture)
+        await step("overlay-setup-haze-low") { await self.choose("Haze", HazeLevel.low) } expect: { c in
+            [Self.same("haze", .low, c.cam?.picture.haze)]
+        }
+        _ = await showTab(.focus)
+        // Tap = Focus + exposure, so the tap below gives its message (set B leaves "Exposure only").
+        if d.shown()?.tapAction != nil { _ = await choose("Tap", TapAction.focusAndExposure) }
+        // A message: a tap on the photo with manual focus says "Manual focus kept…".
+        await step("overlay-setup-manual-focus") { await self.tap("Focus ∞") } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus)]
+        }
+        await step("overlay-message") { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { _ in [] }
+        await layoutSteps()
+        // A message over the photo in full screen (the only place it may be on the photo, small).
+        _ = await choose("Full screen", true)
+        await sleep(1.0)
+        await step("overlay-message-full-screen") { await self.gesture("Picture tap", CGPoint(x: 0.4, y: 0.6)) } expect: { _ in [] }
+        await sleep(2.5)
+        _ = await choose("Full screen", false)
+        await sleep(1.0)
+    }
+
+    // MARK: Layout (operator 2026-12-11 23:10–23:18)
+
+    /// The photo keeps one size on every tab and Colour view and with the More… card open or closed;
+    /// the loupe's aim (area in the photo) and, on the remote, the camera's crop never move with the
+    /// layout, full screen included. The always-on log lines ("layout (…)", "loupe check (…)") are
+    /// checked by Tools/DeviceTests/check-layout-logs.py.
+    private func layoutSteps() async {
+        _ = await showTab(.focus)
+        _ = await choose("Loupe on", true)
+        await sleep(1.0)
+        // Aim away from the middle the way a finger does (a drag), so it is the user's aim.
+        if let err = await gesture("Loupe drag", CGSize(width: 0.8, height: -0.8)) {
+            await step("layout-setup-loupe") { err }
+            return
+        }
+        _ = await tap("Loupe drag end")
+        await sleep(1.0)
+        let aim = value("Loupe area") as? LoupeArea
+        let frame = ControlProbe.photoFrame
+        log("layout: photo frame \(LayoutLog.rectText(frame)), loupe aim \(aim?.logText ?? "none")")
+        var crop: (Double, Double)?
+        func same(_ c: Ctx, frameToo: Bool = true) -> [Check] {
+            let now = ControlProbe.photoFrame
+            var out = [Self.same("loupe aim", aim?.logText, (self.value("Loupe area") as? LoupeArea)?.logText)]
+            if frameToo {
+                out.append(Check(what: "photo frame", expected: LayoutLog.rectText(frame), actual: LayoutLog.rectText(now),
+                                 ok: abs(now.minX - frame.minX) < 0.6 && abs(now.minY - frame.minY) < 0.6
+                                     && abs(now.width - frame.width) < 0.6 && abs(now.height - frame.height) < 0.6))
+            }
+            if self.d.streamedLoupe, c.rb.streamLoupeOn {
+                if let crop {
+                    out.append(Self.near("camera crop x", crop.0, c.rb.streamLoupeX, 0.0005, "%.4f"))
+                    out.append(Self.near("camera crop y", crop.1, c.rb.streamLoupeY, 0.0005, "%.4f"))
+                } else {
+                    crop = (c.rb.streamLoupeX, c.rb.streamLoupeY)
+                }
+            }
+            return out
+        }
+        for tab in ControlPanel.Tab.allCases {
+            await step("layout-tab-\(tab.rawValue.lowercased())") { await self.showTab(tab) } expect: { c in same(c) }
+            if tab == .colour {
+                for view in ControlPanel.ColourView.allCases {
+                    await step("layout-colour-\(view == .picture ? "picture" : "wb")") { await self.showColourView(view) } expect: { c in same(c) }
+                    await step("layout-colour-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
+                    await step("layout-colour-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
+                }
+            }
+            if tab == .shoot {
+                await step("layout-shoot-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
+                await step("layout-shoot-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
+            }
+        }
+        // Taps in the margins beside the photo change nothing (operator 23:18); "tap ignored:
+        // outside the photo" is counted by check-layout-logs.py. Each tap goes to the middle of a
+        // real margin, read from where the screen put the photo: where the photo reaches an edge
+        // there is no margin, and a tap there is a real tap on the photo (with Tap = Focus it
+        // refocused: device pass 2026-12-12 02:53, R92/R93, C92/C93). Such an edge is a SKIP.
+        func marginTaps(_ name: String, frameToo: Bool) async {
+            for label in ["left", "right", "top", "bottom"] {
+                await step("layout-\(name)-tap-\(label)-edge", settle: 1.0) {
+                    guard let r = self.value("Photo in screen") as? CGRect, r.width > 0 else {
+                        return "control “Photo in screen” not on screen"
+                    }
+                    let margin: CGFloat, p: CGPoint
+                    switch label {
+                    case "left": margin = r.minX; p = CGPoint(x: r.minX / 2, y: r.midY)
+                    case "right": margin = 1 - r.maxX; p = CGPoint(x: (r.maxX + 1) / 2, y: r.midY)
+                    case "top": margin = r.minY; p = CGPoint(x: r.midX, y: r.minY / 2)
+                    default: margin = 1 - r.maxY; p = CGPoint(x: r.midX, y: (r.maxY + 1) / 2)
+                    }
+                    if margin < 0.02 {
+                        return String(format: "SKIP – no margin at the %@: the photo reaches it (photo at %.3f,%.3f %.3fx%.3f of the screen)",
+                                      label, r.minX, r.minY, r.width, r.height)
+                    }
+                    return await self.gesture("Screen tap", p)
+                } expect: { c in
+                    same(c, frameToo: frameToo) + [Self.near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f")]
+                }
+            }
+        }
+        await marginTaps("normal", frameToo: true)
+        // Full screen changes the photo's size by design; the aim and the crop must not move.
+        await step("layout-full-screen-on") { await self.choose("Full screen", true) } expect: { c in same(c, frameToo: false) }
+        await marginTaps("full-screen", frameToo: false)
+        await step("layout-full-screen-off") { await self.choose("Full screen", false) } expect: { c in same(c) }
+        // Back to the middle as a user does (double-tap), then off.
+        _ = await tap("Loupe double-tap")
+        await sleep(0.5)
+        _ = await choose("Loupe on", false)
+        _ = await showTab(.focus)
     }
 
     private func screenSteps(_ initial: RemoteState) async {
