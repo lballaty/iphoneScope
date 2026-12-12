@@ -1,26 +1,24 @@
 //
 // File: DigiScope/AssistantControl.swift
-// Description: The assistant side of the command layer (build 5, AI assistants phase 1). Siri, Shortcuts
-//              and Spotlight act through App Intents (AssistantIntents.swift); each intent calls one
-//              handler here. A handler checks the camera's state, sends ordinary RemoteCommands (on the
-//              camera phone straight to CameraModel.handle, on a remote over the link), waits until the
-//              camera's state shows the change, and answers with what changed ("Zoom 4.0× (was 2.0×)").
-//              Nothing here adds camera behaviour: the same commands as the on-screen controls.
-//              Every request and its result is logged as asked by "Siri/Shortcuts" (always-on log, with
-//              typed names hidden; see AssistantText.swift). No handler deletes anything or sends data off
-//              the phones.
-//              Cold start: when the request itself opened justScope, the camera gets longer to start (the
-//              remote longer to reconnect), and the wait is logged. Long actions (a timer, Steady, a stack):
-//              the answer comes within a few seconds ("started; I'll let you know"), and AssistantFollowUp
-//              watches on, logs the outcome, posts a quiet notification and keeps it for the status answer.
+// Description: The assistant handlers (build 5, AI assistants phase 1), free of UIKit so the same code runs in
+//              the app (Siri, Shortcuts, Spotlight through AssistantIntents.swift) and in the Mac connector
+//              (Tools/MacConnector, MCP tools for Claude and others). Each handler checks the camera's state,
+//              sends ordinary RemoteCommands through the platform's AssistantTarget (on a phone:
+//              AssistantBridge.swift; on the Mac: the connector's link), waits until the camera's state shows
+//              the change, and answers with what changed ("Zoom 4.0× (was 2.0×)"). Nothing here adds camera
+//              behaviour: the same commands as the on-screen controls. Every request and its result is logged
+//              with its source (always-on log, typed names hidden; see AssistantText.swift). No handler
+//              deletes anything or sends data off the phones.
+//              Long actions (a timer, Steady, a stack): the answer comes within a few seconds ("started;
+//              I'll let you know"), and AssistantFollowUp watches on, logs the outcome, notifies through the
+//              platform and keeps it for the status answer.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-11
-// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): cold start, long actions, typed names hidden in the log
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): UIKit-free core shared with the Mac
+//               connector (phone parts moved to AssistantBridge.swift); cold start, long actions, typed names hidden
 //
 
 import Foundation
-import UIKit
-import UserNotifications
 
 /// A request the camera can't carry out, with the reason in the user's words.
 struct AssistantError: Error, LocalizedError, CustomStringConvertible {
@@ -39,7 +37,7 @@ enum AssistantDelay: Equatable {
     var shutterDelay: Int {
         switch self {
         case .now: return 0
-        case .whenSteady: return CameraModel.steadyDelay
+        case .whenSteady: return AssistantCamera.steadyDelay
         case .seconds(let s): return max(0, s)
         }
     }
@@ -69,178 +67,36 @@ enum AssistantFocus: String, CaseIterable {
     case infinity
 }
 
-/// Where assistant requests go: this phone's camera, or the camera phone through this remote.
+/// Where the handlers' requests go (a phone's camera or link, or the Mac connector's link).
 @MainActor
-final class AssistantBridge {
-    static let shared = AssistantBridge()
-
-    /// The source written in the logs for every assistant request.
-    static let source = AssistantText.source
-
-    /// How long a request waits for a camera: the app was already open; the request opened it on the
-    /// camera phone (the camera starts in 1–3 s); or on a remote (it must also find and join the
-    /// camera phone: 1–12 s on 2026-12-12, a silent nearby camera costing ~10 s).
-    static let warmTimeout = 8.0
-    static let coldCameraTimeout = 15.0
-    static let coldRemoteTimeout = 25.0
-    /// A request this soon after the process started counts as a cold start.
-    static let coldStartWindow = 30.0
-
-    /// When this app process started (kernel's record), to tell a cold start from an open app.
-    static let processStart: Date = {
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
-        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return Date() }
-        let t = info.kp_proc.p_un.__p_starttime
-        return Date(timeIntervalSince1970: Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000)
-    }()
-
-    private weak var camera: CameraModel?
-    private weak var cameraLink: RemoteLink?
-    private weak var remoteLink: RemoteLink?
-
-    /// The camera screen is showing (camera phone).
-    func attachCamera(_ camera: CameraModel, link: RemoteLink) {
-        self.camera = camera
-        cameraLink = link
-        remoteLink = nil
-        note("assistant: camera phone ready for Siri/Shortcuts")
-        // Siri learns the saved configuration names ("Load <name> in justScope").
-        JustScopeShortcuts.updateAppShortcutParameters()
-    }
-
-    /// The remote screen is showing (remote phone or iPad).
-    func attachRemote(_ link: RemoteLink) {
-        remoteLink = link
-        camera = nil
-        cameraLink = nil
-        note("assistant: remote ready for Siri/Shortcuts (requests go to the camera phone over the link)")
-    }
-
-    /// A screen closed; only its own registration is removed (the next screen may have registered first).
-    func detachCamera(_ camera: CameraModel) {
-        if self.camera === camera { self.camera = nil; cameraLink = nil }
-    }
-
-    func detachRemote(_ link: RemoteLink) {
-        if remoteLink === link { remoteLink = nil }
-    }
-
-    /// "camera phone" or "remote", for logs and answers.
-    var phone: String {
-        if camera != nil { return "camera phone" }
-        if remoteLink != nil { return "remote" }
-        return "no screen"
-    }
-
-    /// The camera's state as this phone has it now (nil: no camera available).
-    var state: RemoteState? {
-        if let camera {
-            if case .running = camera.status { return camera.snapshot }
-            return nil
-        }
-        if let remoteLink, remoteLink.connectedPeer != nil { return remoteLink.remoteState }
-        return nil
-    }
-
-    /// The camera's latest readback (controls-test step check) as this phone has it (assistant sweep).
-    var readback: ControlsReadback? {
-        if let camera { return camera.controlsReadback }
-        return remoteLink?.remoteState?.controlsReadback
-    }
-
+protocol AssistantTarget: AnyObject {
+    /// "camera phone", "remote" or "Mac connector", for logs and answers.
+    var phone: String { get }
+    /// The camera's state now (nil: no camera available).
+    var state: RemoteState? { get }
     /// Connection in words, for the status answer.
-    var connection: String {
-        if camera != nil {
-            if let peer = cameraLink?.connectedPeer { return "remote \(peer) connected" }
-            return "no remote connected"
-        }
-        if let remoteLink {
-            if let peer = remoteLink.connectedPeer { return "connected to camera phone \(peer)" }
-            if let busy = remoteLink.cameraBusyWith { return "camera phone is connected to another remote (\(busy))" }
-            return "not connected to a camera phone"
-        }
-        return "justScope screen not open"
-    }
-
-    /// Carries out a command as the on-screen control would, marked as asked by Siri/Shortcuts.
-    func send(_ command: RemoteCommand) {
-        if let camera {
-            camera.handle(command, from: Self.source)
-        } else if let remoteLink {
-            remoteLink.send(command, source: "\(Self.source) on the remote")
-        }
-    }
-
-    /// Waits for a camera: the app may just have been opened by the request (the camera takes a
-    /// moment to start, the remote a moment to reconnect).
-    func ready(timeout asked: Double? = nil) async throws -> RemoteState {
-        let start = Date()
-        let appAge = start.timeIntervalSince(Self.processStart)
-        // Cold start: the request opened justScope (the process is young, or no screen has shown yet).
-        let cold = appAge < Self.coldStartWindow || (camera == nil && remoteLink == nil)
-        let isRemote = remoteLink != nil || (camera == nil && (DeviceKind.isPad || UserDefaults.standard.bool(forKey: "isRemoteMode")))
-        let timeout = asked ?? (cold ? (isRemote ? Self.coldRemoteTimeout : Self.coldCameraTimeout) : Self.warmTimeout)
-        if let s = state {
-            if cold { note(String(format: "assistant: cold start: camera ready at once (app started %.1f s before the request)", appAge)) }
-            return s
-        }
-        while Date().timeIntervalSince(start) < timeout {
-            if let s = state {
-                note(String(format: "assistant: camera ready after %.1f s (%@; app started %.1f s before the request; on the %@)",
-                            Date().timeIntervalSince(start), cold ? "cold start" : "app was open", appAge, phone))
-                return s
-            }
-            try? await Task.sleep(nanoseconds: 200_000_000)
-        }
-        note(String(format: "assistant: camera NOT ready after %.0f s (%@; app started %.1f s before the request; %@)",
-                    timeout, cold ? "cold start" : "app was open", appAge, connection))
-        if let camera {
-            switch camera.status {
-            case .denied: throw AssistantError("Camera access is off. Turn it on in Settings → justScope.")
-            case .failed(let text): throw AssistantError("The camera isn't working: \(text)")
-            default: throw AssistantError("The camera didn't start within \(Int(timeout)) seconds.")
-            }
-        }
-        if remoteLink != nil { throw AssistantError("This remote isn't connected to a camera phone (\(connection)).") }
-        throw AssistantError("Open justScope first: the camera or remote screen must be showing.")
-    }
-
+    var connection: String { get }
+    /// Carries out a command as the on-screen control would, marked with this target's source.
+    func send(_ command: RemoteCommand)
+    /// Waits for a camera (nil: the target's own timeout); throws with the reason when there is none.
+    func ready(timeout: Double?) async throws -> RemoteState
     /// Polls the camera's state until `done` holds or the time is up; returns the last state seen.
-    func wait(_ timeout: Double, until done: (RemoteState) -> Bool) async -> (ok: Bool, state: RemoteState?) {
-        let start = Date()
-        var last = state
-        repeat {
-            if let s = state {
-                last = s
-                if done(s) { return (true, s) }
-            }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        } while Date().timeIntervalSince(start) < timeout
-        return (false, last)
-    }
-
-    /// One log line: always in the always-on log (typed names in curly quotes are hidden there, see
-    /// AssistantText), and in the test-mode log when diagnostics are on.
-    func note(_ text: String) {
-        CaptureDiagnostics.mark(text)
-    }
-
-    /// Shows a short note on this phone's screen (camera phone: also mirrored to its remote).
-    func showOnScreen(_ text: String) {
-        camera?.show(text)
-    }
+    func wait(_ timeout: Double, until done: (RemoteState) -> Bool) async -> (ok: Bool, state: RemoteState?)
+    /// One log line (the platform's always-on log).
+    func note(_ text: String)
+    /// A short note on the screen of the phone this target belongs to (nothing on the Mac).
+    func showOnScreen(_ text: String)
 }
 
-/// The handlers behind every App Intent (and the in-app assistant sweep). Each returns what changed,
-/// in words, or throws an AssistantError saying why nothing changed.
+extension AssistantTarget {
+    func ready() async throws -> RemoteState { try await ready(timeout: nil) }
+}
+
 /// Long requests answered before they finished: watches the camera until done, then logs the outcome
-/// with its time, posts a quiet notification and keeps it for the status answer. Notifications are
-/// asked for as provisional (no permission prompt: they arrive quietly in Notification Center, and
-/// show as a banner while justScope is open). Nothing is sent off the phone.
+/// with its time, notifies through the platform (a quiet notification on a phone) and keeps it for the
+/// status answer.
 @MainActor
-final class AssistantFollowUp: NSObject, UNUserNotificationCenterDelegate {
+final class AssistantFollowUp {
     static let shared = AssistantFollowUp()
 
     struct Entry {
@@ -249,13 +105,13 @@ final class AssistantFollowUp: NSObject, UNUserNotificationCenterDelegate {
         var at: Date
     }
 
-    /// A request still being watched, and the last request's outcome (this launch only).
+    /// A request still being watched, and the last request's outcome (this run only).
     private(set) var pending: (request: String, since: Date)?
     private(set) var last: Entry?
-    /// Follow-ups finished in this launch (the assistant sweep waits on it).
+    /// Follow-ups finished in this run (the assistant sweep waits on it).
     private(set) var finished = 0
 
-    private var bridge: AssistantBridge { .shared }
+    private var bridge: any AssistantTarget { AssistantPlatform.target }
 
     func record(_ request: String, _ result: String) {
         last = Entry(request: request, result: result, at: Date())
@@ -272,52 +128,29 @@ final class AssistantFollowUp: NSObject, UNUserNotificationCenterDelegate {
             if self.pending?.since == since { self.pending = nil }
             self.last = Entry(request: request, result: text, at: Date())
             self.finished += 1
-            let sent = await self.notify(text)
+            let sent = await AssistantPlatform.notify(text)
             self.bridge.note(String(format: "assistant: %@ follow-up after %.1f s: %@ (notification %@)",
                                     request, seconds, text, sent))
-            self.bridge.showOnScreen("Siri: \(text)")
+            self.bridge.showOnScreen("\(AssistantPlatform.speaker): \(text)")
         }
     }
 
-    /// "In progress: …" or "Last Siri request: … (2 min ago)", for the status answer.
+    /// "In progress: …" or "Last request: … (2 min ago)", for the status answer.
     func statusText(now: Date = Date()) -> String? {
         if let p = pending {
             return "In progress: \(p.request), asked \(RepeatSettings.clock(Int(now.timeIntervalSince(p.since)))) ago."
         }
         guard let l = last else { return nil }
         let ago = Int(now.timeIntervalSince(l.at))
-        return "Last Siri request: \(l.request) – \(l.result) (\(ago < 60 ? "\(ago) s" : "\(ago / 60) min") ago)."
-    }
-
-    /// Posts the outcome as a quiet notification; returns what happened, for the log.
-    private func notify(_ text: String) async -> String {
-        let center = UNUserNotificationCenter.current()
-        center.delegate = self
-        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .provisional])) ?? false
-        let settings = await center.notificationSettings()
-        guard granted || settings.authorizationStatus == .provisional || settings.authorizationStatus == .authorized else {
-            return "not allowed (\(settings.authorizationStatus.rawValue))"
-        }
-        let content = UNMutableNotificationContent()
-        content.title = "justScope"
-        content.body = text
-        do {
-            try await center.add(UNNotificationRequest(identifier: "assistant-\(UUID().uuidString)", content: content, trigger: nil))
-            return settings.authorizationStatus == .provisional ? "sent quietly" : "sent"
-        } catch {
-            return "failed: \(error.localizedDescription)"
-        }
-    }
-
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
-        -> UNNotificationPresentationOptions {
-        [.banner, .list]
+        return "Last \(AssistantPlatform.speaker) request: \(l.request) – \(l.result) (\(ago < 60 ? "\(ago) s" : "\(ago / 60) min") ago)."
     }
 }
 
+/// The handlers behind every App Intent and connector tool (and the in-app assistant sweep). Each returns
+/// what changed, in words, or throws an AssistantError saying why nothing changed.
 @MainActor
 enum AssistantActions {
-    private static var bridge: AssistantBridge { .shared }
+    private static var bridge: any AssistantTarget { AssistantPlatform.target }
 
     /// Runs one request with its log lines: asked, then the answer or the reason it failed.
     static func run(_ name: String, _ detail: String = "", _ body: () async throws -> String) async throws -> String {
@@ -327,7 +160,7 @@ enum AssistantActions {
             let answer = try await body()
             bridge.note(AssistantText.doneLine(asked, answer: answer))
             if name != "status" { AssistantFollowUp.shared.record(asked, answer) }
-            bridge.showOnScreen("Siri: \(answer)")
+            bridge.showOnScreen("\(AssistantPlatform.speaker): \(answer)")
             return answer
         } catch {
             let reason = (error as? AssistantError)?.message ?? error.localizedDescription
@@ -408,7 +241,7 @@ enum AssistantActions {
             if s.captureMode == .video {
                 throw AssistantError("The camera is in Video mode. Say “Start video”, or set the mode to Single first.")
             }
-            if s.isBusy || (s.pendingSaves ?? 0) >= CameraModel.maxPendingSaves {
+            if s.isBusy || (s.pendingSaves ?? 0) >= AssistantCamera.maxPendingSaves {
                 throw AssistantError("The camera is busy (\(activityText(s).isEmpty ? "saving photos" : activityText(s))). Try again in a moment.")
             }
             let command = RemoteCommand.shutter(delay: delay.shutterDelay)
@@ -420,8 +253,8 @@ enum AssistantActions {
             let tracker = ShotTracker(before: s.shotsTaken)
             let taken: String
             switch s.captureMode {
-            case .burst: taken = "Burst taken (\(CameraModel.burstCount) shots, the sharpest \(CameraModel.burstKeep) kept); saving."
-            case .stack: taken = "Stack taken (\(CameraModel.stackCount) frames combined into one photo); saving."
+            case .burst: taken = "Burst taken (\(AssistantCamera.burstCount) shots, the sharpest \(AssistantCamera.burstKeep) kept); saving."
+            case .stack: taken = "Stack taken (\(AssistantCamera.stackCount) frames combined into one photo); saving."
             default: taken = "Photo taken\(s.rawEnabled ? " with RAW" : ""); saving."
             }
             bridge.send(command)

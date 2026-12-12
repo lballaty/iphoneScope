@@ -1,0 +1,203 @@
+// File: Tools/MacConnector/WireMirror.swift
+// Description: The link messages the Mac connector reads and writes, as Codable mirrors of the app's own types.
+//              The app's types live in UIKit/SwiftUI files that cannot be built on the Mac, so only what the
+//              shared handlers (DigiScope/AssistantControl.swift) use is mirrored here, with the app's exact
+//              case names, labels and field names: Swift's Codable then produces and reads the same JSON as
+//              the app (Design/Link-Transports.md, "Wire format"). Unknown fields in the camera's state are
+//              ignored, as older builds do. check-wire-contract.py compares every name here with the app's
+//              declarations (RemoteLink.swift, Setups.swift, DeviceWarnings.swift, SceneMotionDetector.swift,
+//              CameraModel.swift), so a rename in the app fails the test instead of silently breaking the
+//              connector. RepeatSettings is not mirrored: DigiScope/RepeatRun.swift is compiled as it is.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
+// Created: 2026-12-12
+import Foundation
+
+// MARK: Commands (RemoteLink.swift: enum RemoteCommand; only the cases the connector sends)
+
+enum RemoteCommand: Codable, Equatable {
+    case shutter(delay: Int)
+    case record(start: Bool, delay: Int)
+    case repeatRun(start: Bool, delay: Int)
+    case focusAtInfinity
+    case focusAndLockCentre
+    case unlock
+    case toggleExposureLock
+    case setExposureBias(Float)
+    case autoExposure
+    case setZoom(Double)
+    case frameAck
+    case setCaptureMode(CaptureMode)
+    case setMotionTrigger(MotionSensitivity)
+    case setArmed(Bool)
+    case setups(SetupAction)
+}
+
+/// RemoteLink.swift
+enum CaptureMode: String, Codable, CaseIterable {
+    case single = "Single"
+    case burst = "Burst"
+    case stack = "Stack"
+    case video = "Video"
+}
+
+/// RemoteLink.swift
+enum WhiteBalanceMode: String, Codable, CaseIterable {
+    case auto = "Auto"
+    case locked = "Lock"
+    case manual = "Manual"
+}
+
+/// SceneMotionDetector.swift
+enum MotionSensitivity: String, Codable, CaseIterable {
+    case off = "Off"
+    case low = "Low"
+    case medium = "Med"
+    case high = "High"
+}
+
+/// Setups.swift: enum SetupAction (only the cases the connector sends).
+enum SetupAction: Codable, Equatable {
+    case loadConfiguration(name: String)
+    case selectFraming(name: String)
+}
+
+// MARK: State (RemoteLink.swift: struct RemoteState; only the fields the handlers read)
+
+/// DeviceWarnings.swift
+enum WarningLevel: String, Codable {
+    case amber
+    case red
+}
+
+/// DeviceWarnings.swift
+struct DeviceWarning: Codable, Equatable {
+    var id: String
+    var level: WarningLevel
+    var text: String
+    /// DeviceWarnings.swift: DeviceWarning.preflightKinds
+    static let preflightKinds: Set<String> = ["thermal", "battery", "storage"]
+}
+
+/// Setups.swift
+struct Framing: Codable, Equatable {
+    var name: String
+    var configuration: String?
+}
+
+/// Setups.swift
+struct SetupsState: Codable, Equatable {
+    struct ConfigurationInfo: Codable, Equatable {
+        var name: String
+        var summary: String
+    }
+    var configurations: [ConfigurationInfo]
+    var framings: [Framing]
+    var selectedFraming: String?
+    var selectedConfiguration: String?
+    var configurationChanged: Bool
+    var notice: String?
+}
+
+struct RemoteState: Codable, Equatable {
+    var lensPosition: Float
+    var isFocusLocked: Bool
+    var isManualExposure: Bool
+    var isExposureLocked: Bool
+    var exposureBias: Float
+    var exposureDuration: Double
+    var iso: Float
+    var whiteBalance: WhiteBalanceMode
+    var zoom: Double
+    var maxZoom: Double
+    var rawEnabled: Bool
+    var captureMode: CaptureMode
+    var isRecording: Bool
+    var recordingSeconds: Int
+    var motionTrigger: MotionSensitivity
+    var isArmed: Bool
+    var repeatSettings: RepeatSettings
+    var isRepeating: Bool
+    var repeatShots: Int
+    var repeatNextIn: Int?
+    var repeatElapsed: Int
+    var batteryPercent: Int?
+    var countdown: Int?
+    var isWaitingForSteady: Bool
+    var isCapturing: Bool
+    var message: String?
+    var warnings: [DeviceWarning]
+    var setups: SetupsState? = nil
+    var pendingSaves: Int? = nil
+    var shotsTaken: Int? = nil
+
+    /// RemoteLink.swift: RemoteState.isBusy
+    var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
+
+    /// RemoteLink.swift: RemoteState.repeatStatusText
+    var repeatStatusText: String? {
+        guard isRepeating else { return nil }
+        let s = repeatSettings
+        var parts: [String] = []
+        if s.limitCount {
+            parts.append("Repeat \(repeatShots) of \(s.count)")
+        } else {
+            parts.append("Repeat \(repeatShots)")
+        }
+        if s.limitTime {
+            parts.append("\(RepeatSettings.clock(repeatElapsed)) of \(RepeatSettings.clock(s.minutes * 60))")
+        }
+        if let next = repeatNextIn { parts.append("next \(RepeatSettings.clock(next))") }
+        if let battery = batteryPercent { parts.append("\(battery)%") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// DeviceWarnings.swift: RemoteState.preflightQuestion(for:)
+    func preflightQuestion(for command: RemoteCommand) -> String? {
+        let starts: Bool
+        switch command {
+        case .record(let start, _), .repeatRun(let start, _): starts = start
+        case .shutter: starts = captureMode == .stack
+        default: starts = false
+        }
+        guard starts,
+              let blocking = warnings.first(where: { $0.level == .red && DeviceWarning.preflightKinds.contains($0.id) })
+        else { return nil }
+        switch blocking.id {
+        case "thermal": return "Phone too hot – start anyway?"
+        case "battery": return "Battery very low – start anyway?"
+        default: return "Almost no storage left – start anyway?"
+        }
+    }
+}
+
+extension SetupsState {
+    /// Setups.swift: SetupsState.hasConfiguration
+    func hasConfiguration(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return configurations.contains { $0.name == name }
+    }
+}
+
+/// RemoteLink.swift: the JSON of a "packet" message (kind 1); `transfer` is not used by the connector.
+struct Packet: Codable {
+    var command: RemoteCommand?
+    var state: RemoteState?
+    var busyWith: String? = nil
+    var source: String? = nil
+}
+
+/// Message kinds on the wire (RemoteLink.swift: RemoteLink.Kind): the first byte of every message.
+enum MessageKind: UInt8 {
+    case packet = 1
+    case jpegFrame = 2
+    case review = 3
+}
+
+/// The camera's numbers the handlers mention (CameraModel.swift; checked by check-wire-contract.py).
+enum AssistantCamera {
+    static let steadyDelay = -1
+    static let burstCount = 10
+    static let burstKeep = 3
+    static let stackCount = 12
+    static let maxPendingSaves = 6
+}

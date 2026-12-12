@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+# File: Tools/DeviceTests/connector-session.py
+# Description: Drives the Mac connector (justscope-connector --test-network) as an MCP client would (Claude Code's
+#              client name), against the real camera phone: camera_status (waits for the link), list_setups,
+#              set_zoom 2, set_mode burst, set_focus infinity then auto, take_photo (Single), then puts the zoom and
+#              mode back as found. Checks each answer and prints one line per step plus "SESSION PASS|FAIL".
+#              Only inside a device slot (it joins the phones' link as a remote). Usage:
+#              connector-session.py <justscope-connector> <transcript file>
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
+# Created: 2026-12-12
+import json
+import re
+import subprocess
+import sys
+import time
+
+
+def main():
+    binary, transcript = sys.argv[1], sys.argv[2]
+    proc = subprocess.Popen([binary, "--test-network"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=open(transcript + ".stderr", "w"), text=True, bufsize=1)
+    log = open(transcript, "w")
+    next_id = [0]
+    failures = []
+
+    def rpc(method, params=None):
+        next_id[0] += 1
+        msg = {"jsonrpc": "2.0", "id": next_id[0], "method": method, "params": params or {}}
+        proc.stdin.write(json.dumps(msg) + "\n")
+        proc.stdin.flush()
+        line = proc.stdout.readline()
+        log.write(f">> {json.dumps(msg)}\n<< {line}")
+        return json.loads(line)
+
+    def tool(name, args=None, expect=None, error_ok=False):
+        time.sleep(1.1)  # the connector's rate limit: one action a second
+        r = rpc("tools/call", {"name": name, "arguments": args or {}})["result"]
+        text = r["content"][0]["text"]
+        ok = (error_ok or not r["isError"]) and (expect is None or re.search(expect, text) is not None)
+        print(f"{'PASS' if ok else 'FAIL'} {name} {json.dumps(args or {})}: {text}")
+        if not ok:
+            failures.append(name)
+        return text
+
+    rpc("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-code", "version": "test"}, "capabilities": {}})
+    proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+    proc.stdin.flush()
+    started = time.time()
+    status = tool("camera_status", expect=r"Battery .*connected to camera phone")
+    print(f"INFO first answer after {time.time() - started:.1f} s")
+    zoom = float(re.search(r"zoom ([\d.]+)×", status).group(1)) if re.search(r"zoom ([\d.]+)×", status) else 1.0
+    mode = (re.search(r"Mode (\w+)", status).group(1) if re.search(r"Mode (\w+)", status) else "Single").lower()
+    tool("list_setups", expect=r"Configurations: ")
+    tool("set_zoom", {"zoom": 2}, expect=r"^Zoom 2\.0×|^Zoom is already 2\.0×")
+    tool("set_mode", {"mode": "burst"}, expect=r"Burst")
+    tool("set_focus", {"focus": "infinity"}, expect=r"infinity and locked")
+    tool("set_focus", {"focus": "auto"}, expect=r"back to auto")
+    tool("set_mode", {"mode": "single"}, expect=r"Single")
+    tool("take_photo", {"when": "now"}, expect=r"Photo taken|Photo started")
+    time.sleep(3)
+    tool("camera_status", expect=r"Battery")
+    tool("set_zoom", {"zoom": zoom}, expect=r"Zoom")
+    tool("set_mode", {"mode": mode}, expect=r"Mode")
+    proc.stdin.close()
+    proc.wait(timeout=10)
+    print("SESSION PASS" if not failures else f"SESSION FAIL ({', '.join(failures)})")
+    return 0 if not failures else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

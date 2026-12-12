@@ -1,0 +1,193 @@
+// File: Tools/MacConnector/ConnectorLink.swift
+// Description: The Mac connector as one remote on the camera phone's Network.framework link (DigiScope/NWLink.swift,
+//              unchanged). It sends a hello as role "remote" with a random ID kept on this Mac (never logged),
+//              keeps the camera's latest state, and sends commands with the source label
+//              "<assistant> (Mac connector)" so the camera phone logs them as "asked by Claude (Mac connector)".
+//              It is the AssistantTarget of the shared handlers (DigiScope/AssistantControl.swift), so every tool
+//              gives the same answers as the matching App Intent. Live frames are not acknowledged unless a tool
+//              asks for one (the camera then sends only one frame at a time: no streaming load on its battery).
+//              The camera phone must run the Network.framework link (launch argument -diagLinkTransport nw).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
+// Created: 2026-12-12
+import Foundation
+
+/// What the shared handlers use on the Mac.
+@MainActor
+enum AssistantPlatform {
+    static var target: any AssistantTarget { ConnectorTarget.shared }
+    /// "Last Mac connector request: …" in the status answer.
+    static let speaker = "Mac connector"
+
+    /// No notification on the Mac: the assistant asks camera_status for the outcome of a long request.
+    static func notify(_ text: String) async -> String {
+        "not used on the Mac (camera_status reports it)"
+    }
+}
+
+@MainActor
+final class ConnectorTarget: AssistantTarget {
+    static let shared = ConnectorTarget()
+
+    /// "Claude (Mac connector)": the label the camera phone logs; the assistant's name is reduced to a fixed set.
+    private(set) var source = "Assistant (Mac connector)"
+    private var link: NWLink?
+    private var connectedName: String?
+    private var busyWith: String?
+    private var busyRetryAfter = Date.distantPast
+    private(set) var latestState: RemoteState?
+    /// The newest live frame (JPEG) and when it came; the last photo's review payload.
+    private(set) var lastFrame: (jpeg: Data, at: Date)?
+    private(set) var lastReview: (payload: Data, at: Date)?
+    /// Packets sent, for the loopback test (source label check).
+    private(set) var sentSources: [String?] = []
+    /// Started with --no-link (tool listing and tests): never joins any link.
+    var linkDisabled = false
+
+    /// The assistant's name from the MCP client ("claude-ai", "Claude Code", …), as a fixed label.
+    static func assistantLabel(clientName: String?) -> String {
+        let n = (clientName ?? "").lowercased()
+        if n.contains("claude") { return "Claude" }
+        if n.contains("chatgpt") || n.contains("openai") || n.contains("codex") { return "ChatGPT" }
+        if n.contains("gemini") { return "Gemini" }
+        return "Assistant"
+    }
+
+    func setClient(_ clientName: String?) {
+        source = "\(Self.assistantLabel(clientName: clientName)) (Mac connector)"
+        note("connector: requests are marked \"\(source)\" on the camera phone")
+    }
+
+    /// A random ID for this Mac's connector, kept so the camera knows it again after a restart (never logged).
+    nonisolated static func installID() -> String {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("justScope Connector", isDirectory: true)
+        let file = dir.appendingPathComponent("link-id")
+        if let id = try? String(contentsOf: file, encoding: .utf8), !id.isEmpty { return id }
+        let id = String(UUID().uuidString.prefix(8))
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? id.write(to: file, atomically: true, encoding: .utf8)
+        return id
+    }
+
+    func start(installID: String = ConnectorTarget.installID()) {
+        guard !linkDisabled, link == nil else { return }
+        let link = NWLink(role: .remote, name: "Mac connector", installID: installID, attempts: LinkAttemptLog(side: "remote"))
+        link.mayConnect = { [weak self] in
+            guard let self else { return false }
+            return MainActor.assumeIsolated { Date() >= self.busyRetryAfter }
+        }
+        link.onConnected = { [weak self] name, _ in
+            MainActor.assumeIsolated {
+                self?.connectedName = name
+                self?.busyWith = nil
+                self?.note("connector: connected to camera phone \(name)")
+            }
+        }
+        link.onDisconnected = { [weak self] name in
+            MainActor.assumeIsolated {
+                self?.connectedName = nil
+                self?.latestState = nil
+                self?.note("connector: disconnected from \(name)")
+            }
+        }
+        link.onMessage = { [weak self] data, _ in
+            DispatchQueue.main.async { self?.received(data) }
+        }
+        self.link = link
+        note("connector: looking for a camera phone on \(LinkTuning.networkServiceType) (it must run -diagLinkTransport nw)")
+        link.start()
+    }
+
+    func stop() {
+        link?.stop()
+        link = nil
+        connectedName = nil
+        latestState = nil
+    }
+
+    private func received(_ data: Data) {
+        guard let first = data.first, let kind = MessageKind(rawValue: first) else { return }
+        let payload = Data(data.dropFirst())
+        switch kind {
+        case .jpegFrame:
+            lastFrame = (payload, Date())
+        case .review:
+            lastReview = (payload, Date())
+        case .packet:
+            guard let packet = try? JSONDecoder().decode(Packet.self, from: payload) else {
+                note("connector: could not read a message from the camera phone (\(payload.count) bytes) – different app versions?")
+                return
+            }
+            if let busy = packet.busyWith {
+                if busyWith != busy { note("connector: the camera phone is connected to another remote; asking again every 10 s") }
+                busyWith = busy
+                busyRetryAfter = Date().addingTimeInterval(10)
+            }
+            if let state = packet.state {
+                latestState = state
+                busyWith = nil
+            }
+        }
+    }
+
+    /// Sends a message ([kind][payload]) to the camera phone.
+    private func sendPacket(_ packet: Packet) {
+        guard let body = try? JSONEncoder().encode(packet) else { return }
+        sentSources.append(packet.source)
+        link?.send(message: Data([MessageKind.packet.rawValue]) + body)
+    }
+
+    /// Asks the camera for its next live frame (it sends one per acknowledgement).
+    func requestFrame() {
+        sendPacket(Packet(command: .frameAck))
+    }
+
+    // MARK: AssistantTarget
+
+    var phone: String { "Mac connector" }
+
+    var state: RemoteState? { connectedName != nil ? latestState : nil }
+
+    var connection: String {
+        if linkDisabled { return "Mac connector started without the link (--no-link)" }
+        if let connectedName { return "Mac connector connected to camera phone \(connectedName)" }
+        if busyWith != nil { return "the camera phone is connected to another remote (close justScope there first)" }
+        return "Mac connector not connected to a camera phone (is justScope open on it, with the Network.framework link?)"
+    }
+
+    func send(_ command: RemoteCommand) {
+        sendPacket(Packet(command: command, source: source))
+    }
+
+    func ready(timeout asked: Double?) async throws -> RemoteState {
+        let timeout = asked ?? 20
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            if let s = state {
+                let waited = Date().timeIntervalSince(start)
+                if waited > 0.3 { note(String(format: "connector: camera ready after %.1f s", waited)) }
+                return s
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        note(String(format: "connector: camera NOT ready after %.0f s (%@)", timeout, connection))
+        throw AssistantError("No camera phone: \(connection).")
+    }
+
+    func wait(_ timeout: Double, until done: (RemoteState) -> Bool) async -> (ok: Bool, state: RemoteState?) {
+        let start = Date()
+        var last = state
+        repeat {
+            if let s = state {
+                last = s
+                if done(s) { return (true, s) }
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        } while Date().timeIntervalSince(start) < timeout
+        return (false, last)
+    }
+
+    func note(_ text: String) { CaptureDiagnostics.mark(text) }
+
+    func showOnScreen(_ text: String) {}
+}
