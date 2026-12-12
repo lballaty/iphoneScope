@@ -274,12 +274,23 @@ final class DeviceWarningMonitor {
     // neither applies.
     private var meterNote: (stops: Int, locked: Bool)?
     private var darkCause: String?
+    private var darkCauseSince = Date.distantPast
     private var darkDismissed = false
+    /// The very-dark text waits this long before it shows, so the meter check (once a second, 2 s to decide)
+    /// can speak first: device test 2026-12-12 showed "Picture very dark – manual …" replaced a second later by
+    /// the meter's text, one note changing its words in front of the user.
+    static let darkNoteDelay = 3.0
 
     /// The live picture is very dark and a setting explains it ("EV −3, exposure locked"); nil: not.
     func pictureDark(_ cause: String?) {
+        if cause != darkCause { darkCauseSince = Date() }
         darkCause = cause
         updateDarkNote()
+        if cause != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.darkNoteDelay + 0.1) { [weak self] in
+                MainActor.assumeIsolated { self?.updateDarkNote() }
+            }
+        }
     }
 
     /// Manual or locked exposure far darker than the camera's meter (stops below it), or nil when it isn't.
@@ -306,7 +317,7 @@ final class DeviceWarningMonitor {
                                      meter.locked ? "The exposure was locked in brighter light."
                                                   : "A shutter and ISO set for daylight are far too dark at dusk or at night.",
                                      "If you want it dark on purpose, dismiss this."]))
-        } else if let cause = darkCause {
+        } else if let cause = darkCause, Date().timeIntervalSince(darkCauseSince) >= Self.darkNoteDelay {
             set(DeviceWarning(id: "dark", level: .amber, text: "Picture very dark – \(cause)",
                               symbol: "moon.haze", dismissible: true,
                               tips: ["Set EV back towards 0 (Expo).", "Tap Auto in Expo to let the camera expose again.",

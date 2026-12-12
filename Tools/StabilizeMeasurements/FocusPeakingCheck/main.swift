@@ -6,7 +6,7 @@
 //              2. response: a sharp picture gets marks, the same picture blurred gets far fewer, plain noise and flat
 //                 grey get (almost) none;
 //              3. timing at the iPhone 12's live-frame size (1504 × 1128 luma): whole picture and loupe;
-//              4. the self-check (PeakingTally.problem): nothing peaked while on, or over the 20 ms budget.
+//              4. the self-check (PeakingTally.problem): nothing peaked while on, or over 12 % of a core.
 //              Build and run (from the repo root):
 //                swiftc -O -o /tmp/peakingcheck Tools/StabilizeMeasurements/FocusPeakingCheck/main.swift \
 //                  DigiScope/FocusPeaking.swift
@@ -126,8 +126,17 @@ time("loupe", crop: CGRect(x: 0.375, y: 0.375, width: 0.25, height: 0.25), limit
 // 4. Self-check (worker-logging 2026-12-12): peaking on with nothing peaked, or over its cost budget.
 check("self-check: nothing peaked in 10 s", PeakingTally.problem(who: "camera phone", count: 0, failed: 150, total: 0)?
       .contains("no frame could be peaked") == true, "")
-check("self-check: over budget", PeakingTally.problem(who: "remote", count: 10, failed: 0, total: 0.5)?
-      .contains("costs 50.0 ms per frame") == true, "")
+check("self-check: camera phone 11.8 ms × 15 a second (device test 2026-12-12) is over budget",
+      PeakingTally.problem(who: "camera phone", count: 150, failed: 0, total: 150 * 0.0118)?
+      .contains("uses 18 % of a processor core") == true,
+      PeakingTally.problem(who: "camera phone", count: 150, failed: 0, total: 150 * 0.0118) ?? "nil")
+check("self-check: remote 10.3 ms × 7.5 a second is within budget",
+      PeakingTally.problem(who: "remote", count: 75, failed: 0, total: 75 * 0.0103) == nil, "")
+// The whole picture is peaked at most 1024 px on its long side (a guard for formats with large live frames).
+if let g = grey([UInt8](repeating: 128, count: 4032 * 3024), 4032, 3024, crop: nil) {
+    check("whole 4032 × 3024 frame peaked at most 1024 px long", max(g.width, g.height) <= FocusPeaking.wholeLongSide,
+          "\(g.width) × \(g.height)")
+}
 check("self-check: normal run is fine", PeakingTally.problem(who: "camera phone", count: 150, failed: 0, total: 0.3) == nil, "")
 var tally = PeakingTally(since: Date(timeIntervalSinceNow: -11))
 tally.failed = 150
