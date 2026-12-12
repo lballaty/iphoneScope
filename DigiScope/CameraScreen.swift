@@ -512,13 +512,28 @@ struct CameraScreen: View {
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
             topBarRow(withSetups: true)
+            // The remote-connected icon goes to the second row too: in the first row it made the bar
+            // 6 pt wider than a 320 pt phone once the iPad linked (self-check, device pass 2026-12-12 03:06).
             VStack(alignment: .leading, spacing: 4) {
                 topBarRow(withSetups: false)
-                SetupsButton(state: camera.snapshot.setups, maxWidth: 280, action: ControlProbe.action("Setups") { showSetups = true })
-                    .padding(.horizontal)
+                HStack(spacing: 8) {
+                    SetupsButton(state: camera.snapshot.setups, maxWidth: 250, action: ControlProbe.action("Setups") { showSetups = true })
+                    linkIcon
+                }
+                .padding(.horizontal)
             }
         }
         .padding(.vertical, 6)
+    }
+
+    /// Green antenna while a remote is linked.
+    @ViewBuilder
+    private var linkIcon: some View {
+        if let peer = link.connectedPeer {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .foregroundStyle(.green)
+                .accessibilityLabel("Remote connected: \(peer)")
+        }
     }
 
     private func topBarRow(withSetups: Bool) -> some View {
@@ -526,11 +541,7 @@ struct CameraScreen: View {
             badge("AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
             badge("WB", on: camera.whiteBalance != .auto)
-            if let peer = link.connectedPeer {
-                Image(systemName: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(.green)
-                    .accessibilityLabel("Remote connected: \(peer)")
-            }
+            if withSetups { linkIcon }
             Spacer(minLength: 4)
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, action: ControlProbe.action("Setups") { showSetups = true })

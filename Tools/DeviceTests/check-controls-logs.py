@@ -79,8 +79,17 @@ def main():
             if m and m.group(1) in steps:
                 steps[m.group(1)][key] = True
 
+    # A step the test itself SKIPped (e.g. no margin at that edge) stops before its readback.
+    skipped = set()
+    for e in cam + rem:
+        m = re.search(r"controls test \((?:remote|camera phone)\): step (\S+) SKIP", e["event"])
+        if m:
+            skipped.add(m.group(1))
+
     fails = []
     for sid in order:
+        if sid in skipped:
+            continue
         s = steps[sid]
         problems = []
         if "readback" not in s:
@@ -98,7 +107,7 @@ def main():
 
     results = [e["event"] for e in cam + rem if re.search(r"controls test \((remote|camera phone)\): (step \S+ (PASS|FAIL|SKIP)|summary|RESULT)", e["event"])]
     test_fails = [r for r in results if " FAIL" in r and "summary" not in r and "RESULT" not in r]
-    print(f"steps seen on the camera phone: {len(order)}; log cross-check problems: {len(fails)}; test step FAILs: {len(test_fails)}")
+    print(f"steps seen on the camera phone: {len(order)} ({len(skipped)} skipped by the test); log cross-check problems: {len(fails)}; test step FAILs: {len(test_fails)}")
     for f in fails:
         print("LOG FAIL " + f)
     for r in results:
