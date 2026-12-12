@@ -76,6 +76,7 @@ struct CameraScreen: View {
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
+                Task { @MainActor in await model.runExposureProbeIfAsked() }
                 // Diagnostics: -diagAutoExposure YES sets auto exposure at EV 0 (short shutter times) for
                 // capture experiments. These are saved like a user's change, so use it only inside a
                 // settings backup/restore. (The capture mode comes from -diagCaptureMode, which the
