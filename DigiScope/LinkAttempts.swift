@@ -65,6 +65,31 @@ enum LinkTuning {
     /// How this device appears on the other one: iOS gives apps only "iPhone" or "iPad" as the
     /// device name, so the model is added ("iPhone 12"), and "Simulator" for a simulator, so a remote
     /// can see which camera it is connected to (operator's iPad joined a simulator, 2026-12-11).
+    /// The camera phone's ID, advertised with it so a remote can find the one it last used: from iOS's
+    /// per-app device identifier, so a camera phone stores no setting for it (a stored one broke the found-state
+    /// diff, 2026-12-12 01:05). "camera" if iOS has none.
+    static let cameraID: String = String((UIDevice.current.identifierForVendor?.uuidString ?? "camera").prefix(8))
+
+    /// Remote: how long a camera may take to answer an invitation before the remote tries another camera in
+    /// view (lead NEXT 2026-12-12 01:08: a camera that never answered cost ~10.6 s on every launch, 00:57–01:01),
+    /// and how long such a camera is then skipped.
+    static let answerWait = 2.0
+    static let silentSkip = 30.0
+
+    /// Test only (-diagLinkPreferCamera NAME): try this camera first, ahead of the last one used (the decoy test).
+    static var preferredCameraForTest: String? {
+        CaptureDiagnostics.isEnabled ? UserDefaults.standard.string(forKey: "diagLinkPreferCamera") : nil
+    }
+
+    /// Remote: which of the cameras in view to try (index into `cameras`, most recently found last): the test's
+    /// choice, then the camera last connected to (by ID, else by name), else the most recently found.
+    static func pick(_ cameras: [(name: String, id: String?)]) -> Int? {
+        guard !cameras.isEmpty else { return nil }
+        if let wanted = preferredCameraForTest, let i = cameras.firstIndex(where: { $0.name == wanted }) { return i }
+        if let last = LastCamera.load(), let i = cameras.lastIndex(where: { last.matches(name: $0.name, id: $0.id) }) { return i }
+        return cameras.count - 1
+    }
+
     static var peerName: String {
         #if targetEnvironment(simulator)
         let model = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "device"
@@ -152,6 +177,34 @@ enum LinkTuning {
     }
 }
 
+/// Remote: the camera phone it last connected to, tried first next time (UserDefaults "linkLastCamera",
+/// "name<TAB>id"). Logged when it changes; the device tests put the key back as found (UITestSupport).
+struct LastCamera: Equatable {
+    static let key = "linkLastCamera"
+    var name: String
+    var id: String?
+
+    static func load() -> LastCamera? {
+        guard let text = UserDefaults.standard.string(forKey: key) else { return nil }
+        let parts = text.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        guard let name = parts.first, !name.isEmpty else { return nil }
+        return LastCamera(name: name, id: parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil)
+    }
+
+    /// By ID when both sides have one (several phones can share a name), by name otherwise.
+    func matches(name: String, id: String?) -> Bool {
+        if let id, let mine = self.id { return id == mine }
+        return name == self.name
+    }
+
+    /// Main: stores it (only when it changed) and logs it.
+    func remember() {
+        guard LastCamera.load() != self else { return }
+        UserDefaults.standard.set("\(name)\t\(id ?? "")", forKey: Self.key)
+        CaptureDiagnostics.mark("link: last camera is now \(name) \(id ?? "-") (tried first next time)")
+    }
+}
+
 /// One connection attempt, on either side, from invitation to connected or given up.
 /// Main thread only.
 final class LinkAttemptLog {
@@ -164,10 +217,15 @@ final class LinkAttemptLog {
     private var searchStarted = Date()
     private var connectedSince: Date?
     private let side: String
+    /// Time spent since starting to look on attempts the other phone never answered (self-check).
+    private var lostToSilent: TimeInterval = 0
+    static let lostLimit: TimeInterval = 5
 
     init(side: String) { self.side = side }
 
     var isActive: Bool { started != nil }
+    /// The attempt in progress has been answered (the camera accepted).
+    var answered: Bool { reachedConnecting }
 
     private static func ms(since date: Date?) -> Int {
         guard let date else { return 0 }
@@ -179,6 +237,7 @@ final class LinkAttemptLog {
         number = 0
         started = nil
         connectedSince = nil
+        lostToSilent = 0
     }
 
     /// An invitation sent (remote) or accepted (camera).
@@ -208,6 +267,12 @@ final class LinkAttemptLog {
             CaptureDiagnostics.mark("link \(side) attempt \(number): \(peer) connecting +\(Self.ms(since: started)) ms")
         case .connected:
             CaptureDiagnostics.mark("link \(side) attempt \(number): \(peer) CONNECTED +\(Self.ms(since: started)) ms (\(Self.ms(since: searchStarted)) ms after \(side == "remote" ? "starting to look" : "the link was free"))")
+            if lostToSilent > 0 {
+                // Self-check (lead NEXT 2026-12-12 01:08): time lost on cameras that never answered.
+                CaptureDiagnostics.mark(String(format: "link self-check%@: %.1f s lost on cameras that never answered (limit %.0f s)",
+                                               lostToSilent > Self.lostLimit ? " FAILED" : "", lostToSilent, Self.lostLimit))
+                lostToSilent = 0
+            }
             started = nil
             connectedSince = Date()
             connectedPeer = peer
@@ -224,6 +289,7 @@ final class LinkAttemptLog {
                 connectedPeer = nil
                 searchStarted = Date()
                 number = 0
+                lostToSilent = 0
             } else {
                 CaptureDiagnostics.mark("link \(side): leftover connection from \(peer) ended (not the current \(connectedPeer ?? self.peer))")
             }
@@ -234,8 +300,9 @@ final class LinkAttemptLog {
 
     /// The attempt ended without connecting, for a reason this side knows (timer, stop, …).
     func end(_ reason: String) {
-        guard started != nil else { return }
+        guard let began = started else { return }
         CaptureDiagnostics.mark("link \(side) attempt \(number): ended after \(Self.ms(since: started)) ms – \(reason)")
+        if !reachedConnecting { lostToSilent += Date().timeIntervalSince(began) }
         started = nil
     }
 }

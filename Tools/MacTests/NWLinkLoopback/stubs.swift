@@ -8,6 +8,16 @@ import MultipeerConnectivity
 enum LinkTuning {
     static var inviteTimeout = 10.0
     static var networkServiceType = "_dscope-test._tcp"
+    static let answerWait = 2.0
+    static let silentSkip = 30.0
+    /// Set by the test (the app reads -diagLinkPreferCamera); the app's last-camera memory is not used here.
+    static var preferredCameraForTest: String?
+    /// Same rule as the app's LinkTuning.pick, minus the stored last camera.
+    static func pick(_ cameras: [(name: String, id: String?)]) -> Int? {
+        guard !cameras.isEmpty else { return nil }
+        if let wanted = preferredCameraForTest, let i = cameras.firstIndex(where: { $0.name == wanted }) { return i }
+        return cameras.count - 1
+    }
 }
 enum CaptureDiagnostics {
     static let lock = NSLock()

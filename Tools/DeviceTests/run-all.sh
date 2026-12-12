@@ -52,7 +52,9 @@ for t in ${=ONLY}; do
     transfer) zsh "$HERE/transfer.sh" ;;
     link) zsh "$HERE/link.sh" 6 mc ;;
     linknw) zsh "$HERE/link.sh" 6 nw ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter afhang transfer link linknw ui)" ;;
+    linkdecoy) zsh "$HERE/link.sh" 4 mc decoy ;;
+    linknwdecoy) zsh "$HERE/link.sh" 4 nw decoy ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter afhang transfer link linknw linkdecoy linknwdecoy ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done

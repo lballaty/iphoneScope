@@ -6,8 +6,10 @@
 #              operator's goal), and no "link self-check FAILED" line may appear (a simulator on the real link,
 #              1aa6a43). It prints each launch's attempts, times and the network state, so the test also records
 #              which case it measured (shared Wi-Fi, mixed, no network) and which link carried it.
-#              Usage: link.sh [launches] [mc|nw]  (mc = MultipeerConnectivity, the default; nw = the Network.framework
-#              peer-to-peer prototype, NWLink.swift; both phones get the same -diagLinkTransport)
+#              Usage: link.sh [launches] [mc|nw] [decoy]  (mc = MultipeerConnectivity, the default; nw = the
+#              Network.framework peer-to-peer prototype, NWLink.swift; both phones get the same -diagLinkTransport;
+#              decoy = a camera on this Mac that never answers, tried first: give-up after 2 s, connect within 3 s.
+#              The decoy advertises on the real link: run it only in your own device slot.)
 #              No photos. Part 1 is not fixed yet (2026-12-11): until it is, a FAIL on the target is expected
 #              and its numbers are the measurement.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
@@ -16,15 +18,32 @@ source "${0:A:h}/lib.sh"
 require_unlocked
 N=${1:-6}
 T=${2:-mc}
+MODE=${3:-}
+NAME="link-$T"
+EXTRA=()
+CHECK=()
+if [[ $MODE == decoy ]]; then
+  # A camera that never answers, advertised from this Mac (Tools/MacTests/LinkDecoy), tried first on purpose
+  # (-diagLinkPreferCamera): the remote must give up on it after 2 s and still connect within 3 s (lead 01:08).
+  NAME="link-$T-decoy"
+  swiftc -O "$HERE/../MacTests/LinkDecoy/decoy.swift" -o "$OUT/decoy" > "$OUT/decoy-build.txt" 2>&1 || { result "$NAME" FAIL "decoy did not build"; exit 1; }
+  "$OUT/decoy" $(( N * 40 + 60 )) > "$OUT/$NAME-decoy.txt" 2>&1 &
+  DECOY=$!
+  trap 'kill $DECOY 2>/dev/null' EXIT
+  sleep 2
+  EXTRA=(-diagLinkPreferCamera "Decoy Camera")
+  CHECK=(--decoy)
+fi
 
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-cam "camera_for_link_$T" 6 -diagLinkTransport "$T"
+cam "camera_for_${NAME}" 6 -diagLinkTransport "$T"
 for i in $(seq 1 "$N"); do
-  rem "remote_launch_${T}_$i" 40 -diagLinkTransport "$T"
+  rem "remote_launch_${NAME}_$i" 40 -diagLinkTransport "$T" "${EXTRA[@]}"
 done
-pull "$C" Documents/Diagnostics/log.jsonl "$OUT/link-$T-camera.jsonl"
-pull "$R" Documents/Diagnostics/log.jsonl "$OUT/link-$T-remote.jsonl"
-python3 -I "$HERE/check-link-logs.py" "$OUT/link-$T-camera.jsonl" "$OUT/link-$T-remote.jsonl" --since "$since" --launches "$N" > "$OUT/link-$T-check.txt"
+[[ -n $DECOY ]] && { kill $DECOY 2>/dev/null; wait $DECOY 2>/dev/null; }
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$NAME-camera.jsonl"
+pull "$R" Documents/Diagnostics/log.jsonl "$OUT/$NAME-remote.jsonl"
+python3 -I "$HERE/check-link-logs.py" "$OUT/$NAME-camera.jsonl" "$OUT/$NAME-remote.jsonl" --since "$since" --launches "$N" "${CHECK[@]}" > "$OUT/$NAME-check.txt"
 rc=$?
-first=$(head -1 "$OUT/link-$T-check.txt")
-if [[ $rc -eq 0 ]]; then result "link-$T" PASS "$first"; else result "link-$T" FAIL "$first (details $OUT/link-$T-check.txt)"; fi
+first=$(head -1 "$OUT/$NAME-check.txt")
+if [[ $rc -eq 0 ]]; then result "$NAME" PASS "$first"; else result "$NAME" FAIL "$first (details $OUT/$NAME-check.txt)"; fi

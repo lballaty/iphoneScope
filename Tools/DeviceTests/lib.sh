@@ -68,7 +68,8 @@ putback_json() {
   python3 -I - "$1" <<'EOF'
 import json, plistlib, sys
 keys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe", "cameraLoupeArea",
-        "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode"]
+        "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode",
+        "linkLastCamera"]
 with open(sys.argv[1], "rb") as f:
     p = plistlib.load(f)
 print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))

@@ -14,7 +14,7 @@ func wait(_ seconds: Double, until: () -> Bool = { false }) {
 final class Box { var connected: String?; var messages: [Data] = []; var files: [(String, String)] = []; var disconnects = 0 }
 func make(_ role: NWLink.Role, _ name: String, _ id: String, _ box: Box) -> NWLink {
     let link = NWLink(role: role, name: name, installID: id, attempts: LinkAttemptLog(side: role == .camera ? "camera" : "remote"))
-    link.onConnected = { box.connected = $0 }
+    link.onConnected = { name, _ in box.connected = name }
     link.onDisconnected = { _ in box.connected = nil; box.disconnects += 1 }
     link.onMessage = { data, _ in DispatchQueue.main.async { box.messages.append(data) } }
     link.onFileReceived = { name, url, error in
@@ -65,7 +65,27 @@ r1Again.start()
 wait(15) { r1Box.connected != nil }
 check(r1Box.connected == "Test Camera", String(format: "remote 1 back in %.2f s", Date().timeIntervalSince(again)))
 check(CaptureDiagnostics.lines.contains { $0.contains("replaces its stale connection") } || camBox.disconnects > 0, "camera replaced or dropped the stale connection")
-r1Again.stop(); camera.stop()
+r1Again.stop()
+// A camera that never answers (a Bonjour record pointing at an unreachable address), tried first on purpose: the
+// remote gives up on it after LinkTuning.answerWait and connects to the real camera (lead NEXT 2026-12-12 01:08).
+let decoy = Process()
+decoy.executableURL = URL(fileURLWithPath: "/usr/bin/dns-sd")
+decoy.arguments = ["-P", "Decoy Camera", LinkTuning.networkServiceType, "local", "9", "decoy-camera.local", "192.0.2.1", "id=decoy001"]
+decoy.standardOutput = FileHandle.nullDevice
+try? decoy.run()
+wait(2)
+LinkTuning.preferredCameraForTest = "Decoy Camera"
+let r3Box = Box()
+let r3 = make(.remote, "Test Remote 3", "rem00003", r3Box)
+let decoyStart = Date()
+r3.start()
+wait(8) { r3Box.connected != nil }
+let decoyTime = Date().timeIntervalSince(decoyStart)
+check(CaptureDiagnostics.lines.contains { $0.contains("camera Decoy Camera didn't answer in 2 s; trying Test Camera") },
+      "remote gave up on the silent decoy after 2 s")
+check(r3Box.connected == "Test Camera" && decoyTime < 3.5, String(format: "remote connected to the real camera %.2f s after starting (limit 3.5 s)", decoyTime))
+r3.stop(); decoy.terminate()
+camera.stop()
 try? FileManager.default.removeItem(at: url)
 let failed = results.filter { $0.hasPrefix("FAIL") }
 print(failed.isEmpty ? "NWLINK LOOPBACK: PASS \(results.count)/\(results.count)" : "NWLINK LOOPBACK: FAIL \(failed.count)/\(results.count)")

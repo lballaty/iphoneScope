@@ -52,6 +52,8 @@ final class NWLink {
         var fileName: String?
         var fileURL: URL?
         var fileHandle: FileHandle?
+        /// Main: the TCP connection is up (the camera answered).
+        var ready = false
 
         init(connection: NWConnection, name: String) {
             self.connection = connection
@@ -66,8 +68,8 @@ final class NWLink {
     // Callbacks to RemoteLink.
     /// Main: a camera phone is being connected to (remote), with the attempt number.
     var onConnecting: ((String, Int) -> Void)?
-    /// Main: connected to / disconnected from the other phone (its name).
-    var onConnected: ((String) -> Void)?
+    /// Main: connected to / disconnected from the other phone (its name; on connecting also its ID if known).
+    var onConnected: ((String, String?) -> Void)?
     var onDisconnected: ((String) -> Void)?
     /// Connection queue: a message ([kind][payload]) from the connected phone.
     var onMessage: ((Data, String) -> Void)?
@@ -86,9 +88,12 @@ final class NWLink {
     private let queue = DispatchQueue(label: "DigiScope.nwlink")
     private var listener: NWListener?
     private var browser: NWBrowser?
-    /// Main: camera phones seen (Bonjour name → endpoint), and the last one seen.
+    /// Main: camera phones seen (Bonjour name → endpoint, and the ID from its TXT record), in the order found
+    /// (most recent last), and the ones skipped for a while because they didn't answer (LinkTuning.answerWait).
     private var endpoints: [String: NWEndpoint] = [:]
-    private var lastFound: String?
+    private var ids: [String: String] = [:]
+    private var order: [String] = []
+    private var silentUntil: [String: Date] = [:]
     /// Main: the connected phone, and the remote's connection being made.
     private var active: Peer?
     private var attempt: Peer?
@@ -159,13 +164,17 @@ final class NWLink {
         setTarget(nil)
         peers.forEach { $0.connection.cancel() }
         endpoints.removeAll()
-        lastFound = nil
+        ids.removeAll()
+        order.removeAll()
+        silentUntil.removeAll()
     }
 
     private func startListener() {
         do {
             let listener = try NWListener(using: Self.parameters())
-            listener.service = NWListener.Service(name: name, type: LinkTuning.networkServiceType)
+            // The ID in the TXT record lets a remote find the camera it last used among several.
+            listener.service = NWListener.Service(name: name, type: LinkTuning.networkServiceType, domain: nil,
+                                                  txtRecord: NWTXTRecord(["id": installID]))
             listener.stateUpdateHandler = { state in
                 DispatchQueue.main.async { CaptureDiagnostics.mark("link (nw): listener \(state)") }
             }
@@ -180,7 +189,7 @@ final class NWLink {
     }
 
     private func startBrowser() {
-        let browser = NWBrowser(for: .bonjour(type: LinkTuning.networkServiceType, domain: nil), using: Self.parameters())
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: LinkTuning.networkServiceType, domain: nil), using: Self.parameters())
         browser.stateUpdateHandler = { state in
             DispatchQueue.main.async { CaptureDiagnostics.mark("link (nw): browser \(state)") }
         }
@@ -194,18 +203,31 @@ final class NWLink {
     // MARK: Remote side (main)
 
     private func browseChanged(_ changes: Set<NWBrowser.Result.Change>) {
+        func id(_ result: NWBrowser.Result) -> String? {
+            if case let .bonjour(txt) = result.metadata { return txt["id"] }
+            return nil
+        }
         for change in changes {
             switch change {
             case .added(let result):
                 if case let .service(found, _, _, _) = result.endpoint {
                     endpoints[found] = result.endpoint
-                    lastFound = found
-                    CaptureDiagnostics.mark("link: found \(found)")
+                    ids[found] = id(result)
+                    order.removeAll { $0 == found }
+                    order.append(found)
+                    CaptureDiagnostics.mark("link: found \(found)\(id(result).map { " \($0)" } ?? "")")
+                }
+            case .changed(_, let result, _):
+                if case let .service(found, _, _, _) = result.endpoint {
+                    endpoints[found] = result.endpoint
+                    ids[found] = id(result)
                 }
             case .removed(let result):
                 if case let .service(lost, _, _, _) = result.endpoint {
                     endpoints[lost] = nil
-                    if lastFound == lost { lastFound = endpoints.keys.first }
+                    ids[lost] = nil
+                    silentUntil[lost] = nil
+                    order.removeAll { $0 == lost }
                     CaptureDiagnostics.mark("link: lost \(lost)")
                 }
             default:
@@ -216,13 +238,32 @@ final class NWLink {
     }
 
     private func connectIfNeeded() {
-        guard role == .remote, !stopped, active == nil, attempt == nil, mayConnect?() ?? true,
-              let found = lastFound, let endpoint = endpoints[found] else { return }
+        guard role == .remote, !stopped, active == nil, attempt == nil, mayConnect?() ?? true, !order.isEmpty else { return }
+        // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
+        let now = Date()
+        let answering = order.filter { (silentUntil[$0] ?? .distantPast) <= now }
+        let pool = answering.isEmpty ? order : answering
+        guard let index = LinkTuning.pick(pool.map { ($0, ids[$0]) }), let endpoint = endpoints[pool[index]] else { return }
+        let found = pool[index]
         let connection = NWConnection(to: endpoint, using: Self.parameters())
         let peer = Peer(connection: connection, name: found)
         attempt = peer
         attempts.begin(peer: peer.tag, detail: "connecting to")
         onConnecting?(found, attempts.number)
+        // Another camera in view: don't wait out one that doesn't answer (see LinkTuning.answerWait).
+        if pool.count > 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + LinkTuning.answerWait) { [weak self] in
+                guard let self, self.attempt === peer, !peer.ready else { return }
+                self.silentUntil[found] = Date().addingTimeInterval(LinkTuning.silentSkip)
+                let others = pool.filter { $0 != found }
+                let next = LinkTuning.pick(others.map { ($0, self.ids[$0]) }).map { others[$0] } ?? "another camera"
+                CaptureDiagnostics.mark("link: camera \(found) didn't answer in \(Int(LinkTuning.answerWait)) s; trying \(next)")
+                self.attempts.end("camera didn't answer in \(Int(LinkTuning.answerWait)) s")
+                self.attempt = nil
+                peer.connection.cancel()
+                self.retrySoon()
+            }
+        }
         // Bonjour resolution over peer-to-peer Wi-Fi can sit in "preparing"; the TCP timeout covers only the
         // handshake, so the remote gives up here too and tries again.
         let limit = LinkTuning.inviteTimeout
@@ -287,7 +328,7 @@ final class NWLink {
         active = peer
         setTarget(peer)
         attempts.stateChanged(.connected, peer: peer.tag)
-        onConnected?(peer.name)
+        onConnected?(peer.name, role == .remote ? ids[peer.name] : peer.remoteID)
     }
 
     private func watch(_ peer: Peer) {
@@ -299,12 +340,16 @@ final class NWLink {
 
     private func stateChanged(_ peer: Peer, _ state: NWConnection.State) {
         switch state {
-        case .preparing:
-            if peer === attempt { attempts.stateChanged(.connecting, peer: peer.tag) }
         case .ready:
+            // "Answered": the camera accepted the TCP connection (Multipeer's "connecting"). "Preparing" is only
+            // this phone resolving the address, so it no longer counts as an answer.
+            peer.ready = true
             let hello = Hello(name: name, id: installID, role: role == .camera ? "camera" : "remote")
             if let data = try? JSONEncoder().encode(hello) { sendFrame(.hello, data, on: peer) }
-            if role == .remote, peer === attempt { connected(peer) }
+            if role == .remote, peer === attempt {
+                attempts.stateChanged(.connecting, peer: peer.tag)
+                connected(peer)
+            }
         case .waiting(let error):
             CaptureDiagnostics.mark("link (nw): \(peer.tag) waiting (\(error)); closing it to try again")
             peer.connection.cancel()

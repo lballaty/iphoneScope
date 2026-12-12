@@ -34,12 +34,20 @@ def main() -> int:
     ap.add_argument("--since", required=True)
     ap.add_argument("--launches", type=int, required=True)
     ap.add_argument("--target-ms", type=int, default=5000)
+    ap.add_argument("--decoy", action="store_true",
+                    help="a silent decoy camera was preferred: needs a 'didn't answer in 2 s' give-up and a median within 3 s")
     a = ap.parse_args()
+    if a.decoy:
+        a.target_ms = min(a.target_ms, 3000)
     cam, rem = events(a.camera_log, a.since), events(a.remote_log, a.since)
     fails, rows = [], []
 
     for side, log in (("camera", cam), ("remote", rem)):
         fails += [f"{side}: {ev}" for _, ev in log if "link self-check FAILED" in ev]
+    giveups = [ev for _, ev in rem if re.match(r"link: camera .* didn't answer in \d+ s; trying ", ev)]
+    lost = [ev for _, ev in rem if ev.startswith("link self-check") and "lost on cameras" in ev]
+    if a.decoy and not giveups:
+        fails.append("the decoy was never given up on ('didn't answer in 2 s' line missing): the 2 s rule did not run")
 
     launches, current = [], None
     for t, ev in rem:
@@ -73,6 +81,9 @@ def main() -> int:
         print("FAIL", f_)
     for r in rows:
         print("  " + r)
+    print(f"  give-ups on cameras that didn't answer: {len(giveups)}")
+    for ev in giveups[:6] + lost[:6]:
+        print("    " + ev)
     return 0 if not fails else 1
 
 
