@@ -59,13 +59,23 @@ Both get on-screen notes and logging (worker-logging).
 |---|---|---|
 | Fast connection without a shared network; "Connecting… attempt N" | worker-fieldlink | Being measured on the devices. The iOS link framework gives up at 10–11 s per attempt, and success falls the longer a device is offline. The field case (both offline) is next. |
 | "Save photos on: camera phone / remote / both", with a hash check, a queue that survives relaunch, a storage warning, and a reminder when a setup loads | worker-fieldlink | Design confirmed by the operator (`Design/Photo-Destination.md`); being built. |
-| Mac with an Apple chip as remote (iPad app on the Mac) | worker-fieldlink, after the above | Lead's as-is check first. |
+| Mac with an Apple chip as remote (iPad app on the Mac) | Lead, with worker-c76746 on preflight | Build 4 compiled on the M4 Max. Its signing profile excludes this Mac. Signed launch and the camera link are pending. |
 | Picture-based movement meter for the shake dot and Steady (the sensors can't see the tremor) | worker-steady | Built; CPU fix being verified on the device. |
 | Burst ranked by sharpness and picture movement (instead of a Sharpest-of-N mode) | worker-steady | Next. |
 | Setup recorded in every photo and video (caption plus XMP; QuickTime keys for video) | worker-steady | Design confirmed (`Design/Setup-Metadata-In-Photos.md`); groundwork done. |
 | Movable loupe (drag, double-tap to centre, tap to focus; phone, remote, iPad) | worker-loupe | Device pass 1 passed; pass 2 running. |
 | Patch-by-patch (local) alignment for shimmer | — | Not built: no gain on the 2026-12-11 material. The movement meter's shimmer log decides later. |
 | Fast shooting for moving subjects: shutter never held up, configurable burst, pre-capture (see below) | worker-steady, with the burst ranking item | Asked by the operator 2026-12-11 21:20 UTC. After build 3 ships. |
+
+### Mac and device compatibility (operator, 2026-12-12)
+
+1. **M4 Max, macOS 26.7.2.** Check the Build 4 iPad app on Apple silicon first. The unsigned build compiled. Xcode rejected the current signed build because its development profile does not include this Mac. Check for an eligible profile or obtain the account owner's approval to register this Mac by its provisioning UDID and refresh justScope's development profile. Once it launches normally, pair with the mounted iPhone 13 in an agreed slot, see live preview, send one shutter command and confirm the saved photo on the camera. [Apple device registration](https://developer.apple.com/help/account/devices/register-a-single-device/)
+2. **MacBook Air.** Confirm the chip and macOS version before choosing a build. Repeat launch, discovery, preview and shutter on the actual laptop.
+3. **Intel MacBook Pro.** The operator has a real Intel host available later via Tailscale. Evaluate an x86_64 Mac Catalyst remote first to reuse the existing iPad UI and link, and a native macOS remote sharing the link if UIKit or the current dependencies prevent that route. Record the oldest macOS version the chosen target and all its dependencies support, and confirm the host OS before choosing a deployment minimum. Build and verify the x86_64 slice, then test normal launch and local UI on the Intel host. Tailscale provides remote access to the Mac. Camera discovery, preview and shutter require a separate nearby camera test. Keep this feasibility work independent of the M4 delivery. [Apple universal macOS builds](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary)
+
+For each release, run a simulator baseline on representative newer phones. The initial matrix is iPhone 16 Pro on iOS 18.6, and iPhone 17 and iPhone 17 Pro Max on iOS 26.3.1. Check Camera and sample Remote layout, orientation behavior, and configuration persistence. Use fixtures for unavailable camera capabilities and setup fallback. Use physical iPhones 12, 13 and later 15 Pro for optics, RAW, saved dimensions and performance. Shut down each simulator immediately after its run.
+
+The M4 iPad Air joins the physical remote matrix alongside the existing iPad. Confirm its identity at connection. Coordinate a device slot, then verify discovery, live preview, portrait and landscape controls, remote shutter, and the camera's saved-photo acknowledgement. Signed Build 3 is installed for the operator's own test.
 
 ### Fast shooting for moving subjects (operator, 2026-12-11)
 
