@@ -359,6 +359,13 @@ final class RemoteLink: NSObject, ObservableObject {
 
     func start(role: Role) {
         stop()
+        // Test clean-up (diagnostics only): -diagLinkForgetInstallID YES removes this device's link ID, for a
+        // device that did not have one before a test (found-state diff, 2026-12-12).
+        if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagLinkForgetInstallID"),
+           UserDefaults.standard.object(forKey: "linkInstallID") != nil {
+            UserDefaults.standard.removeObject(forKey: "linkInstallID")
+            CaptureDiagnostics.mark("link: install ID removed (diagnostics clean-up; a new one is made only when this device invites as a remote)")
+        }
         attempts = LinkAttemptLog(side: role == .camera ? "camera" : "remote")
         attempts.searchStarting()
         LinkNetwork.shared.start()
@@ -911,8 +918,11 @@ extension RemoteLink {
     /// (connectedPeer, connectingTo, …), the same attempt log and the same message handling, so the screens,
     /// the photo transfer and the tests work unchanged on either link.
     fileprivate func startNetworkLink(role: Role) {
+        // The camera's hello needs no lasting ID: reading Self.installID creates the "linkInstallID" setting,
+        // which a camera phone never had on Multipeer (found-state diff failed, 2026-12-12 01:05).
+        let camerasID = UserDefaults.standard.string(forKey: "linkInstallID") ?? "camera"
         let link = NWLink(role: role == .camera ? .camera : .remote, name: LinkTuning.peerName,
-                          installID: Self.installID, attempts: attempts)
+                          installID: role == .camera ? camerasID : Self.installID, attempts: attempts)
         link.onConnecting = { [weak self] name, number in
             self?.connectingTo = name
             self?.connectAttempt = number
