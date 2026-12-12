@@ -40,7 +40,16 @@ cam "camera_for_${NAME}" 6 -diagLinkTransport "$T"
 for i in $(seq 1 "$N"); do
   rem "remote_launch_${NAME}_$i" 40 -diagLinkTransport "$T" "${EXTRA[@]}"
 done
-[[ -n $DECOY ]] && { kill $DECOY 2>/dev/null; wait $DECOY 2>/dev/null; }
+if [[ -n $DECOY ]]; then
+  kill $DECOY 2>/dev/null; wait $DECOY 2>/dev/null
+  # Logged so the hand-back can show the decoy was off before the devices moved on (lead CHECK 01:14).
+  if pgrep -f "dns-sd -P Decoy Camera" >/dev/null || kill -0 $DECOY 2>/dev/null; then
+    result "$NAME-decoy-stopped" FAIL "the decoy or its Bonjour helper is still running"
+  else
+    say "decoy stopped ($(tail -1 "$OUT/$NAME-decoy.txt" 2>/dev/null))"
+    result "$NAME-decoy-stopped" PASS "decoy and its Bonjour helper stopped before the next step"
+  fi
+fi
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$NAME-camera.jsonl"
 pull "$R" Documents/Diagnostics/log.jsonl "$OUT/$NAME-remote.jsonl"
 python3 -I "$HERE/check-link-logs.py" "$OUT/$NAME-camera.jsonl" "$OUT/$NAME-remote.jsonl" --since "$since" --launches "$N" "${CHECK[@]}" > "$OUT/$NAME-check.txt"
