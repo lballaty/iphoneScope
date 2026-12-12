@@ -14,7 +14,7 @@ cam setA 16 -diagSettingsTest setA
 cam checkA_relaunch 10 -diagSettingsTest check
 say "update (reinstall)"; xcrun devicectl device install app --device "$C" "$APP" >/dev/null 2>&1
 cam checkA_after_update 10 -diagSettingsTest check
-cam setB 16 -diagSettingsTest setB
+cam setB 24 -diagSettingsTest setB
 cam checkB_relaunch 10 -diagSettingsTest check
 say "update (reinstall)"; xcrun devicectl device install app --device "$C" "$APP" >/dev/null 2>&1
 cam checkB_after_update 10 -diagSettingsTest check

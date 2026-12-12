@@ -9,7 +9,7 @@
 //              and sends RemoteCommands, so both screens behave identically.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): focus ± moves one lens position (1/255)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): one panel height on every tab; Colour and Shoot short, less-used settings in a More… card
 //
 
 import SwiftUI
@@ -23,7 +23,8 @@ struct ControlPanel: View {
         case shoot = "Shoot"
     }
 
-    let state: RemoteState
+    /// `var` only so the invisible sizing copies can measure other states (manual exposure, video, …).
+    var state: RemoteState
     let send: (RemoteCommand) -> Void
     @Binding var timerSeconds: Int
     /// Remote only: thumbnail of the last photo, shown next to the shutter.
@@ -40,6 +41,12 @@ struct ControlPanel: View {
     @AppStorage("colourView") private var colourView: ColourView = .whiteBalance
     /// Diagnostics launch argument -diagShowRepeatPanel YES opens it at start (layout checks).
     @State private var showRepeat = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowRepeatPanel")
+    /// The More… card of the Colour or Shoot tab, and how it was last closed (for the log).
+    /// Diagnostics launch argument -diagShowMoreCard YES opens it at start (screenshots, layout checks).
+    @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
+    @State private var moreClosedBy = "swipe or tap outside"
+    /// The card's measured content height (its detent).
+    @State private var moreHeight: CGFloat = 260
 
     var body: some View {
         VStack(spacing: 10) {
@@ -50,13 +57,19 @@ struct ControlPanel: View {
             }
             .pickerStyle(.segmented)
 
-            Group {
-                switch tab {
-                case .focus: focusPanel
-                case .exposure: exposurePanel
-                case .colour: colourPanel
-                case .zoom: zoomPanel
-                case .shoot: shootPanel
+            // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
+            // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
+            // Colour views included, size the area to the tallest; the open tab sits at its top.
+            ZStack(alignment: .top) {
+                tallestTab
+                Group {
+                    switch tab {
+                    case .focus: focusPanel
+                    case .exposure: exposurePanel
+                    case .colour: colourPanel(colourView)
+                    case .zoom: zoomPanel
+                    case .shoot: shootPanel
+                    }
                 }
             }
             .frame(minHeight: 120, alignment: .top)
@@ -71,9 +84,123 @@ struct ControlPanel: View {
         .sheet(isPresented: $showRepeat) {
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
         }
-        // The open tab is saved; it changed on both devices in a test session with no record of
-        // why (2026-12-11), so every change is logged.
-        .onChange(of: tab) { old, new in CaptureDiagnostics.mark("panel tab \(old.rawValue) → \(new.rawValue)") }
+        .sheet(isPresented: $showMore, onDismiss: {
+            CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))")
+        }) {
+            moreCard
+        }
+        // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices
+        // in a test session with no record of why (2026-12-11), so every change is logged.
+        .onChange(of: tab) { old, new in
+            CaptureDiagnostics.mark("panel tab \(old.rawValue) → \(new.rawValue)")
+            showMore = false
+        }
+    }
+
+    // MARK: More… card
+
+    /// The Colour and Shoot tabs' less-used settings, in a card over the lower part of the screen,
+    /// so the panel keeps one height (operator 2026-12-11 23:14). Same card on both phones and the iPad.
+    private var moreButton: some View {
+        Button(action: ControlProbe.action("More", scope: probeScope) { openMore("More… button") }) {
+            HStack(spacing: 3) {
+                Text("More…")
+                // A setting inside is not at its default: never forgotten because it is hidden.
+                if hiddenChange != nil {
+                    Circle().fill(Color.yellow).frame(width: 6, height: 6)
+                }
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .fixedSize()
+        .accessibilityLabel("More settings")
+        .accessibilityValue(hiddenChange ?? "")
+        .accessibilityIdentifier("more")
+    }
+
+    /// What in this tab's card is not at its default (nil: nothing), for the mark and the log.
+    private var hiddenChange: String? {
+        var changed: [String] = []
+        switch tab {
+        case .shoot:
+            if state.rawEnabled { changed.append("RAW on") }
+            if !state.stabilizeVideo { changed.append("video stabilizing off") }
+        case .colour:
+            if state.whiteBalance == .manual { changed.append("manual white balance") }
+            let p = state.picture
+            if p.detail != 0 || p.contrast != 0 || p.shadows != 0 || p.highlights != 0 { changed.append("picture adjustments") }
+        default:
+            break
+        }
+        return changed.isEmpty ? nil : changed.joined(separator: ", ")
+    }
+
+    private func openMore(_ source: String) {
+        guard !sizingCopy, !showMore else { return }
+        CaptureDiagnostics.mark("More… card opened on the \(tab.rawValue) tab (\(source))\(hiddenChange.map { "; not at default: \($0)" } ?? "")")
+        moreClosedBy = "swipe or tap outside"
+        showMore = true
+    }
+
+    private var moreCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tab == .shoot ? "More shooting settings" : "More colour settings").font(.headline)
+                Spacer()
+                Button("Done", action: ControlProbe.action("More done", scope: probeScope) {
+                    moreClosedBy = "Done"
+                    showMore = false
+                })
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+            if tab == .shoot { shootMore } else { colourMore }
+        }
+        .padding()
+        .font(.subheadline)
+        // Exactly as tall as its contents, so it covers as little of the photo as it can (operator 23:34).
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreHeight = $0 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(moreHeight + 24)])
+        .presentationDragIndicator(.visible)
+        // The picture above stays visible and usable while the card is open.
+        .presentationBackgroundInteraction(.enabled)
+    }
+
+    /// A copy of this panel used only to measure the tabs: it registers nothing with the test probe
+    /// and is invisible, untouchable and hidden from VoiceOver.
+    /// (Internal, not private, so the screens' memberwise initializer stays usable; never set by them.)
+    var sizingCopy = false
+    private var probeScope: String { sizingCopy ? ControlProbe.sizingScope : "panel" }
+
+    /// Every tab laid over each other, invisible: as tall as the tallest. Each tab in every state that
+    /// changes its rows (auto/manual exposure, auto/manual white balance, Picture view, each capture
+    /// mode), so switching any of them never moves the picture either.
+    private var tallestTab: some View {
+        func copy(_ change: (inout RemoteState) -> Void = { _ in }) -> ControlPanel {
+            var c = self
+            c.sizingCopy = true
+            change(&c.state)
+            return c
+        }
+        return ZStack(alignment: .top) {
+            copy().focusPanel
+            copy { $0.isManualExposure = false }.exposurePanel
+            copy { $0.isManualExposure = true }.exposurePanel
+            copy { $0.whiteBalance = .auto }.colourPanel(.whiteBalance)
+            copy { $0.whiteBalance = .manual }.colourPanel(.whiteBalance)
+            copy().colourPanel(.picture)
+            copy().zoomPanel
+            ForEach(CaptureMode.allCases, id: \.self) { mode in
+                copy { $0.captureMode = mode }.shootPanel
+            }
+        }
+        .hidden()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .environment(\.controlProbeOff, true)
     }
 
     // MARK: Focus
@@ -85,12 +212,12 @@ struct ControlPanel: View {
                 send(.setLensPosition(Float($0)))
             }
             HStack {
-                Button("−", action: ControlProbe.action("Focus −", scope: "panel") { nudgeLens(-1) })
-                Button("+", action: ControlProbe.action("Focus +", scope: "panel") { nudgeLens(1) })
-                Button("∞", action: ControlProbe.action("Focus ∞", scope: "panel") { send(.setLensPosition(1)) })
+                Button("−", action: ControlProbe.action("Focus −", scope: probeScope) { nudgeLens(-1) })
+                Button("+", action: ControlProbe.action("Focus +", scope: probeScope) { nudgeLens(1) })
+                Button("∞", action: ControlProbe.action("Focus ∞", scope: probeScope) { send(.setLensPosition(1)) })
                 Spacer()
-                Button("AF centre", action: ControlProbe.action("AF centre", scope: "panel") { send(.focusAndLockCentre) })
-                Button("Auto", action: ControlProbe.action("Focus Auto", scope: "panel") { send(.unlock) })
+                Button("AF centre", action: ControlProbe.action("AF centre", scope: probeScope) { send(.focusAndLockCentre) })
+                Button("Auto", action: ControlProbe.action("Focus Auto", scope: probeScope) { send(.unlock) })
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -98,7 +225,7 @@ struct ControlPanel: View {
             if let tap = state.tapAction {
                 HStack {
                     Text("Tap").font(.caption).foregroundStyle(.secondary)
-                    Picker("Tap sets", selection: ControlProbe.binding("Tap", scope: "panel",
+                    Picker("Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
                                                                        Binding(get: { tap }, set: { send(.setTapAction($0)) }))) {
                         Text("Focus + expo").tag(TapAction.focusAndExposure)
                         Text("Focus").tag(TapAction.focusOnly)
@@ -132,7 +259,7 @@ struct ControlPanel: View {
 
     private var exposurePanel: some View {
         VStack(spacing: 10) {
-            Picker("Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: "panel", Binding(
+            Picker("Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: probeScope, Binding(
                 get: { state.isManualExposure },
                 set: { manual in
                     send(manual ? .setManualExposure(duration: state.exposureDuration, iso: state.iso) : .autoExposure)
@@ -166,9 +293,9 @@ struct ControlPanel: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Spacer(minLength: 4)
-                    Button("EV 0", action: ControlProbe.action("EV 0", scope: "panel") { send(.setExposureBias(0)) })
+                    Button("EV 0", action: ControlProbe.action("EV 0", scope: probeScope) { send(.setExposureBias(0)) })
                     Button(state.isExposureLocked ? "Unlock AE" : "Lock AE",
-                           action: ControlProbe.action("AE lock", scope: "panel") { send(.toggleExposureLock) })
+                           action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) })
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -190,14 +317,14 @@ struct ControlPanel: View {
 
     // MARK: Colour
 
-    private var colourPanel: some View {
+    private func colourPanel(_ view: ColourView) -> some View {
         VStack(spacing: 10) {
-            Picker("Colour view", selection: ControlProbe.binding("Colour view", scope: "panel", $colourView)) {
+            Picker("Colour view", selection: ControlProbe.binding("Colour view", scope: probeScope, $colourView)) {
                 ForEach(ColourView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
 
-            switch colourView {
+            switch view {
             case .whiteBalance: whiteBalanceView
             case .picture: pictureView
             }
@@ -215,16 +342,20 @@ struct ControlPanel: View {
         return VStack(spacing: 6) {
             HStack {
                 Text("Haze").frame(width: 76, alignment: .leading)
-                Picker("Haze", selection: ControlProbe.binding("Haze", scope: "panel",
+                Picker("Haze", selection: ControlProbe.binding("Haze", scope: probeScope,
                                                                Binding(get: { p.haze }, set: { level in update { $0.haze = level } }))) {
                     ForEach(HazeLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
-            stepSlider("Detail", p.detail, PictureSettings.detailRange, signed: false) { v in update { $0.detail = v } }
-            stepSlider("Contrast", p.contrast, PictureSettings.contrastRange, signed: true) { v in update { $0.contrast = v } }
-            stepSlider("Shadows", p.shadows, PictureSettings.shadowsRange, signed: false) { v in update { $0.shadows = v } }
-            stepSlider("Highlights", p.highlights, PictureSettings.highlightsRange, signed: false) { v in update { $0.highlights = v } }
+            HStack(spacing: 8) {
+                Text("Detail \(p.detail) · Contrast \(p.contrast > 0 ? "+" : "")\(p.contrast) · Shadows \(p.shadows) · Highlights \(p.highlights)")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                moreButton
+            }
         }
     }
 
@@ -244,13 +375,16 @@ struct ControlPanel: View {
 
     private var whiteBalanceView: some View {
         VStack(spacing: 10) {
-            Picker("White balance", selection: ControlProbe.binding("White balance", scope: "panel", Binding(
+            Picker("White balance", selection: ControlProbe.binding("White balance", scope: probeScope, Binding(
                 get: { state.whiteBalance },
                 set: { mode in
                     switch mode {
                     case .auto: send(.autoWhiteBalance)
                     case .locked: send(.lockWhiteBalance)
-                    case .manual: send(.setWhiteBalance(temperature: state.temperature, tint: state.tint))
+                    case .manual:
+                        send(.setWhiteBalance(temperature: state.temperature, tint: state.tint))
+                        // Manual is set with the Temp and Tint sliders, which are in the card.
+                        openMore("Manual white balance chosen")
                     }
                 }
             ))) {
@@ -258,21 +392,49 @@ struct ControlPanel: View {
             }
             .pickerStyle(.segmented)
 
-            if state.whiteBalance == .manual {
-                ValueSlider(title: "Temp", value: Double(state.temperature), range: 2500...10000,
-                            label: { String(format: "%.0fK", $0) }) {
-                    send(.setWhiteBalance(temperature: Float($0), tint: state.tint))
-                }
-                ValueSlider(title: "Tint", value: Double(state.tint), range: -100...100,
-                            label: { String(format: "%+.0f", $0) }) {
-                    send(.setWhiteBalance(temperature: state.temperature, tint: Float($0)))
-                }
-            } else {
-                Text(String(format: "Measured: %.0fK, tint %+.0f", state.temperature, state.tint))
+            HStack(spacing: 8) {
+                Text(String(format: "%@ %.0fK, tint %+.0f", state.whiteBalance == .manual ? "Set:" : "Measured:",
+                            state.temperature, state.tint))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                moreButton
             }
+        }
+    }
+
+    /// The Colour tab's sliders, in the More… card: Temp and Tint (Manual white balance), then the
+    /// picture adjustments other than Haze.
+    private var colourMore: some View {
+        let p = state.picture
+        func update(_ change: (inout PictureSettings) -> Void) {
+            var next = p
+            change(&next)
+            if next != p { send(.setPicture(next)) }
+        }
+        let manual = state.whiteBalance == .manual
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(manual ? "White balance (Manual)" : "White balance: choose Manual to set these")
+                .font(.caption).foregroundStyle(.secondary)
+            ValueSlider(title: "Temp", value: Double(state.temperature), range: 2500...10000,
+                        label: { String(format: "%.0fK", $0) }) {
+                send(.setWhiteBalance(temperature: Float($0), tint: state.tint))
+            }
+            .disabled(!manual)
+            ValueSlider(title: "Tint", value: Double(state.tint), range: -100...100,
+                        label: { String(format: "%+.0f", $0) }) {
+                send(.setWhiteBalance(temperature: state.temperature, tint: Float($0)))
+            }
+            .disabled(!manual)
+            Text("Picture adjustments (saved photos, and the Enhanced live view)")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.top, 4)
+            stepSlider("Detail", p.detail, PictureSettings.detailRange, signed: false) { v in update { $0.detail = v } }
+            stepSlider("Contrast", p.contrast, PictureSettings.contrastRange, signed: true) { v in update { $0.contrast = v } }
+            stepSlider("Shadows", p.shadows, PictureSettings.shadowsRange, signed: false) { v in update { $0.shadows = v } }
+            stepSlider("Highlights", p.highlights, PictureSettings.highlightsRange, signed: false) { v in update { $0.highlights = v } }
         }
     }
 
@@ -287,7 +449,7 @@ struct ControlPanel: View {
             HStack {
                 ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
                     let label = String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)
-                    Button(label, action: ControlProbe.action("Zoom \(label)", scope: "panel") { send(.setZoom(z)) })
+                    Button(label, action: ControlProbe.action("Zoom \(label)", scope: probeScope) { send(.setZoom(z)) })
                 }
                 Spacer(minLength: 0)
             }
@@ -300,60 +462,65 @@ struct ControlPanel: View {
 
     private var shootPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Mode").frame(width: 60, alignment: .leading)
-                Picker("Mode", selection: ControlProbe.binding("Mode", scope: "panel", enabled: !(state.isRecording || state.isRepeating),
+            // Three rows, like Focus, Expo and Zoom, so the picture keeps one size on every tab
+            // (operator 2026-12-11 23:14). RAW, Stabilize video and the mode notes are under More….
+            HStack(spacing: 8) {
+                Picker("Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
                                                                Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
                     ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .disabled(state.isRecording || state.isRepeating)
+                moreButton
             }
             repeatRow
-            HStack {
+            HStack(spacing: 8) {
                 Text("Trigger")
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .frame(width: 60, alignment: .leading)
-                Picker("Motion trigger", selection: ControlProbe.binding("Trigger", scope: "panel",
+                    .frame(width: 48, alignment: .leading)
+                Picker("Motion trigger", selection: ControlProbe.binding("Trigger", scope: probeScope,
                                                                          Binding(get: { state.motionTrigger },
                                                                                  set: { send(.setMotionTrigger($0)) }))) {
                     ForEach(MotionSensitivity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-            }
-            Toggle(isOn: ControlProbe.binding("Armed", scope: "panel", enabled: state.motionTrigger != .off,
-                                              Binding(get: { state.isArmed }, set: { send(.setArmed($0)) }))) {
-                Text("Armed: shoot when something moves")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .disabled(state.motionTrigger == .off)
-            if state.captureMode == .video {
-                Toggle(isOn: ControlProbe.binding("Stabilize video", scope: "panel", enabled: !state.isRecording,
-                                                  Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
-                    Text("Stabilize video")
+                // Armed: an on/off button (lit when on) so it fits beside the trigger at 320 pt.
+                Toggle(isOn: ControlProbe.binding("Armed", scope: probeScope, enabled: state.motionTrigger != .off,
+                                                  Binding(get: { state.isArmed }, set: { send(.setArmed($0)) }))) {
+                    Text("Armed").lineLimit(1)
                 }
-                .disabled(state.isRecording)
-            } else {
-                Toggle(isOn: ControlProbe.binding("RAW", scope: "panel", enabled: state.rawSupported && state.captureMode == .single,
-                                                  Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
-                    Text("RAW (DNG) too")
-                }
-                .disabled(!state.rawSupported || state.captureMode != .single)
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .disabled(state.motionTrigger == .off)
+                .accessibilityLabel("Armed: shoot when something moves")
             }
+        }
+    }
+
+    /// The Shoot tab's less-used settings, in the More… card.
+    private var shootMore: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope, enabled: state.rawSupported && state.captureMode == .single,
+                                              Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
+                Text("RAW (DNG) too")
+            }
+            .disabled(!state.rawSupported || state.captureMode != .single)
+            Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
+                                              Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
+                Text("Stabilize video")
+            }
+            .disabled(state.isRecording)
             Text(shootNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(3)
-                .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
     private var repeatRow: some View {
-        Button(action: ControlProbe.action("Repeat", scope: "panel", enabled: !(state.captureMode == .video || state.isRepeating)) {
+        Button(action: ControlProbe.action("Repeat", scope: probeScope, enabled: !(state.captureMode == .video || state.isRepeating)) {
             showRepeat = true
         }) {
             HStack {
@@ -382,9 +549,9 @@ struct ControlPanel: View {
         case .burst:
             return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
         case .stack:
-            return "Stack takes \(CameraModel.stackCount) photos, lines up the \(CameraModel.stackKeep) sharpest and combines them into one with much less grain. Still subjects only. No RAW."
+            return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. No RAW."
         case .video:
-            return "The shutter starts and stops a video (no sound). Picture adjustments are applied. Stabilizing smooths shake but crops slightly."
+            return "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly."
         case .single:
             break
         }
@@ -664,6 +831,8 @@ struct FullScreenControls: View {
     @Binding var loupe: Bool
     let onShutter: () -> Void
     let onExit: () -> Void
+    /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
+    var onSetEnhanced: ((Bool) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -680,6 +849,9 @@ struct FullScreenControls: View {
                     .background(.black.opacity(0.55), in: Circle())
             }
             .accessibilityLabel("Loupe")
+            if let onSetEnhanced, !state.picture.isNeutral {
+                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onSet: onSetEnhanced)
+            }
             Spacer()
             ShutterButton(state: state, action: onShutter)
         }
@@ -700,22 +872,32 @@ struct EnhancedViewChip: View {
     let paused: Bool
     let onSet: (Bool) -> Void
 
+    /// A small round button with the wand (operator 2026-12-11 23:36): filled yellow when Enhanced,
+    /// an outline when Original, greyed with a thermometer badge while the phone is hot (not tappable).
+    /// It sits off the photo: in the strip below it, or in the full-screen button row.
     var body: some View {
         let showing = enhanced && !paused
         Button(action: ControlProbe.action("Live view", enabled: !paused) { onSet(!enhanced) }) {
-            Label(paused ? "Original · hot" : (enhanced ? "Enhanced" : "Original"),
-                  systemImage: paused ? "thermometer.sun" : (enhanced ? "wand.and.stars" : "camera"))
-                .font(.caption.bold())
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .foregroundStyle(showing ? Color.black : Color.white)
-                .background(showing ? Color.yellow : Color.black.opacity(0.6), in: Capsule())
-                .overlay(Capsule().stroke(paused ? Color.orange : Color.white.opacity(showing ? 0 : 0.6), lineWidth: 1))
+            Image(systemName: "wand.and.stars")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .foregroundStyle(paused ? Color.gray : (showing ? Color.black : Color.yellow))
+                .background(Circle().fill(showing ? Color.yellow : Color.black.opacity(0.35)))
+                .overlay(Circle().stroke(paused ? Color.gray : Color.yellow, lineWidth: showing ? 0 : 1.2))
+                .overlay(alignment: .bottomTrailing) {
+                    if paused {
+                        Image(systemName: "thermometer.sun.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.orange)
+                            .offset(x: 3, y: 3)
+                    }
+                }
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .disabled(paused)
-        .accessibilityLabel("Live view")
-        .accessibilityValue(paused ? "Original while the camera phone is hot" : (enhanced ? "Enhanced" : "Original"))
+        .accessibilityIdentifier("enhancedButton")
+        .accessibilityLabel(paused ? "Enhanced view off, paused, phone hot" : (enhanced ? "Enhanced view on" : "Enhanced view off"))
         .accessibilityHint(paused ? "Comes back by itself once the phone has cooled"
                                   : "Switches both phones between the adjusted and the original picture")
     }
@@ -757,11 +939,13 @@ struct ValueSlider: View {
     /// click infinity … on the iPad … the slider doesn't move although on the phone it seems to").
     @State private var local: Double?
     @State private var dragging = false
+    @Environment(\.controlProbeOff) private var probeOff
 
     var body: some View {
         let shown = min(max(local ?? value, range.lowerBound), range.upperBound)
         // All-controls device test: what this slider shows, and its own drag path (diagnostics only).
-        let _ = ControlProbe.slider(title, shown: shown,
+        // Not from the panel's invisible sizing copies.
+        let _ = probeOff ? () : ControlProbe.slider(title, shown: shown,
                                     drag: { v in
                                         if !dragging { editingChanged(true) }
                                         moved(to: min(max(v, range.lowerBound), range.upperBound))
@@ -789,6 +973,7 @@ struct ValueSlider: View {
             CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
             local = nil
         }
+        .onDisappear { if !probeOff { ControlProbe.forgetSlider(title) } }
     }
 
     private func moved(to v: Double) {

@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts (after worker-fieldlink: choosing where photos are saved; connecting notes; worker-loupe: device test suite, all-controls and UI tests, touch logging)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -118,7 +118,8 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 - **Shake dot** (top left): how much the phone and scope are moving right now. **Green** = still, **amber** = settling, **red** = shaking. Wait for green before shooting, or use **Steady**.
 - **REC 0:12** (red, top left): a video is recording, with its length so far.
 - **ARMED** (yellow, top left): the [motion trigger](#shoot) is waiting for something to move. It turns into an orange **PAUSED** while the phone, or the whole picture, is moving (a bump, wind on the tripod); the trigger ignores that and starts watching again a second after things are still.
-- **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It is **one setting for both phones**: switching it on either phone switches both, so the remote always shows what the camera phone shows. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image, or to save battery. While the camera phone is hot, both chips read **Original · hot** and can't be switched until it cools.
+- **Enhanced / Original**: the small round **wand** button in the strip below the picture (in full screen, in the button row), shown only when a [picture adjustment](#picture-adjustments) is on. Tap it to switch the live picture between the adjusted look (**Enhanced**: the wand filled yellow) and the plain camera image (**Original**: the wand outlined). Tap back and forth to compare. It is **one setting for both phones**: switching it on either phone switches both, so the remote always shows what the camera phone shows. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image, or to save battery. While the camera phone is hot the wand is greyed with a small thermometer and can't be switched until it cools.
+- **Nothing covers the photo** if it can be helped: status, warnings, messages and the wand sit in the strip below the picture. Only in full screen, where there is no room, do they appear on the picture: small, at its top edge, warnings as icons (tap one to read it), messages for 2 seconds.
 
 ### The loupe
 
@@ -126,7 +127,8 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 
 - **Choose the area:** **drag** on the picture to move the enlarged area anywhere in the frame. The picture follows your finger, as when you move a zoomed-in photo. It stops at the edges of the frame.
 - **Back to the centre:** **double-tap** the picture.
-- **Where you are:** a small box at the bottom left shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Where you are:** a small box at the bottom left of the picture shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Only on the picture:** the loupe, its box and its label stay inside the picture, in normal and full screen. Taps and drags beside or around the picture do nothing. Switching tabs, opening More…, full screen or turning the iPad never moves the area you chose.
 - **Focus:** a **tap** in the loupe focuses (and sets the exposure) at exactly that spot in the frame, marked with a yellow square. Dragging never changes the focus.
 - Each phone has its own loupe, and each remembers its area, also after the app is closed. The camera phone's loupe only changes what you see; the remote's loupe asks the camera phone for that area without scaling it down (see [the remote](#using-a-second-iphone-as-a-remote)).
 
@@ -135,6 +137,8 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 ## The control panel
 
 The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** and **Shoot**. The **timer** and **shutter** sit underneath and are always visible.
+
+The panel is **the same height on every tab**, so the picture above it keeps one size and place: the loupe, the grid and a tap land on the same spot whichever tab is open. The Colour and Shoot tabs keep their less-used settings in a **More…** card. It opens over the lower part of the screen; close it with **Done**, a swipe down or a tap outside. A **yellow dot** on **More…** means a setting inside is not at its usual value (for example RAW on), so a hidden setting is never forgotten.
 
 ### Focus
 
@@ -175,13 +179,13 @@ Choose **Auto**, **Lock** or **Manual**.
 |---|---|
 | **Auto** | Adjusts colour continuously. Shows the colour temperature it measured. |
 | **Lock** | Keeps the current colour, so it doesn't change between shots. |
-| **Manual** | **Temp** sets the colour temperature in kelvin: lower is bluer, higher is warmer/yellower. **Tint** shifts the colour between green (−) and magenta (+). |
+| **Manual** | Opens the **More…** card with **Temp** (the colour temperature in kelvin: lower is bluer, higher is warmer/yellower) and **Tint** (between green − and magenta +). |
 
 Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch to **Lock**, and every shot in the session will match.
 
 #### Picture adjustments
 
-These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
+**Haze** is on the tab; **Detail**, **Contrast**, **Shadows** and **Highlights** are in the **More…** card (the tab shows their values). These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
 
 | Setting | What it does |
 |---|---|
@@ -201,6 +205,8 @@ Sharpening shows best in the photo itself: check it on the remote's last-photo r
 - Zoom in until the dark ring (vignette) from the eyepiece is gone. **3–4× is the sweet spot.** Measured on real digiscoped photos of the same scene, compared over the same area: fine detail rose with zoom up to 3–4× (1× 29%, 2× 88%, 3× 97%, 4× 100%), so zooming there captures more than cropping a 1× photo later. Beyond 4× it only enlarges and gets slightly softer (7.5× 90%, 15× 84%).
 
 ### Shoot
+
+On the tab: **Mode** with **More…** beside it, the **Repeat** row, and **Trigger** with the **Armed** button. In the **More…** card: **RAW (DNG) too**, **Stabilize video** and a note on the chosen mode.
 
 | Setting | What it does |
 |---|---|
@@ -296,7 +302,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
 - **Tap the picture** to focus and set the exposure at that spot (with focus set by hand, only the exposure; focus stays).
 - **Magnifier button (loupe):** the camera sends **a quarter of the frame each way, not scaled down**, so focus can be judged properly. **Drag** to move it anywhere in the frame, **double-tap** to bring it back to the centre, and **tap** to focus at that spot; the small box at the bottom left shows where the loupe is (see [The loupe](#the-loupe)). The remote remembers the loupe and its area and sends both to the camera phone each time they connect. Tap the magnifier again for the whole picture. If the camera phone has an older version of justScope, the loupe shows the centre only and the remote says so: update both.
-- **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (it is the same setting as the camera phone's chip). Shows **Original · hot** while the camera phone is hot.
+- **Enhanced / Original** wand (below the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (the same setting as the camera phone's). Greyed with a thermometer while the camera phone is hot.
 - **Phone warnings** about the **camera phone** (too hot, battery, storage, not saved, camera paused) show on the remote too, so you know without walking to the scope. Closing one with **×** closes it on both phones. See [Phone warnings](#the-camera-screen).
 - **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.
@@ -404,6 +410,7 @@ The setting is kept when the app closes. It is **not** part of a saved configura
 | **"Video skipped n frames"** | The phone couldn't keep up (often heat). Turn off picture adjustments for video, or let the phone cool. |
 | Remote stays on "Looking for a phone…" | Check that Wi-Fi and Bluetooth are on for both phones. Check that both phones run the **same version** of justScope. Check Settings → Privacy & Security → **Local Network** → justScope is on, on both phones. Then switch the remote to camera and back to remote. |
 | Remote is connected but has no picture | Wait a few seconds. If nothing appears, switch the remote to camera and back. |
+| **Manual exposure is n stops darker than the meter** (amber; or **Locked exposure …**) | A shutter and ISO set by hand (or a locked exposure) are more than 3 stops darker than what the camera's meter wants, for 2 seconds: typically a daylight setting used at dusk or at night. Tap **Auto** on the **Expo** tab for a bright picture. Tap **×** if you want it dark on purpose; it stays away until the exposure is close to the meter again. This and the "Picture very dark" note are one note: when the exposure is far below the meter, it says so; otherwise a setting that makes the picture very dark (such as a negative EV) is named. |
 | **"Picture very dark – EV −3, exposure locked"** (or manual shutter and ISO) | A setting is making the picture dark. Set EV back towards 0, or tap **Auto** in Expo. With manual exposure, use a longer shutter or a higher ISO. A dark night scene with automatic settings is not flagged. |
 | **"Long shutter (1/2 s) – live picture updates slowly"** | With a shutter of 1/4 s or longer, each live frame waits for the exposure, so the live picture smears and updates slowly. Photos are not affected. Use a shorter shutter (Expo) for a smooth live picture. |
 | Picture is too soft | Use the loupe and adjust Focus by hand. Keep zoom at 3–4×: more only enlarges. Try a faster shutter (1/250 s or faster) and **Steady** or **Burst**. Then add a little **Detail** (Colour → Picture). |
@@ -534,6 +541,7 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `SceneMotionDetector.swift` | Motion trigger: the centre 70% of each frame reduced to a 48×64 grey grid, normalised by its mean brightness, lined up with a slowly updated background (whole-picture shift found by search; 2 cells or more = phone/scope moved, start afresh), a sudden 3% change in overall brightness = light changed, start afresh; a cell changes when it differs from the background cell and its neighbours, and only cells in a solid patch count; changed cells keep their background (up to 5 s) so a new object doesn't fade. Fires when that fraction is over the sensitivity on 2 checks in a row (about 5 a second). Tested on the operator's scope photo: bumps up to 40 px, ±6 px wobble and a ±1.5 EV ramp never fire; a 150×120 px object fires at Med and High, an 80×60 px one at High. Core Image only. |
 | `CaptureDiagnostics.swift` | Log calls: `mark(_:)` writes every line to the always-on log (`level`, `capture`, file and line are optional parameters); `beginCapture`/`endCapture` give each photo, burst, stack, video and timelapse a capture ID. Test mode (launch argument `-diagCapture YES`) adds the camera's bytes, the bytes saved, metadata summaries and timing marks (`log.jsonl`) in the app's Documents folder, and the high-rate lines (armed and detect ticks, loupe moves, the 10 s load line). |
 | `DiagnosticsLog.swift` | The always-on log (see below), the previous-session check, permission, battery and thermal change logging, and the MetricKit subscriber. |
+| `ExposureProbe.swift` | The exposure warning (manual or locked exposure more than 3 stops below the camera's meter for 2 s, from `exposureTargetOffset`, checked once a second, clears above −2 stops) and low-light diagnostics: the active format's limits at start, an exposure line every 10 s (mode, shutter, ISO, offset from the meter, auto-exposure ceiling, frame durations, low-light boost, live brightness), the processing each capture asks for, and `-diagExposureProbe YES` (one change at a time, one photo each). Findings: `Design/Low-Light-Investigation.md`. |
 | `PictureChecks.swift`, `CameraPictureChecks.swift` | Live-picture checks on the camera phone: very dark picture (brightness from a 16 × 12 sample grid twice a second; below 6 % for 2 s, clear above 10 % for 1 s; note only when a setting explains it), live frame rate (below 5 fps for 2 s), long shutter (1/4 s or longer), and the lens moving while focus is locked without the app asking (warning line with old and new position). Decisions free of UIKit, tested on the Mac; notes go through `DeviceWarningMonitor` to both phones. |
 | `DiagnosticsText.swift` | The log's text rules (typed text → `‹text N›`) and self-checks; free of UIKit, tested on the Mac by `Tools/LogTests/run.sh`. |
 | `DiagnosticsSend.swift` | **View the log** (QuickLook of the text that would be sent) and **Send diagnostics**: packs the log, the MetricKit reports and `summary.txt` into a zip (on the remote with the camera phone's zip, fetched over the link) and opens Mail or the share sheet. The support address is one constant, `DiagnosticsSupport.supportAddress` (`justscope@searchingfool.com`). |

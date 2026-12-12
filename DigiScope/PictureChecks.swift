@@ -11,6 +11,8 @@
 //              - LensLockWatch: the lens moving while focus is locked, other than a move the app asked for in
 //                the last 1.5 s, is an anomaly (logged as a warning with old and new positions).
 //              - meanLuma: average of a sparse grid of 8-bit samples (the Y plane of the camera's frames).
+//              - MeterWatch: manual or locked exposure far below the camera's meter (worker-steady's low-light
+//                warning, ExposureProbe.swift), with its self-check against the measured brightness.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-11
 //
@@ -156,5 +158,49 @@ struct LensLockWatch {
         guard abs(lens - old) > Self.tolerance else { return nil }
         baseline = lens
         return (old, lens)
+    }
+}
+
+/// Manual or locked exposure far below the camera's meter (worker-steady ef9f8e4, brought to main 2026-12-12):
+/// more than 3 stops below for 2 s warns; above −2 stops, or in auto, clears (hysteresis, so it doesn't flicker).
+struct MeterWatch {
+    static let farBelow: Float = 3
+    static let clearAbove: Float = 2
+    static let warnAfter = 2.0
+
+    private(set) var farSince: Double?
+
+    struct Change: Equatable {
+        /// It has just gone far below (log the details).
+        var started = false
+        /// Show the warning with this many stops (rounded).
+        var warnStops: Int?
+        /// It was far below and is fine again (clear the warning).
+        var cleared = false
+    }
+
+    /// Once a second: `fixed` is manual or locked exposure, `offset` the camera's exposureTargetOffset (EV).
+    mutating func update(fixed: Bool, offset: Float, at t: Double) -> Change {
+        var change = Change()
+        if fixed && offset.isFinite && offset < -Self.farBelow {
+            if farSince == nil {
+                farSince = t
+                change.started = true
+            }
+            if let since = farSince, t - since >= Self.warnAfter {
+                change.warnStops = Int((-offset).rounded())
+            }
+        } else if !fixed || !offset.isFinite || offset > -Self.clearAbove {
+            change.cleared = farSince != nil
+            farSince = nil
+        }
+        return change
+    }
+
+    /// Self-check: the meter says the picture is 4+ stops too dark, yet the picture itself is bright (over 25 %
+    /// mean): one of the two readings is wrong.
+    static func contradicts(stops: Int, brightness: Double?) -> Bool {
+        guard let brightness else { return false }
+        return stops >= 4 && brightness > 0.25
     }
 }

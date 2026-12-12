@@ -6,9 +6,10 @@
 //              picture uses the large screen and the controls keep a readable width.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner;
-//               earlier 2026-12-11 by worker-logging: Send diagnostics in the ⋯ menu (with the camera phone's log);
-//               by worker-loupe: logs the locked focus it shows; movable loupe
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
+//               "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner; by worker-logging: Send
+//               diagnostics in the ⋯ menu (with the camera phone's log); by worker-loupe: layout context for the
+//               always-on layout log; full screen for the layout test; logs the locked focus it shows; movable loupe
 //
 
 import SwiftUI
@@ -38,6 +39,10 @@ struct RemoteScreen: View {
     @ObservedObject private var transfer = PhotoTransferService.shared
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
+    /// For the layout log: the open tab, the control panel's height and the screen.
+    @AppStorage("panelTab") private var panelTab = "Focus"
+    @State private var panelHeight: CGFloat = 0
+    @State private var screenSize = CGSize.zero
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
     /// so it can never be stuck without it. The choice resumes when the camera reconnects.
     private var fullScreen: Bool { fullScreenChoice && link.connectedPeer != nil && link.remoteState != nil }
@@ -55,6 +60,7 @@ struct RemoteScreen: View {
                 .onChange(of: wide, initial: true) { _, isWide in
                     CaptureDiagnostics.mark("remote layout: \(isWide ? "wide (picture left, controls right)" : "upright (picture above controls)"), screen \(Int(geo.size.width))x\(Int(geo.size.height)) pt")
                 }
+                .onChange(of: geo.size, initial: true) { _, size in screenSize = size }
         }
     }
 
@@ -265,36 +271,52 @@ struct RemoteScreen: View {
         ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { showReview = true })
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+    }
+
+    /// For the always-on layout log (RemotePreview logs one line when any part changes).
+    private var layoutContext: [String] {
+        ["tab \(panelTab)", "full screen \(fullScreen ? "on" : "off")",
+         String(format: "screen %.0fx%.0f", screenSize.width, screenSize.height),
+         fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight)]
     }
 
     /// The live picture with its overlays (status, messages, countdown, histogram, full-screen controls).
     private func picture(_ state: RemoteState) -> some View {
+        VStack(spacing: 0) {
+            pictureWithOverlays(state)
+            // Status, warnings, the Enhanced button and messages: below the photo, never on it
+            // (operator 2026-12-11 23:34–23:36). In full screen there is no room: see the overlays.
+            if !fullScreen {
+                PhotoInfoStrip(state: state,
+                               onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                               onDismissWarning: { link.send(.dismissWarning($0)) },
+                               ownWarnings: battery.warning.map { [$0] } ?? [],
+                               text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil))
+            }
+        }
+    }
+
+    private func pictureWithOverlays(_ state: RemoteState) -> some View {
         RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
                       clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
                       onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
                       onCentreLoupe: centreLoupe,
-                      onTap: pictureTap)
-        .overlay(alignment: .center) {
-            if let loupeNotice {
-                Text(loupeNotice)
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal)
+                      onTap: pictureTap,
+                      layoutContext: layoutContext)
+        .overlay(alignment: .top) {
+            // Full screen only: one line, small, at the top edge (the camera's messages last 2 s).
+            if fullScreen, let text = loupeNotice ?? state.message {
+                Text(text)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .padding(.top, 6)
                     .allowsHitTesting(false)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let message = state.message {
-                Text(message)
-                    .font(.footnote)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.black.opacity(0.7), in: Capsule())
-                    .padding(.bottom, fullScreen ? 96 : 8)
+                    .photoOverlay("message")
             }
         }
         .overlay {
@@ -303,33 +325,43 @@ struct RemoteScreen: View {
                     .font(.system(size: 100, weight: .bold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.85))
                     .allowsHitTesting(false)
-            } else if let status = progressText(state) {
+                    .photoOverlay("countdown", userOpened: true)
+            } else if fullScreen, let status = progressText(state) {
                 Text(status)
-                    .font(.headline)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.black.opacity(0.7), in: Capsule())
+                    .font(.caption)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 30)
                     .allowsHitTesting(false)
+                    .photoOverlay("progress")
             }
         }
         .overlay(alignment: .topLeading) {
-            PictureStatusRow(state: state,
-                             onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
-                             onDismissWarning: { link.send(.dismissWarning($0)) },
-                             ownWarnings: battery.warning.map { [$0] } ?? [])
-                .padding(8)
+            if fullScreen {
+                PictureStatusRow(state: state,
+                                 onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                                 onDismissWarning: { link.send(.dismissWarning($0)) },
+                                 ownWarnings: battery.warning.map { [$0] } ?? [],
+                                 overPhoto: true)
+                    .padding(6)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if exposureWarnings, let analysis = link.exposure {
                 HistogramView(analysis: analysis)
                     .padding(8)
                     .allowsHitTesting(false)
+                    .photoOverlay("histogram", userOpened: true)
             }
         }
         .overlay(alignment: .bottom) {
             if fullScreen {
                 FullScreenControls(state: state, loupe: $loupe,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
-                                   onExit: { fullScreenChoice = false })
+                                   onExit: { fullScreenChoice = false },
+                                   onSetEnhanced: { link.send(.setPreviewEnhanced($0)) })
+                    .photoOverlay("full-screen buttons", userOpened: true)
             }
         }
     }
@@ -351,6 +383,8 @@ struct RemoteScreen: View {
         _ = ControlProbe.action("Loupe double-tap", centreLoupe)
         _ = ControlProbe.binding("Loupe area", Binding(get: { loupeArea }, set: { loupeArea = $0 }))
         _ = ControlProbe.binding("Loupe on", Binding(get: { loupe }, set: { loupe = $0 }))
+        // Full screen in and out, as its buttons set it (layout test).
+        _ = ControlProbe.binding("Full screen", Binding(get: { fullScreenChoice }, set: { fullScreenChoice = $0 }))
     }
 
     /// Diagnostics: the all-controls test driven from this remote (-diagRemoteControlsTest YES).
