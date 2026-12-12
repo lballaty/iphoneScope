@@ -14,7 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): shown focus = where the lens went; adjustments logged per shot
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): live-picture checks hooked in (CameraPictureChecks.swift)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
 //
 
@@ -275,6 +275,23 @@ final class CameraModel: NSObject, ObservableObject {
     /// Thermal state as last read by the frame handler, re-read once a second (frameQueue).
     private var frameThermal = ProcessInfo.ThermalState.nominal
     private var frameThermalRead = Date.distantPast
+    // Live-picture checks (CameraPictureChecks.swift, decisions in PictureChecks.swift). Internal for
+    // that extension; frameQueue unless noted.
+    var darkWatch = DarkPictureWatch()
+    var lastLumaCheck = 0.0
+    var lastLuma: Double?
+    var frameRateWatch = FrameRateWatch()
+    /// Live frame rate over the last second, for the load line.
+    var liveFrameRate = 0.0
+    /// The device's exposure duration as last reported (any thread).
+    let deviceExposure = OSAllocatedUnfairLock(initialState: 1.0 / 60)
+    /// Lens moves while focus is locked (any thread).
+    let lensWatch = OSAllocatedUnfairLock(initialState: LensLockWatch())
+    /// Main: the state the notes are built from.
+    var pictureIsDark = false
+    /// Main: the cause text last logged and shown for the dark picture ("" = none explains it).
+    var darkCauseShown: String?
+    var liveSlow: (slow: Bool, rate: Double) = (false, 0)
     private static let pictureKey = "pictureSettings"
     private static let stabilizeKey = "stabilizeVideo"
 
@@ -680,14 +697,15 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, live picture %.1f fps",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
                                            thermal, Int(battery * 100), charging ? " charging" : "",
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
                                            w.blackCount, ms(w.black, w.blackCount),
-                                           w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount)))
+                                           w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
+                                           self.liveFrameRate))
         }
     }
 
@@ -871,6 +889,8 @@ final class CameraModel: NSObject, ObservableObject {
                 // Diagnostics mode/RAW switches are applied after the saved settings are put back
                 // (restoreSettings); applied here, the restore overrode them (2026-12-10).
                 CaptureDiagnostics.mark("camera running")
+                self.scheduleLensNudgeTestIfRequested()
+                self.schedulePictureCheckTestIfRequested()
             }
         } catch {
             fail("Camera input failed: \(error.localizedDescription)")
@@ -882,11 +902,13 @@ final class CameraModel: NSObject, ObservableObject {
             DispatchQueue.main.async { [weak self] in if let self { body(self) } }
         }
         observations = [
-            device.observe(\.lensPosition, options: [.new]) { dev, _ in
+            device.observe(\.lensPosition, options: [.new]) { [weak self] dev, _ in
                 let v = dev.lensPosition
+                self?.lensMoved(dev)
                 onMain { $0.lensPosition = v }
             },
-            device.observe(\.focusMode, options: [.new]) { dev, _ in
+            device.observe(\.focusMode, options: [.new]) { [weak self] dev, _ in
+                self?.focusModeChanged(dev)
                 let locked = dev.focusMode == .locked
                 let mode = dev.focusMode
                 onMain {
@@ -930,8 +952,9 @@ final class CameraModel: NSObject, ObservableObject {
                     $0.isManualExposure = mode == .custom
                 }
             },
-            device.observe(\.exposureDuration, options: [.new]) { dev, _ in
+            device.observe(\.exposureDuration, options: [.new]) { [weak self] dev, _ in
                 let v = dev.exposureDuration.seconds
+                self?.deviceExposureChanged(v)
                 onMain { if !$0.isManualExposure { $0.exposureDuration = v } }
             },
             device.observe(\.iso, options: [.new]) { dev, _ in
@@ -987,8 +1010,10 @@ final class CameraModel: NSObject, ObservableObject {
             let sent = onPosition ? (k - 0.25) / positions : clamped
             // Log what the lens actually reached (not only what was asked), with the source, so
             // the remote's "link sent" and the camera's result can be matched by time.
+            self.noteLensRequest()
             d.setFocusModeLocked(lensPosition: sent) { _ in
                 let reached = d.lensPosition
+                self.lensWatch.withLock { $0.locked(at: reached) }
                 CaptureDiagnostics.mark(String(format: "focus set: asked %.4f, lens now %.4f, mode %@ (asked by %@)",
                                                clamped, reached, Self.focusModeName(d.focusMode), source))
                 // Self-check: an exact position must be reached exactly (logged at error level).
@@ -1242,7 +1267,8 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
+    /// Internal (not private): also used by the picture checks (CameraPictureChecks.swift).
+    func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
         sessionQueue.async {
             guard let d = self.device else { return }
             do {
@@ -2595,6 +2621,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     private func handleFrame(_ sampleBuffer: CMSampleBuffer) {
+        checkPicture(sampleBuffer)
         if !recordingActive, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
             lastFrameSize = (CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb))
         }
