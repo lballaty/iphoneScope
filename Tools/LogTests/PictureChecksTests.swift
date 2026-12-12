@@ -106,6 +106,28 @@ struct PictureChecksTests {
         }
         check("video-range black is 0", videoBlack == 0, "\(String(describing: videoBlack))")
 
+        // Low-light warning (worker-steady ef9f8e4): the dusk case, a daylight manual exposure ~7 stops below the meter.
+        var meter = MeterWatch()
+        let m0 = meter.update(fixed: true, offset: -7.2, at: 100)
+        check("meter: far below starts (logged), no warning yet", m0.started && m0.warnStops == nil, "\(m0)")
+        let m1 = meter.update(fixed: true, offset: -7.2, at: 101)
+        check("meter: still under 2 s, no warning", m1.warnStops == nil && !m1.started)
+        let m2 = meter.update(fixed: true, offset: -7.2, at: 102)
+        check("meter: warns after 2 s with 7 stops", m2.warnStops == 7, "\(m2)")
+        let m3 = meter.update(fixed: true, offset: -2.5, at: 103)
+        check("meter: hysteresis, −2.5 EV keeps it (no clear)", !m3.cleared && meter.farSince != nil)
+        let m4 = meter.update(fixed: true, offset: -1.0, at: 104)
+        check("meter: clears above −2 EV", m4.cleared && meter.farSince == nil)
+        _ = meter.update(fixed: true, offset: -5, at: 105)
+        let m5 = meter.update(fixed: false, offset: -5, at: 106)
+        check("meter: auto exposure clears it", m5.cleared)
+        var autoMeter = MeterWatch()
+        check("meter: never in auto", autoMeter.update(fixed: false, offset: -9, at: 0) == MeterWatch.Change())
+        var nan = MeterWatch()
+        check("meter: an unusable offset never warns", nan.update(fixed: true, offset: .nan, at: 0) == MeterWatch.Change())
+        check("meter self-check: 7 stops dark yet 40 % bright contradicts", MeterWatch.contradicts(stops: 7, brightness: 0.4))
+        check("meter self-check: 7 stops dark and 2 % bright agrees", !MeterWatch.contradicts(stops: 7, brightness: 0.02))
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }
