@@ -5,12 +5,16 @@
 //              top left of the live picture (shake dot, Enhanced/Original chip, Repeat progress).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope lead-7fdc9f): warnings show their text briefly, then shrink to icons so they never hide the picture
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): status row, warnings and messages in a strip below the photo; on it only in full screen (icons); overlay reports
 //
 
 import SwiftUI
 
-/// Top-left row over the live picture, the same on the camera and the remote phone.
+/// The status row (warnings, shake dot, REC, ARMED, Enhanced/Original chip, Repeat progress), the same
+/// on the camera and the remote phone. Normally it sits in the strip **below** the photo, one line
+/// (`inline`), so nothing covers the photo (operator 2026-12-11 23:34–23:35). In full screen, where there
+/// is no room outside the photo, it sits at the photo's top left with warnings as icons only (tap one
+/// to read it) and without the Enhanced chip, which moves to the full-screen button row.
 struct PictureStatusRow: View {
     let state: RemoteState
     /// Sets Enhanced/Original for both phones (sends .setPreviewEnhanced on either phone).
@@ -19,45 +23,106 @@ struct PictureStatusRow: View {
     var onDismissWarning: (String) -> Void = { _ in }
     /// This phone's own warnings (the remote's battery), after the camera phone's.
     var ownWarnings: [DeviceWarning] = []
+    /// One line, for the strip below the photo.
+    var inline = false
+    /// Full screen, over the photo: warnings as icons only, no Enhanced chip.
+    var overPhoto = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            let warnings = state.warnings + ownWarnings
-            if !warnings.isEmpty {
-                WarningStrip(warnings: warnings, onDismiss: onDismissWarning)
-            }
+        let warnings = state.warnings + ownWarnings
+        if inline {
             HStack(spacing: 6) {
-                ShakeDot(level: state.shake)
-                if state.isRecording {
-                    RecordingLabel(seconds: state.recordingSeconds)
+                if !warnings.isEmpty {
+                    WarningStrip(warnings: warnings, onDismiss: onDismissWarning, inline: true)
                 }
-                if state.isArmed {
-                    // PAUSED while the phone or the whole picture is moving: the trigger ignores
-                    // that and starts afresh once things are still.
-                    let paused = state.triggerStatus != .watching
-                    Text(paused ? "PAUSED" : "ARMED")
-                        .font(.caption.bold())
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .foregroundStyle(.black)
-                        .background(paused ? Color.orange : Color.yellow, in: Capsule())
-                        .accessibilityLabel(paused
-                            ? (state.triggerStatus == .pausedPhoneMoving
-                               ? "Motion trigger paused: phone moving"
-                               : "Motion trigger paused: whole picture moved")
-                            : "Motion trigger armed")
-                }
-                if !state.picture.isNeutral {
-                    EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
-                                     onSet: onSetEnhanced)
+                chips(showEnhanced: true)
+                if let text = state.repeatStatusText {
+                    RepeatLabel(text: text).lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
-            // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.
-            if let text = state.repeatStatusText {
-                RepeatLabel(text: text)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                if !warnings.isEmpty {
+                    WarningStrip(warnings: warnings, onDismiss: onDismissWarning, iconsOnly: overPhoto)
+                }
+                HStack(spacing: 6) { chips(showEnhanced: !overPhoto) }
+                    .photoOverlay("status (shake, REC, ARMED)")
+                // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.
+                if let text = state.repeatStatusText {
+                    RepeatLabel(text: text).photoOverlay("Repeat progress")
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func chips(showEnhanced: Bool) -> some View {
+        ShakeDot(level: state.shake)
+        if state.isRecording {
+            RecordingLabel(seconds: state.recordingSeconds)
+        }
+        if state.isArmed {
+            // PAUSED while the phone or the whole picture is moving: the trigger ignores
+            // that and starts afresh once things are still.
+            let paused = state.triggerStatus != .watching
+            Text(paused ? "PAUSED" : "ARMED")
+                .font(.caption.bold())
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .foregroundStyle(.black)
+                .background(paused ? Color.orange : Color.yellow, in: Capsule())
+                .accessibilityLabel(paused
+                    ? (state.triggerStatus == .pausedPhoneMoving
+                       ? "Motion trigger paused: phone moving"
+                       : "Motion trigger paused: whole picture moved")
+                    : "Motion trigger armed")
+        }
+        if showEnhanced && !state.picture.isNeutral {
+            EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
+                             onSet: onSetEnhanced)
+                .photoOverlay("Enhanced chip")
+        }
+    }
+}
+
+/// The strip between the photo and the control panel: the status row on the left, the latest message
+/// or progress on the right. Always the same height, so the photo keeps one size.
+struct PhotoInfoStrip: View {
+    let state: RemoteState
+    let onSetEnhanced: (Bool) -> Void
+    var onDismissWarning: (String) -> Void = { _ in }
+    var ownWarnings: [DeviceWarning] = []
+    /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
+    var text: String?
+
+    static let height: CGFloat = 30
+
+    var body: some View {
+        // Exactly the width it is offered, never more: with several warnings in full text and a
+        // message the row was wider than the phone and pushed the whole camera screen past both
+        // edges (344–575 pt on a 320 pt phone, device pass 2026-12-12 02:54). What does not fit is
+        // cut off at the strip's edge; the message gives way first.
+        GeometryReader { geo in
+            HStack(spacing: 6) {
+                PictureStatusRow(state: state, onSetEnhanced: onSetEnhanced, onDismissWarning: onDismissWarning,
+                                 ownWarnings: ownWarnings, inline: true)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
+                if let text {
+                    Text(text)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(.secondary)
+                        .photoOverlay("message")
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            .clipped()
+        }
+        .frame(height: Self.height)
     }
 }
 
@@ -94,6 +159,10 @@ struct TipsBox: View {
 struct WarningStrip: View {
     let warnings: [DeviceWarning]
     let onDismiss: (String) -> Void
+    /// One line (the strip below the photo): full texts and icons side by side, text on one line.
+    var inline = false
+    /// Over the photo (full screen): a new warning shows as its icon only; tap it to read the text.
+    var iconsOnly = false
     /// Warnings showing their full text; the rest are icons.
     @State private var open: Set<String> = []
     /// id and level of every warning already shown in full, so only a new warning or a change
@@ -109,14 +178,28 @@ struct WarningStrip: View {
     var body: some View {
         let full = warnings.filter { open.contains($0.id) }
         let compact = warnings.filter { !open.contains($0.id) }
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(full) { warning in
-                line(warning)
-            }
-            if !compact.isEmpty {
+        Group {
+            if inline {
                 HStack(spacing: 4) {
+                    ForEach(full) { warning in
+                        line(warning).photoOverlay("warning \(warning.id)")
+                    }
                     ForEach(compact) { warning in
-                        icon(warning)
+                        icon(warning).photoOverlay("warning \(warning.id) icon")
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(full) { warning in
+                        // Opened by a tap on its icon (full screen): user-opened.
+                        line(warning).photoOverlay("warning \(warning.id)", userOpened: iconsOnly)
+                    }
+                    if !compact.isEmpty {
+                        HStack(spacing: 4) {
+                            ForEach(compact) { warning in
+                                icon(warning).photoOverlay("warning \(warning.id) icon")
+                            }
+                        }
                     }
                 }
             }
@@ -135,7 +218,12 @@ struct WarningStrip: View {
         open.formIntersection(Set(list.map(\.id)))
         for warning in list where !announced.contains(Self.key(warning)) {
             announced.insert(Self.key(warning))
-            show(warning.id, reason: "new \(warning.level)")
+            // Over the photo (full screen) a new warning stays an icon: its text would cover the photo.
+            if iconsOnly {
+                CaptureDiagnostics.mark("warning shown as an icon over the photo (full screen): \(warning.id)")
+            } else {
+                show(warning.id, reason: "new \(warning.level)")
+            }
         }
     }
 
@@ -221,8 +309,8 @@ struct WarningStrip: View {
                 .accessibilityHidden(true)
             // Two lines: the hot-phone warning explains that the Enhanced view is off.
             Text(warning.text)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+                .lineLimit(inline ? 1 : 2)
+                .minimumScaleFactor(inline ? 0.6 : 0.7)
                 .fixedSize(horizontal: false, vertical: true)
             if hasTips {
                 Image(systemName: openTips == warning.id ? "chevron.up.circle" : "info.circle")

@@ -29,7 +29,7 @@ Tools/DeviceTests/run-all.sh
 
 Options:
 - `--no-ui` skips the UI tests.
-- `--only "controls loupe"` runs only the named parts: `regression settings controls loupe shutter afhang ui`.
+- `--only "controls loupe"` runs only the named parts: `regression settings controls loupe shutter overlays afhang ui`.
 
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
 checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
@@ -54,9 +54,10 @@ checked as `captures-cleared-<phone>`).
 | Backup / restore | `run-all.sh` | The app's `-diagSettingsTest backup` / `restore`, plus `-diagPutBackKeys` for the screens' own choices (tab, timer, loupe, …) |
 | Capture regression | `regression.sh` | Single, RAW, burst, stack, video, Repeat (burst, stack, battery stop): photos and videos saved, no failure |
 | Settings | `settings.sh` | Every camera setting (Tap setting included) survives a relaunch and an app update, for two sets. Then a launch with `-diagRaw YES -diagCaptureMode burst` and a plain relaunch: the saved RAW and mode stay the user's, and the log says which value gets saved (`settings-diag-switches`). |
-| All controls, both ways | `controls.sh` | The in-app sweep, driven from the remote and from the camera phone. Each step is checked three ways: (a) the camera's own readback (the capture device itself), (b) what the screen shows within 1 s, (c) the step ID in both phones' logs. A control with no log line on the phone that carries it out is a FAIL. |
+| All controls, both ways | `controls.sh` | The in-app sweep, driven from the remote and from the camera phone. Each step is checked three ways: (a) the camera's own readback (the capture device itself), (b) what the screen shows within 1 s, (c) the step ID in both phones' logs. A control with no log line on the phone that carries it out is a FAIL. The controls in the **More…** card (RAW, Stabilize, Temp, Tint, Detail, Contrast, Shadows, Highlights) are reached through the card. Ends with the **layout** steps: with the loupe aimed off-centre, every tab, both Colour views, More… open and closed, taps at the four screen edges, and full screen in and out. The photo frame must not change (full screen aside), and the loupe's aim and, on the remote, the camera's crop must not move. Then `check-layout-logs.py` reads the always-on layout lines (result `layout-remote` / `layout-camera`). |
 | Loupe | `loupe.sh` | The camera phone's and the remote's loupe scripts, and a reconnect keeping the remote's area |
 | Fast shutter and Tap setting | `shutter.sh` | From each phone: Single ×8 as fast as the button allows, Burst ×2, RAW ×4 at 1×, haze changed between two shots, a 3-shot Repeat with its timelapse; then each Tap choice with a picture and a loupe tap, manual focus kept, a Focus-only configuration loaded back. Then the same 8 presses with the camera launched with `-diagGiveUpCapture 3`: one photo given up, the other 7 saved, the "Photo not saved" warning on both screens, the shutter never stuck. `check-shutter-logs.py` counts the camera's lines (pressed, ignored with reason, saved, RAW, frame order, speed priority, press→sensor time). Adds about 50 photos and 2 timelapses to Photos. |
+| Overlays on the photo | `overlays.sh` | From each phone, with the camera phone's simulated warnings (heat, battery 15%, storage 300 MB, a failed save): Haze Low (so the Enhanced button shows), a message, then every tab, More… open and closed, edge taps, the loupe and full screen with a message over the photo. `check-layout-logs.py --expect` requires every warning and the Enhanced button reported by name in the always-on "overlays on the photo" lines, and no `overlay ERROR` (nothing the user did not open covers 5% or more of the photo). |
 | Autofocus hang (optional) | `af-hang.sh` | AF centre 3 times each alone, with a zoom change, with a manual→auto exposure change, and with both: which variants hang (lock only through the 6 s / 12 s recovery). `--only "afhang"`. |
 | User simulation | `ui-tests.sh` | XCUITests with real touches (`DigiScopeUITests`): every control, human mistakes, empty areas and a seeded random session. They run on the camera phone, then on the remote (iPad sideways and upright). |
 | Found-state diff | `run-all.sh` | Settings equal the found ones (or a pending earlier backup) |
@@ -99,6 +100,22 @@ checked as `captures-cleared-<phone>`).
 | `-diagShutterGiveUp YES` / `-diagGiveUpCapture N` | The sweep's lost-photo run / the camera gives up its Nth capture at once |
 | `-diagAFHangTest YES` | The autofocus hang isolation (camera phone) |
 | `-diagAutoShoot N`, `-diagAutoShootEvery MS`, `-diagCaptureMode Single`, `-diagAutoExposure YES`, `-diagSinglePriority speed` | Unattended shots for capture experiments |
+
+## Always-on log lines the tests read
+
+These are written in normal use too (not only in tests), so a tester's **Send diagnostics** shows a
+layout or loupe problem without anyone reporting it. `ERROR` lines are logged at error level.
+
+| Line | When | Read by |
+|---|---|---|
+| `layout (<phone>): <what changed>; now tab …, full screen on\|off, screen WxH, panel N; photo x,y WxH pt; loupe on\|off x,y` | Each layout change: tab, full screen, rotation, window or panel size | `check-layout-logs.py`: same photo rectangle on every tab, per screen size and full-screen state |
+| `layout ERROR (<phone>): loupe aim changed by layout: a -> b (…)` | A layout change moved the loupe's area in the photo | `check-layout-logs.py` (FAIL) |
+| `loupe check (<phone>): area …, box …, photo …, box inside photo: yes` / `loupe ERROR (…): box outside the photo: …` | Loupe area or display changed | `check-layout-logs.py` (FAIL on ERROR) |
+| `tap ignored: outside the photo[, loupe on] (x,y pt; photo rect …)` | A tap beside or around the photo | `check-layout-logs.py` counts them (the layout steps tap the screen edges) |
+| `tap on the photo at x,y pt (photo rect …): focus at photo point …` | A tap on the photo | Logs, for matching a focus to its tap |
+| `overlays on the photo (<phone>): <name> N%[ (opened by the user)], …` | Whenever what is drawn over the photo changes | `check-layout-logs.py --expect …` (overlays part) |
+| `overlay ERROR (<phone>): <name> covers N% of the photo` | Something the user did not open covers 5% or more of the photo | `check-layout-logs.py` (FAIL) |
+| `More… card opened on the <tab> tab (<source>)[; not at default: …]` / `More… card closed … (Done\|swipe or tap outside)` | The card | Logs |
 
 ## When something fails
 

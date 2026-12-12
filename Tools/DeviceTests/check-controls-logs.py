@@ -4,7 +4,9 @@
 #              R../C.. steps, or UI-test UR../UC.. steps). For every step ID:
 #                - the camera phone logged its begin and its readback (the step reached the executing phone);
 #                - between begin and readback the camera phone logged what it carried out ("command …",
-#                  "touch: …", a focus/exposure/setting line) – a control with no log line there is a FAIL;
+#                  "touch: …", a focus/exposure/setting line, "tap ignored: …" for a margin tap, or the
+#                  test's own "no change: …" when there was nothing to do) – a control with no log line
+#                  there is a FAIL;
 #                - the remote logged receiving the readback, and what it showed then and 1 s later (both
 #                  phones' logs line up step by step).
 #              Also reports the test's own PASS/FAIL lines. Exit 0 = all good, 1 = a FAIL.
@@ -51,7 +53,10 @@ def main():
     readback = re.compile(r"^controls test step (\S+) readback")
     received = re.compile(r"^controls test step (\S+): remote received the readback")
     after = re.compile(r"^controls test step (\S+): remote shows after 1 s")
-    acted = re.compile(r"^(command |touch: |focus |autofocus |link received |exposure|white balance|night mode|camera phone screen|live view|stream loupe|setups|configuration|settings saved|repeat|zoom)")
+    acted = re.compile(r"^(command |touch: |focus |autofocus |link received |exposure|white balance|night mode|camera phone screen|live view|stream loupe|setups|configuration|settings saved|repeat|zoom"
+                       # A tap in a margin is logged as ignored; a step that found nothing to do (tab
+                       # already shown, a greyed control checked) says so (device pass 2026-12-12 02:53).
+                       r"|tap ignored: |controls test \([^)]+\): no change: )")
 
     steps, order = {}, []
     for idx, e in enumerate(cam):
@@ -74,8 +79,17 @@ def main():
             if m and m.group(1) in steps:
                 steps[m.group(1)][key] = True
 
+    # A step the test itself SKIPped (e.g. no margin at that edge) stops before its readback.
+    skipped = set()
+    for e in cam + rem:
+        m = re.search(r"controls test \((?:remote|camera phone)\): step (\S+) SKIP", e["event"])
+        if m:
+            skipped.add(m.group(1))
+
     fails = []
     for sid in order:
+        if sid in skipped:
+            continue
         s = steps[sid]
         problems = []
         if "readback" not in s:
@@ -93,7 +107,7 @@ def main():
 
     results = [e["event"] for e in cam + rem if re.search(r"controls test \((remote|camera phone)\): (step \S+ (PASS|FAIL|SKIP)|summary|RESULT)", e["event"])]
     test_fails = [r for r in results if " FAIL" in r and "summary" not in r and "RESULT" not in r]
-    print(f"steps seen on the camera phone: {len(order)}; log cross-check problems: {len(fails)}; test step FAILs: {len(test_fails)}")
+    print(f"steps seen on the camera phone: {len(order)} ({len(skipped)} skipped by the test); log cross-check problems: {len(fails)}; test step FAILs: {len(test_fails)}")
     for f in fails:
         print("LOG FAIL " + f)
     for r in results:

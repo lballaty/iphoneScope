@@ -23,6 +23,19 @@ wait_result() {
   return 1
 }
 
+# wait_timelapse <since> <file>: the Repeat step's timelapse is written after the run, and can land after
+# the sweep's RESULT line (worker-logging's run 2026-12-11 23:03): wait for its line (60 s at most), then
+# leave the camera's log in <file>.
+wait_timelapse() {
+  local since=$1 file=$2 i
+  for i in {1..12}; do
+    pull "$C" Documents/Diagnostics/log.jsonl "$file"
+    log_since "$file" "$since" | grep -q '"event":"timelapse \(saved\|save failed\|failed\)' && return 0
+    sleep 5
+  done
+  say "no timelapse line within 60 s after the sweep"
+}
+
 # sweep <camera|remote> [give-up]: the sweep driven from that phone; "give-up" launches the camera
 # phone with -diagGiveUpCapture 3 and runs only the 8-press step (one photo lost, the rest saved).
 sweep() {
@@ -34,13 +47,14 @@ sweep() {
     cam camera_plain 6 "${camargs[@]}"
     rem "${tag}_test" 5 -diagRemoteControlsTest YES -diagShutterTest YES "${driveargs[@]}"
     wait_result "$R" "$tag-remote" remote "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
-    pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$tag-camera.jsonl"
+    if [[ -z $mode ]]; then wait_timelapse "$since" "$OUT/$tag-camera.jsonl"; else pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$tag-camera.jsonl"; fi
     summary=$(log_since "$OUT/$tag-remote.jsonl" "$since" | grep -o '"event":"controls test (remote): summary[^"]*"' | tail -1)
     python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" "$OUT/$tag-remote.jsonl" --since "$since" > "$OUT/$tag-check.txt"
   else
     rem remote_plain 5
     cam "${tag}_test" 5 -diagCameraControlsTest YES -diagShutterTest YES "${driveargs[@]}" "${camargs[@]}"
     wait_result "$C" "$tag-camera" "camera phone" "$since" || { result "$tag" FAIL "no RESULT within 10 min"; return; }
+    [[ -z $mode ]] && wait_timelapse "$since" "$OUT/$tag-camera.jsonl"
     summary=$(log_since "$OUT/$tag-camera.jsonl" "$since" | grep -o '"event":"controls test (camera phone): summary[^"]*"' | tail -1)
     python3 -I "$HERE/check-shutter-logs.py" "$OUT/$tag-camera.jsonl" --since "$since" > "$OUT/$tag-check.txt"
   fi

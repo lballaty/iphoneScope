@@ -999,14 +999,28 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("focus set to lens \(clamped) refused: this camera can't lock a lens position")
                 return
             }
+            // The lens stops at positions 1/255 apart and goes to the next one at or above what is
+            // asked, and an exact position (a saved or restored focus, ∞) can round up one more
+            // because of float error: restored focus crept +1/255 on every launch (device suite
+            // 2026-12-11 23:34–23:35: 0.749, 0.753, 0.757, 0.761). An asked value on a position is
+            // therefore sent a quarter-position below it, so it lands exactly there.
+            let positions: Float = 255
+            let k = (clamped * positions).rounded()
+            let onPosition = abs(clamped * positions - k) < 0.05 && k > 0
+            let sent = onPosition ? (k - 0.25) / positions : clamped
             // Log what the lens actually reached (not only what was asked), with the source, so
             // the remote's "link sent" and the camera's result can be matched by time.
             self.noteLensRequest()
-            d.setFocusModeLocked(lensPosition: clamped) { _ in
+            d.setFocusModeLocked(lensPosition: sent) { _ in
                 let reached = d.lensPosition
                 self.lensWatch.withLock { $0.locked(at: reached) }
                 CaptureDiagnostics.mark(String(format: "focus set: asked %.4f, lens now %.4f, mode %@ (asked by %@)",
                                                clamped, reached, Self.focusModeName(d.focusMode), source))
+                // Self-check: an exact position must be reached exactly (logged at error level).
+                if onPosition, abs(reached * positions - k) > 0.5 {
+                    CaptureDiagnostics.mark(String(format: "focus ERROR: asked lens position %.0f of 255 (%.4f), lens went to %.4f (asked by %@)",
+                                                   k, clamped, reached, source))
+                }
                 // The lens stops only at positions 1/255 apart, so it may not move at all. The lens
                 // observer fires only on a move; show where the lens really is, so both screens and
                 // the next ± start from the truth (unless a newer position was asked meanwhile).
@@ -2575,8 +2589,9 @@ final class CameraModel: NSObject, ObservableObject {
     func show(_ text: String, file: String = #fileID, line: Int = #line) {
         CaptureDiagnostics.mark("message shown: \(text)", level: Self.messageLevel(text), file: file, line: line)
         message = text
+        // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34).
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             if message == text { message = nil }
         }
     }

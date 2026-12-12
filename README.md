@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): device test suite, all-controls and UI tests, touch logging
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): one panel height, More… card, loupe only on the picture
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -116,7 +116,8 @@ Starting a **video**, a **Stack** or a **Repeat** run while a red heat, battery 
 - **Shake dot** (top left): how much the phone and scope are moving right now. **Green** = still, **amber** = settling, **red** = shaking. Wait for green before shooting, or use **Steady**.
 - **REC 0:12** (red, top left): a video is recording, with its length so far.
 - **ARMED** (yellow, top left): the [motion trigger](#shoot) is waiting for something to move. It turns into an orange **PAUSED** while the phone, or the whole picture, is moving (a bump, wind on the tripod); the trigger ignores that and starts watching again a second after things are still.
-- **Enhanced / Original** (top left, shown only when a [picture adjustment](#picture-adjustments) is on): tap it to switch the live picture between the adjusted look (**Enhanced**, yellow) and the plain camera image (**Original**). Tap back and forth to compare. It is **one setting for both phones**: switching it on either phone switches both, so the remote always shows what the camera phone shows. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image, or to save battery. While the camera phone is hot, both chips read **Original · hot** and can't be switched until it cools.
+- **Enhanced / Original**: the small round **wand** button in the strip below the picture (in full screen, in the button row), shown only when a [picture adjustment](#picture-adjustments) is on. Tap it to switch the live picture between the adjusted look (**Enhanced**: the wand filled yellow) and the plain camera image (**Original**: the wand outlined). Tap back and forth to compare. It is **one setting for both phones**: switching it on either phone switches both, so the remote always shows what the camera phone shows. It only changes what you see: saved photos always get the adjustments. Leave it on Original if you'd rather judge focus and exposure on the plain image, or to save battery. While the camera phone is hot the wand is greyed with a small thermometer and can't be switched until it cools.
+- **Nothing covers the photo** if it can be helped: status, warnings, messages and the wand sit in the strip below the picture. Only in full screen, where there is no room, do they appear on the picture: small, at its top edge, warnings as icons (tap one to read it), messages for 2 seconds.
 
 ### The loupe
 
@@ -124,7 +125,8 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 
 - **Choose the area:** **drag** on the picture to move the enlarged area anywhere in the frame. The picture follows your finger, as when you move a zoomed-in photo. It stops at the edges of the frame.
 - **Back to the centre:** **double-tap** the picture.
-- **Where you are:** a small box at the bottom left shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Where you are:** a small box at the bottom left of the picture shows the whole frame, with a **yellow rectangle** marking the enlarged area.
+- **Only on the picture:** the loupe, its box and its label stay inside the picture, in normal and full screen. Taps and drags beside or around the picture do nothing. Switching tabs, opening More…, full screen or turning the iPad never moves the area you chose.
 - **Focus:** a **tap** in the loupe focuses (and sets the exposure) at exactly that spot in the frame, marked with a yellow square. Dragging never changes the focus.
 - Each phone has its own loupe, and each remembers its area, also after the app is closed. The camera phone's loupe only changes what you see; the remote's loupe asks the camera phone for that area without scaling it down (see [the remote](#using-a-second-iphone-as-a-remote)).
 
@@ -133,6 +135,8 @@ The loupe enlarges part of the picture 4×, so you can judge focus. Turn it on w
 ## The control panel
 
 The panel has five tabs: **Focus**, **Expo** (exposure), **Colour**, **Zoom** and **Shoot**. The **timer** and **shutter** sit underneath and are always visible.
+
+The panel is **the same height on every tab**, so the picture above it keeps one size and place: the loupe, the grid and a tap land on the same spot whichever tab is open. The Colour and Shoot tabs keep their less-used settings in a **More…** card. It opens over the lower part of the screen; close it with **Done**, a swipe down or a tap outside. A **yellow dot** on **More…** means a setting inside is not at its usual value (for example RAW on), so a hidden setting is never forgotten.
 
 ### Focus
 
@@ -173,13 +177,13 @@ Choose **Auto**, **Lock** or **Manual**.
 |---|---|
 | **Auto** | Adjusts colour continuously. Shows the colour temperature it measured. |
 | **Lock** | Keeps the current colour, so it doesn't change between shots. |
-| **Manual** | **Temp** sets the colour temperature in kelvin: lower is bluer, higher is warmer/yellower. **Tint** shifts the colour between green (−) and magenta (+). |
+| **Manual** | Opens the **More…** card with **Temp** (the colour temperature in kelvin: lower is bluer, higher is warmer/yellower) and **Tint** (between green − and magenta +). |
 
 Tip: many scopes add a slight colour cast. Set Auto on a neutral subject, switch to **Lock**, and every shot in the session will match.
 
 #### Picture adjustments
 
-These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
+**Haze** is on the tab; **Detail**, **Contrast**, **Shadows** and **Highlights** are in the **More…** card (the tab shows their values). These are applied to **every saved photo**. With the live picture set to **Enhanced**, you see them while you aim. They are remembered between sessions, and photo details (camera, time, exposure) are kept. justScope doesn't ask for your location, so its photos have none.
 
 | Setting | What it does |
 |---|---|
@@ -199,6 +203,8 @@ Sharpening shows best in the photo itself: check it on the remote's last-photo r
 - Zoom in until the dark ring (vignette) from the eyepiece is gone. **3–4× is the sweet spot.** Measured on real digiscoped photos of the same scene, compared over the same area: fine detail rose with zoom up to 3–4× (1× 29%, 2× 88%, 3× 97%, 4× 100%), so zooming there captures more than cropping a 1× photo later. Beyond 4× it only enlarges and gets slightly softer (7.5× 90%, 15× 84%).
 
 ### Shoot
+
+On the tab: **Mode** with **More…** beside it, the **Repeat** row, and **Trigger** with the **Armed** button. In the **More…** card: **RAW (DNG) too**, **Stabilize video** and a note on the chosen mode.
 
 | Setting | What it does |
 |---|---|
@@ -294,7 +300,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Live picture** from the camera phone, about 10 frames per second. It's a lower-quality preview; the photo itself is full quality.
 - **Tap the picture** to focus and set the exposure at that spot (with focus set by hand, only the exposure; focus stays).
 - **Magnifier button (loupe):** the camera sends **a quarter of the frame each way, not scaled down**, so focus can be judged properly. **Drag** to move it anywhere in the frame, **double-tap** to bring it back to the centre, and **tap** to focus at that spot; the small box at the bottom left shows where the loupe is (see [The loupe](#the-loupe)). The remote remembers the loupe and its area and sends both to the camera phone each time they connect. Tap the magnifier again for the whole picture. If the camera phone has an older version of justScope, the loupe shows the centre only and the remote says so: update both.
-- **Enhanced / Original** chip (top left of the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (it is the same setting as the camera phone's chip). Shows **Original · hot** while the camera phone is hot.
+- **Enhanced / Original** wand (below the picture, when a picture adjustment is on): switches the live picture between the adjusted and the plain image, on **both phones** (the same setting as the camera phone's). Greyed with a thermometer while the camera phone is hot.
 - **Phone warnings** about the **camera phone** (too hot, battery, storage, not saved, camera paused) show on the remote too, so you know without walking to the scope. Closing one with **×** closes it on both phones. See [Phone warnings](#the-camera-screen).
 - **Full-screen button** (two diagonal arrows): the camera's picture fills the remote's screen, with buttons to leave full screen, the loupe and the shutter. Tap to focus still works. If the connection drops, the remote leaves full screen.
 - **⋯ → Grid** shows or hides the grid. **⋯ → Use this phone as camera** switches the phone back to being the camera.

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+# File: Tools/DeviceTests/check-layout-logs.py
+# Description: Oracle for the layout, loupe and overlay rules (operator 2026-12-11 23:10–23:22), from the always-on log lines
+#              (LayoutLog in DigiScope/Loupe.swift):
+#                - "layout (<phone>): <what changed>; now tab …, full screen on|off, screen WxH, panel N; photo x,y WxH pt; loupe …"
+#                  For each phone, screen size and full-screen state, the photo must be the same rectangle whatever the
+#                  tab, Colour view or More… card (it changed size with the tab: defect 23:10).
+#                - "layout ERROR (…): loupe aim changed by layout" (the area moved with a layout change: rule 23:17)
+#                - "layout ERROR (…): screen content N pt wide on a M pt display" (content off screen: 2026-12-12 02:54)
+#                - "loupe ERROR (…): box outside the photo" (box drawn over the margins or the controls: defect 23:16)
+#                - "tap ignored: outside the photo" lines are counted (defect 23:18; the sweep's own taps are inside).
+#              Exit 0 = all good, 1 = a FAIL. Usage: check-layout-logs.py LOG [LOG …] [--since 2026-12-11T19:00:00Z]
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
+# Created: 2026-12-11
+import json
+import re
+import sys
+
+LAYOUT = re.compile(r"^layout \(([^)]*)\): (.*); now (.*); photo (\S+ \S+) pt; loupe (\w+) (\S+)$")
+
+
+def main():
+    args = sys.argv[1:]
+    since = ""
+    if "--since" in args:
+        i = args.index("--since")
+        since = args[i + 1]
+        del args[i:i + 2]
+    expect = []
+    if "--expect" in args:
+        i = args.index("--expect")
+        expect = [x for x in args[i + 1].split(",") if x]
+        del args[i:i + 2]
+    lines = []
+    for path in args:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("stage") == "mark" and e.get("time", "") >= since:
+                    lines.append(e.get("event", ""))
+    problems = [x for x in lines if x.startswith("layout ERROR") or x.startswith("loupe ERROR")
+                or x.startswith("overlay ERROR")]
+    overlays = [x for x in lines if x.startswith("overlays on the photo")]
+    for name in expect:
+        # Each named overlay (warning <id>, Enhanced chip, message, …) must have been seen, so the test
+        # really covered it; where it sat is in the line (0% = off the photo).
+        if not any(f": {name} " in x or f", {name} " in x for x in overlays):
+            problems.append(f"overlay '{name}' never reported (not shown, or not covered by the overlay log)")
+    groups = {}
+    count = 0
+    for x in lines:
+        m = LAYOUT.match(x)
+        if not m:
+            continue
+        count += 1
+        phone, _, now, photo = m.group(1), m.group(2), m.group(3), m.group(4)
+        parts = dict((p.split(" ", 1) + [""])[:2] for p in now.split(", ")) if now else {}
+        # Start-up lines before the panel or the preview has been measured.
+        if parts.get("panel") == "0" or photo.endswith(" 0x0") or " 0x" in photo:
+            continue
+        key =(phone, parts.get("screen", "?"), parts.get("full", "?"))
+        # The same rectangle within 1 pt (rounding: 92,47 689x919 vs 93,48 689x918 on the iPad, 2026-12-12).
+        nums = [int(v) for v in re.findall(r"-?\d+", photo)]
+        bucket = groups.setdefault(key, {})
+        same = next((p for p in bucket if len(nums) == 4 and all(abs(a - b) <= 1 for a, b in
+                     zip(nums, [int(v) for v in re.findall(r"-?\d+", p)]))), photo)
+        bucket.setdefault(same, []).append(parts.get("tab", "?"))
+    for (phone, screen, full), photos in sorted(groups.items()):
+        if len(photos) > 1:
+            problems.append(f"{phone}, screen {screen}, full {full}: the photo changed size or place with the layout: "
+                            + "; ".join(f"{p} on tab(s) {sorted(set(t))}" for p, t in photos.items()))
+    ignored = [x for x in lines if x.startswith("tap ignored: outside the photo")]
+    checks = [x for x in lines if x.startswith("loupe check")]
+    print(f"layout: {count} layout lines, {len(checks)} loupe checks, {len(ignored)} taps outside the photo ignored, "
+          f"{len(overlays)} overlay lines, {len(problems)} problem(s)")
+    seen = {}
+    for x in overlays:
+        for part in x.split(": ", 1)[1].split(", "):
+            name, _, rest = part.rpartition(" ")
+            if name and rest.endswith("%"):
+                seen[name] = max(seen.get(name, 0), int(rest[:-1]))
+            elif "%" in part:
+                n, pct = part.split(" (")[0].rsplit(" ", 1)
+                seen[n] = max(seen.get(n, 0), int(pct.rstrip("%")))
+    if seen:
+        print("  largest share of the photo each overlay covered: "
+              + ", ".join(f"{k} {v}%" for k, v in sorted(seen.items())))
+    for (phone, screen, full), photos in sorted(groups.items()):
+        print(f"  {phone}, screen {screen}, full {full}: photo {', '.join(photos)}")
+    for p in problems:
+        print("FAIL", p)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
