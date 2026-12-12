@@ -21,6 +21,38 @@
 
 import Foundation
 
+/// Diagnostics only (-diagCapture YES -diagAssistantColdStart YES): a Siri request the moment the app
+/// starts, before any screen has shown, as when Siri opens a closed justScope. Runs status and a zoom
+/// change (put back after), and logs how long the camera took to be ready:
+/// "assistant cold start test (<phone>): RESULT PASS|FAIL …".
+@MainActor
+enum AssistantColdStartTest {
+    static func runIfRequested() {
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagAssistantColdStart") else { return }
+        let phone = DeviceKind.isPad || UserDefaults.standard.bool(forKey: "isRemoteMode") ? "remote" : "camera phone"
+        func log(_ text: String) { CaptureDiagnostics.mark("assistant cold start test (\(phone)): \(text)") }
+        log(String(format: "request sent %.1f s after the app started", Date().timeIntervalSince(AssistantBridge.processStart)))
+        Task { @MainActor in
+            let t = Date()
+            do {
+                let status = try await AssistantActions.status()
+                let first = Date().timeIntervalSince(t)
+                let was = AssistantBridge.shared.state?.zoom ?? 1
+                let target = abs(was - 1.5) < 0.05 ? 2.0 : 1.5
+                let zoom = try await AssistantActions.setZoom(target)
+                let now = AssistantBridge.shared.state?.zoom ?? 0
+                _ = try? await AssistantActions.setZoom(was)
+                let ok = status.contains("Battery") && abs(now - target) < 0.05
+                log(String(format: "RESULT %@ – first answer after %.1f s; status: %@; zoom: %@ (camera has %.2f)",
+                           ok ? "PASS" : "FAIL", first, status.prefix(60).description, zoom, now))
+            } catch {
+                log(String(format: "RESULT FAIL – after %.1f s: %@", Date().timeIntervalSince(t),
+                           (error as? AssistantError)?.message ?? "\(error)"))
+            }
+        }
+    }
+}
+
 @MainActor
 final class AssistantSweep {
     static var requested: Bool {
@@ -239,6 +271,36 @@ final class AssistantSweep {
         }
         // Wait for the save so the video below isn't refused as busy.
         _ = await bridge.wait(20) { !$0.isBusy }
+
+        // A long photo (Stack after a 5 s timer): Siri gets "started" within answerWithin seconds, not
+        // after the whole stack; the follow-up then reports it taken, and the status answer says so.
+        _ = try? await AssistantActions.setMode(.stack)
+        let longShotsBefore = bridge.state?.shotsTaken
+        let followUpsBefore = AssistantFollowUp.shared.finished
+        var answeredIn = 0.0
+        await step("photo-long-answer", {
+            let t = Date()
+            let a = try await AssistantActions.takePhoto(.seconds(5), confirm: self.accept)
+            answeredIn = Date().timeIntervalSince(t)
+            return a
+        }) { a, _, _ in
+            Self.check(a.contains("I'll let you know"), "answer doesn't say it follows up")
+            + Self.check(answeredIn <= AssistantActions.answerWithin + 2, String(format: "answer took %.1f s", answeredIn))
+        }
+        await step("photo-long-followup", {
+            let r = await self.bridge.wait(60) { _ in AssistantFollowUp.shared.finished > followUpsBefore }
+            guard r.ok else { throw AssistantError("no follow-up within 60 s") }
+            return AssistantFollowUp.shared.last?.result ?? ""
+        }) { a, _, cam in
+            Self.check(a.contains("Stack taken"), "follow-up says \"\(a)\"")
+            + { guard let before = longShotsBefore, let after = cam?.shotsTaken else { return [] }
+                return Self.check(after > before, "shots taken: expected more than \(before), camera has \(after)") }()
+        }
+        await step("status-after-long", AssistantActions.status) { a, _, _ in
+            Self.check(a.contains("Last Siri request") && a.contains("Stack taken"), "status doesn't report the follow-up")
+        }
+        _ = await bridge.wait(30) { !$0.isBusy }
+        _ = try? await AssistantActions.setMode(.single)
 
         // Video: start (switches to Video), a photo is refused while recording, stop.
         await step("video-start", { try await AssistantActions.startVideo(.now, confirm: self.accept) }) { a, _, cam in

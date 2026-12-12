@@ -21,6 +21,8 @@ struct DigiScopeApp: App {
         DiagnosticsLog.shared.start()
         // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).
         UITestSupport.putBackKeysIfRequested()
+        // Device test: a Siri request before any screen has shown (-diagAssistantColdStart, AssistantSweep.swift).
+        AssistantColdStartTest.runIfRequested()
     }
 
     var body: some Scene {

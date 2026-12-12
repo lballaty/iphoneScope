@@ -6,16 +6,21 @@
 //              camera phone straight to CameraModel.handle, on a remote over the link), waits until the
 //              camera's state shows the change, and answers with what changed ("Zoom 4.0× (was 2.0×)").
 //              Nothing here adds camera behaviour: the same commands as the on-screen controls.
-//              Every request and its result is logged as asked by "Siri/Shortcuts" (always in the
-//              system log, category "assistant"; in the diagnostics log when it is on). No handler
-//              deletes anything or sends data off the phones.
+//              Every request and its result is logged as asked by "Siri/Shortcuts" (always-on log, with
+//              typed names hidden; see AssistantText.swift). No handler deletes anything or sends data off
+//              the phones.
+//              Cold start: when the request itself opened justScope, the camera gets longer to start (the
+//              remote longer to reconnect), and the wait is logged. Long actions (a timer, Steady, a stack):
+//              the answer comes within a few seconds ("started; I'll let you know"), and AssistantFollowUp
+//              watches on, logs the outcome, posts a quiet notification and keeps it for the status answer.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): cold start, long actions, typed names hidden in the log
 //
 
 import Foundation
 import UIKit
-import os
+import UserNotifications
 
 /// A request the camera can't carry out, with the reason in the user's words.
 struct AssistantError: Error, LocalizedError, CustomStringConvertible {
@@ -70,9 +75,26 @@ final class AssistantBridge {
     static let shared = AssistantBridge()
 
     /// The source written in the logs for every assistant request.
-    static let source = "Siri/Shortcuts"
+    static let source = AssistantText.source
 
-    private let log = Logger(subsystem: "DigiScope", category: "assistant")
+    /// How long a request waits for a camera: the app was already open; the request opened it on the
+    /// camera phone (the camera starts in 1–3 s); or on a remote (it must also find and join the
+    /// camera phone: 1–12 s on 2026-12-12, a silent nearby camera costing ~10 s).
+    static let warmTimeout = 8.0
+    static let coldCameraTimeout = 15.0
+    static let coldRemoteTimeout = 25.0
+    /// A request this soon after the process started counts as a cold start.
+    static let coldStartWindow = 30.0
+
+    /// When this app process started (kernel's record), to tell a cold start from an open app.
+    static let processStart: Date = {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return Date() }
+        let t = info.kp_proc.p_un.__p_starttime
+        return Date(timeIntervalSince1970: Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000)
+    }()
 
     private weak var camera: CameraModel?
     private weak var cameraLink: RemoteLink?
@@ -153,12 +175,27 @@ final class AssistantBridge {
 
     /// Waits for a camera: the app may just have been opened by the request (the camera takes a
     /// moment to start, the remote a moment to reconnect).
-    func ready(timeout: Double = 8) async throws -> RemoteState {
+    func ready(timeout asked: Double? = nil) async throws -> RemoteState {
         let start = Date()
+        let appAge = start.timeIntervalSince(Self.processStart)
+        // Cold start: the request opened justScope (the process is young, or no screen has shown yet).
+        let cold = appAge < Self.coldStartWindow || (camera == nil && remoteLink == nil)
+        let isRemote = remoteLink != nil || (camera == nil && (DeviceKind.isPad || UserDefaults.standard.bool(forKey: "isRemoteMode")))
+        let timeout = asked ?? (cold ? (isRemote ? Self.coldRemoteTimeout : Self.coldCameraTimeout) : Self.warmTimeout)
+        if let s = state {
+            if cold { note(String(format: "assistant: cold start: camera ready at once (app started %.1f s before the request)", appAge)) }
+            return s
+        }
         while Date().timeIntervalSince(start) < timeout {
-            if let s = state { return s }
+            if let s = state {
+                note(String(format: "assistant: camera ready after %.1f s (%@; app started %.1f s before the request; on the %@)",
+                            Date().timeIntervalSince(start), cold ? "cold start" : "app was open", appAge, phone))
+                return s
+            }
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
+        note(String(format: "assistant: camera NOT ready after %.0f s (%@; app started %.1f s before the request; %@)",
+                    timeout, cold ? "cold start" : "app was open", appAge, connection))
         if let camera {
             switch camera.status {
             case .denied: throw AssistantError("Camera access is off. Turn it on in Settings → justScope.")
@@ -184,9 +221,9 @@ final class AssistantBridge {
         return (false, last)
     }
 
-    /// One log line, always in the system log and in the diagnostics log when that is on.
+    /// One log line: always in the always-on log (typed names in curly quotes are hidden there, see
+    /// AssistantText), and in the test-mode log when diagnostics are on.
     func note(_ text: String) {
-        log.info("\(text, privacy: .public)")
         CaptureDiagnostics.mark(text)
     }
 
@@ -198,22 +235,103 @@ final class AssistantBridge {
 
 /// The handlers behind every App Intent (and the in-app assistant sweep). Each returns what changed,
 /// in words, or throws an AssistantError saying why nothing changed.
+/// Long requests answered before they finished: watches the camera until done, then logs the outcome
+/// with its time, posts a quiet notification and keeps it for the status answer. Notifications are
+/// asked for as provisional (no permission prompt: they arrive quietly in Notification Center, and
+/// show as a banner while justScope is open). Nothing is sent off the phone.
+@MainActor
+final class AssistantFollowUp: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = AssistantFollowUp()
+
+    struct Entry {
+        var request: String
+        var result: String
+        var at: Date
+    }
+
+    /// A request still being watched, and the last request's outcome (this launch only).
+    private(set) var pending: (request: String, since: Date)?
+    private(set) var last: Entry?
+    /// Follow-ups finished in this launch (the assistant sweep waits on it).
+    private(set) var finished = 0
+
+    private var bridge: AssistantBridge { .shared }
+
+    func record(_ request: String, _ result: String) {
+        last = Entry(request: request, result: result, at: Date())
+    }
+
+    func watch(request: String, timeout: Double, done: @escaping (RemoteState) -> Bool, success: String, failure: String) {
+        let since = Date()
+        pending = (request, since)
+        bridge.note(String(format: "assistant: %@ answered before it finished; following up (up to %.0f s)", request, timeout))
+        Task { @MainActor in
+            let r = await self.bridge.wait(timeout, until: done)
+            let text = r.ok ? success : failure
+            let seconds = Date().timeIntervalSince(since)
+            if self.pending?.since == since { self.pending = nil }
+            self.last = Entry(request: request, result: text, at: Date())
+            self.finished += 1
+            let sent = await self.notify(text)
+            self.bridge.note(String(format: "assistant: %@ follow-up after %.1f s: %@ (notification %@)",
+                                    request, seconds, text, sent))
+            self.bridge.showOnScreen("Siri: \(text)")
+        }
+    }
+
+    /// "In progress: …" or "Last Siri request: … (2 min ago)", for the status answer.
+    func statusText(now: Date = Date()) -> String? {
+        if let p = pending {
+            return "In progress: \(p.request), asked \(RepeatSettings.clock(Int(now.timeIntervalSince(p.since)))) ago."
+        }
+        guard let l = last else { return nil }
+        let ago = Int(now.timeIntervalSince(l.at))
+        return "Last Siri request: \(l.request) – \(l.result) (\(ago < 60 ? "\(ago) s" : "\(ago / 60) min") ago)."
+    }
+
+    /// Posts the outcome as a quiet notification; returns what happened, for the log.
+    private func notify(_ text: String) async -> String {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .provisional])) ?? false
+        let settings = await center.notificationSettings()
+        guard granted || settings.authorizationStatus == .provisional || settings.authorizationStatus == .authorized else {
+            return "not allowed (\(settings.authorizationStatus.rawValue))"
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "justScope"
+        content.body = text
+        do {
+            try await center.add(UNNotificationRequest(identifier: "assistant-\(UUID().uuidString)", content: content, trigger: nil))
+            return settings.authorizationStatus == .provisional ? "sent quietly" : "sent"
+        } catch {
+            return "failed: \(error.localizedDescription)"
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+}
+
 @MainActor
 enum AssistantActions {
     private static var bridge: AssistantBridge { .shared }
 
     /// Runs one request with its log lines: asked, then the answer or the reason it failed.
     static func run(_ name: String, _ detail: String = "", _ body: () async throws -> String) async throws -> String {
-        let asked = detail.isEmpty ? name : "\(name) (\(detail))"
-        bridge.note("assistant: \(asked) asked by \(AssistantBridge.source) on the \(bridge.phone)")
+        let asked = AssistantText.request(name, detail)
+        bridge.note(AssistantText.askedLine(asked, phone: bridge.phone))
         do {
             let answer = try await body()
-            bridge.note("assistant: \(asked) done: \(answer)")
+            bridge.note(AssistantText.doneLine(asked, answer: answer))
+            if name != "status" { AssistantFollowUp.shared.record(asked, answer) }
             bridge.showOnScreen("Siri: \(answer)")
             return answer
         } catch {
             let reason = (error as? AssistantError)?.message ?? error.localizedDescription
-            bridge.note("assistant: \(asked) not done: \(reason)")
+            bridge.note(AssistantText.notDoneLine(asked, reason: reason))
             throw error
         }
     }
@@ -223,7 +341,9 @@ enum AssistantActions {
     static func status() async throws -> String {
         try await run("status") {
             let s = try await bridge.ready()
-            return statusText(s, connection: bridge.connection)
+            let text = statusText(s, connection: bridge.connection)
+            if let follow = AssistantFollowUp.shared.statusText() { return text + " " + follow }
+            return text
         }
     }
 
@@ -257,9 +377,9 @@ enum AssistantActions {
         parts.append(s.isArmed ? "motion trigger armed (\(s.motionTrigger.rawValue))" : "motion trigger off")
         parts.append(s.repeatSettings.enabled ? "Repeat on, every \(s.repeatSettings.interval) s" : "Repeat off")
         if let config = s.setups?.selectedConfiguration {
-            parts.append("configuration \(config)\(s.setups?.configurationChanged == true ? " (changed since loaded)" : "")")
+            parts.append("configuration \(AssistantText.name(config))\(s.setups?.configurationChanged == true ? " (changed since loaded)" : "")")
         }
-        if let framing = s.setups?.selectedFraming { parts.append("framing \(framing)") }
+        if let framing = s.setups?.selectedFraming { parts.append("framing \(AssistantText.name(framing))") }
         return parts.joined(separator: ", ")
     }
 
@@ -297,26 +417,49 @@ enum AssistantActions {
                 try await confirm(question)
                 bridge.note("assistant: take photo preflight: started anyway")
             }
-            let before = s.shotsTaken
-            bridge.send(command)
-            // The picture is taken when the shot count goes up (older camera builds: when busy ends).
-            var sawBusy = false
-            let result = await bridge.wait(delay.maxWait + 20) { now in
-                if let before, let after = now.shotsTaken { return after > before }
-                if now.isBusy { sawBusy = true }
-                return sawBusy && !now.isBusy
-            }
-            guard result.ok else {
-                if let now = result.state, now.isBusy {
-                    return "Shutter pressed; the camera is still taking the \(s.captureMode.rawValue) photo."
-                }
-                throw AssistantError("The camera didn't take the photo. \(result.state?.message ?? "")".trimmingCharacters(in: .whitespaces))
-            }
+            let tracker = ShotTracker(before: s.shotsTaken)
+            let taken: String
             switch s.captureMode {
-            case .burst: return "Burst taken (\(CameraModel.burstCount) shots, the sharpest \(CameraModel.burstKeep) kept); saving."
-            case .stack: return "Stack taken (\(CameraModel.stackCount) frames combined into one photo); saving."
-            default: return "Photo taken\(s.rawEnabled ? " with RAW" : ""); saving."
+            case .burst: taken = "Burst taken (\(CameraModel.burstCount) shots, the sharpest \(CameraModel.burstKeep) kept); saving."
+            case .stack: taken = "Stack taken (\(CameraModel.stackCount) frames combined into one photo); saving."
+            default: taken = "Photo taken\(s.rawEnabled ? " with RAW" : ""); saving."
             }
+            bridge.send(command)
+            // Siri is not held for a long photo (timer, Steady, a stack): after answerWithin seconds the
+            // answer is "started", and the follow-up reports the outcome.
+            let quick = await bridge.wait(answerWithin) { tracker.done($0) }
+            if quick.ok { return taken }
+            guard let now = quick.state, tracker.started(now) else {
+                throw AssistantError("The camera didn't take the photo. \(quick.state?.message ?? "")".trimmingCharacters(in: .whitespaces))
+            }
+            let what = s.captureMode == .single ? "Photo" : s.captureMode.rawValue
+            AssistantFollowUp.shared.watch(request: AssistantText.request("take photo", delay.spoken),
+                                           timeout: delay.maxWait + 40, done: { tracker.done($0) },
+                                           success: taken, failure: "\(what) not taken: the camera didn't finish it.")
+            let when = now.countdown != nil ? " (timer running)" : (now.isWaitingForSteady ? " (waiting until the phone is steady)" : "")
+            return "\(what) started\(when). I'll let you know when it's taken – or ask “justScope status”."
+        }
+    }
+
+    /// How long a request may hold Siri before answering "started" (long photos).
+    static let answerWithin = 5.0
+
+    /// Whether the photo asked for has been taken: the camera's shot count went up (an older camera
+    /// build has none: busy, then not busy).
+    final class ShotTracker {
+        let before: Int?
+        private var sawBusy = false
+        init(before: Int?) { self.before = before }
+
+        func done(_ s: RemoteState) -> Bool {
+            if let before, let after = s.shotsTaken { return after > before }
+            if s.isBusy { sawBusy = true }
+            return sawBusy && !s.isBusy
+        }
+
+        /// The camera is on it (timer, Steady wait, frames being taken or saved).
+        func started(_ s: RemoteState) -> Bool {
+            s.isBusy || s.countdown != nil || s.isWaitingForSteady || sawBusy
         }
     }
 
@@ -535,11 +678,11 @@ enum AssistantActions {
     // MARK: Setups
 
     static func loadConfiguration(_ name: String) async throws -> String {
-        try await run("load configuration", name) {
+        try await run("load configuration", AssistantText.name(name)) {
             let s = try await bridge.ready()
             guard let setups = s.setups else { throw AssistantError("The camera phone runs an older justScope without saved setups.") }
             guard let match = SetupNames.match(name, in: setups.configurations.map(\.name)) else {
-                throw AssistantError("No configuration called “\(name)”. Saved: \(SetupNames.list(setups.configurations.map(\.name))).")
+                throw AssistantError("No configuration called \(AssistantText.name(name)). Saved: \(AssistantText.names(setups.configurations.map(\.name))).")
             }
             if s.isRecording || s.isRepeating || s.isBusy {
                 throw AssistantError("Not loaded while the camera is busy (\(activityText(s))) – try again after it.")
@@ -555,11 +698,11 @@ enum AssistantActions {
     }
 
     static func selectFraming(_ name: String) async throws -> String {
-        try await run("select framing", name) {
+        try await run("select framing", AssistantText.name(name)) {
             let s = try await bridge.ready()
             guard let setups = s.setups else { throw AssistantError("The camera phone runs an older justScope without saved setups.") }
             guard let match = SetupNames.match(name, in: setups.framings.map(\.name)) else {
-                throw AssistantError("No framing called “\(name)”. Saved: \(SetupNames.list(setups.framings.map(\.name))).")
+                throw AssistantError("No framing called \(AssistantText.name(name)). Saved: \(AssistantText.names(setups.framings.map(\.name))).")
             }
             let framing = setups.framings.first { $0.name == match }
             if framing?.configuration != nil, s.isRecording || s.isRepeating || s.isBusy {
@@ -574,27 +717,5 @@ enum AssistantActions {
             return loaded.ok ? "Framing “\(match)” selected; its configuration “\(config)” loaded."
                              : "Framing “\(match)” selected; its configuration “\(config)” was not loaded."
         }
-    }
-}
-
-/// Matching a spoken name to a saved setup: exact first, then ignoring case, accents and spacing.
-enum SetupNames {
-    static func key(_ name: String) -> String {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-            .components(separatedBy: CharacterSet.alphanumerics.inverted).joined()
-    }
-
-    static func match(_ asked: String, in names: [String]) -> String? {
-        if names.contains(asked) { return asked }
-        let k = key(asked)
-        guard !k.isEmpty else { return nil }
-        let same = names.filter { key($0) == k }
-        if same.count == 1 { return same[0] }
-        let starting = names.filter { key($0).hasPrefix(k) }
-        return starting.count == 1 ? starting[0] : nil
-    }
-
-    static func list(_ names: [String]) -> String {
-        names.isEmpty ? "none" : names.joined(separator: ", ")
     }
 }

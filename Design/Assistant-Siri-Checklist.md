@@ -4,7 +4,7 @@
 **Description:** The by-hand part of the Siri and Shortcuts test (build 5, AI assistants phase 1): what to say, what should happen, and what to note. The automatic part is `Tools/DeviceTests/assistant.sh`.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
+**Last Updated:** 2026-12-12 (closed app and long photos, B6 and E1–E4)
 **Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist)
 
 The automatic sweep checks that each command changes the camera. Only a person can check that Siri **hears** the phrases and **says** the answers. This takes about 15 minutes.
@@ -52,6 +52,16 @@ For each line: say the phrase, then note **heard?** (Siri ran the justScope acti
 | B3 | "Take a photo with justScope" | The camera phone takes the photo. |
 | B4 | "Load Moon in justScope" | Loaded on the camera phone. |
 | B5 | Close justScope on the camera phone, then "justScope status" on the remote | Refused: "This remote isn't connected to a camera phone …" (after about 8 s). |
+| B6 | Close justScope on the remote (swipe it away), then "justScope status" on the remote | justScope opens, connects to the camera phone, then Siri answers (within about 25 s). Note how long it took. |
+
+## B+. Closed app and long photos
+
+| # | Say / do | Expect |
+|---|---|---|
+| E1 | Close justScope on the camera phone (swipe it away), then "Take a photo with justScope" on it | justScope opens, the camera starts, the photo is taken. Note how long until Siri answered. |
+| E2 | "Set justScope to Stack", then "Take a photo with justScope" | Within about 5 s Siri says "Stack started. I'll let you know when it's taken". A moment later a quiet justScope notification says "Stack taken …" (Notification Center, or a banner while justScope is open). |
+| E3 | Right after E2: "justScope status" | Ends with "Last Siri request: take photo … – Stack taken … (N s ago)". If asked while the stack is still running: "In progress: take photo …". |
+| E4 | Shortcuts: "Take Photo, When: When steady", hold the phone unsteady, run it | Answer "Photo started (waiting until the phone is steady) …"; the notification follows when it's taken. |
 
 ## C. Safety
 
