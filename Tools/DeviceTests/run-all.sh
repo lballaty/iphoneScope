@@ -50,7 +50,8 @@ for t in ${=ONLY}; do
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
     overlays) zsh "$HERE/overlays.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter overlays afhang ui)" ;;
+    screens) zsh "$HERE/screenshots.sh" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done
