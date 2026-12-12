@@ -52,6 +52,8 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - A second iPhone, or an iPad, if you want the remote (optional). An iPad works as the remote only.
 - The TestFlight app, to install justScope from the [public beta](#install-with-testflight). Or, to build it yourself, a Mac with Xcode and an Apple developer account. See [Building and installing](#building-and-installing).
 
+If you would like a justScope release for a particular device, tell us the model and operating system version in [GitHub Issues](https://github.com/lballaty/iphoneScope/issues). We are willing to make a release for it when reasonably possible.
+
 ## Quick start
 
 1. Mount the iPhone on the scope so the **main (1x) camera** lines up with the eyepiece.
