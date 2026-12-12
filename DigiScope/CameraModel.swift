@@ -206,6 +206,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var processors: [Int64: PhotoCaptureProcessor] = [:]
     /// Captures asked since launch (sessionQueue only), for -diagGiveUpCapture.
     private var capturesAsked = 0
+    /// A Burst press arrived during a running burst; it starts when that burst ends (main).
+    private var burstQueued = false
     /// The user's RAW and mode while a diagnostics launch switch overrides them for this launch;
     /// saved instead of the override. Cleared when the user (or a configuration) sets them.
     private var diagRawUnder: Bool?
@@ -1892,6 +1894,17 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("shutter ignored: camera not running")
             return
         }
+        // A Burst press during a running burst is kept (one at most) and starts when that burst
+        // ends, rather than refused (the remote no longer holds a second press back).
+        if captureMode == .burst, isCapturing, delay == 0, !savesFull {
+            if burstQueued {
+                CaptureDiagnostics.mark("shutter ignored: a burst is already waiting to start")
+            } else {
+                burstQueued = true
+                CaptureDiagnostics.mark("burst queued: starts when the current burst ends")
+            }
+            return
+        }
         if let reason = busyReason {
             log.info("Shutter press ignored: \(reason, privacy: .public)")
             CaptureDiagnostics.mark("shutter ignored: \(reason)")
@@ -1958,6 +1971,11 @@ final class CameraModel: NSObject, ObservableObject {
             burstProgress = nil
             shotsTaken += 1
             CaptureDiagnostics.endCapture(captureID, outcome: outcome, level: outcome == "taken" ? .info : .error)
+            if burstQueued {
+                burstQueued = false
+                CaptureDiagnostics.mark("burst queued: starting now")
+                Task { @MainActor in self.shutter(delay: 0) }
+            }
         }
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
@@ -2442,14 +2460,14 @@ final class CameraModel: NSObject, ObservableObject {
         // phone's buttons, volume buttons or a Bluetooth clicker).
         if command != .frameAck {
             let now = Date()
-            if command == lastHandledCommand, now.timeIntervalSince(lastHandledTime) < RemoteLink.duplicateWindow(for: command) {
-                if case .shutter = command {
-                    // Counted by the shutter checks like every other refused press.
-                    CaptureDiagnostics.mark(String(format: "shutter ignored: duplicate within %.2f s (from %@)",
-                                                   RemoteLink.duplicateWindow(for: command), source))
-                } else {
-                    CaptureDiagnostics.mark("ignored duplicate \(command.logText)")
-                }
+            // Shutter presses are never de-duplicated here: the link doesn't duplicate messages,
+            // and two real presses sent 50 ms apart can arrive bunched closer than any window
+            // (field build, remote over Wi-Fi, 2026-12-12 09:22: 2 of 8 dropped). The phone that is
+            // tapped keeps its own 30 ms bounce guard (RemoteLink.send).
+            var isShutter = false
+            if case .shutter = command { isShutter = true }
+            if !isShutter, command == lastHandledCommand, now.timeIntervalSince(lastHandledTime) < RemoteLink.duplicateWindow(for: command) {
+                CaptureDiagnostics.mark("ignored duplicate \(command.logText)")
                 return
             }
             lastHandledCommand = command
