@@ -4,7 +4,9 @@
 #              R../C.. steps, or UI-test UR../UC.. steps). For every step ID:
 #                - the camera phone logged its begin and its readback (the step reached the executing phone);
 #                - between begin and readback the camera phone logged what it carried out ("command …",
-#                  "touch: …", a focus/exposure/setting line) – a control with no log line there is a FAIL;
+#                  "touch: …", a focus/exposure/setting line, "tap ignored: …" for a margin tap, or the
+#                  test's own "no change: …" when there was nothing to do) – a control with no log line
+#                  there is a FAIL;
 #                - the remote logged receiving the readback, and what it showed then and 1 s later (both
 #                  phones' logs line up step by step).
 #              Also reports the test's own PASS/FAIL lines. Exit 0 = all good, 1 = a FAIL.
@@ -51,7 +53,10 @@ def main():
     readback = re.compile(r"^controls test step (\S+) readback")
     received = re.compile(r"^controls test step (\S+): remote received the readback")
     after = re.compile(r"^controls test step (\S+): remote shows after 1 s")
-    acted = re.compile(r"^(command |touch: |focus |autofocus |link received |exposure|white balance|night mode|camera phone screen|live view|stream loupe|setups|configuration|settings saved|repeat|zoom)")
+    acted = re.compile(r"^(command |touch: |focus |autofocus |link received |exposure|white balance|night mode|camera phone screen|live view|stream loupe|setups|configuration|settings saved|repeat|zoom"
+                       # A tap in a margin is logged as ignored; a step that found nothing to do (tab
+                       # already shown, a greyed control checked) says so (device pass 2026-12-12 02:53).
+                       r"|tap ignored: |controls test \([^)]+\): no change: )")
 
     steps, order = {}, []
     for idx, e in enumerate(cam):

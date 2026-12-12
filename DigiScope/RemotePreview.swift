@@ -44,6 +44,10 @@ struct RemotePreview: View {
                     screenTap(point, rect: rect)
                 }
             }
+            // Where the photo sits in that space (0...1), so the test taps only real margins.
+            let _ = ControlProbe.binding("Photo in screen", Binding(get: {
+                CameraScreen.unitRect(rect, in: geo.size)
+            }, set: { (_: CGRect) in }))
             ZStack {
                 Color.black
                 if let image {

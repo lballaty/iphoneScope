@@ -99,21 +99,30 @@ struct PhotoInfoStrip: View {
     static let height: CGFloat = 30
 
     var body: some View {
-        HStack(spacing: 6) {
-            PictureStatusRow(state: state, onSetEnhanced: onSetEnhanced, onDismissWarning: onDismissWarning,
-                             ownWarnings: ownWarnings, inline: true)
-            Spacer(minLength: 4)
-            if let text {
-                Text(text)
-                    .font(.caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(.secondary)
-                    .photoOverlay("message")
+        // Exactly the width it is offered, never more: with several warnings in full text and a
+        // message the row was wider than the phone and pushed the whole camera screen past both
+        // edges (344–575 pt on a 320 pt phone, device pass 2026-12-12 02:54). What does not fit is
+        // cut off at the strip's edge; the message gives way first.
+        GeometryReader { geo in
+            HStack(spacing: 6) {
+                PictureStatusRow(state: state, onSetEnhanced: onSetEnhanced, onDismissWarning: onDismissWarning,
+                                 ownWarnings: ownWarnings, inline: true)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
+                if let text {
+                    Text(text)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(.secondary)
+                        .photoOverlay("message")
+                }
             }
+            .padding(.horizontal, 8)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            .clipped()
         }
         .frame(height: Self.height)
-        .padding(.horizontal, 8)
     }
 }
 

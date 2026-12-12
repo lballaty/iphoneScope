@@ -201,6 +201,24 @@ enum LayoutLog {
     /// A user (or saved-state) change of the loupe area: the baseline the layout must keep.
     static func userSet(_ area: LoupeArea, phone: String) { userArea[key(phone)] = area }
 
+    private static var lastTooWide: [String: Int] = [:]
+
+    /// Self-check (always on, error level): the screen's content must not be wider than the display.
+    /// With several warnings in full text the strip below the photo pushed the camera screen to
+    /// 344–575 pt on a 320 pt phone, beyond both edges (device pass 2026-12-12 02:54).
+    static func checkWidth(phone: String, width: CGFloat, display: CGFloat) {
+        guard display > 0, width > 0 else { return }
+        let over = Int((width - display).rounded())
+        if over >= 1 {
+            guard lastTooWide[phone] != over else { return }
+            lastTooWide[phone] = over
+            CaptureDiagnostics.mark(String(format: "layout ERROR (%@): screen content %.0f pt wide on a %.0f pt display (%d pt off screen)",
+                                           phone, width, display, over))
+        } else {
+            lastTooWide[phone] = nil
+        }
+    }
+
     static func rectText(_ r: CGRect) -> String {
         String(format: "%.0f,%.0f %.0fx%.0f pt", r.minX, r.minY, r.width, r.height)
     }

@@ -292,7 +292,10 @@ final class ControlsTest {
     }
 
     private func showTab(_ tab: ControlPanel.Tab) async -> String? {
-        if let current = value("Panel") as? ControlPanel.Tab, current == tab { return nil }
+        if let current = value("Panel") as? ControlPanel.Tab, current == tab {
+            log("no change: tab \(tab.rawValue) already shown")
+            return nil
+        }
         ControlProbe.forgetPanel()
         let err = await choose("Panel", tab)
         await sleep(0.4)
@@ -317,7 +320,10 @@ final class ControlsTest {
     /// have different names, so nothing stale can be mistaken for a control on screen.
     private func showColourView(_ view: ControlPanel.ColourView) async -> String? {
         guard let e = await entry("Colour view") else { return "control “Colour view” not on screen" }
-        if let current = e.get?() as? ControlPanel.ColourView, current == view { return nil }
+        if let current = e.get?() as? ControlPanel.ColourView, current == view {
+            log("no change: Colour view \(view.rawValue) already shown")
+            return nil
+        }
         let err = await choose("Colour view", view)
         await sleep(0.4)
         return err
@@ -735,7 +741,9 @@ final class ControlsTest {
         // With the trigger Off the Armed switch is greyed out: a finger can't turn it on.
         await step("armed-greyed-while-trigger-off") {
             guard let e = await self.entry("Armed") else { return "control “Armed” not on screen" }
-            return e.enabled ? "Armed can be switched on while the trigger is Off" : nil
+            if e.enabled { return "Armed can be switched on while the trigger is Off" }
+            self.log("no change: Armed is greyed out (checked, not pressed)")
+            return nil
         } expect: { c in
             [Self.same("armed", false, c.cam?.isArmed)]
         }
@@ -1149,12 +1157,30 @@ final class ControlsTest {
                 await step("layout-shoot-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
             }
         }
-        // Taps at the screen's edges (outside the photo wherever there is a margin) change nothing
-        // (operator 23:18); "tap ignored: outside the photo" is counted by check-layout-logs.py.
+        // Taps in the margins beside the photo change nothing (operator 23:18); "tap ignored:
+        // outside the photo" is counted by check-layout-logs.py. Each tap goes to the middle of a
+        // real margin, read from where the screen put the photo: where the photo reaches an edge
+        // there is no margin, and a tap there is a real tap on the photo (with Tap = Focus it
+        // refocused: device pass 2026-12-12 02:53, R92/R93, C92/C93). Such an edge is a SKIP.
         func marginTaps(_ name: String, frameToo: Bool) async {
-            for (label, p) in [("left", CGPoint(x: 0.01, y: 0.5)), ("right", CGPoint(x: 0.99, y: 0.5)),
-                               ("top", CGPoint(x: 0.5, y: 0.005)), ("bottom", CGPoint(x: 0.5, y: 0.995))] {
-                await step("layout-\(name)-tap-\(label)-edge", settle: 1.0) { await self.gesture("Screen tap", p) } expect: { c in
+            for label in ["left", "right", "top", "bottom"] {
+                await step("layout-\(name)-tap-\(label)-edge", settle: 1.0) {
+                    guard let r = self.value("Photo in screen") as? CGRect, r.width > 0 else {
+                        return "control “Photo in screen” not on screen"
+                    }
+                    let margin: CGFloat, p: CGPoint
+                    switch label {
+                    case "left": margin = r.minX; p = CGPoint(x: r.minX / 2, y: r.midY)
+                    case "right": margin = 1 - r.maxX; p = CGPoint(x: (r.maxX + 1) / 2, y: r.midY)
+                    case "top": margin = r.minY; p = CGPoint(x: r.midX, y: r.minY / 2)
+                    default: margin = 1 - r.maxY; p = CGPoint(x: r.midX, y: (r.maxY + 1) / 2)
+                    }
+                    if margin < 0.02 {
+                        return String(format: "SKIP – no margin at the %@: the photo reaches it (photo at %.3f,%.3f %.3fx%.3f of the screen)",
+                                      label, r.minX, r.minY, r.width, r.height)
+                    }
+                    return await self.gesture("Screen tap", p)
+                } expect: { c in
                     same(c, frameToo: frameToo) + [Self.near("lens unchanged", Double(c.prev?.lens ?? -1), Double(c.rb.lens), 0.0005, "%.4f")]
                 }
             }

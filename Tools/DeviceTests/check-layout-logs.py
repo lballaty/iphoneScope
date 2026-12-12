@@ -6,6 +6,7 @@
 #                  For each phone, screen size and full-screen state, the photo must be the same rectangle whatever the
 #                  tab, Colour view or More… card (it changed size with the tab: defect 23:10).
 #                - "layout ERROR (…): loupe aim changed by layout" (the area moved with a layout change: rule 23:17)
+#                - "layout ERROR (…): screen content N pt wide on a M pt display" (content off screen: 2026-12-12 02:54)
 #                - "loupe ERROR (…): box outside the photo" (box drawn over the margins or the controls: defect 23:16)
 #                - "tap ignored: outside the photo" lines are counted (defect 23:18; the sweep's own taps are inside).
 #              Exit 0 = all good, 1 = a FAIL. Usage: check-layout-logs.py LOG [LOG …] [--since 2026-12-11T19:00:00Z]

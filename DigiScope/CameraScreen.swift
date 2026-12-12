@@ -30,6 +30,9 @@ struct CameraScreen: View {
     @State private var previewOrigin = CGPoint.zero
     @State private var screenSize = CGSize.zero
     @State private var panelHeight: CGFloat = 0
+    /// The layout as it was before the changes not yet logged, and which change is the latest.
+    @State private var layoutLogFrom: [String]?
+    @State private var layoutLogToken = 0
     @AppStorage("panelTab") private var panelTab = "Focus"
     @State private var tapPoint: CGPoint?
     @AppStorage("cameraFullScreen") private var fullScreen = false
@@ -230,6 +233,10 @@ struct CameraScreen: View {
                 previewTap(point, LoupeArea.devicePoint(fromPicturePoint: q))
             }
         }
+        // Where the photo sits in that space (0...1), so the test taps only real margins.
+        _ = ControlProbe.binding("Photo in screen", Binding(get: {
+            Self.unitRect(LoupeView.pictureRect(in: previewSize), in: previewSize)
+        }, set: { (_: CGRect) in }))
         // The test drags by a fraction of the picture; this phone's gesture works in points.
         ControlProbe.handler("Loupe drag") { (f: CGSize) in
             let r = LoupeView.pictureRect(in: previewSize)
@@ -248,11 +255,32 @@ struct CameraScreen: View {
         _ = ControlProbe.binding("Full screen", Binding(get: { fullScreen }, set: { fullScreen = $0 }))
     }
 
+    /// A rectangle as fractions (0...1) of a space of the given size.
+    static func unitRect(_ r: CGRect, in size: CGSize) -> CGRect {
+        guard size.width > 0, size.height > 0 else { return .zero }
+        return CGRect(x: r.minX / size.width, y: r.minY / size.height,
+                      width: r.width / size.width, height: r.height / size.height)
+    }
+
     /// Diagnostics: the all-controls test on this phone's own controls (-diagCameraControlsTest YES).
     private func startControlsTestIfRequested() {
         guard ControlsTest.cameraRequested else { return }
-        CaptureDiagnostics.mark("controls test (camera phone): starts in 4 s")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        CaptureDiagnostics.mark("controls test (camera phone): starts in 4 s, once the remote is linked")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { startControlsTestWhenLinked(waited: 0) }
+    }
+
+    /// The remote checks every step's readback, so the test waits (up to 30 s) for it to be linked:
+    /// launched together, the remote rejoined ~15 s after the test began and missed C01–C06
+    /// (device pass 2026-12-12 02:50).
+    private func startControlsTestWhenLinked(waited: Double) {
+        if link.connectedPeer == nil, waited < 30 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { startControlsTestWhenLinked(waited: waited + 0.5) }
+            return
+        }
+        CaptureDiagnostics.mark(link.connectedPeer != nil
+            ? String(format: "controls test (camera phone): remote linked (%@) after %.1f s more; starting", link.connectedPeer ?? "", waited)
+            : "controls test (camera phone): FAIL – no remote linked after 30 s; starting anyway (remote checks will be missing)")
+        do {
             ControlsTest.startIfRequested(.init(
                 phone: "camera phone", prefix: "C",
                 shown: { camera.snapshot },
@@ -388,10 +416,12 @@ struct CameraScreen: View {
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.black.opacity(0.6), in: Capsule())
+                        // Measured here, the capsule as seen: measured after the full-size frame
+                        // below it read as covering 100% of the photo (device pass 02:54).
+                        .photoOverlay("message")
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 6)
                         .allowsHitTesting(false)
-                        .photoOverlay("message")
                 }
                 if fullScreen {
                     VStack {
@@ -419,8 +449,11 @@ struct CameraScreen: View {
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
             }
         }
-        .onGeometryChange(for: CGSize.self, of: { $0.size }) { screenSize = $0 }
-        .onChange(of: layoutKey) { old, new in logLayout(old: old, new: new) }
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) {
+            screenSize = $0
+            LayoutLog.checkWidth(phone: "camera phone", width: $0.width, display: UIScreen.main.bounds.width)
+        }
+        .onChange(of: layoutKey) { old, _ in logLayoutWhenSettled(from: old) }
         .onChange(of: loupeKey) { _, _ in checkLoupeBox() }
     }
 
@@ -438,6 +471,20 @@ struct CameraScreen: View {
                 String(format: "screen %.0fx%.0f", screenSize.width, screenSize.height),
                 fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight),
                 String(format: "photo %.0f,%.0f %.0fx%.0f", r.minX, r.minY, r.width, r.height)]
+    }
+
+    /// One line per settled layout, 0.35 s after the last change: logged at the instant full screen
+    /// flipped, the line still had the photo's old place and size (the preview is measured a moment
+    /// later), and mid-change sizes were logged too (device pass 2026-12-12 02:54).
+    private func logLayoutWhenSettled(from old: [String]) {
+        if layoutLogFrom == nil { layoutLogFrom = old }
+        layoutLogToken += 1
+        let token = layoutLogToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard token == layoutLogToken, let from = layoutLogFrom else { return }
+            layoutLogFrom = nil
+            if from != layoutKey { logLayout(old: from, new: layoutKey) }
+        }
     }
 
     private func logLayout(old: [String], new: [String]) {
