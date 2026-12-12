@@ -23,6 +23,7 @@
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
 //                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
 //                -diagClearCaptures YES         remove the kept photo bytes and video copies (hand-back; capped at 50 MB)
+//                -diagDeleteTestPhotos YES      delete the Photos items test mode saved (recorded by id; iOS asks to confirm)
 //                -diagViewLog YES               open View the log 4 s after the screen appears
 //                -diagPictureCheck dark|long, -diagNudgeLens YES   live-picture check tests (CameraPictureChecks.swift)
 //              log.jsonl is rotated by size (TestLogFiles.swift): over 1 MB at a launch's first line, 3 MB while

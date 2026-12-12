@@ -134,12 +134,16 @@ enum PhotoLibrary {
             return "Allow Photos access in Settings to save videos"
         }
         do {
+            let created = CreatedAssets()
             try await PHPhotoLibrary.shared().performChanges {
                 let options = PHAssetResourceCreationOptions()
                 options.shouldMoveFile = true
-                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: options)
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .video, fileURL: url, options: options)
+                created.add(request.placeholderForCreatedAsset?.localIdentifier)
             }
             CaptureDiagnostics.mark("video saved to Photos", capture: capture)
+            recordTestPhotos(created.ids, capture: capture)
             return nil
         } catch {
             try? FileManager.default.removeItem(at: url)
@@ -192,9 +196,11 @@ enum PhotoLibrary {
             rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
         }
         do {
+            let created = CreatedAssets()
             try await PHPhotoLibrary.shared().performChanges {
                 for (shot, rawFile) in zip(shots, rawFiles) {
                     let request = PHAssetCreationRequest.forAsset()
+                    created.add(request.placeholderForCreatedAsset?.localIdentifier)
                     let rawOptions = PHAssetResourceCreationOptions()
                     rawOptions.shouldMoveFile = true
                     if let processed = shot.processed {
@@ -208,6 +214,7 @@ enum PhotoLibrary {
                 }
             }
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW", capture: capture)
+            recordTestPhotos(created.ids, capture: capture)
             return nil
         } catch {
             let nsError = error as NSError
@@ -234,5 +241,72 @@ enum PhotoLibrary {
     /// Uniform type of image data, read from the data itself.
     private static func imageType(_ data: Data) -> String? {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceGetType($0) as String? }
+    }
+}
+
+// MARK: - Test photos (test mode only; TestPhotoRecord.swift)
+
+/// Local identifiers of the assets made in one Photos change block (which runs on its own thread).
+final class CreatedAssets: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+    func add(_ id: String?) {
+        guard let id else { return }
+        lock.lock(); list.append(id); lock.unlock()
+    }
+    var ids: [String] { lock.lock(); defer { lock.unlock() }; return list }
+}
+
+extension PhotoLibrary {
+    /// Test mode: remembers what was just saved, so a device test can remove exactly that afterwards.
+    static func recordTestPhotos(_ ids: [String], capture: String?) {
+        guard CaptureDiagnostics.isEnabled, !ids.isEmpty else { return }
+        do {
+            let total = try TestPhotoRecord.add(ids, in: DiagnosticsLog.folder())
+            CaptureDiagnostics.mark("test photos recorded: +\(ids.count) (\(total) on record)", capture: capture)
+        } catch {
+            CaptureDiagnostics.mark("test photos not recorded: \(error.localizedDescription)", level: .error, capture: capture)
+        }
+    }
+
+    /// Test mode, at launch: -diagDeleteTestPhotos YES deletes exactly the recorded assets (iOS asks the person at the
+    /// phone to confirm), logs "test photos deleted: N (M not found)", and clears the record. Deleting needs read/write
+    /// access to the library: the app normally has add-only access, so the first use shows iOS's access question
+    /// (logged before and after).
+    static func deleteTestPhotosIfRequested() {
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagDeleteTestPhotos") else { return }
+        Task {
+            guard let dir = try? DiagnosticsLog.folder() else { return }
+            let ids = TestPhotoRecord.read(in: dir)
+            guard !ids.isEmpty else {
+                CaptureDiagnostics.mark(TestPhotoRecord.deletedText(deleted: 0, notFound: 0) + "; none on record")
+                return
+            }
+            let before = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            let after = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            CaptureDiagnostics.mark("permission Photos (read/write) for deleting test photos: was \(DiagnosticsLog.photosName(before)), now \(DiagnosticsLog.photosName(after))",
+                                    level: after == .authorized || after == .limited ? .info : .warning)
+            guard after == .authorized || after == .limited else {
+                CaptureDiagnostics.mark("test photos not deleted: no read/write access (\(ids.count) stay on record)", level: .error)
+                return
+            }
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            var found: [PHAsset] = []
+            assets.enumerateObjects { asset, _, _ in found.append(asset) }
+            let notFound = ids.count - found.count
+            do {
+                if !found.isEmpty {
+                    try await PHPhotoLibrary.shared().performChanges {
+                        PHAssetChangeRequest.deleteAssets(found as NSArray)
+                    }
+                }
+                try TestPhotoRecord.keepOnly([], in: dir)
+                CaptureDiagnostics.mark(TestPhotoRecord.deletedText(deleted: found.count, notFound: notFound))
+            } catch {
+                let nsError = error as NSError
+                CaptureDiagnostics.mark("test photos not deleted: \(nsError.domain) \(nsError.code) \(error.localizedDescription) (\(ids.count) stay on record)",
+                                        level: .error)
+            }
+        }
     }
 }

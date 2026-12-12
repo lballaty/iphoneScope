@@ -14,7 +14,8 @@ rc=0
 for name source test mode in \
   "log text rules" DiagnosticsText.swift main.swift script \
   "live-picture checks" PictureChecks.swift PictureChecksTests.swift library \
-  "test-log rotation" TestLogFiles.swift TestLogFilesTests.swift library; do
+  "test-log rotation" TestLogFiles.swift TestLogFilesTests.swift library \
+  "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library; do
   if [[ ! -f "$APP/$source" || ! -f "$HERE/$test" ]]; then
     echo "== $name: SKIPPED ($source or $test not on this branch)"
     continue

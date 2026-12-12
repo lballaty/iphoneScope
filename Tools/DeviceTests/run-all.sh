@@ -6,16 +6,18 @@
 #              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
 #              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
-#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
+#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"] [--delete-test-photos]
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe shutter overlays ui"
+UI=1; ONLY="regression settings controls loupe shutter overlays ui"; DELETE_PHOTOS=0
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
     --only) ONLY=$2; shift ;;
+    # Opt-in: delete the Photos items test mode recorded (needs a tap on the camera phone to confirm).
+    --delete-test-photos) DELETE_PHOTOS=1 ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
@@ -71,6 +73,16 @@ for side in camera remote; do
   cleared=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"test captures cleared[^"]*"' | tail -1)
   if [[ -n $cleared ]]; then result "captures-cleared-$side" PASS "${cleared#*: }"; else result "captures-cleared-$side" FAIL "no \"test captures cleared\" line"; fi
 done
+# Opt-in (--delete-test-photos): remove exactly the Photos items the tests saved (recorded by id in test mode; iOS asks the
+# person at the camera phone to confirm, and the first time also for read/write Photos access). Lead 2026-12-12 08:59.
+if [[ $DELETE_PHOTOS == 1 ]]; then
+  photos_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  say "camera: delete test photos (tap Delete on the camera phone within 60 s)"
+  cam delete_test_photos 60 -diagDeleteTestPhotos YES
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/delete-photos-camera.jsonl"
+  line=$(log_since "$OUT/delete-photos-camera.jsonl" "$photos_since" | grep -o '"event":"test photos \(deleted\|not deleted\)[^"]*"' | tail -1)
+  if [[ $line == *"test photos deleted"* ]]; then result delete-test-photos PASS "${line#*: }"; else result delete-test-photos FAIL "${line:-no test photos line}"; fi
+fi
 # Once more without arguments, as the user opens it.
 cam camera_plain 5
 rem remote_plain 5
