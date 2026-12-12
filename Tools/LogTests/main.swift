@@ -42,6 +42,14 @@ check("straight-quoted name in a setups line replaced", !s.contains(secret), s)
 check("self-check reports it", DiagnosticsText.selfCheck(event: straight, capture: nil) != nil)
 check("settings values kept", s.contains("zoom 2.50"), s)
 
+// 3b. Regression 2026-12-12 (build 4): the "setup recorded" line carried the photo caption's typed names.
+let recordedBad = "setup recorded: 33 fields, caption 90 chars, 100 -> 200 bytes, 5 ms | justScope · Single · Framing \"\(secret)\" · zoom 1.0×"
+let recordedGood = "setup recorded: 33 fields, caption 90 chars, 100 -> 200 bytes, 5 ms | justScope · Single · Framing \"\(DiagnosticsText.userText(secret))\" · Config \"\(DiagnosticsText.userText("Dusk"))\" · zoom 1.0×"
+check("setup recorded: unmarked name replaced", !DiagnosticsText.redactUserText(recordedBad).contains(secret), DiagnosticsText.redactUserText(recordedBad))
+check("setup recorded: self-check reports an unmarked name", DiagnosticsText.selfCheck(event: recordedBad, capture: "single-1") != nil)
+check("setup recorded: marked names replaced", !DiagnosticsText.redactUserText(recordedGood).contains(secret) && !DiagnosticsText.redactUserText(recordedGood).contains("Dusk"), DiagnosticsText.redactUserText(recordedGood))
+check("setup recorded: marked names pass the self-check", DiagnosticsText.selfCheck(event: recordedGood, capture: "single-1") == nil)
+
 // 4. Regression 2026-12-11: a save line without a capture ID.
 check("self-check: save line without capture ID", DiagnosticsText.selfCheck(event: "save done: single after 1.09 s (0 waiting)", capture: nil) != nil)
 check("self-check: save line with capture ID passes", DiagnosticsText.selfCheck(event: "save done: single after 1.09 s (0 waiting)", capture: "single-2") == nil)
