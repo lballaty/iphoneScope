@@ -143,5 +143,25 @@ tally.failed = 150
 _ = tally.lineIfDue("camera phone")
 check("self-check: lineIfDue keeps the finding for the caller", tally.problem != nil, "")
 
+// 5. Buffer reuse (2026-12-12): the same marks with reused buffers, frame after frame, and after a size change.
+let buffers = FocusPeaking.Buffers()
+if let g1 = grey(sharp, W, H, crop: nil), let fresh = FocusPeaking.marks(g1, rim: false) {
+    var same = true
+    for _ in 0..<3 {
+        guard let g = grey(sharp, W, H, crop: nil), let r = FocusPeaking.marks(g, rim: false, buffers: buffers),
+              r.marked == fresh.marked else { same = false; break }
+    }
+    check("reused buffers give the same marks, frame after frame", same, "\(fresh.marked) marked")
+    let crop = CGRect(x: 0.375, y: 0.375, width: 0.25, height: 0.25)
+    let loupeFresh = grey(sharp, W, H, crop: crop).flatMap { FocusPeaking.marks($0, rim: false) }?.marked
+    let loupeReused = grey(sharp, W, H, crop: crop).flatMap { FocusPeaking.marks($0, rim: false, buffers: buffers) }?.marked
+    check("reused buffers after a size change (loupe) give the same marks", loupeFresh != nil && loupeFresh == loupeReused,
+          "\(String(describing: loupeFresh)) vs \(String(describing: loupeReused))")
+    let t0 = CFAbsoluteTimeGetCurrent()
+    for _ in 0..<30 { _ = grey(sharp, W, H, crop: nil).flatMap { FocusPeaking.marks($0, rim: false, buffers: buffers) } }
+    print(String(format: "INFO time with reused buffers, whole picture: %.2f ms per frame on this Mac",
+                 (CFAbsoluteTimeGetCurrent() - t0) / 30 * 1000))
+}
+
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

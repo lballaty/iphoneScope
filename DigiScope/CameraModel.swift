@@ -249,6 +249,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Frame time of the last peaking (frameQueue).
     private var lastPeaking = -Double.infinity
     private var peakingTally = PeakingTally()
+    /// Peaking's working memory, reused frame to frame (frameQueue only).
+    private let peakingBuffers = FocusPeaking.Buffers()
     private var awaitingAck = false
     private var lastFrameSent = Date.distantPast
     private var analysisEnabled = false
@@ -2743,7 +2745,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         if wantPeaking, let peaking, let sink = peakingSink {
             lastPeaking = frameTime
             let started = CACurrentMediaTime()
-            if let result = FocusPeaking.marks(from: pixelBuffer, crop: peaking.crop, rim: peaking.rim) {
+            if let result = FocusPeaking.marks(from: pixelBuffer, crop: peaking.crop, rim: peaking.rim, buffers: peakingBuffers) {
                 let spent = CACurrentMediaTime() - started
                 frameWork.peaking += spent
                 frameWork.peakingCount += 1

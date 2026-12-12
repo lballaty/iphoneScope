@@ -95,6 +95,8 @@ final class RemotePeaking: ObservableObject {
     private let queue = DispatchQueue(label: "DigiScope.remotePeaking", qos: .userInitiated)
     private var busy = false
     private var tally = PeakingTally()
+    /// Peaking's working memory, reused frame to frame (this queue only).
+    private let buffers = FocusPeaking.Buffers()
 
     /// A new frame arrived: peak it unless the previous one is still being worked on (that frame is skipped).
     func frame(_ image: UIImage?, rim: Bool) {
@@ -102,7 +104,7 @@ final class RemotePeaking: ObservableObject {
         busy = true
         queue.async {
             let started = CACurrentMediaTime()
-            let result = FocusPeaking.grey(from: cg).flatMap { FocusPeaking.marks($0, rim: rim) }
+            let result = FocusPeaking.grey(from: cg).flatMap { FocusPeaking.marks($0, rim: rim, buffers: self.buffers) }
             let spent = CACurrentMediaTime() - started
             DispatchQueue.main.async {
                 self.busy = false
