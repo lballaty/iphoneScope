@@ -6,7 +6,7 @@
 #              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
 #              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
-#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
+#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe … script:/path/extra.sh"]
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
@@ -54,6 +54,9 @@ for t in ${=ONLY}; do
     linknw) zsh "$HERE/link.sh" 6 nw ;;
     linkdecoy) zsh "$HERE/link.sh" 4 mc decoy ;;
     linknwdecoy) zsh "$HERE/link.sh" 4 nw decoy ;;
+    # An extra test script inside this run's backup and restore (e.g. another worker's feature on its own build,
+    # which the script installs); it reports through lib.sh's result lines like the built-in parts.
+    script:*) zsh "${t#script:}" ;;
     *) say "unknown part '$t' (regression settings controls loupe shutter afhang transfer link linknw linkdecoy linknwdecoy ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
