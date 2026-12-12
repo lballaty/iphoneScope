@@ -542,6 +542,7 @@ extension SetupAction {
         case .selectFraming(let name): return "selectFraming \(q(name))"
         case .deleteFraming(let name): return "deleteFraming \(q(name))"
         case .setFieldLabels(let labels): return "setFieldLabels \(labels.map(q))"
+        case .setRecordInPhotos(let on): return "setRecordInPhotos \(on)"
         }
     }
 }

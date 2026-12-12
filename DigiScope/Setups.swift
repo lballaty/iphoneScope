@@ -168,6 +168,8 @@ struct SetupsState: Codable, Equatable {
     /// Which settings differ from the selected configuration.
     var changedItems: [String]
     var notice: String?
+    /// "Record setup in photos" on the camera phone; nil from a camera phone that doesn't have it.
+    var recordInPhotos: Bool? = nil
 
     func hasConfiguration(_ name: String?) -> Bool {
         guard let name else { return false }
@@ -194,6 +196,10 @@ enum SetupAction: Codable, Equatable {
     case selectFraming(name: String)
     case deleteFraming(name: String)
     case setFieldLabels([String])
+    /// "Record setup in photos" (Design/Setup-Metadata-In-Photos.md): on by default, saved on the camera
+    /// phone on its own, not in configurations. Sent only to a camera phone whose SetupsState has
+    /// recordInPhotos (an older one can't read it).
+    case setRecordInPhotos(Bool)
 }
 
 extension CameraModel {
@@ -214,7 +220,8 @@ extension CameraModel {
             configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.summary) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
-            configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice)
+            configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
+            recordInPhotos: recordSetupInPhotos)
     }
 
     func handleSetup(_ action: SetupAction) {
@@ -333,6 +340,10 @@ extension CameraModel {
             let clean = SetupLibrary.cleanLabels(labels)
             CaptureDiagnostics.mark("setups: field labels [\(CaptureDiagnostics.userTextList(setups.fieldLabels))] -> [\(CaptureDiagnostics.userTextList(clean))], from the \(from) (framing values kept)")
             setups.fieldLabels = clean
+        case .setRecordInPhotos(let on):
+            CaptureDiagnostics.mark("record setup in photos: \(recordSetupInPhotos ? "on" : "off") -> \(on ? "on" : "off"), from the \(from)")
+            recordSetupInPhotos = on
+            UserDefaults.standard.set(on, forKey: SetupRecord.settingKey)
         }
     }
 
