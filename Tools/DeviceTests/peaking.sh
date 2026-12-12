@@ -8,6 +8,7 @@
 #              - the camera phone's CPU (load lines) rises by less than 15 points with peaking on;
 #              - remote: a 10 s peaking line with >= 20 frames, and the camera phone's load lines during that step
 #                show no peaking work (it pays nothing for the remote's peaking).
+#              - no "log self-check: peaking …" line on either phone (nothing peaked while on, or over budget).
 #              Uses lib.sh (worker-loupe's harness): devices, launch, pull, results.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 # Created: 2026-12-11
@@ -58,3 +59,6 @@ if [[ -n $rf && $rf -ge 20 && $campaid -eq 0 ]]; then
 else
   result peaking_remote FAIL "remote ${rf:-none} frames, ${rms:-?} ms; camera load lines with peaking work: $campaid (want >= 20 frames, 0)"
 fi
+# Self-check (worker-logging 2026-12-12): the phones' own check of peaking must have found nothing wrong.
+sc=$(cat "$OUT/peaking-camera.jsonl" "$OUT/peaking-remote.jsonl" 2>/dev/null | between /dev/stdin "$T0" "$T4" | grep -o '"event":"log self-check: peaking[^"]*' | head -2)
+if [[ -z $sc ]]; then result peaking_self_check PASS "no peaking self-check line"; else result peaking_self_check FAIL "$sc"; fi
