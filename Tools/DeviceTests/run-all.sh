@@ -47,11 +47,12 @@ for t in ${=ONLY}; do
     settings) zsh "$HERE/settings.sh" ;;
     controls) zsh "$HERE/controls.sh" ;;
     loupe) zsh "$HERE/loupe.sh" ;;
+    peaking) zsh "$HERE/peaking.sh" || result peaking FAIL "check exited before completion ($?)" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
     overlays) zsh "$HERE/overlays.sh" ;;
     screens) zsh "$HERE/screenshots.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang ui)" ;;
+    *) say "unknown part '$t' (regression settings controls loupe peaking shutter overlays screens afhang ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
   esac
 done

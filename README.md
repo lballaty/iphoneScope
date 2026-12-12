@@ -409,13 +409,13 @@ What each test build brings. Plans change as testing shows what matters most; th
 - **Warnings that don't cover your view:** on a phone they shrink to a small icon after a few seconds; tap to read them again.
 - **Camera phone screen off** while you use the remote, to save battery.
 - **Movable loupe:** drag the magnified area anywhere, double-tap for the centre, tap inside it to focus. Works on the camera phone, the remote and the iPad.
-- **Focus peaking:** the sharpest edges outlined in red on the live picture (Focus tab, full screen, loupe), on each phone.
 - **iPad remote** upright or sideways; **one remote at a time**, and a second remote is told why it can't connect.
 - **Send diagnostics:** a log kept on your device that you can send to us by email or AirDrop when something goes wrong; from the remote it includes the camera phone's log. Nothing leaves your device unless you send it.
 - **Fixes:** RAW photos while zoomed in no longer close the app (RAW is taken at 1×); no skipped frames at the start of a video; focus set by a tap or AF centre now stays put; the remote's sliders always show what the camera is doing.
 
 ### Build 4: in development
 
+- **Focus peaking:** the sharpest edges outlined in red on the live picture (Focus tab, full screen, loupe), on each phone.
 - **Faster connection in the field** without any Wi-Fi network, with "Connecting… attempt 2" shown while it tries.
 - **Save photos on:** the camera phone, the remote (iPhone or iPad), or both. Each photo is checked after sending, and nothing is lost if the link drops. RAW and video can be switched on or off.
 - **A shake meter that sees what the motion sensors can't:** movement measured from the picture itself, so **Steady** waits for truly calm moments; Burst keeps the frames with the least movement.

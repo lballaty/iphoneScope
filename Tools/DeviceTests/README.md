@@ -30,6 +30,7 @@ Tools/DeviceTests/run-all.sh
 Options:
 - `--no-ui` skips the UI tests.
 - `--only "controls loupe"` runs only the named parts: `regression settings controls loupe shutter overlays afhang ui`.
+- `--only peaking` runs the Build 4 focus-peaking performance check and the usual settings restore and hand-back steps.
 
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
 checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
@@ -65,6 +66,10 @@ checked as `captures-cleared-<phone>`).
 | Hand back | `run-all.sh` | Installs `HANDBACK_APP` on both, if set |
 
 ## The checks in more detail
+
+For the focus-peaking A/B check, run `Tools/DeviceTests/run-all.sh --only peaking` on the timing baseline and again on the buffer-reuse candidate. Use the same iPhone 12 and iPad, scene, camera format, and starting thermal state. Keep each run's `results.txt`, `run.log`, and both `peaking-*.jsonl` logs. The run log prints total, edge-detection, and overlay-image times for the whole picture, loupe, and remote. The grey-conversion stage is measured on the camera phone. On the remote it is included in the total only.
+
+The candidate must peak at least 100 frames in each camera window, stay under 5 ms per frame for the whole picture and under 3 ms for the loupe, and raise the camera phone's CPU by less than 15 percentage points. The remote must peak at least 20 frames while the camera log shows zero peaking work in the same window. Require zero unusable camera frames and no peaking self-check on either device. Capture the baseline measurements even if it exceeds the budget.
 
 - **Step IDs.** In-app sweep steps are `R01-…` (driven from the remote) and `C01-…` (from the camera
   phone). UI-test steps are `UR<n>` and `UC<n>`.
