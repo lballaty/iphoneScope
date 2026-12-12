@@ -16,6 +16,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): live-picture checks hooked in (CameraPictureChecks.swift)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-steady, build 4): picture check CPU time, budget self-check, hot rate, pictureDrift
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01): shake dot and Steady also use movement measured from the picture (PictureSteadiness); merged with worker-loupe's movable loupe (remote's loupe crops the chosen area)
 //
 
@@ -284,6 +285,8 @@ final class CameraModel: NSObject, ObservableObject {
         /// Picture steadiness (movement measured from the picture); checks that needed the slower
         /// Core Image route because the frame wasn't YUV.
         var picture = 0.0, pictureCount = 0, pictureSlowPath = 0
+        /// The checks' own thread CPU time (picture is wall clock).
+        var pictureCPU = 0.0
     }
 
     // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
@@ -292,10 +295,16 @@ final class CameraModel: NSObject, ObservableObject {
     private let pictureSteadiness = PictureSteadiness()
     /// Frame time of the last analysed frame (frameQueue).
     private var lastPictureCheck = -Double.infinity
+    /// The picture check's CPU budget self-check has been logged in this launch (frameQueue).
+    private var pictureBudgetLogged = false
     /// Photo pixels per live-frame pixel (frameQueue): photo long side / live frame long side.
     private var framePhotoLongSide: Float = 4032
     /// Picture speed peak during each capture, for ranking Burst and Stack frames (any queue).
     private let picturePeaks = PicturePeakRecorder()
+    /// The picture's steady drift (upright, photo px/s, over the last 5 s): `pictureDrift.reading()`
+    /// from any queue, for the drift arrow (build 5). For secondsToEdge pass the upright photo size
+    /// (photoOutput.maxPhotoDimensions is landscape: width and height swapped).
+    let pictureDrift = PictureDrift()
     /// Once-a-second picture summary for the log (frameQueue).
     private var pictureSecond = PictureSummary()
     /// Latest picture sample, for the per-capture log line (any queue).
@@ -747,7 +756,7 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (%d by the slow path), live picture %.1f fps",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -755,8 +764,16 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.localFrames, ms(w.local, w.localFrames), w.streamFrames, ms(w.stream, w.streamFrames),
                                            w.blackCount, ms(w.black, w.blackCount),
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
-                                           w.pictureCount, ms(w.picture, w.pictureCount), w.pictureSlowPath,
-                                           self.liveFrameRate))
+                                           w.pictureCount, ms(w.picture, w.pictureCount), ms(w.pictureCPU, w.pictureCount),
+                                           w.pictureSlowPath, self.liveFrameRate))
+            // Self-check (build 4): the picture check must stay a small part of a core. Once per launch.
+            let share = w.pictureCPU / max(now.timeIntervalSince(last.wall), 1) * 100
+            if share > PictureSteadiness.cpuBudgetPercent, !self.pictureBudgetLogged {
+                self.pictureBudgetLogged = true
+                CaptureDiagnostics.mark(String(format: "log self-check: picture steadiness used %.1f%% of a core (budget %.0f%%; %d checks, CPU %.2f ms each)",
+                                               share, PictureSteadiness.cpuBudgetPercent, w.pictureCount,
+                                               ms(w.pictureCPU, w.pictureCount)), level: .warning)
+            }
         }
     }
 
@@ -1394,7 +1411,10 @@ final class CameraModel: NSObject, ObservableObject {
         let clamped = max(1, min(maxZoom, factor))
         zoom = clamped
         // The picture jumps when zoom changes; start picture steadiness afresh.
-        frameQueue.async { self.pictureSteadiness.reset() }
+        frameQueue.async {
+            self.pictureSteadiness.reset()
+            self.pictureDrift.reset()
+        }
         withDevice { d in
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
         }
@@ -2945,7 +2965,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             && !(awaitingAck && sinceLast < 1.0)
             && sinceLast >= 1.0 / streamFPS
         let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        let wantPicture = frameTime.isFinite && frameTime - lastPictureCheck >= 1 / PictureSteadiness.rate - 0.005
+        let wantPicture = frameTime.isFinite
+            && frameTime - lastPictureCheck >= 1 / PictureSteadiness.rate(hot: hot) - 0.005
         guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
@@ -2960,12 +2981,19 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                                                    context: ciContext)
             if let sample {
                 frameWork.picture += sample.cost
+                frameWork.pictureCPU += sample.cpuCost
                 frameWork.pictureCount += 1
                 if !sample.fastPath { frameWork.pictureSlowPath += 1 }
                 if sample.measurable { picturePeaks.record(sample.confirmedSpeed) }
                 latestPicture.withLock { $0 = sample }
                 pictureSecond.add(sample)
-                if let line = pictureSecond.lineIfDue(now: frameTime) { CaptureDiagnostics.mark(line) }
+                pictureDrift.add(sample)
+                if let line = pictureSecond.lineIfDue(now: frameTime) {
+                    let drift = pictureDrift.reading().map {
+                        String(format: "; drift %.1f, %.1f photo px/s (%.0f s, %d checks)", $0.x, $0.y, $0.seconds, $0.checks)
+                    } ?? "; drift not measured"
+                    CaptureDiagnostics.mark(line + drift)
+                }
                 // Nil (first frame, warm-up) changes nothing: the dot keeps the sensors' level until a
                 // measurement arrives, and a stale one is ignored after 0.5 s.
                 DispatchQueue.main.async { self.handlePictureSample(sample) }

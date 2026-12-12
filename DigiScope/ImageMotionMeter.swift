@@ -10,6 +10,7 @@
 //              on a Mac.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-steady, build 4): cheaper correlator (two tiles per FFT), CPU time per check, 5 a second while hot, PictureDrift for the drift arrow
 //
 
 import Accelerate
@@ -19,6 +20,14 @@ import os
 
 /// Phase correlation of square grey tiles: the sub-pixel shift between two tiles of the same place.
 /// Also used by the shimmer-aware stack (patch-by-patch alignment).
+///
+/// Cost (build 4, 2026-12-12): on the iPhone 12 a check of 16 tiles cost ~3 ms (2.5-3.5, Release,
+/// 2026-12-11), about 3-4.5% of a core at 10-15 checks a second. The tiles are real, so two go through
+/// one complex FFT (one in the real part, one in the imaginary part) and are separated afterwards by
+/// the spectrum's symmetry; likewise two cross-power spectra (whose inverse transforms are real) share
+/// one inverse FFT. The cross-power step is vectorised (vDSP) instead of a per-bin loop, and scratch
+/// buffers are reused. Same answers as before within 0.01 px (Mac check: ImageMotionMeterCheck, which
+/// keeps the old code as ReferenceCorrelator.swift). Not thread-safe: one correlator per queue.
 final class TileCorrelator {
     /// A tile's windowed, mean-removed spectrum.
     struct Spectrum {
@@ -36,6 +45,11 @@ final class TileCorrelator {
     private let window: [Float]
     private let lowPass: [Float]
     private let lowPassSum: Float
+    /// For each bin k, the bin of -k (both axes wrapped), as Float for vDSP_vindex.
+    private let mirror: [Float]
+    // Scratch (reused, so a check allocates only the spectra it keeps).
+    private var bufRe: [Float], bufIm: [Float], mirRe: [Float], mirIm: [Float]
+    private var crossRe: [Float], crossIm: [Float], magnitude: [Float]
 
     /// side: a power of two (64 in the app).
     init(side: Int) {
@@ -61,45 +75,132 @@ final class TileCorrelator {
         }
         lowPass = g
         lowPassSum = g.reduce(0, +)
+        var m = [Float](repeating: 0, count: n * n)
+        for y in 0..<n { for x in 0..<n { m[y * n + x] = Float(((n - y) % n) * n + (n - x) % n) } }
+        mirror = m
+        let zero = [Float](repeating: 0, count: n * n)
+        bufRe = zero; bufIm = zero; mirRe = zero; mirIm = zero
+        crossRe = zero; crossIm = zero; magnitude = zero
     }
 
     deinit { vDSP_destroy_fftsetup(setup) }
 
     /// Spectrum of the side x side tile at (x0, y0) of a grey image `width` pixels wide (row-major).
     func spectrum(_ grey: UnsafeBufferPointer<Float>, width: Int, x0: Int, y0: Int) -> Spectrum {
-        let n = side
-        var tile = [Float](repeating: 0, count: n * n)
-        for y in 0..<n {
-            let row = (y0 + y) * width + x0
-            for x in 0..<n { tile[y * n + x] = grey[row + x] }
+        spectra(grey, width: width, origins: [(x0, y0)])[0]
+    }
+
+    /// Spectra of the side x side tiles at `origins` (top-left corners), two per FFT.
+    func spectra(_ grey: UnsafeBufferPointer<Float>, width: Int, origins: [(Int, Int)]) -> [Spectrum] {
+        let n = side, count = vDSP_Length(n * n)
+        var out: [Spectrum] = []
+        out.reserveCapacity(origins.count)
+        var i = 0
+        while i < origins.count {
+            let paired = i + 1 < origins.count
+            prepare(grey, width: width, origin: origins[i], into: &bufRe)
+            if paired { prepare(grey, width: width, origin: origins[i + 1], into: &bufIm) } else { vDSP_vclr(&bufIm, 1, count) }
+            fft(&bufRe, &bufIm, direction: FFTDirection(kFFTDirection_Forward))
+            if !paired {
+                out.append(Spectrum(re: bufRe, im: bufIm))
+                break
+            }
+            // Z = FFT(a + i b), M[k] = Z[-k]: A = (Z + conj M) / 2, B = (Z - conj M) / 2i.
+            vDSP_vindex(bufRe, mirror, 1, &mirRe, 1, count)
+            vDSP_vindex(bufIm, mirror, 1, &mirIm, 1, count)
+            var half: Float = 0.5, minusHalf: Float = -0.5
+            // Written in full by vDSP, so not zero-filled first.
+            func make(_ fill: (UnsafeMutablePointer<Float>) -> Void) -> [Float] {
+                [Float](unsafeUninitializedCapacity: n * n) { buffer, initialised in
+                    fill(buffer.baseAddress!)
+                    initialised = n * n
+                }
+            }
+            let aRe = make { vDSP_vasm(bufRe, 1, mirRe, 1, &half, $0, 1, count) }      // (Zr + Mr) / 2
+            let aIm = make { vDSP_vsbsm(bufIm, 1, mirIm, 1, &half, $0, 1, count) }     // (Zi - Mi) / 2
+            let bRe = make { vDSP_vasm(bufIm, 1, mirIm, 1, &half, $0, 1, count) }      // (Zi + Mi) / 2
+            let bIm = make { vDSP_vsbsm(bufRe, 1, mirRe, 1, &minusHalf, $0, 1, count) } // -(Zr - Mr) / 2
+            out.append(Spectrum(re: aRe, im: aIm))
+            out.append(Spectrum(re: bRe, im: bIm))
+            i += 2
         }
-        var mean: Float = 0
-        vDSP_meanv(tile, 1, &mean, vDSP_Length(n * n))
-        var negMean = -mean
-        vDSP_vsadd(tile, 1, &negMean, &tile, 1, vDSP_Length(n * n))
-        vDSP_vmul(tile, 1, window, 1, &tile, 1, vDSP_Length(n * n))
-        var re = tile
-        var im = [Float](repeating: 0, count: n * n)
-        fft(&re, &im, direction: FFTDirection(kFFTDirection_Forward))
-        return Spectrum(re: re, im: im)
+        return out
     }
 
     /// Shift that moves `reference` onto `current` (pixels, sub-pixel; x right, y down the rows),
     /// with the correlation peak height (0...1: 1 = identical apart from the shift).
     func shift(of current: Spectrum, from reference: Spectrum) -> (dx: Float, dy: Float, confidence: Float)? {
-        let n = side, count = n * n
-        var re = [Float](repeating: 0, count: count), im = [Float](repeating: 0, count: count)
-        for k in 0..<count {
-            // current * conj(reference), normalised to unit magnitude, then weighted.
-            let a = current.re[k], b = current.im[k], c = reference.re[k], d = reference.im[k]
-            let r = a * c + b * d, i = b * c - a * d
-            let m = (r * r + i * i).squareRoot()
-            if m > 1e-9 { re[k] = r / m * lowPass[k]; im[k] = i / m * lowPass[k] }
+        shifts(of: [current], from: [reference])[0]
+    }
+
+    /// shift(of:from:) for each pair of spectra (same counts), two per inverse FFT.
+    func shifts(of current: [Spectrum], from reference: [Spectrum]) -> [(dx: Float, dy: Float, confidence: Float)?] {
+        precondition(current.count == reference.count)
+        let count = vDSP_Length(side * side)
+        var out: [(dx: Float, dy: Float, confidence: Float)?] = []
+        out.reserveCapacity(current.count)
+        var i = 0
+        while i < current.count {
+            let paired = i + 1 < current.count
+            // First in bufRe/bufIm; the second in crossRe/crossIm, then folded in as i * C2.
+            crossPower(current[i], reference[i], re: &bufRe, im: &bufIm)
+            if paired {
+                crossPower(current[i + 1], reference[i + 1], re: &crossRe, im: &crossIm)
+                vDSP_vsub(crossIm, 1, bufRe, 1, &bufRe, 1, count)   // Re: C1r - C2i
+                vDSP_vadd(bufIm, 1, crossRe, 1, &bufIm, 1, count)   // Im: C1i + C2r
+            }
+            fft(&bufRe, &bufIm, direction: FFTDirection(kFFTDirection_Inverse))
+            out.append(bufRe.withUnsafeBufferPointer { peak($0) })
+            if paired { out.append(bufIm.withUnsafeBufferPointer { peak($0) }) }
+            i += 2
         }
-        fft(&re, &im, direction: FFTDirection(kFFTDirection_Inverse))
+        return out
+    }
+
+    /// Mean-removed, windowed tile at `origin` into `tile`.
+    private func prepare(_ grey: UnsafeBufferPointer<Float>, width: Int, origin: (Int, Int), into tile: inout [Float]) {
+        let n = side, count = vDSP_Length(n * n)
+        tile.withUnsafeMutableBufferPointer { t in
+            for y in 0..<n {
+                (t.baseAddress! + y * n).update(from: grey.baseAddress! + (origin.1 + y) * width + origin.0, count: n)
+            }
+        }
+        var mean: Float = 0
+        vDSP_meanv(tile, 1, &mean, count)
+        var negMean = -mean
+        vDSP_vsadd(tile, 1, &negMean, &tile, 1, count)
+        vDSP_vmul(tile, 1, window, 1, &tile, 1, count)
+    }
+
+    /// current * conj(reference), normalised to unit magnitude, then weighted by the low pass.
+    private func crossPower(_ current: Spectrum, _ reference: Spectrum, re: inout [Float], im: inout [Float]) {
+        let count = vDSP_Length(side * side)
+        current.re.withUnsafeBufferPointer { cr in current.im.withUnsafeBufferPointer { ci in
+        reference.re.withUnsafeBufferPointer { rr in reference.im.withUnsafeBufferPointer { ri in
+        re.withUnsafeMutableBufferPointer { outR in im.withUnsafeMutableBufferPointer { outI in
+            var a = DSPSplitComplex(realp: UnsafeMutablePointer(mutating: rr.baseAddress!), imagp: UnsafeMutablePointer(mutating: ri.baseAddress!))
+            var b = DSPSplitComplex(realp: UnsafeMutablePointer(mutating: cr.baseAddress!), imagp: UnsafeMutablePointer(mutating: ci.baseAddress!))
+            var c = DSPSplitComplex(realp: outR.baseAddress!, imagp: outI.baseAddress!)
+            vDSP_zvmul(&a, 1, &b, 1, &c, 1, count, -1)   // conj(reference) * current
+            vDSP_zvmags(&c, 1, &magnitude, 1, count)       // |product|²
+        } } } } } }
+        // Bins with (almost) no energy: the old per-bin code left them at 0; dividing by at least 1e-9
+        // keeps them at most lowPass * |product| / 1e-9, i.e. ~0 as well.
+        var floor: Float = 1e-18
+        vDSP_vthr(magnitude, 1, &floor, &magnitude, 1, count)
+        var n32 = Int32(count)
+        vvrsqrtf(&magnitude, magnitude, &n32)                        // 1 / |product|
+        vDSP_vmul(magnitude, 1, lowPass, 1, &magnitude, 1, count)    // weight = lowPass / |product|
+        vDSP_vmul(re, 1, magnitude, 1, &re, 1, count)
+        vDSP_vmul(im, 1, magnitude, 1, &im, 1, count)
+    }
+
+    /// Peak of an inverse-transformed cross-power spectrum: shift and height.
+    private func peak(_ re: UnsafeBufferPointer<Float>) -> (dx: Float, dy: Float, confidence: Float)? {
+        let n = side, count = n * n
         var peak: Float = 0
         var index: vDSP_Length = 0
-        vDSP_maxvi(re, 1, &peak, &index, vDSP_Length(count))
+        vDSP_maxvi(re.baseAddress!, 1, &peak, &index, vDSP_Length(count))
         guard peak.isFinite else { return nil }
         let px = Int(index) % n, py = Int(index) / n
         func value(_ x: Int, _ y: Int) -> Float { re[((y + n) % n) * n + (x + n) % n] }
@@ -143,6 +244,10 @@ final class ImageMotionMeter {
     static let side = 256
     static let tileSide = 64
     static var tilesPerSide: Int { side / tileSide }
+    /// Top-left corners of the tiles, row by row.
+    static let origins: [(Int, Int)] = (0..<(tilesPerSide * tilesPerSide)).map {
+        (($0 % tilesPerSide) * tileSide, ($0 / tilesPerSide) * tileSide)
+    }
     /// Side of the live-frame centre square that is reduced to the analysis square, as a fraction of
     /// the frame's shorter side.
     static let centreFraction: CGFloat = 0.5
@@ -177,20 +282,15 @@ final class ImageMotionMeter {
     /// after a reset or when no tile has enough detail.
     func feed(_ grey: [Float], framePixelsPerUnit: Float) -> Reading? {
         guard grey.count == Self.side * Self.side else { return nil }
-        let t = Self.tilesPerSide, n = Self.tileSide
-        let spectra = grey.withUnsafeBufferPointer { g in
-            (0..<(t * t)).map { correlator.spectrum(g, width: Self.side, x0: ($0 % t) * n, y0: ($0 / t) * n) }
-        }
+        let spectra = grey.withUnsafeBufferPointer { correlator.spectra($0, width: Self.side, origins: Self.origins) }
         defer {
             previous = spectra
             previousUnit = framePixelsPerUnit
         }
         guard let previous, previous.count == spectra.count, previousUnit == framePixelsPerUnit else { return nil }
-        var shifts: [(dx: Float, dy: Float)] = []
-        for i in spectra.indices {
-            if let s = correlator.shift(of: spectra[i], from: previous[i]), s.confidence >= Self.minimumConfidence {
-                shifts.append((s.dx, s.dy))
-            }
+        let shifts: [(dx: Float, dy: Float)] = correlator.shifts(of: spectra, from: previous).compactMap {
+            guard let s = $0, s.confidence >= Self.minimumConfidence else { return nil }
+            return (s.dx, s.dy)
         }
         guard !shifts.isEmpty else { return nil }
         let dx = TileCorrelator.median(shifts.map(\.dx)), dy = TileCorrelator.median(shifts.map(\.dy))
@@ -293,6 +393,13 @@ final class PictureSteadiness {
     /// ~3 ms even on the fast path (2026-12-11, Release; 0.3 ms on a Mac), so 10 keeps it near 3% of a
     /// core; Steady's 0.6 s hold still spans 6 checks.
     static let rate = 10.0
+    /// While the phone is hot (the same rule that pauses the enhanced view), half as often: Steady's
+    /// hold still spans 3 checks and a level still needs two in a row.
+    static let hotRate = 5.0
+    static func rate(hot: Bool) -> Double { hot ? hotRate : rate }
+    /// The checks' own CPU time, as a share of one core, above which the log gets a self-check
+    /// warning (once per launch): the meter must stay small next to the stream (~12%).
+    static let cpuBudgetPercent = 2.0
     /// Centre square analysed, as a fraction of the live frame's shorter side. A quarter keeps the
     /// analysis near the live frame's own resolution (1504x1128 on the iPhone 12, 2026-12-11), so a
     /// 0.05 px reading error is ~0.15 photo px.
@@ -325,11 +432,18 @@ final class PictureSteadiness {
         /// row, so one odd check (a capture, an exposure step) doesn't flip the dot. Used for the
         /// level, Steady and ranking; `speed` is logged.
         var confirmedSpeed: Float
+        /// Whole-picture velocity in the upright (portrait) picture, photo pixels per second: x to the
+        /// right, y down. Zero when not measurable or on a jump. For the drift arrow (PictureDrift).
+        var velocity: (x: Float, y: Float) = (0, 0)
         /// Tile disagreement since the previous analysed frame, photo pixels (air shimmer).
         var shimmer: Float
         var tiles: Int
-        /// Time spent (grey square + comparison), seconds.
+        /// Time spent (grey square + comparison), seconds: wall clock, so it includes waiting while the
+        /// thread is pre-empted.
         var cost: Double
+        /// The thread's own CPU time for the same work, seconds: what the check really costs (build 4:
+        /// the iPhone 12 showed ~3 ms of wall clock per check against ~0.3 ms on a Mac).
+        var cpuCost: Double = 0
         /// The picture had detail just before and now no tile matches: it moved further than the
         /// tiles can follow (half a tile, ~32 live px between checks), i.e. a bump. Speed is then
         /// set to jumpSpeed. Tested 2026-12-11: a 20 px/frame jump on the real video otherwise
@@ -374,6 +488,7 @@ final class PictureSteadiness {
     func analyse(_ pixelBuffer: CVPixelBuffer, fallback: () -> CIImage, time: Double, photoScale: Float,
                  context: CIContext) -> Sample? {
         let started = CACurrentMediaTime()
+        let cpuStarted = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let fast = ImageMotionMeter.grey(from: pixelBuffer, fraction: Self.fraction)
         let grey = fast ?? ImageMotionMeter.grey(from: fallback(), context: context, fraction: Self.fraction)
         let reading = meter.feed(grey.pixels, framePixelsPerUnit: grey.framePixelsPerUnit)
@@ -388,24 +503,31 @@ final class PictureSteadiness {
         }
         if let startedAt, time - startedAt < Self.warmUp { return nil }
         let cost = CACurrentMediaTime() - started
+        let cpu = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) &- cpuStarted) / 1e9
         guard let reading, reading.tilesUsed >= Self.minimumTiles else {
             if let lastSolid, time - lastSolid < 1 {
                 let confirmed = min(Self.jumpSpeed, previousSpeed ?? Self.jumpSpeed)
                 previousSpeed = Self.jumpSpeed
                 return Sample(time: time, speed: Self.jumpSpeed, confirmedSpeed: confirmed, shimmer: 0,
-                              tiles: reading?.tilesUsed ?? 0, cost: cost, jumped: true, fastPath: fast != nil, brightness: brightness)
+                              tiles: reading?.tilesUsed ?? 0, cost: cost, cpuCost: cpu, jumped: true, fastPath: fast != nil,
+                              brightness: brightness)
             }
             previousSpeed = nil
             return Sample(time: time, speed: 0, confirmedSpeed: 0, shimmer: 0, tiles: reading?.tilesUsed ?? 0,
-                          cost: cost, fastPath: fast != nil, brightness: brightness)
+                          cost: cost, cpuCost: cpu, fastPath: fast != nil, brightness: brightness)
         }
         if reading.tilesUsed >= Self.solidTiles { lastSolid = time }
         let unit = reading.framePixelsPerUnit * photoScale
         let speed = reading.magnitude * unit / Float(time - previous)
         let confirmed = min(speed, previousSpeed ?? speed)
         previousSpeed = speed
-        return Sample(time: time, speed: speed, confirmedSpeed: confirmed, shimmer: reading.shimmer * unit,
-                      tiles: reading.tilesUsed, cost: cost, fastPath: fast != nil, brightness: brightness)
+        // The fast path's square is the sensor's landscape; the app shows it a quarter turn clockwise
+        // (sensor x = portrait y, sensor y = -portrait x). The Core Image fallback is already upright.
+        let upright = fast != nil ? (x: -reading.dy, y: reading.dx) : (x: reading.dx, y: reading.dy)
+        let perSecond = unit / Float(time - previous)
+        return Sample(time: time, speed: speed, confirmedSpeed: confirmed,
+                      velocity: (upright.x * perSecond, upright.y * perSecond), shimmer: reading.shimmer * unit,
+                      tiles: reading.tilesUsed, cost: cost, cpuCost: cpu, fastPath: fast != nil, brightness: brightness)
     }
 
     /// Level for a picture speed (photo px/s) at a shutter speed (seconds).
@@ -439,6 +561,71 @@ extension ShakeLevel {
 }
 
 /// Highest picture speed seen while each capture is open, like MotionMonitor's sensor peak (any thread).
+/// The picture's slow, steady drift (an object crossing the field at 40-60x without a tracking mount):
+/// the mean velocity of the measurable checks over the last `window` seconds, in the upright picture.
+/// Fed on the frame queue (CameraModel), read from any queue: the reading API for the drift arrow
+/// (build 5, worker-astro). A jump (bump) or a gap starts it again.
+final class PictureDrift {
+    struct Reading: Equatable {
+        /// Mean velocity, photo pixels per second, upright picture: x to the right, y down.
+        var x: Float
+        var y: Float
+        /// Seconds of measurable checks behind it (up to `window`), and how many checks.
+        var seconds: Double
+        var checks: Int
+        var speed: Float { (x * x + y * y).squareRoot() }
+        /// Seconds until a point at the picture's centre reaches the edge (photo width x height in
+        /// photo pixels, upright); nil when not drifting.
+        func secondsToEdge(width: Float, height: Float) -> Double? {
+            let tx = abs(x) > 1e-3 ? Double(width / 2 / abs(x)) : .infinity
+            let ty = abs(y) > 1e-3 ? Double(height / 2 / abs(y)) : .infinity
+            let t = min(tx, ty)
+            return t.isFinite ? t : nil
+        }
+    }
+
+    /// Averaging window (seconds): long enough to average out tremor (tens of px/s back and forth),
+    /// short enough to follow a change of direction.
+    static let window = 5.0
+    /// A reading needs at least this many seconds of measurable checks.
+    static let minimumSeconds = 2.0
+    /// A gap longer than this between measurable checks starts again (seconds).
+    static let maximumGap = 1.0
+
+    private let state = OSAllocatedUnfairLock(initialState: [(time: Double, x: Float, y: Float, dt: Double)]())
+
+    /// frameQueue: one sample from PictureSteadiness.
+    func add(_ s: PictureSteadiness.Sample) {
+        state.withLock { list in
+            guard s.measurable, !s.jumped else { list.removeAll(); return }
+            if let last = list.last {
+                let dt = s.time - last.time
+                guard dt > 0, dt <= Self.maximumGap else { list = [(s.time, 0, 0, 0)]; return }
+                list.append((s.time, s.velocity.x, s.velocity.y, dt))
+            } else {
+                list.append((s.time, 0, 0, 0))   // the start: no interval yet
+            }
+            list.removeAll { s.time - $0.time > Self.window }
+        }
+    }
+
+    /// Forget everything (zoom changed, camera restarted).
+    func reset() { state.withLock { $0.removeAll() } }
+
+    /// The current drift, or nil when there isn't enough measurement (any queue).
+    func reading() -> Reading? {
+        state.withLock { list in
+            let used = list.filter { $0.dt > 0 }
+            let seconds = used.reduce(0) { $0 + $1.dt }
+            guard seconds >= Self.minimumSeconds else { return nil }
+            // Time-weighted mean velocity = total displacement / time.
+            let x = used.reduce(Float(0)) { $0 + $1.x * Float($1.dt) } / Float(seconds)
+            let y = used.reduce(Float(0)) { $0 + $1.y * Float($1.dt) } / Float(seconds)
+            return Reading(x: x, y: y, seconds: seconds, checks: used.count)
+        }
+    }
+}
+
 final class PicturePeakRecorder {
     private let state = OSAllocatedUnfairLock(initialState: (next: 0, open: [Int: Float]()))
 
@@ -473,6 +660,7 @@ struct PictureSummary {
     private var shimmers: [Float] = []
     private var minTiles = Int.max
     private var cost = 0.0
+    private var cpu = 0.0
     private var count = 0
     private var notMeasurable = 0
     private var jumps = 0
@@ -482,6 +670,7 @@ struct PictureSummary {
     mutating func add(_ s: PictureSteadiness.Sample) {
         count += 1
         cost += s.cost
+        cpu += s.cpuCost
         if !s.fastPath { slow += 1 }
         if s.jumped { jumps += 1 } else if !s.measurable { notMeasurable += 1 } else {
             speeds.append(s.speed)
@@ -497,8 +686,9 @@ struct PictureSummary {
         defer { self = PictureSummary(); since = now }
         let sorted = speeds.sorted()
         func at(_ q: Double) -> Float { sorted.isEmpty ? -1 : sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * q))] }
-        return String(format: "picture second: %d checks (%d measured, %d no detail, %d jumps, %d slow path), speed median %.1f max %.1f photo px/s, shimmer median %.2f px, fewest tiles %d, %.2f ms per check",
+        return String(format: "picture second: %d checks (%d measured, %d no detail, %d jumps, %d slow path), speed median %.1f max %.1f photo px/s, shimmer median %.2f px, fewest tiles %d, %.2f ms per check (CPU %.2f ms)",
                       count, speeds.count, notMeasurable, jumps, slow, at(0.5), at(1), TileCorrelator.median(shimmers),
-                      minTiles == Int.max ? 0 : minTiles, cost / Double(count) * 1000)
+                      minTiles == Int.max ? 0 : minTiles, cost / Double(count) * 1000,
+                      cpu / Double(count) * 1000)
     }
 }

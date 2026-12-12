@@ -5,8 +5,8 @@
 checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe)
+**Last Updated:** 2026-12-12
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): steadiness.sh (picture movement meter)
 
 The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote,
 both wired to the Mac. Everything is driven from the Mac. The devices are left as they were found.
@@ -59,6 +59,7 @@ checked as `captures-cleared-<phone>`).
 | Fast shutter and Tap setting | `shutter.sh` | From each phone: Single ×8 as fast as the button allows, Burst ×2, RAW ×4 at 1×, haze changed between two shots, a 3-shot Repeat with its timelapse; then each Tap choice with a picture and a loupe tap, manual focus kept, a Focus-only configuration loaded back. Then the same 8 presses with the camera launched with `-diagGiveUpCapture 3`: one photo given up, the other 7 saved, the "Photo not saved" warning on both screens, the shutter never stuck. `check-shutter-logs.py` counts the camera's lines (pressed, ignored with reason, saved, RAW, frame order, speed priority, press→sensor time). Adds about 50 photos and 2 timelapses to Photos. |
 | Overlays on the photo | `overlays.sh` | From each phone, with the camera phone's simulated warnings (heat, battery 15%, storage 300 MB, a failed save): Haze Low (so the Enhanced button shows), a message, then every tab, More… open and closed, edge taps, the loupe and full screen with a message over the photo. `check-layout-logs.py --expect` requires every warning and the Enhanced button reported by name in the always-on "overlays on the photo" lines, and no `overlay ERROR` (nothing the user did not open covers 5% or more of the photo). |
 | Autofocus hang (optional) | `af-hang.sh` | AF centre 3 times each alone, with a zoom change, with a manual→auto exposure change, and with both: which variants hang (lock only through the 6 s / 12 s recovery). `--only "afhang"`. |
+| Picture movement meter (standalone) | `steadiness.sh` | 70 s on the camera phone with the remote linked: 10 picture checks a second (5 while hot) in every 10 s load line, under 2 ms of the checks' own CPU time each and none by the slow path, no `log self-check: picture steadiness` warning, and the drift in every once-a-second picture line. Run it alone: `Tools/DeviceTests/steadiness.sh`. Takes no photos. |
 | User simulation | `ui-tests.sh` | XCUITests with real touches (`DigiScopeUITests`): every control, human mistakes, empty areas and a seeded random session. They run on the camera phone, then on the remote (iPad sideways and upright). |
 | Found-state diff | `run-all.sh` | Settings equal the found ones (or a pending earlier backup) |
 | Crash reports | `run-all.sh` | No new DigiScope crash reports on either device |

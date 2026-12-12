@@ -83,6 +83,22 @@ the GPU (a Core Image kernel), not in Swift loops.
   session 1 (outdoors), in the lead's run of 2026-12-10 and in another worker's run on `main` today: it predates
   this branch.
 
+## Build 4: cost and the drift reading (2026-12-12, Mac; device numbers come from `Tools/DeviceTests/steadiness.sh`)
+
+- The ~3 ms per check on the phone was wall-clock time (session 2), against ~0.3 ms for the same work on a Mac: more
+  than the CPU difference explains, so part of it is likely waiting while the frame thread is pre-empted. The check
+  now records its own thread CPU time too (load line and once-a-second line), and warns once per launch in the log
+  when it uses more than 2% of a core.
+- The correlator does the same work for less: two real tiles per complex FFT forward (separated by the spectrum's
+  symmetry), two cross-power spectra per inverse FFT, the cross-power step vectorised, scratch buffers reused. Mac:
+  0.20 ms per check against 0.29 ms (71%), every tile's shift identical to the old code (difference 0.00000 px over
+  96 tiles; the old code is kept as `Tools/StabilizeMeasurements/ImageMotionMeterCheck/ReferenceCorrelator.swift`).
+- While the phone is hot (the rule that pauses the enhanced view) it checks 5 times a second instead of 10.
+- `PictureDrift`: the time-weighted mean velocity of the measurable checks over the last 5 s, in the upright picture
+  (the sensor's square turned a quarter clockwise: upright x = -sensor y, upright y = sensor x), with the time until
+  the centre reaches the edge. A bump or a gap over 1 s starts it again. Mac check: a picture moving steadily on the
+  sensor reads (-8.1, -13.8) photo px/s for a true (-8, -14). For the drift arrow (build 5).
+
 ## Re-running
 
 From the repo root; build commands are in each tool's header.
@@ -92,4 +108,6 @@ From the repo root; build commands are in each tool's header.
   folder (grey PNG crops; keep out of git).
 - `Tools/StabilizeMeasurements/SharpnessMeasures/main.swift`: spread of three sharpness measures across the real
   frames, and how far a 0.4–2 px blurred frame falls outside it.
-- The picture meter itself builds on a Mac from `DigiScope/ImageMotionMeter.swift` alone.
+- The picture meter itself builds on a Mac from `DigiScope/ImageMotionMeter.swift` alone;
+  `Tools/StabilizeMeasurements/ImageMotionMeterCheck/` checks it (accuracy, old-vs-new tiles, no false movement,
+  cost, drift).
