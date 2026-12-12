@@ -37,7 +37,7 @@ Groundwork for a cross-platform link (Android, Windows later): the messages are 
 **Message** = `[kind: 1 byte][payload]`
 | Kind | Payload |
 |---|---|
-| 1 packet | JSON `Packet`: `command` (a `RemoteCommand`), `state` (`RemoteState`), `busyWith`, `transfer` (`TransferMessage`). Optional fields are added over time; older builds ignore unknown fields, and a packet they cannot read is logged ("could not read a message … different app versions?"). |
+| 1 packet | JSON `Packet`: `command` (a `RemoteCommand`), `state` (`RemoteState`), `busyWith`, `transfer` (`TransferMessage`), `source` (optional string, sent by a remote only with a `command`: who asked, a fixed label with no device or user identifier — "Siri/Shortcuts on the remote", or "<client> (Mac connector)" with client one of Claude, ChatGPT, Gemini, other; the camera logs "asked by <source>", or "asked by remote" when absent; added by worker-assist, `feat/assist` 70479d8). Optional fields are added over time; older builds ignore unknown fields, and a packet they cannot read is logged ("could not read a message … different app versions?"). |
 | 2 live frame | JPEG of the live picture; the remote answers each with the `frameAck` command (flow control). |
 | 3 review | `[4-byte big-endian length][overview JPEG][centre JPEG]`. |
 
