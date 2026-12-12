@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
+**Last Updated:** 2026-12-12
+**Last Updated By:** Codex (iphonescope lead-ec84fe)
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -146,6 +146,12 @@ Limits to keep in mind:
   - the operator's go for every live deployment and every submission.
 
 ## Later
+
+- **Merge Exposures** (operator request, 2026-12-12). Planned after Build 5. Assign a release number once the image-quality and alignment checks pass on representative scope photos.
+
+  **First version.** Choose two to five existing HEIC or JPEG photos of the same scene in the system Photos picker. Align and merge them on the device to recover highlight and shadow detail and improve local contrast. Show the standard dynamic range (SDR) result beside a reference original. Save a separate photo at full resolution within the shared aligned crop, preserving the originals.
+
+  **Before scheduling a build.** Compare against a reference exposure on photos with clipped highlights, dark detail and different exposure settings. Include images with missing exposure metadata. Verify alignment and predictable results with subject motion. Check that the merge can use one source frame in moving areas to avoid ghosts and stops with a clear explanation if motion, poor overlap or a major framing change prevents a reliable result. Check preview and full-resolution save on the iPhone 12 and iPad.
 
 - **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later").
 
