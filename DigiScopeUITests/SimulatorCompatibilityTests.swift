@@ -27,7 +27,7 @@ final class SimulatorCompatibilityTests: XCTestCase {
         if !saveNew.isHittable { app.swipeUp() }
         XCTAssertTrue(saveNew.waitForExistence(timeout: 5))
         saveNew.tap()
-        let name = "Compatibility setting \(UUID().uuidString.prefix(6))"
+        let name = "Z UI compatibility \(UUID().uuidString.prefix(6))"
         let alert = app.alerts.firstMatch
         let field = alert.textFields["Name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -40,7 +40,7 @@ final class SimulatorCompatibilityTests: XCTestCase {
         app.buttons["High"].firstMatch.tap()
         waitForHaze("High")
         openSetups()
-        if !row.isHittable { app.swipeUp() }
+        revealSetupRow(row)
         row.tap()
         app.buttons["Done"].firstMatch.tap()
         waitForHaze("Low")
@@ -49,8 +49,7 @@ final class SimulatorCompatibilityTests: XCTestCase {
         launch(remote: false)
         waitForHaze("Low")
         openSetups()
-        if !row.isHittable { app.swipeUp() }
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        revealSetupRow(row)
     }
 
     func testSampleRemoteLayoutAndRotation() {
@@ -107,6 +106,20 @@ final class SimulatorCompatibilityTests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         button.tap()
         XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+    }
+
+    private func revealSetupRow(_ row: XCUIElement) {
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        for _ in 0..<6 {
+            // XCTest can call a partly visible row hittable while its tap point is below the sheet.
+            if row.exists, row.isHittable {
+                let viewport = list.frame.insetBy(dx: 0, dy: 8)
+                if row.frame.minY >= viewport.minY, row.frame.maxY <= viewport.maxY { return }
+            }
+            list.swipeUp()
+        }
+        XCTFail("The saved setup row could not be scrolled fully into view")
     }
 
     private func assertEnhancedRoundTrip() {
