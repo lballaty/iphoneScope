@@ -115,5 +115,7 @@ fi
 
 say "SUMMARY"
 cat "$OUT/results.txt"
-grep -q " FAIL" "$OUT/results.txt" && { say "RESULT FAIL"; exit 1; }
+# A part fails only by its own verdict (the 2nd field): notes such as "26 PASS, 0 FAIL" made a
+# clean run read as FAIL (assistant run 2026-12-12 01:16).
+awk '$2 == "FAIL" { f = 1 } END { exit !f }' "$OUT/results.txt" && { say "RESULT FAIL"; exit 1; }
 say "RESULT PASS"
