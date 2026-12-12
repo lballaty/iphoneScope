@@ -52,7 +52,12 @@ enum FocusPeaking {
         var median: Int
         var p999: Int
         var pixels: Int
+        /// Time per stage (seconds), for the log: grey picture (camera phone only), edges, overlay image.
+        var greySeconds = 0.0, edgeSeconds = 0.0, imageSeconds = 0.0
     }
+
+    /// Seconds since `start` (DispatchTime uptime, nanoseconds).
+    static func since(_ start: UInt64) -> Double { Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9 }
 
     // MARK: - Grey pictures
 
@@ -130,6 +135,7 @@ enum FocusPeaking {
     /// The marks for a grey picture: red where the edges are sharpest, see-through elsewhere; with `rim`
     /// (night mode) a dark rim around each mark.
     static func marks(_ g: Grey, rim: Bool) -> Result? {
+        let t0 = DispatchTime.now().uptimeNanoseconds
         let w = g.width, h = g.height
         guard w >= 3, h >= 3, g.pixels.count >= w * h else { return nil }
         var strength = [UInt16](repeating: 0, count: w * h)
@@ -161,6 +167,8 @@ enum FocusPeaking {
         }
         let median = percentile(0.5), p999 = percentile(0.999)
         let threshold = max(Int(Double(p999) * shareOfSharpest), noiseFactor * median + noiseFloor, minimumStrength)
+        let edgeSeconds = since(t0)
+        let t1 = DispatchTime.now().uptimeNanoseconds
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
         var marked = 0
         strength.withUnsafeBufferPointer { s in
@@ -189,7 +197,8 @@ enum FocusPeaking {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return nil }
-        return Result(image: image, marked: marked, threshold: threshold, median: median, p999: p999, pixels: w * h)
+        return Result(image: image, marked: marked, threshold: threshold, median: median, p999: p999, pixels: w * h,
+                      edgeSeconds: edgeSeconds, imageSeconds: since(t1))
     }
 
     /// The camera phone's peaking for one frame (frameQueue): grey picture from the luma plane, then the marks.
@@ -202,16 +211,21 @@ enum FocusPeaking {
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds
         guard let g = grey(y: base, width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 0),
                            height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 0),
                            rowBytes: CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0), crop: crop) else { return nil }
-        return marks(g, rim: rim)
+        let greySeconds = since(t0)
+        guard var result = marks(g, rim: rim) else { return nil }
+        result.greySeconds = greySeconds
+        return result
     }
 }
 
 /// Peaking time per frame for the log, once every 10 s (any one queue).
 struct PeakingTally {
     var total = 0.0, count = 0, markedShare = 0.0, lastThreshold = 0, lastPixels = 0
+    var grey = 0.0, edges = 0.0, image = 0.0
     /// Frames that could not be peaked (not YUV, too small a crop).
     var failed = 0
     var since = Date()
@@ -221,6 +235,7 @@ struct PeakingTally {
         markedShare += Double(result.marked) / Double(max(result.pixels, 1))
         lastThreshold = result.threshold
         lastPixels = result.pixels
+        grey += result.greySeconds; edges += result.edgeSeconds; image += result.imageSeconds
     }
 
     /// Most of a processor core peaking may use before the self-check calls it a problem: 12 %. Per second,
@@ -239,8 +254,10 @@ struct PeakingTally {
                                  seconds: now.timeIntervalSince(since))
         defer { self = PeakingTally(since: now); problem = found }
         guard count > 0 || failed > 0 else { return nil }
-        return String(format: "peaking (%@): %d frames in %.0f s, %.2f ms per frame, %.2f Mpx per frame, %.1f%% of pixels marked on average, last threshold %d%@",
-                      who, count, now.timeIntervalSince(since), total / Double(max(count, 1)) * 1000,
+        let n = Double(max(count, 1))
+        return String(format: "peaking (%@): %d frames in %.0f s, %.2f ms per frame (grey %.2f + edges %.2f + image %.2f), %.2f Mpx per frame, %.1f%% of pixels marked on average, last threshold %d%@",
+                      who, count, now.timeIntervalSince(since), total / n * 1000,
+                      grey / n * 1000, edges / n * 1000, image / n * 1000,
                       Double(lastPixels) / 1_000_000, markedShare / Double(max(count, 1)) * 100, lastThreshold,
                       failed > 0 ? ", \(failed) frames NOT PEAKED (unusable frame)" : "")
     }
