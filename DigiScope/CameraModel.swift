@@ -320,7 +320,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Reads the fast-shooting frame settings (FrameBurstSettings) into frameSettings.
     @discardableResult
-    private func refreshFrameSettings() -> (preCapture: Double, highSpeed: Bool) {
+    func refreshFrameSettings() -> (preCapture: Double, highSpeed: Bool) {
         let value = (preCapture: FrameBurstSettings.preCaptureSeconds, highSpeed: FrameBurstSettings.highSpeedBurst)
         let old = frameSettings.withLock { s -> (preCapture: Double, highSpeed: Bool) in
             defer { s = value }
@@ -531,12 +531,14 @@ final class CameraModel: NSObject, ObservableObject {
         refreshFrameSettings()
         #if targetEnvironment(simulator)
         // No camera in the Simulator: show the controls anyway so the layout can be checked.
+        settingsTestBeforeRestore()
         status = .running
         rawSupported = true
         if let start = CaptureDiagnostics.startMode, let mode = CaptureMode(rawValue: start.capitalized) {
             captureMode = mode
         }
         setupsTestAfterRestore()
+        settingsTestAfterRestore()
         MainActor.assumeIsolated {
             warningMonitor.start()
             // No saves in the Simulator: show the save-failed warning directly, for layout checks.

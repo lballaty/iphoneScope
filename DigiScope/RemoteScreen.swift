@@ -191,7 +191,7 @@ struct RemoteScreen: View {
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in
-            LoupeLog.toggled(on, area: shownLoupeArea, phone: "remote")
+            LoupeLog.toggled(on, area: loupeArea, phone: "remote")
             sendLoupe()
             if on { noteIfCameraCannotMoveLoupe() }
         }
@@ -273,6 +273,7 @@ struct RemoteScreen: View {
 
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
         RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
+                      savedLoupeArea: loupeArea,
                       clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
@@ -470,9 +471,9 @@ struct RemoteScreen: View {
         DiagnosticsSender.shared.send(summary: { remoteLink.diagnosticsSummary() }, cameraLog: cameraLog)
     }
 
-    /// Diagnostics sample picture: a scope-like circle on black, the camera's 3:4 portrait shape.
+    /// Diagnostics sample picture with a slight width variation like the live JPEG stream.
     private static func sampleFrame() -> UIImage {
-        let size = CGSize(width: 1128, height: 1504)
+        let size = CGSize(width: 1136, height: 1504)
         return UIGraphicsImageRenderer(size: size).image { context in
             UIColor.black.setFill()
             context.fill(CGRect(origin: .zero, size: size))

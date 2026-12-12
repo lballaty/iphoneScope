@@ -15,7 +15,11 @@ final class FramingEditTests: XCTestCase {
 
     override func tearDown() {
         #if !targetEnvironment(simulator)
-        if let fixtureName { _ = deleteFixture(named: fixtureName) }
+        if let fixtureName {
+            let cancel = app.navigationBars.firstMatch.buttons["Cancel"]
+            if cancel.exists, cancel.isHittable { cancel.tap() }
+            _ = deleteFixture(named: fixtureName)
+        }
         #endif
         XCUIDevice.shared.orientation = .portrait
         app.terminate()
@@ -57,6 +61,11 @@ final class FramingEditTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
     }
 
+    func testRemoteFramingDeletionConfirmation() {
+        launchSampleRemote()
+        XCTAssertTrue(deleteFixture(named: "Moon"))
+    }
+
     private func launchSampleRemote() {
         app.launchArguments = ["-diagCapture", "YES", "-diagFakeRemote", "YES",
                                "-isRemoteMode", "YES", "-diagSetupsTest", "sample"]
@@ -91,16 +100,14 @@ final class FramingEditTests: XCTestCase {
         app.navigationBars["Edit framing"].buttons["Cancel"].tap()
         XCTAssertEqual(openEditor(for: fixture).value as? String, "Remote framing regression")
         app.navigationBars["Edit framing"].buttons["Cancel"].tap()
-        XCTAssertTrue(deleteFixture(named: fixture))
         fixtureName = nil
+        // The device runner restores the original library if this cleanup attempt times out.
+        XCTAssertTrue(deleteFixture(named: fixture))
         print("FRAMING_EDITOR_SAVED_READBACK")
     }
+    #endif
 
     private func deleteFixture(named name: String) -> Bool {
-        for title in ["Edit framing", "New framing"] {
-            let cancel = app.navigationBars[title].buttons["Cancel"]
-            if cancel.isHittable { cancel.tap() }
-        }
         guard app.navigationBars["Setups"].exists else { return false }
         let edit = app.buttons["Edit framing \(name)"].firstMatch
         let menu = app.buttons["More for framing \(name)"].firstMatch
@@ -109,13 +116,15 @@ final class FramingEditTests: XCTestCase {
         let delete = app.buttons["Delete…"].firstMatch
         guard delete.waitForExistence(timeout: 4) else { return false }
         delete.tap()
-        let confirmation = app.alerts["Delete framing “\(name)”?"]
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "After tapping Delete for the framing fixture"
+        add(screenshot)
+        let confirmation = app.alerts.containing(.staticText, identifier: "Delete framing “\(name)”?").firstMatch
         guard confirmation.waitForExistence(timeout: 4) else { return false }
         confirmation.buttons["Delete"].tap()
         let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: edit)
         return XCTWaiter.wait(for: [removed], timeout: 8) == .completed
     }
-    #endif
 
     private func launchAndOpenSetups() {
         app.launch()

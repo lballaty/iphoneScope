@@ -26,7 +26,7 @@ final class UserSimulation {
 
     // MARK: Launch
 
-    func launch(extra: [String] = []) {
+    func launch(extra: [String] = []) throws {
         // UISIM_FAKE_CAMERA=1 (runner): the remote works against its built-in sample camera (no
         // camera phone; the device readback then says "no camera"), for checking the tests themselves.
         let fake = ProcessInfo.processInfo.environment["UISIM_FAKE_CAMERA"] == "1" && role == .remote
@@ -36,13 +36,15 @@ final class UserSimulation {
         if role == .remote {
             // The remote shows its controls once the camera phone is connected and has sent its state.
             let panel = app.segmentedControls.containing(.button, identifier: "Focus").firstMatch
-            if !waitFor(panel, 45) && !waitFor(app.buttons["Focus"], 5) {
-                report("launch", ok: false, "the remote never showed its controls (camera phone not connected within 45 s)")
-            }
+            let connected = waitFor(panel, 45) || waitFor(app.buttons["Focus"], 5)
+            _ = try XCTUnwrap(connected ? true : nil, "The remote never showed its controls. A connected camera is required.")
         } else {
             _ = waitFor(app.buttons["Shutter"], 20)
         }
         sleep(2)
+        let id = try XCTUnwrap(markStep(), "The UI-test bridge did not advance to its first step")
+        print("UISIM \(role.rawValue) \(id) bridge baseline begin")
+        _ = try XCTUnwrap(checkStep(id)["step"], "The camera did not acknowledge the initial bridge step \(id)")
     }
 
     @discardableResult
@@ -68,9 +70,32 @@ final class UserSimulation {
         return out
     }
 
-    private func tapBridge(_ id: String) {
+    private func tapBridge(_ id: String) -> Bool {
         let e = app.buttons[id].firstMatch
-        if e.exists { e.tap() } else { report(stepName, ok: false, "UI-test bridge \(id) missing (app not launched with -diagUITest?)") }
+        guard e.waitForExistence(timeout: 3), e.isHittable else { return false }
+        e.tap()
+        return true
+    }
+
+    private func markStep() -> String? {
+        guard let before = state()["current"], tapBridge("diag.mark") else { return nil }
+        let deadline = Date().addingTimeInterval(2)
+        repeat {
+            if let current = state()["current"], current != before { return current }
+            pause(0.1)
+        } while Date() < deadline
+        return nil
+    }
+
+    private func checkStep(_ id: String) -> [String: String] {
+        guard tapBridge("diag.check") else { return [:] }
+        let deadline = Date().addingTimeInterval(6)
+        repeat {
+            let current = state()
+            if current["step"] == id { return current }
+            pause(0.2)
+        } while Date() < deadline
+        return [:]
     }
 
     /// Runs one step: mark, the person's action, wait, check; returns the readback (empty on failure).
@@ -78,8 +103,10 @@ final class UserSimulation {
     func step(_ name: String, settle: Double = 1.2, until: (([String: String]) -> Bool)? = nil, maxWait: Double = 8,
               _ action: () -> Void, expect: ([String: String]) -> [Check] = { _ in [] }) -> [String: String] {
         stepName = name
-        tapBridge("diag.mark")
-        let id = state()["current"] ?? "?"
+        guard let id = markStep() else {
+            report(name, ok: false, "the UI-test bridge did not advance; action was not sent")
+            return [:]
+        }
         print("UISIM \(role.rawValue) \(id) \(name) begin")
         action()
         // Lens, exposure and white balance changes land at a frame boundary: wait two frames.
@@ -89,16 +116,9 @@ final class UserSimulation {
             let start = Date()
             while Date().timeIntervalSince(start) < maxWait, !until(state()) { pause(0.2) }
         }
-        tapBridge("diag.check")
-        var s: [String: String] = [:]
-        let start = Date()
-        while Date().timeIntervalSince(start) < 6 {
-            s = state()
-            if s["step"] == id { break }
-            pause(0.2)
-        }
-        guard s["step"] == id else {
-            report("\(id) \(name)", ok: false, "no readback from the camera for \(id) within 6 s (last: \(s["step"] ?? "none"))")
+        var s = checkStep(id)
+        guard !s.isEmpty else {
+            report("\(id) \(name)", ok: false, "no readback from the camera for \(id) within 6 s (last: \(state()["step"] ?? "none"))")
             return [:]
         }
         // (b) What the screen shows must agree with the camera within 1 s.

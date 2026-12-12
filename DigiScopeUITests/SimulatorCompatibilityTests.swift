@@ -59,6 +59,8 @@ final class SimulatorCompatibilityTests: XCTestCase {
         XCTAssertTrue(app.buttons["Shutter"].firstMatch.exists)
         XCTAssertGreaterThan(picture.frame.width, 120)
         XCTAssertGreaterThan(picture.frame.height, 120)
+        // The sample JPEG is slightly wider than 3:4, as some live frames are.
+        XCTAssertEqual(picture.frame.width, picture.frame.height * 0.75, accuracy: 1)
         // The sample camera uses the simulator's saved picture settings.
         app.buttons["Off"].firstMatch.tap()
         waitForHaze("Off")
@@ -67,6 +69,19 @@ final class SimulatorCompatibilityTests: XCTestCase {
         assertPortraitOnlyWithControlsAfterRotation()
         XCTAssertTrue(picture.exists)
         XCTAssertGreaterThan(picture.frame.height, 120)
+    }
+
+    func testSampleRemoteBridgeReadback() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let driver = UserSimulation(role: .remote)
+        defer { driver.app.terminate() }
+        try driver.launch(extra: ["-diagFakeRemote", "YES"])
+        XCTAssertEqual(driver.state()["current"], "UR1")
+        XCTAssertEqual(driver.state()["step"], "UR1")
+        let picture = driver.app.descendants(matching: .any)["picture.visible"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(picture.frame.height, 120)
+        XCTAssertEqual(picture.frame.width, picture.frame.height * 0.75, accuracy: 1)
     }
 
     private func launch(remote: Bool) {

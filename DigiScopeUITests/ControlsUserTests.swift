@@ -452,20 +452,20 @@ class UserTestCase: XCTestCase {
 
 /// Run on the camera phone (the remote can be connected or not).
 final class CameraPhoneUserTests: UserTestCase {
-    func testAllControls() {
-        let u = UserSimulation(role: .camera); u.launch()
+    func testAllControls() throws {
+        let u = UserSimulation(role: .camera); try u.launch()
         Sweeps.allControls(u); u.summary("camera all controls")
     }
-    func testHumanMistakes() {
-        let u = UserSimulation(role: .camera); u.launch()
+    func testHumanMistakes() throws {
+        let u = UserSimulation(role: .camera); try u.launch()
         Sweeps.mistakes(u); u.summary("camera human mistakes")
     }
-    func testEmptyAreas() {
-        let u = UserSimulation(role: .camera); u.launch()
+    func testEmptyAreas() throws {
+        let u = UserSimulation(role: .camera); try u.launch()
         Sweeps.emptyAreas(u); u.summary("camera empty areas")
     }
-    func testRandomSession() {
-        let u = UserSimulation(role: .camera); u.launch()
+    func testRandomSession() throws {
+        let u = UserSimulation(role: .camera); try u.launch()
         Sweeps.randomSession(u, seed: UInt64(env["UISIM_SEED"] ?? "") ?? 20261211, minutes: Double(env["UISIM_MINUTES"] ?? "") ?? 5)
         u.summary("camera random session")
     }
@@ -473,18 +473,18 @@ final class CameraPhoneUserTests: UserTestCase {
 
 /// Run on the remote (iPhone or iPad) with the camera phone running justScope in Camera mode.
 final class RemoteUserTests: UserTestCase {
-    private func remote() -> UserSimulation {
+    private func remote() throws -> UserSimulation {
         if let o = env["UISIM_ORIENTATION"] {
             XCUIDevice.shared.orientation = o == "upright" ? .portrait : .landscapeLeft
         }
-        let u = UserSimulation(role: .remote); u.launch()
+        let u = UserSimulation(role: .remote); try u.launch()
         return u
     }
-    func testAllControls() { let u = remote(); Sweeps.allControls(u); u.summary("remote all controls") }
-    func testHumanMistakes() { let u = remote(); Sweeps.mistakes(u); u.summary("remote human mistakes") }
-    func testEmptyAreas() { let u = remote(); Sweeps.emptyAreas(u); u.summary("remote empty areas") }
-    func testRandomSession() {
-        let u = remote()
+    func testAllControls() throws { let u = try remote(); Sweeps.allControls(u); u.summary("remote all controls") }
+    func testHumanMistakes() throws { let u = try remote(); Sweeps.mistakes(u); u.summary("remote human mistakes") }
+    func testEmptyAreas() throws { let u = try remote(); Sweeps.emptyAreas(u); u.summary("remote empty areas") }
+    func testRandomSession() throws {
+        let u = try remote()
         Sweeps.randomSession(u, seed: UInt64(env["UISIM_SEED"] ?? "") ?? 20261211, minutes: Double(env["UISIM_MINUTES"] ?? "") ?? 5)
         u.summary("remote random session")
     }
