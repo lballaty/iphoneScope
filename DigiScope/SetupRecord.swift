@@ -35,7 +35,13 @@ struct SetupRecord: Equatable {
     /// QuickTime key prefix for videos (AVFoundation cannot write XMP into a movie).
     static let quickTimeKeyPrefix = "com.liborballaty.digiscope."
 
-    enum Mode: String { case single = "Single", burst = "Burst", stack = "Stack", video = "Video", timelapse = "Timelapse" }
+    enum Mode: String {
+        case single = "Single", burst = "Burst", stack = "Stack", video = "Video", timelapse = "Timelapse"
+        /// Build 4: frames from the live picture: a high-speed burst, and the moments before a press.
+        case highSpeedBurst = "HighSpeedBurst", preCapture = "PreCapture"
+        /// Photos ranked or numbered among several kept from one press.
+        var numbersKept: Bool { self == .burst || self == .highSpeedBurst || self == .preCapture }
+    }
     enum Trigger: String {
         case shutter = "Shutter", volumeButton = "VolumeButton", remote = "Remote", timer = "Timer"
         case steady = "Steady", motionTrigger = "MotionTrigger", repeatRun = "Repeat"
@@ -107,6 +113,14 @@ struct SetupRecord: Equatable {
             } else {
                 parts.append("Burst")
             }
+        case .highSpeedBurst:
+            if let keptIndex, let keptCount, let framesTaken {
+                parts.append("High-speed burst \(keptIndex) of \(keptCount) kept from \(framesTaken)")
+            } else {
+                parts.append("High-speed burst")
+            }
+        case .preCapture:
+            parts.append(keptIndex.flatMap { i in keptCount.map { "Before the press \(i) of \($0)" } } ?? "Before the press")
         case .timelapse:
             parts.append(framesUsed.map { "Timelapse of \($0)" } ?? "Timelapse")
         default:
