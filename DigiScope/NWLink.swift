@@ -215,7 +215,7 @@ final class NWLink {
                     ids[found] = id(result)
                     order.removeAll { $0 == found }
                     order.append(found)
-                    CaptureDiagnostics.mark("link: found \(found)\(id(result).map { " \($0)" } ?? "")")
+                    CaptureDiagnostics.mark("link: found \(found)\(id(result) == nil ? " (no camera ID)" : "")")
                 }
             case .changed(_, let result, _):
                 if case let .service(found, _, _, _) = result.endpoint {
@@ -296,7 +296,8 @@ final class NWLink {
     private func helloReceived(_ hello: Hello, from peer: Peer) {
         peer.name = hello.name
         peer.remoteID = hello.id
-        CaptureDiagnostics.mark("link (nw): hello from \(hello.name) \(hello.id) (\(hello.role), format v\(hello.v))")
+        // No ID in the log (operator rule: no device or install identifiers; lead CHECK 2026-12-12 01:14).
+        CaptureDiagnostics.mark("link (nw): hello from \(hello.name) (\(hello.role), format v\(hello.v))")
         guard role == .camera else { return }
         if let current = active, current !== peer {
             if current.remoteID == hello.id {
@@ -310,7 +311,7 @@ final class NWLink {
                 attempts.begin(peer: peer.tag, detail: "accepted (replacing a stale connection) connection from")
                 connected(peer)
             } else {
-                CaptureDiagnostics.mark("link: invitation from \(hello.name) \(hello.id) turned away, \(current.name) \(current.remoteID ?? "-") connected")
+                CaptureDiagnostics.mark("link: invitation from \(hello.name) turned away (another remote by install ID), \(current.name) connected")
                 if let data = busyMessage?(current.name) { sendFrame(.message, data, on: peer) }
                 CaptureDiagnostics.mark("link: told \(hello.name) the camera is connected to \(current.name)")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { peer.connection.cancel() }

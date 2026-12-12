@@ -201,7 +201,8 @@ struct LastCamera: Equatable {
     func remember() {
         guard LastCamera.load() != self else { return }
         UserDefaults.standard.set("\(name)\t\(id ?? "")", forKey: Self.key)
-        CaptureDiagnostics.mark("link: last camera is now \(name) \(id ?? "-") (tried first next time)")
+        // Model name only: no device or install identifier in the log (operator rule; lead CHECK 2026-12-12 01:14).
+        CaptureDiagnostics.mark("link: the last camera (\(name)) is tried first next time")
     }
 }
 

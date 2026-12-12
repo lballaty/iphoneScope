@@ -1074,7 +1074,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
 extension RemoteLink: MCNearbyServiceBrowserDelegate {
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         DispatchQueue.main.async {
-            CaptureDiagnostics.mark("link: found \(peerID.displayName)\(info?["id"].map { " \($0)" } ?? "")")
+            CaptureDiagnostics.mark("link: found \(peerID.displayName)\(info?["id"] == nil ? " (no camera ID: older build)" : "")")
             for old in self.foundPeers where old.displayName == peerID.displayName {
                 self.foundIDs[old] = nil
                 self.silentUntil[old] = nil

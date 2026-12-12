@@ -45,5 +45,21 @@ pull "$C" Documents/Diagnostics/log.jsonl "$OUT/$NAME-camera.jsonl"
 pull "$R" Documents/Diagnostics/log.jsonl "$OUT/$NAME-remote.jsonl"
 python3 -I "$HERE/check-link-logs.py" "$OUT/$NAME-camera.jsonl" "$OUT/$NAME-remote.jsonl" --since "$since" --launches "$N" "${CHECK[@]}" > "$OUT/$NAME-check.txt"
 rc=$?
+# No link identifier in either log (lead CHECK 2026-12-12 01:14): the remote's install ID and the remembered camera
+# ID, read from the remote's settings; counted, never printed.
+prefs "$R" "$OUT/$NAME-remote-prefs.plist"
+leaks=$(python3 -I -c 'import plistlib,sys
+p=plistlib.load(open(sys.argv[1],"rb"))
+ids=[p.get("linkInstallID","")]
+last=p.get("linkLastCamera","")
+if "\t" in last: ids.append(last.split("\t",1)[1])
+ids=[i for i in ids if len(i) >= 6]
+text="".join(open(f, encoding="utf-8", errors="replace").read() for f in sys.argv[2:])
+print(sum(text.count(i) for i in ids))' "$OUT/$NAME-remote-prefs.plist" "$OUT/$NAME-camera.jsonl" "$OUT/$NAME-remote.jsonl" 2>/dev/null)
+if [[ $leaks == 0 ]]; then
+  result "$NAME-no-ids" PASS "no link identifier in either log"
+else
+  result "$NAME-no-ids" FAIL "${leaks:-?} occurrence(s) of a link identifier in the logs (values not shown)"
+fi
 first=$(head -1 "$OUT/$NAME-check.txt")
 if [[ $rc -eq 0 ]]; then result "$NAME" PASS "$first"; else result "$NAME" FAIL "$first (details $OUT/$NAME-check.txt)"; fi
