@@ -1868,7 +1868,10 @@ final class CameraModel: NSObject, ObservableObject {
     private var busyReason: String? {
         if countdown != nil { return "timer counting down" }
         if isWaitingForSteady { return "waiting for steady" }
-        if isCapturing { return "previous picture still being taken" }
+        // A Single press while the previous picture is still being taken starts another,
+        // overlapping capture (operator, field test 2026-12-12: the shutter "still reacts too
+        // slow"); Burst and Stack still finish their frames first.
+        if isCapturing && captureMode != .single { return "previous picture still being taken" }
         if savesFull { return "\(pendingSaves) photos still being saved" }
         return nil
     }
@@ -1894,7 +1897,7 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("shutter ignored: \(reason)")
             return
         }
-        CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay), \(pendingSaves) saving)")
+        CaptureDiagnostics.mark("shutter pressed (mode \(captureMode.rawValue), delay \(delay), \(pendingSaves) saving\(isCapturing ? ", overlapping the picture still being taken" : ""))")
         Task { @MainActor in
             if delay == Self.steadyDelay {
                 await waitUntilSteady()

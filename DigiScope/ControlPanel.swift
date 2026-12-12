@@ -608,14 +608,28 @@ struct ShutterButton: View {
     /// Question shown before a video, stack or Repeat run starts on a too-hot, empty or full phone.
     @State private var preflight: String?
 
+    /// A plain photo press (Single or Burst, no Repeat run or recording): it never waits for the
+    /// camera's reply, so taps go through as fast as they come (operator, field test 2026-12-12:
+    /// "the button still reacts too slow"; the remote's button sat greyed 0.6-1.4 s between taps
+    /// while the camera was ready again after 0.2 s). The camera refuses (and logs) what it can't take.
+    private var photoPress: Bool {
+        (state.captureMode == .single || state.captureMode == .burst)
+            && !state.isRecording && !state.isRepeating && !state.repeatSettings.enabled
+    }
+
+    /// Busy in a way a tap can't get past (timer counting, waiting for steady).
+    private var blocked: Bool {
+        photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !state.isRepeating) || pending)
+    }
+
     var body: some View {
-        Button(action: ControlProbe.action("Shutter", enabled: !((state.isBusy && !state.isRepeating) || pending), tapped)) {
+        Button(action: ControlProbe.action("Shutter", enabled: !blocked, tapped)) {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
                 if (state.isRecording || state.isRepeating) && !pending {
                     RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
                 } else {
-                    Circle().fill(state.isBusy || pending ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
+                    Circle().fill(blocked ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
                         .padding(6)
                 }
                 Group {
@@ -644,7 +658,7 @@ struct ShutterButton: View {
             }
         }
         // During a Repeat run Stop stays available even while one of its shots is being taken.
-        .disabled((state.isBusy && !state.isRepeating) || pending)
+        .disabled(blocked)
         // The camera confirmed (started, finished, began/stopped recording or a run): ready again.
         .onChange(of: state.isBusy) { _, _ in pending = false }
         .onChange(of: state.shotsTaken) { _, _ in pending = false }
@@ -670,6 +684,16 @@ struct ShutterButton: View {
     }
 
     private func tapped() {
+        if photoPress {
+            CaptureDiagnostics.mark("shutter tapped (photo, sent at once)")
+            if let question = state.preflightQuestion(for: state.shutterCommand(delay: 0)) {
+                CaptureDiagnostics.mark("preflight asked: \(question)")
+                preflight = question
+                return
+            }
+            action()
+            return
+        }
         guard !pending else {
             CaptureDiagnostics.mark("shutter press ignored: waiting for the camera to confirm the last press")
             return
