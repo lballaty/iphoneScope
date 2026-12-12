@@ -266,17 +266,53 @@ final class DeviceWarningMonitor {
                           symbol: "film", dismissible: true))
     }
 
-    /// The live picture is very dark and a setting explains it ("EV −3, exposure locked"); nil clears.
-    /// Amber, compact, never blocking (lead addition 2026-12-11 18:24).
+    // One note for a dark picture, from two checks (worker-logging, 2026-12-12; they must not double up):
+    // the meter check (worker-steady ef9f8e4: manual or locked exposure far below what the camera's meter
+    // asks, from exposureTargetOffset) and the brightness check (CameraPictureChecks: the picture very dark
+    // and a setting explains it). The meter's text wins: it says exactly why and how far; the brightness
+    // check covers what the meter can't see (a negative EV in auto). Dismissed, it stays away until
+    // neither applies.
+    private var meterNote: (stops: Int, locked: Bool)?
+    private var darkCause: String?
+    private var darkDismissed = false
+
+    /// The live picture is very dark and a setting explains it ("EV −3, exposure locked"); nil: not.
     func pictureDark(_ cause: String?) {
-        guard let cause else {
+        darkCause = cause
+        updateDarkNote()
+    }
+
+    /// Manual or locked exposure far darker than the camera's meter (stops below it), or nil when it isn't.
+    /// Low-light investigation 2026-12-11 (worker-steady): a daylight manual exposure (ISO 32-33) was restored
+    /// at every launch and photos at dusk came out ~7 stops darker than Auto would give, with nothing on
+    /// screen saying so.
+    func exposureFarFromMeter(stopsBelow: Int?, locked: Bool) {
+        meterNote = stopsBelow.map { ($0, locked) }
+        updateDarkNote()
+    }
+
+    private func updateDarkNote() {
+        guard meterNote != nil || darkCause != nil else {
+            darkDismissed = false
             clear("dark")
             return
         }
-        set(DeviceWarning(id: "dark", level: .amber, text: "Picture very dark – \(cause)",
-                          symbol: "moon.haze", dismissible: true,
-                          tips: ["Set EV back towards 0 (Expo).", "Tap Auto in Expo to let the camera expose again.",
-                                 "With manual exposure, use a longer shutter or a higher ISO."]))
+        guard !darkDismissed else { return }
+        if let meter = meterNote {
+            let what = meter.locked ? "Locked exposure" : "Manual exposure"
+            set(DeviceWarning(id: "dark", level: .amber, text: "\(what) is \(meter.stops) stops darker than the meter",
+                              symbol: "sun.min", dismissible: true,
+                              tips: ["For a brighter picture, tap Auto on the Expo tab.",
+                                     meter.locked ? "The exposure was locked in brighter light."
+                                                  : "A shutter and ISO set for daylight are far too dark at dusk or at night.",
+                                     "If you want it dark on purpose, dismiss this."]))
+        } else if let cause = darkCause {
+            set(DeviceWarning(id: "dark", level: .amber, text: "Picture very dark – \(cause)",
+                              symbol: "moon.haze", dismissible: true,
+                              tips: ["Set EV back towards 0 (Expo).", "Tap Auto in Expo to let the camera expose again.",
+                                     "With manual exposure, use a longer shutter or a higher ISO.",
+                                     "If you want it dark on purpose, dismiss this."]))
+        }
     }
 
     /// The live picture updates slowly: a long shutter (1/4 s or longer) or a low frame rate; nil clears.
@@ -293,6 +329,7 @@ final class DeviceWarningMonitor {
 
     func dismiss(_ id: String) {
         guard let warning = current[id], warning.dismissible else { return }
+        if id == "dark" { darkDismissed = true }
         clear(id)
     }
 

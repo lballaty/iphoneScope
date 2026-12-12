@@ -291,6 +291,13 @@ final class CameraModel: NSObject, ObservableObject {
     var pictureIsDark = false
     /// Main: the cause text last logged and shown for the dark picture ("" = none explains it).
     var darkCauseShown: String?
+    /// Latest live-picture brightness (0–1) from the picture checks, for the exposure lines (any thread).
+    let liveLuma = OSAllocatedUnfairLock<Double?>(initialState: nil)
+    /// Exposure-against-meter check (ExposureProbe.swift): last check, and since when a manual or locked
+    /// exposure has been far below the meter (main).
+    var exposureCheckAt = Date.distantPast
+    var meterWatch = MeterWatch()
+    var meterSelfCheckLogged = false
     var liveSlow: (slow: Bool, rate: Double) = (false, 0)
     private static let pictureKey = "pictureSettings"
     private static let stabilizeKey = "stabilizeVideo"
@@ -687,6 +694,8 @@ final class CameraModel: NSObject, ObservableObject {
         let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
             + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         defer { lastLoad = (now, cpu) }
+        // Low-light investigation (worker-steady 077b5e0): what auto exposure chose, with the load line.
+        logExposureState("tick")
         guard let last = lastLoad else { return }
         let percent = (cpu - last.cpu) / now.timeIntervalSince(last.wall) * 100
         let thermal = Self.thermalName(ProcessInfo.processInfo.thermalState)
@@ -722,6 +731,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func handleMotion(rotation: Double, acceleration: Double) {
         let now = Date()
         logLoadIfDue(now)
+        checkExposureAgainstMeter(now)
         recentRotation.append((now, rotation))
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
         // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
@@ -818,6 +828,8 @@ final class CameraModel: NSObject, ObservableObject {
             // Start-up configuration, recorded before the steps that have crashed before (a crash
             // in prepareCapture on 2026-12-10 left no trace of what it was configuring).
             let dims = photoOutput.maxPhotoDimensions
+            // Low-light investigation (worker-steady 077b5e0): what the format really allows, at every start.
+            for line in Self.formatReport(device) { CaptureDiagnostics.mark(line) }
             CaptureDiagnostics.mark("configuring: \(device.localizedName), format \(device.activeFormat.formatDescription.dimensions.width)x\(device.activeFormat.formatDescription.dimensions.height), max photo \(dims.width)x\(dims.height), RAW \(rawFormat.map { String($0) } ?? "none"), codecs \(photoOutput.availablePhotoCodecTypes.map(\.rawValue))")
             session.startRunning()
             CaptureDiagnostics.mark("session running: \(session.isRunning)")
@@ -1266,6 +1278,17 @@ final class CameraModel: NSObject, ObservableObject {
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
         }
     }
+
+    /// Reads the device on the session queue without locking it (logging only; ExposureProbe.swift).
+    func readDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
+        sessionQueue.async {
+            guard let d = self.device else { return }
+            body(d)
+        }
+    }
+
+    /// Brightness of the latest picture check (0...1), nil before the first (any queue).
+    var liveBrightness: Float? { liveLuma.withLock { $0 }.map { Float($0) } }
 
     /// Internal (not private): also used by the picture checks (CameraPictureChecks.swift).
     func withDevice(_ body: @escaping (AVCaptureDevice) -> Void) {
@@ -2305,6 +2328,10 @@ final class CameraModel: NSObject, ObservableObject {
                 let overlapped = !self.processors.isEmpty
                 let settings = self.photoSettings(raw: raw, fast: fast || overlapped)
                 let id = settings.uniqueID
+                // Which processing was asked for: RAW captures get none (iOS refuses quality prioritisation
+                // with Bayer RAW), so their processed photo loses Apple's multi-frame low-light processing
+                // (worker-steady ef9f8e4, low-light investigation 2026-12-11).
+                CaptureDiagnostics.mark("capture \(id) asks for processing: \(settings.rawPhotoPixelFormatType != 0 ? "none (RAW too)" : fast || overlapped ? "speed" : "quality")")
                 if overlapped && !fast {
                     CaptureDiagnostics.mark("capture \(id): speed priority (\(self.processors.count) captures still in flight)")
                 }
