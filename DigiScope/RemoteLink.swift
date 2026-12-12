@@ -66,6 +66,9 @@ enum RemoteCommand: Codable, Equatable {
     /// Dark frames for Stack: take them (scope capped) or remove the kept ones. Sent only to a camera phone whose
     /// state has darkFramesSupported.
     case darkFrames(take: Bool)
+    /// Stack frames: 12 (today's Stack) or 50...300 (long astro stack). Sent only to a camera phone whose state has
+    /// stackFrames.
+    case setStackFrames(Int)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -216,6 +219,10 @@ struct RemoteState: Codable, Equatable {
     var darkFramesSupported: Bool? = nil
     /// Dark frame number while they are being taken.
     var darkProgress: Int? = nil
+    /// Stack frames on the camera phone, and whether a long stack is running (the shutter then stops it).
+    /// Nil from an older build.
+    var stackFrames: Int? = nil
+    var isLongStacking: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -224,6 +231,8 @@ struct RemoteState: Codable, Equatable {
     func shutterCommand(delay: Int) -> RemoteCommand {
         if isRecording { return .record(start: false, delay: 0) }
         if isRepeating { return .repeatRun(start: false, delay: 0) }
+        // A long stack is stopped by the shutter (the camera phone keeps what was combined).
+        if isLongStacking == true { return .shutter(delay: 0) }
         if captureMode == .video { return .record(start: true, delay: delay) }
         if repeatSettings.enabled { return .repeatRun(start: true, delay: delay) }
         return .shutter(delay: delay)
@@ -252,7 +261,7 @@ struct RemoteState: Codable, Equatable {
         if let d = darkProgress { return "Dark frame \(d) of \(DarkFrames.frameCount)" }
         guard let n = burstProgress else { return nil }
         switch captureMode {
-        case .stack: return "Stack \(n) of \(CameraModel.stackCount)"
+        case .stack: return "Stack \(n) of \(stackFrames ?? CameraModel.stackCount)"
         case .lucky: return "Lucky \(n) of \((luckyTarget ?? .moon).frameCount)"
         default: return "Burst \(n) of \(CameraModel.burstCount)"
         }

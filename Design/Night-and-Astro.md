@@ -1,7 +1,7 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
@@ -202,6 +202,58 @@ The synthetic sensor had 50 hot pixels, corner glow and noise 0.01:
 ### README section (for "Framings and configurations (Setups)")
 
 > **Ready-made night configurations.** justScope adds **Moon**, **Planets**, **Stars** and **Night scene** to your configurations once, as starting points. Moon and Planets use Lucky mode with a short shutter; Stars and Night scene use Stack with a long shutter and the red night screen. Load one, adjust it to your scope and sky, and save it under your own name. A configuration you already had with one of these names is never replaced.
+
+## 6. Long astro stacks (Stack with 50–300 frames)
+
+### How it works
+
+- **Choosing it:** in Stack mode, **Frames** (in the row that holds Dark) offers 12 (today's Stack), 50, 100, 200 or 300. It is saved, and part of configurations.
+- **Ready-made setups:** Stars uses 100 frames, Night scene 50.
+- **Taking and combining:** each frame (up to 1 s, the iPhone's limit) is taken at held settings and **combined as it arrives** into one 32-bit running mean. A 300-frame stack needs no more memory than a 3-frame one. The next frame is taken while the previous one is combined.
+- **Dark frames:** subtracted from every frame when they match (logged once per stack).
+- **Alignment:** decided by the first frame.
+  - 8 or more stars: **on the stars**. Each frame's stars are matched to the previous frame's, by voting for the shift, then fitting rotation and shift to the matched pairs. The steps are chained back to the first frame, so the sky's slow turn is followed.
+  - Fewer stars: **by picture** (night scene), onto the first frame with Lucky's search.
+- **Stopping, keeping what was combined:**
+  - the shutter on either phone (shown as a red stop square, like Repeat);
+  - all frames taken;
+  - 10 frames in a row without matched stars (the stars have left the view: at 40–60× an untracked sky leaves the field within minutes);
+  - the phone critically hot (a serious temperature is logged once and the stack goes on);
+  - the battery at Repeat's battery-stop level.
+- **Progress:** "Stack n of N" with the other progress (the strip below the photo, once `feat/loupe` is merged).
+
+### Mac evidence (`Tools/AstroMeasurements/StarStackCheck`, 13 gates, all pass)
+
+60 synthetic frames: 150 stars, a faint nebula, dark current 0.03, 40 hot pixels, noise 0.02. The sky turns 0.03° and drifts (0.9, −0.6) px per frame with jitter, reaching 1.8° and 64 px in all.
+- **Stars found:** all 30 brightest within 0.5 px.
+- **Alignment against the known motion:** worst corner of each frame, RMS **0.064 px**, worst 0.113 px.
+- **Running mean:** equals an ordinary mean of the same frames, within half-float steps.
+- **Noise:** 0.0206 → 0.0019. The nebula, 0.4× the noise in one frame, stands at **5.0×** in the stack.
+- **Dark subtraction** puts the sky back at 0.0493 (true 0.050; 0.080 without).
+- **Memory:** +18 MB over 50 frames.
+- **Starless frames:** a frame whose stars have gone is refused. A starless night scene is aligned by picture to 0.01 px.
+- **Star trails:** lighten equals the per-pixel maximum.
+
+Problems the check caught, all fixed:
+- The accumulators need a linear colour space: 0.5 came back as 0.214.
+- Each frame's work needs its own autorelease pool: memory otherwise grew by one frame per frame.
+- Lit windows were taken for stars: stars must now be compact.
+
+The check also measured today's Stack alignment (information only, reported to the lead): 3.2 px corrected as 1.52 px at 1200 × 900, and as 2.94 px at photo size.
+
+### Logging, self-checks and tests
+
+- **Logged:**
+  - the start: frames, shutter, ISO, exposure mode, dark frames, temperature, battery and stop level;
+  - one line per frame: stars, matches, fit error, turn, shift, or why it was skipped;
+  - the stop reason and the counts.
+- **Self-checks:** frames combined + skipped = taken; the result's brightness equals the frames' (within 5 %).
+- **Device test:** `Tools/DeviceTests/longstack.sh`, part `longstack`, daytime-safe. It runs a 300-frame stack stopped by a second shutter press after 20 s (saved), and one stopped at once by the battery level. Test switches: `-diagStackFrames N`, `-diagStackBatteryStop P`.
+- **Needs the operator, on a clear night:** a real star field with the scope, to see how long stars stay in view at 40–60×, and heat over a 300 × 1 s stack.
+
+### README section (for "The control panel → Shoot", Stack)
+
+> **Long stacks for stars and night scenes.** In Stack mode, set **Frames** to 50, 100, 200 or 300. justScope then takes that many frames, up to 1 second each, and adds each one into the picture as it arrives, lined up on the stars (or, without stars, on the scene). The more frames, the fainter the stars and nebulae that show. Press the shutter at any time to stop: what was combined so far is saved. The stack also stops by itself if the stars drift out of view, if the phone gets too hot, or at your Repeat battery-stop level. Use a manual shutter and ISO, and dark frames if you have them.
 
 ## README sections (to fold into README.md at merge)
 

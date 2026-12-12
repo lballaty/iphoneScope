@@ -348,8 +348,8 @@ struct ControlPanel: View {
                 }
                 .disabled(state.isRecording)
             } else if state.captureMode == .stack, state.darkFramesSupported == true {
-                // Stack has no RAW: its row holds the dark frames instead (same height).
-                darkRow
+                // Stack has no RAW: its row holds the frame count and the dark frames instead (same height).
+                stackRow
             } else if state.captureMode != .lucky {
                 // Lucky shows its Target row instead (no RAW there), so the panel keeps its height.
                 Toggle(isOn: ControlProbe.binding("RAW", scope: "panel", enabled: state.rawSupported && state.captureMode == .single,
@@ -367,18 +367,27 @@ struct ControlPanel: View {
         }
     }
 
-    /// "Dark  1/4 s ISO 800, 8 frames …  [Take…]": dark frames for Stack (build 5).
-    private var darkRow: some View {
+    /// "Frames [12 ▾]   Dark [1/4 s ISO 800 … ▾]": Stack's frame count (12 = today's Stack, more = long astro
+    /// stack) and its dark frames (build 5).
+    private var stackRow: some View {
         HStack {
-            Text("Dark")
+            Text("Frames")
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 60, alignment: .leading)
-            Text(state.darkFrame?.summary ?? "None kept")
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(.secondary)
+            if let frames = state.stackFrames {
+                Picker("Stack frames", selection: ControlProbe.binding("Stack frames", scope: "panel", enabled: !state.isBusy,
+                                                                       Binding(get: { frames }, set: { send(.setStackFrames($0)) }))) {
+                    ForEach(CameraModel.stackFrameChoices, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(state.isBusy)
+            }
             Spacer(minLength: 4)
+            Text("Dark")
+                .lineLimit(1)
             Menu {
                 Button("Take dark frames (cap the scope first)", systemImage: "circle.slash",
                        action: ControlProbe.action("Take dark frames", scope: "panel", enabled: !state.isBusy) { send(.darkFrames(take: true)) })
@@ -387,7 +396,7 @@ struct ControlPanel: View {
                            action: ControlProbe.action("Remove dark frames", scope: "panel") { send(.darkFrames(take: false)) })
                 }
             } label: {
-                Text("Take…").lineLimit(1)
+                Text(state.darkFrame.map { _ in "Kept ▾" } ?? "None ▾").lineLimit(1)
             }
             .disabled(state.isBusy)
             .accessibilityLabel("Dark frames")
@@ -436,6 +445,9 @@ struct ControlPanel: View {
         case .burst:
             return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
         case .stack:
+            if let n = state.stackFrames, n > CameraModel.stackCount {
+                return "Long stack: \(n) frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: \(state.darkFrame?.summary ?? "none kept")."
+            }
             return "Stack takes \(CameraModel.stackCount) photos, lines up the \(CameraModel.stackKeep) sharpest and combines them into one with much less grain. Still subjects only. No RAW."
         case .video:
             return "The shutter starts and stops a video (no sound). Picture adjustments are applied. Stabilizing smooths shake but crops slightly."
@@ -503,11 +515,14 @@ struct ShutterButton: View {
     /// Question shown before a video, stack or Repeat run starts on a too-hot, empty or full phone.
     @State private var preflight: String?
 
+    /// A Repeat run or a long stack is running: the shutter stops it.
+    private var stoppable: Bool { state.isRepeating || state.isLongStacking == true }
+
     var body: some View {
-        Button(action: ControlProbe.action("Shutter", enabled: !((state.isBusy && !state.isRepeating) || pending), tapped)) {
+        Button(action: ControlProbe.action("Shutter", enabled: !((state.isBusy && !stoppable) || pending), tapped)) {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
-                if (state.isRecording || state.isRepeating) && !pending {
+                if (state.isRecording || stoppable) && !pending {
                     RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
                 } else {
                     Circle().fill(state.isBusy || pending ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
@@ -539,7 +554,7 @@ struct ShutterButton: View {
             }
         }
         // During a Repeat run Stop stays available even while one of its shots is being taken.
-        .disabled((state.isBusy && !state.isRepeating) || pending)
+        .disabled((state.isBusy && !stoppable) || pending)
         // The camera confirmed (started, finished, began/stopped recording or a run): ready again.
         .onChange(of: state.isBusy) { _, _ in pending = false }
         .onChange(of: state.shotsTaken) { _, _ in pending = false }

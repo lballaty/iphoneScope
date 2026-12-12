@@ -61,6 +61,7 @@ struct CameraConfiguration: Codable, Equatable {
         if a.raw != b.raw { out.append("RAW") }
         if a.captureMode != b.captureMode { out.append("mode") }
         if (a.luckyTarget ?? .moon) != (b.luckyTarget ?? .moon) { out.append("Lucky target") }
+        if (a.stackFrames ?? 12) != (b.stackFrames ?? 12) { out.append("stack frames") }
         if a.motionTrigger != b.motionTrigger { out.append("trigger") }
         if (a.armed == true) != (b.armed == true) { out.append("armed") }
         if picture != other.picture { out.append("picture adjustments") }

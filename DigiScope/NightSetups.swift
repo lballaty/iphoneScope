@@ -8,8 +8,8 @@
 //              (zoom and focus stay theirs) and sets:
 //                Moon:        Lucky, Moon,   manual 1/250 s ISO 200,  Detail 2 (lucky stacks take sharpening well)
 //                Planets:     Lucky, Planet, manual 1/125 s ISO 800,  Detail 2
-//                Stars:       Stack,         manual 1 s ISO 1250 (the iPhone's longest shutter), night mode (red)
-//                Night scene: Stack,         manual 1/4 s ISO 800, night mode (red)
+//                Stars:       long Stack, 100 frames, manual 1 s ISO 1250 (the iPhone's longest shutter), night mode (red)
+//                Night scene: long Stack, 50 frames, manual 1/4 s ISO 800, night mode (red)
 //              All: RAW off, Repeat off, motion trigger off, exposure compensation 0, auto white balance.
 //              Logged: each one added, or not added and why. Self-check: each added configuration is read back from
 //              the saved Setups and compared with what was built ("night setups SELF-CHECK").
@@ -28,10 +28,11 @@ enum NightSetups {
     /// The four configurations, each built from `base`.
     static func configurations(from base: CameraConfiguration) -> [NamedConfiguration] {
         func night(_ mode: CaptureMode, shutter: Double, iso: Float, red: Bool, detail: Int?,
-                   lucky: LuckyImaging.Target? = nil) -> CameraConfiguration {
+                   lucky: LuckyImaging.Target? = nil, frames: Int? = nil) -> CameraConfiguration {
             var c = base
             c.camera.captureMode = mode
             c.camera.luckyTarget = lucky
+            c.camera.stackFrames = frames
             c.camera.manualDuration = shutter
             c.camera.manualISO = iso
             c.camera.exposureLocked = nil
@@ -49,8 +50,8 @@ enum NightSetups {
         return [
             NamedConfiguration(name: "Moon", configuration: night(.lucky, shutter: 1.0 / 250, iso: 200, red: false, detail: 2, lucky: .moon)),
             NamedConfiguration(name: "Planets", configuration: night(.lucky, shutter: 1.0 / 125, iso: 800, red: false, detail: 2, lucky: .planet)),
-            NamedConfiguration(name: "Stars", configuration: night(.stack, shutter: 1, iso: 1250, red: true, detail: nil)),
-            NamedConfiguration(name: "Night scene", configuration: night(.stack, shutter: 1.0 / 4, iso: 800, red: true, detail: nil)),
+            NamedConfiguration(name: "Stars", configuration: night(.stack, shutter: 1, iso: 1250, red: true, detail: nil, frames: 100)),
+            NamedConfiguration(name: "Night scene", configuration: night(.stack, shutter: 1.0 / 4, iso: 800, red: true, detail: nil, frames: 50)),
         ]
     }
 

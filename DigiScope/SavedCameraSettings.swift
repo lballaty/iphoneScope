@@ -45,6 +45,8 @@ struct SavedCameraSettings: Codable, Equatable {
     var tapAction: TapAction?
     /// Lucky mode's target; nil = Moon (the default, and older saves).
     var luckyTarget: LuckyImaging.Target?
+    /// Stack frames; nil = 12 (today's Stack, and older saves). More = a long astro stack.
+    var stackFrames: Int?
 
     static let key = "cameraSettings"
 
@@ -71,7 +73,7 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append(String(format: "bias %.1f", exposureBias))
         parts.append(whiteBalance == .auto ? "WB auto" : String(format: "WB %@ %.0f K tint %.0f", whiteBalance.rawValue, temperature, tint))
         parts.append("RAW \(raw ? "on" : "off")")
-        parts.append("mode \(captureMode.rawValue)\(captureMode == .lucky ? " \((luckyTarget ?? .moon).rawValue)" : "")")
+        parts.append("mode \(captureMode.rawValue)\(captureMode == .lucky ? " \((luckyTarget ?? .moon).rawValue)" : "")\(captureMode == .stack && stackFrames != nil ? " \(stackFrames!) frames" : "")")
         parts.append("trigger \(motionTrigger.rawValue)\(armed == true ? " armed" : "")")
         parts.append("tap \((tapAction ?? .focusAndExposure).rawValue)")
         return parts.joined(separator: ", ")

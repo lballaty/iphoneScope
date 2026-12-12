@@ -89,6 +89,17 @@ final class CameraModel: NSObject, ObservableObject {
     /// Lucky mode's frame collector (fed from the frame queue) and its own Core Image context.
     let lucky = LuckyRunner()
     let luckyContext = CIContext()
+    /// Stack frames: 12 is today's Stack; 50...300 is a long astro stack (LongStackCapture.swift). Saved.
+    @Published var stackFrames = CameraModel.stackCount
+    /// A long stack is running (the shutter stops it), and why it was asked to stop (main).
+    @Published var isLongStacking = false
+    var longStackStopReason: String?
+
+    func setStackFrames(_ n: Int) {
+        guard !isCapturing, Self.stackFrameChoices.contains(n) else { return }
+        stackFrames = n
+    }
+
     /// Dark frames for Stack: the kept master's description, and progress while they are being taken.
     @Published var darkFrame: DarkFrameInfo? = DarkFrames.loadInfo()
     @Published var darkProgress: Int?
@@ -561,6 +572,7 @@ final class CameraModel: NSObject, ObservableObject {
         s.raw = diagRawUnder ?? rawEnabled
         s.captureMode = diagModeUnder ?? captureMode
         s.luckyTarget = luckyTarget == .moon ? nil : luckyTarget
+        s.stackFrames = stackFrames == Self.stackCount ? nil : stackFrames
         s.motionTrigger = motionTrigger
         s.armed = isArmed ? true : nil
         s.tapAction = tapAction == .focusAndExposure ? nil : tapAction
@@ -675,6 +687,7 @@ final class CameraModel: NSObject, ObservableObject {
         setRaw(s.raw)
         setCaptureMode(s.captureMode)
         setLuckyTarget(s.luckyTarget ?? .moon)
+        setStackFrames(s.stackFrames ?? Self.stackCount)
         setMotionTrigger(s.motionTrigger)
         if s.armed == true { setArmed(true) }
     }
@@ -1867,6 +1880,11 @@ final class CameraModel: NSObject, ObservableObject {
             stopRecording()
             return
         }
+        if isLongStacking {
+            // The shutter stops a long stack; what was combined is kept and saved.
+            MainActor.assumeIsolated { stopLongStack(reason: "stopped from the \(commandSource)") }
+            return
+        }
         if isRepeating {
             // A run is started and stopped only by explicit repeat commands.
             CaptureDiagnostics.mark("shutter ignored: repeat running")
@@ -2026,6 +2044,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// sharpest stackKeep (aligned and averaged), applies the picture adjustments, saves one photo.
     @MainActor
     private func runStack() async throws {
+        if (CaptureDiagnostics.stackFrames ?? stackFrames) > Self.stackCount {
+            await runLongStack()
+            return
+        }
         CaptureDiagnostics.mark("stack start")
         warningMonitor.checkStorage()
         let held = await holdCameraSettings()
@@ -2402,7 +2424,9 @@ final class CameraModel: NSObject, ObservableObject {
             viewBoost: viewBoost,
             darkFrame: darkFrame,
             darkFramesSupported: true,
-            darkProgress: darkProgress
+            darkProgress: darkProgress,
+            stackFrames: stackFrames,
+            isLongStacking: isLongStacking
         )
     }
 
@@ -2489,6 +2513,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setLuckyTarget(let target): setLuckyTarget(target)
         case .resetFocusBest: focusAid.requestReset(from: source)
         case .setViewBoost(let stops): setViewBoost(stops)
+        case .setStackFrames(let n): setStackFrames(n)
         case .darkFrames(let take):
             if take {
                 Task { @MainActor in await self.takeDarkFrames() }
