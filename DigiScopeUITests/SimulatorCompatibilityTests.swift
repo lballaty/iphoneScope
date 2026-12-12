@@ -1,0 +1,104 @@
+#if targetEnvironment(simulator)
+import XCTest
+
+final class SimulatorCompatibilityTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+        app.terminate()
+    }
+
+    func testCameraLayoutAndSetupRoundTrip() {
+        launch(remote: false)
+        XCTAssertTrue(app.buttons["Shutter"].waitForExistence(timeout: 15))
+        app.buttons["Off"].firstMatch.tap()
+        waitForHaze("Off")
+        app.buttons["Low"].firstMatch.tap()
+        waitForHaze("Low")
+        openSetups()
+        let saveNew = app.buttons["Save current settings as new…"]
+        if !saveNew.isHittable { app.swipeUp() }
+        XCTAssertTrue(saveNew.waitForExistence(timeout: 5))
+        saveNew.tap()
+        let name = "Compatibility setting \(UUID().uuidString.prefix(6))"
+        let alert = app.alerts.firstMatch
+        let field = alert.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(name)
+        alert.buttons["Save"].tap()
+        let row = app.buttons.containing(.staticText, identifier: name).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["High"].firstMatch.tap()
+        waitForHaze("High")
+        openSetups()
+        if !row.isHittable { app.swipeUp() }
+        row.tap()
+        app.buttons["Done"].firstMatch.tap()
+        waitForHaze("Low")
+        assertPortraitOnlyWithControlsAfterRotation()
+        app.terminate()
+        launch(remote: false)
+        waitForHaze("Low")
+        openSetups()
+        if !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+
+    func testSampleRemoteLayoutAndRotation() {
+        launch(remote: true)
+        let picture = app.descendants(matching: .any)["picture.visible"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Shutter"].firstMatch.exists)
+        XCTAssertGreaterThan(picture.frame.width, 120)
+        XCTAssertGreaterThan(picture.frame.height, 120)
+        // The sample camera uses the simulator's saved picture settings.
+        app.buttons["Off"].firstMatch.tap()
+        waitForHaze("Off")
+        app.buttons["High"].firstMatch.tap()
+        waitForHaze("High")
+        assertPortraitOnlyWithControlsAfterRotation()
+        XCTAssertTrue(picture.exists)
+        XCTAssertGreaterThan(picture.frame.height, 120)
+    }
+
+    private func launch(remote: Bool) {
+        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES",
+                               "-isRemoteMode", remote ? "YES" : "NO", "-panelTab", "Colour",
+                               "-colourView", "Picture", "-cameraScreenDark", "NO"]
+        if remote { app.launchArguments += ["-diagFakeRemote", "YES"] }
+        app.launch()
+    }
+
+    private func openSetups() {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Setups:")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+    }
+
+    private func waitForHaze(_ level: String) {
+        let readback = app.descendants(matching: .any)["diag.state"].firstMatch
+        let token = "shown.haze=\(level);"
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", token), object: readback)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, "Expected \(token); saw \(readback.label)")
+    }
+
+    private func assertPortraitOnlyWithControlsAfterRotation() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let shutter = app.buttons["Shutter"].firstMatch
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(window.height, window.width, "Build 3 declares portrait-only iPhone UI")
+        XCTAssertTrue(window.intersects(shutter.frame))
+        XCUIDevice.shared.orientation = .portrait
+    }
+}
+#endif
