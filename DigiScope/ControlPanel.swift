@@ -717,6 +717,15 @@ struct RepeatPanel: View {
                 } footer: {
                     Text("When the series ends, its photos are also joined into a video and saved next to them.")
                 }
+                Section {
+                    Toggle("Star trails (lighten)", isOn: ControlProbe.binding("Repeat star trails", enabled: !locked,
+                                                                               Binding(get: { settings.trails == true },
+                                                                                       set: { on in update { $0.trails = on ? true : nil } })))
+                } header: {
+                    Text("Star trails")
+                } footer: {
+                    Text("The series is also combined into one photo that keeps each spot's brightest moment, so stars draw trails. With a timelapse, the video shows the trails growing.")
+                }
             }
             .disabled(locked)
             .navigationTitle("Repeat")

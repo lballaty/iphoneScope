@@ -1,7 +1,7 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks, star trails), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-11
@@ -86,7 +86,7 @@ LUCKY_SWEEP=1 /tmp/lucky-check                     # keep fraction × noise tabl
 - **When the best starts again:** when asked (either phone), when the loupe area moves, or when the zoom changes. Numbers from different areas or zooms do not compare.
 - **Why not Lucky's score:** the Mac check showed it rising again at strong blur on a daytime texture, because its background level moves with blur. It stays right for ranking the frames of one object within a Lucky run.
 
-### Mac evidence (`Tools/AstroMeasurements/FocusAidCheck`, 2026-12-11; 21 gates, all pass)
+### Mac evidence (`Tools/AstroMeasurements/FocusAidCheck`, 2026-12-11; 20 gates, all pass)
 
 | Scene (282 × 376 px loupe area, noise 1 %) | Number at blur 0 / 0.6 / 1.2 / 2 / 3 / 4.5 px |
 |---|---|
@@ -254,6 +254,38 @@ The check also measured today's Stack alignment (information only, reported to t
 ### README section (for "The control panel → Shoot", Stack)
 
 > **Long stacks for stars and night scenes.** In Stack mode, set **Frames** to 50, 100, 200 or 300. justScope then takes that many frames, up to 1 second each, and adds each one into the picture as it arrives, lined up on the stars (or, without stars, on the scene). The more frames, the fainter the stars and nebulae that show. Press the shutter at any time to stop: what was combined so far is saved. The stack also stops by itself if the stars drift out of view, if the phone gets too hot, or at your Repeat battery-stop level. Use a manual shutter and ISO, and dark frames if you have them.
+
+## 7. Star trails (Repeat, lighten)
+
+### How it works
+
+- **Turning it on:** Repeat's settings have **Star trails (lighten)**, saved with Repeat and so part of configurations.
+- **During the run:** each photo the run saves (Single, the best of a Burst, or a Stack) is also lightened into one running picture (`RunningMax`), which keeps each pixel's brightest moment. The stars draw their trails.
+- **At the end:** the trail is saved as one more photo, with the first photo's metadata.
+- **With Timelapse on:** the timelapse frames are the trail so far, 1920 px on the long side, so the video shows the trails growing.
+- **Order guaranteed:** the work runs on the timelapse queue (serial), so every photo is added before the trail and the timelapse are made.
+- **Size changes:** a photo of another size (phone turned) is left out, with the reason logged.
+
+### Mac evidence
+
+- **`TrailsCheck`, 7 gates, all pass.** It runs the app's `TrailBuilder` with a stand-in logger on 12 synthetic HEIC photos of a turning sky:
+  - 12 photos added; 12 timelapse frames written at 1920 × 1440, each at least as bright as the one before;
+  - a trail photo saved as HEIC at full size;
+  - the self-check passes;
+  - the brightest star is bright at both ends of its trail;
+  - a photo of another size is refused with the reason.
+- **`StarStackCheck`:** lighten equals the per-pixel maximum over 60 frames.
+
+### Logging, self-checks and tests
+
+- **Logged:** trails on at the start, photos added (every 10th), refusals with their reason, the trail saved (or failed).
+- **Self-check:** the trail is at least as bright as the brightest photo added. A lighten can only brighten.
+- **Device test:** `Tools/DeviceTests/trails.sh`, part `trails`, daytime-safe. A 4-photo Repeat every 3 s with trails and timelapse; test switch `-diagRepeatTrails YES`.
+- **Not yet in the all-controls sweep:** the Repeat sheet's new toggle is not swept yet; that is open.
+
+### README section (for "Repeat")
+
+> **Star trails.** Turn on **Star trails (lighten)** in Repeat's settings. When the series ends, justScope also saves one photo that keeps each spot's brightest moment, so the stars turning across the sky draw trails. With **Make a timelapse video** on, the video shows the trails growing. Use a long manual shutter and a steady mount; the phone stays still while the sky turns.
 
 ## README sections (to fold into README.md at merge)
 

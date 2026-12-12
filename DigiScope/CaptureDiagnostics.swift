@@ -17,7 +17,7 @@
 //                -diagZoom Z                    set zoom to Z before those photos
 //                -diagFakeThermal serious|critical, -diagFakeBattery N, -diagFakeStorageMB N,
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
-//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
+//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO, -diagRepeatTrails YES
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
@@ -28,6 +28,7 @@
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): -diagRepeatTrails YES
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
 //
@@ -107,6 +108,8 @@ enum CaptureDiagnostics {
         settings.limitTime = false
         settings.timelapse = UserDefaults.standard.object(forKey: "diagRepeatTimelapse") == nil
             || UserDefaults.standard.bool(forKey: "diagRepeatTimelapse")
+        // -diagRepeatTrails YES: star trails on for this run (build 5).
+        if UserDefaults.standard.bool(forKey: "diagRepeatTrails") { settings.trails = true }
         // -diagRepeatBattery P: stop level in percent (0 = off), to test the battery stop.
         if UserDefaults.standard.object(forKey: "diagRepeatBattery") != nil {
             settings.batteryStop = UserDefaults.standard.integer(forKey: "diagRepeatBattery")

@@ -29,7 +29,7 @@ Tools/DeviceTests/run-all.sh
 
 Options:
 - `--no-ui` skips the UI tests.
-- `--only "controls loupe"` runs only the named parts: `regression settings controls loupe shutter afhang lucky dark nightsetups longstack ui`.
+- `--only "controls loupe"` runs only the named parts: `regression settings controls loupe shutter afhang lucky dark nightsetups longstack trails ui`.
 
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
 checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
@@ -50,6 +50,7 @@ Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS
 | Dark frames | `dark.sh` | `-diagDarkTest YES`: manual 1/30 s ISO 400 for the launch, dark frames as the room is (refused if lit), then accepted anyway, then a Stack that must subtract them (self-check PASS) and save; the user's own dark frames put back. Adds 1 photo. |
 | Night setups | `nightsetups.sh` | `-diagNightSetupsOffer YES`: Moon, Planets, Stars and Night scene each added (read back the same) or kept as the user's own; a plain relaunch offers nothing again. The suite's restore puts the user's setups back. |
 | Long stacks | `longstack.sh` | A 300-frame long stack stopped by a second shutter press after 20 s (combined part saved, both self-checks PASS), and one stopped at once by the battery level (`-diagFakeBattery 15 -diagStackBatteryStop 20`). Daytime-safe: indoors it lines frames up by picture. Adds 1 photo. |
+| Star trails | `trails.sh` | A 4-photo Repeat every 3 s with Star trails and Timelapse on (`-diagRepeatTrails YES`): each photo added, self-check PASS, the trail photo and the timelapse of it building saved. Daytime-safe. Adds 4 photos, a trail photo and a timelapse. |
 | Autofocus hang (optional) | `af-hang.sh` | AF centre 3 times each alone, with a zoom change, with a manual→auto exposure change, and with both: which variants hang (lock only through the 6 s / 12 s recovery). `--only "afhang"`. |
 | User simulation | `ui-tests.sh` | XCUITests with real touches (`DigiScopeUITests`): every control, human mistakes, empty areas and a seeded random session. They run on the camera phone, then on the remote (iPad sideways and upright). |
 | Found-state diff | `run-all.sh` | Settings equal the found ones (or a pending earlier backup) |

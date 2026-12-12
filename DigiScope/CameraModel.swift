@@ -442,6 +442,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var repeatStopReason: String?
     /// Settings fixed when the run started.
     private var repeatRunSettings = RepeatSettings()
+    /// The run's star trail (StarTrails.swift), when Repeat's Star trails is on (main; used on timelapseQueue).
+    private var trailRun: TrailBuilder?
     /// The run's saved photos as temporary files, in order, for the timelapse.
     private var repeatFrames: [URL] = []
     /// Writes timelapse frames to disk and builds the video, in order (serial).
@@ -1673,6 +1675,10 @@ final class CameraModel: NSObject, ObservableObject {
         repeatRunSettings = settings
         repeatStopReason = nil
         repeatFrames = []
+        trailRun = settings.trails == true ? TrailBuilder(queue: timelapseQueue, context: timelapseContext) : nil
+        if trailRun != nil {
+            CaptureDiagnostics.mark("star trails on for this run (photos lightened together\(settings.timelapse ? "; the timelapse shows the trail building" : ""))")
+        }
         repeatShots = 0
         repeatElapsed = 0
         repeatNextIn = nil
@@ -1775,6 +1781,23 @@ final class CameraModel: NSObject, ObservableObject {
         batteryPercent = nil
         // Battery monitoring stays on: the on-screen battery warning needs it.
         let photos = shots == 1 ? "1 photo" : "\(shots) photos"
+        if let trail = trailRun {
+            trailRun = nil
+            // On the timelapse queue: after every photo has been added, before the timelapse is made.
+            trail.queue.async {
+                let data = trail.finish()
+                Task { @MainActor in
+                    guard let data else {
+                        CaptureDiagnostics.mark("star trails: nothing to save (\(trail.added) photos added)", level: .warning)
+                        return
+                    }
+                    let error = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+                    CaptureDiagnostics.mark(error == nil ? "star trails saved (\(trail.added) photos)" : "star trails save failed: \(error ?? "")",
+                                            level: error == nil ? .info : .error)
+                    if let error { self.warningMonitor.saveFailed("Star trails not saved – \(Self.reason(error))") }
+                }
+            }
+        }
 
         guard settings.timelapse else {
             show("Repeat done (\(reason)): saved \(photos)")
@@ -1832,7 +1855,20 @@ final class CameraModel: NSObject, ObservableObject {
     /// timelapseQueue, so frames stay on disk, not in memory.
     @MainActor
     func collectTimelapseFrame(_ data: Data) {
-        guard isRepeating, repeatRunSettings.timelapse else { return }
+        guard isRepeating else { return }
+        if let trail = trailRun {
+            // Star trails: the photo is lightened into the trail; the timelapse frame is the trail so far.
+            var snapshot: URL?
+            if repeatRunSettings.timelapse {
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("DigiScope-trail-\(repeatRunID)-\(repeatFrames.count).heic")
+                repeatFrames.append(url)
+                snapshot = url
+            }
+            trail.queue.async { trail.add(data, snapshot: snapshot) }
+            return
+        }
+        guard repeatRunSettings.timelapse else { return }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("DigiScope-repeat-\(repeatRunID)-\(repeatFrames.count).heic")
         repeatFrames.append(url)
