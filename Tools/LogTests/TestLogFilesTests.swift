@@ -1,6 +1,7 @@
 //
 // File: Tools/LogTests/TestLogFilesTests.swift
-// Description: Mac test of the test-log rotation (DigiScope/TestLogFiles.swift, compiled with this file by run.sh), on
+// Description: Mac test of the test-log rotation and the capture-copy cap (DigiScope/TestLogFiles.swift, compiled with
+//              this file by run.sh; the cap and the hand-back clear: lead 2026-12-12 00:19), on
 //              real files in a temporary folder. Reproduces defect 2026-12-12 00:12 (an 8 MB log.jsonl that could no
 //              longer be copied off the phone): the first line of a launch rotates it, only the newest 2 MB is kept as
 //              log.1.jsonl (whole lines), a running launch rotates at 3 MB, a small file is left alone, and the file
@@ -71,6 +72,35 @@ struct TestLogFilesTests {
         check("running: never over the alarm", biggest <= TestLogFiles.alarmBytes)
         check("running: one old file only", (try? FileManager.default.contentsOfDirectory(atPath: dir.path).sorted())
               == [TestLogFiles.previousName, TestLogFiles.fileName].sorted())
+
+        // Capture copies (photo bytes, video copies): capped at 50 MB, oldest first; logs never touched.
+        let caps = FileManager.default.temporaryDirectory.appendingPathComponent("captures-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: caps.appendingPathComponent("MetricKit"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: caps) }
+        let twoMB = Data(count: 2_000_000)
+        for i in 0..<30 {  // 60 MB of photo copies, one a minute apart
+            let f = caps.appendingPathComponent("\(1000 + i)-camera.heic")
+            try! twoMB.write(to: f)
+            try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000 + Double(i) * 60)],
+                                                   ofItemAtPath: f.path)
+        }
+        for name in ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "last-sent.zip", "MetricKit/diag.json"] {
+            try! twoMB.write(to: caps.appendingPathComponent(name))
+        }
+        let capped = TestLogFiles.capCaptureCopies(in: caps)
+        let left = TestLogFiles.captureCopies(in: caps)
+        check("captures: capped at 50 MB", left.reduce(0) { $0 + $1.size } <= TestLogFiles.captureCap, "\(left.count) left")
+        check("captures: the 5 oldest removed", left.count == 25 && left.first?.url.lastPathComponent == "1005-camera.heic",
+              left.first?.url.lastPathComponent ?? "none")
+        check("captures: log line says so", capped?.hasPrefix("test captures over 50 MB: 5 oldest removed (10.0 MB)") == true, capped ?? "nil")
+        check("captures: under the cap, nothing removed", TestLogFiles.capCaptureCopies(in: caps) == nil)
+        let logsKept = ["log.jsonl", "log.1.jsonl", "app-log.jsonl", "app-log.1.jsonl", "last-sent.zip", "MetricKit/diag.json"]
+            .allSatisfy { FileManager.default.fileExists(atPath: caps.appendingPathComponent($0).path) }
+        check("captures: logs, MetricKit and last-sent.zip never removed by the cap", logsKept)
+        let cleared = TestLogFiles.clearCaptureCopies(in: caps)
+        check("hand-back: all capture copies removed", TestLogFiles.captureCopies(in: caps).isEmpty)
+        check("hand-back: log line", cleared == "test captures cleared: 25 files (50.0 MB)", cleared)
+        check("hand-back: logs kept", FileManager.default.fileExists(atPath: caps.appendingPathComponent("log.jsonl").path))
 
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)

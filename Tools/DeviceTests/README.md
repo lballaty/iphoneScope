@@ -44,7 +44,9 @@ absent (a rotated `app-log.1.jsonl`) use `pull_optional`. Each try is limited to
 and a hung copy is killed with its helpers ("timed out"). The phone rotates its test log (`log.jsonl`: over 1 MB at a
 launch's first line, 3 MB while running, the newest 2 MB kept as `log.1.jsonl`), and a copy of `log.jsonl` fetches
 `log.1.jsonl` too and puts it in front. `test-lib-pull.sh` (Mac, devicectl stubbed) checks all of this; the rotation
-itself is checked by `Tools/LogTests/run.sh`.
+itself is checked by `Tools/LogTests/run.sh`. Test mode's capture copies on the phone (each photo's bytes, video
+copies) are capped at 50 MB, oldest removed first, and the restore step removes them all (`-diagClearCaptures YES`,
+checked as `captures-cleared-<phone>`).
 
 | Part | Script | What it checks |
 |---|---|---|
