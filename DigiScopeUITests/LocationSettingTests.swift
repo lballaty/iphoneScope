@@ -104,5 +104,29 @@ final class LocationSettingTests: XCTestCase {
         XCTAssertTrue(location.exists, "the remote shows the camera phone's location switch")
         XCTAssertTrue(app.switches["Record setup in photos"].exists)
     }
+
+    /// Remote role (the only role on iPad): the switch is sent to the camera (here the diagnostics sample camera
+    /// on this device) and its state and status line come back over the bridge; then it is put back off.
+    func testRemoteLocationSwitchRoundTrip() {
+        launch(remote: true)
+        openSetups()
+        let location = app.switches["Record location and direction"]
+        reveal(location)
+        XCTAssertFalse(isOn(location), "off by default")
+        flip(location)
+        // The sample camera runs on this device, so iOS may ask here; a real camera phone asks on itself.
+        let allow = springboard.buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let on = NSPredicate(format: "value == '1'")
+        expectation(for: on, evaluatedWith: location)
+        waitForExpectations(timeout: 10)
+        let status = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+                                                         "Recording location", "Waiting for a position", "Waiting for location")).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "the camera's status line reached the remote")
+        XCTAssertTrue(app.switches["Record setup in photos"].exists, "setup switch still there and separate")
+        flip(location)
+        expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: location)
+        waitForExpectations(timeout: 10)
+    }
 }
 #endif

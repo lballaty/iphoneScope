@@ -9,6 +9,9 @@
 #              simulator is created for this run, shut down and deleted after it. Simulators cannot check real GPS,
 #              compass or lens direction: those are physical checks (Design/Capture-Location-And-Direction.md).
 #              Usage: Tools/DeviceTests/capture-location-simulators.sh [model ...]   (default: all five)
+#              iPads run the remote role only (an iPad is never the camera in justScope): camera-phone checks are
+#              written as OUT-OF-SCOPE, and the UI run is the remote location switch (shown, round trip), the sample
+#              remote's layout and bridge readback, and on the M4 iPad Air the remote RAW notices and framing editor.
 #              Env: OUT (results folder), KEEP_SIMULATORS=1 (do not delete), REGRESSION_MODELS (";"-separated models
 #              that also run the existing RAWAvailabilityTests and FramingEditTests; default iPhone 13 and the M4 iPad Air).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
@@ -97,6 +100,12 @@ for model in "${ORDER[@]}"; do
   xcrun simctl install "$current" "$APP" || { result "$model FAIL install"; cleanup; continue; }
   xcrun simctl privacy "$current" grant photos-add "$BUNDLE" > /dev/null
 
+  if [[ $model == iPad* ]]; then
+    # justScope on an iPad is a remote only (ContentView): the camera-phone checks do not apply there.
+    for part in geo-denied geo-nofix geo-fix exif-readback video-location photos-item-location setting-restored; do
+      result "$model $part OUT-OF-SCOPE (iPad is a remote only; camera-phone check)"
+    done
+  else
   xcrun simctl privacy "$current" revoke location "$BUNDLE" > /dev/null
   xcrun simctl location "$current" clear > /dev/null 2>&1
   geo_check "$current" denied "$dir" && result "$model geo-denied PASS" || result "$model geo-denied FAIL ($dir/geo-check-denied.txt)"
@@ -148,15 +157,39 @@ PY
   xcrun simctl uninstall "$current" "$BUNDLE" && xcrun simctl install "$current" "$APP" \
     && result "$model fresh-container PASS" || result "$model fresh-container FAIL (reinstall)"
   xcrun simctl privacy "$current" grant photos-add "$BUNDLE" > /dev/null
+  fi
   # UI: the switch asks iOS's question, so start from "not asked".
   xcrun simctl privacy "$current" reset location "$BUNDLE" > /dev/null
   # Expected on a simulator: LocationSettingTests 2 + SimulatorCompatibilityTests 3; regression models add
   # RAWAvailabilityTests 3 (one skips on iPad by design) + FramingEditTests 3 (the 4th is device-only).
-  suites=(-only-testing:DigiScopeUITests/LocationSettingTests -only-testing:DigiScopeUITests/SimulatorCompatibilityTests)
+  if [[ $model == iPad* ]]; then
+    # Remote role only (lead 2026-12-13 14:46): the remote location switch and its round trip, the sample-remote
+    # layout and bridge readback; on the regression iPad also the remote RAW notices and the framing editor.
+    # Camera-role tests are out of scope on iPad and not run.
+    suites=(-only-testing:DigiScopeUITests/LocationSettingTests/testRemoteShowsLocationSwitch
+            -only-testing:DigiScopeUITests/LocationSettingTests/testRemoteLocationSwitchRoundTrip
+            -only-testing:DigiScopeUITests/SimulatorCompatibilityTests/testSampleRemoteLayoutAndRotation
+            -only-testing:DigiScopeUITests/SimulatorCompatibilityTests/testSampleRemoteBridgeReadback)
+    expected=4
+    if [[ ";$REGRESSION_MODELS;" == *";$model;"* ]]; then
+      suites+=(-only-testing:DigiScopeUITests/RAWAvailabilityTests/testStackAndBurstExplainRAWAndKeepBuild4BurstControls
+               -only-testing:DigiScopeUITests/RAWAvailabilityTests/testSingleExplainsWhenConnectedCameraDoesNotSupportRAW
+               -only-testing:DigiScopeUITests/FramingEditTests)
+      expected=9
+    fi
+    for t in LocationSettingTests/testCameraPhoneLocationSwitchAsksOnceAndStaysIndependent SimulatorCompatibilityTests/testCameraLayoutAndSetupRoundTrip \
+             RAWAvailabilityTests/testSupportedSingleStillOffersTheSwitch; do
+      result "$model ui $t OUT-OF-SCOPE (camera role; iPad is a remote only)"
+    done
+  else
+  suites=(-only-testing:DigiScopeUITests/LocationSettingTests/testCameraPhoneLocationSwitchAsksOnceAndStaysIndependent
+          -only-testing:DigiScopeUITests/LocationSettingTests/testRemoteShowsLocationSwitch
+          -only-testing:DigiScopeUITests/SimulatorCompatibilityTests)
   expected=5
   if [[ ";$REGRESSION_MODELS;" == *";$model;"* ]]; then
     suites+=(-only-testing:DigiScopeUITests/RAWAvailabilityTests -only-testing:DigiScopeUITests/FramingEditTests)
     expected=11
+  fi
   fi
   xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
     -destination "platform=iOS Simulator,id=$current" -derivedDataPath "$DD" -resultBundlePath "$dir/ui.xcresult" \
