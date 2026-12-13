@@ -8,7 +8,7 @@
 //                -diagCapture YES -diagGeoCheck fix|denied|nofix [-diagGeoCheckSave YES]
 //              fix: a position is expected (simulator: `simctl location set`); denied: permission revoked, no
 //              position but the photo still saves; nofix: allowed but no position yet. The user's setting is put
-//              back afterwards. Results are "geo check:" marks (PASS / FAIL); the files are kept in
+//              back and saved before the verdict line, so ending the app on the verdict leaves nothing changed. Results are "geo check:" marks (PASS / FAIL); the files are kept in
 //              Documents/Diagnostics/geo-check for exiftool on the Mac. Coordinates are never logged: the check
 //              compares them with -diagGeoExpect "lat,lon" when given, and logs only the difference in metres.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
@@ -42,10 +42,14 @@ extension CameraModel {
         CaptureDiagnostics.mark("geo check: start (\(phase))")
         let wasOn = recordLocation
         let wasSetup = recordSetupInPhotos
-        defer {
+        // The user's setting is put back before the verdict is written: whoever runs the check may end the app
+        // as soon as it reads the verdict (simulator run 2026-12-13: left on, failing the next "off by default").
+        func putBack() {
             if recordLocation != wasOn { handleSetup(.setRecordLocation(wasOn)) }
             recordSetupInPhotos = wasSetup
+            UserDefaults.standard.synchronize()
         }
+        defer { putBack() }
 
         // Off: nothing is snapshotted, whatever the permission.
         if recordLocation { handleSetup(.setRecordLocation(false)) }
@@ -158,6 +162,10 @@ extension CameraModel {
             let videoError = await PhotoLibrary.saveVideo(copy, capture: "geo-check", geo: geo)
             check(videoError == nil, "video saved to Photos (\(videoError ?? "ok"))")
         }
+        putBack()
+        let saved = UserDefaults.standard.object(forKey: CaptureGeo.settingKey) as? Bool ?? false
+        check(saved == wasOn && recordLocation == wasOn && captureGeo.isEnabled == wasOn,
+              "setting put back as found (\(wasOn ? "on" : "off")) and saved, before the verdict")
         CaptureDiagnostics.mark("geo check: \(failures == 0 ? "ALL PASS" : "\(failures) FAILED") (\(phase))",
                                 level: failures == 0 ? .info : .error)
     }

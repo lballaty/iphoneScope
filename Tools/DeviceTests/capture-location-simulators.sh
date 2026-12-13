@@ -139,6 +139,10 @@ kinds = {r[0] for r in rows if abs(float(r[1]) - lat) < 1e-4 and abs(float(r[2])
 sys.exit(0 if {"0", "1"} <= kinds else 1)   # 0 photo, 1 video
 PY
 
+  # The geo checks must leave the user's setting as found (off on a fresh install) before anything else runs.
+  saved=$(xcrun simctl spawn "$current" defaults read "$BUNDLE" recordLocationInPhotos 2>/dev/null)
+  [[ -z $saved || $saved == 0 ]] && result "$model setting-restored PASS" || result "$model setting-restored FAIL (recordLocationInPhotos=$saved after the geo checks)"
+
   # UI: the switch asks iOS's question, so start from "not asked".
   xcrun simctl privacy "$current" reset location "$BUNDLE" > /dev/null
   # Expected on a simulator: LocationSettingTests 2 + SimulatorCompatibilityTests 3; regression models add
