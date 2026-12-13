@@ -141,20 +141,48 @@ PY
 
   # UI: the switch asks iOS's question, so start from "not asked".
   xcrun simctl privacy "$current" reset location "$BUNDLE" > /dev/null
+  # Expected on a simulator: LocationSettingTests 2 + SimulatorCompatibilityTests 3; regression models add
+  # RAWAvailabilityTests 3 (one skips on iPad by design) + FramingEditTests 3 (the 4th is device-only).
   suites=(-only-testing:DigiScopeUITests/LocationSettingTests -only-testing:DigiScopeUITests/SimulatorCompatibilityTests)
-  [[ ";$REGRESSION_MODELS;" == *";$model;"* ]] &&
+  expected=5
+  if [[ ";$REGRESSION_MODELS;" == *";$model;"* ]]; then
     suites+=(-only-testing:DigiScopeUITests/RAWAvailabilityTests -only-testing:DigiScopeUITests/FramingEditTests)
+    expected=11
+  fi
   xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
     -destination "platform=iOS Simulator,id=$current" -derivedDataPath "$DD" -resultBundlePath "$dir/ui.xcresult" \
     -parallel-testing-enabled NO test-without-building \
     "${suites[@]}" > "$dir/ui.log" 2>&1
-  passed=$(grep -c "Test Case .* passed" "$dir/ui.log")
-  failed=$(grep -c "Test Case .* failed" "$dir/ui.log")
-  skipped=$(grep -c "Test Case .* skipped" "$dir/ui.log")
-  grep -E "Test Case .*(passed|failed|skipped)|Test skipped" "$dir/ui.log" | sed 's/^/    /' | tee -a "$RESULTS"
-  (( failed == 0 && passed > 0 )) && result "$model ui PASS $passed tests, $skipped skipped" || result "$model ui FAIL $failed of $((passed + failed)), $skipped skipped ($dir/ui.log)"
+  rc=$?
+  # Judged from the result bundle, not the console: XCTest's exit status, the expected number of tests, and
+  # each skipped test named with its reason.
+  if [[ ! -d "$dir/ui.xcresult" ]]; then
+    result "$model ui FAIL no result bundle (exit $rc, $dir/ui.log)"
+  else
+    xcrun xcresulttool get test-results summary --path "$dir/ui.xcresult" --compact > "$dir/ui-summary.json" 2>&1
+    xcrun xcresulttool get test-results tests --path "$dir/ui.xcresult" --compact > "$dir/ui-tests.json" 2>&1
+    python3 - "$dir/ui-summary.json" "$dir/ui-tests.json" "$expected" "$rc" "$model" <<'PY2' | tee -a "$RESULTS"
+import json, sys
+summary = json.load(open(sys.argv[1])); tests = json.load(open(sys.argv[2]))
+expected, rc, model = int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+total, passed = summary.get("totalTestCount", 0), summary.get("passedTests", 0)
+failed, skipped = summary.get("failedTests", 0), summary.get("skippedTests", 0)
+cases = []
+def walk(node):
+    if node.get("nodeType") == "Test Case":
+        reason = " ".join(c.get("name", "") for c in node.get("children", []) if c.get("nodeType") in ("Failure Message", "Skip Reason"))
+        cases.append((node.get("result"), node.get("name"), reason))
+    for child in node.get("children", []): walk(child)
+for root in tests.get("testNodes", []): walk(root)
+for result, name, reason in cases:
+    print(f"    {result:8} {name}" + (f" — {reason}" if reason and result != "Passed" else ""))
+ok = rc == 0 and failed == 0 and total == expected and passed + skipped == total and summary.get("result") == "Passed"
+print(f"{model} ui {'PASS' if ok else 'FAIL'} xcodebuild exit {rc}, {total} of {expected} expected tests: {passed} passed, {failed} failed, {skipped} skipped (result bundle {summary.get('result')})")
+PY2
+  fi
   print -r -- "$model: $(xcrun simctl list devices | grep "$current" | sed 's/^ *//')" >> "$OUT/simulators.txt"
   cleanup
 done
-grep -q FAIL "$RESULTS" && { print "SOME FAILED ($RESULTS)"; exit 1; }
+print -r -- "revision $(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" status --porcelain | grep -q . && print ' (DIRTY)')" >> "$RESULTS"
+grep -q "FAIL\|DIRTY" "$RESULTS" && { print "SOME FAILED ($RESULTS)"; exit 1; }
 print "ALL PASS ($RESULTS)"
