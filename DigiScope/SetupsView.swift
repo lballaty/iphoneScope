@@ -214,7 +214,21 @@ struct SetupsSheet: View {
                 } header: {
                     Text("Photos")
                 } footer: {
-                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. No location is recorded.")
+                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. Location is recorded only with the switch below.")
+                }
+            }
+
+            if let location = s.recordLocation {
+                Section {
+                    Toggle("Record location and direction", isOn: Binding(get: { location }, set: { send(.setRecordLocation($0)) }))
+                    if location, let status = s.locationStatus, !status.isEmpty {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } header: {
+                    Text("Location")
+                } footer: {
+                    Text("Each photo and video gets where it was taken (GPS position and GPS altitude), the compass direction the scope points and its angle above the horizon. Asks the camera phone for location access once. Anyone you share a photo with can see where it was taken. Outside temperature is not recorded: no weather source is set up.")
                 }
             }
         }

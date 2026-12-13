@@ -1,0 +1,160 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/capture-location-simulators.sh
+# Description: "Record location and direction" (CaptureGeo) on fresh, disposable simulators, one booted at a time:
+#              iPhone 12, 13, 15, 11-inch M4 iPad Air, 12.9-inch 6th-gen iPad Pro (8 GB), iOS 26.3. For each: the
+#              in-app geo check (-diagGeoCheck) with location permission denied, allowed without a position, and
+#              allowed with a simulated position (saved to Photos); the photo and timelapse it leaves read back on
+#              the Mac with exiftool; the simulator's Photos library checked for the item's location; then the UI
+#              tests of the switch (LocationSettingTests) and the existing simulator compatibility tests. Each
+#              simulator is created for this run, shut down and deleted after it. Simulators cannot check real GPS,
+#              compass or lens direction: those are physical checks (Design/Capture-Location-And-Direction.md).
+#              Usage: Tools/DeviceTests/capture-location-simulators.sh [model ...]   (default: all five)
+#              Env: OUT (results folder), KEEP_SIMULATORS=1 (do not delete), REGRESSION_MODELS (";"-separated models
+#              that also run the existing RAWAvailabilityTests and FramingEditTests; default iPhone 13 and the M4 iPad Air).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
+# Created: 2026-12-13
+
+set -u
+HERE="${0:A:h}"
+ROOT="${HERE:h:h}"
+OUT=${OUT:-$(mktemp -d /tmp/justscope-capturelocation.XXXXXX)}
+DD=${DD:-$OUT/DerivedData}
+RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-3
+NAME_PREFIX="iphonescope worker-d03fd7 capturelocation"
+# A public place west of Greenwich (negative longitude): Royal Observatory, Greenwich.
+LAT=51.476852
+LON=-0.000500
+typeset -A TYPES
+TYPES=(
+  "iPhone 12" com.apple.CoreSimulator.SimDeviceType.iPhone-12
+  "iPhone 13" com.apple.CoreSimulator.SimDeviceType.iPhone-13
+  "iPhone 15" com.apple.CoreSimulator.SimDeviceType.iPhone-15
+  "iPad Air 11-inch (M4)" com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M4
+  "iPad Pro 12.9-inch (6th gen)" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-12-9-inch-6th-generation-8GB
+)
+ORDER=("iPhone 12" "iPhone 13" "iPhone 15" "iPad Air 11-inch (M4)" "iPad Pro 12.9-inch (6th gen)")
+(( $# > 0 )) && ORDER=("$@")
+REGRESSION_MODELS=${REGRESSION_MODELS:-"iPhone 13;iPad Air 11-inch (M4)"}
+RESULTS="$OUT/results.txt"
+mkdir -p "$OUT"
+: > "$RESULTS"
+result() { print -r -- "$*" | tee -a "$RESULTS"; }
+
+print "results in $OUT"
+xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" build-for-testing > "$OUT/build.log" 2>&1 \
+  || { result "build FAIL ($OUT/build.log)"; exit 1; }
+APP="$DD/Build/Products/Debug-iphonesimulator/DigiScope.app"
+BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+result "build PASS ($BUNDLE)"
+
+current=""
+cleanup() {
+  [[ -n $current ]] || return
+  xcrun simctl shutdown "$current" >/dev/null 2>&1
+  [[ ${KEEP_SIMULATORS:-0} == 1 ]] || xcrun simctl delete "$current" >/dev/null 2>&1
+  current=""
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# geo_check <udid> <phase> <dir> [extra args…]: launches the check and waits for its verdict.
+geo_check() {
+  local udid=$1 phase=$2 dir=$3; shift 3
+  local data verdict=""
+  xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE" -diagCapture YES -isRemoteMode NO \
+    -diagGeoCheck "$phase" "$@" > /dev/null || { print "launch failed"; return 1; }
+  data=$(xcrun simctl get_app_container "$udid" "$BUNDLE" data)
+  for _ in {1..90}; do
+    sleep 1
+    verdict=$(cat "$data"/Documents/Diagnostics/*.jsonl 2>/dev/null | grep -o "geo check: [A-Z0-9 ]*\(PASS\|FAILED\) ($phase)" | tail -1)
+    [[ -n $verdict ]] && break
+  done
+  xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1
+  # This phase's lines only (the log keeps earlier launches), parsed as JSON so quotes survive.
+  cat "$data"/Documents/Diagnostics/*.jsonl 2>/dev/null | python3 -c '
+import json, sys
+phase = sys.argv[1]
+lines = []
+for raw in sys.stdin:
+    try: e = json.loads(raw).get("event", "")
+    except ValueError: continue
+    if not e.startswith("geo check:"): continue
+    if e == "geo check: start (%s)" % phase: lines = []
+    lines.append(e)
+print("\n".join(lines))' "$phase" > "$dir/geo-check-$phase.txt"
+  [[ $verdict == "geo check: ALL PASS ($phase)" ]]
+}
+
+for model in "${ORDER[@]}"; do
+  type=${TYPES[$model]:-}
+  [[ -n $type ]] || { result "$model FAIL unknown model"; continue; }
+  dir="$OUT/${model// /-}"
+  mkdir -p "$dir"
+  current=$(xcrun simctl create "$NAME_PREFIX $model" "$type" "$RUNTIME") || { result "$model FAIL create"; current=""; continue; }
+  xcrun simctl boot "$current" && xcrun simctl bootstatus "$current" -b > /dev/null || { result "$model FAIL boot"; cleanup; continue; }
+  xcrun simctl install "$current" "$APP" || { result "$model FAIL install"; cleanup; continue; }
+  xcrun simctl privacy "$current" grant photos-add "$BUNDLE" > /dev/null
+
+  xcrun simctl privacy "$current" revoke location "$BUNDLE" > /dev/null
+  xcrun simctl location "$current" clear > /dev/null 2>&1
+  geo_check "$current" denied "$dir" && result "$model geo-denied PASS" || result "$model geo-denied FAIL ($dir/geo-check-denied.txt)"
+
+  xcrun simctl privacy "$current" grant location "$BUNDLE" > /dev/null
+  geo_check "$current" nofix "$dir" && result "$model geo-nofix PASS" || result "$model geo-nofix FAIL ($dir/geo-check-nofix.txt)"
+
+  xcrun simctl location "$current" set "$LAT,$LON" > /dev/null
+  geo_check "$current" fix "$dir" -diagGeoExpect "$LAT,$LON" -diagGeoCheckSave YES \
+    && result "$model geo-fix PASS" || result "$model geo-fix FAIL ($dir/geo-check-fix.txt)"
+
+  data=$(xcrun simctl get_app_container "$current" "$BUNDLE" data)
+  cp "$data"/Documents/Diagnostics/geo-check/*.heic "$data"/Documents/Diagnostics/geo-check/*.mov "$dir"/ 2>/dev/null
+  # exiftool on the files the app made (standard tags only; coordinates go to the result folder, not the log).
+  exiftool -n -s -GPSLatitude -GPSLongitude -GPSAltitude -GPSImgDirection -GPSHPositioningError -XMP-digiscope:all \
+    "$dir/photo-fix.heic" > "$dir/exif-photo-fix.txt" 2>&1
+  exiftool -n -s -GPSLatitude -GPSLongitude "$dir/photo-denied.heic" > "$dir/exif-photo-denied.txt" 2>&1
+  exiftool -n -s -Keys:GPSCoordinates -Keys:LocationAccuracyHorizontal "$dir/timelapse-fix.mov" > "$dir/exif-video-fix.txt" 2>&1
+  python3 - "$dir/exif-photo-fix.txt" "$dir/exif-photo-denied.txt" "$LAT" "$LON" <<'PY' && result "$model exif-readback PASS" || result "$model exif-readback FAIL ($dir/exif-photo-fix.txt)"
+import sys
+fix = dict(l.split(":", 1) for l in open(sys.argv[1]) if ":" in l)
+fix = {k.strip(): v.strip() for k, v in fix.items()}
+denied = open(sys.argv[2]).read()
+lat, lon = float(sys.argv[3]), float(sys.argv[4])
+ok = abs(float(fix.get("GPSLatitude", "nan")) - lat) < 1e-5 and abs(float(fix.get("GPSLongitude", "nan")) - lon) < 1e-5
+ok = ok and "GPSLatitude" not in denied
+sys.exit(0 if ok else 1)
+PY
+  grep -q "GPSCoordinates" "$dir/exif-video-fix.txt" && result "$model video-location PASS" || result "$model video-location FAIL ($dir/exif-video-fix.txt)"
+  # The simulator's Photos library: the saved items carry the location (Photos.sqlite, read only).
+  db="$HOME/Library/Developer/CoreSimulator/Devices/$current/data/Media/PhotoData/Photos.sqlite"
+  sleep 3
+  rows=$(sqlite3 -readonly "$db" "SELECT ZKIND, ROUND(ZLATITUDE,5), ROUND(ZLONGITUDE,5) FROM ZASSET WHERE ZTRASHEDSTATE=0 ORDER BY Z_PK DESC LIMIT 2;" 2>&1)
+  print -r -- "$rows" > "$dir/photos-library.txt"
+  python3 - "$dir/photos-library.txt" "$LAT" "$LON" <<'PY' && result "$model photos-item-location PASS" || result "$model photos-item-location FAIL ($dir/photos-library.txt)"
+import sys
+rows = [l.split("|") for l in open(sys.argv[1]).read().split() if "|" in l]
+lat, lon = float(sys.argv[2]), float(sys.argv[3])
+kinds = {r[0] for r in rows if abs(float(r[1]) - lat) < 1e-4 and abs(float(r[2]) - lon) < 1e-4}
+sys.exit(0 if {"0", "1"} <= kinds else 1)   # 0 photo, 1 video
+PY
+
+  # UI: the switch asks iOS's question, so start from "not asked".
+  xcrun simctl privacy "$current" reset location "$BUNDLE" > /dev/null
+  suites=(-only-testing:DigiScopeUITests/LocationSettingTests -only-testing:DigiScopeUITests/SimulatorCompatibilityTests)
+  [[ ";$REGRESSION_MODELS;" == *";$model;"* ]] &&
+    suites+=(-only-testing:DigiScopeUITests/RAWAvailabilityTests -only-testing:DigiScopeUITests/FramingEditTests)
+  xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
+    -destination "platform=iOS Simulator,id=$current" -derivedDataPath "$DD" -resultBundlePath "$dir/ui.xcresult" \
+    -parallel-testing-enabled NO test-without-building \
+    "${suites[@]}" > "$dir/ui.log" 2>&1
+  passed=$(grep -c "Test Case .* passed" "$dir/ui.log")
+  failed=$(grep -c "Test Case .* failed" "$dir/ui.log")
+  skipped=$(grep -c "Test Case .* skipped" "$dir/ui.log")
+  grep -E "Test Case .*(passed|failed|skipped)|Test skipped" "$dir/ui.log" | sed 's/^/    /' | tee -a "$RESULTS"
+  (( failed == 0 && passed > 0 )) && result "$model ui PASS $passed tests, $skipped skipped" || result "$model ui FAIL $failed of $((passed + failed)), $skipped skipped ($dir/ui.log)"
+  print -r -- "$model: $(xcrun simctl list devices | grep "$current" | sed 's/^ *//')" >> "$OUT/simulators.txt"
+  cleanup
+done
+grep -q FAIL "$RESULTS" && { print "SOME FAILED ($RESULTS)"; exit 1; }
+print "ALL PASS ($RESULTS)"

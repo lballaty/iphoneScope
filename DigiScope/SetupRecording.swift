@@ -8,6 +8,7 @@
 //              is saved without a record, the reason is logged and shown once. Design/Setup-Metadata-In-Photos.md.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): also stamps the location detail (CaptureGeo), on its own setting
 //
 
 import AVFoundation
@@ -75,27 +76,35 @@ extension CameraModel {
         return r
     }
 
-    /// Stamps each photo with its record (any queue). Returns the photos (unchanged where stamping failed)
-    /// and one problem line per failure. RAW files are not stamped (ImageIO cannot write DNG): their record
-    /// is in the processed photo saved with them.
+    /// Stamps each photo with its setup record (if "Record setup in photos" is on: `records` is then one per
+    /// photo, else empty) and its location detail (the photo's own CaptureGeo, if "Record location and
+    /// direction" is on), in one lossless rewrite (any queue). Returns the photos (unchanged where stamping
+    /// failed) and one problem line per failure. RAW files are not stamped (ImageIO cannot write DNG, and the
+    /// RAW is kept exactly as the camera made it): their records are in the processed photo saved with them,
+    /// and the Photos item's location is set for both.
     static func stampSetup(_ shots: [CapturedPhoto], records: [SetupRecord]) -> (shots: [CapturedPhoto], problems: [String]) {
         var out = shots
         var problems: [String] = []
-        for i in out.indices where i < records.count {
-            guard let data = out[i].processed else { continue }
+        for i in out.indices {
+            let record = i < records.count ? records[i] : nil
+            let geoFields = out[i].geo?.fields ?? []
+            guard record != nil || !geoFields.isEmpty, let data = out[i].processed else { continue }
             let started = CACurrentMediaTime()
-            let result = records[i].stamped(data)
+            let result = CaptureStamp.stamped(data, setup: record, geo: out[i].geo)
             if let stamped = result.data {
                 out[i].processed = stamped
-                CaptureDiagnostics.mark(String(format: "setup recorded: %d fields, caption %d chars, %@ -> %@ bytes, %.0f ms%@ | %@",
-                                               records[i].fields.count, records[i].caption.count,
+                let gps = CaptureStamp.readGPS(from: stamped) != nil
+                let setupText = record.map { r in
+                    String(format: "setup recorded: %d fields, caption %d chars", r.fields.count, r.caption.count) } ?? "setup record off"
+                CaptureDiagnostics.mark(String(format: "%@; location detail %d fields, EXIF GPS %@, %@ -> %@ bytes, %.0f ms%@%@",
+                                               setupText, geoFields.count, gps ? "present" : "absent",
                                                "\(data.count)", "\(stamped.count)", (CACurrentMediaTime() - started) * 1000,
-                                               out[i].raw != nil ? ", RAW not stamped (record in this photo)" : "",
-                                               records[i].caption(name: CaptureDiagnostics.userText)))
+                                               out[i].raw != nil ? ", RAW not stamped (records in this photo)" : "",
+                                               record.map { " | " + $0.caption(name: CaptureDiagnostics.userText) } ?? ""))
             } else {
                 let reason = result.problem ?? "unknown"
                 problems.append(reason)
-                CaptureDiagnostics.mark("setup NOT recorded (photo saved without it): \(reason)")
+                CaptureDiagnostics.mark("setup/location NOT recorded (photo saved without them): \(reason)")
             }
         }
         return (out, problems)
