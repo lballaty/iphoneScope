@@ -23,7 +23,9 @@ ROOT="${HERE:h:h}"
 OUT=${OUT:-$(mktemp -d /tmp/justscope-capturelocation.XXXXXX)}
 DD=${DD:-$OUT/DerivedData}
 RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-3
-NAME_PREFIX="iphonescope worker-d03fd7 capturelocation"
+# Kept short: the app's link uses the device name as its peer name, and iOS refuses one over 63 bytes
+# (a 70-byte simulator name crashed the app at launch, 2026-12-13). Checked below.
+NAME_PREFIX="iphonescope d03fd7 geo"
 # A public place west of Greenwich (negative longitude): Royal Observatory, Greenwich.
 LAT=51.476852
 LON=-0.000500
@@ -95,7 +97,9 @@ for model in "${ORDER[@]}"; do
   [[ -n $type ]] || { result "$model FAIL unknown model"; continue; }
   dir="$OUT/${model// /-}"
   mkdir -p "$dir"
-  current=$(xcrun simctl create "$NAME_PREFIX $model" "$type" "$RUNTIME") || { result "$model FAIL create"; current=""; continue; }
+  simname="$NAME_PREFIX $model"
+  (( ${#simname} <= 63 )) || { result "$model FAIL simulator name over 63 bytes ($simname)"; continue; }
+  current=$(xcrun simctl create "$simname" "$type" "$RUNTIME") || { result "$model FAIL create"; current=""; continue; }
   xcrun simctl boot "$current" && xcrun simctl bootstatus "$current" -b > /dev/null || { result "$model FAIL boot"; cleanup; continue; }
   xcrun simctl install "$current" "$APP" || { result "$model FAIL install"; cleanup; continue; }
   xcrun simctl privacy "$current" grant photos-add "$BUNDLE" > /dev/null
