@@ -4,8 +4,8 @@
 #              iPhone 12, 13, 15, 11-inch M4 iPad Air, 12.9-inch 6th-gen iPad Pro (8 GB), iOS 26.3. For each: the
 #              in-app geo check (-diagGeoCheck) with location permission denied, allowed without a position, and
 #              allowed with a simulated position (saved to Photos); the photo and timelapse it leaves read back on
-#              the Mac with exiftool; the simulator's Photos library checked for the item's location; then the UI
-#              tests of the switch (LocationSettingTests) and the existing simulator compatibility tests. Each
+#              the Mac with exiftool; the simulator's Photos library checked for the item's location; then, in a fresh
+#              app container (reinstalled), the UI tests of the switch (LocationSettingTests) and the existing simulator compatibility tests. Each
 #              simulator is created for this run, shut down and deleted after it. Simulators cannot check real GPS,
 #              compass or lens direction: those are physical checks (Design/Capture-Location-And-Direction.md).
 #              Usage: Tools/DeviceTests/capture-location-simulators.sh [model ...]   (default: all five)
@@ -143,6 +143,11 @@ PY
   saved=$(xcrun simctl spawn "$current" defaults read "$BUNDLE" recordLocationInPhotos 2>/dev/null)
   [[ -z $saved || $saved == 0 ]] && result "$model setting-restored PASS" || result "$model setting-restored FAIL (recordLocationInPhotos=$saved after the geo checks)"
 
+  # UI phase in a fresh app container (lead 2026-12-13 14:29): the evidence above is saved, then the app and
+  # its data are removed and installed again, so nothing the diagnostics phase did can reach the UI tests.
+  xcrun simctl uninstall "$current" "$BUNDLE" && xcrun simctl install "$current" "$APP" \
+    && result "$model fresh-container PASS" || result "$model fresh-container FAIL (reinstall)"
+  xcrun simctl privacy "$current" grant photos-add "$BUNDLE" > /dev/null
   # UI: the switch asks iOS's question, so start from "not asked".
   xcrun simctl privacy "$current" reset location "$BUNDLE" > /dev/null
   # Expected on a simulator: LocationSettingTests 2 + SimulatorCompatibilityTests 3; regression models add
