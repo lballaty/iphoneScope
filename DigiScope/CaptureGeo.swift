@@ -298,6 +298,86 @@ struct CaptureGeo: Equatable {
     static let quickTimeHorizontalAccuracyKey = "com.apple.quicktime.location.accuracy.horizontal"
 }
 
+/// The latest position fix, tied to the location permission it was given under (thread-safe). A fix is only
+/// handed out while the permission in force now allows a precise position: revoking access, switching to
+/// approximate location, or turning the setting off clears it, and a fix arriving after that (a late callback)
+/// is refused. So a phone can never go on writing coordinates the user has since withdrawn.
+final class GeoPositionCache {
+    enum Permission: Equatable {
+        case notAsked, denied
+        /// Allowed; `precise` false means approximate location only.
+        case allowed(precise: Bool)
+        var allowsPrecise: Bool { self == .allowed(precise: true) }
+    }
+
+    private let lock = NSLock()
+    private var permission: Permission
+    private var position: CaptureGeo.Position?
+
+    init(permission: Permission) { self.permission = permission }
+
+    /// Records the permission now in force; any change clears the cached fix. Returns true if a fix was cleared.
+    @discardableResult
+    func setPermission(_ new: Permission) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard new != permission else { return false }
+        permission = new
+        let had = position != nil
+        position = nil
+        return had
+    }
+
+    var currentPermission: Permission { lock.lock(); defer { lock.unlock() }; return permission }
+
+    /// Offers a new fix from Core Location. Refused unless a precise position is allowed now. A much vaguer
+    /// fix shortly after a good one is ignored (the good one is kept). Returns true if it is now the cached fix.
+    @discardableResult
+    func offer(_ fix: CaptureGeo.Position) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard permission.allowsPrecise, fix.horizontalAccuracyM >= 0 else { return false }
+        if let old = position, fix.time.timeIntervalSince(old.time) < 30, fix.horizontalAccuracyM > old.horizontalAccuracyM * 3 {
+            return false
+        }
+        position = fix
+        return true
+    }
+
+    /// Clears the cached fix (setting turned off).
+    func clear() { lock.lock(); position = nil; lock.unlock() }
+
+    /// The cached fix if the permission in force allows it, else nil and why.
+    func current() -> (position: CaptureGeo.Position?, reason: String?) {
+        lock.lock(); defer { lock.unlock() }
+        switch permission {
+        case .notAsked: return (nil, "location: permission not asked yet")
+        case .denied: return (nil, "location: not allowed")
+        case .allowed(precise: false): return (nil, "location: approximate only (Precise Location off)")
+        case .allowed(precise: true): return position.map { ($0, nil) } ?? (nil, "location: no fix yet")
+        }
+    }
+
+    var hasFix: Bool { current().position != nil }
+
+    /// The permission sequence a phone can go through, on a fresh cache (Mac check and the in-app geo check):
+    /// fix -> revoked -> late callback -> allowed again -> approximate -> late callback. Returns the failed
+    /// steps (empty: all hold).
+    static func checkSequence(fix: CaptureGeo.Position) -> [String] {
+        var failed: [String] = []
+        let c = GeoPositionCache(permission: .allowed(precise: true))
+        if !c.offer(fix) || c.current().position != fix { failed.append("fix not cached while allowed") }
+        c.setPermission(.denied)
+        if c.current().position != nil { failed.append("fix handed out after revocation") }
+        if c.offer(fix) { failed.append("late callback accepted after revocation") }
+        c.setPermission(.allowed(precise: true))
+        if c.current().position != nil { failed.append("old fix came back when allowed again") }
+        _ = c.offer(fix)
+        c.setPermission(.allowed(precise: false))
+        if c.current().position != nil { failed.append("fix handed out after switch to approximate") }
+        if c.offer(fix) { failed.append("late callback accepted while approximate") }
+        return failed
+    }
+}
+
 /// The XMP stamp for one photo: the setup record (if "Record setup in photos" is on) and the location and
 /// direction detail (if "Record location and direction" is on), in one lossless metadata rewrite.
 enum CaptureStamp {

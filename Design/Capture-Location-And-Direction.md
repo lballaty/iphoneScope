@@ -5,13 +5,13 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
 **Created:** 2026-12-13
 **Last Updated:** 2026-12-13
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7): as built and simulator-tested
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7): cached fix tied to the permission in force (lead review 14:22); check counts
 
 ## 1. What is recorded
 
 | Item | Source on the camera phone | Checked before it is recorded | Left out when |
 |---|---|---|---|
-| Position (latitude, longitude, horizontal accuracy, fix time) | Core Location, foreground "while using" access | accuracy > 0 and ≤ 1000 m, coordinates valid, fix ≤ 10 min old | no permission, no fix yet, stale or vague fix |
+| Position (latitude, longitude, horizontal accuracy, fix time) | Core Location, foreground "while using" access with **Precise Location** | accuracy > 0 and ≤ 1000 m, coordinates valid, fix ≤ 10 min old, and **the permission in force now allows a precise position** | no permission, approximate location only, no fix yet, stale or vague fix |
 | GPS altitude (above mean sea level, vertical accuracy) | Core Location `altitude` | vertical accuracy > 0 and ≤ 200 m | no valid vertical accuracy (e.g. the simulator) |
 | Camera elevation (angle of the rear camera axis above the horizon) | device-motion attitude, gravity | sample ≤ 1 s old | no motion sample |
 | Camera direction (compass bearing of the rear camera axis) | device-motion attitude in a north-referenced frame: true north with location access, magnetic north without | compass calibrated (high, medium or low); camera within 75° of level | uncalibrated compass; camera pointing nearly straight up or down |
@@ -27,6 +27,8 @@
 **Setups sheet › Location › "Record location and direction"**, separate from "Record setup in photos" (either can be on alone). **Off by default.** Turning it on (on either phone) asks iOS's location question **on the camera phone**, once; nothing asks at launch. A status line under the switch says what is happening ("Waiting for a position fix…", "Location not allowed…", "Approximate location only…", "Recording location, direction and elevation."). Location updates and the compass run only while the switch is on and the camera is running. Saved on its own key (`recordLocationInPhotos`), not in configurations, backed up and restored by the settings test.
 
 Without location permission, the direction (magnetic) and the elevation are still recorded. The photo is always saved, whatever is missing.
+
+**A fix never outlives the permission it was given under** (`GeoPositionCache`, lead review 2026-12-13 14:22). The cached fix and the permission are kept together under one lock. Any change of permission clears the fix: revoking access, switching to approximate location, or turning the switch off. While the permission in force does not allow a precise position, no fix is handed out and new fixes are refused, including late callbacks that arrive after a revocation. After access is given back, only a new fix is used. With **Precise Location** off, no position is recorded (the status line says so).
 
 ## 3. Where it is written
 
@@ -54,9 +56,9 @@ The always-on log records permission changes ("permission Location: was not aske
 
 | Check | What | Result (2026-12-13) |
 |---|---|---|
-| Mac: `Tools/StabilizeMeasurements/CaptureGeoCheck` | validation (stale, vague, invalid, no altitude accuracy, 80° up, uncalibrated, old attitude, temperature without source or out of range), camera-axis maths, EXIF GPS on HEIC/JPEG, live-frame HEIC, re-encode path, lossless stamp (setup + location, location only) keeping GPS, other EXIF and pixels, QuickTime location and direction | 97/97 PASS |
+| Mac: `Tools/StabilizeMeasurements/CaptureGeoCheck` | validation (stale, vague, invalid, no altitude accuracy, 80° up, uncalibrated, old attitude, temperature without source or out of range), camera-axis maths, EXIF GPS on HEIC/JPEG, live-frame HEIC, re-encode path, lossless stamp (setup + location, location only) keeping GPS, other EXIF and pixels, QuickTime location and direction, cached fix across permission changes (revoked, late callback, allowed again, approximate, switch off) | 108/108 PASS; with the old cache behaviour put back, 6 of them fail |
 | Mac: `SetupRecordCheck` (existing) | setup record unchanged through the shared stamp | ALL PASS |
-| Simulators: `Tools/DeviceTests/capture-location-simulators.sh` | per model: in-app `-diagGeoCheck` denied, no fix, fix (saved to Photos); exiftool readback; Photos library item location (photo and video); UI tests `LocationSettingTests` (real permission question, status line, independence, relaunch, remote) + existing `SimulatorCompatibilityTests` | see the worker's status for the matrix result |
+| Simulators: `Tools/DeviceTests/capture-location-simulators.sh` | per model: in-app `-diagGeoCheck` denied, no fix, fix (saved to Photos), each including the permission sequence on the device build; exiftool readback; Photos library item location (photo and video); UI tests `LocationSettingTests` (real permission question, status line, independence, relaunch, remote) + existing `SimulatorCompatibilityTests` | see the worker's status for the matrix result |
 
 **What simulators cannot show** (no camera, no compass, no motion sensors, no vertical accuracy): the camera customiser on a real capture, the direction and elevation values, compass calibration, GPS altitude, RAW pairs, real Burst/Stack/video/Repeat captures, and accuracy near a metal scope or tripod.
 
@@ -69,6 +71,7 @@ The always-on log records permission changes ("permission Location: was not aske
 5. On the Mac, the worker reads each file: EXIF GPS, `GPSImgDirection` against the map bearing (expect within about 10° with a calibrated compass, worse near metal), `aimElevationDeg` against level/30°, GPS altitude against a map, the RAW's bytes unchanged, and the Photos item location.
 6. Turn the switch off, take a Single: no location in the file.
 7. In iPhone Settings, set justScope's location to **Never**, turn the switch on, take a Single: saved, no position, direction **magnetic**.
+8. Set it back to **While Using the App** with **Precise Location** off, take a Single: no position (status says approximate). Turn Precise Location on again, wait for **Recording…**, take a Single: position recorded.
 
 ## 7. Risks
 

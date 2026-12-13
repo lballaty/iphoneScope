@@ -83,6 +83,13 @@ extension CameraModel {
         default:
             check(geo?.position == nil, "no position without a fix")
         }
+        // The cached fix across permission changes, on this device's build (deterministic: a fresh cache; a real
+        // revocation would end the app, as iOS does).
+        let sequence = GeoPositionCache.checkSequence(fix: .init(latitude: 0.5, longitude: 0.5, horizontalAccuracyM: 5, time: Date()))
+        check(sequence.isEmpty, "permission sequence (fix, revoked, late callback, allowed again, approximate): \(sequence.first ?? "all steps hold")")
+        check(captureGeo.positions.currentPermission == CaptureGeoSource.permission(captureGeo.authorization, .fullAccuracy)
+              || captureGeo.positions.currentPermission == .allowed(precise: false),
+              "position cache follows the live permission (\(captureGeo.positions.currentPermission))")
         check(geo?.temperature == nil && (geo?.omitted.contains { $0.contains("temperature: no approved source") } ?? false),
               "outside temperature omitted (no approved source)")
 

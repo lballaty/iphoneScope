@@ -5,7 +5,8 @@
 //              written through the properties path (the camera customiser's and the live-frame encoder's form) and
 //              read back on HEIC and JPEG, GPS kept through the re-encode path (PhotoTools.encode: adjusted photos,
 //              Stacks), the lossless stamp (CaptureStamp) keeping GPS, other EXIF and the pixels, a location-only
-//              stamp with the setup record off, and QuickTime location/direction read back from a video.
+//              stamp with the setup record off, QuickTime location/direction read back from a video, and the cached
+//              fix across permission changes (revoked, approximate, late callbacks, allowed again).
 //              Exit status 1 on any failed check. Not part of the app.
 //              Build and run (from the repo root; output folder outside git):
 //                swiftc -O -o /tmp/geocheck Tools/StabilizeMeasurements/CaptureGeoCheck/main.swift \
@@ -180,6 +181,22 @@ check(keys[AVMetadataKey.quickTimeMetadataKeyLocationISO6709.rawValue] == v.iso6
 check(keys[AVMetadataKey.quickTimeMetadataKeyDirectionFacing.rawValue] == "231.6", "video: facing direction read back")
 check(keys[SetupRecord.quickTimeKeyPrefix + "aimElevationDeg"] == "12.3", "video: aim elevation key read back")
 check(keys[AVMetadataKey.quickTimeMetadataKeyDescription.rawValue] == setup.caption, "video: setup caption still there")
+
+// 7. Cached fix and permission changes (lead review 2026-12-13 14:22): a fix from before a revocation or a switch
+// to approximate is never handed out again, and late callbacks are refused.
+check(GeoPositionCache.checkSequence(fix: full.position!).isEmpty, "permission sequence: " + (GeoPositionCache.checkSequence(fix: full.position!).first ?? "all steps hold"))
+let cache = GeoPositionCache(permission: .allowed(precise: true))
+check(cache.offer(full.position!) && cache.current().position == full.position, "allowed + precise: fix cached and handed out")
+check(cache.setPermission(.denied) && cache.current().position == nil, "revoked: cached fix cleared at once")
+check(!cache.offer(full.position!) && cache.current().reason == "location: not allowed", "late callback after revocation refused")
+cache.setPermission(.allowed(precise: true))
+check(cache.current().position == nil && cache.current().reason == "location: no fix yet", "allowed again: the old fix does not come back")
+check(cache.offer(full.position!), "allowed again: a new fix is taken")
+check(cache.setPermission(.allowed(precise: false)) && cache.current().position == nil, "switched to approximate: fix cleared")
+check(!cache.offer(full.position!) && cache.current().reason?.contains("approximate") == true, "approximate: new fixes refused, reason given")
+cache.setPermission(.allowed(precise: true)); cache.offer(full.position!); cache.clear()
+check(cache.current().position == nil, "setting off: fix cleared")
+check(!cache.setPermission(.allowed(precise: true)), "same permission again: nothing cleared")
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

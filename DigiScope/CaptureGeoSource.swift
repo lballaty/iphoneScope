@@ -8,6 +8,8 @@
 //              (the extension point). Changes of permission and of what is recorded are logged, never coordinates.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
 // Created: 2026-12-13
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): the fix is held in GeoPositionCache, tied to the permission
+//              in force: revoking access or switching to approximate clears it, late callbacks are refused (lead review 14:22)
 //
 
 import CoreLocation
@@ -28,9 +30,9 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     private let lock = NSLock()
     // Guarded by lock (read from the capture queues).
     private var enabledLocked = false
-    private var lastLocation: CLLocation?
     private var statusLocked: CLAuthorizationStatus
-    private var accuracyLocked: CLAccuracyAuthorization
+    /// The fix, handed out only while the permission in force allows a precise position (own lock).
+    let positions: GeoPositionCache
     /// Main only.
     private var cameraRunning = false
     private var updating = false
@@ -43,7 +45,7 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     init(motion: MotionMonitor) {
         self.motion = motion
         statusLocked = manager.authorizationStatus
-        accuracyLocked = manager.accuracyAuthorization
+        positions = GeoPositionCache(permission: Self.permission(manager.authorizationStatus, manager.accuracyAuthorization))
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
@@ -59,7 +61,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
     /// Turns the setting on or off (main). `ask`: the user turned it on now, so iOS may show its permission
     /// question (only if never asked). At launch the saved setting is applied without asking.
     func setEnabled(_ on: Bool, ask: Bool) {
-        lock.lock(); enabledLocked = on; if !on { lastLocation = nil }; lock.unlock()
+        lock.lock(); enabledLocked = on; lock.unlock()
+        if !on { positions.clear() }
         if on, ask, manager.authorizationStatus == .notDetermined {
             CaptureDiagnostics.mark("location: asking for permission (while using the app)")
             manager.requestWhenInUseAuthorization()
@@ -108,32 +111,17 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         if manager.accuracyAuthorization == .reducedAccuracy {
             return "Approximate location only: turn on Precise Location in Settings › justScope › Location."
         }
-        lock.lock(); let has = lastLocation != nil; lock.unlock()
-        return has ? "Recording location, direction and elevation." : "Waiting for a position fix…"
+        return positions.hasFix ? "Recording location, direction and elevation." : "Waiting for a position fix…"
     }
 
     /// The validated snapshot for a shot taken now (any queue), nil when the setting is off.
     func snapshot(now: Date = Date()) -> CaptureGeo? {
-        lock.lock()
-        let on = enabledLocked
-        let location = lastLocation
-        let reduced = accuracyLocked == .reducedAccuracy
-        let status = statusLocked
-        lock.unlock()
-        guard on else { return nil }
+        guard isEnabled else { return nil }
         var geo = CaptureGeo()
-        if let location {
-            geo.position = .init(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
-                                 horizontalAccuracyM: location.horizontalAccuracy, time: location.timestamp,
-                                 altitudeM: location.altitude, verticalAccuracyM: location.verticalAccuracy)
-            if reduced { geo.omitted.append("location: approximate only (Precise Location off)") }
-        } else {
-            switch status {
-            case .denied, .restricted: geo.omitted.append("location: not allowed")
-            case .notDetermined: geo.omitted.append("location: permission not asked yet")
-            default: geo.omitted.append("location: no fix yet")
-            }
-        }
+        // Only a fix the permission in force allows (GeoPositionCache): never one from before a revocation.
+        let cached = positions.current()
+        geo.position = cached.position
+        if let reason = cached.reason { geo.omitted.append(reason) }
         if let aim = motion.aim { geo.aim = aim } else { geo.omitted.append("aim: no motion sample") }
         if let source = temperatureSource {
             if let t = source.latest() { geo.temperature = t } else { geo.omitted.append("temperature: \(source.name) has no reading") }
@@ -147,7 +135,8 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let before = authorization
-        lock.lock(); statusLocked = manager.authorizationStatus; accuracyLocked = manager.accuracyAuthorization; lock.unlock()
+        lock.lock(); statusLocked = manager.authorizationStatus; lock.unlock()
+        syncPermission(from: manager)
         if before != manager.authorizationStatus {
             CaptureDiagnostics.mark("permission Location: was \(Self.name(before)), now \(Self.name(manager.authorizationStatus))",
                                     level: authorised || manager.authorizationStatus == .notDetermined ? .info : .warning)
@@ -158,16 +147,18 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let newest = locations.last, newest.horizontalAccuracy >= 0 else { return }
-        lock.lock()
-        let first = lastLocation == nil
-        // Keep the better of a fresh fix and the previous one if the fresh one is much vaguer and the old one recent.
-        if let old = lastLocation, newest.timestamp.timeIntervalSince(old.timestamp) < 30,
-           newest.horizontalAccuracy > old.horizontalAccuracy * 3 {
-            lock.unlock()
+        // The permission as it is now, in case this update arrives before the change callback.
+        syncPermission(from: manager)
+        let first = !positions.hasFix
+        let fix = CaptureGeo.Position(latitude: newest.coordinate.latitude, longitude: newest.coordinate.longitude,
+                                      horizontalAccuracyM: newest.horizontalAccuracy, time: newest.timestamp,
+                                      altitudeM: newest.altitude, verticalAccuracyM: newest.verticalAccuracy)
+        guard positions.offer(fix) else {
+            if !positions.currentPermission.allowsPrecise {
+                CaptureDiagnostics.mark("location: update refused, permission now \(Self.name(manager.authorizationStatus))\(manager.accuracyAuthorization == .reducedAccuracy ? " (approximate)" : "")")
+            }
             return
         }
-        lastLocation = newest
-        lock.unlock()
         if first {
             CaptureDiagnostics.mark(String(format: "location: first fix ±%.0f m (coordinates not logged)", newest.horizontalAccuracy))
             onChange?()
@@ -179,6 +170,22 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         // kCLErrorLocationUnknown is temporary (keeps trying); others are logged as problems.
         CaptureDiagnostics.mark("location error \(e.domain) \(e.code): \(e.localizedDescription)",
                                 level: e.code == CLError.locationUnknown.rawValue ? .info : .warning)
+    }
+
+    /// Records the permission in force in the position cache; a change clears the cached fix (main).
+    private func syncPermission(from manager: CLLocationManager) {
+        let permission = Self.permission(manager.authorizationStatus, manager.accuracyAuthorization)
+        if positions.setPermission(permission) {
+            CaptureDiagnostics.mark("location: cached fix cleared, permission changed to \(permission)")
+        }
+    }
+
+    static func permission(_ status: CLAuthorizationStatus, _ accuracy: CLAccuracyAuthorization) -> GeoPositionCache.Permission {
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways: return .allowed(precise: accuracy == .fullAccuracy)
+        case .notDetermined: return .notAsked
+        default: return .denied
+        }
     }
 
     static func name(_ s: CLAuthorizationStatus) -> String {
