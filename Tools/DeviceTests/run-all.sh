@@ -16,7 +16,7 @@ if [[ ${1:-} == --framing-simulator ]]; then
 fi
 
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe shutter overlays ui"
+UI=1; ONLY="regression settings controls loupe shutter overlays lucky dark nightsetups longstack trails ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -56,8 +56,13 @@ for t in ${=ONLY}; do
     afhang) zsh "$HERE/af-hang.sh" ;;
     overlays) zsh "$HERE/overlays.sh" ;;
     screens) zsh "$HERE/screenshots.sh" ;;
+    lucky) zsh "$HERE/lucky.sh" ;;
+    dark) zsh "$HERE/dark.sh" ;;
+    nightsetups) zsh "$HERE/nightsetups.sh" ;;
+    longstack) zsh "$HERE/longstack.sh" ;;
+    trails) zsh "$HERE/trails.sh" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang ui)" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang lucky dark nightsetups longstack trails ui)" ;;
   esac
 done
 
@@ -66,7 +71,9 @@ require_unlocked
 install_app "$C" "$APP" camera
 restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # -diagClearCaptures: test mode's photo-byte and video copies are removed at hand-back (lead 2026-12-12 00:19).
-cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES
+# -diagPutBackSetups: the setups lists and "offered" flags as found (build 5; a test launch once added configurations).
+cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES \
+  -diagPutBackSetups "$(putback_setups_json "$OUT/found-camera.plist")"
 rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
 # The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"

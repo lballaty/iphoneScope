@@ -5,6 +5,7 @@
 //              applies to Single, Burst and Stack (not Video). The run itself lives in CameraModel.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): Star trails option (trails)
 //
 
 import Foundation
@@ -26,6 +27,9 @@ struct RepeatSettings: Codable, Equatable {
     var timelapse = true
     /// Timelapse playback rate, photos per second.
     var timelapseFPS = 15
+    /// Star trails (build 5): the run's photos lightened into one more photo; the timelapse then shows the trail
+    /// building. Optional, so settings saved by an older version still load (nil = off).
+    var trails: Bool?
 
     static let intervalPresets = [1, 2, 5, 10, 30, 60, 300, 900]
     static let intervalRange = 1...3600
@@ -52,6 +56,7 @@ struct RepeatSettings: Codable, Equatable {
         var parts = ["Every \(Self.duration(interval))"]
         if limitCount { parts.append("\(count) photos") }
         if limitTime { parts.append("\(minutes) min") }
+        if trails == true { parts.append("trails") }
         return parts.joined(separator: " · ")
     }
 

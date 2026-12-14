@@ -7,6 +7,8 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls-test step command and readback; sample-camera loopback
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): diagnostics request over the link, link failures logged
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky capture mode, setLuckyTarget, RemoteState.luckyTarget
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): resetFocusBest, RemoteState.focusReading
 //
 
 import MultipeerConnectivity
@@ -61,6 +63,19 @@ enum RemoteCommand: Codable, Equatable {
     case frameAck
     case setRaw(Bool)
     case setCaptureMode(CaptureMode)
+    /// Lucky mode: Moon or planet. Sent only to a camera phone whose state has luckyTarget.
+    case setLuckyTarget(LuckyImaging.Target)
+    /// Focus aid: start the best value again. Sent only to a camera phone whose state has a focusReading.
+    case resetFocusBest
+    /// Bright view: live pictures brightened by 0...4 stops (never the photos). Sent only to a camera phone
+    /// whose state has viewBoost.
+    case setViewBoost(Int)
+    /// Dark frames for Stack: take them (scope capped) or remove the kept ones. Sent only to a camera phone whose
+    /// state has darkFramesSupported.
+    case darkFrames(take: Bool)
+    /// Stack frames: 12 (today's Stack) or 50...300 (long astro stack). Sent only to a camera phone whose state has
+    /// stackFrames.
+    case setStackFrames(Int)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -82,12 +97,19 @@ enum RemoteCommand: Codable, Equatable {
     case controlsTestStep(id: String, check: Bool)
 }
 
-/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
+/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
+/// lucky imaging (Moon and planets: many frames from the live stream, the sharpest few combined).
 enum CaptureMode: String, Codable, CaseIterable {
     case single = "Single"
     case burst = "Burst"
     case stack = "Stack"
     case video = "Video"
+    case lucky = "Lucky"
+
+    /// Modes a remote may offer: Lucky only when the camera phone has it (its state has luckyTarget).
+    static func offered(cameraHasLucky: Bool) -> [CaptureMode] {
+        cameraHasLucky ? allCases : allCases.filter { $0 != .lucky }
+    }
 }
 
 extension RemoteCommand {
@@ -196,6 +218,21 @@ struct RemoteState: Codable, Equatable {
     /// Burst size, Fast shutter and shutter limit (FastShooting.swift). Nil from an older build
     /// (burst 10 keep 3, and the remote hides these controls).
     var fastShooting: FastShootingState? = nil
+    /// Lucky mode's target on the camera phone. Nil from an older build (no Lucky mode there).
+    var luckyTarget: LuckyImaging.Target? = nil
+    /// Focus aid reading while a loupe is open. Nil when no loupe is open, and from an older build.
+    var focusReading: FocusReading? = nil
+    /// Bright view stops on the camera phone (0 = off). Nil from an older build (no Bright view there).
+    var viewBoost: Int? = nil
+    /// The kept dark frames (nil: none). darkFramesSupported is nil from an older build.
+    var darkFrame: DarkFrameInfo? = nil
+    var darkFramesSupported: Bool? = nil
+    /// Dark frame number while they are being taken.
+    var darkProgress: Int? = nil
+    /// Stack frames on the camera phone, and whether a long stack is running (the shutter then stops it).
+    /// Nil from an older build.
+    var stackFrames: Int? = nil
+    var isLongStacking: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -204,6 +241,8 @@ struct RemoteState: Codable, Equatable {
     func shutterCommand(delay: Int) -> RemoteCommand {
         if isRecording { return .record(start: false, delay: 0) }
         if isRepeating { return .repeatRun(start: false, delay: 0) }
+        // A long stack is stopped by the shutter (the camera phone keeps what was combined).
+        if isLongStacking == true { return .shutter(delay: 0) }
         if captureMode == .video { return .record(start: true, delay: delay) }
         if repeatSettings.enabled { return .repeatRun(start: true, delay: delay) }
         return .shutter(delay: delay)
@@ -229,10 +268,13 @@ struct RemoteState: Codable, Equatable {
 
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
     var frameProgressText: String? {
+        if let d = darkProgress { return "Dark frame \(d) of \(DarkFrames.frameCount)" }
         guard let n = burstProgress else { return nil }
-        return captureMode == .stack
-            ? "Stack \(n) of \(CameraModel.stackCount)"
-            : "Burst \(n) of \(fastShooting?.burst.shots ?? BurstSettings.standard.shots)"
+        switch captureMode {
+        case .stack: return "Stack \(n) of \(stackFrames ?? CameraModel.stackCount)"
+        case .lucky: return "Lucky \(n) of \((luckyTarget ?? .moon).frameCount)"
+        default: return "Burst \(n) of \(fastShooting?.burst.shots ?? BurstSettings.standard.shots)"
+        }
     }
 }
 

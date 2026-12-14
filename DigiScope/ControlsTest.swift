@@ -20,6 +20,7 @@
 //              and Steady shutter steps).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and target, focus aid reading and reset
 //
 
 import SwiftUI
@@ -704,6 +705,43 @@ final class ControlsTest {
                 [Self.same("mode", mode, c.cam?.captureMode)]
             }
         }
+        // Long stacks (build 5): Stack's Frames choice (in the More… card), 50 and back to the count found.
+        if let found = initial.stackFrames {
+            await step("mode-stack-for-frames") { await self.choose("Mode", CaptureMode.stack) } expect: { c in
+                [Self.same("mode", .stack, c.cam?.captureMode)]
+            }
+            await openMore()
+            let other = found == 50 ? 100 : 50
+            for n in [other, found] {
+                await step("stack-frames-\(n)") { await self.choose("Stack frames", n) } expect: { c in
+                    [Self.same("stack frames", n, c.cam?.stackFrames)]
+                }
+            }
+            await closeMore()
+        } else {
+            await step("stack-frames") { "SKIP – the camera phone's build has no long stacks" }
+        }
+        // Lucky (build 5): the mode, then its Moon / Planet target both ways, back to the target found.
+        if initial.luckyTarget != nil {
+            await step("mode-lucky") { await self.choose("Mode", CaptureMode.lucky) } expect: { c in
+                [Self.same("mode", .lucky, c.cam?.captureMode)]
+            }
+            // The target is in the More… card.
+            await openMore()
+            let found = initial.luckyTarget ?? .moon
+            let other: LuckyImaging.Target = found == .moon ? .planet : .moon
+            for t in [other, found] {
+                await step("lucky-target-\(t.rawValue.lowercased())") { await self.choose("Lucky target", t) } expect: { c in
+                    [Self.same("Lucky target", t, c.cam?.luckyTarget)]
+                }
+            }
+            await closeMore()
+            await step("mode-single-after-lucky") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+                [Self.same("mode", .single, c.cam?.captureMode)]
+            }
+        } else {
+            await step("mode-lucky") { "SKIP – the camera phone's build has no Lucky mode" }
+        }
         // RAW and Stabilize video are in the More… card.
         if d.shown()?.rawSupported == true {
             let raw = !(d.shown()?.rawEnabled ?? false)
@@ -780,6 +818,13 @@ final class ControlsTest {
         }
         await step("repeat-timelapse") { await self.choose("Repeat timelapse", !r.timelapse) } expect: { c in
             [Self.same("repeat timelapse", !r.timelapse, c.cam?.repeatSettings.timelapse)]
+        }
+        // Star trails (build 5): on, then off; the found settings are sent back below.
+        if initial.stackFrames != nil {
+            let trails = r.trails != true
+            await step("repeat-star-trails") { await self.choose("Repeat star trails", trails) } expect: { c in
+                [Self.same("repeat star trails", trails, c.cam?.repeatSettings.trails == true)]
+            }
         }
         await step("repeat-on") { await self.choose("Repeat on", true) } expect: { c in
             [Self.same("repeat on", true, c.cam?.repeatSettings.enabled), Self.same("not running", false, c.cam?.isRepeating)]
@@ -1206,6 +1251,22 @@ final class ControlsTest {
         await step("night-off") { await self.choose("Night mode", false) } expect: { c in
             [Self.same("night mode", false, c.cam?.nightMode)]
         }
+        // Bright view (build 5): +3 stops, the chip turns it off, then back to what was found.
+        if let found = initial.viewBoost {
+            await step("bright-view-3") { await self.choose("Bright view", 3) } expect: { c in
+                [Self.same("bright view", 3, c.cam?.viewBoost)]
+            }
+            await step("bright-view-chip-off") { await self.tap("Bright view chip") } expect: { c in
+                [Self.same("bright view", 0, c.cam?.viewBoost)]
+            }
+            if found != 0 {
+                await step("bright-view-back") { await self.choose("Bright view", found) } expect: { c in
+                    [Self.same("bright view", found, c.cam?.viewBoost)]
+                }
+            }
+        } else {
+            await step("bright-view") { "SKIP – the camera phone's build has no Bright view" }
+        }
         await step("screen-off") {
             if self.value("Screen off") != nil { return await self.choose("Screen off", true) }
             return await self.tap("Screen off")
@@ -1250,7 +1311,20 @@ final class ControlsTest {
         await step("loupe-centre") { await self.tap("Loupe double-tap") } expect: { [self] _ in
             [Self.same("area", LoupeArea.centre, d.loupeArea())]
         }
-        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] _ in [Self.same("loupe on", false, d.loupeOn())] }
+        // Focus aid (build 5): a reading while the loupe is open, the number's reset, none once it closes.
+        if d.shown()?.focusReading != nil || ControlProbe.entries["Focus aid reset"] != nil {
+            await step("focus-aid-reading") { nil } expect: { c in
+                [Self.same("focus aid reading shown", true, c.cam?.focusReading != nil)]
+            }
+            await step("focus-aid-reset") { await self.tap("Focus aid reset") } expect: { c in
+                [Self.same("focus aid reading after reset", true, c.cam?.focusReading != nil)]
+            }
+        } else {
+            await step("focus-aid-reading") { "SKIP – the camera phone's build has no focus aid" }
+        }
+        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] c in
+            [Self.same("loupe on", false, d.loupeOn()), Self.same("focus aid reading cleared", true, c.cam?.focusReading == nil)]
+        }
         // Back as found: the area (as a drag end saves and sends it), then on/off.
         if wasArea != d.loupeArea(), let e = ControlProbe.entries["Loupe area"], let set = e.set {
             set(wasArea)

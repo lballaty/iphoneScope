@@ -6,6 +6,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): status row, warnings and messages in a strip below the photo; on it only in full screen (icons); overlay reports
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Bright view chip in the status row
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip with the other chips, in the strip and in full screen
 //
 
 import SwiftUI
@@ -27,6 +29,8 @@ struct PictureStatusRow: View {
     var inline = false
     /// Full screen, over the photo: warnings as icons only, no Enhanced chip.
     var overPhoto = false
+    /// Turns Bright view off (sends .setViewBoost(0) on either phone).
+    var onBrightOff: () -> Void = {}
 
     var body: some View {
         let warnings = state.warnings + ownWarnings
@@ -83,6 +87,12 @@ struct PictureStatusRow: View {
                              onToggle: onToggleEnhanced)
                 .photoOverlay("Enhanced chip")
         }
+        // Bright view (build 5): shown wherever the chips are, so a brightened live picture is never
+        // mistaken for the photo; tap turns it off.
+        if let stops = state.viewBoost, stops > 0 {
+            BrightViewChip(stops: stops, onOff: onBrightOff)
+                .photoOverlay("Bright view chip", userOpened: true)
+        }
     }
 }
 
@@ -93,6 +103,7 @@ struct PhotoInfoStrip: View {
     let onToggleEnhanced: () -> Void
     var onDismissWarning: (String) -> Void = { _ in }
     var ownWarnings: [DeviceWarning] = []
+    var onBrightOff: () -> Void = {}
     /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
     var text: String?
 
@@ -106,7 +117,7 @@ struct PhotoInfoStrip: View {
         GeometryReader { geo in
             HStack(spacing: 6) {
                 PictureStatusRow(state: state, onToggleEnhanced: onToggleEnhanced, onDismissWarning: onDismissWarning,
-                                 ownWarnings: ownWarnings, inline: true)
+                                 ownWarnings: ownWarnings, inline: true, onBrightOff: onBrightOff)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
                 if let text {

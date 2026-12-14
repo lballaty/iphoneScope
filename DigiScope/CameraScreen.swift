@@ -7,6 +7,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe, grid and box within the photo; taps outside the photo ignored; layout log (worker-logging: Send diagnostics in the ⋯ menu)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; loupe on/area given to the focus aid
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip in the release's strip and full-screen row
 //
 
 import AVKit
@@ -45,6 +47,7 @@ struct CameraScreen: View {
             .diagnosticsProgress()
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
+                camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
                 link.onCommand = { [weak model] command in model?.handle(command, from: "remote") }
                 let remoteLink = link
@@ -92,6 +95,7 @@ struct CameraScreen: View {
                 }
                 DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
                 DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
+                model.runDarkSelfTestIfRequested()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
                                                          guard let model else { return }
@@ -114,7 +118,11 @@ struct CameraScreen: View {
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
+            .onChange(of: loupeArea) { _, area in
+                camera.focusAid.setLocalLoupe(on: loupe, area: area)
+            }
             .onChange(of: loupe) { _, on in
+                camera.focusAid.setLocalLoupe(on: on, area: loupeArea)
                 tapPoint = nil
                 LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
             }
@@ -357,7 +365,8 @@ struct CameraScreen: View {
                     PictureStatusRow(state: camera.snapshot,
                                      onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                      onDismissWarning: { camera.handle(.dismissWarning($0)) },
-                                     overPhoto: true)
+                                     overPhoto: true,
+                                     onBrightOff: { camera.handle(.setViewBoost(0)) })
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
@@ -401,6 +410,14 @@ struct CameraScreen: View {
                         .position(x: r.minX + 6 + mapW / 2,
                                   y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapHeight / 2)
                         .allowsHitTesting(false)
+                    // Focus aid (build 5): sharpness of the loupe's area, best so far; tap to start the best again.
+                    if let reading = camera.focusReading {
+                        FocusAidBadge(reading: reading) { camera.handle(.resetFocusBest) }
+                            .padding(.trailing, 8)
+                            .padding(.bottom, (fullScreen ? 96 : 8) + 34)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            .photoOverlay("focus aid", userOpened: true)
+                    }
                 }
                 if let n = camera.countdown {
                     Text("\(n)")
@@ -443,6 +460,7 @@ struct CameraScreen: View {
                 PhotoInfoStrip(state: camera.snapshot,
                                onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
+                               onBrightOff: { camera.handle(.setViewBoost(0)) },
                                text: camera.message ?? progressText)
                 ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
                     .padding(.horizontal)
@@ -562,10 +580,13 @@ struct CameraScreen: View {
             let night = ControlProbe.binding("Night mode", Binding(get: { camera.nightMode },
                                                                    set: { camera.handle(.setNightMode($0)) }))
             let screenOff = ControlProbe.action("Screen off") { camera.handle(.setScreenDark(true)) }
+            let bright = ControlProbe.binding("Bright view", Binding(get: { camera.viewBoost },
+                                                                     set: { camera.handle(.setViewBoost($0)) }))
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
+                BrightViewPicker(stops: bright)
                 Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
@@ -659,7 +680,9 @@ struct CameraScreen: View {
     /// Whether this phone's live view is showing the adjusted picture.
     private var showAdjusted: Bool {
         // Not while the screen is off: nobody sees it, and it is the biggest power user.
-        camera.viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused && !camera.screenDark
+        // Bright view (build 5) needs the drawn live view too, even with Original chosen.
+        (camera.viewEnhanced && !camera.picture.isNeutral || camera.viewBoost > 0)
+            && !camera.viewEnhancementPaused && !camera.screenDark
     }
 
     private var progressText: String? {

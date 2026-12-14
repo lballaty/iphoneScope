@@ -10,6 +10,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): one panel height on every tab; Colour and Shoot short, less-used settings in a More… card
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and its Moon/Planet target; Mode label gives way at 320 pt
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Lucky target, Stack frames and dark frames in the Shoot tab's More… card, so the panel keeps one height
 //
 
 import SwiftUI
@@ -129,6 +131,9 @@ struct ControlPanel: View {
                 if fast.highSpeedBurst == true { changed.append("high-speed burst on") }
                 if (fast.preCaptureSeconds ?? 0) > 0 { changed.append("pre-capture on") }
             }
+            if let frames = state.stackFrames, frames != CameraModel.stackCount { changed.append("stack frames \(frames)") }
+            if state.darkFrame != nil { changed.append("dark frames kept") }
+            if let target = state.luckyTarget, target != .moon { changed.append("Lucky target \(target.rawValue)") }
         case .colour:
             if state.whiteBalance == .manual { changed.append("manual white balance") }
             let p = state.picture
@@ -482,14 +487,10 @@ struct ControlPanel: View {
     private var shootPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Three rows, like Focus, Expo and Zoom, so the picture keeps one size on every tab
-            // (operator 2026-12-11 23:14). RAW, Stabilize video and the mode notes are under More….
+            // (operator 2026-12-11 23:14). RAW, Stabilize video, Lucky's target, Stack's frames and
+            // dark frames, and the mode notes are under More….
             HStack(spacing: 8) {
-                Picker("Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
-                                                               Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
-                    ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .disabled(state.isRecording || state.isRepeating)
+                modePicker
                 moreButton
             }
             repeatRow
@@ -520,6 +521,12 @@ struct ControlPanel: View {
     /// The Shoot tab's less-used settings, in the More… card.
     private var shootMore: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // Build 5: Lucky's target and Stack's frame count and dark frames, for the mode chosen.
+            if state.captureMode == .lucky {
+                luckyTargetRow
+            } else if state.captureMode == .stack, state.darkFramesSupported == true {
+                stackRow
+            }
             if let reason = rawUnavailableReason {
                 Button(action: ControlProbe.action("RAW unavailable: \(reason)", scope: probeScope) {
                     rawNotice = reason
@@ -592,6 +599,70 @@ struct ControlPanel: View {
         return state.rawSupported ? nil : "The connected camera doesn’t support RAW capture."
     }
 
+    /// "Frames [12 ▾]   Dark [1/4 s ISO 800 … ▾]": Stack's frame count (12 = today's Stack, more = long astro
+    /// stack) and its dark frames (build 5).
+    private var stackRow: some View {
+        HStack {
+            Text("Frames")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 60, alignment: .leading)
+            if let frames = state.stackFrames {
+                Picker("Stack frames", selection: ControlProbe.binding("Stack frames", scope: probeScope, enabled: !state.isBusy,
+                                                                       Binding(get: { frames }, set: { send(.setStackFrames($0)) }))) {
+                    ForEach(CameraModel.stackFrameChoices, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(state.isBusy)
+            }
+            Spacer(minLength: 4)
+            Text("Dark")
+                .lineLimit(1)
+            Menu {
+                Button("Take dark frames (cap the scope first)", systemImage: "circle.slash",
+                       action: ControlProbe.action("Take dark frames", scope: probeScope, enabled: !state.isBusy) { send(.darkFrames(take: true)) })
+                if state.darkFrame != nil {
+                    Button("Remove dark frames", systemImage: "trash", role: .destructive,
+                           action: ControlProbe.action("Remove dark frames", scope: probeScope) { send(.darkFrames(take: false)) })
+                }
+            } label: {
+                Text(state.darkFrame.map { _ in "Kept ▾" } ?? "None ▾").lineLimit(1)
+            }
+            .disabled(state.isBusy)
+            .accessibilityLabel("Dark frames")
+            .accessibilityValue(state.darkFrame?.summary ?? "None kept")
+        }
+    }
+
+    /// "Target [Moon | Planet]": Lucky mode's target (build 5).
+    private var luckyTargetRow: some View {
+        HStack {
+            Text("Target")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 60, alignment: .leading)
+            Picker("Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
+                                                                   Binding(get: { state.luckyTarget ?? .moon },
+                                                                           set: { send(.setLuckyTarget($0)) }))) {
+                ForEach(LuckyImaging.Target.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(state.isCapturing)
+        }
+    }
+
+    private var modePicker: some View {
+        Picker("Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
+                                                       Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
+            ForEach(CaptureMode.offered(cameraHasLucky: state.luckyTarget != nil), id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .disabled(state.isRecording || state.isRepeating)
+        .accessibilityLabel("Mode")
+    }
+
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
     private var repeatRow: some View {
         Button(action: ControlProbe.action("Repeat", scope: probeScope, enabled: !(state.captureMode == .video || state.isRepeating)) {
@@ -646,9 +717,16 @@ struct ControlPanel: View {
             let source = state.fastShooting?.highSpeedBurst == true ? "lower-resolution live frames" : "full-resolution photos"
             return "Burst takes \(b.shots) \(source) and \(keep). Saving runs behind the shutter. No RAW in burst."
         case .stack:
+            if let n = state.stackFrames, n > CameraModel.stackCount {
+                return "Long stack: \(n) frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: \(state.darkFrame?.summary ?? "none kept")."
+            }
             return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. No RAW."
         case .video:
             return "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly."
+        case .lucky:
+            let t = state.luckyTarget ?? .moon
+            let keep = LuckyImaging.keepCount(of: t.frameCount, fraction: t.keepFraction)
+            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the \(t == .moon ? "Moon" : "planet")."
         case .single:
             break
         }
@@ -723,14 +801,17 @@ struct ShutterButton: View {
 
     /// Busy in a way a tap can't get past (timer counting, waiting for steady).
     private var blocked: Bool {
-        photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !state.isRepeating) || pending)
+        photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !stoppable) || pending)
     }
+
+    /// A Repeat run or a long stack (build 5) is running: the shutter stops it.
+    private var stoppable: Bool { state.isRepeating || state.isLongStacking == true }
 
     var body: some View {
         Button(action: ControlProbe.action("Shutter", enabled: !blocked, tapped)) {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
-                if (state.isRecording || state.isRepeating) && !pending {
+                if (state.isRecording || stoppable) && !pending {
                     RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
                 } else {
                     Circle().fill(blocked ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
@@ -934,6 +1015,15 @@ struct RepeatPanel: View {
                     Text("Timelapse")
                 } footer: {
                     Text("When the series ends, its photos are also joined into a video and saved next to them.")
+                }
+                Section {
+                    Toggle("Star trails (lighten)", isOn: ControlProbe.binding("Repeat star trails", enabled: !locked,
+                                                                               Binding(get: { settings.trails == true },
+                                                                                       set: { on in update { $0.trails = on ? true : nil } })))
+                } header: {
+                    Text("Star trails")
+                } footer: {
+                    Text("The series is also combined into one photo that keeps each spot's brightest moment, so stars draw trails. With a timelapse, the video shows the trails growing.")
                 }
             }
             .disabled(locked)

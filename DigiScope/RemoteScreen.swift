@@ -7,6 +7,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): layout context for the always-on layout log; full screen for the layout test (worker-logging: Send diagnostics in the ⋯ menu)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; tap sends resetFocusBest
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): focus aid and Bright view chip with the release's below-the-photo strip
 //
 
 import SwiftUI
@@ -266,6 +268,7 @@ struct RemoteScreen: View {
                                onToggleEnhanced: toggleEnhanced,
                                onDismissWarning: { link.send(.dismissWarning($0)) },
                                ownWarnings: battery.warning.map { [$0] } ?? [],
+                               onBrightOff: { link.send(.setViewBoost(0)) },
                                text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil))
             }
         }
@@ -299,6 +302,15 @@ struct RemoteScreen: View {
                     .photoOverlay("message")
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            // Focus aid (build 5): the camera phone measures this remote's loupe area; tap to start the best again.
+            if loupe, let reading = state.focusReading {
+                FocusAidBadge(reading: reading) { link.send(.resetFocusBest) }
+                    .padding(.trailing, 8)
+                    .padding(.bottom, (fullScreen ? 96 : 8) + 34)
+                    .photoOverlay("focus aid", userOpened: true)
+            }
+        }
         .overlay {
             if let n = state.countdown {
                 Text("\(n)")
@@ -323,7 +335,8 @@ struct RemoteScreen: View {
                                  onToggleEnhanced: toggleEnhanced,
                                  onDismissWarning: { link.send(.dismissWarning($0)) },
                                  ownWarnings: battery.warning.map { [$0] } ?? [],
-                                 overPhoto: true)
+                                 overPhoto: true,
+                                 onBrightOff: { link.send(.setViewBoost(0)) })
                     .padding(6)
             }
         }
@@ -439,10 +452,17 @@ struct RemoteScreen: View {
                 ControlProbe.binding("Screen off", enabled: link.connectedPeer != nil,
                                      Binding(get: { state.screenDark }, set: { link.send(.setScreenDark($0)) }))
             }
+            let bright = link.remoteState?.viewBoost.map { stops in
+                ControlProbe.binding("Bright view", enabled: link.connectedPeer != nil,
+                                     Binding(get: { stops }, set: { link.send(.setViewBoost($0)) }))
+            }
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
+                if let bright, link.connectedPeer != nil {
+                    BrightViewPicker(stops: bright)
+                }
                 if let screenOff, link.connectedPeer != nil {
                     Toggle("Camera phone screen off", isOn: screenOff)
                 }
