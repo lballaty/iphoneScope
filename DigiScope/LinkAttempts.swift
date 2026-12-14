@@ -13,6 +13,8 @@
 //                -diagLinkService NAME            simulator only: separate link name, away from real phones
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): the peer name is cut
+//               to 63 UTF-8 bytes at a whole character (PeerName.swift), not 60 characters, and a cut is logged
 //
 
 import Foundation
@@ -90,10 +92,22 @@ enum LinkTuning {
         return cameras.count - 1
     }
 
-    static var peerName: String {
+    /// The name on both links, made once per launch and safe for MCPeerID and Bonjour (PeerName.swift: at most
+    /// 63 bytes of UTF-8, whole characters). A shortened name is logged with the original, once.
+    static let peerName: String = {
+        let raw = rawPeerName
+        let safe = PeerName.safe(raw)
+        if safe.shortened {
+            CaptureDiagnostics.mark(PeerName.logText(original: raw, used: safe.name), level: .warning)
+        }
+        return safe.name
+    }()
+
+    /// The name before it is made safe: the model ("iPhone 12"), or "Simulator <simulator name>".
+    private static var rawPeerName: String {
         #if targetEnvironment(simulator)
         let model = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "device"
-        return String("Simulator \(model)".prefix(60))
+        return "Simulator \(model)"
         #else
         var info = utsname()
         uname(&info)
@@ -104,7 +118,7 @@ enum LinkTuning {
                      "iPhone13,4": "iPhone 12 Pro Max", "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13",
                      "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max",
                      "iPad14,5": "iPad Pro 12.9", "iPad14,6": "iPad Pro 12.9"]
-        return String((known[id] ?? "\(UIDevice.current.name) (\(id))").prefix(60))
+        return known[id] ?? "\(UIDevice.current.name) (\(id))"
         #endif
     }
 

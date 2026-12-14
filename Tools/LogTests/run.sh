@@ -3,10 +3,12 @@
 # Description: Builds and runs the Mac tests (no simulator, no device), each compiling one of the app's own
 #              UIKit-free files with its test: the always-on log's text rules (DiagnosticsText.swift + main.swift),
 #              the live-picture checks (PictureChecks.swift + PictureChecksTests.swift) and the test-log rotation
-#              (TestLogFiles.swift + TestLogFilesTests.swift). A set whose app file is not on this branch is skipped
-#              and said so. Exit status 0 when every case passes.
+#              (TestLogFiles.swift + TestLogFilesTests.swift), and the link's peer name (PeerName.swift +
+#              PeerNameTests.swift: real MCPeerIDs from 70-byte names). A set whose app file is not on this branch
+#              is skipped and said so. Exit status 0 when every case passes.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 # Created: 2026-12-11
+# Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): peer name set
 HERE="${0:A:h}"
 APP="$HERE/../../DigiScope"
 DIR="$(mktemp -d)"
@@ -15,7 +17,8 @@ for name source test mode in \
   "log text rules" DiagnosticsText.swift main.swift script \
   "live-picture checks" PictureChecks.swift PictureChecksTests.swift library \
   "test-log rotation" TestLogFiles.swift TestLogFilesTests.swift library \
-  "Siri/Shortcuts text rules" AssistantText.swift+DiagnosticsText.swift AssistantTextTests.swift library; do
+  "Siri/Shortcuts text rules" AssistantText.swift+DiagnosticsText.swift AssistantTextTests.swift library \
+  "link peer name (63-byte MCPeerID limit)" PeerName.swift PeerNameTests.swift library; do
   # Several app files are joined with "+".
   srcs=("${(@s:+:)source}"); paths=(); missing=0
   for s in $srcs; do paths+=("$APP/$s"); [[ -f "$APP/$s" ]] || missing=1; done
