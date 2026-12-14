@@ -12,6 +12,8 @@
 //              was kept by the averaging, and at least one frame was usable.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): setup record (mode Lucky,
+//               target, best used of scored) and location stamped on the result, with a read-back self-check
 //
 
 import AVFoundation
@@ -22,7 +24,7 @@ import os
 extension CameraModel {
     /// Lucky: frames from the live stream, the best kept, aligned, averaged, saved as one photo.
     @MainActor
-    func runLucky() async {
+    func runLucky(trigger: SetupTrigger? = nil) async {
         // Test mode only (-diagCapture YES): -diagLuckyTarget moon|planet and -diagLuckyFrames N for this run,
         // never saved as the user's choice.
         let target = CaptureDiagnostics.luckyTarget ?? luckyTarget
@@ -44,6 +46,10 @@ extension CameraModel {
         warningMonitor.checkStorage()
         let held = await holdCameraSettings()
         CaptureDiagnostics.mark("lucky: settings held")
+        // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
+        var setup = recordSetupInPhotos ? setupRecord(mode: .lucky, trigger: trigger) : nil
+        setup?.target = target.rawValue
+        let geo = captureGeo.snapshot()
 
         let summary: LuckyRunner.Summary = await withCheckedContinuation { continuation in
             lucky.start(plan, progress: { [weak self] n in self?.burstProgress = n }) { continuation.resume(returning: $0) }
@@ -95,14 +101,19 @@ extension CameraModel {
             CaptureDiagnostics.mark(String(format: "lucky SELF-CHECK %@: brightness kept by averaging (stack %.4f, frames %.4f)",
                                            ok ? "PASS" : "FAIL", stack, frames), level: ok ? .info : .error)
         }
-        let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
-        CaptureDiagnostics.mark(saveError == nil ? "lucky saved (\(data.count) bytes)" : "lucky save failed: \(saveError ?? "")",
+        setup?.framesTaken = summary.measured
+        setup?.framesUsed = result.used.count
+        let stamped = await stampCombined(data, record: setup, geo: geo, label: "lucky")
+        let saved = stamped.photo.processed ?? data
+        let saveError = await PhotoLibrary.save([stamped.photo])
+        CaptureDiagnostics.mark(saveError == nil ? "lucky saved (\(saved.count) bytes)" : "lucky save failed: \(saveError ?? "")",
                                 level: saveError == nil ? .info : .error)
         if let saveError {
             warningMonitor.saveFailed("Lucky photo not saved – \(Self.reason(saveError))")
         } else {
-            collectTimelapseFrame(data)
-            show("Saved Lucky \(target.rawValue): best \(result.used.count) of \(summary.measured)")
+            collectTimelapseFrame(saved)
+            let text = "Saved Lucky \(target.rawValue): best \(result.used.count) of \(summary.measured)"
+            show(stamped.problem.map { "\(text) – setup not recorded: \($0)" } ?? text)
         }
     }
 

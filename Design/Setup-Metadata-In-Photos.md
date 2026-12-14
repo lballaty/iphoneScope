@@ -4,8 +4,8 @@
 **Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **confirmed by the lead and the operator (2026-12-11 14:48 UTC); built on `feat/stabilize`, Mac-tested, device test pending.**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-13
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7): location is now its own switch (Design/Capture-Location-And-Direction.md); stamping shared (CaptureStamp)
+**Last Updated:** 2026-12-14
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 modes (Lucky, LongStack, StarTrails) and the `target` field, added only (schema 1); earlier: location is its own switch (Design/Capture-Location-And-Direction.md); stamping shared (CaptureStamp)
 
 ## What the operator asked (2026-12-11, operator's words in quotes)
 
@@ -86,8 +86,9 @@ Notes on fields:
 | `configurationName` | text | Daylight 1x |
 | `configurationChanged` | boolean | True |
 | `configurationChanges` | text (comma list) | exposure, zoom |
-| `mode` | closed choice: Single, Burst, Stack, Video, Timelapse | Stack |
-| `framesTaken`, `framesUsed` | integer | 12, 9 |
+| `mode` | closed choice: Single, Burst, Stack, Video, Timelapse; Build 4: HighSpeedBurst, PreCapture; Build 5: Lucky, LongStack, StarTrails | Stack |
+| `target` | Lucky only: Moon or Planet (Build 5) | Moon |
+| `framesTaken`, `framesUsed` | integer. Lucky: frames scored and used; LongStack: frames taken and combined; StarTrails: the Repeat run's photos and those lightened in | 12, 9 |
 | `keptIndex`, `keptCount` | integer (Burst: this photo's rank of the kept) | 2, 3 |
 | `trigger` | closed choice: Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat | MotionTrigger |
 | `timerSeconds`, `steadyWaitSeconds` | real | 2, 1.4 |

@@ -24,6 +24,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Build 4 release merged with Build 5 Astro (stack setup records with dark frames, high-speed burst with Lucky, pre-capture ring with the Lucky feed, picture check with the focus aid)
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): shot records (ShotRecords.swift)
 //               with the release's burst keep count, ranking log and stack dark frames; lastShot in the state
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): star trails stamped with
+//               their setup record and location; Lucky and long stack get the press's trigger for theirs
 //
 
 import AVFoundation
@@ -2100,6 +2102,11 @@ final class CameraModel: NSObject, ObservableObject {
         let photos = shots == 1 ? "1 photo" : "\(shots) photos"
         if let trail = trailRun {
             trailRun = nil
+            // The setup record (the run's camera settings, Repeat with its shot count and interval) and location,
+            // stamped on the trail photo like every other photo (build 5).
+            let trailTrigger = SetupTrigger(kind: .repeatRun, repeatTotal: shots, repeatIntervalSeconds: Double(settings.interval))
+            var trailSetup = recordSetupInPhotos ? setupRecord(mode: .starTrails, trigger: trailTrigger) : nil
+            let trailGeo = captureGeo.snapshot()
             // On the timelapse queue: after every photo has been added, before the timelapse is made.
             trail.queue.async {
                 let data = trail.finish()
@@ -2108,10 +2115,17 @@ final class CameraModel: NSObject, ObservableObject {
                         CaptureDiagnostics.mark("star trails: nothing to save (\(trail.added) photos added)", level: .warning)
                         return
                     }
-                    let error = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+                    trailSetup?.framesTaken = shots
+                    trailSetup?.framesUsed = trail.added
+                    let stamped = await self.stampCombined(data, record: trailSetup, geo: trailGeo, label: "star trails")
+                    let error = await PhotoLibrary.save([stamped.photo])
                     CaptureDiagnostics.mark(error == nil ? "star trails saved (\(trail.added) photos)" : "star trails save failed: \(error ?? "")",
                                             level: error == nil ? .info : .error)
-                    if let error { self.warningMonitor.saveFailed("Star trails not saved – \(Self.reason(error))") }
+                    if let error {
+                        self.warningMonitor.saveFailed("Star trails not saved – \(Self.reason(error))")
+                    } else if let problem = stamped.problem {
+                        self.show("Star trails saved – setup not recorded: \(problem)")
+                    }
                 }
             }
         }
@@ -2415,7 +2429,7 @@ final class CameraModel: NSObject, ObservableObject {
             case .burst where highSpeed:
                 try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup, geo: frameGeo)
             case .lucky:
-                await runLucky()
+                await runLucky(trigger: trigger)
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
@@ -2512,7 +2526,7 @@ final class CameraModel: NSObject, ObservableObject {
     @MainActor
     private func runStack(trigger: SetupTrigger) async throws {
         if (CaptureDiagnostics.stackFrames ?? stackFrames) > Self.stackCount {
-            await runLongStack()
+            await runLongStack(trigger: trigger)
             return
         }
         CaptureDiagnostics.mark("stack start")

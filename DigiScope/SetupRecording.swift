@@ -9,6 +9,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): also stamps the location detail (CaptureGeo), on its own setting
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): stampCombined for the
+//               Build 5 Astro results (Lucky, long stack, star trails), with a read-back self-check
 //
 
 import AVFoundation
@@ -108,6 +110,28 @@ extension CameraModel {
             }
         }
         return (out, problems)
+    }
+
+    /// Build 5 Astro results (Lucky, long stack, star trails): one combined photo, stamped like every other
+    /// photo with its setup record (`record`, nil when "Record setup in photos" is off) and location (`geo`, nil
+    /// when "Record location and direction" is off), off the main thread. Reads the record back and logs a
+    /// SELF-CHECK line ("<label> SELF-CHECK PASS: setup record in the photo (mode …)"). Returns the photo to save
+    /// (unstamped if stamping failed, never lost) and the problem to show, if any.
+    func stampCombined(_ data: Data, record: SetupRecord?, geo: CaptureGeo?, label: String) async -> (photo: CapturedPhoto, problem: String?) {
+        var photo = CapturedPhoto(processed: data, raw: nil)
+        photo.geo = geo
+        let records = record.map { [$0] } ?? []
+        let stamped = await Task.detached(priority: .userInitiated) { Self.stampSetup([photo], records: records) }.value
+        let out = stamped.shots[0]
+        if let record, let bytes = out.processed, stamped.problems.isEmpty {
+            let back = SetupRecord.readFields(from: bytes).fields
+            let ok = back["mode"] == record.mode.rawValue && back["framesUsed"] == record.framesUsed.map { "\($0)" }
+            CaptureDiagnostics.mark("\(label) SELF-CHECK \(ok ? "PASS" : "FAIL"): setup record in the photo (mode \(back["mode"] ?? "missing"), frames used \(back["framesUsed"] ?? "missing"))",
+                                    level: ok ? .info : .error)
+        } else if record == nil {
+            CaptureDiagnostics.mark("\(label): setup record off (Record setup in photos)")
+        }
+        return (out, stamped.problems.first)
     }
 }
 
