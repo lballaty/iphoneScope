@@ -169,7 +169,9 @@ Operator: "there should be an editing and review module so that the user doesn't
     - with "both", review and editing are on both devices;
     - the existing quick sharpness check (last photo, whole or centre 100%) stays on the remote in every mode;
     - a photo still in transfer shows as "arriving" on the remote.
-  - Mac form (iPad app on Mac, Mac Catalyst, or a native Mac app): explained to the operator; awaiting a choice.
+  - **Mac: Mac Catalyst (operator, 2026-12-14 ~10:41 UTC: "ok then let's plan that for build 6").** The same code builds as a real Mac app using "Optimize for Mac", with a Mac menu bar, keyboard shortcuts, several windows and drag to and from Finder. It runs on Apple silicon and Intel Macs. On the Mac it is for review and editing only; there is no camera role. Reasons: the app's screens are built with Apple's iPhone/iPad toolkit (UIKit and UIImage), which Catalyst carries over, whereas a native Mac app would need those parts rewritten.
+    - **First step, after Assist is merged:** a trial Catalyst build to list what compiles and what needs `#if targetEnvironment(macCatalyst)` adjustments. The trial changes nothing in the shipped iPhone/iPad app.
+    - **Then:** the Mac menu and shortcuts for review (next/previous, flag, reject, compare), and a test pass on this Mac.
 - **Foundation (proposal):** Apple's own Core Image (RAW and DNG, all adjustments) and PhotoKit, which are available on all three platforms. Open-source parts only under MIT, BSD or Apache licences. GPL projects such as darktable, RawTherapee and Siril are used as references for methods, not as shipped code, because GPL code conflicts with App Store distribution. Licences are to be verified before any adoption.
 
 ## Later
