@@ -18,6 +18,7 @@
 //               reads the burst and stack settings from the camera's state (takenText) instead of fixed numbers
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Lucky can be set (refused
 //               on a camera without it), the answer names the target
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): setLuckyTarget (Moon/Planet)
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): UIKit-free core shared with the Mac
 //               connector (phone parts moved to AssistantBridge.swift); cold start, long actions, typed names hidden
 //
@@ -415,6 +416,30 @@ enum AssistantActions {
             guard r.ok else { throw AssistantError("The camera didn't change mode (still \(r.state?.captureMode.rawValue ?? "?")).") }
             let target = mode == .lucky ? (r.state?.luckyTarget ?? s.luckyTarget).map { ", target \($0.rawValue)" } ?? "" : ""
             return "Mode set to \(mode.rawValue)\(target) (was \(s.captureMode.rawValue))."
+        }
+    }
+
+    /// Lucky mode's target (Moon or planet; build 5), the same as the More… card's Lucky target. Refused like
+    /// setMode (a camera without Lucky, recording, Repeat running) and while a photo is being taken (the camera
+    /// keeps the target of a run in progress).
+    static func setLuckyTarget(_ target: LuckyImaging.Target) async throws -> String {
+        try await run("set Lucky target", target.rawValue) {
+            let s = try await bridge.ready()
+            guard let was = s.luckyTarget else {
+                throw AssistantError("The camera phone's justScope has no Lucky mode – update it there first.")
+            }
+            if was == target { return "Lucky target is already \(target.rawValue)." }
+            if s.isRecording || s.isRepeating {
+                throw AssistantError("Not while \(s.isRecording ? "recording" : "Repeat is running") – stop it first.")
+            }
+            if s.isCapturing { throw AssistantError("Not while a photo is being taken – try again when it's saved.") }
+            bridge.send(.setLuckyTarget(target))
+            let r = await bridge.wait(3) { $0.luckyTarget == target }
+            guard r.ok else {
+                throw AssistantError("The camera didn't change the Lucky target (still \(r.state?.luckyTarget?.rawValue ?? "?")).")
+            }
+            let note = s.captureMode == .lucky ? "" : " It is used in Lucky mode (the mode is \(s.captureMode.rawValue))."
+            return "Lucky target set to \(target.rawValue) (was \(was.rawValue)).\(note)"
         }
     }
 

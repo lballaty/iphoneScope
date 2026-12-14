@@ -18,6 +18,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): the mode steps include Lucky
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): Lucky target steps; target put back
 //
 
 import Foundation
@@ -209,6 +210,16 @@ final class AssistantSweep {
             await step("mode-\(mode.rawValue.lowercased())", { try await AssistantActions.setMode(mode) }) { a, _, cam in
                 Self.check(cam?.captureMode == mode, "mode: expected \(mode.rawValue), camera has \(cam?.captureMode.rawValue ?? "?")")
                 + Self.check(a.contains(mode.rawValue), "answer doesn't name \(mode.rawValue)")
+            }
+        }
+
+        // Lucky target (build 5): each, checked against the camera's readback; the found one is put back at the end.
+        if initial.luckyTarget != nil {
+            for target in [LuckyImaging.Target.planet, .moon] {
+                await step("lucky-\(target.rawValue.lowercased())", { try await AssistantActions.setLuckyTarget(target) }) { a, _, cam in
+                    Self.check(cam?.luckyTarget == target, "Lucky target: expected \(target.rawValue), camera has \(cam?.luckyTarget?.rawValue ?? "?")")
+                    + Self.check(a.contains(target.rawValue), "answer doesn't name \(target.rawValue)")
+                }
             }
         }
 
@@ -424,6 +435,7 @@ final class AssistantSweep {
         bridge.send(.setArmed(false))
         bridge.send(.setMotionTrigger(initial.motionTrigger))
         bridge.send(.setCaptureMode(initial.captureMode))
+        if let target = initial.luckyTarget { bridge.send(.setLuckyTarget(target)) }
         bridge.send(.setZoom(initial.zoom))
         if initial.isManualExposure {
             bridge.send(.setManualExposure(duration: initial.exposureDuration, iso: initial.iso))

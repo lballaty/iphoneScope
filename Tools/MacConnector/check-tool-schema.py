@@ -9,6 +9,7 @@
 #              the same tools. Usage: check-tool-schema.py <justscope-connector> <AssistantIntents.swift>
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 # Created: 2026-12-12
+# Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): SetLuckyTargetIntent ↔ set_lucky_target
 import json
 import re
 import subprocess
@@ -19,7 +20,7 @@ INTENT_TOOL = {
     "RepeatIntent": "repeat", "MotionTriggerIntent": "motion_trigger", "SetModeIntent": "set_mode",
     "SetZoomIntent": "set_zoom", "SetFocusIntent": "set_focus", "SetExposureIntent": "set_exposure",
     "SetExposureCompensationIntent": "set_exposure_compensation", "LoadConfigurationIntent": "load_configuration",
-    "SelectFramingIntent": "select_framing",
+    "SelectFramingIntent": "select_framing", "SetLuckyTargetIntent": "set_lucky_target",
 }
 LOG_TOOLS = {"log_summary", "log_errors", "log_since", "log_search", "health_check"}
 PHOTO_TOOLS = {"latest_photo", "live_frame", "burst_or_stack_frames"}

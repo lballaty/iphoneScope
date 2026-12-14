@@ -11,6 +11,7 @@
 #              Usage: check-intents-metadata.py <path to DigiScope.app>   (exit 0 = PASS, 1 = FAIL)
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 # Created: 2026-12-11
+# Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): SetLuckyTargetIntent expected
 import json
 import re
 import sys
@@ -19,7 +20,7 @@ from pathlib import Path
 EXPECTED = {
     "TakePhotoIntent", "VideoIntent", "RepeatIntent", "MotionTriggerIntent", "SetModeIntent", "SetZoomIntent",
     "SetFocusIntent", "SetExposureIntent", "SetExposureCompensationIntent", "LoadConfigurationIntent",
-    "SelectFramingIntent", "CameraStatusIntent",
+    "SelectFramingIntent", "CameraStatusIntent", "SetLuckyTargetIntent",
 }
 # Words that must never appear in an assistant action's name (operator rule: nothing that deletes or sends data).
 FORBIDDEN = re.compile(r"delete|remove|erase|clear|send|share|upload|export|email", re.IGNORECASE)

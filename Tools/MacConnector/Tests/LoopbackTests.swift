@@ -12,7 +12,8 @@
 // Created: 2026-12-12
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): photo answers
 //               from the camera's burst/stack settings, a Lucky camera's state decodes, the Build 5 preflight rule;
-//               set_mode lucky refused without Lucky and set with it (worker-d03fd7-03)
+//               set_mode lucky refused without Lucky and set with it (worker-d03fd7-03); set_lucky_target refused
+//               without Lucky and while capturing, set, already set (-04)
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -205,6 +206,7 @@ final class FakeCamera {
         switch command {
         case .setZoom(let z): state.zoom = max(1, min(state.maxZoom, z))
         case .setCaptureMode(let m): state.captureMode = m
+        case .setLuckyTarget(let t): if !state.isCapturing { state.luckyTarget = t }
         case .focusAtInfinity: state.isFocusLocked = true; state.lensPosition = 1
         case .focusAndLockCentre:
             state.isFocusLocked = false
@@ -447,12 +449,37 @@ func run() async {
     r = await call(server, 50, "set_mode", ["mode": "lucky"])
     check(r.isError && r.text.contains("no Lucky mode") && camera.commands.count == sentBefore,
           "set_mode lucky refused by a camera without Lucky, nothing sent", r.text)
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    r = await call(server, 53, "set_lucky_target", ["target": "planet"])
+    check(r.isError && r.text.contains("no Lucky mode") && camera.commands.count == sentBefore,
+          "set_lucky_target refused by a camera without Lucky, nothing sent", r.text)
     camera.state.luckyTarget = .moon
     camera.publish()
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     r = await call(server, 51, "set_mode", ["mode": "lucky"])
     check(!r.isError && r.text.hasPrefix("Mode set to Lucky, target Moon") && camera.state.captureMode == .lucky,
           "set_mode lucky on a camera with Lucky", r.text)
+    // set_lucky_target (worker-d03fd7-04): set, already set, refused while a photo is being taken.
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    r = await call(server, 54, "set_lucky_target", ["target": "planet"])
+    check(!r.isError && r.text == "Lucky target set to Planet (was Moon)." && camera.state.luckyTarget == .planet
+          && camera.commands.last == .setLuckyTarget(.planet), "set_lucky_target planet", r.text)
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    r = await call(server, 55, "set_lucky_target", ["target": "planet"])
+    check(!r.isError && r.text == "Lucky target is already Planet.", "set_lucky_target when already set", r.text)
+    camera.state.isCapturing = true
+    camera.publish()
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    let sentBusy = camera.commands.count
+    r = await call(server, 56, "set_lucky_target", ["target": "moon"])
+    check(r.isError && r.text.contains("photo is being taken") && camera.commands.count == sentBusy && camera.state.luckyTarget == .planet,
+          "set_lucky_target refused while a photo is being taken, nothing sent", r.text)
+    camera.state.isCapturing = false
+    camera.publish()
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    r = await call(server, 57, "set_lucky_target", ["target": "moon"])
+    check(!r.isError && r.text.hasPrefix("Lucky target set to Moon (was Planet).") && r.text.contains("used in Lucky mode")
+          == (camera.state.captureMode != .lucky), "set_lucky_target back to moon", r.text)
     try? await Task.sleep(nanoseconds: 1_100_000_000)
     _ = await call(server, 52, "set_mode", ["mode": "single"])
 

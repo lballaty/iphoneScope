@@ -12,7 +12,7 @@
 // Created: 2026-12-12
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): Lucky mode,
 //               BurstSettings / FastShootingState, stackFrames and isLongStacking; the Build 5 preflight rule;
-//               luckyTarget and LuckyImaging.Target (worker-d03fd7-03: set_mode lucky)
+//               luckyTarget and LuckyImaging.Target (worker-d03fd7-03: set_mode lucky); setLuckyTarget (-04)
 import Foundation
 
 // MARK: Commands (RemoteLink.swift: enum RemoteCommand; only the cases the connector sends)
@@ -30,6 +30,7 @@ enum RemoteCommand: Codable, Equatable {
     case setZoom(Double)
     case frameAck
     case setCaptureMode(CaptureMode)
+    case setLuckyTarget(LuckyImaging.Target)
     case setMotionTrigger(MotionSensitivity)
     case setArmed(Bool)
     case setups(SetupAction)

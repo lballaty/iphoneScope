@@ -15,7 +15,8 @@
 #               BurstSettings / FastShootingState compared; burst numbers come from the state, not constants;
 #               the Build 5 shutter preflight rule
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): LuckyImaging.Target
-#               mirrored in full; every CaptureMode settable by Siri (ShootingMode) and the connector (ConnectorTools.modes)
+#               mirrored in full; every CaptureMode settable by Siri (ShootingMode) and the connector (ConnectorTools.modes);
+#               (-04) every Lucky target settable (LuckyTargetChoice, ConnectorTools.luckyTargets); setLuckyTarget mirrored
 import re
 import sys
 from pathlib import Path
@@ -115,6 +116,21 @@ def main():
             problems.append(f"CaptureMode.{name}: Siri/Shortcuts (ShootingMode) cannot set it")
         if connector.get(name) != name:
             problems.append(f"CaptureMode.{name}: the connector's set_mode cannot set it (ConnectorTools.modes)")
+
+    # Likewise every Lucky target (worker-d03fd7-04): LuckyTargetChoice and ConnectorTools.luckyTargets.
+    targets = cases(block(src["LuckyImaging.swift"], "enum", "Target") or "")
+    m = re.search(r"enum LuckyTargetChoice: String, AppEnum \{\s*case ([\w, ]+)", src["AssistantIntents.swift"])
+    choice = {c.strip() for c in m.group(1).split(",")} if m else set()
+    m = re.search(r"static let luckyTargets: \[String: LuckyImaging\.Target\] = \[([^\]]*)\]", tools)
+    connector_targets = dict(re.findall(r'"(\w+)": \.(\w+)', m.group(1))) if m else {}
+    if not targets:
+        problems.append("LuckyImaging.Target: not found in the app")
+    for name in targets:
+        checked += 2
+        if name not in choice:
+            problems.append(f"LuckyImaging.Target.{name}: Siri/Shortcuts (LuckyTargetChoice) cannot set it")
+        if connector_targets.get(name) != name:
+            problems.append(f"LuckyImaging.Target.{name}: the connector's set_lucky_target cannot set it (ConnectorTools.luckyTargets)")
 
     def compare_fields(type_name, app_body, mirror_body):
         nonlocal checked

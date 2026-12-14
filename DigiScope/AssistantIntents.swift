@@ -12,6 +12,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Lucky in the mode list
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): Set Lucky Target intent
 //
 
 import AppIntents
@@ -71,6 +72,24 @@ enum ShootingMode: String, AppEnum {
         case .stack: return .stack
         case .video: return .video
         case .lucky: return .lucky
+        }
+    }
+}
+
+/// Lucky mode's target (build 5). Every LuckyImaging.Target has a case (check-wire-contract.py).
+enum LuckyTargetChoice: String, AppEnum {
+    case moon, planet
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Lucky Target"
+    static var caseDisplayRepresentations: [LuckyTargetChoice: DisplayRepresentation] = [
+        .moon: DisplayRepresentation(title: "Moon", synonyms: ["the Moon", "lunar"]),
+        .planet: DisplayRepresentation(title: "Planet", synonyms: ["a planet", "planets", "Jupiter", "Saturn", "Mars", "Venus"]),
+    ]
+
+    var target: LuckyImaging.Target {
+        switch self {
+        case .moon: return .moon
+        case .planet: return .planet
         }
     }
 }
@@ -370,6 +389,25 @@ struct SetModeIntent: JustScopeIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         answer(try await AssistantActions.setMode(mode.captureMode))
+    }
+}
+
+/// Not an App Shortcut (Apple allows 10 and justScope has 10): available in Shortcuts and Spotlight, and to Siri
+/// through a shortcut the user makes.
+struct SetLuckyTargetIntent: JustScopeIntent {
+    static var openAppWhenRun = true
+    static var authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
+    static var title: LocalizedStringResource = "Set Lucky Target"
+    static var description = IntentDescription("Sets what Lucky mode shoots: the Moon or a planet.")
+
+    @Parameter(title: "Target")
+    var target: LuckyTargetChoice
+
+    static var parameterSummary: some ParameterSummary { Summary("Set the Lucky target to \(\.$target)") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        answer(try await AssistantActions.setLuckyTarget(target.target))
     }
 }
 
