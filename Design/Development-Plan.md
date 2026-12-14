@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
+**Last Updated:** 2026-12-14
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f0f2ba): Build 6 review and editing module
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -144,6 +144,22 @@ Limits to keep in mind:
   - website pages (privacy, terms, support);
   - reviewer test accounts;
   - the operator's go for every live deployment and every submission.
+
+## Build 6: Review and editing in the app (operator, 2026-12-14 ~09:35 UTC)
+
+Operator: "there should be an editing and review module so that the user doesn't have to go to photos I think that should open if the user clicks on the photo icon next to the shutter button - we should talk about the functions there and what we can leverage from opensouce sw out there, it should also run both on iphone and ipad and on macos - put that into build 6".
+
+**Status: functions under discussion with the operator. Nothing is decided below this line except what the operator said above.**
+
+- **Where it opens:** the photo icon next to the shutter. Today that icon is on the remote only. It opens `ReviewView`, which shows the last photo whole or its centre at 100%, with no editing.
+- **Runs on:** iPhone, iPad and macOS.
+- **Lead's starting proposal (for discussion):**
+  - **Review:** browse this session's shots. Zoom to 100% and compare two side by side. Flag, reject or delete. Pick the best frame of a burst or stack. Show the setup record and location.
+  - **Edit:** crop and straighten, exposure and white balance, scope vignette correction, colour-fringe removal, sharpening, noise reduction, haze.
+  - **Astro:** re-stack or re-run Lucky with different settings.
+  - **Export and share.**
+  - **Edits are non-destructive:** saved through PhotoKit so Photos shows them and can revert them.
+- **Foundation (proposal):** Apple's own Core Image (RAW and DNG, all adjustments) and PhotoKit, which are available on all three platforms. Open-source parts only under MIT, BSD or Apache licences. GPL projects such as darktable, RawTherapee and Siril are used as references for methods, not as shipped code, because GPL code conflicts with App Store distribution. Licences are to be verified before any adoption.
 
 ## Later
 
