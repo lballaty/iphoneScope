@@ -11,7 +11,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-12
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): photo answers
-//               from the camera's burst/stack settings, a Lucky camera's state decodes, the Build 5 preflight rule
+//               from the camera's burst/stack settings, a Lucky camera's state decodes, the Build 5 preflight rule;
+//               set_mode lucky refused without Lucky and set with it (worker-d03fd7-03)
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -438,6 +439,22 @@ func run() async {
     check(hot.preflightQuestion(for: .shutter(delay: 0)) != nil, "a hot stack start still asks")
     hot.captureMode = .lucky
     check(hot.preflightQuestion(for: .shutter(delay: 0)) != nil, "a hot Lucky start asks")
+
+    // set_mode lucky (worker-d03fd7-03): refused by a camera without Lucky (no target in its state), with no
+    // command sent; set on one that has it, the answer naming the target.
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    let sentBefore = camera.commands.count
+    r = await call(server, 50, "set_mode", ["mode": "lucky"])
+    check(r.isError && r.text.contains("no Lucky mode") && camera.commands.count == sentBefore,
+          "set_mode lucky refused by a camera without Lucky, nothing sent", r.text)
+    camera.state.luckyTarget = .moon
+    camera.publish()
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    r = await call(server, 51, "set_mode", ["mode": "lucky"])
+    check(!r.isError && r.text.hasPrefix("Mode set to Lucky, target Moon") && camera.state.captureMode == .lucky,
+          "set_mode lucky on a camera with Lucky", r.text)
+    try? await Task.sleep(nanoseconds: 1_100_000_000)
+    _ = await call(server, 52, "set_mode", ["mode": "single"])
 
     target.stop()
     camera.link.stop()

@@ -16,6 +16,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): the photo answer
 //               reads the burst and stack settings from the camera's state (takenText) instead of fixed numbers
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Lucky can be set (refused
+//               on a camera without it), the answer names the target
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): UIKit-free core shared with the Mac
 //               connector (phone parts moved to AssistantBridge.swift); cold start, long actions, typed names hidden
 //
@@ -403,10 +405,16 @@ enum AssistantActions {
             if s.isRecording || s.isRepeating {
                 throw AssistantError("Not while \(s.isRecording ? "recording" : "Repeat is running") – stop it first.")
             }
+            // Lucky (build 5) only on a camera that has it: its state then carries the Lucky target, as the
+            // remote's own mode picker decides (CaptureMode.offered).
+            if mode == .lucky && s.luckyTarget == nil {
+                throw AssistantError("The camera phone's justScope has no Lucky mode – update it there first.")
+            }
             bridge.send(.setCaptureMode(mode))
             let r = await bridge.wait(3) { $0.captureMode == mode }
             guard r.ok else { throw AssistantError("The camera didn't change mode (still \(r.state?.captureMode.rawValue ?? "?")).") }
-            return "Mode set to \(mode.rawValue) (was \(s.captureMode.rawValue))."
+            let target = mode == .lucky ? (r.state?.luckyTarget ?? s.luckyTarget).map { ", target \($0.rawValue)" } ?? "" : ""
+            return "Mode set to \(mode.rawValue)\(target) (was \(s.captureMode.rawValue))."
         }
     }
 

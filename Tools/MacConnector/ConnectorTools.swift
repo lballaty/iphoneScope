@@ -7,6 +7,8 @@
 //              confirmation on the phone. Calls are rate-limited (actions at most one a second and 20 a minute).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-12
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): set_mode offers lucky; the
+//               mode choices come from `modes`; descriptions no longer quote fixed burst/stack numbers
 import Foundation
 
 struct ConnectorTool {
@@ -35,7 +37,8 @@ enum ConnectorTools {
         "now": .now, "when_steady": .whenSteady,
         "after_2_seconds": .seconds(2), "after_5_seconds": .seconds(5), "after_10_seconds": .seconds(10),
     ]
-    static let modes: [String: CaptureMode] = ["single": .single, "burst": .burst, "stack": .stack, "video": .video]
+    /// Every capture mode (check-wire-contract.py compares this list with CaptureMode).
+    static let modes: [String: CaptureMode] = ["single": .single, "burst": .burst, "stack": .stack, "video": .video, "lucky": .lucky]
     static let focuses: [String: AssistantFocus] = ["auto": .auto, "centre": .centre, "infinity": .infinity]
     /// App Intent: ExposureChoice (nil = auto at EV 0).
     static let exposures: [String: Double?] = [
@@ -137,8 +140,8 @@ enum ConnectorTools {
             }),
         ConnectorTool(
             name: "set_mode", title: "Set Shooting Mode",
-            description: "Sets the mode: single, burst (10 shots, the sharpest 3 kept), stack (12 frames combined into one photo) or video." + readFirst,
-            properties: ["mode": choice(["single", "burst", "stack", "video"], "The shooting mode.")], required: ["mode"], readOnly: false,
+            description: "Sets the mode: single, burst (the camera's burst setting: shots taken, the sharpest kept), stack (frames combined into one photo; more than 12 is a long stack), video, or lucky (Moon and planets from the live stream; refused on a camera without it)." + readFirst,
+            properties: ["mode": choice(modes.keys.sorted(), "The shooting mode.")], required: ["mode"], readOnly: false,
             run: { a in try await AssistantActions.setMode(try pick(modes, try string(a, "mode"), "mode")) }),
         ConnectorTool(
             name: "set_zoom", title: "Set Zoom",

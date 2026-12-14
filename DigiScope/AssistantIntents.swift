@@ -11,6 +11,7 @@
 //              battery or almost out of storage. The App Shortcuts below give the Siri phrases.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Lucky in the mode list
 //
 
 import AppIntents
@@ -50,7 +51,7 @@ enum ShutterTiming: String, AppEnum {
 }
 
 enum ShootingMode: String, AppEnum {
-    case single, burst, stack, video
+    case single, burst, stack, video, lucky
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Shooting Mode"
     static var caseDisplayRepresentations: [ShootingMode: DisplayRepresentation] = [
@@ -58,14 +59,18 @@ enum ShootingMode: String, AppEnum {
         .burst: DisplayRepresentation(title: "Burst", synonyms: ["burst mode"]),
         .stack: DisplayRepresentation(title: "Stack", synonyms: ["stacking", "stack mode"]),
         .video: DisplayRepresentation(title: "Video", synonyms: ["movie", "video mode"]),
+        // Build 5 Astro: Moon and planets from the live stream.
+        .lucky: DisplayRepresentation(title: "Lucky", synonyms: ["lucky mode", "lucky imaging", "Moon mode", "planet mode"]),
     ]
 
+    /// Every case maps to a capture mode, and every capture mode has a case (check-wire-contract.py).
     var captureMode: CaptureMode {
         switch self {
         case .single: return .single
         case .burst: return .burst
         case .stack: return .stack
         case .video: return .video
+        case .lucky: return .lucky
         }
     }
 }
@@ -355,7 +360,7 @@ struct SetModeIntent: JustScopeIntent {
     static var openAppWhenRun = true
     static var authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
     static var title: LocalizedStringResource = "Set Shooting Mode"
-    static var description = IntentDescription("Sets the mode: Single, Burst, Stack or Video.")
+    static var description = IntentDescription("Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets).")
 
     @Parameter(title: "Mode")
     var mode: ShootingMode

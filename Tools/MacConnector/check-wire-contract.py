@@ -14,6 +14,8 @@
 #               from the camera's state must mirror EVERY app case (a missing Lucky made the state unreadable);
 #               BurstSettings / FastShootingState compared; burst numbers come from the state, not constants;
 #               the Build 5 shutter preflight rule
+# Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): LuckyImaging.Target
+#               mirrored in full; every CaptureMode settable by Siri (ShootingMode) and the connector (ConnectorTools.modes)
 import re
 import sys
 from pathlib import Path
@@ -62,7 +64,8 @@ def fields(body):
 def main():
     app, mirror_path = Path(sys.argv[1]), Path(sys.argv[2])
     src = {n: (app / n).read_text() for n in ["RemoteLink.swift", "Setups.swift", "DeviceWarnings.swift",
-                                              "SceneMotionDetector.swift", "CameraModel.swift", "FastShooting.swift"]}
+                                              "SceneMotionDetector.swift", "CameraModel.swift", "FastShooting.swift",
+                                              "LuckyImaging.swift", "AssistantIntents.swift"]}
     allsrc = "\n".join(src.values())
     mirror = mirror_path.read_text()
     problems, checked = [], 0
@@ -94,6 +97,24 @@ def main():
     compare_cases("WhiteBalanceMode", src["RemoteLink.swift"], raw=True, complete=True)
     compare_cases("MotionSensitivity", src["SceneMotionDetector.swift"], raw=True, complete=True)
     compare_cases("WarningLevel", src["DeviceWarnings.swift"], raw=True, complete=True)
+    compare_cases("Target", src["LuckyImaging.swift"], raw=True, complete=True)
+
+    # Every capture mode can be set by Siri/Shortcuts (AssistantIntents ShootingMode) and by the connector's
+    # set_mode (ConnectorTools.modes) (Build 5: Lucky was missing from both).
+    capture = {name: value.strip('"') for name, (_, value) in
+               cases(block(src["RemoteLink.swift"], "enum", "CaptureMode") or "").items()}
+    m = re.search(r"enum ShootingMode: String, AppEnum \{\s*case ([\w, ]+)", src["AssistantIntents.swift"])
+    shooting = {c.strip() for c in m.group(1).split(",")} if m else set()
+    tools_path = mirror_path.parent / "ConnectorTools.swift"
+    tools = tools_path.read_text() if tools_path.exists() else ""
+    m = re.search(r"static let modes: \[String: CaptureMode\] = \[([^\]]*)\]", tools)
+    connector = dict(re.findall(r'"(\w+)": \.(\w+)', m.group(1))) if m else {}
+    for name in capture:
+        checked += 2
+        if name not in shooting:
+            problems.append(f"CaptureMode.{name}: Siri/Shortcuts (ShootingMode) cannot set it")
+        if connector.get(name) != name:
+            problems.append(f"CaptureMode.{name}: the connector's set_mode cannot set it (ConnectorTools.modes)")
 
     def compare_fields(type_name, app_body, mirror_body):
         nonlocal checked

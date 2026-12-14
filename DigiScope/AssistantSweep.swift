@@ -17,6 +17,7 @@
 //              scripts restore the saved settings as well).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): the mode steps include Lucky
 //
 
 import Foundation
@@ -203,8 +204,8 @@ final class AssistantSweep {
             } + Self.check(cam != nil, "no app state in the readback")
         }
 
-        // Mode: each, then Single.
-        for mode in [CaptureMode.burst, .stack, .video, .single] {
+        // Mode: each (Lucky since build 5), then Single.
+        for mode in [CaptureMode.burst, .stack, .video, .lucky, .single] {
             await step("mode-\(mode.rawValue.lowercased())", { try await AssistantActions.setMode(mode) }) { a, _, cam in
                 Self.check(cam?.captureMode == mode, "mode: expected \(mode.rawValue), camera has \(cam?.captureMode.rawValue ?? "?")")
                 + Self.check(a.contains(mode.rawValue), "answer doesn't name \(mode.rawValue)")

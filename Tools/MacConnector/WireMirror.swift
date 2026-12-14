@@ -11,7 +11,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-12
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): Lucky mode,
-//               BurstSettings / FastShootingState, stackFrames and isLongStacking; the Build 5 preflight rule
+//               BurstSettings / FastShootingState, stackFrames and isLongStacking; the Build 5 preflight rule;
+//               luckyTarget and LuckyImaging.Target (worker-d03fd7-03: set_mode lucky)
 import Foundation
 
 // MARK: Commands (RemoteLink.swift: enum RemoteCommand; only the cases the connector sends)
@@ -42,6 +43,14 @@ enum CaptureMode: String, Codable, CaseIterable {
     case stack = "Stack"
     case video = "Video"
     case lucky = "Lucky"
+}
+
+/// LuckyImaging.swift: Lucky mode's target (only the type: the connector reads it from the camera's state).
+enum LuckyImaging {
+    enum Target: String, Codable, CaseIterable {
+        case moon = "Moon"
+        case planet = "Planet"
+    }
 }
 
 /// FastShooting.swift (Build 4): the burst size and how many of the sharpest are kept.
@@ -156,6 +165,8 @@ struct RemoteState: Codable, Equatable {
     var diagnosticsSupported: Bool? = nil
     /// Burst size and keep count (Build 4); nil from an older build (10 shots, 3 kept).
     var fastShooting: FastShootingState? = nil
+    /// Lucky mode's target; nil from a camera without Lucky (set_mode lucky is then refused).
+    var luckyTarget: LuckyImaging.Target? = nil
     /// Stack frames and whether a long stack is running (Build 5 Astro); nil from an older build.
     var stackFrames: Int? = nil
     var isLongStacking: Bool? = nil
