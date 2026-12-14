@@ -11,9 +11,12 @@
 //              without this feature ignore them.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): the remote's save sets the
+//               Photos item's location from the file's own GPS (FileLocation.swift) and logs it ("none in file" without)
 //
 
 import Combine
+import CoreLocation
 import Foundation
 import Photos
 import UIKit
@@ -683,6 +686,20 @@ final class PhotoTransferService: ObservableObject {
             DispatchQueue.main.async { self.checkPhotosAccess(reason: "an item arrived", mayOfferPrompt: false) }
             return
         }
+        // The Photos item's location, set explicitly from the file's own GPS as the camera phone's save does
+        // (FileLocation.swift; build 5). This runs on a dispatch queue (the link's or a global one), so the
+        // video's metadata may be awaited here, briefly.
+        let location: CLLocation?
+        let source: String
+        switch kind {
+        case .video:
+            source = "QuickTime location"
+            location = urls["video"].flatMap { FileLocation.fromVideoWaiting($0) }
+        case .photo:
+            source = "EXIF GPS"
+            location = (urls["photo"] ?? urls["raw"]).flatMap { FileLocation.fromPhoto($0) }
+        }
+        CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) Photos location: \(FileLocation.logText(location, from: source))")
         let saveStarted = Date()
         PHPhotoLibrary.shared().performChanges({
             let request = PHAssetCreationRequest.forAsset()
@@ -699,6 +716,7 @@ final class PhotoTransferService: ObservableObject {
                     request.addResource(with: .photo, fileURL: raw, options: options)
                 }
             }
+            if let location { request.location = location }
         }) { ok, error in
             try? fm.removeItem(at: dir)
             if ok { self.remember(id: id, hashes: hashes) }
