@@ -243,6 +243,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = justScope;
 				INFOPLIST_KEY_NSCameraUsageDescription = "justScope uses the camera to take photos through your spotting scope or telescope.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "justScope connects to a nearby iPhone or iPad so it can be used as a remote control.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "With Record location and direction on, justScope writes where each photo and video was taken and which way the scope points into the photo and your library.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "justScope saves the photos you take to your photo library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -272,6 +273,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = justScope;
 				INFOPLIST_KEY_NSCameraUsageDescription = "justScope uses the camera to take photos through your spotting scope or telescope.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "justScope connects to a nearby iPhone or iPad so it can be used as a remote control.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "With Record location and direction on, justScope writes where each photo and video was taken and which way the scope points into the photo and your library.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "justScope saves the photos you take to your photo library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

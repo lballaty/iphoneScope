@@ -4,8 +4,8 @@
 **Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **confirmed by the lead and the operator (2026-12-11 14:48 UTC); built on `feat/stabilize`, Mac-tested, device test pending.**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): as built (one ImageIO stamping path; toggle in the Setups sheet)
+**Last Updated:** 2026-12-13
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7): location is now its own switch (Design/Capture-Location-And-Direction.md); stamping shared (CaptureStamp)
 
 ## What the operator asked (2026-12-11, operator's words in quotes)
 
@@ -60,7 +60,7 @@
 | Steadiness | Shake dot at capture; motion-sensor peak during the shot; picture speed and shimmer at capture | still; 0.004 rad/s; 14 photo px/s, shimmer 0.3 px | no |
 | Phone | Thermal state, battery % (and charging) | nominal, 80% | no |
 | App | App version and build | 1.0 (4) | no |
-| Not recorded | Location, device name, remote's name, install IDs | | |
+| Not recorded | Device name, remote's name, install IDs. Location and direction: only with the separate "Record location and direction" switch (Design/Capture-Location-And-Direction.md, 2026-12-13) | | |
 
 Notes on fields:
 - The **framing fields are free text the operator types**; they may name places. They travel with the photo when
@@ -140,7 +140,8 @@ Notes on fields:
   camera shoots). Proposal; the operator may prefer it inside configurations.
 - When it is off, nothing DigiScope-specific is written (the camera's own EXIF stays as today).
 - One line in the README: the record travels with the photo when you share it; turn the setting off before
-  sharing if the framing names say where you were. **No location is ever written by DigiScope.**
+  sharing if the framing names say where you were. **This setting writes no location**; location and direction
+  have their own switch since 2026-12-13 (Design/Capture-Location-And-Direction.md).
 
 ## 5. Logging and tests
 

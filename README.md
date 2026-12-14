@@ -4,8 +4,8 @@
 **Description:** User guide and build instructions for justScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or telescope).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
+**Last Updated:** 2026-12-14
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Record location and direction (Setups › Location), merged with worker-assist's Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -289,7 +289,8 @@ Tap **Setups** in the top bar, on the camera phone or the remote. The sheet show
 | **Framings** | Tap a framing to use it: its details show on both phones and its configuration is loaded. **⋯** → **Edit…** (name, details, configuration) or **Delete…**. **New framing…** adds one, linked to the configuration in use. |
 | **Configurations** | Tap one to load it. **Save current settings as new…** saves everything under a new name; the configuration in use stays as it is. **⋯** → **Save current settings here…** (asks first), **Rename…** or **Delete…**. |
 | **Framing fields** | Rename the five details for every framing (for example **Magnification** → **Power**). Each framing keeps its values. |
-| **Photos** | **Record setup in photos** (on unless you turn it off): every photo and video gets a short caption, shown in Photos under **Info**, such as *justScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×*, plus every setting in full for photo tools: framing and its details, configuration and what changed, mode, what took it (shutter, remote, timer, Steady, motion trigger and its sensitivity, Repeat shot and interval), focus, exposure, colour, zoom, picture adjustments, how steady it was, heat and battery, and the app version. **It travels with the photo when you share it**: turn it off first if your framing names say where you were. No location is ever recorded. The names you typed go only into your own photos and videos, never into the app's log: there they appear as ‹text 1›, ‹text 2›. |
+| **Photos** | **Record setup in photos** (on unless you turn it off): every photo and video gets a short caption, shown in Photos under **Info**, such as *justScope · Stack 9 of 12 · Steady · Framing "Railing east" · Config "Daylight 1x" (changed) · 1/332 s ISO 32 · zoom 1.0×*, plus every setting in full for photo tools: framing and its details, configuration and what changed, mode, what took it (shutter, remote, timer, Steady, motion trigger and its sensitivity, Repeat shot and interval), focus, exposure, colour, zoom, picture adjustments, how steady it was, heat and battery, and the app version. **It travels with the photo when you share it**: turn it off first if your framing names say where you were. It records no location: that is the separate **Location** switch below. The names you typed go only into your own photos and videos, never into the app's log: there they appear as ‹text 1›, ‹text 2›. |
+| **Location** | **Record location and direction** (off unless you turn it on; separate from **Record setup in photos**): every photo and video gets where it was taken (GPS position and GPS altitude, shown on the map in Photos), the compass direction the scope points and its angle above the horizon. Turning it on asks the camera phone for location access once; the position needs **Precise Location** on. If you take location access away later, justScope stops recording the position at once. Without location access, the direction (magnetic north) and the angle are still recorded. A line under the switch says what it is doing, for example **Waiting for a position fix…**. Outside temperature is not recorded: no weather source is set up. **Anyone you share a photo with can see where it was taken.** |
 
 Good to know:
 - **Action** is a ready-made configuration for moving subjects, added once: Burst of 15 keeping the 3 sharpest, Fast shutter on, Slowest 1/1000 s with automatic ISO, continuous automatic focus, a tap that sets focus only, and the timer off. Load it, adjust what you like, and save it under your own name. justScope never replaces a configuration of yours called Action, and doesn't add it again if you delete it.
@@ -301,7 +302,8 @@ Good to know:
 - After loading, justScope checks the camera really took every setting. If not, it says which one (for example **"the camera did not take focus"**); load it again.
 - Loading waits while a photo, video or Repeat run is in progress.
 - Both lists are kept on the camera phone, so they are the same whichever remote you use, and they survive app updates.
-- **Record setup in photos** is kept on the camera phone on its own, not in configurations, so loading a configuration never turns it on or off.
+- **Record setup in photos** and **Record location and direction** are kept on the camera phone on their own, not in configurations, so loading a configuration never turns them on or off.
+- The direction is where the camera points, measured by the camera phone's compass. A metal scope, tripod or adapter can pull the compass off by several degrees.
 
 ## Using a second iPhone as a remote
 
