@@ -159,6 +159,12 @@ Operator: "there should be an editing and review module so that the user doesn't
   - **Astro:** re-stack or re-run Lucky with different settings.
   - **Export and share.**
   - **Edits are non-destructive:** saved through PhotoKit so Photos shows them and can revert them.
+- **Operator decisions, 2026-12-14 ~10:35 UTC:** "it should be able to open on either remote or the camera phone, it should use the photos library if it is on an iphone or mac but we want to make sure photos just taken are already there, if not we have a problem, if on android it will need to work differently but we are not yet at the android development phase".
+  - Opens on **both** the remote and the camera phone.
+  - Source: the **Photos library** on iPhone and Mac. Android will work differently and is out of scope until the Android phase.
+  - **Requirement:** a photo just taken must already be there. If it isn't, that is a defect. It needs an always-on log line and a regression check.
+  - **Open issue found by the lead:** the camera phone saves to *its own* Photos library. The remote's and the Mac's libraries receive the photo only through iCloud Photos, which needs the same Apple ID, iCloud Photos switched on and a network connection, and arrives after a delay. Today the remote gets only a preview and a 100% centre crop over the link, not the photo itself. A decision is needed on how a just-taken photo reaches the remote (see the options in the lead's status, 10:36 UTC).
+  - Mac form (iPad app on Mac, Mac Catalyst, or a native Mac app): explained to the operator; awaiting a choice.
 - **Foundation (proposal):** Apple's own Core Image (RAW and DNG, all adjustments) and PhotoKit, which are available on all three platforms. Open-source parts only under MIT, BSD or Apache licences. GPL projects such as darktable, RawTherapee and Siril are used as references for methods, not as shipped code, because GPL code conflicts with App Store distribution. Licences are to be verified before any adoption.
 
 ## Later
