@@ -8,7 +8,10 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe, grid and box within the photo; taps outside the photo ignored; layout log (worker-logging: Send diagnostics in the ⋯ menu)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; loupe on/area given to the focus aid
-// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip in the release's strip and full-screen row
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
+//               "Save photos on" menu item, sheet and banner
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip in the release's strip
+//               and full-screen row; Assist (feat/assist 8fa7610) merged onto the Astro release
 //
 
 import AVKit
@@ -37,6 +40,9 @@ struct CameraScreen: View {
     @State private var layoutLogToken = 0
     @AppStorage("panelTab") private var panelTab = "Focus"
     @State private var tapPoint: CGPoint?
+    /// "Save photos on" (PhotoDestinationView.swift).
+    @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    @ObservedObject private var transfer = PhotoTransferService.shared
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (question: String, command: RemoteCommand)?
@@ -49,7 +55,7 @@ struct CameraScreen: View {
                 UIApplication.shared.isIdleTimerDisabled = true
                 camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
-                link.onCommand = { [weak model] command in model?.handle(command, from: "remote") }
+                link.onCommand = { [weak model] command, source in model?.handle(command, from: source ?? "remote") }
                 let remoteLink = link
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
@@ -82,6 +88,9 @@ struct CameraScreen: View {
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
+                // Siri/Shortcuts act on this camera while this screen shows (AssistantBridge.swift).
+                AssistantBridge.shared.attachCamera(camera, link: link)
+                AssistantSweep.startIfRequested(phone: "camera phone", prefix: "AC", delay: 6)
                 Task { @MainActor in await model.runExposureProbeIfAsked() }
                 // Diagnostics: -diagAutoExposure YES sets auto exposure at EV 0 (short shutter times) for
                 // capture experiments. These are saved like a user's change, so use it only inside a
@@ -107,6 +116,7 @@ struct CameraScreen: View {
                 // The link is restarted (not stopped) by the next screen's start(role:),
                 // since onDisappear can fire after the next screen's onAppear.
                 link.onCommand = nil
+                AssistantBridge.shared.detachCamera(camera)
                 link.diagnosticsProvider = nil
                 camera.frameSink = nil
                 camera.reviewSink = nil
@@ -131,6 +141,10 @@ struct CameraScreen: View {
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
+            }
+            .onChange(of: camera.setups.configurations.map(\.name)) { _, _ in
+                // Siri learns the configuration names for "Load <name> in justScope".
+                JustScopeShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: link.connectedPeer) { _, peer in
                 camera.setStreaming(peer != nil)
@@ -162,6 +176,9 @@ struct CameraScreen: View {
                 SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode, timer: timerSeconds) {
                     camera.handle(.setups($0))
                 }
+            }
+            .sheet(isPresented: $showPhotoDestination) {
+                PhotoDestinationSheet(from: "camera phone")
             }
             .onChange(of: link.unreadablePeer) { _, peer in
                 // A remote on another app version: its buttons would seem to do nothing.
@@ -310,7 +327,10 @@ struct CameraScreen: View {
     private var cameraScreen: some View {
         let _ = registerProbe()
         VStack(spacing: 0) {
-            if !fullScreen { topBar }
+            if !fullScreen {
+                topBar
+                TransferBanner { showPhotoDestination = true }
+            }
             ZStack {
                 ZStack {
                     // While the screen is off the preview is not drawn at all (nobody sees it).
@@ -587,6 +607,9 @@ struct CameraScreen: View {
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
                 BrightViewPicker(stops: bright)
+                Button("Save photos on: \(transfer.status.settings.destination.rawValue)", systemImage: "square.and.arrow.down.on.square") {
+                    showPhotoDestination = true
+                }
                 Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }

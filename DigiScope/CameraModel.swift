@@ -21,6 +21,8 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode (runLucky in LuckyCapture.swift), Lucky target saved, frames fed to LuckyRunner
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid measured on the frame queue, reading in the state, reset command
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Build 4 release merged with Build 5 Astro (stack setup records with dark frames, high-speed burst with Lucky, pre-capture ring with the Lucky feed, picture check with the focus aid)
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): shot records (ShotRecords.swift)
+//               with the release's burst keep count, ranking log and stack dark frames; lastShot in the state
 //
 
 import AVFoundation
@@ -152,6 +154,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
     /// again when this changes, even if the busy state flipped too fast to be sent.
     @Published var shotsTaken = 0
+    /// The newest photo as it was taken (ShotRecords.swift), sent in the state for an assistant's picture tools.
+    @Published var lastShot: ShotInfo?
     static let maxPendingSaves = 6
     /// The last queued save; each save waits for the one before it so photos land in order.
     private var saveChain: Task<Void, Never>?
@@ -574,6 +578,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     func start() {
         refreshFrameSettings()
+        ShotHistory.shared.onChange = { [weak self] info in self?.lastShot = info }
         #if targetEnvironment(simulator)
         // No camera in the Simulator: show the controls anyway so the layout can be checked.
         settingsTestBeforeRestore()
@@ -2337,6 +2342,10 @@ final class CameraModel: NSObject, ObservableObject {
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
         CaptureDiagnostics.mark("shot \(shotsTaken + 1) (\(captureMode.rawValue)) taken with picture \(adjustments.logText)")
+        // The shot's own settings for an assistant's picture tools (ShotRecords.swift), before anything can change them.
+        if captureMode != .video {
+            ShotHistory.shared.begin(number: shotsTaken + 1, state: snapshot, picture: adjustments.logText)
+        }
         // Likewise the setup record (what fired it, framing, camera, adjustments): saving runs behind the
         // shutter, so a later press or a settings change must not end up in this photo's record. Each
         // photo's own shutter time and movement are added when it is saved.
@@ -2417,7 +2426,14 @@ final class CameraModel: NSObject, ObservableObject {
                             return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
                         }
                         Self.logRanking("burst", scored, keep: plan.keep)
-                        return scored.sorted { $0.score > $1.score }.map(\.shot)
+                        let order = scored.indices.sorted { scored[$0].score > scored[$1].score }
+                        // Each frame's score and whether it was kept, with a thumbnail (assistant picture tools).
+                        let keptFrames = Set(order.prefix(plan.keep))
+                        ShotHistory.shared.frames(
+                            scored.indices.map { FrameInfo(frame: $0 + 1, score: scored[$0].score, motionPeak: scored[$0].shot.motionPeak,
+                                                           kept: keptFrames.contains($0)) },
+                            thumbnails: scored.compactMap { $0.shot.processed.flatMap { ShotHistory.thumbnail($0, context: context) } })
+                        return order.map { scored[$0].shot }
                     }.value
                     let kept = Array(ranked.prefix(plan.keep))
                     await self.finishAndSave(kept, adjustments: adjustments, setup: setup,
@@ -2440,6 +2456,7 @@ final class CameraModel: NSObject, ObservableObject {
                         self.warningMonitor.saveFailed("Photo not saved – \(error.localizedDescription)")
                         return
                     }
+                    ShotHistory.shared.motion(peak: shot.motionPeak, moved: shot.moved)
                     let success = !rawWanted ? "Saved to Photos"
                         : shot.raw != nil ? "Saved photo + RAW"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
@@ -2484,6 +2501,7 @@ final class CameraModel: NSObject, ObservableObject {
         let withData = shots.filter { $0.processed != nil }
         let frames = withData.compactMap(\.processed)
         let moved = withData.map(\.moved)
+        let peaks = withData.map(\.motionPeak)
         CaptureDiagnostics.mark("combining start (\(moved.filter { $0 }.count) frames moved)")
         show("Combining \(min(Self.stackKeep, frames.count)) frames…")
         let settings = picture
@@ -2506,6 +2524,11 @@ final class CameraModel: NSObject, ObservableObject {
             }
             Self.logRanking("stack", scored, keep: Self.stackKeep)
             let scores = scored.map(\.score)
+            // Each frame's score and whether it was among the sharpest combined, with a thumbnail (assistant tools).
+            let combined = Set(scores.enumerated().sorted { $0.element > $1.element }.prefix(Self.stackKeep).map(\.offset))
+            ShotHistory.shared.frames(
+                scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: peaks[$0.offset], kept: combined.contains($0.offset)) },
+                thumbnails: frames.compactMap { ShotHistory.thumbnail($0, context: context) })
             guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
@@ -2519,6 +2542,7 @@ final class CameraModel: NSObject, ObservableObject {
                 setupProblem = stamped.problems.first
             }
             if let data, let review = PhotoTools.reviewPayload(data, context: context) {
+                ShotHistory.shared.review(review)
                 sink?(review)
             }
             return (data, result.used, Self.stackCount - result.used, setupProblem)
@@ -2727,6 +2751,7 @@ final class CameraModel: NSObject, ObservableObject {
             if !records.isEmpty { (output, problems) = Self.stampSetup(output, records: records) }
             let best = output.first?.processed
             if let best, let review = PhotoTools.reviewPayload(best, context: context) {
+                ShotHistory.shared.review(review)
                 sink?(review)
             }
             return (await PhotoLibrary.save(output, capture: capture), best, problems.first)
@@ -2983,7 +3008,8 @@ final class CameraModel: NSObject, ObservableObject {
             darkFramesSupported: true,
             darkProgress: darkProgress,
             stackFrames: stackFrames,
-            isLongStacking: isLongStacking
+            isLongStacking: isLongStacking,
+            lastShot: lastShot
         )
     }
 

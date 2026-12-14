@@ -23,7 +23,9 @@ enum UITestSupport {
     /// them like a user does; the device suite puts them back with -diagPutBackKeys.
     static let screenKeys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe",
                              "cameraLoupeArea", "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid",
-                             "exposureWarnings", "nightMode"]
+                             "exposureWarnings", "nightMode",
+                             // The remote's last camera (LinkAttempts.swift LastCamera), written on connecting.
+                             "linkLastCamera"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.

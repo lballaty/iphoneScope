@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-loupe): one panel height, More… card, loupe only on the picture
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist): Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -38,6 +38,8 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Framings and configurations (Setups)](#framings-and-configurations-setups)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
+- [Siri and Shortcuts](#siri-and-shortcuts)
+- [Choosing where photos are saved](#choosing-where-photos-are-saved)
 - [Digiscoping tips](#digiscoping-tips)
 - [Troubleshooting](#troubleshooting)
 - [Sending diagnostics](#sending-diagnostics)
@@ -81,7 +83,7 @@ From top to bottom:
 | **Setups** button (stacked rectangles) | Shows the name of the framing in use (or **Setups**), with an orange dot when a setting has changed since its configuration was loaded. Opens the [Setups](#framings-and-configurations-setups) sheet. On a narrow screen it sits on its own line under the top bar. |
 | Full-screen button (two diagonal arrows) | Shows the picture on the **whole screen**, with only three buttons at the bottom: **leave full screen**, **loupe** and the **shutter**. Tap to focus, volume-button shutter and the timer all still work. |
 | Magnifier button | Turns the **loupe** on or off: a 4× enlarged view, for judging focus. It only changes what you see, not the photo. See [The loupe](#the-loupe) below. |
-| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Screen off (tap to show)**, and **Use this phone as remote**. |
+| **⋯** menu | **Grid** on/off, **Exposure warnings** on/off, **Night mode (red)** on/off (both phones), **Save photos on** (see [Choosing where photos are saved](#choosing-where-photos-are-saved)), **Screen off (tap to show)**, and **Use this phone as remote**. |
 
 **Phone warnings** (top left of the picture, on both phones)
 
@@ -311,7 +313,7 @@ With a remote, you do everything from a second iPhone, including watching a live
 2. **Camera phone** (on the scope): open justScope and leave it on the camera screen.
 3. **Remote phone:** open justScope, tap **⋯**, then **Use this phone as remote**.
 4. Allow **Local Network** access on both phones the first time they ask.
-5. Within a few seconds the remote shows **"Connected to …"** and the live picture. A green antenna appears on both phones.
+5. Within a few seconds the remote shows the live picture, with **"Camera: iPhone 12"** (the camera phone's model) in its top bar, so you can check it's the phone on your scope. A green antenna appears on both phones.
 
 **On the remote**
 
@@ -329,13 +331,14 @@ With a remote, you do everything from a second iPhone, including watching a live
 - **Last photo:** after each shot, a thumbnail appears next to the shutter. Tap it to see the photo. **Whole photo** shows all of it; **Centre 100%** shows the middle at full resolution (drag to look around), so you can check sharpness without touching the scope phone. For a burst, it shows the sharpest shot; for a stack, the combined photo.
 - **Exposure warnings** and **Night mode** in the ⋯ menu work on the remote's picture too.
 - **Camera phone screen off** (⋯ menu on the remote, or **Screen off** in the camera phone's ⋯ menu): blacks out the camera phone's screen at the lowest brightness while you work from the remote, to save its battery. Photos, video, Repeat, the motion trigger and the remote's picture keep working. To see the camera phone's screen again (for example to re-aim the scope), **tap it anywhere**, or switch it back on from the remote. Its normal brightness comes back. The setting is remembered.
-- Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone**.
+- Messages such as **"Saved to Photos"** appear on the remote too. The photos are saved on the **camera phone** unless you choose otherwise: see [Choosing where photos are saved](#choosing-where-photos-are-saved).
 
 **Connection notes**
 
 - No Wi-Fi network or internet is needed. The phones connect to each other directly, as AirDrop does.
 - Keep **Wi-Fi and Bluetooth switched on** in Control Center on **both** phones. They don't need to be joined to a network. Airplane mode is fine as long as you turn Wi-Fi and Bluetooth back on.
 - The range is similar to AirDrop, roughly 10–30 m in the open.
+- While connecting, the remote shows **"Connecting to iPhone…"**, with the attempt number from the second attempt on. On a shared Wi-Fi network it connects in under a second. Without one it usually takes 3–4 seconds, but an attempt sometimes hangs for about 10 seconds before the next one is tried.
 - One remote can be connected at a time. Any nearby phone running justScope as a remote can connect, so close the app on phones you don't want connected. A second remote (phone or iPad) shows **"The camera phone is connected to another remote"** with that remote's name, and connects by itself once the first one closes justScope (it checks every 10 seconds).
 
 ## Using an iPad as the remote
@@ -346,6 +349,52 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 - Open justScope on the camera iPhone, keep the iPad close with **Wi-Fi and Bluetooth on**, and it connects as a phone remote does.
 - Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, Setups (framings and configurations), video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
 - The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of justScope.
+
+## Siri and Shortcuts
+
+*Build 5, in development.* You can control the camera by voice with Siri, from the Shortcuts app, and from Spotlight. Say the command to **either phone**: on the camera phone it acts directly; on the remote (iPhone or iPad) it goes to the camera phone over the link, exactly like a tap on the remote.
+
+Things you can say (say "justScope" as one word):
+
+| Say | What happens |
+|---|---|
+| "Take a photo with justScope" | A photo in the current mode (Single, Burst or Stack), like the shutter button |
+| "Start video in justScope" / "Stop video in justScope" | Starts a video (switching to Video mode if needed) or stops it |
+| "Start Repeat in justScope" / "Stop Repeat in justScope" | Starts or stops interval shooting with your Repeat settings |
+| "Arm the justScope motion trigger" / "Disarm …" | The camera shoots when something moves (sensitivity Medium if it was off) |
+| "Set justScope to Stack" (Single, Burst, Stack, Video) | Changes the mode |
+| "Set the zoom in justScope" | Siri asks for the zoom, for example "4" |
+| "Focus justScope at infinity" / "… on the centre" / "… auto" | The ∞, AF centre and Auto focus buttons |
+| "Set justScope exposure to plus 1" (or minus 1, plus half, auto, …) | Exposure compensation; "auto" means auto exposure at EV 0 |
+| "Load Moon in justScope" | Loads a saved configuration by its name |
+| "justScope status" | Reads battery, temperature, storage, the connection and the current settings. Changes nothing |
+
+In the **Shortcuts** app, justScope's actions also include an exact exposure compensation (−3 to +3), a timer or "when steady" for photos, videos and Repeat, and **Select Framing** by name. Each action returns its answer as text, so a shortcut can pass it on, for example to a note or to an assistant app.
+
+What to expect:
+- **justScope opens** when you use a command (the camera has to be running), and the phone must be **unlocked**. On a locked phone, Siri asks you to unlock first. If justScope was closed, the command waits for the camera to start (up to 15 seconds), or on a remote for it to find the camera phone (up to 25 seconds), then carries on.
+- Siri **says what changed**, for example "Zoom 4.0× (was 2.0×)", and the camera phone shows it briefly on screen. If nothing changed, Siri says why, for example "Recording video – say Stop video first" or "No configuration called “Moom”. Saved: “Moon”, “Birds”".
+- **Long photos** (a timer, "when steady", a stack) don't keep Siri waiting: after a few seconds Siri says "Stack started. I'll let you know when it's taken". When it's done, a quiet notification says so (it appears in Notification Center without asking for permission first; you can turn it off in Settings → Notifications → justScope). "justScope status" also tells you the last request and how it ended.
+- A **video, a stack or a Repeat run** asks first when the camera phone is too hot, its battery is very low or it's almost out of storage, just like the shutter button. Confirm to go ahead, or say "Cancel" and nothing starts.
+- Siri and Shortcuts can't delete photos, change or delete your saved setups, or send anything anywhere.
+- Every command is written to the camera phone's log as "asked by Siri/Shortcuts" (or "… on the remote"), so it can be told apart from a tap.
+
+**Claude and other assistants on a Mac** (*build 5, test version*): a small Mac program, the justScope connector, lets Claude Code, Claude Desktop or the ChatGPT desktop app control the camera with the same actions and the same answers as Siri ("Zoom to 4 and focus on the centre", "take a stack when steady", "what's the camera doing?"), check that all is working from the camera phone's log ("is everything OK?", "why didn't the last photo save?"), and look at the photos to find problems ("why is this blurry?", "is my focus right?"). It never changes settings from what it sees unless you ask. For now it works only on a network you trust and must be started with `--test-network`, because the phones' new link isn't encrypted yet. Setup, safety and the config for each assistant: [`Design/Mac-Connector.md`](Design/Mac-Connector.md).
+
+## Choosing where photos are saved
+
+By default every photo and video is saved on the **camera phone**. With a remote connected you can choose to save them on the **remote** (iPhone or iPad) instead, or on **both**.
+
+1. On either device, tap **⋯**, then **Save photos on: …**.
+2. Choose **Camera phone**, **Remote** or **Both**.
+3. With **Remote** or **Both**, choose whether to **Send RAW too** (about 10 MB more per photo) and **Send videos too** (tens of MB per minute). Photos, stacks and bursts are always sent (about 1–6 MB each). Anything not sent stays on the camera phone.
+4. The remote needs permission to **add photos to its Photos library**. When you choose Remote or Both (or connect with it already chosen), the remote explains why; tap **Continue**, then **Allow**. Until it's allowed, photos wait on the camera phone and both screens say so. Tap **Allow…** there to be asked, or **Open Settings** if it was refused (Settings > justScope > Photos > Add Photos Only).
+
+**Nothing is lost.** Each photo waits on the camera phone until the remote confirms that it arrived intact (checked against a fingerprint of the file) and is saved in its Photos. Only then, with **Remote**, does the camera phone delete its copy. If the connection drops, or the app is closed, the waiting photos are sent when the remote connects again. They go to whichever remote connects next.
+
+**On screen:** a line under the top bar on both devices shows **"3 items waiting to send"** while photos are on their way, a problem in red if one failed (it is sent again by itself), and a warning **before** the camera phone's storage runs low while photos are waiting. Tap the line to open the setting.
+
+The setting is kept when the app closes. It is **not** part of a saved configuration, so after you load a framing or configuration, both screens remind you where photos are saved now, with **Change** and **OK**.
 
 ## Digiscoping tips
 
@@ -491,6 +540,12 @@ For developers. The source is in `DigiScope/` (the app's original working name; 
 | `SetupRecord.swift` | The setup recorded in every photo and video (`Design/Setup-Metadata-In-Photos.md`): the fields, the caption, XMP in the declared namespace `https://github.com/lballaty/iphoneScope/ns/setup/1.0/` (prefix `digiscope`, registered before writing) with the caption written through IPTC Caption-Abstract and TIFF ImageDescription (XMP `dc:description`, which Photos shows), QuickTime `mdta` keys for videos, and `stamped(_:)`: ImageIO's lossless metadata rewrite, so the image is not re-encoded (Mac check: decoded pixels identical). ImageIO + AVFoundation only, so it can be tested on a Mac (`Tools/StabilizeMeasurements/SetupRecordCheck`). |
 | `SetupRecording.swift` | Builds the record from the camera phone's state when an item is saved, and stamps it in one place, just before `PhotoLibrary.save` (Single and Burst in `finishAndSave`, Stack in `runStack`), so every save path carries the same bytes; videos and timelapses get it in their writers. What fired the shot is set at each entry point (`pendingTrigger`: shutter or remote, timer, Steady and its wait, motion trigger, Repeat shot n of N). A failure never blocks saving: the item is saved without the record, the reason is logged and shown. RAW (DNG) files are not stamped (ImageIO can't write DNG); the photo saved with them carries the record. |
 | `Setups.swift` | Framings and configurations. A configuration is `SavedCameraSettings` plus picture, Repeat, Stabilize, Enhanced and night mode; a framing is a name, 5 field values and a configuration name. Both lists, the field labels and the selection are saved on the camera phone (`setupLibrary`) and reach the remote in `RemoteState.setups`; every action is a `RemoteCommand.setups(SetupAction)`, so both phones use one path. Loading goes through `applySavedSettings` (the same path as the start-up restore) and then reads the camera back (`checkLoadedConfiguration`); a mismatch is logged and shown. |
+| `AssistantControl.swift`, `AssistantIntents.swift` | Siri, Shortcuts and Spotlight. `AssistantIntents.swift` holds the App Intents, their parameter types and the App Shortcuts (Siri phrases). Each intent only calls a handler in `AssistantControl.swift` (`AssistantActions`), which checks the camera's state, sends ordinary `RemoteCommand`s through `AssistantBridge` (on the camera phone to `CameraModel.handle`, on a remote over the link with the source "Siri/Shortcuts on the remote"), waits until the camera's state shows the change and answers with what changed. Every intent opens the app and needs the phone unlocked; this is declared in each intent's own body, because Xcode's metadata extraction doesn't see protocol defaults (`Tools/DeviceTests/check-intents-metadata.py` checks the built app). **Cold start:** a request in the first 30 s of the process (kernel start time) or before any screen has shown waits 15 s for the camera (25 s on a remote) instead of 8, and logs `assistant: camera ready after N s (cold start; app started M s before the request…)`. **Long photos:** after `answerWithin` (5 s) Take Photo answers "started"; `AssistantFollowUp` watches on, logs `… follow-up after N s: …`, posts a provisional (no prompt) notification and keeps the outcome for the status answer. |
+| `ShotRecords.swift`, `ShotInfo.swift` | The camera phone's last 5 photos for an assistant's picture tools, in memory only: each one's settings as it was taken, motion, burst/stack frame scores and thumbnails, and its review. The newest one's record goes in the state (`lastShot`); a remote asks for one with message kind 7 (reply kind 8). `ShotInfo.swift` holds the wire types and is also compiled into the Mac connector. |
+| `AssistantBridge.swift` | The phone side of the assistant handlers: `AssistantBridge` (this phone's `CameraModel`, or the camera phone through this remote's link; cold-start wait, commands marked "Siri/Shortcuts"), the quiet notification for long requests, and `AssistantPlatform`. `AssistantControl.swift` itself is UIKit-free and is also compiled into the Mac connector. |
+| `Tools/MacConnector/` | The Mac connector (`justscope-connector`, an MCP server on stdio): the app's `NWLink.swift`, `AssistantControl.swift`, `AssistantText.swift` and `RepeatRun.swift` compiled unchanged, plus Codable mirrors of the link messages (`WireMirror.swift`, checked by `check-wire-contract.py`), the link target, the tools and the MCP server. `build.sh`, `test.sh`; see `Design/Mac-Connector.md`. |
+| `AssistantText.swift` | The requests' log lines and the spoken-name matching, free of UIKit. Typed names are always in curly quotes, so Siri says them and the always-on log hides them (`‹text N›`); tested on the Mac by `Tools/LogTests/run.sh` with `DiagnosticsText.swift`. |
+| `AssistantSweep.swift` | Diagnostics-only device tests of those handlers: the sweep (`-diagAssistantSweep YES`, plus `-diagAssistantSweepPreflight YES` with the camera phone on `-diagFakeThermal critical`) runs each handler as Siri would, including a long Stack photo and its follow-up, and checks the camera's own readback; `-diagAssistantColdStart YES` sends a request the moment the app starts. Run with `Tools/DeviceTests/run-all.sh --only assistant`. |
 | `SetupsView.swift` | The Setups button and sheet (lists, framing editor, field names), shared by the camera phone and the remote. |
 | `SetupsDeviceTest.swift` | Diagnostics-only device test: `-diagSetupsTest run` (save/load/rename/delete/framing, each load read back from the camera), `check` (lists after relaunch or update), `remote` (the same from the remote), `sample` (sample lists for layout checks); `-diagOpenSetups YES` opens the sheet at launch. Run `-diagSettingsTest backup` first and `restore` after: the backup includes the lists. |
 | `FastShooting.swift`, `FastShootTest.swift` | Build 4 fast shooting: burst size and keep, Fast shutter, the slowest auto shutter (the camera's `activeMaxExposureDuration`, reapplied at every start and read back into the log), the ready-made Action configuration (added once). Device test `-diagFastShootTest sweep|count` (`Tools/DeviceTests/fastshoot.sh`; `count` adds 6 photos). |

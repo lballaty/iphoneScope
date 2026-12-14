@@ -8,6 +8,8 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): save results and Photos access logged with capture IDs
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady): picture speed and shutter per shot; "moved" includes the picture
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" routing (PhotoRouting.swift)
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist onto the Astro release
 //
 
 import AVFoundation
@@ -141,6 +143,8 @@ enum PhotoLibrary {
             CaptureDiagnostics.mark("video save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
+        // "Save photos on" (PhotoRouting.swift): queued for the remote when video is sent.
+        if PhotoRouting.video(url) == .remoteOnly { return nil }
         let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
             try? FileManager.default.removeItem(at: url)
@@ -166,11 +170,14 @@ enum PhotoLibrary {
     /// Saves each shot as one Photos item (RAW attached as the alternate when present).
     /// Returns nil on success, or a message for the user.
     /// `capture` names the capture in the log lines (default: the one running now).
-    static func save(_ shots: [CapturedPhoto], capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
+    static func save(_ allShots: [CapturedPhoto], capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
         if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
             CaptureDiagnostics.mark("photo save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
+        // "Save photos on" (PhotoRouting.swift): queue for the remote; save here what stays here.
+        let shots = PhotoRouting.photos(allShots)
+        guard !shots.isEmpty else { return nil }
         let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
             CaptureDiagnostics.mark("photo save FAILED: no Photos access (\(DiagnosticsLog.photosName(status)))", capture: capture)

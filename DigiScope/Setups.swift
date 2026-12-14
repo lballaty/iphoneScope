@@ -11,6 +11,7 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): user text in log lines marked for redaction
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky target compared when a configuration is checked
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" reminder after loading
 //
 
 import Foundation
@@ -450,6 +451,8 @@ extension CameraModel {
         setups.selectedConfiguration = name
         CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
         applyConfigurationTimer(c.timer, name: name, from: from)
+        // "Save photos on" is not part of configurations: remind both screens (operator, 2026-12-11).
+        PhotoTransferService.shared.remindAfterSetupLoaded(name)
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }
