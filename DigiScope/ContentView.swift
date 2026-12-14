@@ -6,6 +6,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): role for the always-on log
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst shows MacRootView, never the camera
 //
 
 import SwiftUI
@@ -23,7 +24,10 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if DeviceKind.isPad {
+            if DeviceKind.isMac {
+                // Mac Catalyst: review and editing only, never the camera (DigiScope/Review/MacRootView.swift).
+                MacRootView()
+            } else if DeviceKind.isPad {
                 RemoteScreen(link: link) {}
             } else if isRemoteMode {
                 RemoteScreen(link: link) { isRemoteMode = false }
@@ -32,12 +36,13 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            guard !DeviceKind.isMac else { DiagnosticsLog.shared.setRole("Mac review"); return }
             DiagnosticsLog.shared.setRole(DeviceKind.isPad ? "iPad remote" : isRemoteMode ? "remote" : "camera")
             let screen = UIScreen.main.bounds.size
             CaptureDiagnostics.mark("device: \(UIDevice.current.model), \(DeviceKind.isPad ? "iPad: remote only" : "iPhone: \(isRemoteMode ? "remote" : "camera")"), screen \(Int(screen.width))x\(Int(screen.height)) pt, iOS \(UIDevice.current.systemVersion)")
         }
         .onChange(of: isRemoteMode) { _, remote in
-            guard !DeviceKind.isPad else { return }
+            guard !DeviceKind.isPad, !DeviceKind.isMac else { return }
             DiagnosticsLog.shared.setRole(remote ? "remote" : "camera")
         }
     }
