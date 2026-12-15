@@ -7,6 +7,10 @@
 #                report  — counts per catalog, stale entries (texts no longer in the code), untranslated entries per
 #                          language, plural entries, and the App Intents / Siri texts left untranslated on purpose
 #                          (plan c31140b: no Siri work until the spoken checklist is run).
+#                pseudo <catalog> <lang> [factor] — test builds only, never committed: adds a made-up language
+#                          whose every text is the English one with accented letters and padding to `factor` × its
+#                          length (default 1.4, about German's), format specifiers kept; long-language-layout.sh
+#                          builds with it and puts the catalog back.
 #                compare A B — exit 1 when catalog B (fresh export, tidied) has texts catalog A lacks or no longer
 #                          has texts A has: the committed catalog is out of date with the code.
 #              Usage: python3 -I Tools/Localization/catalog.py tidy|report <catalog>… | compare <old> <new>
@@ -122,6 +126,36 @@ def compare(old_path, new_path):
     return 1 if added or gone or changed else 0
 
 
+ACCENTS = str.maketrans("aceinousyACEINOUSY", "àçéîñöûšýÀÇÉÎÑÖÛŠÝ")
+
+
+def pseudo_value(value, factor):
+    """Accented letters outside format specifiers and ${…}, padded to `factor` × the length."""
+    parts = re.split(r"(%(?:\d+\$)?(?:lld|ld|d|@|f|\.\d+f|%)|\$\{\w+\})", value)
+    out = "".join(p if i % 2 else p.translate(ACCENTS) for i, p in enumerate(parts))
+    visible = len(re.sub(r"%(?:\d+\$)?(?:lld|ld|d|@|f|\.\d+f)", "00", value))
+    pad = max(1, round(visible * (factor - 1)))
+    filler = ("·ŵŷẑ" * (pad // 4 + 1))[:pad]
+    return f"{out} {filler}" if pad > 2 else out + filler
+
+
+def pseudo(path, lang, factor):
+    data = load(path)
+    for key, entry in data["strings"].items():
+        if entry.get("shouldTranslate") is False:
+            continue
+        en = entry.get("localizations", {}).get("en")
+        if en and "variations" in en:
+            loc = json.loads(json.dumps(en))
+            for form in loc["variations"].get("plural", {}).values():
+                form["stringUnit"] = {"state": "translated", "value": pseudo_value(form["stringUnit"]["value"], factor)}
+        else:
+            source = en["stringUnit"]["value"] if en and "stringUnit" in en else key
+            loc = {"stringUnit": {"state": "translated", "value": pseudo_value(source, factor)}}
+        entry.setdefault("localizations", {})[lang] = loc
+    save(path, data)
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__ or "usage: catalog.py tidy|report <catalog>… | compare <old> <new>")
@@ -134,6 +168,9 @@ def main():
         return 0
     if cmd == "report":
         report(args)
+        return 0
+    if cmd == "pseudo":
+        pseudo(args[0], args[1], float(args[2]) if len(args) > 2 else 1.4)
         return 0
     if cmd == "compare":
         return compare(args[0], args[1])

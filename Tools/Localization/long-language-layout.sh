@@ -1,13 +1,15 @@
 #!/bin/zsh
 # File: Tools/Localization/long-language-layout.sh
-# Description: Long-language layout run (Build 7 step 1): every screen with every on-screen text twice as long, as
-#              in Xcode's "Double-Length Pseudolanguage" (-NSDoubleLocalizedStrings YES), on disposable simulators:
+# Description: Long-language layout run (Build 7 step 1): every screen in a made-up test language whose texts are
+#              about 40% longer than English (German runs ~30-35% longer) with accented letters (catalog.py pseudo:
+#              added to the catalog for this build only, put back byte for byte at once; LANGMODE=double uses Xcode's
+#              Double-Length Pseudolanguage instead, -NSDoubleLocalizedStrings, twice as long), on disposable simulators:
 #              an iPhone 13 with the screen pinned to 320 x 693 pt (-diagScreenFrame, a Display Zoom iPhone 12) and an
 #              M4 iPad Air (the remote). Each scenario launches the app in test mode with the sample camera, waits,
 #              and keeps a screenshot. The app's own layout self-checks run as always (text fit of the strip line and
 #              the reminder, the photo never moved or resized by status: "layout self-check FAILED" lines); the
-#              app log is kept and those lines are listed. A text left in English (not doubled) is untranslatable:
-#              the screenshots show it, and check.sh is the gate for it.
+#              app log is kept and those lines are listed. A text left in plain English (no accents) is not translatable:
+#              the screenshots show it, and check.sh is the gate for it. Each device also gets one English screenshot.
 #              Simulators are named "iphonescope d03fd7 long …", one booted at a time, shut down and deleted after
 #              (also on failure or Ctrl-C).
 #              Usage: Tools/Localization/long-language-layout.sh [iphone|ipad|both]   (default both)
@@ -34,14 +36,29 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-print "build for the simulator"
+LANGMODE=${LANGMODE:-long}
+CAT="$ROOT/DigiScope/Localizable.xcstrings"
+if [[ $LANGMODE == long ]]; then
+  python3 -I -c 'import shutil,sys; shutil.copyfile(sys.argv[1], sys.argv[2])' "$CAT" "$OUT/Localizable.committed.xcstrings" || exit 2
+  putback() { python3 -I -c 'import shutil,sys; shutil.copyfile(sys.argv[1], sys.argv[2])' "$OUT/Localizable.committed.xcstrings" "$CAT"; }
+  trap 'putback; cleanup' EXIT
+  python3 -I "$HERE/catalog.py" pseudo "$CAT" eo 1.4 || exit 2
+  LANGARGS=(-AppleLanguages "(eo)")
+else
+  LANGARGS=(-NSDoubleLocalizedStrings YES -AppleLanguages "(en)")
+fi
+print "build for the simulator ($LANGMODE language)"
 xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScope -configuration Debug -sdk iphonesimulator \
   -destination "generic/platform=iOS Simulator" -derivedDataPath "$OUT/DerivedData" build > "$OUT/build.log" 2>&1 \
   || { tail -20 "$OUT/build.log"; print "STOP: build failed"; exit 2; }
 APP=$(print -l "$OUT"/DerivedData/Build/Products/Debug-iphonesimulator/*.app | head -1)
+if [[ $LANGMODE == long ]]; then
+  putback; trap cleanup EXIT
+  cmp -s "$OUT/Localizable.committed.xcstrings" "$CAT" && print "catalog put back as committed" || { print "STOP: catalog not put back"; exit 2; }
+fi
 
 # The long language and test mode, for every launch.
-COMMON=(-NSDoubleLocalizedStrings YES -AppleLanguages "(en)" -diagCapture YES -diagUITest YES -cameraScreenDark NO)
+COMMON=($LANGARGS -diagCapture YES -diagUITest YES -cameraScreenDark NO)
 # name | arguments (remote with the in-app sample camera unless the name says camera)
 SCENARIOS=(
   "remote-focus|-isRemoteMode YES -diagFakeRemote YES -panelTab Focus"
@@ -63,6 +80,7 @@ SCENARIOS=(
   "camera-shoot|-isRemoteMode NO -panelTab Shoot"
   "camera-warnings|-isRemoteMode NO -panelTab Focus -diagFakeThermal serious -diagFakeBattery 8 -diagFakeStorageMB 900"
   "review|-diagReviewModule YES"
+  "english-remote-shoot|-isRemoteMode YES -diagFakeRemote YES -panelTab Shoot"
 )
 
 shoot() {  # device-id device-dir frame-args…
@@ -73,10 +91,12 @@ shoot() {  # device-id device-dir frame-args…
     local name=${s%%|*} args=${s#*|}
     [[ $name == camera-* && $dir == *ipad* ]] && continue   # an iPad is a remote only
     local extra=(${(z)args})
+    local lang=($COMMON)
+    [[ $name == english-* ]] && lang=(-AppleLanguages "(en)" -diagCapture YES -diagUITest YES -cameraScreenDark NO)
     local review=()
     [[ $name == review && ${#frame} -gt 0 ]] && review=(-diagReviewFrame "${frame[2]}")
     xcrun simctl terminate "$id" "$BUNDLE" >/dev/null 2>&1
-    xcrun simctl launch "$id" "$BUNDLE" $COMMON $frame $review $extra >/dev/null 2>&1 || { print "  $name: launch FAILED"; continue; }
+    xcrun simctl launch "$id" "$BUNDLE" $lang $frame $review $extra >/dev/null 2>&1 || { print "  $name: launch FAILED"; continue; }
     sleep $WAIT
     xcrun simctl io "$id" screenshot "$dir/$name.png" >/dev/null 2>&1 && print "  $name: $dir/$name.png"
   done
