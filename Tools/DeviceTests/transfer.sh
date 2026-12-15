@@ -13,6 +13,8 @@
 #              banner cut off at 320 pt, simulator on the real link (1aa6a43), duplicate after a dropped link.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): BLOCKED (and stop) when the
+#               remote may not add photos
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -28,6 +30,17 @@ cam banner_camera 6 -diagFakeTransfer storage
 rem banner_remote 6 -diagFakeTransfer storage
 
 rem remote_plain 5
+# The remote must be allowed to add photos, or nothing is sent and nothing can be saved there: stop with the reason
+# rather than 20 failures (final Build 5 device run 2026-12-15: justScope on the iPad had never been asked; nothing was
+# in flight, so the drop step had nothing to drop either). The remote reports its access when it connects.
+pull "$R" Documents/Diagnostics/log.jsonl "$OUT/transfer-remote-access.jsonl"
+access=$(log_since "$OUT/transfer-remote-access.jsonl" "$since" | grep -o '"event":"transfer: remote: Photos access [A-Za-z]*' | tail -1 | awk '{print $NF}')
+if [[ -n $access && $access != allowed ]]; then
+  result transfer BLOCKED "justScope on the remote may not add photos (Photos access: $access). On the remote: tap Allow… in the strip below the photo, or Settings > justScope > Photos; then run transfer again"
+  stopapp "$C"; stopapp "$R"
+  exit 0
+fi
+[[ -z $access ]] && say "note: the remote has not reported its Photos access yet; continuing"
 cam remote_singles 40 -diagTransferSetting remote -diagCaptureMode single -diagZoom 1 -diagAutoShoot 2
 cam both_video 45 -diagTransferSetting both -diagTransferVideo YES -diagCaptureMode video -diagAutoShoot 1
 say "remote stopped (photos queue on the camera phone)"; stopapp "$R"; sleep 2
