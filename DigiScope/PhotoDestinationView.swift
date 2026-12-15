@@ -156,9 +156,10 @@ enum BannerFitCheck {
     /// Smallest text size of the strip line (as PhotoInfoStrip's messages); the reminder allows 0.8.
     static let stripScale: CGFloat = 0.7
 
-    /// The reminder with its typed name shortened to “…” (the name may be cut on screen; the rest must fit).
+    /// The reminder with its typed name shortened to “…” (the name may be cut on screen; the rest must fit). Any
+    /// language's quotes: “…” (English, Portuguese), „…“ (German, Czech), «…» (Build 7 German run: „…“ was missed).
     static func withoutName(_ text: String) -> String {
-        text.replacingOccurrences(of: "“[^”]*”", with: "“…”", options: .regularExpression)
+        text.replacingOccurrences(of: "[“„«][^”“»]*[”“»]", with: "“…”", options: .regularExpression)
     }
 
     /// Lines the text needs at `width` pt, at the smallest size allowed (`scale` of caption).

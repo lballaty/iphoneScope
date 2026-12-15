@@ -80,3 +80,20 @@
 ## What is left out
 
 The App Intents, Siri and Shortcuts texts (110 used only there) stay English until the spoken Siri checklist is run (plan c31140b).
+
+## Segmented controls that are too long at 320 pt (from the language runs)
+
+The language runs (2026-12-15, iPhone 13 at 320 × 693 pt; screenshots in /tmp/b7-lang-de, /tmp/b7-lang-pt-PT, /tmp/b7-lang-cs) show these segments cut short ("Ein…"). A segmented control cannot shrink or wrap its text, so the fix is a shorter word. Proposed shorter wordings for the reviewer (about 5 letters fit per segment); the iPad has room for the drafts as they are.
+
+| Control (English) | German draft → proposal | Portuguese draft → proposal | Czech draft → proposal |
+|---|---|---|---|
+| Panel tab Shoot | Aufnahme → **Foto** | Captura (fits) | Focení (fits) |
+| Mode: Single | Einzeln → **Foto** | Simples → **Foto** | Jeden → **Foto** |
+| Mode: Burst | Serie (fits) | Contínuo → **Rajada** | Série (fits) |
+| Mode: Stack | Stapel → **Stack** | Pilha (fits) | Skládání → **Stack** |
+| Mode: Video, Lucky | fit once the others are shorter | fit | fit |
+| Trigger: Low / Med / High | Niedrig → **Ger.**, Mittel → **Mitt.** | Baixo → **Bx.**, Médio → **Méd.** | Nízký → **Níz.**, Vysoký → **Vys.** |
+| Tap: Focus + expo | Fokus + Belicht. → **Beides** | Foco + expos. → **Ambos** | Ostření + expoz. → **Obojí** |
+| Save photos on: Camera phone | Kamera-iPhone (fits) | iPhone da câmara → **Câmara** | iPhone s kamerou → **Kamera** |
+
+⚑ Each needs a native speaker's yes: an abbreviation such as "Mitt." may read badly to them, and "Foto" for Single only works if it is clear next to "Serie" and "Video". A label beside a control ("Wiederholen") was fixed in the app instead (it now takes the width it needs).

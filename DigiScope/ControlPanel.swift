@@ -714,10 +714,12 @@ struct ControlPanel: View {
             showRepeat = true
         }) {
             HStack {
+                // At least 60 pt, wider when a language needs it (German "Wiederholen" was cut at 60 pt, Build 7
+                // language run); the summary beside it scales instead. The photo above is not affected.
                 Text("Repeat")
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: 60, alignment: .leading)
+                    .fixedSize()
+                    .frame(minWidth: 60, alignment: .leading)
                     .foregroundStyle(.primary)
                 Text(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.shownSummary)
                     .lineLimit(1)
