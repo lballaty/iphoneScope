@@ -14,6 +14,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, build 4)
 // Created: 2026-12-12
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): live-frame photos carry EXIF GPS and direction (CaptureGeo)
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): preCapture(from:to:on:)
 //
 
 import CoreImage
@@ -149,9 +150,14 @@ final class FrameCollector {
 
     /// The pre-capture frames within the window ending at the press, oldest first.
     func preCapture(before time: Double, duration: Double, on queue: DispatchQueue) async -> [KeptFrame] {
+        await preCapture(from: time - duration, to: time, on: queue)
+    }
+
+    /// The kept frames from `earliest` to `time` (ShutterRules.preCaptureStart gives `earliest`, so a press
+    /// never takes a frame an earlier press took).
+    func preCapture(from earliest: Double, to time: Double, on queue: DispatchQueue) async -> [KeptFrame] {
         // The last ring update can precede the shutter by a frame interval.
-        let earliest = time - duration
-        return await withCheckedContinuation { continuation in
+        await withCheckedContinuation { continuation in
             queue.async {
                 continuation.resume(returning: self.ring.filter { $0.time >= earliest && $0.time <= time })
             }

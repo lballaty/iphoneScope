@@ -26,6 +26,8 @@
 //               with the release's burst keep count, ranking log and stack dark frames; lastShot in the state
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): star trails stamped with
 //               their setup record and location; Lucky and long stack get the press's trigger for theirs
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): shutter rules in
+//               ShutterRules.swift; pre-capture's live frames never hold the shutter and are taken once each
 //
 
 import AVFoundation
@@ -145,8 +147,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// 2026-12-11: "nothing preventing taking more shots as quick as you can click the button").
     @Published var isCapturing = false
     /// Photos (or bursts) taken and still being adjusted and saved, in order. At
-    /// maxPendingSaves the shutter waits, so memory stays bounded.
+    /// maxPendingSaves the shutter waits, so memory stays bounded. Full-size photos only (ShutterRules).
     @Published var pendingSaves = 0
+    /// Pre-capture's live frames waiting to be saved: logged, never holding the shutter (ShutterRules).
+    private var pendingFrameSaves = 0
+    /// Time of the newest live frame a press took for pre-capture: the next press takes only later ones.
+    private var preCaptureTakenUpTo: Double?
     /// What a tap on the picture sets (restored with the saved settings; part of configurations).
     @Published var tapAction: TapAction = .focusAndExposure
     /// Burst shots and sharpest kept; Fast shutter for Single; auto-exposure shutter limit
@@ -2240,16 +2246,14 @@ final class CameraModel: NSObject, ObservableObject {
     /// As many photos are waiting to be saved as the app holds in memory.
     var savesFull: Bool { pendingSaves >= Self.maxPendingSaves }
 
-    /// Why a press is not taken now, for the log (nil: it is taken).
+    /// Why a press is not taken now, for the log (nil: it is taken). ShutterRules.swift, tested on the Mac:
+    /// a Single press overlaps a picture still being taken (field test 2026-12-12); Burst and Stack finish
+    /// their frames first; only full-size photos waiting to be saved hold the shutter (pendingSaves), not
+    /// pre-capture's live frames (Astro device run 2026-12-14).
     private var busyReason: String? {
-        if countdown != nil { return "timer counting down" }
-        if isWaitingForSteady { return "waiting for steady" }
-        // A Single press while the previous picture is still being taken starts another,
-        // overlapping capture (operator, field test 2026-12-12: the shutter "still reacts too
-        // slow"); Burst and Stack still finish their frames first.
-        if isCapturing && captureMode != .single { return "previous picture still being taken" }
-        if savesFull { return "\(pendingSaves) photos still being saved" }
-        return nil
+        ShutterRules.busyReason(countingDown: countdown != nil, waitingForSteady: isWaitingForSteady,
+                                capturing: isCapturing, single: captureMode == .single,
+                                heldPhotos: pendingSaves, limit: Self.maxPendingSaves)
     }
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
@@ -2409,12 +2413,17 @@ final class CameraModel: NSObject, ObservableObject {
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
             let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
-            let before = await frameCollector.preCapture(before: now, duration: fast.preCapture, on: frameQueue)
-            CaptureDiagnostics.mark(String(format: "pre-capture: %d frames from the last %.1f s%@", before.count, fast.preCapture,
-                                           before.first.map { String(format: " (oldest %.2f s before)", now - $0.time) } ?? ""))
+            // Only frames no earlier press took: rapid presses never save the same frame twice.
+            let earliest = ShutterRules.preCaptureStart(now: now, duration: fast.preCapture, previousEnd: preCaptureTakenUpTo)
+            let before = await frameCollector.preCapture(from: earliest, to: now, on: frameQueue)
+            if let newest = before.last?.time { preCaptureTakenUpTo = newest }
+            let sharedWindow = earliest > now - fast.preCapture
+            CaptureDiagnostics.mark(String(format: "pre-capture: %d frames from the last %.1f s%@%@", before.count, fast.preCapture,
+                                           before.first.map { String(format: " (oldest %.2f s before)", now - $0.time) } ?? "",
+                                           sharedWindow ? String(format: "; frames before %.2f s ago already saved with the previous press", now - earliest) : ""))
             if !before.isEmpty {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
-                await queueSave("pre-capture", photos: before.count) {
+                await queueSave("pre-capture", photos: before.count, kind: .preCaptureFrames) {
                     await self.savePreCapture(before, adjustments: adjustments, setup: preSetup, geo: frameGeo)
                 }
             }
@@ -2752,11 +2761,15 @@ final class CameraModel: NSObject, ObservableObject {
     /// before it (so photos reach Photos in the order taken). A Repeat run waits for its save,
     /// because the run's end collects the timelapse frames and reports the result.
     @MainActor
-    private func queueSave(_ label: String, photos: Int = 1, _ work: @escaping @MainActor () async -> Void) async {
+    private func queueSave(_ label: String, photos: Int = 1, kind: ShutterRules.SaveKind = .photos,
+                           _ work: @escaping @MainActor () async -> Void) async {
         // A burst counts as the photos it saves, so a large keep-all burst holds the shutter
-        // until there is room (maxPendingSaves bounds the memory held by waiting photos).
-        pendingSaves += photos
-        CaptureDiagnostics.mark("save queued: \(label), \(photos) photo\(photos == 1 ? "" : "s") (\(pendingSaves) waiting)")
+        // until there is room (maxPendingSaves bounds the memory held by waiting photos). Pre-capture's
+        // live frames are already in memory and never hold the shutter (ShutterRules.holdsShutter).
+        let held = ShutterRules.holdsShutter(kind, items: photos)
+        pendingSaves += held
+        pendingFrameSaves += photos - held
+        CaptureDiagnostics.mark("save queued: \(label), \(photos) photo\(photos == 1 ? "" : "s") (\(pendingSaves) waiting\(pendingFrameSaves > 0 ? ", \(pendingFrameSaves) live frames" : ""))")
         let previous = saveChain
         let started = Date()
         // The save runs after the capture has ended: its lines keep the capture's ID.
@@ -2766,7 +2779,8 @@ final class CameraModel: NSObject, ObservableObject {
             await CaptureDiagnostics.$savingCapture.withValue(capture) {
                 await work()
             }
-            self.pendingSaves -= photos
+            self.pendingSaves -= held
+            self.pendingFrameSaves -= photos - held
             // Outside the block above, so the capture's ID is given here (device test 2026-12-11:
             // "save done" lines had none).
             CaptureDiagnostics.mark(String(format: "save done: %@ after %.2f s (%d waiting)",

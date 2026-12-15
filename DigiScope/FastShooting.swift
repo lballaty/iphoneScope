@@ -8,6 +8,8 @@
 //              All are held by the camera phone, kept between launches and part of configurations.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): the "Action" offer never
+//               runs on a test launch (as the night setups); -diagActionOffer YES offers it without setting the flag
 //
 
 import AVFoundation
@@ -150,8 +152,20 @@ extension CameraModel {
     /// offered again once the user has deleted or renamed it.
     func offerActionConfigurationOnce() {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: Self.actionOfferedKey) else { return }
-        defaults.set(true, forKey: Self.actionOfferedKey)
+        let testLaunch = CaptureDiagnostics.isEnabled
+        let again = testLaunch && defaults.bool(forKey: "diagActionOffer")
+        if testLaunch && !again {
+            // Never on a test launch, as the night setups (NightSetups.swift): a device run must not add it to the
+            // user's setups, and a test that loads a configuration must not find it there (Astro device run
+            // 2026-12-14: the controls test loaded "Action" and the shutter test inherited its pre-capture).
+            if !defaults.bool(forKey: Self.actionOfferedKey) {
+                CaptureDiagnostics.mark("setups: ready-made \"\(Self.actionConfigurationName)\" not offered (test-mode launch; the user's setups stay as they are)")
+            }
+            return
+        }
+        guard again || !defaults.bool(forKey: Self.actionOfferedKey) else { return }
+        // A test offer (-diagActionOffer YES) does not set the flag, so the user still gets the real offer later.
+        if !again { defaults.set(true, forKey: Self.actionOfferedKey) }
         let name = Self.actionConfigurationName
         if setups.configurations.contains(where: { SetupLibrary.sameName($0.name, name) }) {
             CaptureDiagnostics.mark("setups: ready-made \"\(name)\" not added – a configuration of that name already exists (kept as it is)")
