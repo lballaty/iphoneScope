@@ -13,6 +13,8 @@
 //              saved the same second of frames again.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05)
 // Created: 2026-12-14
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): PreCaptureClaims (a window is
+//               claimed before its frames are fetched: remote presses 1 ms apart took the same frames)
 //
 
 import Foundation
@@ -52,5 +54,21 @@ enum ShutterRules {
         let window = now - duration
         guard let previousEnd else { return window }
         return max(window, previousEnd.nextUp)
+    }
+
+    /// The presses' pre-capture windows, claimed in one step (on the camera's main actor) before the frames are
+    /// fetched. Final Build 5 device run 2026-12-15 (remote sweep): two presses arrived 1 ms apart and each fetched
+    /// the ring before either had recorded what it took, so both saved the same 9 frames (21 frames for 8 presses).
+    struct PreCaptureClaims {
+        /// The end of the newest window handed out (the press time); nil before the first press.
+        private(set) var claimedUpTo: Double?
+
+        /// The window for a press at `now`: from the end of the last one handed out (or `duration` back) to `now`.
+        /// Claimed at once, so a press that arrives while an earlier one is still fetching gets only later frames.
+        mutating func claim(now: Double, duration: Double) -> (from: Double, to: Double) {
+            let from = ShutterRules.preCaptureStart(now: now, duration: duration, previousEnd: claimedUpTo)
+            claimedUpTo = max(claimedUpTo ?? now, now)
+            return (from, now)
+        }
     }
 }

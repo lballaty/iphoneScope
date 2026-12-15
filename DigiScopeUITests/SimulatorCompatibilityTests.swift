@@ -15,7 +15,10 @@ final class SimulatorCompatibilityTests: XCTestCase {
         app.terminate()
     }
 
-    func testCameraLayoutAndSetupRoundTrip() {
+    func testCameraLayoutAndSetupRoundTrip() throws {
+        // An iPad is a remote only (operator rule): the camera-phone layout is not checked there. Was run on the M4 iPad
+        // Air and failed, so runs had to leave it out by hand (-skip-testing); now it skips itself with the reason.
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "Camera role: an iPad is a remote only")
         launch(remote: false)
         XCTAssertTrue(app.buttons["Shutter"].waitForExistence(timeout: 15))
         app.buttons["Off"].firstMatch.tap()

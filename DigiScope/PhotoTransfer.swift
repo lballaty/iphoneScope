@@ -9,6 +9,8 @@
 //              (operator: "it must make sure that the transfer worked via a hash").
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): queue log lines tagged, so the
+//               in-app self-test's own queue ("transfer (self-test queue):") is never read as real items
 //
 
 import CryptoKit
@@ -134,8 +136,13 @@ enum TransferHash {
 /// thread, so call it off the main thread for videos.
 final class TransferQueue {
     static let shared = TransferQueue(folderName: "TransferQueue")
+    static let sharedFolderName = "TransferQueue"
 
     let folder: URL
+    /// The log lines' prefix: "transfer:" for the real queue, "transfer (self-test queue):" for the in-app test's own
+    /// queues, so log checks never count the test's made-up items (final Build 5 device run 2026-12-15: its 2 items, a
+    /// simulated all-zero remote hash and its confirmations were read as real: "8 queued, expected 7", HASH MISMATCH).
+    var logTag: String { folder.lastPathComponent == Self.sharedFolderName ? "transfer:" : "transfer (self-test queue):" }
     private let lock = NSLock()
     private var items: [TransferItem] = []
     private static let manifestName = "item.json"
@@ -178,17 +185,17 @@ final class TransferQueue {
                 if missing.isEmpty {
                     loaded.append(item)
                 } else {
-                    CaptureDiagnostics.mark("transfer: queued item \(item.label) is missing \(missing.map(\.name)); kept aside")
+                    CaptureDiagnostics.mark("\(logTag) queued item \(item.label) is missing \(missing.map(\.name)); kept aside")
                     try? fm.moveItem(at: dir, to: dir.appendingPathExtension("incomplete"))
                 }
             } catch {
-                CaptureDiagnostics.mark("transfer: queue folder \(dir.lastPathComponent) has no readable manifest (\(error.localizedDescription)); kept aside")
+                CaptureDiagnostics.mark("\(logTag) queue folder \(dir.lastPathComponent) has no readable manifest (\(error.localizedDescription)); kept aside")
                 try? fm.moveItem(at: dir, to: dir.appendingPathExtension("incomplete"))
             }
         }
         loaded.sort { $0.created < $1.created }
         lock.lock(); items = loaded; lock.unlock()
-        CaptureDiagnostics.mark("transfer: queue loaded, \(loaded.count) item(s) waiting, \(Self.megabytes(pendingBytes))")
+        CaptureDiagnostics.mark("\(logTag) queue loaded, \(loaded.count) item(s) waiting, \(Self.megabytes(pendingBytes))")
         changed()
     }
 
@@ -221,11 +228,11 @@ final class TransferQueue {
             let item = TransferItem(id: id, kind: kind, created: Date(), files: written)
             try JSONEncoder().encode(item).write(to: dir.appendingPathComponent(Self.manifestName), options: .atomic)
             lock.lock(); items.append(item); lock.unlock()
-            CaptureDiagnostics.mark("transfer: queued \(item.label), sha256 \(written.map { "\($0.role) \($0.sha256.prefix(12))" }.joined(separator: ", ")); \(pending.count) waiting")
+            CaptureDiagnostics.mark("\(logTag) queued \(item.label), sha256 \(written.map { "\($0.role) \($0.sha256.prefix(12))" }.joined(separator: ", ")); \(pending.count) waiting")
             changed()
             return item
         } catch {
-            CaptureDiagnostics.mark("transfer: could not queue a \(kind.rawValue): \(error.localizedDescription); its files kept in \(id).incomplete")
+            CaptureDiagnostics.mark("\(logTag) could not queue a \(kind.rawValue): \(error.localizedDescription); its files kept in \(id).incomplete")
             try? fm.moveItem(at: dir, to: dir.appendingPathExtension("incomplete"))
             throw error
         }
@@ -250,7 +257,7 @@ final class TransferQueue {
     /// its Photos. Deletes only when every hash matches and it is saved.
     func confirm(id: String, remoteHashes: [String: String], saved: Bool, error: String?) -> ConfirmResult {
         guard let item = pending.first(where: { $0.id == id }) else {
-            CaptureDiagnostics.mark("transfer: confirmation for unknown item \(id.prefix(8)) ignored (already done?)")
+            CaptureDiagnostics.mark("\(logTag) confirmation for unknown item \(id.prefix(8)) ignored (already done?)")
             return .unknownItem
         }
         let mismatched = item.files.filter { remoteHashes[$0.role] != $0.sha256 }.map(\.role)
@@ -258,13 +265,13 @@ final class TransferQueue {
             let detail = item.files.filter { mismatched.contains($0.role) }.map { file in
                 "\(file.role) camera \(file.sha256.prefix(12)) remote \(remoteHashes[file.role].map { String($0.prefix(12)) } ?? "none")"
             }
-            CaptureDiagnostics.mark("transfer: HASH MISMATCH for \(item.label): \(detail.joined(separator: "; ")); kept, will send again")
+            CaptureDiagnostics.mark("\(logTag) HASH MISMATCH for \(item.label): \(detail.joined(separator: "; ")); kept, will send again")
             record(failure: "Transfer check failed (\(mismatched.joined(separator: ", "))); sending again", for: id)
             return .hashMismatch(mismatched)
         }
         guard saved else {
             let reason = error ?? "the remote could not save it"
-            CaptureDiagnostics.mark("transfer: \(item.label) arrived intact but was NOT saved on the remote: \(reason); kept")
+            CaptureDiagnostics.mark("\(logTag) \(item.label) arrived intact but was NOT saved on the remote: \(reason); kept")
             record(failure: "Not saved on the remote: \(reason)", for: id)
             return .notSaved(reason)
         }
@@ -272,10 +279,10 @@ final class TransferQueue {
             try FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
         } catch {
             // Confirmed but not deleted: logged; it would be offered again and ignored by the remote.
-            CaptureDiagnostics.mark("transfer: \(item.label) confirmed but its files could not be deleted: \(error.localizedDescription)")
+            CaptureDiagnostics.mark("\(logTag) \(item.label) confirmed but its files could not be deleted: \(error.localizedDescription)")
         }
         lock.lock(); items.removeAll { $0.id == id }; lock.unlock()
-        CaptureDiagnostics.mark("transfer: \(item.label) confirmed by the remote (hashes match, saved in its Photos); deleted here; \(pending.count) waiting")
+        CaptureDiagnostics.mark("\(logTag) \(item.label) confirmed by the remote (hashes match, saved in its Photos); deleted here; \(pending.count) waiting")
         changed()
         return .done
     }

@@ -11,6 +11,8 @@
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
 //               "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): focus aid and Bright view chip with the release's below-the-photo strip
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): no transfer banner above the
+//               photo; its status in the strip, the reminder over the panel
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo icon opens the review module when "Save photos on"
 //               saves here; the quick sharpness check stays, inside the module and on its own otherwise (ReviewRouting.swift)
 //
@@ -76,8 +78,9 @@ struct RemoteScreen: View {
         let _ = registerProbe()
         VStack(spacing: 8) {
             if !fullScreen {
+                // Nothing else in this column: whatever appears here moves and resizes the photo (the transfer
+                // banner did, final Build 5 device run 2026-12-15). Transfer status is in the strip below the photo.
                 topBar
-                if link.connectedPeer != nil { TransferBanner { showPhotoDestination = true } }
             }
             if let state = link.remoteState, link.connectedPeer != nil {
                 if wide && !fullScreen {
@@ -292,6 +295,7 @@ struct RemoteScreen: View {
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { openPhotoIcon() },
                      onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil)
+        .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
     }
 
@@ -331,7 +335,9 @@ struct RemoteScreen: View {
                                onDismissWarning: { link.send(.dismissWarning($0)) },
                                ownWarnings: battery.warning.map { [$0] } ?? [],
                                onBrightOff: { link.send(.setViewBoost(0)) },
-                               text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil))
+                               text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil),
+                               transfer: link.connectedPeer != nil ? transfer.stripLine : nil,
+                               onTransfer: { showPhotoDestination = true })
             }
         }
     }

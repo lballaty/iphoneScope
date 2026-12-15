@@ -13,9 +13,14 @@
 #              Usage: check-controls-logs.py CAMERA_LOG REMOTE_LOG [--since 2026-12-11T19:00:00Z]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): a readback within 400 ms of
+#               an unasked lens move in its step is a problem (read back while the lens was still moving)
 import json
 import re
 import sys
+
+# A readback this soon after the lens last moved on its own caught it moving (the test waits for 0.5 s still).
+LENS_STILL_MS = 400
 
 
 def events(path, since):
@@ -98,6 +103,11 @@ def main():
             between = [cam[i]["event"] for i in range(s["begin"] + 1, s["readback"])]
             if not any(acted.match(ev) for ev in between):
                 problems.append("no log line on the camera phone for what was carried out")
+            # Read back while the lens was still moving on its own (final Build 5 device run 2026-12-15, C29:
+            # an autofocus scan ran 1.4 s after "locked", and the readback caught it mid-scan).
+            moved = [cam[i] for i in range(s["begin"] + 1, s["readback"]) if "focus: lens moved while locked" in cam[i]["event"]]
+            if moved and cam[s["readback"]].get("ms", 0) - moved[-1].get("ms", 0) < LENS_STILL_MS:
+                problems.append(f"read back while the lens was still moving (last move {cam[s['readback']].get('ms', 0) - moved[-1].get('ms', 0)} ms before)")
         if not s.get("received"):
             problems.append("remote log has no 'received the readback'")
         if not s.get("after"):

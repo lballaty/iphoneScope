@@ -13,6 +13,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): the remote's save sets the
 //               Photos item's location from the file's own GPS (FileLocation.swift) and logs it ("none in file" without)
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): stripLine (one short line for
+//               the strip below the photo); a shorter reminder
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): the remote's
 //               save hands the new item to JustTakenCheck; items in transfer are counted as "arriving" for review
 //
@@ -122,7 +124,7 @@ final class PhotoTransferService: ObservableObject {
         s.waitingBytes = 14_200_000
         s.sending = "photo 1 of 3"
         switch kind {
-        case "reminder": s.reminder = "Photos are saved on: Remote – check this is right for “Moon, 2x long name”"
+        case "reminder": s.reminder = "Photos are saved on: Remote – right for “Moon, 2x long name”?"
         case "problem": s.problem = "Not saved on the remote: this device may not add to Photos"
         case "storage": s.storageWarning = "Storage low (812.0 MB free), 3 waiting to send. Connect the remote, or choose Camera phone."
         default: break
@@ -232,7 +234,9 @@ final class PhotoTransferService: ObservableObject {
     /// are saved (the setting is not part of configurations).
     func remindAfterSetupLoaded(_ what: String) {
         guard role == .camera else { return }
-        let text = "Photos are saved on: \(status.settings.destination.rawValue) – check this is right for “\(what)”"
+        // Short enough for 2 lines beside its Change and OK buttons on a 320 pt phone (PhotoTransferTest); a long
+        // name is cut in the middle on screen.
+        let text = "Photos are saved on: \(status.settings.destination.rawValue) – right for “\(what)”?"
         CaptureDiagnostics.mark("transfer: reminder shown after loading \(what): \(status.settings.summary)")
         status.reminder = text
         sendStatus()
@@ -520,6 +524,31 @@ final class PhotoTransferService: ObservableObject {
         CaptureDiagnostics.mark("transfer: remote: Open Settings tapped (Photos access \(Self.name(localAccess)))")
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
+
+    /// What the strip below the photo shows about transfers: one short line (it must fit one line on a 320 pt phone),
+    /// the most important first; nil when there is nothing to say. Tapping it opens "Save photos on", whose "Now"
+    /// section has the full text. Final Build 5 device run 2026-12-15: the banner in the column above the photo
+    /// moved and resized the photo whenever it appeared (release rule: nothing the user did not open moves it).
+    var stripLine: (text: String, level: StripLevel)? {
+        // Each at most ~150 pt at the strip's smallest size (8.4 pt), measured 2026-12-15; the count and details are
+        // in the sheet's "Now" section.
+        let s = status
+        if role == .remote, s.settings.destination != .cameraPhone, localAccess != .authorized, localAccess != .limited {
+            let device = DeviceKind.isPad ? "iPad" : "iPhone"
+            return localAccess == .notDetermined ? ("Allow Photos on this \(device)", .warning) : ("Photos off on this \(device)", .warning)
+        }
+        if s.storageWarning != nil { return ("Storage low for waiting photos", .warning) }
+        if s.accessNote != nil {
+            return remoteAccess == .refused ? ("Photos off on the remote", .warning) : ("Allow Photos on the remote", .warning)
+        }
+        if s.problem != nil { return ("Not saved on the remote", .problem) }
+        if s.waiting > 0 {
+            return ("\(s.waiting) to send (\(TransferQueue.megabytes(s.waitingBytes)))\(s.sending != nil ? " · sending" : "")", .info)
+        }
+        return nil
+    }
+
+    enum StripLevel { case info, warning, problem }
 
     /// Remote: the warning for this device, while photos are sent here but it may not add them.
     var localAccessNote: (text: String, allowButton: Bool)? {

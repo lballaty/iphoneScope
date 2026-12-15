@@ -24,6 +24,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): setups-load loads the test's
 //               own configuration, never the user's; -diagShutterPreCapture runs the 8-press step with pre-capture on;
 //               focus-aid-reading asks the camera to log its reading
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): autofocus steps read back
+//               once the lens has held for 0.5 s (waitForStillLens)
 //
 
 import SwiftUI
@@ -418,6 +420,28 @@ final class ControlsTest {
 
     // MARK: Steps
 
+    /// Waits (at most 4 s) until the shown lens position has not changed for 0.5 s; logs how long it took.
+    private func waitForStillLens(_ id: String) async {
+        let start = Date()
+        var last = d.shown()?.lensPosition
+        var stillSince = Date()
+        var moves = 0
+        while Date().timeIntervalSince(start) < 4 {
+            await sleep(0.1)
+            let now = d.shown()?.lensPosition
+            if let now, let was = last, abs(now - was) > 0.0005 {
+                moves += 1
+                stillSince = Date()
+            }
+            last = now
+            if Date().timeIntervalSince(stillSince) >= 0.5 {
+                log(String(format: "step %@ lens still for 0.5 s after %.1f s (%d moves seen)", id, Date().timeIntervalSince(start), moves))
+                return
+            }
+        }
+        log(String(format: "step %@ lens still moving after 4.0 s (%d moves seen): reading back anyway", id, moves))
+    }
+
     /// One step: begin mark on both phones, the action, settle, the camera's readback, then the
     /// checks (expectations + agreement), retried for up to 1 s for the screen to catch up.
     private func step(_ name: String, settle: Double = 1.0,
@@ -451,6 +475,10 @@ final class ControlsTest {
                 await sleep(0.1)
             }
             log(String(format: "step %@ waited %.1f s for the camera", id, Date().timeIntervalSince(start)))
+            // After an autofocus the camera can report "locked" while the lens is still moving: in near darkness
+            // a single-shot scan ran 1.4 s after the lock (iPhone 12, final Build 5 device run 2026-12-15, C29:
+            // readback at 0.749 mid-scan, settled 0.757). Read back once the lens has held for 0.5 s.
+            if d.shown()?.isFocusLocked == true { await waitForStillLens(id) }
         }
         d.mark(id, true)
         var rb: ControlsReadback?

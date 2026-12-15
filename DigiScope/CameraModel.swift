@@ -28,6 +28,8 @@
 //               their setup record and location; Lucky and long stack get the press's trigger for theirs
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): shutter rules in
 //               ShutterRules.swift; pre-capture's live frames never hold the shutter and are taken once each
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): timelapse writer stages
+//               logged; the screen says why without error codes; pre-capture windows claimed before the fetch
 //
 
 import AVFoundation
@@ -151,8 +153,9 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var pendingSaves = 0
     /// Pre-capture's live frames waiting to be saved: logged, never holding the shutter (ShutterRules).
     private var pendingFrameSaves = 0
-    /// Time of the newest live frame a press took for pre-capture: the next press takes only later ones.
-    private var preCaptureTakenUpTo: Double?
+    /// Pre-capture windows handed out to presses (main): the next press takes only later frames, even when it
+    /// arrives while an earlier press is still fetching its frames (ShutterRules.PreCaptureClaims).
+    private var preCaptureClaims = ShutterRules.PreCaptureClaims()
     /// What a tap on the picture sets (restored with the saved settings; part of configurations).
     @Published var tapAction: TapAction = .focusAndExposure
     /// Burst shots and sharpest kept; Fast shutter for Single; auto-exposure shutter limit
@@ -2162,7 +2165,8 @@ final class CameraModel: NSObject, ObservableObject {
                 .appendingPathComponent("DigiScope-timelapse-\(UUID().uuidString).mov")
             let started = Date()
             let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context,
-                                                                         metadata: timelapseMetadata) })
+                                                                         metadata: timelapseMetadata,
+                                                                         progress: { CaptureDiagnostics.mark($0, capture: capture) }) })
             Self.removeFiles(frames)
             switch result {
             case .success(let video):
@@ -2190,7 +2194,7 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.endCapture(capture, outcome: "timelapse not made: \(error.localizedDescription)", level: .error)
                 DispatchQueue.main.async {
                     self.show("Saved \(photos)")
-                    self.warningMonitor.saveFailed("Timelapse not made – \(error.localizedDescription)")
+                    self.warningMonitor.saveFailed("Timelapse not made – \((error as? TimelapseWriter.WriterError)?.userText ?? error.localizedDescription)")
                 }
             }
         }
@@ -2413,10 +2417,11 @@ final class CameraModel: NSObject, ObservableObject {
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
             let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
-            // Only frames no earlier press took: rapid presses never save the same frame twice.
-            let earliest = ShutterRules.preCaptureStart(now: now, duration: fast.preCapture, previousEnd: preCaptureTakenUpTo)
-            let before = await frameCollector.preCapture(from: earliest, to: now, on: frameQueue)
-            if let newest = before.last?.time { preCaptureTakenUpTo = newest }
+            // Only frames no earlier press took: the window is claimed here, before the fetch is awaited, so two
+            // presses 1 ms apart (from the remote) never get the same frames.
+            let window = preCaptureClaims.claim(now: now, duration: fast.preCapture)
+            let earliest = window.from
+            let before = await frameCollector.preCapture(from: window.from, to: window.to, on: frameQueue)
             let sharedWindow = earliest > now - fast.preCapture
             CaptureDiagnostics.mark(String(format: "pre-capture: %d frames from the last %.1f s%@%@", before.count, fast.preCapture,
                                            before.first.map { String(format: " (oldest %.2f s before)", now - $0.time) } ?? "",
