@@ -29,14 +29,6 @@ struct DarkFrameInfo: Codable, Equatable {
     var hotPixels: Int
     var taken: Date
 
-    /// The same on screen, in the phone's language and number format (`summary` stays English for the log).
-    var shownSummary: LocalizedStringResource {
-        let shutter = exposureSeconds >= 1 ? "\(ShownNumber.fixed(exposureSeconds, decimals: 0)) s"
-            : "1/\(ShownNumber.fixed(1 / exposureSeconds, decimals: 0)) s"
-        return LocalizedStringResource("\(shutter) ISO \(Int(iso.rounded())), \(frames) frames, \(hotPixels) hot pixels",
-                                       comment: "Kept dark frames: shutter, ISO, frame count, hot pixel count")
-    }
-
     /// "1/4 s ISO 800, 8 frames, 37 hot pixels"
     var summary: String {
         let shutter = exposureSeconds >= 1 ? String(format: "%.0f s", exposureSeconds) : String(format: "1/%.0f s", 1 / exposureSeconds)

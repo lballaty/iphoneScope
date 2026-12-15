@@ -239,3 +239,29 @@ extension SetupLibrary {
          String(localized: "Notes", comment: "Framing field")]
     }
 }
+
+// Screen texts of types whose files the Mac checks compile on their own (Tools/AstroMeasurements): kept here so those
+// files need nothing from this one.
+
+extension FocusReading {
+    /// `text` on screen, in the phone's language and number format.
+    var shownText: LocalizedStringResource {
+        func n(_ v: Double) -> String { ShownNumber.fixed(v, decimals: v < 10 ? 1 : 0) }
+        if let starSize {
+            return "Focus \(n(score)) · best \(n(best)) · star \(ShownNumber.fixed(starSize, decimals: 1)) px"
+        }
+        return "Focus \(n(score)) · best \(n(best))"
+    }
+
+}
+
+extension DarkFrameInfo {
+    /// The same on screen, in the phone's language and number format (`summary` stays English for the log).
+    var shownSummary: LocalizedStringResource {
+        let shutter = exposureSeconds >= 1 ? "\(ShownNumber.fixed(exposureSeconds, decimals: 0)) s"
+            : "1/\(ShownNumber.fixed(1 / exposureSeconds, decimals: 0)) s"
+        return LocalizedStringResource("\(shutter) ISO \(Int(iso.rounded())), \(frames) frames, \(hotPixels) hot pixels",
+                                       comment: "Kept dark frames: shutter, ISO, frame count, hot pixel count")
+    }
+
+}

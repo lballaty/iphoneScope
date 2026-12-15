@@ -31,15 +31,6 @@ struct FocusReading: Codable, Equatable {
     /// Within 5% of the best: focus is as good as it has been.
     var atBest: Bool { best > 0 && score >= best * 0.95 }
 
-    /// `text` on screen, in the phone's language and number format.
-    var shownText: LocalizedStringResource {
-        func n(_ v: Double) -> String { ShownNumber.fixed(v, decimals: v < 10 ? 1 : 0) }
-        if let starSize {
-            return "Focus \(n(score)) · best \(n(best)) · star \(ShownNumber.fixed(starSize, decimals: 1)) px"
-        }
-        return "Focus \(n(score)) · best \(n(best))"
-    }
-
     /// "Focus 42 · best 45 · star 3.1 px" (one decimal under 10).
     var text: String {
         func n(_ v: Double) -> String { v < 10 ? String(format: "%.1f", v) : String(format: "%.0f", v) }
