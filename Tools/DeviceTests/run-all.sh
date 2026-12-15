@@ -11,6 +11,8 @@
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): found-state notes keys the final
+#               plain launch rewrites (remote linkLastCamera) instead of counting them
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -111,6 +113,9 @@ def norm(v):
         except ValueError: return v
     return v
 ignore = {"diagCapture", "diagSettingsBackup", "isRemoteMode", "AppleLanguages"}
+# Written again by the final plain launch above, as a user's launch writes it, after the put-back (final Build 5 device
+# run 2026-12-15: remote linkLastCamera found None, now this camera). Shown as a note, not a difference.
+rewritten = {("remote", "linkLastCamera"): "the remote's last camera, saved on connecting so it is tried first next time"}
 bad = 0
 for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3], sys.argv[4], "remote")):
     found, after = load(found_p), load(after_p)
@@ -119,6 +124,9 @@ for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3
     for k in sorted(set(found) | set(after)):
         if k in ignore or k.startswith("diag"): continue
         if norm(found.get(k)) != norm(after.get(k)):
+            if (name, k) in rewritten:
+                print(f"note: {name}: {k} rewritten by the final plain launch ({rewritten[(name, k)]})")
+                continue
             bad += 1
             print(f"{name}: {k} found {norm(found.get(k))!r} now {norm(after.get(k))!r}")
 print(f"settings differences: {bad}")
