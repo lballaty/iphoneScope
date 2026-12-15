@@ -31,7 +31,6 @@ final class JustTakenCheck: ObservableObject {
     /// Bumped each time a just-saved photo is found in this device's library.
     @Published private(set) var arrivals = 0
 
-    static let warning = "A photo just taken isn't in Photos on this device. Review would not show it."
 
     private init() {
         if CaptureDiagnostics.isEnabled {
@@ -84,7 +83,7 @@ final class JustTakenCheck: ObservableObject {
                 return
             case .missing:
                 CaptureDiagnostics.mark(JustTaken.missingLine(ref: ref, device: device, shutter: shutter, saved: saved, now: now), level: .error, capture: capture)
-                PhotoTransferService.shared.report(problem: Self.warning)
+                PhotoTransferService.shared.report(problem: JustTaken.warning(device))
                 return
             case .waiting:
                 try? await Task.sleep(nanoseconds: 250_000_000)

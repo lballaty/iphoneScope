@@ -77,7 +77,8 @@ final class ReviewWiringTests: XCTestCase {
         launch(remote: false, setting: "both", ["-diagJustTakenSeed", "YES"])
         // The warning is the transfer line, a button: match any element's label (a staticTexts query never saw it,
         // so the "no warning" check below could not fail; found 2026-12-15).
-        let warning = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'just taken'")).firstMatch
+        // Since Build 5 95e4534 the warning is the strip line below the photo ("Last photo not in Photos").
+        let warning = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'not in Photos'")).firstMatch
         XCTAssertFalse(warning.waitForExistence(timeout: 8), "no missing-photo warning after a normal save")
         openModuleFromIcon()
         let deadline = Date().addingTimeInterval(10)

@@ -85,5 +85,15 @@ gate(arrived == "just-taken: ABCD1234 in Photos on the remote, 1.55 s after the 
 let missing = JustTaken.missingLine(ref: "ABCD1234", device: .cameraPhone, shutter: expected, saved: saved, now: saved.addingTimeInterval(10))
 gate(missing.contains("NOT in Photos on the camera phone 10.0 s after saving (11.2 s after the shutter)"), "missing line: \(missing)")
 
+print("\n== Warning on the strip below the photo (since Build 5 95e4534)")
+let camWarn = JustTaken.warning(.cameraPhone), remWarn = JustTaken.warning(.remote)
+let s1 = JustTaken.stripText(camWarn, shownOnRemote: false), s2 = JustTaken.stripText(camWarn, shownOnRemote: true)
+let s3 = JustTaken.stripText(remWarn, shownOnRemote: true), s4 = JustTaken.stripText(remWarn, shownOnRemote: false)
+gate(s1 == "Last photo not in Photos" && s3 == "Last photo not in Photos", "own device: \(s1 ?? "nil") / \(s3 ?? "nil")")
+gate(s2 == "Not in camera phone's Photos" && s4 == "Not in the remote's Photos", "other device named: \(s2 ?? "nil") / \(s4 ?? "nil")")
+gate([s1, s2, s3, s4].allSatisfy { ($0?.count ?? 99) <= 30 }, "every strip text within 30 characters (strip's longest line)")
+gate(JustTaken.stripText("Photos access is off", shownOnRemote: false) == nil, "a transfer problem is not taken for ours (keeps \"Not saved on the remote\")")
+gate(camWarn.contains("camera phone") && !camWarn.contains("this device"), "warning names the device: \(camWarn)")
+
 print(failures == 0 ? "\nALL GATES PASSED" : "\n\(failures) GATE(S) FAILED")
 exit(failures == 0 ? 0 : 1)

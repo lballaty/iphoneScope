@@ -16,7 +16,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): stripLine (one short line for
 //               the strip below the photo); a shorter reminder
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): the remote's
-//               save hands the new item to JustTakenCheck; items in transfer are counted as "arriving" for review
+//               save hands the new item to JustTakenCheck; items in transfer are counted as "arriving" for review;
+//               (-04) the strip line shows the just-taken warning as its own text, not "Not saved on the remote"
 //
 
 import Combine
@@ -541,7 +542,8 @@ final class PhotoTransferService: ObservableObject {
         if s.accessNote != nil {
             return remoteAccess == .refused ? ("Photos off on the remote", .warning) : ("Allow Photos on the remote", .warning)
         }
-        if s.problem != nil { return ("Not saved on the remote", .problem) }
+        // The just-taken check's warning (ReviewRouting.swift, JustTaken) is not a transfer failure: its own short text.
+        if let problem = s.problem { return (JustTaken.stripText(problem, shownOnRemote: role == .remote) ?? "Not saved on the remote", .problem) }
         if s.waiting > 0 {
             return ("\(s.waiting) to send (\(TransferQueue.megabytes(s.waitingBytes)))\(s.sending != nil ? " · sending" : "")", .info)
         }

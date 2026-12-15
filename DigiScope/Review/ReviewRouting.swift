@@ -111,6 +111,23 @@ enum JustTaken {
         return "just-taken: \(ref) in Photos on the \(device.rawValue), \(fromShutter), \(String(format: "%.2f", found.timeIntervalSince(saved))) s after saving"
     }
 
+    /// The warning in the transfer status, naming the device missing the photo (the camera phone's status is
+    /// also shown on the remote, so "this device" would be wrong there).
+    static let warningPrefix = "A photo just taken isn't in Photos"
+    static func warning(_ device: ReviewRouting.Device) -> String {
+        "\(warningPrefix) on the \(device.rawValue). Review there would not show it."
+    }
+
+    /// The strip line below the photo (PhotoTransferService.stripLine; Build 5 95e4534 moved the status there
+    /// so the photo never moves). At most 30 characters, like the strip's longest line ("Storage low for waiting
+    /// photos"); names the device missing the photo when the line is shown on the other one. Nil: not ours.
+    static func stripText(_ problem: String, shownOnRemote: Bool) -> String? {
+        guard problem.hasPrefix(warningPrefix) else { return nil }
+        let missingOnRemote = problem.contains("on the \(ReviewRouting.Device.remote.rawValue).")
+        if missingOnRemote == shownOnRemote { return "Last photo not in Photos" }
+        return missingOnRemote ? "Not in the remote's Photos" : "Not in camera phone's Photos"
+    }
+
     static func missingLine(ref: String, device: ReviewRouting.Device, shutter: Date?, saved: Date, now: Date) -> String {
         let fromShutter = shutter.map { String(format: "%.1f s after the shutter", now.timeIntervalSince($0)) } ?? "shutter time unknown"
         return "just-taken: \(ref) NOT in Photos on the \(device.rawValue) \(String(format: "%.1f", now.timeIntervalSince(saved))) s after saving (\(fromShutter)); review would not show it"
