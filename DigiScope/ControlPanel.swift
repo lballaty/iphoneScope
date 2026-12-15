@@ -631,7 +631,7 @@ struct ControlPanel: View {
         .alert("RAW unavailable", isPresented: Binding(get: { rawNotice != nil }, set: { if !$0 { rawNotice = nil } }),
                presenting: rawNotice) { _ in
             Button("OK", role: .cancel) { rawNotice = nil }
-        } message: { notice in
+        } message: { (notice: LocalizedStringResource) in
             Text(notice)
         }
     }

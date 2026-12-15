@@ -3299,9 +3299,11 @@ final class CameraModel: NSObject, ObservableObject {
 
     // MARK: - Messages
 
-    private func fail(_ text: String) {
-        log.error("\(text, privacy: .public)")
-        DispatchQueue.main.async { self.status = .failed(text) }
+    /// The camera could not start: the screen says why (in the phone's language), the log in English.
+    private func fail(_ text: LocalizedStringResource) {
+        log.error("\(text.english, privacy: .public)")
+        let shown = text.shown
+        DispatchQueue.main.async { self.status = .failed(shown) }
     }
 
     /// Messages reporting a failure are logged as errors, the rest as info.

@@ -34,7 +34,7 @@ struct ReviewRootView: View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 Picker("Photos from", selection: $source) {
-                    ForEach(ReviewSource.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(ReviewSource.allCases) { Text($0.shownName).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 8).padding(.vertical, 6)
@@ -83,7 +83,8 @@ struct ReviewRootView: View {
             .accessibilityIdentifier("review.noAccess")
         default:
             if library.assets.isEmpty && arrivingCount == 0 {
-                ContentUnavailableView(emptyTitle, systemImage: "photo.on.rectangle", description: Text(emptyText))
+                ContentUnavailableView { Label { Text(emptyTitle) } icon: { Image(systemName: "photo.on.rectangle") } }
+                    description: { Text(emptyText) }
                     .accessibilityIdentifier("review.empty")
             } else {
                 grid
@@ -91,13 +92,13 @@ struct ReviewRootView: View {
         }
     }
 
-    private var emptyTitle: String {
+    private var emptyTitle: LocalizedStringResource {
         library.albumMissing ? "No justScope album" : "No photos"
     }
-    private var emptyText: String {
+    private var emptyText: LocalizedStringResource {
         switch source {
         case .recent: return "No photos taken in the last 24 hours."
-        case .album: return library.albumMissing ? "Photos has no album called \"\(ReviewSource.albumTitle)\"." : "The album is empty."
+        case .album: return library.albumMissing ? "Photos has no album called “\(ReviewSource.albumTitle)”." : "The album is empty."
         case .library: return "The Photos library has no photos."
         }
     }
@@ -127,7 +128,7 @@ struct ReviewRootView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("review.cell.\(index)")
-                    .accessibilityLabel(cellLabel(index, asset))
+                    .accessibilityLabel(shownCellLabel(index, asset))
                 }
             }
             .padding(3)
@@ -196,12 +197,13 @@ struct ReviewRootView: View {
         }
     }
 
-    private func cellLabel(_ index: Int, _ asset: PHAsset) -> String {
-        var parts = ["Photo \(index + 1)"]
+    /// VoiceOver label of a grid cell, in the phone's language.
+    private func shownCellLabel(_ index: Int, _ asset: PHAsset) -> String {
+        var parts = [String(localized: "Photo \(index + 1)", comment: "VoiceOver: a photo in the review grid")]
         if let d = asset.creationDate { parts.append(d.formatted(date: .abbreviated, time: .shortened)) }
-        if asset.isFavorite { parts.append("flagged") }
-        if library.isRejected(asset) { parts.append("rejected") }
-        if picked.contains(asset.localIdentifier) { parts.append("picked") }
+        if asset.isFavorite { parts.append(String(localized: "flagged", comment: "VoiceOver: photo state in review")) }
+        if library.isRejected(asset) { parts.append(String(localized: "rejected", comment: "VoiceOver: photo state in review")) }
+        if picked.contains(asset.localIdentifier) { parts.append(String(localized: "picked", comment: "VoiceOver: photo picked for comparing")) }
         return parts.joined(separator: ", ")
     }
 }

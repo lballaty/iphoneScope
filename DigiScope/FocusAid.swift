@@ -118,7 +118,7 @@ struct FocusAidBadge: View {
         Button(action: ControlProbe.action("Focus aid reset", onReset)) {
             HStack(spacing: 6) {
                 Image(systemName: reading.atBest ? "scope" : "circle.dashed")
-                Text(reading.text)
+                Text(reading.shownText)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -130,7 +130,7 @@ struct FocusAidBadge: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Focus aid")
-        .accessibilityValue(reading.text)
+        .accessibilityValue(Text(reading.shownText))
         .accessibilityHint("Tap to start the best value again")
     }
 }

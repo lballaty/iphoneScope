@@ -49,7 +49,7 @@ struct CameraScreen: View {
     @ObservedObject private var transfer = PhotoTransferService.shared
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
-    @State private var volumePreflight: (question: String, command: RemoteCommand)?
+    @State private var volumePreflight: (shownQuestion: LocalizedStringResource, command: RemoteCommand)?
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -166,15 +166,15 @@ struct CameraScreen: View {
             .onCameraCaptureEvent { event in
                 if event.phase == .ended {
                     let command = camera.snapshot.shutterCommand(delay: timerSeconds)
-                    if let question = camera.snapshot.preflightQuestion(for: command) {
-                        CaptureDiagnostics.mark("preflight asked (volume button): \(question)")
+                    if let question = camera.snapshot.shownPreflightQuestion(for: command) {
+                        CaptureDiagnostics.mark("preflight asked (volume button): \(question.english)")
                         volumePreflight = (question, command)
                     } else {
                         camera.handle(command)
                     }
                 }
             }
-            .alert(volumePreflight?.question ?? "",
+            .alert(Text(volumePreflight?.shownQuestion ?? ""),
                    isPresented: Binding(get: { volumePreflight != nil }, set: { if !$0 { volumePreflight = nil } })) {
                 Button("Start anyway") {
                     if let command = volumePreflight?.command { camera.handle(command) }
@@ -214,7 +214,8 @@ struct CameraScreen: View {
             case .denied:
                 notice("Camera access is off.\nTurn it on in Settings → justScope.")
             case .failed(let text):
-                notice(text)
+                // Already in the phone's language (CameraModel.fail).
+                Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.white).padding()
             case .running:
                 cameraScreen
             }
@@ -420,7 +421,7 @@ struct CameraScreen: View {
                     .allowsHitTesting(false)
                 }
                 if fullScreen, let status = progressText {
-                    Text(status)
+                    Text(verbatim: status)
                         .font(.caption)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.black.opacity(0.6), in: Capsule())
@@ -466,7 +467,8 @@ struct CameraScreen: View {
                 // Messages: in the strip below the photo; over it only in full screen, small, at the top
                 // edge, for the message's 2 s (operator 23:34).
                 if fullScreen, let message = camera.message {
-                    Text(message)
+                    // Already in the phone's language (CameraModel.show).
+                    Text(verbatim: message)
                         .font(.caption)
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -729,13 +731,13 @@ struct CameraScreen: View {
             && !camera.viewEnhancementPaused && !camera.screenDark
     }
 
+    /// In the phone's language: it shares the strip with the messages, which are text already.
     private var progressText: String? {
-        if camera.isWaitingForSteady { return "Waiting until steady…" }
-        if let text = camera.snapshot.frameProgressText { return text }
-        return nil
+        if camera.isWaitingForSteady { return String(localized: "Waiting until steady…") }
+        return camera.snapshot.frameProgressText?.shown
     }
 
-    private func badge(_ text: String, on: Bool) -> some View {
+    private func badge(_ text: LocalizedStringResource, on: Bool) -> some View {
         Text(text)
             .font(.caption.bold())
             .lineLimit(1)
@@ -745,7 +747,7 @@ struct CameraScreen: View {
             .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
     }
 
-    private func notice(_ text: String) -> some View {
+    private func notice(_ text: LocalizedStringResource) -> some View {
         Text(text)
             .multilineTextAlignment(.center)
             .foregroundStyle(.white)

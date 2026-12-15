@@ -160,7 +160,7 @@ struct UITestBridge: View {
                 .accessibilityIdentifier("diag.check")
                 Color.clear.frame(width: 1, height: 1)
                     .accessibilityElement()
-                    .accessibilityLabel(stateText)
+                    .accessibilityLabel(stateText)  // l10n-exempt: test readback for the UI tests, never shown
                     .accessibilityIdentifier("diag.state")
             }
             .buttonStyle(.plain)

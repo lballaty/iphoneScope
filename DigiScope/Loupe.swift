@@ -135,7 +135,8 @@ struct LoupeMiniMap: View {
         .photoOverlay("loupe box", userOpened: true)
         .accessibilityElement()
         .accessibilityLabel("Loupe position")
-        .accessibilityValue(String(format: "%.0f%% across, %.0f%% down", area.x * 100, area.y * 100))
+        .accessibilityValue(Text("\(Int((area.x * 100).rounded()))% across, \(Int((area.y * 100).rounded()))% down",
+                                 comment: "VoiceOver: where the loupe box is on the picture"))
     }
 }
 

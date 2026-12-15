@@ -121,11 +121,17 @@ enum JustTaken {
     /// The strip line below the photo (PhotoTransferService.stripLine; Build 5 95e4534 moved the status there
     /// so the photo never moves). At most 30 characters, like the strip's longest line ("Storage low for waiting
     /// photos"); names the device missing the photo when the line is shown on the other one. Nil: not ours.
-    static func stripText(_ problem: String, shownOnRemote: Bool) -> String? {
-        guard problem.hasPrefix(warningPrefix) else { return nil }
-        let missingOnRemote = problem.contains("on the \(ReviewRouting.Device.remote.rawValue).")
+    static func stripText(_ problem: String, shownOnRemote: Bool) -> LocalizedStringResource? {
+        guard let device = missingDevice(problem) else { return nil }
+        let missingOnRemote = device == .remote
         if missingOnRemote == shownOnRemote { return "Last photo not in Photos" }
         return missingOnRemote ? "Not in the remote's Photos" : "Not in camera phone's Photos"
+    }
+
+    /// The device a just-taken warning (`warning`, English on the link) is about; nil for another problem.
+    static func missingDevice(_ problem: String) -> ReviewRouting.Device? {
+        guard problem.hasPrefix(warningPrefix) else { return nil }
+        return problem.contains("on the \(ReviewRouting.Device.remote.rawValue).") ? .remote : .cameraPhone
     }
 
     static func missingLine(ref: String, device: ReviewRouting.Device, shutter: Date?, saved: Date, now: Date) -> String {

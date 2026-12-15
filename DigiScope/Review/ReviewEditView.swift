@@ -22,6 +22,7 @@ struct ReviewEditView: View {
     @State private var edits = PhotoEdits.none
     @State private var preview: UIImage?
     @State private var busy = false
+    /// Shown in red; in the phone's language (the system's error text is already).
     @State private var problem: String?
     @State private var confirmRevert = false
 
@@ -73,7 +74,7 @@ struct ReviewEditView: View {
     private var controls: some View {
         Form {
             if let problem {
-                Text(problem).foregroundStyle(.red).accessibilityIdentifier("edit.problem")
+                Text(verbatim: problem).foregroundStyle(.red).accessibilityIdentifier("edit.problem")
             }
             if start?.foreignEdits == true {
                 Text("This photo has edits made elsewhere. These settings apply on top of them; Revert removes all edits.")
@@ -84,7 +85,7 @@ struct ReviewEditView: View {
                 slider("Temperature", "K", $edits.temperatureShift, -3000...3000, step: 50, id: "edit.temperature")
                 slider("Tint", "", $edits.tint, -100...100, step: 1, id: "edit.tint")
                 Picker("Haze", selection: $edits.haze) {
-                    ForEach(HazeLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(HazeLevel.allCases, id: \.self) { Text($0.shownName).tag($0) }
                 }
                 .accessibilityIdentifier("edit.haze")
             }
@@ -115,20 +116,21 @@ struct ReviewEditView: View {
         .accessibilityIdentifier("edit.controls")
     }
 
-    private func slider(_ name: String, _ unit: String, _ value: Binding<Double>, _ range: ClosedRange<Double>,
+    private func slider(_ name: LocalizedStringResource, _ unit: String, _ value: Binding<Double>, _ range: ClosedRange<Double>,
                         step: Double = 0.05, id: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(name)
                 Spacer()
-                Text("\(value.wrappedValue, specifier: step < 0.01 ? "%.3f" : step < 1 ? "%.2f" : "%.0f")\(unit.isEmpty ? "" : " \(unit)")")
+                // A number in the phone's format and a unit symbol (EV, K, ‰, °), the same in every language.
+                Text(verbatim: "\(ShownNumber.fixed(value.wrappedValue, decimals: step < 0.01 ? 3 : step < 1 ? 2 : 0))\(unit.isEmpty ? "" : " \(unit)")")
                     .monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityIdentifier("\(id).value")
             }
             .font(.callout)
             Slider(value: value, in: range, step: step)
                 .accessibilityIdentifier(id)
-                .accessibilityLabel(name)
+                .accessibilityLabel(Text(name))
         }
     }
 
@@ -199,7 +201,7 @@ struct ReviewEditView: View {
             _ = try await library.save(edits, from: start, asset: asset)
             dismiss()
         } catch {
-            problem = "Save failed: \(error.localizedDescription)"
+            problem = String(localized: "Save failed: \(error.localizedDescription)", comment: "Review edit: the argument is the system's error text")
         }
     }
 

@@ -36,7 +36,7 @@ struct PhotoDestinationSheet: View {
                 Section {
                     Picker("Save photos on", selection: Binding(get: { settings.destination },
                                                                 set: { d in set { $0.destination = d } })) {
-                        ForEach(PhotoDestination.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(PhotoDestination.allCases, id: \.self) { Text($0.shownName).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .disabled(!connected)
@@ -67,11 +67,12 @@ struct PhotoDestinationSheet: View {
                 }
                 Section("Now") {
                     Text(service.status.waitingText ?? "Nothing waiting to send")
-                    if let sending = service.status.sending { Text("Sending \(sending)") }
+                    if let sending = service.status.sending { Text("Sending \(sending)", comment: "The argument is e.g. photo 1 of 3") }
                     if service.isRemote { LocalAccessLine() }
-                    if let note = service.status.accessNote, !service.isRemote { Text(note).foregroundStyle(.orange) }
-                    if let problem = service.status.problem { Text(problem).foregroundStyle(.red) }
-                    if let warning = service.status.storageWarning { Text(warning).foregroundStyle(.orange) }
+                    // accessNote and storageWarning are in the camera phone's language already; problem is English on the link.
+                    if let note = service.status.accessNote, !service.isRemote { Text(verbatim: note).foregroundStyle(.orange) }
+                    if let problem = service.status.problem { Text(TransferStatus.shownProblem(problem)).foregroundStyle(.red) }
+                    if let warning = service.status.storageWarning { Text(verbatim: warning).foregroundStyle(.orange) }
                     if !connected { Text("Not connected to the camera phone").foregroundStyle(.secondary) }
                 }
             }
@@ -84,7 +85,7 @@ struct PhotoDestinationSheet: View {
         .onAppear { CaptureDiagnostics.mark("transfer: settings opened (\(from)): \(settings.summary)") }
     }
 
-    private var explanation: String {
+    private var explanation: LocalizedStringResource {
         switch settings.destination {
         case .cameraPhone:
             return "Photos are saved on the camera phone only, as before."
@@ -131,7 +132,7 @@ struct LocalAccessLine: View {
     var body: some View {
         if let note = service.localAccessNote {
             HStack(spacing: 8) {
-                Text(note.text).lineLimit(2).minimumScaleFactor(0.8)
+                Text(note.shownText).lineLimit(2).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 if note.allowButton {
                     Button("Allow…") { service.offerPrePrompt() }
@@ -191,7 +192,8 @@ struct TransferReminder: View {
     var body: some View {
         if let reminder = service.status.reminder {
             HStack(spacing: 8) {
-                Text(reminder)
+                // In the camera phone's language already (PhotoTransferService.remindAfterSetupLoaded).
+                Text(verbatim: reminder)
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .minimumScaleFactor(0.8)
@@ -216,7 +218,7 @@ struct TransferReminder: View {
 
 /// The transfer line in the strip below the photo (PhotoInfoStrip), from PhotoTransferService.stripLine.
 struct TransferStripLine: View {
-    let text: String
+    let text: LocalizedStringResource
     let level: PhotoTransferService.StripLevel
     var open: () -> Void
 
@@ -228,7 +230,8 @@ struct TransferStripLine: View {
                 .minimumScaleFactor(BannerFitCheck.stripScale)
                 .foregroundStyle(level == .problem ? .red : level == .warning ? .orange : .secondary)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
-                    BannerFitCheck.check(text, width: width, lines: 1, scale: BannerFitCheck.stripScale, what: "strip")
+                    // The text as shown (in the phone's language): a long translation must fit too.
+                    BannerFitCheck.check(text.shown, width: width, lines: 1, scale: BannerFitCheck.stripScale, what: "strip")
                 }
         }
         .buttonStyle(.plain)

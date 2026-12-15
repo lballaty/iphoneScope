@@ -274,7 +274,8 @@ extension CameraModel {
             }
         }
         return SetupsState(
-            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.summary) },
+            // The list line in the camera phone's language (sent as text, as before).
+            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
@@ -446,7 +447,7 @@ extension CameraModel {
 
     /// Main. Updates the location status shown in the Setups sheet (published, so the remote gets it too).
     func refreshLocationStatus() {
-        let text = captureGeo.statusText
+        let text = captureGeo.shownStatusText
         if text != locationStatus { locationStatus = text }
     }
 

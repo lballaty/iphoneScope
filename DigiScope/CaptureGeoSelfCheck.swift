@@ -69,7 +69,7 @@ extension CameraModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
             geo = captureGeo.snapshot()
         } while geo?.position == nil && Date() < deadline
-        CaptureDiagnostics.mark("geo check: permission \(CaptureGeoSource.name(captureGeo.authorization)), snapshot: \(geo?.logText ?? "nil"), status \"\(locationStatus)\"")
+        CaptureDiagnostics.mark("geo check: permission \(CaptureGeoSource.name(captureGeo.authorization)), snapshot: \(geo?.logText ?? "nil"), status \"\(captureGeo.statusText)\"")
         check(geo != nil, "setting on: a snapshot is taken")
         switch phase {
         case "fix":
@@ -83,7 +83,7 @@ extension CameraModel {
             }
         case "denied":
             check(geo?.position == nil && (geo?.omitted.contains { $0.contains("not allowed") } ?? false), "no position, reason 'not allowed'")
-            check(locationStatus.contains("not allowed"), "Setups status says location is not allowed")
+            check(captureGeo.statusText.contains("not allowed"), "Setups status says location is not allowed")
         default:
             check(geo?.position == nil, "no position without a fix")
         }

@@ -42,10 +42,37 @@ struct TransferStatus: Codable, Equatable {
     /// The remote may not (yet) add photos: they wait on the camera phone.
     var accessNote: String? = nil
 
-    /// "3 photos waiting to send (14.2 MB)", or nil when nothing waits.
-    var waitingText: String? {
+    /// "3 items waiting to send (14.2 MB)" on screen, or nil when nothing waits.
+    var waitingText: LocalizedStringResource? {
         guard waiting > 0 else { return nil }
-        return "\(waiting) \(waiting == 1 ? "item" : "items") waiting to send (\(TransferQueue.megabytes(waitingBytes)))"
+        return "\(waiting) items waiting to send (\(TransferStatus.shownSize(waitingBytes)))"
+    }
+
+    /// A size on screen, in the phone's number format and units ("14.2 MB").
+    static func shownSize(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
+
+    /// `problem` on screen. It stays English on the link (the just-taken check reads it, and older builds show it),
+    /// and is put in this phone's language here; an unknown one is shown as it came.
+    static func shownProblem(_ problem: String) -> LocalizedStringResource {
+        if let device = JustTaken.missingDevice(problem) {
+            return device == .remote ? "A photo just taken isn't in Photos on the remote. Review there would not show it."
+                : "A photo just taken isn't in Photos on the camera phone. Review there would not show it."
+        }
+        switch problem {
+        case "A photo arrived damaged on the remote; sending it again":
+            return LocalizedStringResource("A photo arrived damaged on the remote; sending it again")
+        case "A photo could not be queued for the remote, so it was saved on the camera phone":
+            return LocalizedStringResource("A photo could not be queued for the remote, so it was saved on the camera phone")
+        case "A video could not be queued for the remote, so it was saved on the camera phone":
+            return LocalizedStringResource("A video could not be queued for the remote, so it was saved on the camera phone")
+        default:
+            let prefix = "Not saved on the remote: "
+            if problem.hasPrefix(prefix) {
+                return LocalizedStringResource("Not saved on the remote: \(String(problem.dropFirst(prefix.count)))",
+                                               comment: "The argument is the remote's reason, from the system")
+            }
+            return "\(problem)"
+        }
     }
 }
 
@@ -123,11 +150,11 @@ final class PhotoTransferService: ObservableObject {
         s.settings.destination = .remote
         s.waiting = 3
         s.waitingBytes = 14_200_000
-        s.sending = "photo 1 of 3"
+        s.sending = String(localized: "photo 1 of 3", comment: "Sending to the remote: item 1 of 3")
         switch kind {
-        case "reminder": s.reminder = "Photos are saved on: Remote – right for “Moon, 2x long name”?"
+        case "reminder": s.reminder = String(localized: "Photos are saved on: \(PhotoDestination.remote.shownName) – right for “\("Moon, 2x long name")”?")
         case "problem": s.problem = "Not saved on the remote: this device may not add to Photos"
-        case "storage": s.storageWarning = "Storage low (812.0 MB free), 3 waiting to send. Connect the remote, or choose Camera phone."
+        case "storage": s.storageWarning = String(localized: "Storage low (\(TransferStatus.shownSize(812_000_000)) free), \(3) waiting to send. Connect the remote, or choose Camera phone.")
         default: break
         }
         CaptureDiagnostics.mark("transfer: showing a diagnostics sample status (\(kind))")
@@ -237,7 +264,9 @@ final class PhotoTransferService: ObservableObject {
         guard role == .camera else { return }
         // Short enough for 2 lines beside its Change and OK buttons on a 320 pt phone (PhotoTransferTest); a long
         // name is cut in the middle on screen.
-        let text = "Photos are saved on: \(status.settings.destination.rawValue) – right for “\(what)”?"
+        // In the camera phone's language (sent to the remote as text); the log line below is English.
+        let text = String(localized: "Photos are saved on: \(status.settings.destination.shownName) – right for “\(what)”?",
+                          comment: "Reminder after loading a framing or configuration; the second argument is its name")
         CaptureDiagnostics.mark("transfer: reminder shown after loading \(what): \(status.settings.summary)")
         status.reminder = text
         sendStatus()
@@ -279,7 +308,7 @@ final class PhotoTransferService: ObservableObject {
         guard let free = values?.volumeAvailableCapacityForImportantUsage else { return }
         let warning: String?
         if status.waiting > 0, free < status.waitingBytes + Self.storageMargin {
-            warning = "Storage low (\(TransferQueue.megabytes(free)) free), \(status.waiting) waiting to send. Connect the remote, or choose Camera phone."
+            warning = String(localized: "Storage low (\(TransferStatus.shownSize(free)) free), \(status.waiting) waiting to send. Connect the remote, or choose Camera phone.")
         } else {
             warning = nil
         }
@@ -302,7 +331,9 @@ final class PhotoTransferService: ObservableObject {
               remoteAccess == .allowed, Date() >= retryNotBefore, let item = queue.pending.first else { return }
         inFlight = item.id
         let pending = queue.pending
-        status.sending = "\(item.kind.rawValue) 1 of \(pending.count)"
+        // In the camera phone's language (sent to the remote as text).
+        status.sending = item.kind == .video ? String(localized: "video 1 of \(pending.count)", comment: "Sending to the remote: item 1 of N")
+            : String(localized: "photo 1 of \(pending.count)", comment: "Sending to the remote: item 1 of N")
         sendStatus()
         CaptureDiagnostics.mark(String(format: "transfer: sending %@, attempt %d, %.0f s after it was taken; link %@",
                                        item.label, item.sendAttempts + 1, Date().timeIntervalSince(item.created),
@@ -427,17 +458,21 @@ final class PhotoTransferService: ObservableObject {
     private func refreshAccessNote() {
         guard role == .camera else { return }
         let old = status.accessNote
+        // On screen in the camera phone's language (sent to the remote as text); logged in English.
+        let note: LocalizedStringResource?
         if status.settings.destination == .cameraPhone || remoteAccess == .allowed || remoteAccess == nil {
-            status.accessNote = nil
+            note = nil
         } else {
-            let what = status.waiting > 0
-                ? "\(status.waiting) waiting to send"
-                : "Photos will wait here"
-            status.accessNote = remoteAccess == .refused
-                ? "\(what) – Photos access is off for justScope on the remote (open Settings there)"
-                : "\(what) – allow justScope to add photos on the remote"
+            let n = status.waiting
+            switch (n > 0, remoteAccess == .refused) {
+            case (true, true): note = "\(n) waiting to send – Photos access is off for justScope on the remote (open Settings there)"
+            case (true, false): note = "\(n) waiting to send – allow justScope to add photos on the remote"
+            case (false, true): note = "Photos will wait here – Photos access is off for justScope on the remote (open Settings there)"
+            case (false, false): note = "Photos will wait here – allow justScope to add photos on the remote"
+            }
         }
-        if status.accessNote != old { CaptureDiagnostics.mark("transfer: access warning \(status.accessNote ?? "cleared")") }
+        status.accessNote = note?.shown
+        if status.accessNote != old { CaptureDiagnostics.mark("transfer: access warning \(note?.english ?? "cleared")") }
     }
 
     // MARK: Both sides: messages
@@ -530,7 +565,7 @@ final class PhotoTransferService: ObservableObject {
     /// the most important first; nil when there is nothing to say. Tapping it opens "Save photos on", whose "Now"
     /// section has the full text. Final Build 5 device run 2026-12-15: the banner in the column above the photo
     /// moved and resized the photo whenever it appeared (release rule: nothing the user did not open moves it).
-    var stripLine: (text: String, level: StripLevel)? {
+    var stripLine: (text: LocalizedStringResource, level: StripLevel)? {
         // Each at most ~150 pt at the strip's smallest size (8.4 pt), measured 2026-12-15; the count and details are
         // in the sheet's "Now" section.
         let s = status
@@ -545,7 +580,8 @@ final class PhotoTransferService: ObservableObject {
         // The just-taken check's warning (ReviewRouting.swift, JustTaken) is not a transfer failure: its own short text.
         if let problem = s.problem { return (JustTaken.stripText(problem, shownOnRemote: role == .remote) ?? "Not saved on the remote", .problem) }
         if s.waiting > 0 {
-            return ("\(s.waiting) to send (\(TransferQueue.megabytes(s.waitingBytes)))\(s.sending != nil ? " · sending" : "")", .info)
+            let size = TransferStatus.shownSize(s.waitingBytes)
+            return (s.sending != nil ? "\(s.waiting) to send (\(size)) · sending" : "\(s.waiting) to send (\(size))", .info)
         }
         return nil
     }
@@ -553,15 +589,17 @@ final class PhotoTransferService: ObservableObject {
     enum StripLevel { case info, warning, problem }
 
     /// Remote: the warning for this device, while photos are sent here but it may not add them.
-    var localAccessNote: (text: String, allowButton: Bool)? {
+    var localAccessNote: (shownText: LocalizedStringResource, allowButton: Bool)? {
         guard role == .remote, status.settings.destination != .cameraPhone,
               localAccess != .authorized, localAccess != .limited else { return nil }
         let device = DeviceKind.isPad ? "iPad" : "iPhone"
-        let what = status.waiting > 0 ? "\(status.waiting) waiting on the camera phone" : "Photos will wait on the camera phone"
-        if localAccess == .notDetermined {
-            return ("\(what) – allow justScope to add photos on this \(device)", true)
+        let n = status.waiting
+        switch (n > 0, localAccess == .notDetermined) {
+        case (true, true): return ("\(n) waiting on the camera phone – allow justScope to add photos on this \(device)", true)
+        case (false, true): return ("Photos will wait on the camera phone – allow justScope to add photos on this \(device)", true)
+        case (true, false): return ("\(n) waiting on the camera phone – Photos access is off for justScope on this \(device)", false)
+        case (false, false): return ("Photos will wait on the camera phone – Photos access is off for justScope on this \(device)", false)
         }
-        return ("\(what) – Photos access is off for justScope on this \(device)", false)
     }
 
     private static func requestPhotosAccess(_ done: @escaping (Bool) -> Void) {

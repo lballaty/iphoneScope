@@ -76,10 +76,12 @@ struct ReviewCommands: Commands {
         }
     }
 
-    private func item(_ title: String, _ shortcut: ReviewShortcut, _ action: (() -> Void)?) -> some View {
-        Button(title) {
-            ReviewLog.mark("menu \(title)")
+    private func item(_ title: LocalizedStringResource, _ shortcut: ReviewShortcut, _ action: (() -> Void)?) -> some View {
+        Button {
+            ReviewLog.mark("menu \(title.english)")
             action?()
+        } label: {
+            Text(title)
         }
         .keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
         .disabled(action == nil)

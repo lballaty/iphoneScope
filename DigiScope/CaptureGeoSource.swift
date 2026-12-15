@@ -99,7 +99,23 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Short status for the Setups sheet on both phones.
+    /// `statusText` on screen, in the camera phone's language (sent to the remote as text).
+    var shownStatusText: String {
+        guard isEnabled else { return "" }
+        switch manager.authorizationStatus {
+        case .notDetermined: return String(localized: "Waiting for location permission on the camera phone.")
+        case .denied, .restricted:
+            return String(localized: "Location not allowed (or Location Services off): turn it on in Settings › Privacy & Security › Location Services › justScope. Direction (magnetic) and elevation are still recorded.")
+        default: break
+        }
+        if manager.accuracyAuthorization == .reducedAccuracy {
+            return String(localized: "Approximate location only: turn on Precise Location in Settings › justScope › Location.")
+        }
+        return positions.hasFix ? String(localized: "Recording location, direction and elevation.")
+            : String(localized: "Waiting for a position fix…")
+    }
+
+    /// Short status for the Setups sheet on both phones, in English (the log).
     var statusText: String {
         guard isEnabled else { return "" }
         switch manager.authorizationStatus {

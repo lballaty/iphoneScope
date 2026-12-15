@@ -17,7 +17,11 @@ struct BrightViewPicker: View {
     var body: some View {
         Picker(selection: stops) {
             ForEach(Array(BrightView.range), id: \.self) { s in
-                Text(s == 0 ? "Off" : "+\(s) stop\(s == 1 ? "" : "s")").tag(s)
+                if s == 0 {
+                    Text("Off", comment: "Bright view: off").tag(s)
+                } else {
+                    Text("+\(s) stops", comment: "Bright view: screen brightened by this many stops (plural)").tag(s)
+                }
             }
         } label: {
             Label("Bright view (screen only)", systemImage: "sun.max")
@@ -33,7 +37,7 @@ struct BrightViewChip: View {
 
     var body: some View {
         Button(action: ControlProbe.action("Bright view chip", onOff)) {
-            Label(BrightView.label(stops) ?? "", systemImage: "sun.max.fill")
+            Label { Text(BrightView.shownLabel(stops)) } icon: { Image(systemName: "sun.max.fill") }
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize()
@@ -42,6 +46,6 @@ struct BrightViewChip: View {
                 .background(Color.cyan, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Bright view \(BrightView.label(stops) ?? "off"), screen only. Tap to turn off")
+        .accessibilityLabel(Text("Bright view \(BrightView.shownLabel(stops)), screen only. Tap to turn off"))
     }
 }

@@ -360,7 +360,8 @@ struct RemoteScreen: View {
         .overlay(alignment: .top) {
             // Full screen only: one line, small, at the top edge (the camera's messages last 2 s).
             if fullScreen, let text = loupeNotice ?? state.message {
-                Text(text)
+                // Already in a phone's language (the camera phone's messages; the loupe notice below).
+                Text(verbatim: text)
                     .font(.caption)
                     .lineLimit(1)
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -387,7 +388,7 @@ struct RemoteScreen: View {
                     .allowsHitTesting(false)
                     .photoOverlay("countdown", userOpened: true)
             } else if fullScreen, let status = progressText(state) {
-                Text(status)
+                Text(verbatim: status)
                     .font(.caption)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(.black.opacity(0.6), in: Capsule())
@@ -665,7 +666,7 @@ struct RemoteScreen: View {
     /// The connected camera phone runs an older build: say so on the picture (and in the log).
     private func noteIfCameraCannotMoveLoupe() {
         guard link.remoteState != nil, !cameraTakesLoupeArea, loupeNotice == nil else { return }
-        let text = "The camera phone has an older version of justScope: its loupe shows the centre only.\nUpdate justScope on both devices to move it."
+        let text = String(localized: "The camera phone has an older version of justScope: its loupe shows the centre only.\nUpdate justScope on both devices to move it.")
         CaptureDiagnostics.mark("remote: loupe area not available – camera phone on an older build (centre only)")
         loupeNotice = text
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -673,10 +674,10 @@ struct RemoteScreen: View {
         }
     }
 
+    /// In this phone's language: it shares the strip with the camera phone's messages, which are text already.
     private func progressText(_ s: RemoteState) -> String? {
-        if s.isWaitingForSteady { return "Waiting until steady…" }
-        if let text = s.frameProgressText { return text }
-        return nil
+        if s.isWaitingForSteady { return String(localized: "Waiting until steady…") }
+        return s.frameProgressText?.shown
     }
 
     private func badges(_ s: RemoteState) -> some View {
@@ -695,7 +696,7 @@ struct RemoteScreen: View {
         .padding(.horizontal)
     }
 
-    private func badge(_ text: String, on: Bool) -> some View {
+    private func badge(_ text: LocalizedStringResource, on: Bool) -> some View {
         Text(text)
             .font(.caption.bold())
             .lineLimit(1)

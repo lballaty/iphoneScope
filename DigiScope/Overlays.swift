@@ -41,7 +41,7 @@ struct PictureStatusRow: View {
                     WarningStrip(warnings: warnings, onDismiss: onDismissWarning, inline: true)
                 }
                 chips(showEnhanced: true)
-                if let text = state.repeatStatusText {
+                if let text = state.repeatStatus {
                     RepeatLabel(text: text).lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
@@ -53,7 +53,7 @@ struct PictureStatusRow: View {
                 HStack(spacing: 6) { chips(showEnhanced: !overPhoto) }
                     .photoOverlay("status (shake, REC, ARMED)")
                 // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.
-                if let text = state.repeatStatusText {
+                if let text = state.repeatStatus {
                     RepeatLabel(text: text).photoOverlay("Repeat progress")
                 }
             }
@@ -109,7 +109,7 @@ struct PhotoInfoStrip: View {
     var text: String?
     /// "Save photos on" status (PhotoTransferService.stripLine), shown when there is no message; a tap opens the
     /// setting. Here, below the photo, it never moves the photo (it did from the column above, 2026-12-15).
-    var transfer: (text: String, level: PhotoTransferService.StripLevel)? = nil
+    var transfer: (text: LocalizedStringResource, level: PhotoTransferService.StripLevel)? = nil
     var onTransfer: () -> Void = {}
 
     static let height: CGFloat = 30
@@ -126,7 +126,8 @@ struct PhotoInfoStrip: View {
                     .layoutPriority(1)
                 Spacer(minLength: 4)
                 if let text {
-                    Text(text)
+                    // Already in the phone's language (CameraModel.show).
+                    Text(verbatim: text)
                         .font(.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -153,7 +154,8 @@ struct TipsBox: View {
             ForEach(tips, id: \.self) { tip in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("•")
-                    Text(tip).fixedSize(horizontal: false, vertical: true)
+                    // Already in the camera phone's language (DeviceWarning).
+                    Text(verbatim: tip).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -162,7 +164,7 @@ struct TipsBox: View {
         .padding(8)
         .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Tips: " + tips.joined(separator: " "))
+        .accessibilityLabel(Text("Tips: \(tips.joined(separator: " "))", comment: "VoiceOver: the tips of a warning"))
     }
 }
 
@@ -283,7 +285,8 @@ struct WarningStrip: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(red ? "Warning" : "Caution"): \(warning.text)")
+        .accessibilityLabel(red ? Text("Warning: \(warning.text)", comment: "VoiceOver: a red warning")
+                                : Text("Caution: \(warning.text)", comment: "VoiceOver: an amber warning"))
         .accessibilityHint("Shows the warning text")
     }
 
@@ -326,7 +329,7 @@ struct WarningStrip: View {
             Image(systemName: warning.symbol)
                 .accessibilityHidden(true)
             // Two lines: the hot-phone warning explains that the Enhanced view is off.
-            Text(warning.text)
+            Text(verbatim: warning.text)
                 .lineLimit(inline ? 1 : 2)
                 .minimumScaleFactor(inline ? 0.6 : 0.7)
                 .fixedSize(horizontal: false, vertical: true)
@@ -353,13 +356,14 @@ struct WarningStrip: View {
         .foregroundStyle(red ? Color.white : Color.black)
         .background(red ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(red ? "Warning" : "Caution"): \(warning.text)")
+        .accessibilityLabel(red ? Text("Warning: \(warning.text)", comment: "VoiceOver: a red warning")
+                                : Text("Caution: \(warning.text)", comment: "VoiceOver: an amber warning"))
     }
 }
 
 /// Blue "Repeat 3 of 30 · next 0:07 · 82%" while a Repeat run is going.
 struct RepeatLabel: View {
-    let text: String
+    let text: LocalizedStringResource
 
     var body: some View {
         Label(text, systemImage: "repeat")
@@ -377,7 +381,7 @@ struct RecordingLabel: View {
     let seconds: Int
 
     var body: some View {
-        Text(String(format: "● REC %d:%02d", seconds / 60, seconds % 60))
+        Text("● REC \(String(format: "%d:%02d", seconds / 60, seconds % 60))", comment: "Recording a video: minutes and seconds")
             .font(.caption.bold().monospacedDigit())
             .lineLimit(1)
             .fixedSize()
@@ -412,11 +416,11 @@ struct ShakeDot: View {
         }
     }
 
-    private var label: String {
+    private var label: Text {
         switch level {
-        case .still: return "Still"
-        case .settling: return "Settling"
-        case .shaking: return "Shaking"
+        case .still: return Text("Still", comment: "Steadiness of the phone")
+        case .settling: return Text("Settling", comment: "Steadiness of the phone")
+        case .shaking: return Text("Shaking", comment: "Steadiness of the phone")
         }
     }
 }
@@ -447,7 +451,7 @@ struct HistogramView: View {
             }
             .frame(width: 120, height: 44)
             if analysis.clippedFraction > 0.002 {
-                Text(String(format: "Blown %.1f%%", analysis.clippedFraction * 100))
+                Text("Blown \(ShownNumber.fixed(Double(analysis.clippedFraction) * 100, decimals: 1))%", comment: "Share of the picture that is overexposed")
                     .font(.caption2.bold())
                     .foregroundStyle(.red)
             }

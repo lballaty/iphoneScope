@@ -39,7 +39,7 @@ struct ReviewPhotoView: View {
                     .onAppear { ReviewLog.mark("photo view: index \(index) of \(library.assets.count) not available", level: .warning) }
             }
         }
-        .navigationTitle(asset.map { title($0) } ?? "")
+        .navigationTitle(asset.map { shownTitle($0) } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -92,7 +92,9 @@ struct ReviewPhotoView: View {
             revert: { confirmRevert = true })
     }
 
-    private func title(_ asset: PHAsset) -> String { "\(index + 1) of \(library.assets.count)" }
+    private func shownTitle(_ asset: PHAsset) -> String {
+        String(localized: "\(index + 1) of \(library.assets.count)", comment: "Review: photo number of the photos shown")
+    }
 
     private func actions(_ asset: PHAsset) -> some View {
         HStack(spacing: 0) {
@@ -120,7 +122,7 @@ struct ReviewPhotoView: View {
         .background(.bar)
     }
 
-    private func bar(_ label: String, _ symbol: String, id: String, key: ReviewShortcut,
+    private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
@@ -130,7 +132,7 @@ struct ReviewPhotoView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
         }
         .accessibilityIdentifier(id)
-        .accessibilityLabel(label)
+        .accessibilityLabel(Text(label))
         .reviewKey(key)
     }
 
@@ -205,21 +207,22 @@ struct ReviewInfoView: View {
                     Section("Photo") {
                         row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard) ?? "–")
                         row("Size", "\(info.pixelWidth) × \(info.pixelHeight) px")
-                        row("Edited", info.isEdited ? "Yes" : "No", id: "review.info.edited")
+                        row("Edited", info.isEdited ? String(localized: "Yes") : String(localized: "No"), id: "review.info.edited")
                     }
                     Section("Setup record") {
-                        if let caption = info.caption { Text(caption).font(.callout) }
+                        // The photo's own setup record, as it was written when the photo was taken.
+                        if let caption = info.caption { Text(verbatim: caption).font(.callout) }
                         if info.fields.isEmpty {
                             Text("This photo carries no setup record.").foregroundStyle(.secondary)
                         } else {
-                            ForEach(info.fields.keys.sorted(), id: \.self) { row($0, info.fields[$0] ?? "") }
-                            ForEach(info.framing, id: \.self) { Text($0).font(.callout) }
+                            ForEach(info.fields.keys.sorted(), id: \.self) { recordRow($0, info.fields[$0] ?? "") }
+                            ForEach(info.framing, id: \.self) { Text(verbatim: $0).font(.callout) }
                         }
                     }
                     .accessibilityIdentifier("review.info.setup")
                     Section("Location") {
                         if let c = info.location {
-                            row("Position", String(format: "%.5f, %.5f", c.latitude, c.longitude))
+                            row("Position", "\(ShownNumber.fixed(c.latitude, decimals: 5)), \(ShownNumber.fixed(c.longitude, decimals: 5))")
                             Map(initialPosition: .region(MKCoordinateRegion(center: c, latitudinalMeters: 2000, longitudinalMeters: 2000))) {
                                 Marker("", coordinate: c)
                             }
@@ -239,10 +242,22 @@ struct ReviewInfoView: View {
         .task { info = await library.info(for: asset) }
     }
 
-    private func row(_ name: String, _ value: String, id: String? = nil) -> some View {
-        LabeledContent(name) {
-            Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
+    private func row(_ name: LocalizedStringResource, _ value: String, id: String? = nil) -> some View {
+        LabeledContent {
+            Text(verbatim: value).multilineTextAlignment(.trailing).textSelection(.enabled)
                 .accessibilityIdentifier(id ?? "")
+        } label: {
+            Text(name)
+        }
+        .font(.callout)
+    }
+
+    /// A field of the photo's setup record: its name and value as recorded in the photo.
+    private func recordRow(_ name: String, _ value: String) -> some View {
+        LabeledContent {
+            Text(verbatim: value).multilineTextAlignment(.trailing).textSelection(.enabled)
+        } label: {
+            Text(verbatim: name)
         }
         .font(.callout)
     }

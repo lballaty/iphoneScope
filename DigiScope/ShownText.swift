@@ -120,3 +120,122 @@ extension ReviewSource {
         }
     }
 }
+
+extension TapAction {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .focusAndExposure: LocalizedStringResource("Focus + exposure", comment: "What a tap on the picture sets")
+        case .focusOnly: LocalizedStringResource("Focus only", comment: "What a tap on the picture sets")
+        case .exposureOnly: LocalizedStringResource("Exposure only", comment: "What a tap on the picture sets")
+        }
+    }
+}
+
+// Lines built from several settings. The English `summary` beside each stays as it is for the log.
+
+extension SavedCameraSettings {
+    /// The camera settings of a configuration, in the phone's language and number format (Setups list).
+    var shownSummary: String {
+        var parts = [String(localized: "zoom \(ShownNumber.fixed(zoom, decimals: 2))", comment: "Configuration summary")]
+        parts.append(lockedLensPosition.map { String(localized: "focus locked \(ShownNumber.fixed(Double($0), decimals: 3))", comment: "Configuration summary") }
+                     ?? String(localized: "focus auto", comment: "Configuration summary"))
+        if let d = manualDuration, let i = manualISO {
+            parts.append(String(localized: "exposure manual 1/\(ShownNumber.fixed(1 / d, decimals: 0)) s ISO \(Int(i.rounded()))", comment: "Configuration summary"))
+        } else {
+            parts.append(exposureLocked == true ? String(localized: "exposure auto, locked", comment: "Configuration summary")
+                                                : String(localized: "exposure auto", comment: "Configuration summary"))
+        }
+        parts.append(String(localized: "bias \(ShownNumber.fixed(Double(exposureBias), decimals: 1))", comment: "Configuration summary: exposure compensation"))
+        parts.append(whiteBalance == .auto ? String(localized: "WB auto", comment: "Configuration summary: white balance")
+                     : String(localized: "WB \(whiteBalance.shownName) \(Int(temperature.rounded())) K tint \(Int(tint.rounded()))", comment: "Configuration summary: white balance"))
+        parts.append(raw ? String(localized: "RAW on", comment: "Configuration summary") : String(localized: "RAW off", comment: "Configuration summary"))
+        var mode = String(localized: "mode \(captureMode.shownName)", comment: "Configuration summary: shooting mode")
+        if captureMode == .lucky { mode += " " + (luckyTarget ?? .moon).shownName.shown }
+        if captureMode == .stack, let frames = stackFrames { mode += " " + String(localized: "\(frames) frames", comment: "Configuration summary: Stack frame count") }
+        parts.append(mode)
+        parts.append(armed == true ? String(localized: "trigger \(motionTrigger.shownName) armed", comment: "Configuration summary: motion trigger")
+                     : String(localized: "trigger \(motionTrigger.shownName)", comment: "Configuration summary: motion trigger"))
+        parts.append(String(localized: "tap \((tapAction ?? .focusAndExposure).shownName)", comment: "Configuration summary: what a tap sets"))
+        parts.append(burst.keepsAll ? String(localized: "burst \(burst.shots) keep all", comment: "Configuration summary")
+                     : String(localized: "burst \(burst.shots) keep \(burst.keep)", comment: "Configuration summary"))
+        parts.append(fastShutter == true ? String(localized: "fast shutter on", comment: "Configuration summary")
+                     : String(localized: "fast shutter off", comment: "Configuration summary"))
+        parts.append(shutterLimit == nil ? String(localized: "shutter limit Any", comment: "Configuration summary: slowest auto shutter, no limit")
+                     : String(localized: "shutter limit \(ShutterLimit.label(shutterLimit))", comment: "Configuration summary: slowest auto shutter"))
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension CameraConfiguration {
+    /// `summary` on screen, in the camera phone's language (sent to the remote as text, like the English one was).
+    var shownSummary: String {
+        var parts = [camera.shownSummary]
+        parts.append(picture.isNeutral ? String(localized: "picture neutral", comment: "Configuration summary")
+                     : String(localized: "picture adjusted", comment: "Configuration summary"))
+        parts.append(repeatSettings.enabled ? String(localized: "Repeat every \(repeatSettings.interval) s", comment: "Configuration summary")
+                     : String(localized: "Repeat off", comment: "Configuration summary"))
+        if camera.captureMode == .video {
+            parts.append(stabilizeVideo ? String(localized: "stabilize on", comment: "Configuration summary: video stabilizing")
+                         : String(localized: "stabilize off", comment: "Configuration summary: video stabilizing"))
+        }
+        parts.append(viewEnhanced ? String(localized: "view Enhanced", comment: "Configuration summary: live view")
+                     : String(localized: "view Original", comment: "Configuration summary: live view"))
+        if nightMode { parts.append(String(localized: "night mode", comment: "Configuration summary")) }
+        if let timer {
+            let label = timer == CameraModel.steadyDelay ? String(localized: "Steady", comment: "Timer: wait until the phone is steady")
+                : timer == 0 ? String(localized: "off", comment: "Timer off") : String(localized: "\(timer) s", comment: "Timer seconds")
+            parts.append(String(localized: "timer \(label)", comment: "Configuration summary: shutter timer"))
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension SetupsState {
+    /// A setting name from `changedItems` (English, from the camera phone) on screen; an unknown one as it is.
+    static func shownItem(_ item: String) -> String {
+        switch item {
+        case "armed": String(localized: "armed", comment: "Setting changed since the configuration was loaded")
+        case "burst": String(localized: "burst", comment: "Setting changed since the configuration was loaded")
+        case "Enhanced/Original": String(localized: "Enhanced/Original", comment: "Setting changed since the configuration was loaded")
+        case "EV": String(localized: "EV", comment: "Setting changed since the configuration was loaded")
+        case "exposure lock": String(localized: "exposure lock", comment: "Setting changed since the configuration was loaded")
+        case "exposure": String(localized: "exposure", comment: "Setting changed since the configuration was loaded")
+        case "fast shutter": String(localized: "fast shutter", comment: "Setting changed since the configuration was loaded")
+        case "focus": String(localized: "focus", comment: "Setting changed since the configuration was loaded")
+        case "high-speed burst": String(localized: "high-speed burst", comment: "Setting changed since the configuration was loaded")
+        case "Lucky target": String(localized: "Lucky target", comment: "Setting changed since the configuration was loaded")
+        case "mode": String(localized: "mode", comment: "Setting changed since the configuration was loaded")
+        case "night mode": String(localized: "night mode", comment: "Setting changed since the configuration was loaded")
+        case "picture adjustments": String(localized: "picture adjustments", comment: "Setting changed since the configuration was loaded")
+        case "pre-capture": String(localized: "pre-capture", comment: "Setting changed since the configuration was loaded")
+        case "RAW": String(localized: "RAW", comment: "Setting changed since the configuration was loaded")
+        case "Repeat": String(localized: "Repeat", comment: "Setting changed since the configuration was loaded")
+        case "shutter limit": String(localized: "shutter limit", comment: "Setting changed since the configuration was loaded")
+        case "stabilize video": String(localized: "stabilize video", comment: "Setting changed since the configuration was loaded")
+        case "stack frames": String(localized: "stack frames", comment: "Setting changed since the configuration was loaded")
+        case "tap": String(localized: "tap", comment: "Setting changed since the configuration was loaded")
+        case "timer": String(localized: "timer", comment: "Setting changed since the configuration was loaded")
+        case "trigger": String(localized: "trigger", comment: "Setting changed since the configuration was loaded")
+        case "white balance": String(localized: "white balance", comment: "Setting changed since the configuration was loaded")
+        case "zoom": String(localized: "zoom", comment: "Setting changed since the configuration was loaded")
+        default: item
+        }
+    }
+}
+
+extension SetupLibrary {
+    /// A framing field's label on screen: a default label in the phone's language, a user's own as typed.
+    static func shownLabel(_ label: String, index i: Int) -> String {
+        guard defaultLabels.indices.contains(i), label == defaultLabels[i] else { return label }
+        return shownDefaultLabels[i]
+    }
+
+    /// `defaultLabels` in the phone's language (same order).
+    static var shownDefaultLabels: [String] {
+        [String(localized: "Scope", comment: "Framing field: the telescope or spotting scope"),
+         String(localized: "Eyepiece", comment: "Framing field"),
+         String(localized: "Magnification", comment: "Framing field"),
+         String(localized: "Adapter", comment: "Framing field: the phone adapter on the eyepiece"),
+         String(localized: "Notes", comment: "Framing field")]
+    }
+}

@@ -25,6 +25,13 @@ enum BrightView {
     }
 
     /// "Bright +2" for chips and logs; nil when off.
+    /// The chip's text on screen ("Bright +2"), in the phone's language; `label` stays English for the log.
+    static func shownLabel(_ stops: Int) -> LocalizedStringResource {
+        let s = clamped(stops)
+        return s > 0 ? LocalizedStringResource("Bright +\(s)", comment: "Bright view chip: screen brightened by this many stops")
+            : LocalizedStringResource("off", comment: "Bright view: off")
+    }
+
     static func label(_ stops: Int) -> String? {
         let s = clamped(stops)
         return s > 0 ? "Bright +\(s)" : nil

@@ -15,6 +15,7 @@
 //                /tmp/reviewrouting-check
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08): strip texts are translatable
 //
 
 import CoreGraphics
@@ -87,8 +88,12 @@ gate(missing.contains("NOT in Photos on the camera phone 10.0 s after saving (11
 
 print("\n== Warning on the strip below the photo (since Build 5 95e4534)")
 let camWarn = JustTaken.warning(.cameraPhone), remWarn = JustTaken.warning(.remote)
-let s1 = JustTaken.stripText(camWarn, shownOnRemote: false), s2 = JustTaken.stripText(camWarn, shownOnRemote: true)
-let s3 = JustTaken.stripText(remWarn, shownOnRemote: true), s4 = JustTaken.stripText(remWarn, shownOnRemote: false)
+// The strip texts are translatable (Build 7); here, with no translation, they read as the English source.
+func stripText(_ problem: String, shownOnRemote: Bool) -> String? {
+    JustTaken.stripText(problem, shownOnRemote: shownOnRemote).map { String(localized: $0) }
+}
+let s1 = stripText(camWarn, shownOnRemote: false), s2 = stripText(camWarn, shownOnRemote: true)
+let s3 = stripText(remWarn, shownOnRemote: true), s4 = stripText(remWarn, shownOnRemote: false)
 gate(s1 == "Last photo not in Photos" && s3 == "Last photo not in Photos", "own device: \(s1 ?? "nil") / \(s3 ?? "nil")")
 gate(s2 == "Not in camera phone's Photos" && s4 == "Not in the remote's Photos", "other device named: \(s2 ?? "nil") / \(s4 ?? "nil")")
 gate([s1, s2, s3, s4].allSatisfy { ($0?.count ?? 99) <= 30 }, "every strip text within 30 characters (strip's longest line)")

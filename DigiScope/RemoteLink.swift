@@ -260,7 +260,28 @@ struct RemoteState: Codable, Equatable {
         return .shutter(delay: delay)
     }
 
-    /// "Repeat 3 of 30 · next 0:07 · 82%" (count-limited) or "Repeat 3 · 1:20 of 10:00 · …".
+    /// "Repeat 3 of 30 · next 0:07 · 82%" (count-limited) or "Repeat 3 · 1:20 of 10:00 · …", on screen.
+    var repeatStatus: LocalizedStringResource? {
+        guard isRepeating else { return nil }
+        let s = repeatSettings
+        var parts: [String] = []
+        if s.limitCount {
+            parts.append(String(localized: "Repeat \(repeatShots) of \(s.count)", comment: "Repeat run: photo number of total"))
+        } else {
+            parts.append(String(localized: "Repeat \(repeatShots)", comment: "Repeat run: photo number"))
+        }
+        if s.limitTime {
+            parts.append(String(localized: "\(RepeatSettings.clock(repeatElapsed)) of \(RepeatSettings.clock(s.minutes * 60))",
+                                comment: "Repeat run: time elapsed of total, as clock times"))
+        }
+        if let next = repeatNextIn {
+            parts.append(String(localized: "next \(RepeatSettings.clock(next))", comment: "Repeat run: time to the next photo"))
+        }
+        if let battery = batteryPercent { parts.append("\(battery)%") }
+        return "\(parts.joined(separator: " · "))"
+    }
+
+    /// The same in English (the assistants read it; their texts are not translated yet).
     var repeatStatusText: String? {
         guard isRepeating else { return nil }
         let s = repeatSettings
@@ -279,7 +300,7 @@ struct RemoteState: Codable, Equatable {
     }
 
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
-    var frameProgressText: String? {
+    var frameProgressText: LocalizedStringResource? {
         if let d = darkProgress { return "Dark frame \(d) of \(DarkFrames.frameCount)" }
         guard let n = burstProgress else { return nil }
         switch captureMode {
