@@ -1,0 +1,161 @@
+//
+// File: DigiScope/FitSegments.swift
+// Description: The app's segmented control (Build 7 step 3), replacing SwiftUI's segmented Picker wherever a row of
+//              choices must fit a 320 pt phone in every language. UISegmentedControl cuts long labels ("Jed… Skl…" in
+//              the Czech run, 2026-12-15) and gives every segment the same width. Here:
+//              - segment widths follow their labels (the space is shared out in proportion to each label's width);
+//              - a label that does not fit is drawn smaller, down to 75 % (1, 0.875, 0.75), then wraps to 2 lines at
+//                75 % inside the same row height;
+//              - a label that still does not fit is logged: "layout self-check FAILED: segment label …", with the
+//                label, the width and the language, so a translation that does not fit fails the language runs;
+//              - each segment is a button with the selected trait and "N of M" for VoiceOver; the row carries the
+//                accessibility identifier its Picker had (UI tests find it by identifier, segments by label).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-10)
+// Created: 2026-12-15
+//
+import SwiftUI
+import UIKit
+
+/// One choice of a FitSegments row.
+struct FitSegment<Value: Hashable>: Identifiable {
+    let value: Value
+    let label: LocalizedStringResource
+    /// A symbol instead of a text (the timer's "Steady" hand); `label` is then read by VoiceOver.
+    var systemImage: String? = nil
+    var id: Value { value }
+}
+
+struct FitSegments<Value: Hashable>: View {
+    /// The row's name for VoiceOver ("Mode", "Panel").
+    let title: LocalizedStringResource
+    @Binding var selection: Value
+    let segments: [FitSegment<Value>]
+    /// The identifier the row's Picker had ("tapActionPicker"); also "segments.<id>" for generic test lookups.
+    var identifier: String? = nil
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    static var height: CGFloat { 32 }
+    /// The smallest a label is drawn before it wraps.
+    static var floor: CGFloat { 0.75 }
+
+    var body: some View {
+        ProportionalRow {
+            ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
+                segmentButton(segment, index: index)
+            }
+        }
+        .padding(2)
+        .frame(height: Self.height)
+        .background(Capsule().fill(Color(.tertiarySystemFill)))
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(title))
+        .accessibilityIdentifier(identifier ?? "segments.\(title.key)")
+    }
+
+    private func segmentButton(_ segment: FitSegment<Value>, index: Int) -> some View {
+        let selected = segment.value == selection
+        return Button {
+            selection = segment.value
+        } label: {
+            FitLabel(segment: segment, selected: selected)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .background {
+                    if selected {
+                        Capsule().fill(Color(.systemGray3)).shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(segment.label))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(Text("\(index + 1) of \(segments.count)", comment: "VoiceOver: position of a choice in a row of choices"))
+        .accessibilityIdentifier(segment.label.key)
+    }
+}
+
+/// A segment's label: full size, then 87.5 % and 75 % on one line, then 2 lines at 75 %; checked after layout.
+private struct FitLabel<Value: Hashable>: View {
+    let segment: FitSegment<Value>
+    let selected: Bool
+
+    var body: some View {
+        if let symbol = segment.systemImage {
+            Image(systemName: symbol).font(.footnote.weight(.semibold))
+        } else {
+            let text = segment.label.shown
+            ViewThatFits(in: .horizontal) {
+                line(text, scale: 1)
+                line(text, scale: 0.875)
+                line(text, scale: FitSegments<Value>.floor)
+                Text(verbatim: text)
+                    .font(.system(size: Self.size * FitSegments<Value>.floor, weight: weight))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.9)
+            }
+            .padding(.horizontal, 4)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                FitSegmentCheck.check(text, width: width - 8, size: Self.size * FitSegments<Value>.floor, weight: weight)
+            }
+        }
+    }
+
+    /// The size UISegmentedControl uses (13 pt), following Dynamic Type like the footnote style.
+    static var size: CGFloat { UIFont.preferredFont(forTextStyle: .footnote).pointSize }
+    private var weight: Font.Weight { selected ? .semibold : .medium }
+
+    private func line(_ text: String, scale: CGFloat) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: Self.size * scale, weight: weight))
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
+/// Shares the row's width out in proportion to each segment's natural width (its label at full size), so a long
+/// label gets more room than "5s"; every segment gets at least its share of 36 pt.
+private struct ProportionalRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let natural = subviews.map { $0.sizeThatFits(.unspecified).width + 16 }
+        let width = proposal.width ?? natural.reduce(0, +)
+        return CGSize(width: width, height: proposal.height ?? FitSegments<Int>.height - 4)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let natural = subviews.map { max($0.sizeThatFits(.unspecified).width + 16, 36) }
+        let total = natural.reduce(0, +)
+        let extra = bounds.width - total
+        var x = bounds.minX
+        for (index, subview) in subviews.enumerated() {
+            // Room to spare is shared equally (as today's control looks); too little room is shared in proportion.
+            let width = extra >= 0 ? natural[index] + extra / CGFloat(subviews.count)
+                : bounds.width * natural[index] / max(total, 1)
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width
+        }
+    }
+}
+
+/// The self-check: a label that needs more than 2 lines at the floor size in its segment is cut off. Logged once per
+/// label and width (main thread), like BannerFitCheck; a run's log then shows every label that does not fit.
+enum FitSegmentCheck {
+    private static var checked: Set<String> = []
+
+    static func check(_ text: String, width: CGFloat, size: CGFloat, weight: Font.Weight) {
+        guard width > 1, checked.insert("\(text)|\(Int(width))").inserted else { return }
+        let font = UIFont.systemFont(ofSize: size, weight: weight == .semibold ? .semibold : .medium)
+        let words = text.split(separator: " ").map(String.init)
+        let longestWord = words.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let rect = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                   options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                   attributes: [.font: font], context: nil)
+        let lines = Int(ceil(rect.height / font.lineHeight - 0.01))
+        let language = Locale.preferredLanguages.first ?? "?"
+        if lines > 2 || longestWord > width + 0.5 {
+            CaptureDiagnostics.mark("layout self-check FAILED: segment label \"\(text)\" does not fit \(Int(width)) pt even at 75 % on 2 lines (language \(language))")
+        }
+    }
+}

@@ -34,11 +34,10 @@ struct PhotoDestinationSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Save photos on", selection: Binding(get: { settings.destination },
-                                                                set: { d in set { $0.destination = d } })) {
-                        ForEach(PhotoDestination.allCases, id: \.self) { Text($0.shownName).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    FitSegments(title: "Save photos on", selection: Binding(get: { settings.destination },
+                                                                            set: { d in set { $0.destination = d } }),
+                                segments: PhotoDestination.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+                                identifier: "destinationPicker")
                     .disabled(!connected)
                 } header: {
                     Text("Save photos on")

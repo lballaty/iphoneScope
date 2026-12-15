@@ -77,10 +77,8 @@ struct ControlPanel: View {
         VStack(spacing: 10) {
             // ControlProbe: each control registers the closure it holds, for the all-controls
             // device test (diagnostics only; does nothing otherwise).
-            Picker("Panel", selection: ControlProbe.binding("Panel", $tab)) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.shownName).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            FitSegments(title: "Panel", selection: ControlProbe.binding("Panel", $tab),
+                        segments: Tab.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "panelTabs")
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -265,14 +263,12 @@ struct ControlPanel: View {
             if let tap = state.tapAction {
                 HStack {
                     Text("Tap").font(.caption).foregroundStyle(.secondary)
-                    Picker("Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
-                                                                       Binding(get: { tap }, set: { send(.setTapAction($0)) }))) {
-                        Text("Focus + expo").tag(TapAction.focusAndExposure)
-                        Text("Focus").tag(TapAction.focusOnly)
-                        Text("Expo").tag(TapAction.exposureOnly)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("tapActionPicker")
+                    FitSegments(title: "Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
+                                                                                   Binding(get: { tap }, set: { send(.setTapAction($0)) })),
+                                segments: [FitSegment(value: TapAction.focusAndExposure, label: "Focus + expo"),
+                                           FitSegment(value: TapAction.focusOnly, label: "Focus"),
+                                           FitSegment(value: TapAction.exposureOnly, label: "Expo")],
+                                identifier: "tapActionPicker")
                 }
             }
         }
@@ -299,16 +295,13 @@ struct ControlPanel: View {
 
     private var exposurePanel: some View {
         VStack(spacing: 10) {
-            Picker("Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: probeScope, Binding(
+            FitSegments(title: "Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: probeScope, Binding(
                 get: { state.isManualExposure },
                 set: { manual in
                     send(manual ? .setManualExposure(duration: state.exposureDuration, iso: state.iso) : .autoExposure)
                 }
-            ))) {
-                Text("Auto").tag(false)
-                Text("Manual").tag(true)
-            }
-            .pickerStyle(.segmented)
+            )), segments: [FitSegment(value: false, label: "Auto"), FitSegment(value: true, label: "Manual")],
+               identifier: "exposureModePicker")
 
             if state.isManualExposure {
                 // Shutter on a log scale: equal slider steps = equal stops.
@@ -344,19 +337,14 @@ struct ControlPanel: View {
                     HStack {
                         Text("Slowest").font(.caption).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.7)
-                        Picker("Slowest auto shutter", selection: Binding(
+                        FitSegments(title: "Slowest auto shutter", selection: Binding(
                             get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
-                            set: { send(.setShutterLimit(ShutterLimit.choices[$0])) })) {
-                            ForEach(ShutterLimit.choices.indices, id: \.self) { i in
-                                if let limit = ShutterLimit.choices[i] {
-                                    Text(verbatim: ShutterLimit.label(limit)).tag(i)
-                                } else {
-                                    Text("Any", comment: "Slowest auto shutter: no limit").tag(i)
-                                }
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("shutterLimitPicker")
+                            set: { send(.setShutterLimit(ShutterLimit.choices[$0])) }),
+                                    segments: ShutterLimit.choices.indices.map { i in
+                                        FitSegment(value: i, label: ShutterLimit.choices[i].map { "\(ShutterLimit.label($0))" }
+                                                   ?? LocalizedStringResource("Any", comment: "Slowest auto shutter: no limit"))
+                                    },
+                                    identifier: "shutterLimitPicker")
                     }
                 }
             }
@@ -379,10 +367,8 @@ struct ControlPanel: View {
 
     private func colourPanel(_ view: ColourView) -> some View {
         VStack(spacing: 10) {
-            Picker("Colour view", selection: ControlProbe.binding("Colour view", scope: probeScope, $colourView)) {
-                ForEach(ColourView.allCases, id: \.self) { Text($0.shownName).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            FitSegments(title: "Colour view", selection: ControlProbe.binding("Colour view", scope: probeScope, $colourView),
+                        segments: ColourView.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "colourViewPicker")
 
             switch view {
             case .whiteBalance: whiteBalanceView
@@ -402,11 +388,9 @@ struct ControlPanel: View {
         return VStack(spacing: 6) {
             HStack {
                 Text("Haze").frame(width: 76, alignment: .leading)
-                Picker("Haze", selection: ControlProbe.binding("Haze", scope: probeScope,
-                                                               Binding(get: { p.haze }, set: { level in update { $0.haze = level } }))) {
-                    ForEach(HazeLevel.allCases, id: \.self) { Text($0.shownName).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                FitSegments(title: "Haze", selection: ControlProbe.binding("Haze", scope: probeScope,
+                                                                           Binding(get: { p.haze }, set: { level in update { $0.haze = level } })),
+                            segments: HazeLevel.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "hazePicker")
             }
             HStack(spacing: 8) {
                 Text("Detail \(p.detail) · Contrast \(p.contrast > 0 ? "+" : "")\(p.contrast) · Shadows \(p.shadows) · Highlights \(p.highlights)")
@@ -435,7 +419,7 @@ struct ControlPanel: View {
 
     private var whiteBalanceView: some View {
         VStack(spacing: 10) {
-            Picker("White balance", selection: ControlProbe.binding("White balance", scope: probeScope, Binding(
+            FitSegments(title: "White balance", selection: ControlProbe.binding("White balance", scope: probeScope, Binding(
                 get: { state.whiteBalance },
                 set: { mode in
                     switch mode {
@@ -447,10 +431,8 @@ struct ControlPanel: View {
                         openMore("Manual white balance chosen")
                     }
                 }
-            ))) {
-                ForEach(WhiteBalanceMode.allCases, id: \.self) { Text($0.shownName).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            )), segments: WhiteBalanceMode.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+               identifier: "whiteBalancePicker")
 
             HStack(spacing: 8) {
                 let kelvin = ShownNumber.fixed(Double(state.temperature), decimals: 0)
@@ -539,12 +521,11 @@ struct ControlPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(width: 48, alignment: .leading)
-                Picker("Motion trigger", selection: ControlProbe.binding("Trigger", scope: probeScope,
-                                                                         Binding(get: { state.motionTrigger },
-                                                                                 set: { send(.setMotionTrigger($0)) }))) {
-                    ForEach(MotionSensitivity.allCases, id: \.self) { Text($0.shownName).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                FitSegments(title: "Motion trigger", selection: ControlProbe.binding("Trigger", scope: probeScope,
+                                                                                     Binding(get: { state.motionTrigger },
+                                                                                             set: { send(.setMotionTrigger($0)) })),
+                            segments: MotionSensitivity.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+                            identifier: "triggerPicker")
                 // Armed: an on/off button (lit when on) so it fits beside the trigger at 320 pt.
                 Toggle(isOn: ControlProbe.binding("Armed", scope: probeScope, enabled: state.motionTrigger != .off,
                                                   Binding(get: { state.isArmed }, set: { send(.setArmed($0)) }))) {
@@ -688,22 +669,20 @@ struct ControlPanel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 60, alignment: .leading)
-            Picker("Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
-                                                                   Binding(get: { state.luckyTarget ?? .moon },
-                                                                           set: { send(.setLuckyTarget($0)) }))) {
-                ForEach(LuckyImaging.Target.allCases, id: \.self) { Text($0.shownName).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            FitSegments(title: "Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
+                                                                               Binding(get: { state.luckyTarget ?? .moon },
+                                                                                       set: { send(.setLuckyTarget($0)) })),
+                        segments: LuckyImaging.Target.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+                        identifier: "luckyTargetPicker")
             .disabled(state.isCapturing)
         }
     }
 
     private var modePicker: some View {
-        Picker("Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
-                                                       Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
-            ForEach(CaptureMode.offered(cameraHasLucky: state.luckyTarget != nil), id: \.self) { Text($0.shownName).tag($0) }
-        }
-        .pickerStyle(.segmented)
+        FitSegments(title: "Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
+                                                                   Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) })),
+                    segments: CaptureMode.offered(cameraHasLucky: state.luckyTarget != nil).map { FitSegment(value: $0, label: $0.shownName) },
+                    identifier: "modePicker")
         .disabled(state.isRecording || state.isRepeating)
         .accessibilityLabel("Mode")
     }
@@ -810,13 +789,10 @@ struct ControlPanel: View {
             // The timer takes whatever width is left, so the row fits any screen, including
             // Display Zoom (320 pt wide). "Steady" is a hand symbol, the same one the shutter
             // shows while it waits; the word does not fit its segment on a 390 pt phone.
-            Picker("Timer", selection: ControlProbe.binding("Timer", $timerSeconds)) {
-                Text("Off").tag(0)
-                Text("2s").tag(2)
-                Text("5s").tag(5)
-                Image(systemName: "hand.raised").tag(CameraModel.steadyDelay).accessibilityLabel("Steady")
-            }
-            .pickerStyle(.segmented)
+            FitSegments(title: "Timer", selection: ControlProbe.binding("Timer", $timerSeconds),
+                        segments: [FitSegment(value: 0, label: "Off"), FitSegment(value: 2, label: "2s"), FitSegment(value: 5, label: "5s"),
+                                   FitSegment(value: CameraModel.steadyDelay, label: "Steady", systemImage: "hand.raised")],
+                        identifier: "timerPicker")
             .frame(maxWidth: .infinity)
             ShutterButton(state: state) { send(state.shutterCommand(delay: timerSeconds)) }
             // Last-photo thumbnail (remote) or an empty slot of the same width.
