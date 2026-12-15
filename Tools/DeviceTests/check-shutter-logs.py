@@ -16,6 +16,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): fast-single-8-precapture
 #               (pre-capture 1 s: every press taken, each live frame saved once)
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): any step read back within
+#               400 ms of an unasked lens move is a problem
 import json
 import re
 import sys
@@ -166,6 +168,13 @@ def main():
     problems, report = [], []
     added = 0
     for name, w in windows(cam).items():
+        # Any step: a readback within 400 ms of the lens moving on its own caught it moving (final Build 5 device
+        # run 2026-12-15, C29-tap-loupe-focus-and-expo: an autofocus scan ran 1.4 s after "locked").
+        rb = next((i for i, e in enumerate(w) if e["event"].startswith(f"controls test step {name} readback")), None)
+        if rb is not None:
+            moved = [e for e in w[:rb] if "focus: lens moved while locked" in e["event"]]
+            if moved and w[rb].get("ms", 0) - moved[-1].get("ms", 0) < 400:
+                problems.append(f"{name}: read back while the lens was still moving (last move {w[rb].get('ms', 0) - moved[-1].get('ms', 0)} ms before)")
         if "-fast-" in name or name.endswith("repeat-3-with-timelapse"):
             later = []
             if w:
