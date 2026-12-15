@@ -4,8 +4,8 @@
 **Description:** What the local MCP connector (build 5, AI assistants phase 1) is, how to build it, how to add it to Claude Code, Claude Desktop and the ChatGPT desktop app, what it may and may not do, and how it is tested. Status: **test network only** (the phones' Network.framework link has no encryption yet). Stages A (camera control), B (logs) and C (photos) are built; device check pending.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 **Created:** 2026-12-12
-**Last Updated:** 2026-12-12
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-assist)
+**Last Updated:** 2026-12-15
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-07): on the shared, dual-era protocol code
 
 ## What it is
 
@@ -15,6 +15,11 @@
 Claude Code / Claude Desktop / ChatGPT desktop ──stdio (MCP)──▶ justscope-connector ──link (Wi-Fi)──▶ camera phone
 ```
 
+- **Shared protocol code (since 2026-12-15).** The MCP layer is the one the Mac app's connector uses (`DigiScope/Connector/ConnectorServer.swift`, compiled unchanged).
+  - It is dual-era: `initialize` for 2025-11-25 and earlier, and per-request `_meta` for 2026-07-28 with `server/discover`.
+  - Every refusal is structured, and every call writes one always-on line.
+  - The tools, answers, rate limit and `--test-network` refusal are unchanged.
+  - `Tools/MacConnector/check-both-eras.py` checks both eras. The move is its own commit, so it can be reverted alone.
 - **Same answers as Siri.** Every tool calls the same handler as the matching App Intent (`DigiScope/AssistantControl.swift`, compiled into the connector unchanged), so the answer is word for word what Siri says, for example "Zoom 3.0× (was 1.0×)."
 - **The link code is the app's own.** `DigiScope/NWLink.swift` is compiled unchanged (worker-fieldlink's link; wire format in `Design/Link-Transports.md`). The connector's message types are small mirrors of the app's, checked against the app's declarations by `Tools/MacConnector/check-wire-contract.py`.
 - **The camera phone logs who asked.** Each command carries the source "Claude (Mac connector)" (or "ChatGPT (Mac connector)", "Gemini (Mac connector)", "Assistant (Mac connector)", from the assistant's client name), and the camera phone writes "asked by Claude (Mac connector)" next to it. No device, camera or connector ID is written anywhere.
