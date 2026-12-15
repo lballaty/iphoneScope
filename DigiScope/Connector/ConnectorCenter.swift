@@ -60,7 +60,7 @@ final class ConnectorCenter: ObservableObject {
 
     /// Stop as the server reads it, from any thread. Kept here rather than read back from UserDefaults, where a
     /// launch argument for the same key would hide a Stop pressed during that launch.
-    private static let stopLock = NSLock()
+    nonisolated private static let stopLock = NSLock()
     nonisolated(unsafe) private static var stoppedNow = false
     nonisolated static var isStopped: Bool {
         get { stopLock.lock(); defer { stopLock.unlock() }; return stoppedNow }
