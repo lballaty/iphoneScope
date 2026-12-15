@@ -24,7 +24,9 @@ final class SimulatorCompatibilityTests: XCTestCase {
         assertEnhancedRoundTrip()
         openSetups()
         let saveNew = app.buttons["Save current settings as new…"]
-        if !saveNew.isHittable { app.swipeUp() }
+        // One swipe was not enough on the iPhone SE (667 pt) with several saved setups listed (2026-12-15 gates):
+        // scroll as the saved rows are, until the button is fully in view.
+        revealSetupRow(saveNew)
         XCTAssertTrue(saveNew.waitForExistence(timeout: 5))
         saveNew.tap()
         let name = "Z UI compatibility \(UUID().uuidString.prefix(6))"
