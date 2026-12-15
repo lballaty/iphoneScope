@@ -97,7 +97,7 @@ final class ConnectorCenter: ObservableObject {
     func makeServer() -> ConnectorServer {
         let runner = ConnectorReviewRunner(source: ConnectorPhotoKitSource(), appVersion: Self.appVersion,
                                            approver: { [approvals] request in await approvals.ask(request) })
-        let server = ConnectorServer(runner: runner, appVersion: Self.appVersion,
+        let server = ConnectorServer(toolSet: ConnectorReviewToolSet(), runner: runner, appVersion: Self.appVersion,
                                      stopped: { ConnectorCenter.isStopped },
                                      log: { text in Task { @MainActor in CaptureDiagnostics.mark(text) } })
         server.onCall = { [weak self] record in

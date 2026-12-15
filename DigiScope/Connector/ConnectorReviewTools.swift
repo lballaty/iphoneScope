@@ -115,9 +115,9 @@ final class ConnectorReviewRunner: ConnectorToolRunner {
         self.approver = approver
     }
 
-    func run(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput {
+    func run(name: String, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput {
         let photo = arguments.strings["photo"] ?? ""
-        switch tool.name {
+        switch name {
         case "review_status": return await reviewStatus()
         case "list_recent_photos":
             return try await listPhotos(source: arguments.strings["source"] ?? "recent", limit: arguments.integers["limit"] ?? 20)
@@ -146,11 +146,11 @@ final class ConnectorReviewRunner: ConnectorToolRunner {
             let p = try await source.revert(photo)
             return ConnectorToolOutput(text: "Back to the original: \(Self.describe(p)).", structured: ["photo": Self.json(p)])
         default:
-            throw ConnectorToolFailure(code: "not_built", message: "\(tool.name) is not available in this version of justScope.")
+            throw ConnectorToolFailure(code: "not_built", message: "\(name) is not available in this version of justScope.")
         }
     }
 
-    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome {
+    func approve(name: String, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome {
         let id = arguments.strings["photo"] ?? ""
         let p: ConnectorPhotoSummary
         do {
@@ -161,7 +161,7 @@ final class ConnectorReviewRunner: ConnectorToolRunner {
             return .failed(code: "internal", message: "justScope could not find the photo: \(error.localizedDescription)")
         }
         guard let approver else { return .refused }
-        return await approver(ConnectorApprovalRequest(client: client, tool: tool.name, photoTaken: p.taken,
+        return await approver(ConnectorApprovalRequest(client: client, tool: name, photoTaken: p.taken,
                                                        photoWidth: p.width, photoHeight: p.height, photoRef: String(id.prefix(8))))
     }
 
@@ -240,10 +240,10 @@ final class ConnectorReviewRunner: ConnectorToolRunner {
 /// The helper's stand-in when the app is not open: every tool fails fast with app_not_running (the policy still
 /// decides first, so a refused tool is refused the same way as in the app, and nothing is asked).
 final class ConnectorAppNotRunningRunner: ConnectorToolRunner {
-    func run(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput {
+    func run(name: String, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput {
         throw ConnectorToolFailure.appNotRunning
     }
-    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome {
+    func approve(name: String, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome {
         .failed(code: ConnectorToolFailure.appNotRunning.code, message: ConnectorToolFailure.appNotRunning.message)
     }
 }

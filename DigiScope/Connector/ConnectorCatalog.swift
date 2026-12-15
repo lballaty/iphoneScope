@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the reversible
 //               tools (open_photo, flag_photo, reject_photo, apply_edit) and revert_edit, which always asks; boolean
 //               and number arguments; "at least one of" rule
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-07): served through
+//               ConnectorReviewToolSet (the shared server serves Build 5's camera tools the same way)
 //
 
 import Foundation
@@ -175,4 +177,18 @@ enum ConnectorCatalog {
     static func tool(named name: String) -> ConnectorTool? { tools.first { $0.name == name } }
     static var listed: [ConnectorTool] { tools.filter(\.listed) }
     static var listJSON: [[String: Any]] { listed.map(\.listEntry) }
+}
+
+/// The Mac app's review tools as the shared server serves them; ConnectorPolicy.decide is their one classifier.
+struct ConnectorReviewToolSet: ConnectorToolSet {
+    var serverName: String { ConnectorCatalog.serverName }
+    var serverTitle: String? { nil }
+    var instructions: String {
+        "justScope's photos on this Mac: review_status first, then list_recent_photos and get_setup_record. open_photo shows a photo to the user; flag_photo, reject_photo and apply_edit change it reversibly; revert_edit is confirmed by the user in justScope. Deleting, sharing and sending photos are not available to assistants."
+    }
+    var listJSON: [[String: Any]] { ConnectorCatalog.listJSON }
+    func decide(tool name: String, arguments: Any?, stopped: Bool) -> ConnectorDecision {
+        ConnectorPolicy.decide(tool: name, arguments: arguments, stopped: stopped)
+    }
+    var plainLogValues: Set<String> { Set(ConnectorCatalog.sources) }
 }

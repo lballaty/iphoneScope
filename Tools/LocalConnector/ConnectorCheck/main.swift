@@ -115,7 +115,8 @@ var stoppedSwitch = false
 var recent = ConnectorRecentCalls()
 let recentLock = NSLock()
 let runner = ConnectorReviewRunner(source: source, appVersion: "1.0 (6)", approver: { await approvals.ask($0) })
-let server = ConnectorServer(runner: runner, appVersion: "1.0 (6)", stopped: { stoppedSwitch }, log: logged)
+let reviewTools = ConnectorReviewToolSet()
+let server = ConnectorServer(toolSet: reviewTools, runner: runner, appVersion: "1.0 (6)", stopped: { stoppedSwitch }, log: logged)
 server.onCall = { r in recentLock.lock(); recent.add(r); recentLock.unlock() }
 
 func json(_ line: String?) -> [String: Any] {
@@ -329,7 +330,7 @@ gate(outcomes[1] == .allowed && outcomes[2] == .refused && outcomes[3] == .stopp
 gate(logLines.contains { $0.contains("connector: Stop: 1 approval(s) answered as refused") }, "Stop logged")
 // Stop while a revert waits, through the server.
 let stopQueue = ConnectorApprovalQueue(timeout: 30, log: logged)
-let stopServer = ConnectorServer(runner: ConnectorReviewRunner(source: source, appVersion: "1.0 (6)", approver: { await stopQueue.ask($0) }),
+let stopServer = ConnectorServer(toolSet: reviewTools, runner: ConnectorReviewRunner(source: source, appVersion: "1.0 (6)", approver: { await stopQueue.ask($0) }),
                                  appVersion: "1.0 (6)", log: logged)
 DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { stopQueue.stopAll() }
 let stoppedRevert = json(blocking { await stopServer.handle(line: callLine(40, "revert_edit", ["photo": secondID], modern: true), session: modern) })
@@ -438,7 +439,7 @@ final class Helper {
 }
 
 // The app's side shares the runner (same source, same approvals), like the app's one server.
-let hostServer = ConnectorServer(runner: runner, appVersion: "1.0 (6)", log: logged)
+let hostServer = ConnectorServer(toolSet: reviewTools, runner: runner, appVersion: "1.0 (6)", log: logged)
 var host = ConnectorSocketHost(path: socketPath, server: hostServer, log: logged)
 do { try host.start() } catch { gate(false, "host starts: \(error)") }
 gate(FileManager.default.fileExists(atPath: socketPath), "host listening at a \(socketPath.utf8.count)-byte socket path")

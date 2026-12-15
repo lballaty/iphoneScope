@@ -84,7 +84,7 @@ func viaApp(_ line: String) throws -> String? {
     return answer
 }
 
-let localServer = ConnectorServer(runner: ConnectorAppNotRunningRunner(), appVersion: "helper", log: { note($0) })
+let localServer = ConnectorServer(toolSet: ConnectorReviewToolSet(), runner: ConnectorAppNotRunningRunner(), appVersion: "helper", log: { note($0) })
 let localSession = ConnectorSession()
 let input = ConnectorLineReader(fd: STDIN_FILENO)
 note("started (socket \(socketPath.map { "\($0.utf8.count) bytes" } ?? "none"))")

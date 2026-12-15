@@ -9,36 +9,13 @@
 // Created: 2026-12-15
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): number and
 //               boolean arguments, "at least one of" (apply_edit)
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-07): the decision
+//               types moved to ConnectorServer.swift; ConnectorReviewToolSet (ConnectorCatalog.swift) serves this policy
 //
 
 import Foundation
 
-enum ConnectorDecision: Equatable {
-    /// Runs, with these checked arguments (defaults filled in).
-    case run(ConnectorArguments)
-    /// Asks in the app first (Allow / Don't allow).
-    case ask(ConnectorArguments)
-    /// Never runs. `code` is machine-readable, `reason` is for the user.
-    case refuse(code: String, reason: String)
-
-    /// For the always-on log line and the response's _meta. An asked call's answer then says how it was
-    /// answered ("asked:allowed", "asked:refused", "asked:timeout", "asked:stopped").
-    var logText: String {
-        switch self {
-        case .run: return "ran"
-        case .ask: return "asks"
-        case .refuse(let code, _): return "refused:\(code)"
-        }
-    }
-}
-
-/// Checked arguments, by type (the catalogue's rules have no other types).
-struct ConnectorArguments: Equatable {
-    var strings: [String: String] = [:]
-    var integers: [String: Int] = [:]
-    var numbers: [String: Double] = [:]
-    var booleans: [String: Bool] = [:]
-}
+// ConnectorDecision and ConnectorArguments live in ConnectorServer.swift (shared by every connector's tool set).
 
 enum ConnectorPolicy {
     /// - Parameters:

@@ -1,26 +1,84 @@
 //
 // File: DigiScope/Connector/ConnectorServer.swift
-// Description: The local connector's MCP server (Design/Mac-Local-Connector.md §4.4): JSON-RPC 2.0, one message per
-//              line, dual-era. It answers `initialize` for the handshake versions (2025-11-25 and earlier), and modern
-//              requests carrying `_meta` "io.modelcontextprotocol/protocolVersion" for 2026-07-28, plus the required
-//              `server/discover`. Every tool call goes through ConnectorPolicy.decide (the only classifier) and
-//              writes one always-on line: "connector: <tool> client= args= decision= ms= result=". Every refusal is
-//              structured (a JSON-RPC error with data.code, or a tool result with isError and structuredContent) and
-//              logged. The same code runs in the Mac app (behind the app-group socket), in the helper when the app
-//              is not open, and in the Mac checks. Pure Foundation.
+// Description: The MCP server shared by justScope's connectors (Design/Mac-Local-Connector.md §4.4): JSON-RPC 2.0, one
+//              message per line, dual-era. It answers `initialize` for the handshake versions (2025-11-25 and earlier),
+//              and modern requests carrying `_meta` "io.modelcontextprotocol/protocolVersion" for 2026-07-28, plus the
+//              required `server/discover`. What it serves comes from a ConnectorToolSet (its tool list, its one
+//              classifier and its instructions): the Mac app's review tools (ConnectorReviewToolSet, policy
+//              ConnectorPolicy.decide) and Build 5's camera connector (Tools/MacConnector, MacConnectorToolSet). Every
+//              tool call goes through the tool set's decide and writes one always-on line:
+//              "connector: <tool> client= args= decision= ms= result=". Every refusal is structured (a JSON-RPC error
+//              with data.code, or a tool result with isError and structuredContent) and logged. Tools may answer with
+//              pictures (MCP image content). This file and ConnectorApprovals.swift hold no tool of their own, so any
+//              connector can compile them. Pure Foundation.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 // Created: 2026-12-15
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): "asks" calls
 //               wait for the app's approval (allowed, not allowed, timed out, stopped; each a structured answer);
 //               every call reported to onCall for the connector screen
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-07): serves any
+//               ConnectorToolSet (Build 5's MacConnector moved onto it); image content; the decision types live here
 //
 
 import Foundation
 
-/// A tool's answer: text for the assistant to read, and the same facts as structured content.
+// MARK: Decisions (made by a tool set's one classifier)
+
+enum ConnectorDecision: Equatable {
+    /// Runs, with these checked arguments (defaults filled in).
+    case run(ConnectorArguments)
+    /// Asks in the app first (Allow / Don't allow).
+    case ask(ConnectorArguments)
+    /// Never runs. `code` is machine-readable, `reason` is for the user.
+    case refuse(code: String, reason: String)
+
+    /// For the always-on log line and the response's _meta. An asked call's answer then says how it was
+    /// answered ("asked:allowed", "asked:refused", "asked:timeout", "asked:stopped").
+    var logText: String {
+        switch self {
+        case .run: return "ran"
+        case .ask: return "asks"
+        case .refuse(let code, _): return "refused:\(code)"
+        }
+    }
+}
+
+/// Checked arguments, by type, and the client's arguments as sent (for tools that check their own).
+struct ConnectorArguments: Equatable {
+    var strings: [String: String] = [:]
+    var integers: [String: Int] = [:]
+    var numbers: [String: Double] = [:]
+    var booleans: [String: Bool] = [:]
+    var raw: [String: Any] = [:]
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.strings == b.strings && a.integers == b.integers && a.numbers == b.numbers && a.booleans == b.booleans
+            && NSDictionary(dictionary: a.raw).isEqual(to: b.raw)
+    }
+}
+
+/// What a server offers: its tools, its one classifier, and how it introduces itself.
+protocol ConnectorToolSet {
+    var serverName: String { get }
+    /// serverInfo.title (nil: none).
+    var serverTitle: String? { get }
+    var instructions: String { get }
+    /// The tools/list entries.
+    var listJSON: [[String: Any]] { get }
+    /// The only classifier for this tool set.
+    func decide(tool name: String, arguments: Any?, stopped: Bool) -> ConnectorDecision
+    /// Argument values the log may show as they are (the tools' fixed choices); any other text shows as its length.
+    var plainLogValues: Set<String> { get }
+}
+
+// MARK: Running tools
+
+/// A tool's answer: text for the assistant to read, the same facts as structured content (empty: none), and
+/// pictures (JPEG, as MCP image content).
 struct ConnectorToolOutput {
     var text: String
     var structured: [String: Any]
+    var images: [Data] = []
 }
 
 /// A tool that could not answer, with a machine-readable code and the reason in the user's words.
@@ -29,11 +87,11 @@ struct ConnectorToolFailure: Error {
     var message: String
 }
 
-/// What runs the tools (the review module in the app; a stand-in in the helper and the checks).
+/// What runs the tools (the review module in the app; Build 5's camera tools; stand-ins in the helper and checks).
 protocol ConnectorToolRunner: AnyObject {
-    func run(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput
+    func run(name: String, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput
     /// Ask the user in the app (Allow / Don't allow), naming the assistant, the action and the photo.
-    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome
+    func approve(name: String, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome
 }
 
 /// One client connection's state (the handshake era keeps its negotiated version here).
@@ -49,20 +107,30 @@ final class ConnectorServer {
     static let clientInfoKey = "io.modelcontextprotocol/clientInfo"
     static let serverInfoKey = "io.modelcontextprotocol/serverInfo"
     static let decisionKey = "com.justscope/decision"
-    static let instructions = "justScope's photos on this Mac: review_status first, then list_recent_photos and get_setup_record. open_photo shows a photo to the user; flag_photo, reject_photo and apply_edit change it reversibly; revert_edit is confirmed by the user in justScope. Deleting, sharing and sending photos are not available to assistants."
 
+    let toolSet: ConnectorToolSet
     let runner: ConnectorToolRunner
     let appVersion: String
     let log: (String) -> Void
     let stopped: () -> Bool
     /// Every tools/call, for the app's list of recent requests (no photo ids).
     var onCall: ((ConnectorCallRecord) -> Void)?
+    /// The client's own name as it introduced itself (Build 5 marks camera commands with it).
+    var onClientName: ((String?) -> Void)?
 
-    init(runner: ConnectorToolRunner, appVersion: String, stopped: @escaping () -> Bool = { false }, log: @escaping (String) -> Void) {
+    init(toolSet: ConnectorToolSet, runner: ConnectorToolRunner, appVersion: String, stopped: @escaping () -> Bool = { false },
+         log: @escaping (String) -> Void) {
+        self.toolSet = toolSet
         self.runner = runner
         self.appVersion = appVersion
         self.stopped = stopped
         self.log = log
+    }
+
+    private var serverInfo: [String: Any] {
+        var info: [String: Any] = ["name": toolSet.serverName, "version": appVersion]
+        if let title = toolSet.serverTitle { info["title"] = title }
+        return info
     }
 
     // MARK: One message in, at most one message out
@@ -98,7 +166,10 @@ final class ConnectorServer {
                                   data: ["code": "unsupported_version", "supported": Self.modernVersions, "requested": version])
             }
             modern = true
-            if let info = meta?[Self.clientInfoKey] as? [String: Any] { session.client = Self.clientLabel(info["name"]) }
+            if let info = meta?[Self.clientInfoKey] as? [String: Any] {
+                session.client = Self.clientLabel(info["name"])
+                onClientName?(info["name"] as? String)
+            }
         } else if session.legacyVersion == nil && method != "server/discover" {
             log("connector: \(method) client=\(session.client) decision=refused:no_protocol_version")
             return Self.error(id: id, code: -32600, message: "No protocol version: send initialize first, or put \(Self.versionKey) in _meta.",
@@ -110,13 +181,13 @@ final class ConnectorServer {
             return Self.result(id: id, modern: true, [
                 "supportedVersions": Self.modernVersions,
                 "capabilities": ["tools": ["listChanged": false]],
-                "_meta": [Self.serverInfoKey: ["name": ConnectorCatalog.serverName, "version": appVersion]],
-                "instructions": Self.instructions,
+                "_meta": [Self.serverInfoKey: serverInfo],
+                "instructions": toolSet.instructions,
             ])
         case "ping":
             return Self.result(id: id, modern: modern, [:])
         case "tools/list":
-            return Self.result(id: id, modern: modern, ["tools": ConnectorCatalog.listJSON])
+            return Self.result(id: id, modern: modern, ["tools": toolSet.listJSON])
         case "tools/call":
             return await call(id: id, params: params, modern: modern, session: session)
         default:
@@ -129,13 +200,16 @@ final class ConnectorServer {
         let asked = params["protocolVersion"] as? String
         let version = asked.flatMap { Self.legacyVersions.contains($0) ? $0 : nil } ?? Self.legacyVersions[0]
         session.legacyVersion = version
-        if let info = params["clientInfo"] as? [String: Any] { session.client = Self.clientLabel(info["name"]) }
+        if let info = params["clientInfo"] as? [String: Any] {
+            session.client = Self.clientLabel(info["name"])
+            onClientName?(info["name"] as? String)
+        }
         log("connector: initialize client=\(session.client) era=handshake version=\(version) asked=\(asked?.prefix(20) ?? "none")")
         return Self.result(id: id, modern: false, [
             "protocolVersion": version,
             "capabilities": ["tools": ["listChanged": false]],
-            "serverInfo": ["name": ConnectorCatalog.serverName, "version": appVersion],
-            "instructions": Self.instructions,
+            "serverInfo": serverInfo,
+            "instructions": toolSet.instructions,
         ])
     }
 
@@ -148,10 +222,10 @@ final class ConnectorServer {
             return Self.error(id: id, code: -32602, message: "tools/call needs a tool name.", data: ["code": "bad_arguments", "decision": "refused:bad_arguments"])
         }
         let rawArguments = params["arguments"]
-        let decision = ConnectorPolicy.decide(tool: name, arguments: rawArguments, stopped: stopped())
+        let decision = toolSet.decide(tool: name, arguments: rawArguments, stopped: stopped())
         let shortName = String(name.prefix(40))
         func line(_ decisionText: String, _ result: String) {
-            log("connector: \(shortName) client=\(session.client) args=\(Self.summary(rawArguments)) decision=\(decisionText) ms=\(Int(Date().timeIntervalSince(start) * 1000)) result=\(result)")
+            log("connector: \(shortName) client=\(session.client) args=\(Self.summary(rawArguments, plain: toolSet.plainLogValues)) decision=\(decisionText) ms=\(Int(Date().timeIntervalSince(start) * 1000)) result=\(result)")
             onCall?(ConnectorCallRecord(time: start, client: session.client, tool: shortName, decision: decisionText, result: result))
         }
 
@@ -164,10 +238,9 @@ final class ConnectorServer {
             return Self.toolResult(id: id, modern: modern, text: reason, structured: ["error": code, "reason": reason],
                                    isError: true, decision: decision.logText)
         case .run(let arguments), .ask(let arguments):
-            guard let tool = ConnectorCatalog.tool(named: name) else { return nil }   // decide() refused unknown names
             var decisionText = decision.logText
             if case .ask = decision {
-                let outcome = await runner.approve(tool, arguments, client: session.client)
+                let outcome = await runner.approve(name: name, arguments, client: session.client)
                 decisionText = outcome.logText
                 if outcome != .allowed {
                     let code: String, reason: String
@@ -183,9 +256,10 @@ final class ConnectorServer {
                 }
             }
             do {
-                let output = try await runner.run(tool, arguments)
+                let output = try await runner.run(name: name, arguments)
                 line(decisionText, "ok")
-                return Self.toolResult(id: id, modern: modern, text: output.text, structured: output.structured, isError: false, decision: decisionText)
+                return Self.toolResult(id: id, modern: modern, text: output.text, structured: output.structured, images: output.images,
+                                       isError: false, decision: decisionText)
             } catch let failure as ConnectorToolFailure {
                 line(decisionText, "error:\(failure.code)")
                 return Self.toolResult(id: id, modern: modern, text: failure.message, structured: ["error": failure.code, "reason": failure.message],
@@ -207,13 +281,13 @@ final class ConnectorServer {
         return encode(["jsonrpc": "2.0", "id": id, "result": body])
     }
 
-    static func toolResult(id: Any, modern: Bool, text: String, structured: [String: Any], isError: Bool, decision: String) -> String {
-        result(id: id, modern: modern, [
-            "content": [["type": "text", "text": text]],
-            "structuredContent": structured,
-            "isError": isError,
-            "_meta": [decisionKey: decision],
-        ])
+    static func toolResult(id: Any, modern: Bool, text: String, structured: [String: Any], images: [Data] = [],
+                           isError: Bool, decision: String) -> String {
+        var content: [[String: Any]] = [["type": "text", "text": text]]
+        content += images.map { ["type": "image", "data": $0.base64EncodedString(), "mimeType": "image/jpeg"] }
+        var body: [String: Any] = ["content": content, "isError": isError, "_meta": [decisionKey: decision]]
+        if !structured.isEmpty { body["structuredContent"] = structured }
+        return result(id: id, modern: modern, body)
     }
 
     static func error(id: Any, code: Int, message: String, data: [String: Any]) -> String {
@@ -242,9 +316,9 @@ final class ConnectorServer {
         return "other"
     }
 
-    /// The arguments as the log shows them: numbers and the catalogue's choices as given, photo ids cut to
-    /// 8 characters, any other text as its length only.
-    static func summary(_ arguments: Any?) -> String {
+    /// The arguments as the log shows them: numbers, booleans and the tool set's fixed choices as given, photo ids
+    /// cut to 8 characters, any other text as its length only.
+    static func summary(_ arguments: Any?, plain: Set<String>) -> String {
         guard let arguments, !(arguments is NSNull) else { return "{}" }
         guard let dict = arguments as? [String: Any] else { return "invalid" }
         let parts = dict.keys.sorted().map { key -> String in
@@ -253,7 +327,7 @@ final class ConnectorServer {
             case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return "\(k)=\(n.boolValue)"
             case let n as NSNumber: return "\(k)=\(n)"
             case let s as String where key == "photo": return "\(k)=\(s.prefix(8))"
-            case let s as String where ConnectorCatalog.sources.contains(s): return "\(k)=\(s)"
+            case let s as String where plain.contains(s): return "\(k)=\(s)"
             case let s as String: return "\(k)=‹text \(s.count)›"
             default: return "\(k)=‹other›"
             }
