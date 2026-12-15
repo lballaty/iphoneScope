@@ -6,6 +6,9 @@
 //              problem, when storage is getting low, or after a setup is loaded (reminder).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): no banner in the column above
+//               the photo (it moved the photo): TransferReminder over the control panel, TransferStripLine in the strip
+//               below the photo; fit checks per kind (reminder 2 lines, strip 1 line)
 //
 
 import SwiftUI
@@ -149,62 +152,85 @@ struct LocalAccessLine: View {
 enum BannerFitCheck {
     private static var checked: Set<String> = []
 
-    /// Lines the text needs at `width` pt, at the smallest size the banner allows.
-    static func linesNeeded(_ text: String, width: CGFloat) -> Int {
+    /// Smallest text size of the strip line (as PhotoInfoStrip's messages); the reminder allows 0.8.
+    static let stripScale: CGFloat = 0.7
+
+    /// The reminder with its typed name shortened to “…” (the name may be cut on screen; the rest must fit).
+    static func withoutName(_ text: String) -> String {
+        text.replacingOccurrences(of: "“[^”]*”", with: "“…”", options: .regularExpression)
+    }
+
+    /// Lines the text needs at `width` pt, at the smallest size allowed (`scale` of caption).
+    static func linesNeeded(_ text: String, width: CGFloat, scale: CGFloat = 0.8) -> Int {
         let base = UIFont.preferredFont(forTextStyle: .caption1)
-        let font = base.withSize(base.pointSize * 0.8)
+        let font = base.withSize(base.pointSize * scale)
         let rect = (text as NSString).boundingRect(with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude),
                                                     options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                     attributes: [.font: font], context: nil)
         return Int(ceil(rect.height / font.lineHeight - 0.01))
     }
 
-    static func check(_ text: String, width: CGFloat) {
-        guard width > 0, checked.insert("\(text)|\(Int(width))").inserted else { return }
-        let lines = linesNeeded(text, width: width)
-        if lines > 2 {
-            CaptureDiagnostics.mark("layout self-check FAILED: transfer banner needs \(lines) lines at \(Int(width)) pt (2 shown), cut off: \"\(text)\"")
+    static func check(_ text: String, width: CGFloat, lines allowed: Int, scale: CGFloat = 0.8, what: String) {
+        guard width > 0, checked.insert("\(what)|\(text)|\(Int(width))").inserted else { return }
+        let lines = linesNeeded(text, width: width, scale: scale)
+        if lines > allowed {
+            CaptureDiagnostics.mark("layout self-check FAILED: transfer banner (\(what)) needs \(lines) lines at \(Int(width)) pt (\(allowed) shown), cut off: \"\(text)\"")
         } else {
-            CaptureDiagnostics.mark("transfer banner shown at \(Int(width)) pt (\(lines) line\(lines == 1 ? "" : "s")): \"\(text)\"")
+            CaptureDiagnostics.mark("transfer banner shown at \(Int(width)) pt (\(what), \(lines) line\(lines == 1 ? "" : "s")): \"\(text)\"")
         }
     }
 }
 
-struct TransferBanner: View {
+/// After a configuration is loaded: where photos are saved, with Change and OK. Shown over the top edge of the
+/// control panel (never in the column above the photo, where it moved and resized the photo: final Build 5 device
+/// run 2026-12-15), until OK or Change. Two lines at most; a long configuration name is cut in the middle.
+struct TransferReminder: View {
     @ObservedObject var service = PhotoTransferService.shared
     var openSettings: () -> Void
 
     var body: some View {
-        let status = service.status
-        if service.isRemote, service.localAccessNote != nil, status.reminder == nil {
-            // This device may not add photos yet: its own line, with the way to fix it.
-            LocalAccessLine().padding(.horizontal)
-        } else if let reminder = status.reminder {
+        if let reminder = service.status.reminder {
             HStack(spacing: 8) {
-                Text(reminder).lineLimit(2).minimumScaleFactor(0.8)
+                Text(reminder)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .minimumScaleFactor(0.8)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                        // The fixed words must fit; a long typed name is cut in the middle on purpose.
+                        BannerFitCheck.check(BannerFitCheck.withoutName(reminder), width: width, lines: 2, what: "reminder")
+                    }
                 Spacer(minLength: 4)
-                Button("Change", action: openSettings)
+                Button("Change") {
+                    service.dismissReminder()
+                    openSettings()
+                }
                 Button("OK") { service.dismissReminder() }
             }
             .font(.caption)
             .padding(8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
             .background(Color.blue.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
-            .padding(.horizontal)
-        } else if let text = status.storageWarning ?? status.accessNote ?? status.problem ?? status.waitingText {
-            let shown = status.sending.map { "\(text) · sending \($0)" } ?? text
-            Button(action: openSettings) {
-                Text(shown)
-                    .font(.caption)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .foregroundStyle(status.storageWarning != nil || status.accessNote != nil ? .orange : status.problem != nil ? .red : .secondary)
-                    .frame(maxWidth: .infinity)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
-                        BannerFitCheck.check(shown, width: width)
-                    }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal)
         }
+    }
+}
+
+/// The transfer line in the strip below the photo (PhotoInfoStrip), from PhotoTransferService.stripLine.
+struct TransferStripLine: View {
+    let text: String
+    let level: PhotoTransferService.StripLevel
+    var open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            Text(text)
+                .font(.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(BannerFitCheck.stripScale)
+                .foregroundStyle(level == .problem ? .red : level == .warning ? .orange : .secondary)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                    BannerFitCheck.check(text, width: width, lines: 1, scale: BannerFitCheck.stripScale, what: "strip")
+                }
+        }
+        .buttonStyle(.plain)
     }
 }

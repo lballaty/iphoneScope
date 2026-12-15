@@ -12,6 +12,8 @@
 //               "Save photos on" menu item, sheet and banner
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip in the release's strip
 //               and full-screen row; Assist (feat/assist 8fa7610) merged onto the Astro release
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): no transfer banner above the
+//               photo; its status in the strip, the reminder over the panel
 //
 
 import AVKit
@@ -328,8 +330,9 @@ struct CameraScreen: View {
         let _ = registerProbe()
         VStack(spacing: 0) {
             if !fullScreen {
+                // Nothing else in this column: whatever appears here moves and resizes the photo (the transfer
+                // banner did, final Build 5 device run 2026-12-15). Transfer status is in the strip below the photo.
                 topBar
-                TransferBanner { showPhotoDestination = true }
             }
             ZStack {
                 ZStack {
@@ -481,8 +484,11 @@ struct CameraScreen: View {
                                onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                onBrightOff: { camera.handle(.setViewBoost(0)) },
-                               text: camera.message ?? progressText)
+                               text: camera.message ?? progressText,
+                               transfer: transfer.stripLine,
+                               onTransfer: { showPhotoDestination = true })
                 ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
+                    .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
                     .padding(.horizontal)
                     .padding(.bottom)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }

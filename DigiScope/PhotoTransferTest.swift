@@ -10,6 +10,8 @@
 //              "transfer test:" mark, ending in "PASS n/n" or "FAIL".
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): fit of the strip line (1 line)
+//               and the reminder (2 lines) instead of the removed banner
 //
 
 import Foundation
@@ -154,16 +156,23 @@ enum PhotoTransferTest {
         check(!sc.photosPromptRequested(), "self-check: Photos prompt right after Continue passes")
         sc.reset()
 
-        // Banner fit (BannerFitCheck): the longest real texts fit 2 lines on a 320 pt phone (288 pt after the
-        // banner's side padding); a text too long for it is caught (text measuring is safe off the main thread).
-        let longest = ["Storage low (99999.9 MB free), 999 waiting to send. Connect the remote, or choose Camera phone.",
-                       "999 items waiting to send (99999.9 MB) · sending photo 1 of 999"]
-        for text in longest {
-            let lines = BannerFitCheck.linesNeeded(text, width: 288)
-            check(lines <= 2, "banner: \(lines) line(s) at 288 pt: \(text)")
+        // Fit (BannerFitCheck), on a 320 pt phone (final Build 5 device run 2026-12-15: the banner above the photo moved
+        // the photo, and one text needed 3 lines at 288 pt). The strip line below the photo: one line in 170 pt (the room beside its chips) at its
+        // smallest size. The reminder over the panel: 2 lines in 170 pt (288 pt less its Change and OK buttons), with
+        // the typed name shortened (it is cut in the middle on screen). Text measuring is safe off the main thread.
+        let stripLongest = ["999 to send (99999.9 MB) · sending", "Storage low for waiting photos", "Allow Photos on the remote",
+                            "Allow Photos on this iPhone", "Photos off on the remote", "Not saved on the remote"]
+        for text in stripLongest {
+            let lines = BannerFitCheck.linesNeeded(text, width: 170, scale: BannerFitCheck.stripScale)
+            check(lines <= 1, "strip: \(lines) line(s) at 170 pt: \(text)")
         }
+        let reminder = BannerFitCheck.withoutName("Photos are saved on: Camera phone – right for “a very long configuration name”?")
+        check(reminder.contains("“…”"), "reminder: the typed name is left out of the fit check")
+        check(BannerFitCheck.linesNeeded(reminder, width: 170) <= 2, "reminder: 2 lines at 170 pt: \(reminder)")
         let tooLong = String(repeating: "Storage low, photos waiting to send, connect the remote. ", count: 3)
-        check(BannerFitCheck.linesNeeded(tooLong, width: 288) > 2, "banner: a text too long for 2 lines is caught")
+        check(BannerFitCheck.linesNeeded(tooLong, width: 288) > 2, "fit check: a text too long for 2 lines is caught")
+        check(BannerFitCheck.linesNeeded("Photos will wait here – allow justScope to add photos on the remote", width: 150,
+                                         scale: BannerFitCheck.stripScale) > 1, "fit check: the old one-line-too-long text is caught")
 
         let total = passed + failed.count
         CaptureDiagnostics.mark(failed.isEmpty

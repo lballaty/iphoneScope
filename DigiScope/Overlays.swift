@@ -8,6 +8,7 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): status row, warnings and messages in a strip below the photo; on it only in full screen (icons); overlay reports
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Bright view chip in the status row
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip with the other chips, in the strip and in full screen
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): the "Save photos on" line in the strip
 //
 
 import SwiftUI
@@ -106,6 +107,10 @@ struct PhotoInfoStrip: View {
     var onBrightOff: () -> Void = {}
     /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
     var text: String?
+    /// "Save photos on" status (PhotoTransferService.stripLine), shown when there is no message; a tap opens the
+    /// setting. Here, below the photo, it never moves the photo (it did from the column above, 2026-12-15).
+    var transfer: (text: String, level: PhotoTransferService.StripLevel)? = nil
+    var onTransfer: () -> Void = {}
 
     static let height: CGFloat = 30
 
@@ -127,6 +132,8 @@ struct PhotoInfoStrip: View {
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(.secondary)
                         .photoOverlay("message")
+                } else if let transfer {
+                    TransferStripLine(text: transfer.text, level: transfer.level, open: onTransfer)
                 }
             }
             .padding(.horizontal, 8)
