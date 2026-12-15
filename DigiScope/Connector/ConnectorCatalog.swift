@@ -7,6 +7,9 @@
 //              instead of "unknown tool". Pure Foundation: compiled into the app, the helper and the Mac checks.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the reversible
+//               tools (open_photo, flag_photo, reject_photo, apply_edit) and revert_edit, which always asks; boolean
+//               and number arguments; "at least one of" rule
 //
 
 import Foundation
@@ -25,8 +28,11 @@ enum ConnectorToolClass: String {
 
 /// One argument's rule, checked by ConnectorPolicy before anything runs.
 enum ConnectorArgument {
-    case choice([String], defaultValue: String)
+    /// One of the values; nil default: left out when not given.
+    case choice([String], defaultValue: String?)
     case integer(min: Int, max: Int, defaultValue: Int)
+    case number(min: Double, max: Double)
+    case boolean
     case photoID
 }
 
@@ -40,6 +46,8 @@ struct ConnectorTool {
     let required: [String]
     /// Why the tool is refused (refused class only).
     var refusal: String = ""
+    /// At least one of these arguments must be given (apply_edit: at least one edit).
+    var requiresAnyOf: [String] = []
 
     var listed: Bool { toolClass != .refused }
 
@@ -48,15 +56,22 @@ struct ConnectorTool {
         for a in arguments {
             switch a.rule {
             case .choice(let values, let d):
-                properties[a.name] = ["type": "string", "enum": values, "default": d, "description": a.about]
+                var p: [String: Any] = ["type": "string", "enum": values, "description": a.about]
+                if let d { p["default"] = d }
+                properties[a.name] = p
             case .integer(let lo, let hi, let d):
                 properties[a.name] = ["type": "integer", "minimum": lo, "maximum": hi, "default": d, "description": a.about]
+            case .number(let lo, let hi):
+                properties[a.name] = ["type": "number", "minimum": lo, "maximum": hi, "description": a.about]
+            case .boolean:
+                properties[a.name] = ["type": "boolean", "description": a.about]
             case .photoID:
                 properties[a.name] = ["type": "string", "minLength": 1, "maxLength": 200, "description": a.about]
             }
         }
         var schema: [String: Any] = ["type": "object", "properties": properties, "additionalProperties": false]
         if !required.isEmpty { schema["required"] = required }
+        if !requiresAnyOf.isEmpty { schema["minProperties"] = required.count + 1 }
         return schema
     }
 
@@ -65,7 +80,7 @@ struct ConnectorTool {
         ["title": title,
          "readOnlyHint": toolClass == .read,
          "destructiveHint": toolClass == .asks || toolClass == .refused,
-         "idempotentHint": toolClass == .read,
+         "idempotentHint": toolClass != .refused,
          "openWorldHint": false]
     }
 
@@ -99,6 +114,54 @@ enum ConnectorCatalog {
             title: "Photo's setup record",
             description: "The setup record justScope wrote into a photo when it was taken (scope, eyepiece, adapter, magnification, framing fields, capture place and settings), as the review module's info sheet shows it. Read-only.",
             toolClass: .read,
+            arguments: [("photo", .photoID, "A photo id from list_recent_photos")],
+            required: ["photo"]),
+        ConnectorTool(
+            name: "open_photo",
+            title: "Show a photo",
+            description: "Shows a photo in justScope on this Mac, for the user to look at. Returns no picture. Changes nothing in Photos.",
+            toolClass: .reversible,
+            arguments: [("photo", .photoID, "A photo id from list_recent_photos")],
+            required: ["photo"]),
+        ConnectorTool(
+            name: "flag_photo",
+            title: "Flag or unflag a photo",
+            description: "Flags a photo (Photos' Favourite) or removes the flag. Reversible: call again with flagged false.",
+            toolClass: .reversible,
+            arguments: [("photo", .photoID, "A photo id from list_recent_photos"),
+                        ("flagged", .boolean, "true to flag, false to remove the flag")],
+            required: ["photo", "flagged"]),
+        ConnectorTool(
+            name: "reject_photo",
+            title: "Reject or keep a photo",
+            description: "Marks a photo as rejected in justScope, or keeps it. Nothing is deleted: the user deletes rejected photos in justScope. Reversible: call again with rejected false.",
+            toolClass: .reversible,
+            arguments: [("photo", .photoID, "A photo id from list_recent_photos"),
+                        ("rejected", .boolean, "true to reject, false to keep")],
+            required: ["photo", "rejected"]),
+        ConnectorTool(
+            name: "apply_edit",
+            title: "Edit a photo",
+            description: "Applies justScope's own edits to a photo, the same as its editor: only the values given change, the others stay as they are. Photos keeps the original, so the edit can be reverted (revert_edit, which the user confirms in justScope).",
+            toolClass: .reversible,
+            arguments: [("photo", .photoID, "A photo id from list_recent_photos"),
+                        ("exposure_ev", .number(min: -3, max: 3), "Exposure in EV, -3 to 3"),
+                        ("temperature_k", .number(min: -3000, max: 3000), "White balance shift in kelvin, -3000 to 3000 (positive is warmer)"),
+                        ("tint", .number(min: -100, max: 100), "Tint, -100 to 100 (positive is more magenta)"),
+                        ("vignette", .number(min: 0, max: 1), "Scope vignette correction, 0 to 1"),
+                        ("colour_fringe", .number(min: -10, max: 10), "Lateral colour fringe correction, per mille, -10 to 10"),
+                        ("sharpening", .number(min: 0, max: 2), "Sharpening, 0 to 2"),
+                        ("noise_reduction", .number(min: 0, max: 0.2), "Noise reduction, 0 to 0.2"),
+                        ("straighten_degrees", .number(min: -45, max: 45), "Straighten in degrees, -45 to 45"),
+                        ("haze", .choice(["off", "low", "high"], defaultValue: nil), "Haze filter: off, low or high")],
+            required: ["photo"],
+            requiresAnyOf: ["exposure_ev", "temperature_k", "tint", "vignette", "colour_fringe", "sharpening",
+                            "noise_reduction", "straighten_degrees", "haze"]),
+        ConnectorTool(
+            name: "revert_edit",
+            title: "Revert a photo to its original",
+            description: "Removes every edit from a photo and goes back to the original in Photos. The user is asked in justScope every time; without an answer within a minute it is not done.",
+            toolClass: .asks,
             arguments: [("photo", .photoID, "A photo id from list_recent_photos")],
             required: ["photo"]),
         ConnectorTool(name: "delete_photo", title: "Delete photo", description: "", toolClass: .refused, arguments: [], required: [],

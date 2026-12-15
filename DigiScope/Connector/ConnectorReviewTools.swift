@@ -1,13 +1,19 @@
 //
 // File: DigiScope/Connector/ConnectorReviewTools.swift
-// Description: The first slice of the local connector's tools (Design/Mac-Local-Connector.md §3a), all read-only:
-//              review_status, list_recent_photos and get_setup_record. They read through ConnectorPhotoSource:
-//              in the app the review module's own PhotoKit code (ConnectorPhotoKitSource.swift), in the checks a
-//              fake. Each answer is text for the assistant plus the same facts as structured content. Photo ids are
-//              PhotoKit's local identifiers (opaque, this Mac only). The capture place is reported as present or
-//              not, never as coordinates (first version: status and small facts only). Pure Foundation.
+// Description: The local connector's review tools (Design/Mac-Local-Connector.md §3a):
+//              - read: review_status, list_recent_photos, get_setup_record;
+//              - reversible: open_photo (shows it in the app, returns no picture), flag_photo (Photos' Favourite),
+//                reject_photo (justScope's mark; nothing deleted), apply_edit (the review module's own
+//                non-destructive edits; only the values given change);
+//              - asks: revert_edit (the user answers in the app; see ConnectorApprovals.swift).
+//              They read and change photos through ConnectorPhotoSource: in the app the review module's own PhotoKit
+//              code (ConnectorPhotoKitSource.swift), in the checks a fake. Each answer is text for the assistant plus
+//              the same facts as structured content. Photo ids are PhotoKit's local identifiers (opaque, this Mac
+//              only). The capture place is reported as present or not, never as coordinates. Pure Foundation.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): open_photo,
+//               flag_photo, reject_photo, apply_edit, revert_edit and the approval request
 //
 
 import Foundation
@@ -40,13 +46,49 @@ struct ConnectorSetupRecord {
     var hasPlace: Bool
 }
 
-/// Where the tools read photos from.
+/// apply_edit's values; nil leaves that edit as it is.
+struct ConnectorEditChange: Equatable {
+    var exposureEV: Double?
+    var temperatureK: Double?
+    var tint: Double?
+    var vignette: Double?
+    var colourFringe: Double?
+    var sharpening: Double?
+    var noiseReduction: Double?
+    var straightenDegrees: Double?
+    /// "off", "low" or "high".
+    var haze: String?
+
+    init(_ a: ConnectorArguments) {
+        exposureEV = a.numbers["exposure_ev"]
+        temperatureK = a.numbers["temperature_k"]
+        tint = a.numbers["tint"]
+        vignette = a.numbers["vignette"]
+        colourFringe = a.numbers["colour_fringe"]
+        sharpening = a.numbers["sharpening"]
+        noiseReduction = a.numbers["noise_reduction"]
+        straightenDegrees = a.numbers["straighten_degrees"]
+        haze = a.strings["haze"]
+    }
+}
+
+/// Where the tools read and change photos.
 protocol ConnectorPhotoSource: AnyObject {
     func status() async -> ConnectorLibraryStatus
     /// Newest first. Throws ConnectorToolFailure (no_photos_access, album_missing).
     func photos(source: String, limit: Int) async throws -> (list: [ConnectorPhotoSummary], total: Int)
     /// Throws ConnectorToolFailure (no_photos_access, photo_not_found).
     func setupRecord(photo id: String) async throws -> ConnectorSetupRecord
+    /// One photo's summary. Throws no_photos_access or photo_not_found.
+    func photo(_ id: String) async throws -> ConnectorPhotoSummary
+    /// Shows the photo in the app.
+    func show(_ id: String) async throws
+    func setFlagged(_ id: String, _ value: Bool) async throws -> ConnectorPhotoSummary
+    func setRejected(_ id: String, _ value: Bool) async throws -> ConnectorPhotoSummary
+    /// Saves the photo's edits with these values changed; returns the photo and the edits now saved, in words.
+    func applyEdit(_ id: String, _ change: ConnectorEditChange) async throws -> (photo: ConnectorPhotoSummary, edits: String)
+    /// Back to the original in Photos.
+    func revert(_ id: String) async throws -> ConnectorPhotoSummary
 }
 
 extension ConnectorToolFailure {
@@ -63,28 +105,67 @@ extension ConnectorToolFailure {
 final class ConnectorReviewRunner: ConnectorToolRunner {
     let source: ConnectorPhotoSource
     let appVersion: String
+    /// Puts a request to the user (the app's approval sheet). Nil: nobody can answer, so not allowed.
+    let approver: ((ConnectorApprovalRequest) async -> ConnectorApprovalOutcome)?
 
-    init(source: ConnectorPhotoSource, appVersion: String) {
+    init(source: ConnectorPhotoSource, appVersion: String,
+         approver: ((ConnectorApprovalRequest) async -> ConnectorApprovalOutcome)? = nil) {
         self.source = source
         self.appVersion = appVersion
+        self.approver = approver
     }
 
     func run(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput {
+        let photo = arguments.strings["photo"] ?? ""
         switch tool.name {
         case "review_status": return await reviewStatus()
         case "list_recent_photos":
             return try await listPhotos(source: arguments.strings["source"] ?? "recent", limit: arguments.integers["limit"] ?? 20)
         case "get_setup_record":
-            return try await setupRecord(arguments.strings["photo"] ?? "")
+            return try await setupRecord(photo)
+        case "open_photo":
+            let p = try await source.photo(photo)
+            try await source.show(photo)
+            return ConnectorToolOutput(text: "Showing the photo \(Self.describe(p)) in justScope.",
+                                       structured: ["photo": Self.json(p), "shown": true])
+        case "flag_photo":
+            let on = arguments.booleans["flagged"] ?? true
+            let p = try await source.setFlagged(photo, on)
+            return ConnectorToolOutput(text: (on ? "Flagged" : "Flag removed") + ": \(Self.describe(p)).",
+                                       structured: ["photo": Self.json(p)])
+        case "reject_photo":
+            let on = arguments.booleans["rejected"] ?? true
+            let p = try await source.setRejected(photo, on)
+            return ConnectorToolOutput(text: (on ? "Rejected (nothing deleted)" : "Kept") + ": \(Self.describe(p)).",
+                                       structured: ["photo": Self.json(p)])
+        case "apply_edit":
+            let r = try await source.applyEdit(photo, ConnectorEditChange(arguments))
+            return ConnectorToolOutput(text: "Edit saved: \(r.edits). Photos keeps the original. \(Self.describe(r.photo)).",
+                                       structured: ["photo": Self.json(r.photo), "edits": r.edits])
+        case "revert_edit":
+            let p = try await source.revert(photo)
+            return ConnectorToolOutput(text: "Back to the original: \(Self.describe(p)).", structured: ["photo": Self.json(p)])
         default:
             throw ConnectorToolFailure(code: "not_built", message: "\(tool.name) is not available in this version of justScope.")
         }
     }
 
-    /// No tool in this slice asks; the approval sheet comes with the first "asks" tool (revert_edit).
-    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async -> Bool { false }
+    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome {
+        let id = arguments.strings["photo"] ?? ""
+        let p: ConnectorPhotoSummary
+        do {
+            p = try await source.photo(id)
+        } catch let f as ConnectorToolFailure {
+            return .failed(code: f.code, message: f.message)   // never ask about a photo that isn't there
+        } catch {
+            return .failed(code: "internal", message: "justScope could not find the photo: \(error.localizedDescription)")
+        }
+        guard let approver else { return .refused }
+        return await approver(ConnectorApprovalRequest(client: client, tool: tool.name, photoTaken: p.taken,
+                                                       photoWidth: p.width, photoHeight: p.height, photoRef: String(id.prefix(8))))
+    }
 
-    // MARK: Tools
+    // MARK: Read tools
 
     private func reviewStatus() async -> ConnectorToolOutput {
         let s = await source.status()
@@ -157,10 +238,12 @@ final class ConnectorReviewRunner: ConnectorToolRunner {
 }
 
 /// The helper's stand-in when the app is not open: every tool fails fast with app_not_running (the policy still
-/// decides first, so a refused tool is refused the same way as in the app).
+/// decides first, so a refused tool is refused the same way as in the app, and nothing is asked).
 final class ConnectorAppNotRunningRunner: ConnectorToolRunner {
     func run(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput {
         throw ConnectorToolFailure.appNotRunning
     }
-    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async -> Bool { false }
+    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome {
+        .failed(code: ConnectorToolFailure.appNotRunning.code, message: ConnectorToolFailure.appNotRunning.message)
+    }
 }

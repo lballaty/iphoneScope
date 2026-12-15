@@ -7,6 +7,8 @@
 //              relay (later) applies only context-free checks and never re-derives this. Pure Foundation.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): number and
+//               boolean arguments, "at least one of" (apply_edit)
 //
 
 import Foundation
@@ -19,7 +21,8 @@ enum ConnectorDecision: Equatable {
     /// Never runs. `code` is machine-readable, `reason` is for the user.
     case refuse(code: String, reason: String)
 
-    /// For the always-on log line and the response's _meta.
+    /// For the always-on log line and the response's _meta. An asked call's answer then says how it was
+    /// answered ("asked:allowed", "asked:refused", "asked:timeout", "asked:stopped").
     var logText: String {
         switch self {
         case .run: return "ran"
@@ -29,10 +32,12 @@ enum ConnectorDecision: Equatable {
     }
 }
 
-/// Checked arguments: strings and integers only (the catalogue's rules have no other types).
+/// Checked arguments, by type (the catalogue's rules have no other types).
 struct ConnectorArguments: Equatable {
     var strings: [String: String] = [:]
     var integers: [String: Int] = [:]
+    var numbers: [String: Double] = [:]
+    var booleans: [String: Bool] = [:]
 }
 
 enum ConnectorPolicy {
@@ -65,12 +70,18 @@ enum ConnectorPolicy {
         for r in tool.required where given[r] == nil {
             return .refuse(code: "bad_arguments", reason: "\(tool.name) needs \"\(r)\".")
         }
+        if !tool.requiresAnyOf.isEmpty && !tool.requiresAnyOf.contains(where: { given[$0] != nil }) {
+            return .refuse(code: "bad_arguments", reason: "\(tool.name) needs at least one of: \(tool.requiresAnyOf.joined(separator: ", ")).")
+        }
         var checked = ConnectorArguments()
         for a in tool.arguments {
             let value = given[a.name]
             switch a.rule {
             case .choice(let values, let d):
-                guard let value else { checked.strings[a.name] = d; continue }
+                guard let value else {
+                    if let d { checked.strings[a.name] = d }
+                    continue
+                }
                 guard let s = value as? String, values.contains(s) else {
                     return .refuse(code: "bad_arguments", reason: "\"\(a.name)\" must be one of: \(values.joined(separator: ", ")).")
                 }
@@ -81,6 +92,18 @@ enum ConnectorPolicy {
                     return .refuse(code: "bad_arguments", reason: "\"\(a.name)\" must be a whole number from \(lo) to \(hi).")
                 }
                 checked.integers[a.name] = n
+            case .number(let lo, let hi):
+                guard let value else { continue }
+                guard let x = number(value), x >= lo, x <= hi else {
+                    return .refuse(code: "bad_arguments", reason: "\"\(a.name)\" must be a number from \(Self.text(lo)) to \(Self.text(hi)).")
+                }
+                checked.numbers[a.name] = x
+            case .boolean:
+                guard let value else { continue }
+                guard let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else {
+                    return .refuse(code: "bad_arguments", reason: "\"\(a.name)\" must be true or false.")
+                }
+                checked.booleans[a.name] = n.boolValue
             case .photoID:
                 guard let s = value as? String, !s.isEmpty, s.count <= 200 else {
                     return .refuse(code: "bad_arguments", reason: "\"\(a.name)\" must be a photo id from list_recent_photos.")
@@ -91,11 +114,17 @@ enum ConnectorPolicy {
         return tool.toolClass == .asks ? .ask(checked) : .run(checked)
     }
 
-    /// JSON numbers arrive as NSNumber; booleans are NSNumber too and are not integers here.
-    private static func integer(_ value: Any) -> Int? {
+    /// JSON numbers arrive as NSNumber; booleans are NSNumber too and are not numbers here.
+    private static func number(_ value: Any) -> Double? {
         guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
         let d = n.doubleValue
-        guard d == d.rounded(), abs(d) < 1e9 else { return nil }
+        return d.isFinite ? d : nil
+    }
+
+    private static func integer(_ value: Any) -> Int? {
+        guard let d = number(value), d == d.rounded(), abs(d) < 1e9 else { return nil }
         return Int(d)
     }
+
+    private static func text(_ x: Double) -> String { x == x.rounded() ? String(Int(x)) : String(x) }
 }

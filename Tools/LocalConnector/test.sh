@@ -11,7 +11,7 @@ HERE="${0:A:h}"
 APP="$HERE/../../DigiScope/Connector"
 DIR="$(mktemp -d)"
 zsh "$HERE/build-helper.sh" "$DIR/justscope-mcp" > "$DIR/helper-build.txt" 2>&1 || { cat "$DIR/helper-build.txt"; echo "local-connector FAIL (helper build)"; exit 1; }
-SHARED=("$APP/ConnectorCatalog.swift" "$APP/ConnectorPolicy.swift" "$APP/ConnectorServer.swift" "$APP/ConnectorSocket.swift" "$APP/ConnectorReviewTools.swift")
+SHARED=("$APP/ConnectorCatalog.swift" "$APP/ConnectorPolicy.swift" "$APP/ConnectorServer.swift" "$APP/ConnectorSocket.swift" "$APP/ConnectorReviewTools.swift" "$APP/ConnectorApprovals.swift")
 xcrun swiftc -O -swift-version 5 $SHARED "$HERE/ConnectorCheck/main.swift" -o "$DIR/connector-check" > "$DIR/check-build.txt" 2>&1 || { cat "$DIR/check-build.txt"; echo "local-connector FAIL (check build)"; exit 1; }
 "$DIR/connector-check" "$DIR/justscope-mcp"
 rc=$?

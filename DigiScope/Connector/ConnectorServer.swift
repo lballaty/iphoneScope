@@ -10,6 +10,9 @@
 //              is not open, and in the Mac checks. Pure Foundation.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): "asks" calls
+//               wait for the app's approval (allowed, not allowed, timed out, stopped; each a structured answer);
+//               every call reported to onCall for the connector screen
 //
 
 import Foundation
@@ -29,8 +32,8 @@ struct ConnectorToolFailure: Error {
 /// What runs the tools (the review module in the app; a stand-in in the helper and the checks).
 protocol ConnectorToolRunner: AnyObject {
     func run(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async throws -> ConnectorToolOutput
-    /// Ask the user in the app (Allow / Don't allow). False: not allowed, or no answer in time.
-    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments) async -> Bool
+    /// Ask the user in the app (Allow / Don't allow), naming the assistant, the action and the photo.
+    func approve(_ tool: ConnectorTool, _ arguments: ConnectorArguments, client: String) async -> ConnectorApprovalOutcome
 }
 
 /// One client connection's state (the handshake era keeps its negotiated version here).
@@ -46,12 +49,14 @@ final class ConnectorServer {
     static let clientInfoKey = "io.modelcontextprotocol/clientInfo"
     static let serverInfoKey = "io.modelcontextprotocol/serverInfo"
     static let decisionKey = "com.justscope/decision"
-    static let instructions = "justScope's photos on this Mac: review_status first, then list_recent_photos and get_setup_record. Read-only. Deleting, sharing and sending photos are not available to assistants."
+    static let instructions = "justScope's photos on this Mac: review_status first, then list_recent_photos and get_setup_record. open_photo shows a photo to the user; flag_photo, reject_photo and apply_edit change it reversibly; revert_edit is confirmed by the user in justScope. Deleting, sharing and sending photos are not available to assistants."
 
     let runner: ConnectorToolRunner
     let appVersion: String
     let log: (String) -> Void
     let stopped: () -> Bool
+    /// Every tools/call, for the app's list of recent requests (no photo ids).
+    var onCall: ((ConnectorCallRecord) -> Void)?
 
     init(runner: ConnectorToolRunner, appVersion: String, stopped: @escaping () -> Bool = { false }, log: @escaping (String) -> Void) {
         self.runner = runner
@@ -147,6 +152,7 @@ final class ConnectorServer {
         let shortName = String(name.prefix(40))
         func line(_ decisionText: String, _ result: String) {
             log("connector: \(shortName) client=\(session.client) args=\(Self.summary(rawArguments)) decision=\(decisionText) ms=\(Int(Date().timeIntervalSince(start) * 1000)) result=\(result)")
+            onCall?(ConnectorCallRecord(time: start, client: session.client, tool: shortName, decision: decisionText, result: result))
         }
 
         switch decision {
@@ -161,12 +167,18 @@ final class ConnectorServer {
             guard let tool = ConnectorCatalog.tool(named: name) else { return nil }   // decide() refused unknown names
             var decisionText = decision.logText
             if case .ask = decision {
-                let allowed = await runner.approve(tool, arguments)
-                decisionText = allowed ? "asked:allowed" : "asked:refused"
-                guard allowed else {
-                    let reason = "Not allowed in justScope."
-                    line(decisionText, "error:not_allowed")
-                    return Self.toolResult(id: id, modern: modern, text: reason, structured: ["error": "not_allowed", "reason": reason],
+                let outcome = await runner.approve(tool, arguments, client: session.client)
+                decisionText = outcome.logText
+                if outcome != .allowed {
+                    let code: String, reason: String
+                    switch outcome {
+                    case .timedOut: (code, reason) = ("approval_timeout", "No answer in justScope within the time limit, so it was not done.")
+                    case .stopped: (code, reason) = ("stopped", "Assistants were stopped in justScope, so it was not done.")
+                    case .failed(let c, let m): (code, reason) = (c, m)
+                    default: (code, reason) = ("not_allowed", "Not allowed in justScope.")
+                    }
+                    line(decisionText, "error:\(code)")
+                    return Self.toolResult(id: id, modern: modern, text: reason, structured: ["error": code, "reason": reason],
                                            isError: true, decision: decisionText)
                 }
             }
@@ -238,6 +250,7 @@ final class ConnectorServer {
         let parts = dict.keys.sorted().map { key -> String in
             let k = String(key.prefix(20))
             switch dict[key] {
+            case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return "\(k)=\(n.boolValue)"
             case let n as NSNumber: return "\(k)=\(n)"
             case let s as String where key == "photo": return "\(k)=\(s.prefix(8))"
             case let s as String where ConnectorCatalog.sources.contains(s): return "\(k)=\(s)"

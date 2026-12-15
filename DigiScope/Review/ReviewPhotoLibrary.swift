@@ -8,6 +8,8 @@
 //              the actual values ("review: …"); a save is read back and checked (self-check line on mismatch).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): reloadRejected
+//               (the assistant connector's reject marks reach the review screen)
 //
 
 import CoreImage
@@ -93,6 +95,11 @@ final class ReviewPhotoLibrary: ObservableObject {
     let imageManager = PHCachingImageManager()
 
     init() {
+        rejected = Set(UserDefaults.standard.stringArray(forKey: Self.rejectedKey) ?? [])
+    }
+
+    /// Reads the reject marks again (another library instance, e.g. the assistant connector's, changed them).
+    func reloadRejected() {
         rejected = Set(UserDefaults.standard.stringArray(forKey: Self.rejectedKey) ?? [])
     }
 

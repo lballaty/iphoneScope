@@ -1,18 +1,17 @@
 //
 // File: DigiScope/Connector/ConnectorHost.swift
-// Description: Starts the local connector in the app (Design/Mac-Local-Connector.md §2):
-//              - On a Mac (Mac Catalyst) the app listens on the app-group socket for the helper an assistant
-//                starts (justscope-mcp). Without an app-group container (unsigned builds; the App Groups capability
-//                comes with signing) it logs that it is not listening and why. Test switch:
-//                -diagConnectorSocket <path> listens at that path instead.
-//              - On iPhone and iPad nothing starts, except the simulator self-test (-diagConnectorSelfTest YES,
-//                review UI tests only): the three read tools and the refusal paths run in-process through the same
-//                ConnectorServer against the real PhotoKit source, each step logged, and the result shown in a
-//                small label ("connector.selfTest") for the UI test.
-//              Stop switch (UserDefaults "connectorStopped"): every call is refused; its control in the app comes
-//              with the approval sheet.
+// Description: Starts the local connector with the review module (ConnectorHost.startIfAvailable, called from
+//              ContentView; the state, the socket and Stop live in ConnectorCenter.swift), and the simulator self-test
+//              (-diagConnectorSelfTest YES, review UI tests only): every tool and the refusal paths run in-process
+//              through the same ConnectorServer and policy against the real PhotoKit code, each step logged, and the
+//              result shown in a small label ("connector.selfTest") for the UI test. The self-test edits the oldest
+//              of the newest five photos and then reverts it by answering its own approval, so the library is left
+//              as it was found (flag and reject are set back too).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): listening moved
+//               to ConnectorCenter; the self-test also covers open_photo, flag_photo, reject_photo, apply_edit and
+//               revert_edit (through the real approval queue)
 //
 
 import Photos
@@ -20,40 +19,8 @@ import SwiftUI
 
 @MainActor
 enum ConnectorHost {
-    private(set) static var host: ConnectorSocketHost?
-
-    static var appVersion: String {
-        let info = Bundle.main.infoDictionary
-        return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-    }
-
-    static func makeServer() -> ConnectorServer {
-        ConnectorServer(runner: ConnectorReviewRunner(source: ConnectorPhotoKitSource(), appVersion: appVersion),
-                        appVersion: appVersion,
-                        stopped: { UserDefaults.standard.bool(forKey: "connectorStopped") },
-                        log: { CaptureDiagnostics.mark($0) })
-    }
-
     /// Called once when the review module is the root screen.
-    static func startIfAvailable() {
-        guard host == nil else { return }
-        let testPath = UserDefaults.standard.string(forKey: "diagConnectorSocket")
-        guard DeviceKind.isMac || testPath != nil else { return }
-        guard let path = testPath ?? ConnectorSocket.defaultPath() else {
-            CaptureDiagnostics.mark("connector: not listening: no app-group container for \(ConnectorSocket.appGroup() ?? "no bundle id") (App Groups comes with a signed build)", level: .warning)
-            return
-        }
-        let server = makeServer()
-        let h = ConnectorSocketHost(path: path, server: server, log: { text in
-            Task { @MainActor in CaptureDiagnostics.mark(text) }
-        })
-        do {
-            try h.start()
-            host = h
-        } catch {
-            CaptureDiagnostics.mark("connector: not listening: \(error)", level: .error)
-        }
-    }
+    static func startIfAvailable() { ConnectorCenter.shared.startIfAvailable() }
 }
 
 /// The simulator self-test (-diagConnectorSelfTest YES): real PhotoKit, the same server and policy.
@@ -77,11 +44,11 @@ final class ConnectorSelfTest: ObservableObject {
             if a == .authorized || a == .limited { break }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        let server = ConnectorHost.makeServer()
+        let center = ConnectorCenter.shared
+        let server = center.makeServer()
         let legacy = ConnectorSession(), modern = ConnectorSession()
         let meta: [String: Any] = [ConnectorServer.versionKey: "2026-07-28", ConnectorServer.clientInfoKey: ["name": "justscope-selftest-check"]]
         var passed = 0, total = 0
-        var firstPhoto: String?
 
         func send(_ body: [String: Any], _ session: ConnectorSession) async -> [String: Any] {
             let line = ConnectorServer.encode(body)
@@ -101,6 +68,8 @@ final class ConnectorSelfTest: ObservableObject {
         }
         func result(_ r: [String: Any]) -> [String: Any] { r["result"] as? [String: Any] ?? [:] }
         func structured(_ r: [String: Any]) -> [String: Any] { result(r)["structuredContent"] as? [String: Any] ?? [:] }
+        func photo(_ r: [String: Any]) -> [String: Any] { structured(r)["photo"] as? [String: Any] ?? [:] }
+        func decision(_ r: [String: Any]) -> String { (result(r)["_meta"] as? [String: Any])?[ConnectorServer.decisionKey] as? String ?? "none" }
 
         let ini = await send(["jsonrpc": "2.0", "id": 1, "method": "initialize",
                               "params": ["protocolVersion": "2025-11-25", "clientInfo": ["name": "justscope-selftest-check"], "capabilities": [:]]], legacy)
@@ -113,22 +82,61 @@ final class ConnectorSelfTest: ObservableObject {
 
         let list = await call(3, "list_recent_photos", ["source": "all", "limit": 5], modern, modernMeta: true)
         let photos = structured(list)["photos"] as? [[String: Any]] ?? []
-        firstPhoto = photos.first?["id"] as? String
+        let newest = photos.first?["id"] as? String ?? "none"
+        let target = photos.last?["id"] as? String ?? "none"
         check("list_recent_photos (modern era)", result(list)["isError"] as? Bool == false && !photos.isEmpty,
               "\(photos.count) photo(s) of \(structured(list)["total"] ?? "?")")
 
-        let record = await call(4, "get_setup_record", ["photo": firstPhoto ?? "none"], legacy, modernMeta: false)
+        let record = await call(4, "get_setup_record", ["photo": newest], legacy, modernMeta: false)
         check("get_setup_record", result(record)["isError"] as? Bool == false && structured(record)["hasSetupRecord"] != nil,
               "setup record \(structured(record)["hasSetupRecord"] ?? "?"), \((structured(record)["fields"] as? [String: Any])?.count ?? 0) field(s)")
 
         let missing = await call(5, "get_setup_record", ["photo": "not-a-photo"], modern, modernMeta: true)
         check("unknown photo id", structured(missing)["error"] as? String == "photo_not_found", "")
 
-        let delete = await call(6, "delete_photo", ["photo": firstPhoto ?? "none"], modern, modernMeta: true)
+        let delete = await call(6, "delete_photo", ["photo": newest], modern, modernMeta: true)
         check("delete refused", structured(delete)["error"] as? String == "not_for_assistants", "")
+
+        // The reversible tools, each set back afterwards.
+        let open = await call(7, "open_photo", ["photo": target], modern, modernMeta: true)
+        check("open_photo", structured(open)["shown"] as? Bool == true, "")
+        let wasFlagged = photos.last?["flagged"] as? Bool ?? false
+        let flag = await call(8, "flag_photo", ["photo": target, "flagged": !wasFlagged], legacy, modernMeta: false)
+        let unflag = await call(9, "flag_photo", ["photo": target, "flagged": wasFlagged], modern, modernMeta: true)
+        check("flag_photo and back", photo(flag)["flagged"] as? Bool == !wasFlagged && photo(unflag)["flagged"] as? Bool == wasFlagged,
+              "\(wasFlagged) -> \(!wasFlagged) -> \(wasFlagged)")
+        let reject = await call(10, "reject_photo", ["photo": target, "rejected": true], modern, modernMeta: true)
+        let keep = await call(11, "reject_photo", ["photo": target, "rejected": false], legacy, modernMeta: false)
+        check("reject_photo and back", photo(reject)["rejected"] as? Bool == true && photo(keep)["rejected"] as? Bool == false, "")
+        let edit = await call(12, "apply_edit", ["photo": target, "exposure_ev": 0.3], modern, modernMeta: true)
+        check("apply_edit (exposure 0.3 EV, saved in Photos)", photo(edit)["edited"] as? Bool == true && decision(edit) == "ran",
+              "\(structured(edit)["edits"] ?? structured(edit)["error"] ?? "?")")
+        // revert_edit asks: answer the real approval queue as the user would.
+        Task { @MainActor in
+            for _ in 0..<100 {
+                if center.approval != nil { center.answer(allowed: true); return }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+        let revert = await call(13, "revert_edit", ["photo": target], legacy, modernMeta: false)
+        check("revert_edit (asked, allowed)", decision(revert) == "asked:allowed" && photo(revert)["edited"] as? Bool == false,
+              "\(decision(revert)) \(structured(revert)["error"] ?? "")")
 
         summary = "connector self-test: \(passed == total ? "PASS" : "FAIL") \(passed)/\(total)"
         CaptureDiagnostics.mark(summary, level: passed == total ? nil : .error)
+    }
+}
+
+/// The approval demo's answers for the UI test (shown only with -diagConnectorApprovalDemo YES).
+struct ConnectorDemoLabel: View {
+    @ObservedObject var center = ConnectorCenter.shared
+    var body: some View {
+        Text(verbatim: center.demoResult.isEmpty ? "demo: waiting" : center.demoResult)
+            .font(.caption2)
+            .padding(4)
+            .background(.thinMaterial)
+            .accessibilityIdentifier("connector.demoResult")
+            .allowsHitTesting(false)
     }
 }
 
@@ -136,7 +144,7 @@ final class ConnectorSelfTest: ObservableObject {
 struct ConnectorSelfTestLabel: View {
     @ObservedObject var test = ConnectorSelfTest.shared
     var body: some View {
-        Text(test.summary)
+        Text(verbatim: test.summary)
             .font(.caption2)
             .padding(4)
             .background(.thinMaterial)

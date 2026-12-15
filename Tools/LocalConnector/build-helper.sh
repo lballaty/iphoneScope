@@ -11,6 +11,6 @@ HERE="${0:A:h}"
 APP="$HERE/../../DigiScope/Connector"
 OUT="${1:-$HERE/build/justscope-mcp}"
 mkdir -p "${OUT:h}"
-SHARED=("$APP/ConnectorCatalog.swift" "$APP/ConnectorPolicy.swift" "$APP/ConnectorServer.swift" "$APP/ConnectorSocket.swift" "$APP/ConnectorReviewTools.swift")
+SHARED=("$APP/ConnectorCatalog.swift" "$APP/ConnectorPolicy.swift" "$APP/ConnectorServer.swift" "$APP/ConnectorSocket.swift" "$APP/ConnectorReviewTools.swift" "$APP/ConnectorApprovals.swift")
 xcrun swiftc -O -swift-version 5 $SHARED "$HERE/Helper/main.swift" -o "$OUT" || { echo "BUILD FAILED"; exit 1; }
 echo "built $OUT"
