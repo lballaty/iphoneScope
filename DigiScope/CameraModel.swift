@@ -14,6 +14,7 @@
 //              Repeat (interval shooting with count/time/battery limits and a timelapse at the end).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): capture location, direction and elevation (CaptureGeo) on every photo, video and timelapse path
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): live-picture checks hooked in (CameraPictureChecks.swift)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): capture IDs, commands with source, messages and status logged
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-steady, build 4): picture check CPU time, budget self-check, hot rate, pictureDrift
@@ -21,6 +22,10 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode (runLucky in LuckyCapture.swift), Lucky target saved, frames fed to LuckyRunner
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid measured on the frame queue, reading in the state, reset command
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Build 4 release merged with Build 5 Astro (stack setup records with dark frames, high-speed burst with Lucky, pre-capture ring with the Lucky feed, picture check with the focus aid)
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): shot records (ShotRecords.swift)
+//               with the release's burst keep count, ranking log and stack dark frames; lastShot in the state
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): star trails stamped with
+//               their setup record and location; Lucky and long stack get the press's trigger for theirs
 //
 
 import AVFoundation
@@ -152,6 +157,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Shutter presses whose picture has been taken (or failed); the remote's shutter is ready
     /// again when this changes, even if the busy state flipped too fast to be sent.
     @Published var shotsTaken = 0
+    /// The newest photo as it was taken (ShotRecords.swift), sent in the state for an assistant's picture tools.
+    @Published var lastShot: ShotInfo?
     static let maxPendingSaves = 6
     /// The last queued save; each save waits for the one before it so photos land in order.
     private var saveChain: Task<Void, Never>?
@@ -250,6 +257,19 @@ final class CameraModel: NSObject, ObservableObject {
     private let photoOutput = AVCapturePhotoOutput()
     private let log = Logger(subsystem: "DigiScope", category: "camera")
     private let motionMonitor = MotionMonitor()
+    /// Location and the camera's aim for each shot (CaptureGeo), made on main in start() before any capture.
+    private(set) lazy var captureGeo: CaptureGeoSource = {
+        let source = CaptureGeoSource(motion: motionMonitor)
+        source.onChange = { [weak self] in self?.refreshLocationStatus() }
+        return source
+    }()
+    /// "Record location and direction" (CaptureGeo): off unless the user turns it on; independent of
+    /// "Record setup in photos". Saved on its own, not in configurations.
+    @Published var recordLocation = UserDefaults.standard.object(forKey: CaptureGeo.settingKey) as? Bool ?? false
+    /// What the location setting can record now, for the Setups sheet on both phones.
+    @Published var locationStatus = ""
+    /// The location snapshot of the recording being started (main), for the Photos item's location.
+    private var recordingGeo: CaptureGeo?
     /// Recent motion samples (main only): time, rotation rad/s.
     private var recentRotation: [(Date, Double)] = []
     /// Since when the phone has been still (main only).
@@ -574,6 +594,10 @@ final class CameraModel: NSObject, ObservableObject {
 
     func start() {
         refreshFrameSettings()
+        ShotHistory.shared.onChange = { [weak self] info in self?.lastShot = info }
+        captureGeo.setEnabled(recordLocation, ask: false)
+        captureGeo.setCameraRunning(true)
+        refreshLocationStatus()
         #if targetEnvironment(simulator)
         // No camera in the Simulator: show the controls anyway so the layout can be checked.
         settingsTestBeforeRestore()
@@ -584,6 +608,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         setupsTestAfterRestore()
         settingsTestAfterRestore()
+        geoCheckAfterStart()
         MainActor.assumeIsolated {
             warningMonitor.start()
             // No saves in the Simulator: show the save-failed warning directly, for layout checks.
@@ -614,6 +639,7 @@ final class CameraModel: NSObject, ObservableObject {
         stopRecording()
         stopRepeat(reason: "camera stopped")
         saveSettingsIfChanged()
+        captureGeo.setCameraRunning(false)
         motionMonitor.stop()
         sessionQueue.async {
             if self.session.isRunning { self.session.stopRunning() }
@@ -750,6 +776,7 @@ final class CameraModel: NSObject, ObservableObject {
             settingsTestAfterRestore()
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
+            geoCheckAfterStart()
         }
         CaptureDiagnostics.mark("settings restored: picture \(picture), live view \(viewEnhanced ? "Enhanced" : "Original"), night mode \(nightMode), screen off \(screenDark), repeat \(repeatSettings)")
         if let s = SavedCameraSettings.load() {
@@ -1687,6 +1714,12 @@ final class CameraModel: NSObject, ObservableObject {
         recordingMetadata = recordSetupInPhotos ? setupRecord(mode: .video, trigger: trigger).quickTimeMetadata : []
         CaptureDiagnostics.mark(recordSetupInPhotos
             ? "setup record for the video: \(recordingMetadata.count) QuickTime items" : "setup record off for the video")
+        // Where and which way, at the start of the recording; independent of the setup record.
+        recordingGeo = captureGeo.snapshot()
+        if let geo = recordingGeo {
+            recordingMetadata += geo.quickTimeMetadata
+            CaptureDiagnostics.mark("location for the video: \(geo.logText)")
+        }
         recordingID += 1
         let id = recordingID
         let settings = picture
@@ -1789,13 +1822,15 @@ final class CameraModel: NSObject, ObservableObject {
             log.error("Video adjustments were too slow; part of the recording is unadjusted")
         }
         let seconds = Int(recorder.duration.rounded())
+        // Set on main before this recording started (like recordingMetadata); read before a new one can begin.
+        let geo = recordingGeo
         recorder.finish { result in
             switch result {
             case .success(let url):
                 CaptureDiagnostics.mark("recording file written", capture: capture)
                 CaptureDiagnostics.keepCopy(of: url)
                 Task {
-                    let error = await PhotoLibrary.saveVideo(url, capture: capture)
+                    let error = await PhotoLibrary.saveVideo(url, capture: capture, geo: geo)
                     CaptureDiagnostics.mark(error == nil ? "video saved" : "video save failed: \(error ?? "")", capture: capture)
                     if let capture {
                         CaptureDiagnostics.endCapture(capture, outcome: error == nil ? "video saved (\(seconds) s)" : "video not saved: \(error ?? "")",
@@ -2067,6 +2102,11 @@ final class CameraModel: NSObject, ObservableObject {
         let photos = shots == 1 ? "1 photo" : "\(shots) photos"
         if let trail = trailRun {
             trailRun = nil
+            // The setup record (the run's camera settings, Repeat with its shot count and interval) and location,
+            // stamped on the trail photo like every other photo (build 5).
+            let trailTrigger = SetupTrigger(kind: .repeatRun, repeatTotal: shots, repeatIntervalSeconds: Double(settings.interval))
+            var trailSetup = recordSetupInPhotos ? setupRecord(mode: .starTrails, trigger: trailTrigger) : nil
+            let trailGeo = captureGeo.snapshot()
             // On the timelapse queue: after every photo has been added, before the timelapse is made.
             trail.queue.async {
                 let data = trail.finish()
@@ -2075,10 +2115,17 @@ final class CameraModel: NSObject, ObservableObject {
                         CaptureDiagnostics.mark("star trails: nothing to save (\(trail.added) photos added)", level: .warning)
                         return
                     }
-                    let error = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+                    trailSetup?.framesTaken = shots
+                    trailSetup?.framesUsed = trail.added
+                    let stamped = await self.stampCombined(data, record: trailSetup, geo: trailGeo, label: "star trails")
+                    let error = await PhotoLibrary.save([stamped.photo])
                     CaptureDiagnostics.mark(error == nil ? "star trails saved (\(trail.added) photos)" : "star trails save failed: \(error ?? "")",
                                             level: error == nil ? .info : .error)
-                    if let error { self.warningMonitor.saveFailed("Star trails not saved – \(Self.reason(error))") }
+                    if let error {
+                        self.warningMonitor.saveFailed("Star trails not saved – \(Self.reason(error))")
+                    } else if let problem = stamped.problem {
+                        self.show("Star trails saved – setup not recorded: \(problem)")
+                    }
                 }
             }
         }
@@ -2100,7 +2147,9 @@ final class CameraModel: NSObject, ObservableObject {
         timelapseRecord.repeatTotal = shots
         timelapseRecord.repeatShot = nil
         timelapseRecord.repeatIntervalSeconds = Double(settings.interval)
-        let timelapseMetadata = recordSetupInPhotos ? timelapseRecord.quickTimeMetadata : []
+        let timelapseGeo = captureGeo.snapshot()
+        if let timelapseGeo { CaptureDiagnostics.mark("location for the timelapse: \(timelapseGeo.logText)", capture: capture) }
+        let timelapseMetadata = (recordSetupInPhotos ? timelapseRecord.quickTimeMetadata : []) + (timelapseGeo?.quickTimeMetadata ?? [])
         // After the frame files queued before it have been written (same serial queue).
         timelapseQueue.async {
             let url = FileManager.default.temporaryDirectory
@@ -2116,7 +2165,7 @@ final class CameraModel: NSObject, ObservableObject {
                                                video.duration, Date().timeIntervalSince(started)), capture: capture)
                 CaptureDiagnostics.keepCopy(of: video.url)
                 Task {
-                    let error = await PhotoLibrary.saveVideo(video.url, capture: capture)
+                    let error = await PhotoLibrary.saveVideo(video.url, capture: capture, geo: timelapseGeo)
                     CaptureDiagnostics.mark(error == nil ? "timelapse saved" : "timelapse save failed: \(error ?? "")", capture: capture)
                     CaptureDiagnostics.endCapture(capture, outcome: error == nil ? "timelapse saved" : "timelapse not saved: \(error ?? "")",
                                                   level: error == nil ? .info : .error)
@@ -2337,6 +2386,10 @@ final class CameraModel: NSObject, ObservableObject {
         // The picture adjustments in force when the shot was taken, not when it is saved.
         let adjustments = picture
         CaptureDiagnostics.mark("shot \(shotsTaken + 1) (\(captureMode.rawValue)) taken with picture \(adjustments.logText)")
+        // The shot's own settings for an assistant's picture tools (ShotRecords.swift), before anything can change them.
+        if captureMode != .video {
+            ShotHistory.shared.begin(number: shotsTaken + 1, state: snapshot, picture: adjustments.logText)
+        }
         // Likewise the setup record (what fired it, framing, camera, adjustments): saving runs behind the
         // shutter, so a later press or a settings change must not end up in this photo's record. Each
         // photo's own shutter time and movement are added when it is saved.
@@ -2347,6 +2400,11 @@ final class CameraModel: NSObject, ObservableObject {
             ? setupRecord(mode: captureMode == .burst ? (highSpeed ? .highSpeedBurst : .burst) : .single,
                           framesTaken: captureMode == .burst ? burstPlan.shots : nil, trigger: trigger)
             : nil
+        // Where and which way at the press, for photos made from the live picture (pre-capture, high-speed
+        // burst). Camera photos take their own snapshot when the camera is asked (takePhoto).
+        let frameGeo = (captureMode == .single || captureMode == .burst) && (fast.preCapture > 0 || highSpeed)
+            ? captureGeo.snapshot() : nil
+        if let frameGeo { CaptureDiagnostics.mark("location for live-picture photos: \(frameGeo.logText)") }
         // Pre-capture: the frames kept from just before now (the press, or the motion trigger firing),
         // saved first, as they come first in time.
         if fast.preCapture > 0, captureMode == .single || captureMode == .burst {
@@ -2357,7 +2415,7 @@ final class CameraModel: NSObject, ObservableObject {
             if !before.isEmpty {
                 let preSetup = recordSetupInPhotos ? setupRecord(mode: .preCapture, framesTaken: before.count, trigger: trigger) : nil
                 await queueSave("pre-capture", photos: before.count) {
-                    await self.savePreCapture(before, adjustments: adjustments, setup: preSetup)
+                    await self.savePreCapture(before, adjustments: adjustments, setup: preSetup, geo: frameGeo)
                 }
             }
         }
@@ -2369,9 +2427,9 @@ final class CameraModel: NSObject, ObservableObject {
             case .stack:
                 try await runStack(trigger: trigger)
             case .burst where highSpeed:
-                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup)
+                try await runHighSpeedBurst(plan: burstPlan, adjustments: adjustments, setup: setup, geo: frameGeo)
             case .lucky:
-                await runLucky()
+                await runLucky(trigger: trigger)
             case .burst:
                 // Each frame is started as soon as the sensor has taken the one before it;
                 // their processing overlaps, and the shutter is free once the last is taken.
@@ -2417,7 +2475,14 @@ final class CameraModel: NSObject, ObservableObject {
                             return (shot: shot, sharpness: sharpness, score: Self.motionAdjusted(sharpness, moved: shot.moved))
                         }
                         Self.logRanking("burst", scored, keep: plan.keep)
-                        return scored.sorted { $0.score > $1.score }.map(\.shot)
+                        let order = scored.indices.sorted { scored[$0].score > scored[$1].score }
+                        // Each frame's score and whether it was kept, with a thumbnail (assistant picture tools).
+                        let keptFrames = Set(order.prefix(plan.keep))
+                        ShotHistory.shared.frames(
+                            scored.indices.map { FrameInfo(frame: $0 + 1, score: scored[$0].score, motionPeak: scored[$0].shot.motionPeak,
+                                                           kept: keptFrames.contains($0)) },
+                            thumbnails: scored.compactMap { $0.shot.processed.flatMap { ShotHistory.thumbnail($0, context: context) } })
+                        return order.map { scored[$0].shot }
                     }.value
                     let kept = Array(ranked.prefix(plan.keep))
                     await self.finishAndSave(kept, adjustments: adjustments, setup: setup,
@@ -2440,6 +2505,7 @@ final class CameraModel: NSObject, ObservableObject {
                         self.warningMonitor.saveFailed("Photo not saved – \(error.localizedDescription)")
                         return
                     }
+                    ShotHistory.shared.motion(peak: shot.motionPeak, moved: shot.moved)
                     let success = !rawWanted ? "Saved to Photos"
                         : shot.raw != nil ? "Saved photo + RAW"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
@@ -2460,7 +2526,7 @@ final class CameraModel: NSObject, ObservableObject {
     @MainActor
     private func runStack(trigger: SetupTrigger) async throws {
         if (CaptureDiagnostics.stackFrames ?? stackFrames) > Self.stackCount {
-            await runLongStack()
+            await runLongStack(trigger: trigger)
             return
         }
         CaptureDiagnostics.mark("stack start")
@@ -2484,6 +2550,7 @@ final class CameraModel: NSObject, ObservableObject {
         let withData = shots.filter { $0.processed != nil }
         let frames = withData.compactMap(\.processed)
         let moved = withData.map(\.moved)
+        let peaks = withData.map(\.motionPeak)
         CaptureDiagnostics.mark("combining start (\(moved.filter { $0 }.count) frames moved)")
         show("Combining \(min(Self.stackKeep, frames.count)) frames…")
         let settings = picture
@@ -2492,12 +2559,12 @@ final class CameraModel: NSObject, ObservableObject {
         let dark = darkForStack()
         let (shutter, sensitivity) = (exposureDuration, iso)
         // One setup record per frame (main); the reference frame's is stamped on the result.
-        let records = recordSetupInPhotos ? withData.map {
+        let records0 = recordSetupInPhotos ? withData.map {
             setupRecord(mode: .stack, shot: $0, framesTaken: Self.stackCount, trigger: trigger)
         } : []
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?) in
+        let outcome = await Task.detached(priority: .userInitiated) { () -> (data: Data?, used: Int, dropped: Int, setupProblem: String?, geo: CaptureGeo?) in
             let decoded = frames.compactMap { PhotoTools.uprightImage($0) }
-            guard decoded.count == frames.count else { return (nil, 0, 0, nil) }
+            guard decoded.count == frames.count else { return (nil, 0, 0, nil, nil) }
             // Dark frames (build 5) subtracted when shutter, ISO and size match.
             let images = Self.applyDark(decoded, dark: dark, exposure: shutter, iso: sensitivity, context: context)
             let scored = withData.map { shot in
@@ -2506,22 +2573,35 @@ final class CameraModel: NSObject, ObservableObject {
             }
             Self.logRanking("stack", scored, keep: Self.stackKeep)
             let scores = scored.map(\.score)
-            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil) }
+            // Each frame's score and whether it was among the sharpest combined, with a thumbnail (assistant tools).
+            let combined = Set(scores.enumerated().sorted { $0.element > $1.element }.prefix(Self.stackKeep).map(\.offset))
+            ShotHistory.shared.frames(
+                scores.enumerated().map { FrameInfo(frame: $0.offset + 1, score: $0.element, motionPeak: peaks[$0.offset], kept: combined.contains($0.offset)) },
+                thumbnails: frames.compactMap { ShotHistory.thumbnail($0, context: context) })
+            guard let result = PhotoStacker.stack(images, scores: scores, keep: Self.stackKeep) else { return (nil, 0, 0, nil, nil) }
             let adjusted = PictureFilter.apply(result.image, settings: settings, context: context)
             var data = PhotoTools.encode(adjusted, likeOriginal: frames[result.reference], context: context)
             // One place, before saving: every save path gets the stamped bytes.
             var setupProblem: String?
-            if let encoded = data, result.reference < records.count {
-                var record = records[result.reference]
-                record.framesUsed = result.used
-                let stamped = Self.stampSetup([CapturedPhoto(processed: encoded, raw: nil)], records: [record])
+            // The reference frame's location (PhotoTools.encode keeps its EXIF GPS) and setup record.
+            if let encoded = data {
+                var records: [SetupRecord] = []
+                if result.reference < records0.count {
+                    var record = records0[result.reference]
+                    record.framesUsed = result.used
+                    records = [record]
+                }
+                var photo = CapturedPhoto(processed: encoded, raw: nil)
+                photo.geo = withData[result.reference].geo
+                let stamped = Self.stampSetup([photo], records: records)
                 data = stamped.shots[0].processed
                 setupProblem = stamped.problems.first
             }
             if let data, let review = PhotoTools.reviewPayload(data, context: context) {
+                ShotHistory.shared.review(review)
                 sink?(review)
             }
-            return (data, result.used, Self.stackCount - result.used, setupProblem)
+            return (data, result.used, Self.stackCount - result.used, setupProblem, withData[result.reference].geo)
         }.value
         guard let data = outcome.data else {
             log.error("Stack failed: frames could not be decoded or combined (\(frames.count, privacy: .public) frames)")
@@ -2530,7 +2610,9 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         CaptureDiagnostics.mark("combining done")
-        let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+        var stacked = CapturedPhoto(processed: data, raw: nil)
+        stacked.geo = outcome.geo
+        let saveError = await PhotoLibrary.save([stacked])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved" : "stack save failed: \(saveError ?? "")")
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
@@ -2616,7 +2698,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// High-speed burst (build 4): burstCount frames straight from the live picture (every frame), ranked
     /// like Burst (sharpness, halved if the picture moved enough to blur the frame), the sharpest kept.
     @MainActor
-    private func runHighSpeedBurst(plan: BurstSettings, adjustments: PictureSettings, setup: SetupRecord?) async throws {
+    private func runHighSpeedBurst(plan: BurstSettings, adjustments: PictureSettings, setup: SetupRecord?,
+                                   geo: CaptureGeo?) async throws {
         let count = plan.shots
         let started = Date()
         let frames = await frameCollector.collect(count: count, timeout: 1 + Double(count) / 15, on: frameQueue)
@@ -2629,7 +2712,7 @@ final class CameraModel: NSObject, ObservableObject {
             if !plan.keepsAll { self.show("Picking the sharpest…") }
             let context = self.processingContext
             let ranked = await Task.detached(priority: .userInitiated) { () -> [CapturedPhoto] in
-                let shots = frames.compactMap { FrameSaving.photo($0, context: context) }
+                let shots = frames.compactMap { FrameSaving.photo($0, context: context, geo: geo) }
                 if shots.count < frames.count {
                     CaptureDiagnostics.mark("high-speed burst: \(frames.count - shots.count) frames could not be made into photos")
                 }
@@ -2654,9 +2737,9 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Pre-capture (build 4): the kept frames from before the press, all saved, oldest first.
     @MainActor
-    private func savePreCapture(_ frames: [KeptFrame], adjustments: PictureSettings, setup: SetupRecord?) async {
+    private func savePreCapture(_ frames: [KeptFrame], adjustments: PictureSettings, setup: SetupRecord?, geo: CaptureGeo?) async {
         let context = processingContext
-        let shots = await Task.detached(priority: .userInitiated) { frames.compactMap { FrameSaving.photo($0, context: context) } }.value
+        let shots = await Task.detached(priority: .userInitiated) { frames.compactMap { FrameSaving.photo($0, context: context, geo: geo) } }.value
         if shots.count < frames.count {
             CaptureDiagnostics.mark("pre-capture: \(frames.count - shots.count) frames could not be made into photos", level: .error)
         }
@@ -2724,9 +2807,10 @@ final class CameraModel: NSObject, ObservableObject {
             }
             // One place, before saving: every save path gets the stamped bytes.
             var problems: [String] = []
-            if !records.isEmpty { (output, problems) = Self.stampSetup(output, records: records) }
+            (output, problems) = Self.stampSetup(output, records: records)
             let best = output.first?.processed
             if let best, let review = PhotoTools.reviewPayload(best, context: context) {
+                ShotHistory.shared.review(review)
                 sink?(review)
             }
             return (await PhotoLibrary.save(output, capture: capture), best, problems.first)
@@ -2868,7 +2952,11 @@ final class CameraModel: NSObject, ObservableObject {
                 let motionToken = self.motionMonitor.beginPeak()
                 let pictureToken = self.picturePeaks.begin()
                 let exposure = self.device?.exposureDuration.seconds ?? 0
-                let processor = PhotoCaptureProcessor(onCaptured: onCaptured) { result in
+                // Where and which way when the camera is asked (written by the camera's own file writer,
+                // so the photo is not re-encoded; the RAW file is left exactly as the camera made it).
+                let geo = self.captureGeo.snapshot()
+                if let geo { CaptureDiagnostics.mark("capture \(id) location: \(geo.logText)") }
+                let processor = PhotoCaptureProcessor(geo: geo, onCaptured: onCaptured) { result in
                     self.sessionQueue.async { self.processors[id] = nil }
                     let peak = self.motionMonitor.endPeak(motionToken)
                     // Picture speed: the peak during the capture; a quick capture can fall between two
@@ -2889,6 +2977,7 @@ final class CameraModel: NSObject, ObservableObject {
                         shot.pictureSpeed = pictureSpeed
                         shot.shimmer = fresh?.shimmer
                         shot.exposureSeconds = exposure
+                        shot.geo = geo
                         return shot
                     })
                 }
@@ -2983,7 +3072,8 @@ final class CameraModel: NSObject, ObservableObject {
             darkFramesSupported: true,
             darkProgress: darkProgress,
             stackFrames: stackFrames,
-            isLongStacking: isLongStacking
+            isLongStacking: isLongStacking,
+            lastShot: lastShot
         )
     }
 

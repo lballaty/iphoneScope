@@ -16,6 +16,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): stop-without-question self-check
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): setup record and location
+//               stamped on the result (mode LongStack, frames combined of taken), with a read-back self-check
 //
 
 import CoreImage
@@ -181,7 +183,7 @@ extension CameraModel {
     }
 
     @MainActor
-    func runLongStack() async {
+    func runLongStack(trigger: SetupTrigger? = nil) async {
         // Test mode only: -diagStackFrames N and -diagStackBatteryStop P for this launch (never saved).
         let total = CaptureDiagnostics.stackFrames ?? stackFrames
         let batteryStop = CaptureDiagnostics.stackBatteryStop ?? repeatSettings.batteryStop
@@ -195,6 +197,9 @@ extension CameraModel {
         warningMonitor.checkStorage()
         let stacker = LongStacker(context: luckyContext, dark: darkForStack(), exposure: exposureDuration, iso: iso)
         let held = await holdCameraSettings()
+        // The setup record and location as the frames are taken (settings held), stamped on the result (build 5).
+        var setup = recordSetupInPhotos ? setupRecord(mode: .longStack, trigger: trigger) : nil
+        let geo = captureGeo.snapshot()
         isLongStacking = true
         longStackStopReason = nil
         // Self-check: a shutter press now stops the stack, and must not be held up by the "start anyway?"
@@ -287,14 +292,19 @@ extension CameraModel {
             show("Stack failed: the result could not be saved")
             return
         }
-        let saveError = await PhotoLibrary.save([CapturedPhoto(processed: data, raw: nil)])
+        setup?.framesTaken = taken
+        setup?.framesUsed = outcome.combined
+        let stamped = await stampCombined(data, record: setup, geo: geo, label: "long stack")
+        let saved = stamped.photo.processed ?? data
+        let saveError = await PhotoLibrary.save([stamped.photo])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved (long, \(outcome.combined) frames)" : "stack save failed: \(saveError ?? "")",
                                 level: saveError == nil ? .info : .error)
         if let saveError {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
         } else {
-            collectTimelapseFrame(data)
-            show("Saved stack of \(outcome.combined)\(reason == "all frames taken" ? "" : " – stopped: \(reason)")")
+            collectTimelapseFrame(saved)
+            let text = "Saved stack of \(outcome.combined)\(reason == "all frames taken" ? "" : " – stopped: \(reason)")"
+            show(stamped.problem.map { "\(text) – setup not recorded: \($0)" } ?? text)
         }
     }
 }

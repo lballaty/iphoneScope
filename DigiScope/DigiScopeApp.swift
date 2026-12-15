@@ -5,8 +5,8 @@
 //              so a blank screen or an interrupted capture can be matched to what the app was doing.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): device tests put the screens' keys back (-diagPutBackKeys)
-// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): always-on log start, session state
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): transfer queue self-test hook (merged with
+//               worker-loupe's -diagPutBackKeys and worker-logging's always-on log start, session state)
 //
 
 import SwiftUI
@@ -19,10 +19,14 @@ struct DigiScopeApp: App {
     init() {
         // First thing: the always-on log, so the start and the previous session's end are recorded.
         DiagnosticsLog.shared.start()
+        // Diagnostics only (-diagTransferTest YES): self-test of the photo transfer queue.
+        PhotoTransferTest.runIfRequested()
         // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).
         UITestSupport.putBackKeysIfRequested()
         // Device tests: the setups lists and "offered" flags put back as found (NightSetups.swift).
         NightSetups.putBackIfRequested()
+        // Device test: a Siri request before any screen has shown (-diagAssistantColdStart, AssistantSweep.swift).
+        AssistantColdStartTest.runIfRequested()
     }
 
     var body: some Scene {

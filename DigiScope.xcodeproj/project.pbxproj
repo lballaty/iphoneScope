@@ -238,13 +238,14 @@
 			buildSettings = {
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/DigiScope-MacCatalyst.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DigiScope-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = justScope;
 				INFOPLIST_KEY_NSCameraUsageDescription = "justScope uses the camera to take photos through your spotting scope or telescope.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "justScope connects to a nearby iPhone or iPad so it can be used as a remote control.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "With Record location and direction on, justScope writes where each photo and video was taken and which way the scope points into the photo and your library.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "justScope saves the photos you take to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "justScope shows your photos so you can review, compare, flag and edit them. Edits are saved in Photos, which can always revert them.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -272,13 +273,14 @@
 			buildSettings = {
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/DigiScope-MacCatalyst.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DigiScope-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = justScope;
 				INFOPLIST_KEY_NSCameraUsageDescription = "justScope uses the camera to take photos through your spotting scope or telescope.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "justScope connects to a nearby iPhone or iPad so it can be used as a remote control.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "With Record location and direction on, justScope writes where each photo and video was taken and which way the scope points into the photo and your library.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "justScope saves the photos you take to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "justScope shows your photos so you can review, compare, flag and edit them. Edits are saved in Photos, which can always revert them.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

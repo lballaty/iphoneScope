@@ -13,6 +13,7 @@
 //              FrameSaving turns kept frames into upright HEIC photos for the save path.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, build 4)
 // Created: 2026-12-12
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): live-frame photos carry EXIF GPS and direction (CaptureGeo)
 //
 
 import CoreImage
@@ -223,10 +224,12 @@ final class FrameCollector {
 enum FrameSaving {
     /// A kept frame as an upright HEIC photo (the app shows the sensor's landscape frames a quarter
     /// turn clockwise), with its exposure time in the EXIF, or nil.
-    static func photo(_ frame: KeptFrame, context: CIContext) -> CapturedPhoto? {
+    /// `geo`: where and which way at the press ("Record location and direction"), written as EXIF GPS.
+    static func photo(_ frame: KeptFrame, context: CIContext, geo: CaptureGeo? = nil) -> CapturedPhoto? {
         let image = CIImage(cvPixelBuffer: frame.buffer).oriented(.right)
         var properties: [String: Any] = [:]
         if frame.exposure > 0 { properties[kCGImagePropertyExifDictionary as String] = [kCGImagePropertyExifExposureTime as String: frame.exposure] }
+        geo?.addGPS(to: &properties)
         let options: [CIImageRepresentationOption: Any] = [
             CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.9,
         ]
@@ -236,6 +239,7 @@ enum FrameSaving {
         var shot = CapturedPhoto(processed: data, raw: nil)
         shot.exposureSeconds = frame.exposure
         shot.pictureSpeed = frame.pictureSpeed
+        shot.geo = geo
         return shot
     }
 

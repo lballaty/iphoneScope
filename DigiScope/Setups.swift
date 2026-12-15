@@ -11,6 +11,8 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): user text in log lines marked for redaction
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky target compared when a configuration is checked
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" reminder after loading
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): "Record location and direction" setting and its status
 //
 
 import Foundation
@@ -188,6 +190,10 @@ struct SetupsState: Codable, Equatable {
     var notice: String?
     /// "Record setup in photos" on the camera phone; nil from a camera phone that doesn't have it.
     var recordInPhotos: Bool? = nil
+    /// "Record location and direction" on the camera phone (CaptureGeo); nil from a camera phone without it.
+    var recordLocation: Bool? = nil
+    /// What that setting can record now (permission, waiting for a fix), shown under it on both phones.
+    var locationStatus: String? = nil
     /// The selected configuration's timer (nil: none saved). Each phone compares it with its own
     /// timer for the "changed" list, since the camera phone can't see the remote's timer.
     var configurationTimer: Int? = nil
@@ -238,6 +244,10 @@ enum SetupAction: Codable, Equatable {
     /// phone on its own, not in configurations. Sent only to a camera phone whose SetupsState has
     /// recordInPhotos (an older one can't read it).
     case setRecordInPhotos(Bool)
+    /// "Record location and direction" (CaptureGeo): off by default, independent of setRecordInPhotos, saved
+    /// on the camera phone on its own. Turning it on asks for location permission on the camera phone (once).
+    /// Sent only to a camera phone whose SetupsState has recordLocation.
+    case setRecordLocation(Bool)
 }
 
 extension CameraModel {
@@ -269,6 +279,8 @@ extension CameraModel {
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
             recordInPhotos: recordSetupInPhotos,
+            recordLocation: recordLocation,
+            locationStatus: locationStatus,
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
             timerLoad: setupsTimerLoad)
     }
@@ -422,7 +434,19 @@ extension CameraModel {
             CaptureDiagnostics.mark("record setup in photos: \(recordSetupInPhotos ? "on" : "off") -> \(on ? "on" : "off"), from the \(from)")
             recordSetupInPhotos = on
             UserDefaults.standard.set(on, forKey: SetupRecord.settingKey)
+        case .setRecordLocation(let on):
+            CaptureDiagnostics.mark("record location and direction: \(recordLocation ? "on" : "off") -> \(on ? "on" : "off"), from the \(from)")
+            recordLocation = on
+            UserDefaults.standard.set(on, forKey: CaptureGeo.settingKey)
+            captureGeo.setEnabled(on, ask: on)
+            refreshLocationStatus()
         }
+    }
+
+    /// Main. Updates the location status shown in the Setups sheet (published, so the remote gets it too).
+    func refreshLocationStatus() {
+        let text = captureGeo.statusText
+        if text != locationStatus { locationStatus = text }
     }
 
     /// Main. Applies a configuration through the start-up restore path, then reads the camera
@@ -450,6 +474,8 @@ extension CameraModel {
         setups.selectedConfiguration = name
         CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
         applyConfigurationTimer(c.timer, name: name, from: from)
+        // "Save photos on" is not part of configurations: remind both screens (operator, 2026-12-11).
+        PhotoTransferService.shared.remindAfterSetupLoaded(name)
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }

@@ -8,6 +8,8 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): layout context for the always-on layout log; full screen for the layout test (worker-logging: Send diagnostics in the ⋯ menu)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; tap sends resetFocusBest
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
+//               "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): focus aid and Bright view chip with the release's below-the-photo strip
 //
 
@@ -35,6 +37,9 @@ struct RemoteScreen: View {
     @State private var loupeNotice: String?
     @State private var showReview = false
     @State private var showSetups = false
+    /// "Save photos on" (PhotoDestinationView.swift); the setting is held by the camera phone.
+    @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    @ObservedObject private var transfer = PhotoTransferService.shared
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
     /// For the layout log: the open tab, the control panel's height and the screen.
@@ -66,7 +71,10 @@ struct RemoteScreen: View {
     private func layout(wide: Bool, width: CGFloat) -> some View {
         let _ = registerProbe()
         VStack(spacing: 8) {
-            if !fullScreen { topBar }
+            if !fullScreen {
+                topBar
+                if link.connectedPeer != nil { TransferBanner { showPhotoDestination = true } }
+            }
             if let state = link.remoteState, link.connectedPeer != nil {
                 if wide && !fullScreen {
                     HStack(alignment: .top, spacing: 12) {
@@ -106,7 +114,20 @@ struct RemoteScreen: View {
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
                 }
-                if link.unreadablePeer == nil {
+                if link.unreadablePeer == nil, link.cameraBusyWith == nil, let peer = link.connectingTo {
+                    // Found the camera phone and connecting: say so, with the attempt number, so a
+                    // slow connection without a shared Wi-Fi network is not a silent spinner.
+                    Text(link.connectAttempt > 1
+                         ? "Connecting to \(peer)… attempt \(link.connectAttempt)"
+                         : "Connecting to \(peer)…")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("Without a shared Wi-Fi network this can take a few seconds.")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                } else if link.unreadablePeer == nil {
                     Text(DeviceKind.isPad
                          ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                          : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
@@ -140,6 +161,16 @@ struct RemoteScreen: View {
             timerSeconds = load.seconds
             CaptureDiagnostics.mark("setups: timer \(CameraConfiguration.timerLabel(load.seconds)) set on the remote by a loaded configuration (was \(CameraConfiguration.timerLabel(was)))")
         }
+        .sheet(isPresented: $showPhotoDestination) {
+            PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
+                // Choosing Remote/Both inside the sheet offers the explanation there.
+                .sheet(isPresented: $transfer.showPhotosPrePrompt) { PhotosPrePromptView() }
+        }
+        // At pairing, or after "Allow…" in the warning line: the explanation before the system prompt.
+        .sheet(isPresented: Binding(get: { transfer.showPhotosPrePrompt && !showPhotoDestination },
+                                    set: { if !$0 { transfer.showPhotosPrePrompt = false } })) {
+            PhotosPrePromptView()
+        }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
         }
@@ -160,6 +191,8 @@ struct RemoteScreen: View {
             link.exposureAnalysisEnabled = exposureWarnings
             link.start(role: .remote)
             battery.start()
+            // Siri/Shortcuts on this remote act on the camera phone through the link (AssistantControl.swift).
+            AssistantBridge.shared.attachRemote(link)
             DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
             DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
             LoupeSelfTest.runIfRequested()
@@ -188,6 +221,7 @@ struct RemoteScreen: View {
             }
         }
         .onDisappear {
+            AssistantBridge.shared.detachRemote(link)
             link.exposureAnalysisEnabled = false
             battery.stop()
         }
@@ -206,6 +240,7 @@ struct RemoteScreen: View {
             CaptureDiagnostics.mark("remote: camera phone \(cameraTakesLoupeArea ? "takes" : "does NOT take (older build)") the loupe area")
             sendLoupe()
             startControlsTestIfRequested()
+            AssistantSweep.startIfRequested(phone: "remote", prefix: "AR", delay: 3)
             if cameraTakesLoupeArea {
                 startLoupeScriptIfRequested()
             } else if loupe {
@@ -424,10 +459,12 @@ struct RemoteScreen: View {
     private func topBarRow(withSetups: Bool) -> some View {
         HStack(spacing: 8) {
             if let peer = link.connectedPeer {
-                Label(peer, systemImage: "antenna.radiowaves.left.and.right")
-                    .font(.caption)
+                // Which camera this remote drives, by model (a simulator says so).
+                Label("Camera: \(peer)", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
                     .lineLimit(1)
-                    .foregroundStyle(.green)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(peer.hasPrefix("Simulator") ? .orange : .green)
             } else {
                 Text("justScope Remote").font(.headline)
             }
@@ -465,6 +502,8 @@ struct RemoteScreen: View {
                 }
                 if let screenOff, link.connectedPeer != nil {
                     Toggle("Camera phone screen off", isOn: screenOff)
+                    Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
+                           systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
                 }
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
