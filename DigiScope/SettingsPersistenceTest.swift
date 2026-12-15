@@ -10,6 +10,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): Tap setting in both sets and checked
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): recordLocationInPhotos backed up and restored
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): keys the run created removed
+//               after the restore (UITestSupport.removeKeysNotFound)
 //
 
 import Foundation
@@ -19,9 +22,13 @@ import Foundation
 extension CameraModel {
     private static let backupKey = "diagSettingsBackup"
     private static let expectedKey = "diagSettingsExpected"
+    private static let includesFrameBurst = "includesFrameBurst"
+    private static let frameBurstKeys = [FrameBurstSettings.preCaptureKey, FrameBurstSettings.highSpeedKey]
     /// Everything the camera phone saves (screen options are saved by the views).
     private static let savedKeys = ["cameraSettings", "pictureSettings", "repeatSettings",
-                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark",
+                                    "stabilizeVideo", "viewEnhanced", "nightMode", "cameraScreenDark", "recordSetupInPhotos",
+                                    // "Record location and direction" (CaptureGeo): backed up and put back like the rest.
+                                    "recordLocationInPhotos",
                                     // Saved framings and configurations (setups device test).
                                     "setupLibrary"]
 
@@ -51,22 +58,34 @@ extension CameraModel {
             CaptureDiagnostics.mark("settings test: restore – no backup found, nothing changed")
             return
         }
-        for key in Self.savedKeys {
+        // Values loaded at startup were the test's; bring them in line with the restored ones.
+        if let data = backup["pictureSettings"] as? Data,
+           let p = try? JSONDecoder().decode(PictureSettings.self, from: data) { setPicture(p) } else { setPicture(PictureSettings()) }
+        let restoredRepeat = (backup["repeatSettings"] as? Data).flatMap {
+            try? JSONDecoder().decode(RepeatSettings.self, from: $0)
+        }
+        repeatSettings = (restoredRepeat ?? RepeatSettings()).clamped
+        setStabilizeVideo(backup["stabilizeVideo"] as? Bool ?? true)
+        setViewEnhanced(backup["viewEnhanced"] as? Bool ?? true)
+        setNightMode(backup["nightMode"] as? Bool ?? false)
+        setScreenDark(backup["cameraScreenDark"] as? Bool ?? false)
+        // Setters above can persist effective defaults. Apply the snapshot last to preserve absence.
+        // Older backups have no record of the fast-capture settings.
+        let keys = Self.savedKeys + (backup[Self.includesFrameBurst] as? Bool == true ? Self.frameBurstKeys : [])
+        for key in keys {
             if let value = backup[key] { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
         }
         defaults.removeObject(forKey: Self.backupKey)
         defaults.removeObject(forKey: Self.expectedKey)
-        // Values loaded at startup were the test's; bring them in line with the restored ones.
-        if let data = defaults.data(forKey: "pictureSettings"),
-           let p = try? JSONDecoder().decode(PictureSettings.self, from: data) { setPicture(p) } else { setPicture(PictureSettings()) }
-        if let data = defaults.data(forKey: "repeatSettings"),
-           let r = try? JSONDecoder().decode(RepeatSettings.self, from: data) { setRepeat(r) } else { setRepeat(RepeatSettings()) }
-        setStabilizeVideo(defaults.object(forKey: "stabilizeVideo") as? Bool ?? true)
-        setViewEnhanced(defaults.object(forKey: "viewEnhanced") as? Bool ?? true)
-        setNightMode(defaults.bool(forKey: "nightMode"))
-        setScreenDark(defaults.bool(forKey: "cameraScreenDark"))
+        refreshFrameSettings()
         setups = SetupLibrary.load()
+        // In memory only: an unset key stays unset (on by default).
+        recordSetupInPhotos = defaults.object(forKey: SetupRecord.settingKey) as? Bool ?? true
+        recordLocation = defaults.object(forKey: CaptureGeo.settingKey) as? Bool ?? false
+        captureGeo.setEnabled(recordLocation, ask: false)
         CaptureDiagnostics.mark("settings test: restore – setups: \(setups.configurations.count) configurations, \(setups.framings.count) framings")
+        // Keys the run created that the found state did not have (viewBoost, …), after the setters above.
+        UITestSupport.removeKeysNotFound(when: "after the settings restore")
         CaptureDiagnostics.mark("settings test: restore – the user's settings are back")
     }
 
@@ -102,8 +121,12 @@ extension CameraModel {
             CaptureDiagnostics.mark("settings test: backup already there, kept")
             return
         }
-        var backup: [String: Any] = [:]
-        for key in Self.savedKeys { if let v = defaults.object(forKey: key) { backup[key] = v } }
+        guard let domain = Bundle.main.bundleIdentifier else { return }
+        let saved = defaults.persistentDomain(forName: domain) ?? [:]
+        var backup: [String: Any] = [Self.includesFrameBurst: true]
+        for key in Self.savedKeys + Self.frameBurstKeys {
+            if let value = saved[key] { backup[key] = value }
+        }
         defaults.set(backup, forKey: Self.backupKey)
         CaptureDiagnostics.mark("settings test: backed up the user's settings (\(backup.keys.sorted().joined(separator: ", ")))")
     }

@@ -6,6 +6,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): status row, warnings and messages in a strip below the photo; on it only in full screen (icons); overlay reports
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Bright view chip in the status row
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip with the other chips, in the strip and in full screen
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): the "Save photos on" line in the strip
 //
 
 import SwiftUI
@@ -18,7 +21,7 @@ import SwiftUI
 struct PictureStatusRow: View {
     let state: RemoteState
     /// Sets Enhanced/Original for both phones (sends .setPreviewEnhanced on either phone).
-    let onSetEnhanced: (Bool) -> Void
+    let onToggleEnhanced: () -> Void
     /// Close a dismissible warning (sends .dismissWarning on either phone).
     var onDismissWarning: (String) -> Void = { _ in }
     /// This phone's own warnings (the remote's battery), after the camera phone's.
@@ -27,6 +30,8 @@ struct PictureStatusRow: View {
     var inline = false
     /// Full screen, over the photo: warnings as icons only, no Enhanced chip.
     var overPhoto = false
+    /// Turns Bright view off (sends .setViewBoost(0) on either phone).
+    var onBrightOff: () -> Void = {}
 
     var body: some View {
         let warnings = state.warnings + ownWarnings
@@ -80,8 +85,14 @@ struct PictureStatusRow: View {
         }
         if showEnhanced && !state.picture.isNeutral {
             EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
-                             onSet: onSetEnhanced)
+                             onToggle: onToggleEnhanced)
                 .photoOverlay("Enhanced chip")
+        }
+        // Bright view (build 5): shown wherever the chips are, so a brightened live picture is never
+        // mistaken for the photo; tap turns it off.
+        if let stops = state.viewBoost, stops > 0 {
+            BrightViewChip(stops: stops, onOff: onBrightOff)
+                .photoOverlay("Bright view chip", userOpened: true)
         }
     }
 }
@@ -90,11 +101,16 @@ struct PictureStatusRow: View {
 /// or progress on the right. Always the same height, so the photo keeps one size.
 struct PhotoInfoStrip: View {
     let state: RemoteState
-    let onSetEnhanced: (Bool) -> Void
+    let onToggleEnhanced: () -> Void
     var onDismissWarning: (String) -> Void = { _ in }
     var ownWarnings: [DeviceWarning] = []
+    var onBrightOff: () -> Void = {}
     /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
     var text: String?
+    /// "Save photos on" status (PhotoTransferService.stripLine), shown when there is no message; a tap opens the
+    /// setting. Here, below the photo, it never moves the photo (it did from the column above, 2026-12-15).
+    var transfer: (text: String, level: PhotoTransferService.StripLevel)? = nil
+    var onTransfer: () -> Void = {}
 
     static let height: CGFloat = 30
 
@@ -105,8 +121,8 @@ struct PhotoInfoStrip: View {
         // cut off at the strip's edge; the message gives way first.
         GeometryReader { geo in
             HStack(spacing: 6) {
-                PictureStatusRow(state: state, onSetEnhanced: onSetEnhanced, onDismissWarning: onDismissWarning,
-                                 ownWarnings: ownWarnings, inline: true)
+                PictureStatusRow(state: state, onToggleEnhanced: onToggleEnhanced, onDismissWarning: onDismissWarning,
+                                 ownWarnings: ownWarnings, inline: true, onBrightOff: onBrightOff)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
                 if let text {
@@ -116,6 +132,8 @@ struct PhotoInfoStrip: View {
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(.secondary)
                         .photoOverlay("message")
+                } else if let transfer {
+                    TransferStripLine(text: transfer.text, level: transfer.level, open: onTransfer)
                 }
             }
             .padding(.horizontal, 8)

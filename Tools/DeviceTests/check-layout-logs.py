@@ -12,6 +12,8 @@
 #              Exit 0 = all good, 1 = a FAIL. Usage: check-layout-logs.py LOG [LOG …] [--since 2026-12-11T19:00:00Z]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): a photo move right after a
+#               transfer status line ("reminder shown", "transfer banner shown") is named as such
 import json
 import re
 import sys
@@ -72,6 +74,17 @@ def main():
         if len(photos) > 1:
             problems.append(f"{phone}, screen {screen}, full {full}: the photo changed size or place with the layout: "
                             + "; ".join(f"{p} on tab(s) {sorted(set(t))}" for p, t in photos.items()))
+    # Name the cause when a photo move came with nothing the user opened (no tab, full-screen or screen change) right
+    # after a "Save photos on" status line appeared: the banner in the column above the photo did that (final Build 5
+    # device run 2026-12-15). Up to 5 lines back.
+    for i, x in enumerate(lines):
+        m = re.match(r"^layout \(([^)]+)\): photo (\S+ \S+) → photo (\S+ \S+);", x)
+        if not m:
+            continue
+        before = lines[max(0, i - 5):i]
+        cause = next((b for b in reversed(before) if b.startswith("transfer: reminder shown") or b.startswith("transfer banner shown")), None)
+        if cause:
+            problems.append(f"{m.group(1)}: the photo moved ({m.group(2)} → {m.group(3)}) when a transfer status appeared: {cause[:90]}")
     ignored = [x for x in lines if x.startswith("tap ignored: outside the photo")]
     checks = [x for x in lines if x.startswith("loupe check")]
     print(f"layout: {count} layout lines, {len(checks)} loupe checks, {len(ignored)} taps outside the photo ignored, "

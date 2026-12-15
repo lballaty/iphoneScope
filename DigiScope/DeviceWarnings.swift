@@ -9,6 +9,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): very dark picture and slow live picture notes
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): no start question when the shutter stops a long stack
 //
 
 import AVFoundation
@@ -123,7 +124,9 @@ extension RemoteState {
         let starts: Bool
         switch command {
         case .record(let start, _), .repeatRun(let start, _): starts = start
-        case .shutter: starts = captureMode == .stack
+        // A press during a long stack stops it (build 5): never ask "start anyway?" then, or a "no"
+        // would leave the stack running on a hot, flat or full phone.
+        case .shutter: starts = (captureMode == .stack && isLongStacking != true) || captureMode == .lucky
         default: starts = false
         }
         guard starts,

@@ -16,6 +16,8 @@ struct RemotePreview: View {
     let showGrid: Bool
     /// The loupe's area while the loupe is on; nil when off.
     let loupeArea: LoupeArea?
+    /// The chosen aim survives toggling the loupe and connecting to a centre-only camera.
+    let savedLoupeArea: LoupeArea
     /// Blown-highlight marks for the current picture (exposure warnings).
     var clipMask: CGImage? = nil
     /// Space kept free at the bottom (full-screen buttons) for the mini-map.
@@ -34,7 +36,9 @@ struct RemotePreview: View {
 
     var body: some View {
         GeometryReader { geo in
-            let rect = fittedRect(in: geo.size)
+            // Both the portrait stream and its loupe crop cover the same normalized 3:4 region.
+            // A rounded JPEG size must not move that region or its hit targets.
+            let rect = LoupeView.pictureRect(in: geo.size)
             // Device tests: a tap anywhere on this view (0...1 of it), margins included, as a finger.
             let _ = ControlProbe.handler("Screen tap") { (p: CGPoint) in
                 let point = CGPoint(x: p.x * geo.size.width, y: p.y * geo.size.height)
@@ -117,7 +121,7 @@ struct RemotePreview: View {
                 let changes = zip(old, new).filter { $0 != $1 }.map { "\($0.0) → \($0.1)" }
                 LayoutLog.changed(phone: "remote", reason: changes.isEmpty ? "first layout" : changes.joined(separator: ", "),
                                   context: layoutContext, photo: photo,
-                                  loupeOn: loupeArea != nil, area: loupeArea ?? .centre)
+                                  loupeOn: loupeArea != nil, area: savedLoupeArea)
                 checkLoupeBox(rect: rect, geo: geo)
             }
             .onChange(of: loupeArea) { _, _ in checkLoupeBox(rect: rect, geo: geo) }
@@ -158,11 +162,4 @@ struct RemotePreview: View {
         LayoutLog.loupeBox(phone: "remote", area: loupeArea, box: box, photo: rect.offsetBy(dx: origin.x, dy: origin.y))
     }
 
-    /// Where the picture sits inside the view (aspect fit). Before the first frame, assume 3:4 portrait.
-    private func fittedRect(in size: CGSize) -> CGRect {
-        let picture = image?.size ?? CGSize(width: 3, height: 4)
-        let scale = min(size.width / picture.width, size.height / picture.height)
-        let w = picture.width * scale, h = picture.height * scale
-        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
-    }
 }

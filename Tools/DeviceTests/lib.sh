@@ -6,6 +6,8 @@
 #              lock checks and the PASS/FAIL result file. Sourced by the other scripts.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): putback_json lists every
+#               found key, so the app removes keys the run created
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -125,15 +127,34 @@ crashes() { xcrun devicectl device info files --device "$1" --domain-type system
 
 prefs() { pull "$1" "Library/Preferences/$B.plist" "$2"; plutil -p "$2" > "$2.txt" 2>/dev/null; }
 
-# The screens' own keys of a found preferences file, as the app's -diagPutBackKeys JSON.
+# The screens' own keys of a found preferences file, as the app's -diagPutBackKeys JSON, plus every key it had
+# ("found"): the app removes saved keys the found state did not have, keys the run created (Astro device run
+# 2026-12-14: viewBoost and remoteTimerLoadApplied were left behind).
 putback_json() {
   python3 -I - "$1" <<'EOF'
 import json, plistlib, sys
 keys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe", "cameraLoupeArea",
-        "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode"]
+        "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode",
+        "linkLastCamera"]
 with open(sys.argv[1], "rb") as f:
     p = plistlib.load(f)
-print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))
+print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p],
+                  "found": sorted(p)}))
+EOF
+}
+
+# The setups keys (lists, unreadable copy, "offered" flags) of a found preferences file, as the app's
+# -diagPutBackSetups JSON; data values as {"data": "<base64>"}. Build 5: a test launch had added the night
+# configurations to the user's setups (worker-astro slot, 2026-12-12 02:13).
+putback_setups_json() {
+  python3 -I - "$1" <<'EOF'
+import base64, json, plistlib, sys
+keys = ["setupLibrary", "setupLibrary.unreadable", "nightConfigurationsOffered", "actionConfigurationOffered"]
+with open(sys.argv[1], "rb") as f:
+    p = plistlib.load(f)
+def wrap(v):
+    return {"data": base64.b64encode(v).decode()} if isinstance(v, bytes) else v
+print(json.dumps({"present": {k: wrap(p[k]) for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))
 EOF
 }
 
