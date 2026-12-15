@@ -183,6 +183,10 @@ Limits to keep in mind:
     The alternatives are weaker:
     - **An in-app assistant** works only with ChatGPT sign-in.
     - **Siri, through App Intents,** is already built (Build 5) and stays as the Apple route, with no hosting. Reports conflict on whether Siri speaks MCP; the better-supported answer is no.
+    - **Siri on hold until tested (operator, 2026-12-15 ~11:40 UTC: "before we do too much with siri we should test it I don't have very good experiences with it").**
+      - State: the automatic test (assistant.sh) passed 32/32 on each device. It checks that each action changes the camera, but it does not use the voice. The spoken checklist (`Design/Assistant-Siri-Checklist.md`, about 15 minutes, with the operator speaking) has never been run.
+      - No new Siri work (phrases, skills) until that checklist has been run on the iPhone 12 and the M4 iPad. Its results decide how much Siri gets.
+      - The MCP connector does not depend on Siri. Both call the same command layer, which the automatic test already covers.
 
     **Two additions:**
     - Assistants only respond when the user writes, so they cannot alert anyone. Alerts (for example "stack done" or "subject in frame") go out as justScope's own notifications on the remote, and the assistant reads status when asked.
