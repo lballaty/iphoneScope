@@ -150,6 +150,13 @@ Limits to keep in mind:
   - Local models are out of this build; see Build 7.
   - **Lead's note, for the operator's decision on hosting:** the web and phone apps of Claude, ChatGPT and Gemini reach a connector only over the internet, so this needs a small hosted relay (HTTPS and OAuth) and its running cost. The desktop apps on a Mac can also use a connector that runs locally inside the justScope Mac app, with no hosting. A possible order: the local Mac connector first, with no running cost, then the hosted relay. To be confirmed against each vendor's current connector rules before work starts.
   - **Decided (operator, 2026-12-15 ~11:37 UTC: "for macos we can combine as you suggested no reason not to"):** the justScope Mac app carries the connector itself, so desktop assistants on the Mac reach justScope locally with no hosting. The hosted relay covers the web and phone apps. Both use one set of tools and one approval model.
+  - **Status, 2026-12-15 17:38 UTC (branch `feat/build6connector` 94d7678, not merged):**
+    - The Mac local connector is built and tested unsigned. It has read tools, reversible tools, and an undo-edit action that always asks first. It also has the Assistants screen, the approval card, and Stop.
+    - **The hosting options for the operator's decision** are in `Design/Assistant-Relay-Options.md` on that branch.
+      - The recommendation is Cloudflare Workers with Durable Objects, in the EU jurisdiction: about $5 a month at 10 or 1,000 active users and about $10 at 10,000.
+      - The runner-up is Supabase, at about $25 a month.
+      - ChatGPT's public apps need OAuth 2.1, not fixed tokens, so the relay runs its own sign-in server. The website needs support, privacy and terms pages, and a demo video and test account are needed for review.
+    - **Still needed:** the operator's hosting choice, Mac registration for the signed helper, and a decision on camera control from the Mac.
   - **Model to follow: the operator's Safari AI Agent** (operator, 2026-12-15 ~11:33 UTC: "we can provide a service that will work similarly to our safari-agent"). From that repo's architecture and data-flow document and its D-055 decision and addendum:
     - **A gateway holds the public address.** The assistant's cloud calls it over HTTPS with a token.
     - **The device dials out.** The gateway never pushes: it queues work until the device polls for it. That is how an iPad or iPhone can be reached at all.
