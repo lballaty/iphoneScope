@@ -1,0 +1,1742 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "${action} Repeat" : {},
+    "${action} Repeat ${when}" : {},
+    "${action} the motion trigger" : {},
+    "${action} video" : {},
+    "${action} video ${when}" : {},
+    "%@" : {
+      "shouldTranslate" : false
+    },
+    "%@  ISO %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@  ISO %2$lld"
+          }
+        }
+      }
+    },
+    "%@  ISO %lld  %lldK" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@  ISO %2$lld  %3$lldK"
+          }
+        }
+      }
+    },
+    "%@ %lld%% – charge soon. Tap for tips" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$lld%% – charge soon. Tap for tips"
+          }
+        }
+      }
+    },
+    "%@ %lld%% – tap for tips to save power" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$lld%% – tap for tips to save power"
+          }
+        }
+      }
+    },
+    "%@ (not found)" : {},
+    "%@ ISO %lld, %lld frames, %lld hot pixels" : {
+      "comment" : "Kept dark frames: shutter, ISO, frame count, hot pixel count",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ ISO %2$lld, %3$lld frames, %4$lld hot pixels"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "comment" : "Repeat run: time elapsed of total, as clock times",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@ s" : {
+      "comment" : "Pre-capture: seconds kept from before the press",
+      "shouldTranslate" : false
+    },
+    "%@ – setup not recorded: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ – setup not recorded: %2$@"
+          }
+        }
+      }
+    },
+    "%lld" : {
+      "shouldTranslate" : false
+    },
+    "%lld frames" : {
+      "comment" : "Configuration summary: Stack frame count"
+    },
+    "%lld items waiting to send (%@)" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item waiting to send (%@)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items waiting to send (%@)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld min" : {
+      "comment" : "A duration in minutes\nRepeat: stop after this many minutes"
+    },
+    "%lld min %lld s" : {
+      "comment" : "A duration in minutes and seconds",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld min %2$lld s"
+          }
+        }
+      }
+    },
+    "%lld min reached" : {},
+    "%lld of %lld" : {
+      "comment" : "Review: photo number of the photos shown",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld photos" : {
+      "comment" : "Repeat: stop after this many photos",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos taken" : {},
+    "%lld s" : {
+      "comment" : "A duration in seconds\nTimer seconds",
+      "shouldTranslate" : false
+    },
+    "%lld saving" : {},
+    "%lld shots" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld shot"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld shots"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld to send (%@) · sending" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld to send (%2$@) · sending"
+          }
+        }
+      }
+    },
+    "%lld waiting on the camera phone – Photos access is off for justScope on this %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld waiting on the camera phone – Photos access is off for justScope on this %2$@"
+          }
+        }
+      }
+    },
+    "%lld waiting on the camera phone – allow justScope to add photos on this %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld waiting on the camera phone – allow justScope to add photos on this %2$@"
+          }
+        }
+      }
+    },
+    "%lld waiting to send – Photos access is off for justScope on the remote (open Settings there)" : {},
+    "%lld waiting to send – allow justScope to add photos on the remote" : {},
+    "%lld%%" : {
+      "shouldTranslate" : false
+    },
+    "%lld%% across, %lld%% down" : {
+      "comment" : "VoiceOver: where the loupe box is on the picture",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld%% across, %2$lld%% down"
+          }
+        }
+      }
+    },
+    "+" : {
+      "shouldTranslate" : false
+    },
+    "+%lld stops" : {
+      "comment" : "Bright view: screen brightened by this many stops (plural)",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+%lld stop"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+%lld stops"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "10 second timer" : {},
+    "100%" : {
+      "shouldTranslate" : false
+    },
+    "2 second timer" : {},
+    "2s" : {
+      "shouldTranslate" : false
+    },
+    "5 second timer" : {},
+    "5s" : {
+      "shouldTranslate" : false
+    },
+    "A configuration called “%@” already exists" : {},
+    "A framing called “%@” already exists" : {},
+    "A photo arrived damaged on the remote; sending it again" : {},
+    "A photo could not be queued for the remote, so it was saved on the camera phone" : {},
+    "A photo just taken isn't in Photos on the camera phone. Review there would not show it." : {},
+    "A photo just taken isn't in Photos on the remote. Review there would not show it." : {},
+    "A video could not be queued for the remote, so it was saved on the camera phone" : {},
+    "AE" : {},
+    "AF" : {},
+    "AF centre" : {},
+    "ARMED" : {},
+    "About 10 MB more per photo" : {},
+    "Action" : {},
+    "Adapter" : {
+      "comment" : "Framing field: the phone adapter on the eyepiece"
+    },
+    "After 10 seconds" : {},
+    "After 2 seconds" : {},
+    "After 5 seconds" : {},
+    "After a length of time" : {},
+    "After a number of photos" : {},
+    "All photos" : {
+      "comment" : "Review: the whole photo library"
+    },
+    "Allow Photos access in Settings to save pictures" : {
+      "comment" : "Why a photo was not saved"
+    },
+    "Allow Photos access in Settings to save videos" : {
+      "comment" : "Why a video was not saved"
+    },
+    "Allow Photos on the remote" : {},
+    "Allow Photos on this %@" : {},
+    "Allow…" : {},
+    "Almost no storage left – start anyway?" : {
+      "comment" : "Asked before a video, stack or Repeat run"
+    },
+    "Also send" : {},
+    "Any" : {
+      "comment" : "Slowest auto shutter: no limit"
+    },
+    "Approximate location only: turn on Precise Location in Settings › justScope › Location." : {},
+    "Arm" : {},
+    "Arm or Disarm" : {},
+    "Arm or Disarm Motion Trigger" : {},
+    "Armed" : {},
+    "Armed: shoot when something moves" : {},
+    "Arms the motion trigger (the camera shoots when something moves; sensitivity Medium if it was off) or disarms it." : {},
+    "Arriving" : {},
+    "At infinity" : {},
+    "Auto" : {
+      "comment" : "White balance mode: the camera sets it"
+    },
+    "Auto exposure at EV 0, or auto exposure with a compensation (brighter or darker)." : {},
+    "Auto exposure with a compensation from −3 to +3 EV (0.1 steps)." : {},
+    "Autofocus did not finish – focus held where it is" : {},
+    "Back to defaults" : {},
+    "Battery very low – start anyway?" : {
+      "comment" : "Asked before a video, stack or Repeat run"
+    },
+    "Blown %@%%" : {
+      "comment" : "Share of the picture that is overexposed"
+    },
+    "Both" : {
+      "comment" : "Save photos on: camera phone and remote"
+    },
+    "Bottom" : {},
+    "Bright +%lld" : {
+      "comment" : "Bright view chip: screen brightened by this many stops"
+    },
+    "Bright view %@, screen only. Tap to turn off" : {},
+    "Bright view (screen only)" : {},
+    "Burst" : {
+      "comment" : "Shooting mode: several photos per press"
+    },
+    "Burst %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Burst %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Burst takes %lld full-resolution photos and keeps the %lld sharpest. Saving runs behind the shutter. No RAW in burst." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Burst takes %1$lld full-resolution photos and keeps the %2$lld sharpest. Saving runs behind the shutter. No RAW in burst."
+          }
+        }
+      }
+    },
+    "Burst takes %lld full-resolution photos and keeps them all. Saving runs behind the shutter. No RAW in burst." : {},
+    "Burst takes %lld lower-resolution live frames and keeps the %lld sharpest. Saving runs behind the shutter. No RAW in burst." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Burst takes %1$lld lower-resolution live frames and keeps the %2$lld sharpest. Saving runs behind the shutter. No RAW in burst."
+          }
+        }
+      }
+    },
+    "Burst takes %lld lower-resolution live frames and keeps them all. Saving runs behind the shutter. No RAW in burst." : {},
+    "Camera Status" : {},
+    "Camera access is off.\nTurn it on in Settings → justScope." : {},
+    "Camera could not be configured" : {},
+    "Camera input failed: %@" : {},
+    "Camera paused: %@" : {},
+    "Camera phone" : {
+      "comment" : "Save photos on: the phone on the telescope"
+    },
+    "Camera phone battery" : {
+      "comment" : "Battery warning: the camera phone's battery"
+    },
+    "Camera phone screen off" : {},
+    "Camera settings could not be changed: %@" : {},
+    "Camera settings could not be held for the stack: %@" : {},
+    "Camera: %@" : {},
+    "Cancel" : {},
+    "Capture failed: %@" : {},
+    "Capture failed: no burst frames" : {},
+    "Caution: %@" : {
+      "comment" : "VoiceOver: an amber warning"
+    },
+    "Centre 100%" : {},
+    "Change" : {},
+    "Check test step" : {},
+    "Colour" : {
+      "comment" : "Control panel tab"
+    },
+    "Colour fringe" : {},
+    "Colour view" : {},
+    "Combining %lld frames…" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Combining %lld frame…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Combining %lld frames…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Comes back by itself once the phone has cooled" : {},
+    "Compare" : {},
+    "Compare with Next" : {},
+    "Configuration" : {},
+    "Configuration %@" : {},
+    "Configuration “%@” loaded" : {},
+    "Configuration “%@” not found" : {},
+    "Configuration “%@” not found – not renamed" : {},
+    "Configuration “%@” not found – nothing deleted" : {},
+    "Configuration “%@” not found – nothing loaded" : {},
+    "Configuration “%@” not found – nothing saved" : {},
+    "Configuration “%@” saved" : {},
+    "Configuration “%@” updated" : {},
+    "Configurations" : {},
+    "Connected to %@, but it runs a different version of justScope.\nUpdate justScope on both devices." : {},
+    "Connecting to %@…" : {},
+    "Connecting to %@… attempt %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting to %1$@… attempt %2$lld"
+          }
+        }
+      }
+    },
+    "Continue" : {},
+    "Contrast" : {},
+    "Crop and straighten" : {},
+    "Custom" : {},
+    "Custom: %@" : {},
+    "Dark" : {},
+    "Dark frame %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Dark frame %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Dark frames" : {},
+    "Dark frames could not be kept: %@" : {},
+    "Dark frames failed: %@" : {},
+    "Dark frames failed: the frames could not be combined" : {},
+    "Dark frames kept: %@" : {},
+    "Dark frames need a manual shutter and ISO (Exposure → Manual), as for the stack" : {},
+    "Dark frames removed" : {},
+    "Dark frames: the camera is busy" : {},
+    "Delete" : {},
+    "Delete configuration “%@”?" : {},
+    "Delete framing %@" : {},
+    "Delete framing “%@”?" : {},
+    "Delete rejected (%lld)" : {},
+    "Delete…" : {},
+    "Detail" : {},
+    "Detail %lld · Contrast %@%lld · Shadows %lld · Highlights %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Detail %1$lld · Contrast %2$@%3$lld · Shadows %4$lld · Highlights %5$lld"
+          }
+        }
+      }
+    },
+    "Details" : {},
+    "Disarm" : {},
+    "Dismiss warning" : {},
+    "Done" : {},
+    "Double-tap to show the camera screen" : {},
+    "Drag to move the magnified area, double-tap to centre it, tap to focus" : {},
+    "EV" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "EV %@" : {
+      "comment" : "Dark picture cause: exposure compensation"
+    },
+    "EV 0" : {},
+    "EV minus 1" : {},
+    "EV minus 2" : {},
+    "EV plus 1" : {},
+    "EV plus 2" : {},
+    "EV zero" : {},
+    "Each live frame waits for the shutter: a shorter shutter (Expo) makes it smooth again." : {},
+    "Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. Location is recorded only with the switch below." : {},
+    "Each photo and video gets where it was taken (GPS position and GPS altitude), the compass direction the scope points and its angle above the horizon. Asks the camera phone for location access once. Anyone you share a photo with can see where it was taken. Outside temperature is not recorded: no weather source is set up." : {},
+    "Edit" : {},
+    "Edit framing" : {},
+    "Edit framing %@" : {},
+    "Edited" : {},
+    "Edit…" : {},
+    "Enhanced view off" : {},
+    "Enhanced view off, paused, phone hot" : {},
+    "Enhanced view on" : {},
+    "Enhanced/Original" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "Every" : {},
+    "Every %@" : {
+      "comment" : "Repeat: interval, e.g. Every 10 s"
+    },
+    "Expo" : {
+      "comment" : "Control panel tab: exposure (short, five tabs share the width)"
+    },
+    "Exposure" : {},
+    "Exposure is manual – set it in Expo, or tap Auto there" : {},
+    "Exposure mode" : {},
+    "Exposure only" : {
+      "comment" : "What a tap on the picture sets"
+    },
+    "Exposure warnings" : {},
+    "Eyepiece" : {
+      "comment" : "Framing field"
+    },
+    "Fast shutter" : {},
+    "Fast shutter: each photo is taken with less processing, so the next can follow sooner. Slightly more grain." : {},
+    "Field names" : {},
+    "Field names: %@" : {},
+    "Fit" : {},
+    "Flag" : {},
+    "Focus" : {
+      "comment" : "Control panel tab"
+    },
+    "Focus ${focus}" : {},
+    "Focus %@ · best %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus %1$@ · best %2$@"
+          }
+        }
+      }
+    },
+    "Focus %@ · best %@ · star %@ px" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus %1$@ · best %2$@ · star %3$@ px"
+          }
+        }
+      }
+    },
+    "Focus + expo" : {},
+    "Focus + exposure" : {
+      "comment" : "What a tap on the picture sets"
+    },
+    "Focus aid" : {},
+    "Focus auto (focus and exposure follow the scene), autofocus on the centre and lock, or lock at infinity." : {},
+    "Focus only" : {
+      "comment" : "What a tap on the picture sets"
+    },
+    "For a brighter picture, tap Auto on the Expo tab." : {},
+    "For long sessions, plug in a power bank." : {},
+    "Frames" : {},
+    "Framing" : {},
+    "Framing fields" : {},
+    "Framing “%@” not found" : {},
+    "Framing “%@” not found – nothing deleted" : {},
+    "Framings" : {},
+    "Framings that use it are kept and show it as not found." : {},
+    "Framings that use it follow the new name." : {},
+    "From -3 (darker) to +3 (brighter)" : {},
+    "Full screen" : {},
+    "Get the camera status" : {},
+    "Getting the camera phone's log…" : {},
+    "Give the configuration a name" : {},
+    "Give the framing a name" : {},
+    "Grid" : {},
+    "Haze" : {},
+    "Hides the tips" : {},
+    "High" : {
+      "comment" : "Haze filter level\nMotion trigger sensitivity"
+    },
+    "High-speed burst" : {},
+    "Highlights" : {},
+    "ISO" : {},
+    "If you want it dark on purpose, dismiss this." : {},
+    "In use" : {},
+    "Info" : {},
+    "Its configuration is kept." : {},
+    "Its saved settings are replaced by the ones in use now." : {},
+    "Jupiter" : {},
+    "Keep" : {},
+    "Keep %lld" : {},
+    "Keep all" : {},
+    "Keep the phone out of the sun – a hot phone uses more power." : {},
+    "Kept ▾" : {},
+    "Last photo" : {},
+    "Last photo not in Photos" : {},
+    "Leave full screen" : {},
+    "Left" : {},
+    "Light and colour" : {},
+    "Lining up %lld sharpest of %lld…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lining up %1$lld sharpest of %2$lld…"
+          }
+        }
+      }
+    },
+    "Live picture slow (%lld fps) – phone busy or hot" : {},
+    "Load" : {},
+    "Load Configuration" : {},
+    "Load the configuration ${configuration}" : {},
+    "Loads a saved configuration (camera settings) by name." : {},
+    "Location" : {},
+    "Location not allowed (or Location Services off): turn it on in Settings › Privacy & Security › Location Services › justScope. Direction (magnetic) and elevation are still recorded." : {},
+    "Lock" : {
+      "comment" : "White balance mode: keep the current value (verb, short)"
+    },
+    "Lock AE" : {},
+    "Lock the remote phone while you wait – sending it the live picture uses power." : {},
+    "Lock this phone while you wait – the camera phone keeps working on its own." : {},
+    "Locked exposure is %lld stops darker than the meter" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Locked exposure is %lld stop darker than the meter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Locked exposure is %lld stops darker than the meter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Long shutter (%@) – live picture updates slowly" : {},
+    "Long stack: %lld frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Long stack: %1$lld frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: %2$@."
+          }
+        }
+      }
+    },
+    "Long stack: %lld frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: none kept." : {},
+    "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on." : {},
+    "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on." : {},
+    "Loupe" : {},
+    "Loupe picture" : {},
+    "Loupe position" : {},
+    "Low" : {
+      "comment" : "Haze filter level\nMotion trigger sensitivity"
+    },
+    "Lucky" : {
+      "comment" : "Shooting mode: lucky imaging (keeps the sharpest frames)"
+    },
+    "Lucky %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lucky %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Lucky Target" : {},
+    "Lucky failed: the frames could not be combined" : {},
+    "Lucky photo not saved – %@" : {},
+    "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; centre the Moon." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lucky takes %1$lld frames from the live picture, lines up the %2$lld sharpest and combines them. Use 1/100 s or faster; centre the Moon."
+          }
+        }
+      }
+    },
+    "Lucky takes %lld frames from the live picture, lines up the %lld sharpest and combines them. Use 1/100 s or faster; centre the planet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lucky takes %1$lld frames from the live picture, lines up the %2$lld sharpest and combines them. Use 1/100 s or faster; centre the planet."
+          }
+        }
+      }
+    },
+    "Lucky target" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "Lucky target %@" : {},
+    "Lucky works best at 1/100 s or faster (now %@)" : {},
+    "Lucky: nothing to stack – centre the Moon or planet and check exposure" : {},
+    "M" : {
+      "shouldTranslate" : false
+    },
+    "Magnification" : {
+      "comment" : "Framing field"
+    },
+    "Make a timelapse video" : {},
+    "Making timelapse from %lld photos…" : {},
+    "Manual" : {
+      "comment" : "White balance mode: the user sets it"
+    },
+    "Manual exposure is %lld stops darker than the meter" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Manual exposure is %lld stop darker than the meter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Manual exposure is %lld stops darker than the meter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Manual focus kept – tap Auto to focus by tapping" : {},
+    "Mark test step" : {},
+    "Mars" : {},
+    "Measured: %@K, tint %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Measured: %1$@K, tint %2$@"
+          }
+        }
+      }
+    },
+    "Med" : {
+      "comment" : "Motion trigger sensitivity: medium (short, fits a segmented control)"
+    },
+    "Minus 1" : {},
+    "Minus 2" : {},
+    "Minus half" : {},
+    "Mode" : {},
+    "Moon" : {
+      "comment" : "Lucky imaging target"
+    },
+    "Moon mode" : {},
+    "More" : {},
+    "More colour settings" : {},
+    "More for configuration %@" : {},
+    "More settings" : {},
+    "More shooting settings" : {},
+    "More…" : {},
+    "Motion Trigger" : {},
+    "Motion detected" : {},
+    "Motion trigger" : {},
+    "Motion trigger armed" : {},
+    "Motion trigger paused: phone moving" : {},
+    "Motion trigger paused: whole picture moved" : {},
+    "Motion trigger switched off while repeating" : {},
+    "Moved during the shot – may be blurred" : {},
+    "Name" : {},
+    "Names of the 5 fields every framing has. Renaming keeps each framing's values; an empty name goes back to the default." : {},
+    "Never fully steady; shot anyway" : {},
+    "New framing" : {},
+    "New framing…" : {},
+    "Next" : {},
+    "Night mode (red)" : {},
+    "No" : {},
+    "No access to Photos" : {},
+    "No back wide camera found" : {},
+    "No configuration" : {},
+    "No justScope album" : {},
+    "No motion sensor; shooting now" : {},
+    "No photos" : {},
+    "No photos taken in the last 24 hours." : {},
+    "No video was recorded" : {},
+    "Noise reduction" : {},
+    "None" : {
+      "comment" : "No configuration selected"
+    },
+    "None kept" : {},
+    "None ▾" : {},
+    "Not connected to the camera phone" : {},
+    "Not in Video mode" : {},
+    "Not in camera phone's Photos" : {},
+    "Not in the remote's Photos" : {},
+    "Not kept: too bright for a dark frame (average %@, at most %@): cap the scope and try again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not kept: too bright for a dark frame (average %1$@, at most %2$@): cap the scope and try again"
+          }
+        }
+      }
+    },
+    "Not loaded while Repeat is running – try again after it" : {},
+    "Not loaded while recording – try again after it" : {},
+    "Not loaded while taking a photo – try again after it" : {},
+    "Not now" : {},
+    "Not saved on the remote" : {},
+    "Not saved on the remote: %@" : {
+      "comment" : "The argument is the remote's reason, from the system"
+    },
+    "Notes" : {
+      "comment" : "Framing field"
+    },
+    "Nothing waiting to send" : {},
+    "Now" : {},
+    "OK" : {},
+    "Off" : {
+      "comment" : "Bright view: off\nHaze filter level: none\nMotion trigger sensitivity: off\nPre-capture: off\nRepeat: off"
+    },
+    "On the centre" : {},
+    "Open Settings" : {},
+    "PAUSED" : {},
+    "Panel" : {},
+    "Phone hot – Enhanced view off to cool it; photos still enhanced" : {},
+    "Phone too hot – camera may stop. Enhanced view off; photos still enhanced" : {},
+    "Phone too hot – start anyway?" : {
+      "comment" : "Asked before a video, stack or Repeat run"
+    },
+    "Photo" : {},
+    "Photo %lld" : {
+      "comment" : "VoiceOver: a photo in the review grid"
+    },
+    "Photo not available" : {},
+    "Photo not saved – %@" : {},
+    "Photos" : {},
+    "Photos are not affected by this." : {},
+    "Photos are saved on the camera phone and a copy goes to the remote, checked on arrival." : {},
+    "Photos are saved on the camera phone only, as before." : {},
+    "Photos are saved on: %@ – right for “%@”?" : {
+      "comment" : "Reminder after loading a framing or configuration; the second argument is its name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photos are saved on: %1$@ – right for “%2$@”?"
+          }
+        }
+      }
+    },
+    "Photos from" : {},
+    "Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. It can only add photos; it can't see your library." : {},
+    "Photos go to the remote (the iPhone or iPad used as the remote) and are not kept on the camera phone. Each one is deleted from the camera phone only after the remote has checked it arrived intact and saved it. While no remote is connected they wait on the camera phone." : {},
+    "Photos has no album called “%@”." : {},
+    "Photos off on the remote" : {},
+    "Photos off on this %@" : {},
+    "Photos per second" : {},
+    "Photos will wait here – Photos access is off for justScope on the remote (open Settings there)" : {},
+    "Photos will wait here – allow justScope to add photos on the remote" : {},
+    "Photos will wait on the camera phone – Photos access is off for justScope on this %@" : {},
+    "Photos will wait on the camera phone – allow justScope to add photos on this %@" : {},
+    "Photos, stacks and bursts are always sent (each about 1–6 MB). Anything not sent stays on the camera phone." : {},
+    "Pick one more photo" : {},
+    "Pick two photos to compare" : {},
+    "Picking the sharpest…" : {},
+    "Picture" : {
+      "comment" : "Colour tab view: detail, contrast, shadows, highlights"
+    },
+    "Picture adjustments (Colour → Picture) are applied to every saved photo." : {},
+    "Picture adjustments (saved photos, and the Enhanced live view)" : {},
+    "Picture never fully steady; shot anyway" : {},
+    "Picture very dark – %@" : {},
+    "Planet" : {
+      "comment" : "Lucky imaging target"
+    },
+    "Plus 1" : {},
+    "Plus 2" : {},
+    "Plus half" : {},
+    "Position" : {},
+    "Pre-capture" : {},
+    "Preparing diagnostics…" : {},
+    "Preparing the log…" : {},
+    "Previous" : {},
+    "RAW" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "RAW (DNG) too" : {},
+    "RAW is only taken at 1× zoom. At %@× photos are saved without RAW." : {},
+    "RAW is unavailable in %@ mode. Choose Single in Shoot. A DNG is saved only at 1× zoom." : {
+      "comment" : "The argument is a shooting mode (Burst, Stack, Video, Lucky)"
+    },
+    "RAW isn't available on this camera." : {},
+    "RAW keeps the full, unzoomed, unprocessed frame. Picture adjustments apply to the normal photo only." : {},
+    "RAW off" : {
+      "comment" : "Configuration summary"
+    },
+    "RAW on" : {
+      "comment" : "Configuration summary"
+    },
+    "RAW unavailable" : {},
+    "Reads the camera phone's battery, temperature, storage, the connection and the current settings. Changes nothing." : {},
+    "Recent" : {
+      "comment" : "Review: photos from the last 24 hours"
+    },
+    "Record" : {},
+    "Record location and direction" : {},
+    "Record setup in photos" : {},
+    "Recording location, direction and elevation." : {},
+    "Recording, %lld minutes %lld seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Recording, %1$lld minutes %2$lld seconds"
+          }
+        }
+      }
+    },
+    "Recording…" : {},
+    "Reject" : {},
+    "Reload" : {},
+    "Remote" : {
+      "comment" : "Save photos on: the phone or iPad that controls the camera phone"
+    },
+    "Remote %@ runs a different version of justScope – update both" : {},
+    "Remote connected: %@" : {},
+    "Remove dark frames" : {},
+    "Rename" : {},
+    "Rename configuration" : {},
+    "Rename…" : {},
+    "Repeat" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "Repeat %lld" : {
+      "comment" : "Repeat run: photo number"
+    },
+    "Repeat %lld of %lld" : {
+      "comment" : "Repeat run: photo number of total",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Repeat %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Repeat done (%@): saved %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Repeat done (%1$@): saved %2$@"
+          }
+        }
+      }
+    },
+    "Repeat done (%@): saved %@; a timelapse needs at least 2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Repeat done (%1$@): saved %2$@; a timelapse needs at least 2"
+          }
+        }
+      }
+    },
+    "Repeat every %lld s" : {
+      "comment" : "Configuration summary"
+    },
+    "Repeat isn't available in Video mode" : {},
+    "Repeat off" : {
+      "comment" : "Configuration summary"
+    },
+    "Repeat stopped: motion trigger armed" : {},
+    "Reset all" : {},
+    "Revert to Original" : {},
+    "Revert to Original…" : {},
+    "Revert to the original? This removes every edit, also those made in Photos." : {},
+    "Review" : {},
+    "Review photos" : {},
+    "Right" : {},
+    "Saturn" : {},
+    "Save" : {},
+    "Save current settings as a new configuration" : {},
+    "Save current settings as new…" : {},
+    "Save current settings here…" : {},
+    "Save failed: %@" : {
+      "comment" : "Review edit: the argument is the system's error text"
+    },
+    "Save over it" : {},
+    "Save photos on" : {},
+    "Save photos on this %@" : {},
+    "Save photos on: %@" : {},
+    "Save the current settings into “%@”?" : {},
+    "Saved %@" : {},
+    "Saved %@ + timelapse (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved %1$@ + timelapse (%2$@)"
+          }
+        }
+      }
+    },
+    "Saved %lld photos from before the press" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Saved %lld photo from before the press"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Saved %lld photos from before the press"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Saved Lucky %@: best %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved Lucky %1$@: best %2$lld of %3$lld"
+          }
+        }
+      }
+    },
+    "Saved all %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved all %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Saved all %lld of %lld (high speed)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved all %1$lld of %2$lld (high speed)"
+          }
+        }
+      }
+    },
+    "Saved photo + RAW" : {},
+    "Saved photo – no RAW: RAW needs 1× zoom" : {},
+    "Saved sharpest %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved sharpest %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Saved sharpest %lld of %lld (high speed)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved sharpest %1$lld of %2$lld (high speed)"
+          }
+        }
+      }
+    },
+    "Saved stack of %lld" : {},
+    "Saved stack of %lld (%lld dropped)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved stack of %1$lld (%2$lld dropped)"
+          }
+        }
+      }
+    },
+    "Saved stack of %lld – stopped: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved stack of %1$lld – stopped: %2$@"
+          }
+        }
+      }
+    },
+    "Saved to Photos" : {},
+    "Saved video (%@)" : {},
+    "Saving the video failed: %@" : {
+      "comment" : "The argument is the system's error text"
+    },
+    "Saving…" : {},
+    "Scope" : {
+      "comment" : "Framing field: the telescope or spotting scope"
+    },
+    "Scope corrections" : {},
+    "Screen off (tap to show)" : {},
+    "Screen off to save battery" : {},
+    "Screen off to save battery\nTap to show" : {},
+    "Select Framing" : {},
+    "Select the framing ${framing}" : {},
+    "Selects a saved framing by name and loads its configuration, if it has one." : {},
+    "Send RAW too" : {},
+    "Send diagnostics" : {},
+    "Send videos too" : {},
+    "Sending %@" : {
+      "comment" : "The argument is e.g. photo 1 of 3"
+    },
+    "Set EV back towards 0 (Expo)." : {},
+    "Set Exposure" : {},
+    "Set Exposure Compensation" : {},
+    "Set Focus" : {},
+    "Set Lucky Target" : {},
+    "Set Shooting Mode" : {},
+    "Set Zoom" : {},
+    "Set exposure compensation to ${ev} EV" : {},
+    "Set the Lucky target to ${target}" : {},
+    "Set the exposure to ${exposure}" : {},
+    "Set the mode to ${mode}" : {},
+    "Set the view to Original – the Enhanced view uses the most power. Photos keep their adjustments." : {},
+    "Set the zoom to ${zoom}×" : {},
+    "Set this phone's picture to Original – that also saves the camera phone's battery." : {},
+    "Set: %@K, tint %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Set: %1$@K, tint %2$@"
+          }
+        }
+      }
+    },
+    "Sets the digital zoom, from 1× to the camera's most." : {},
+    "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {},
+    "Sets what Lucky mode shoots: the Moon or a planet." : {},
+    "Settling" : {
+      "comment" : "Steadiness of the phone"
+    },
+    "Setup record" : {},
+    "Setups" : {
+      "comment" : "Top-bar button: no framing selected"
+    },
+    "Setups: %@" : {},
+    "Shadows" : {},
+    "Shaking" : {
+      "comment" : "Steadiness of the phone"
+    },
+    "Sharpening" : {},
+    "Sharpness check" : {},
+    "Shoot" : {
+      "comment" : "Control panel tab: shooting settings"
+    },
+    "Shooting Mode" : {},
+    "Shows the warning text" : {},
+    "Shows tips" : {},
+    "Shows why RAW is unavailable" : {},
+    "Shrinks the warning to an icon" : {},
+    "Shutter" : {},
+    "Shutter Timing" : {},
+    "Single" : {
+      "comment" : "Shooting mode: one photo per press"
+    },
+    "Size" : {},
+    "Slowest" : {},
+    "Slowest auto shutter" : {},
+    "Stabilize video" : {},
+    "Stack" : {
+      "comment" : "Shooting mode: photos combined into one"
+    },
+    "Stack %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Stack combines the %lld sharpest of %lld photos into one with much less grain. Still subjects only. No RAW." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stack combines the %1$lld sharpest of %2$lld photos into one with much less grain. Still subjects only. No RAW."
+          }
+        }
+      }
+    },
+    "Stack failed: the frames could not be combined" : {},
+    "Stack failed: the result could not be saved" : {},
+    "Stack frames" : {},
+    "Stack photo not saved – %@" : {},
+    "Stack: nothing combined (%@)" : {},
+    "Star trails" : {},
+    "Star trails (lighten)" : {},
+    "Star trails not saved – %@" : {},
+    "Star trails saved – setup not recorded: %@" : {},
+    "Start" : {},
+    "Start anyway" : {},
+    "Start or Stop" : {},
+    "Start or Stop Repeat" : {},
+    "Start or Stop Video" : {},
+    "Start repeat" : {},
+    "Starts Repeat (interval shooting with the Repeat settings) or stops the run. Photos already taken are kept." : {},
+    "Starts a video (switching to Video mode if needed) or stops the one recording. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
+    "Steadiness" : {},
+    "Steady" : {
+      "comment" : "Timer: wait until the phone is steady"
+    },
+    "Still" : {
+      "comment" : "Steadiness of the phone"
+    },
+    "Stop" : {},
+    "Stop at battery" : {},
+    "Stop recording" : {},
+    "Stop repeat" : {},
+    "Storage almost full (%@ free)" : {},
+    "Storage low (%@ free)" : {},
+    "Storage low (%@ free), %lld waiting to send. Connect the remote, or choose Camera phone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Storage low (%1$@ free), %2$lld waiting to send. Connect the remote, or choose Camera phone."
+          }
+        }
+      }
+    },
+    "Storage low for waiting photos" : {},
+    "Straighten" : {},
+    "Switches both phones between the adjusted and the original picture" : {},
+    "Take Photo" : {},
+    "Take a photo ${when}" : {},
+    "Take dark frames (cap the scope first)" : {},
+    "Taken" : {},
+    "Taken %@ · saved on the camera phone" : {},
+    "Takes a photo in the current mode (Single, Burst or Stack), like the shutter button. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
+    "Tap" : {},
+    "Tap Auto in Expo to let the camera expose again." : {},
+    "Tap a configuration to load it. Changing a setting afterwards does not change the configuration." : {},
+    "Tap a framing to use it: its configuration is loaded on the camera phone." : {},
+    "Tap sets" : {},
+    "Tap to start the best value again" : {},
+    "Target" : {},
+    "Temp" : {},
+    "Temperature" : {},
+    "Tens of MB per minute" : {},
+    "The Photos library has no photos." : {},
+    "The album is empty." : {},
+    "The camera phone has an older version of justScope: its loupe shows the centre only.\nUpdate justScope on both devices to move it." : {},
+    "The camera phone is connected to another remote (%@).\nClose justScope there, or switch it to camera, to use this %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The camera phone is connected to another remote (%1$@).\nClose justScope there, or switch it to camera, to use this %2$@."
+          }
+        }
+      }
+    },
+    "The camera phone runs an older version of justScope without setups. Update it to use framings and configurations." : {},
+    "The camera phone's battery. The screen stays on during a run." : {},
+    "The connected camera doesn’t support RAW capture." : {},
+    "The exposure was locked in brighter light." : {},
+    "The phone may stop recording or fail to save." : {},
+    "The photo couldn't be loaded." : {},
+    "The selected configuration is not changed." : {},
+    "The series is also combined into one photo that keeps each spot's brightest moment, so stars draw trails. With a timelapse, the video shows the trails growing." : {},
+    "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly." : {},
+    "This phone's battery" : {
+      "comment" : "Battery warning on the remote: its own battery"
+    },
+    "This photo carries no location." : {},
+    "This photo carries no setup record." : {},
+    "This photo has edits made elsewhere. These settings apply on top of them; Revert removes all edits." : {},
+    "Timelapse" : {},
+    "Timelapse not made – %@" : {},
+    "Timelapse not saved – %@" : {},
+    "Timer" : {},
+    "Times magnification, for example 2 or 4.5" : {},
+    "Tint" : {},
+    "Tips: %@" : {
+      "comment" : "VoiceOver: the tips of a warning"
+    },
+    "To review photos here, allow justScope full access to Photos in Settings." : {},
+    "Top" : {},
+    "Trigger" : {},
+    "Turn on Low Power Mode (Settings → Battery)." : {},
+    "Turn the screen brightness down." : {},
+    "Unavailable" : {},
+    "Unflag" : {},
+    "Unlock AE" : {},
+    "Until then, photos wait on the camera phone." : {},
+    "Use this phone as camera" : {},
+    "Use this phone as remote" : {},
+    "Using this framing loads this configuration." : {},
+    "Venus" : {},
+    "Video" : {
+      "comment" : "Shooting mode"
+    },
+    "Video could not start: %@" : {},
+    "Video not saved – %@" : {},
+    "Video skipped %lld frames – phone busy" : {},
+    "View" : {},
+    "View the log" : {},
+    "Vignette" : {},
+    "Visible picture" : {},
+    "WB" : {},
+    "WB %@ %lld K tint %lld" : {
+      "comment" : "Configuration summary: white balance",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "WB %1$@ %2$lld K tint %3$lld"
+          }
+        }
+      }
+    },
+    "WB auto" : {
+      "comment" : "Configuration summary: white balance"
+    },
+    "Waiting for a position fix…" : {},
+    "Waiting for location permission on the camera phone." : {},
+    "Waiting for picture…" : {},
+    "Waiting until steady…" : {},
+    "Warning: %@" : {
+      "comment" : "VoiceOver: a red warning"
+    },
+    "When" : {},
+    "When on, the shutter starts a series in the current mode (Single, Burst or Stack) and stops it. Every photo is saved as it is taken." : {},
+    "When steady" : {},
+    "When the series ends, its photos are also joined into a video and saved next to them." : {},
+    "Whichever comes first. At least one is always on." : {},
+    "White balance" : {
+      "comment" : "Colour tab view"
+    },
+    "White balance (Manual)" : {},
+    "White balance: choose Manual to set these" : {},
+    "Whole photo" : {},
+    "With manual exposure, use a longer shutter or a higher ISO." : {},
+    "Without a shared Wi-Fi network this can take a few seconds." : {},
+    "Yes" : {},
+    "Zoom" : {
+      "comment" : "Control panel tab"
+    },
+    "a bit brighter" : {},
+    "a bit darker" : {},
+    "a planet" : {},
+    "all frames taken" : {},
+    "another app is on screen too" : {
+      "comment" : "Why the camera paused"
+    },
+    "another app is using the camera" : {
+      "comment" : "Why the camera paused"
+    },
+    "app in the background" : {
+      "comment" : "Why the camera paused"
+    },
+    "armed" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "autofocus" : {},
+    "automatic" : {},
+    "battery at %lld%%" : {},
+    "battery at %lld%% (stop at %lld%%)" : {
+      "comment" : "Why a long stack stopped",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "battery at %1$lld%% (stop at %2$lld%%)"
+          }
+        }
+      }
+    },
+    "begin" : {},
+    "bias %@" : {
+      "comment" : "Configuration summary: exposure compensation"
+    },
+    "brighter" : {},
+    "burst" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "burst %lld keep %lld" : {
+      "comment" : "Configuration summary",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "burst %1$lld keep %2$lld"
+          }
+        }
+      }
+    },
+    "burst %lld keep all" : {
+      "comment" : "Configuration summary"
+    },
+    "burst mode" : {},
+    "burst size or keep count changed" : {},
+    "by iOS" : {
+      "comment" : "Why the camera paused: iOS paused it, no reason given"
+    },
+    "camera interrupted" : {},
+    "camera stopped" : {},
+    "center" : {},
+    "centre" : {},
+    "changed" : {},
+    "changed: %@" : {
+      "comment" : "Settings changed since the configuration was loaded"
+    },
+    "dark frames kept" : {},
+    "darker" : {},
+    "end" : {},
+    "exposure" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "exposure auto" : {
+      "comment" : "Configuration summary"
+    },
+    "exposure auto, locked" : {
+      "comment" : "Configuration summary"
+    },
+    "exposure lock" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "exposure locked" : {
+      "comment" : "Dark picture cause"
+    },
+    "exposure manual 1/%@ s ISO %lld" : {
+      "comment" : "Configuration summary",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "exposure manual 1/%1$@ s ISO %2$lld"
+          }
+        }
+      }
+    },
+    "far" : {},
+    "far away" : {},
+    "fast shutter" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "fast shutter off" : {
+      "comment" : "Configuration summary"
+    },
+    "fast shutter on" : {
+      "comment" : "Configuration summary"
+    },
+    "finish" : {},
+    "five seconds" : {},
+    "flagged" : {
+      "comment" : "VoiceOver: photo state in review"
+    },
+    "focus" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "focus auto" : {
+      "comment" : "Configuration summary"
+    },
+    "focus locked %@" : {
+      "comment" : "Configuration summary"
+    },
+    "frame %lld failed: %@" : {
+      "comment" : "Why a long stack stopped; the argument is the system's error text",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "frame %1$lld failed: %2$@"
+          }
+        }
+      }
+    },
+    "high-speed burst" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "high-speed burst on" : {},
+    "immediately" : {},
+    "infinity" : {},
+    "it needs at least 2 photos" : {
+      "comment" : "Why a timelapse was not made"
+    },
+    "justScope Remote" : {},
+    "justScope album" : {
+      "comment" : "Review: the app's own album in Photos"
+    },
+    "lucky imaging" : {},
+    "lucky mode" : {},
+    "lunar" : {},
+    "manual %@ ISO %lld" : {
+      "comment" : "Dark picture cause: manual exposure, shutter and ISO",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "manual %1$@ ISO %2$lld"
+          }
+        }
+      }
+    },
+    "manual white balance" : {},
+    "minus 0.5" : {},
+    "mode" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "mode %@" : {
+      "comment" : "Configuration summary: shooting mode"
+    },
+    "motion trigger armed" : {},
+    "movie" : {},
+    "next %@" : {
+      "comment" : "Repeat run: time to the next photo"
+    },
+    "night mode" : {
+      "comment" : "Configuration summary\nSetting changed since the configuration was loaded"
+    },
+    "normal" : {},
+    "off" : {
+      "comment" : "Bright view: off\nTimer off"
+    },
+    "on the center" : {},
+    "one photo" : {},
+    "one stop brighter" : {},
+    "one stop darker" : {},
+    "phone too hot" : {
+      "comment" : "Why a long stack stopped\nWhy the camera paused"
+    },
+    "photo 1 of %lld" : {
+      "comment" : "Sending to the remote: item 1 of N"
+    },
+    "photo 1 of 3" : {
+      "comment" : "Sending to the remote: item 1 of 3"
+    },
+    "picked" : {
+      "comment" : "VoiceOver: photo picked for comparing"
+    },
+    "picture adjusted" : {
+      "comment" : "Configuration summary"
+    },
+    "picture adjustments" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "picture neutral" : {
+      "comment" : "Configuration summary"
+    },
+    "planet mode" : {},
+    "planets" : {},
+    "plus 0.5" : {},
+    "pre-capture" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "pre-capture on" : {},
+    "rejected" : {
+      "comment" : "VoiceOver: photo state in review"
+    },
+    "right now" : {},
+    "shutter limit" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "shutter limit %@" : {
+      "comment" : "Configuration summary: slowest auto shutter"
+    },
+    "shutter limit Any" : {
+      "comment" : "Configuration summary: slowest auto shutter, no limit"
+    },
+    "single photo" : {},
+    "stabilize off" : {
+      "comment" : "Configuration summary: video stabilizing"
+    },
+    "stabilize on" : {
+      "comment" : "Configuration summary: video stabilizing"
+    },
+    "stabilize video" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "stack frames" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "stack frames %lld" : {},
+    "stack mode" : {},
+    "stacking" : {},
+    "stars left the view (%lld frames in a row not matched)" : {
+      "comment" : "Why a long stack stopped"
+    },
+    "start" : {},
+    "steady" : {},
+    "stop" : {},
+    "stopped" : {},
+    "stopped with the shutter" : {
+      "comment" : "Why a long stack stopped"
+    },
+    "superseded" : {},
+    "tap" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "tap %@" : {
+      "comment" : "Configuration summary: what a tap sets"
+    },
+    "ten seconds" : {},
+    "the Moon" : {},
+    "the scene could not be lined up (%lld frames in a row)" : {
+      "comment" : "Why a long stack stopped"
+    },
+    "the video could not be finished" : {
+      "comment" : "Why a timelapse was not made"
+    },
+    "the video could not be started" : {
+      "comment" : "Why a timelapse was not made"
+    },
+    "timer" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "timer %@" : {
+      "comment" : "Configuration summary: shutter timer"
+    },
+    "trails" : {
+      "comment" : "Repeat: star trails are made"
+    },
+    "trigger" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "trigger %@" : {
+      "comment" : "Configuration summary: motion trigger"
+    },
+    "trigger %@ armed" : {
+      "comment" : "Configuration summary: motion trigger"
+    },
+    "turn off" : {},
+    "turn on" : {},
+    "two seconds" : {},
+    "two stops brighter" : {},
+    "two stops darker" : {},
+    "video 1 of %lld" : {
+      "comment" : "Sending to the remote: item 1 of N"
+    },
+    "video mode" : {},
+    "video stabilizing off" : {},
+    "view Enhanced" : {
+      "comment" : "Configuration summary: live view"
+    },
+    "view Original" : {
+      "comment" : "Configuration summary: live view"
+    },
+    "when still" : {},
+    "white balance" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "zoom" : {
+      "comment" : "Setting changed since the configuration was loaded"
+    },
+    "zoom %@" : {
+      "comment" : "Configuration summary"
+    },
+    "“%@” not found" : {},
+    "“%@”: the camera did not take %@ – load it again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@”: the camera did not take %2$@ – load it again"
+          }
+        }
+      }
+    },
+    "•" : {
+      "shouldTranslate" : false
+    },
+    "−" : {
+      "shouldTranslate" : false
+    },
+    "∞" : {
+      "shouldTranslate" : false
+    },
+    "● REC %@" : {
+      "comment" : "Recording a video: minutes and seconds"
+    }
+  },
+  "version" : "1.0"
+}
