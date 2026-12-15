@@ -158,6 +158,35 @@ Limits to keep in mind:
     - For justScope, the **remote** is the device that dials out. The scope phone stays offline behind it.
   - **What changes for a product.** Safari Agent runs on the user's own Mac through Tailscale Funnel, which is fine for one person but not for App Store users. justScope needs one hosted relay that we run, with pairing for each user's devices and token revocation. That is the hosting and cost decision above.
   - **Lower risk than a browser agent.** The tools are a fixed list inside our own app, with no web pages feeding text into the model. Irreversible actions (delete, send, share) still ask on the device.
+  - **All Safari Agent variants, as they apply to justScope** (its options table, Variants C and D, and the relay design):
+
+    | Variant | justScope use |
+    |---|---|
+    | Today's rig: the gateway on the user's own Mac, made public through Tailscale | No. It needs an always-on computer and a public address for each user. |
+    | Device plus a hosted relay: the device dials out | **Yes, the main route**, with the remote dialling out |
+    | Self-hosted on the user's own computer | Optional later, for privacy: no third party sees the traffic |
+    | Variant D: the gateway inside the app, the assistant's own app as the client | Yes. This is what justScope already is. |
+    | Local connector on macOS | **Yes, decided**, inside the Mac app |
+    | On-device model | Build 7/8 (local models) |
+    | Variant C: the app signs in with ChatGPT and calls the model itself | Not the primary route. Only ChatGPT offers that sign-in; Claude does not (Safari Agent D-055). |
+
+    Carried over from the relay design:
+    - make it "thick": the server enforces context-free policy, while the device classifies actions;
+    - keep one policy so both hosts give the same decision, pinned by a test;
+    - the relay ends the encryption, so a third party (the host) can see what passes through: send status and small previews, not full photos, unless the user asks;
+    - check the host's time limits against the measured approval wait.
+  - **Lead's assessment, asked for by the operator (2026-12-15 ~11:38 UTC: "you should suggest if somethign else is better"): MCP is the right choice.** It is the one route that reaches Claude, ChatGPT and Gemini with users' own subscriptions:
+    - Claude connectors;
+    - ChatGPT apps, which are built on MCP;
+    - Gemini "custom apps", reported rolling out in late 2026: set up on the web, US first. This comes from third-party reports, so check Google's own documentation before relying on it.
+
+    The alternatives are weaker:
+    - **An in-app assistant** works only with ChatGPT sign-in.
+    - **Siri, through App Intents,** is already built (Build 5) and stays as the Apple route, with no hosting. Reports conflict on whether Siri speaks MCP; the better-supported answer is no.
+
+    **Two additions:**
+    - Assistants only respond when the user writes, so they cannot alert anyone. Alerts (for example "stack done" or "subject in frame") go out as justScope's own notifications on the remote, and the assistant reads status when asked.
+    - The order: the Mac local connector first, to prove the tools and approvals at no cost; then the hosted relay and the directory submissions.
 
 ## Build 7 (operator agreed, 2026-12-15 ~11:28 UTC: "ok that sounds fine")
 
