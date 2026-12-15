@@ -3,7 +3,8 @@
 # Description: Long-language layout run (Build 7 step 1): every screen in a made-up test language whose texts are
 #              about 40% longer than English (German runs ~30-35% longer) with accented letters (catalog.py pseudo:
 #              added to the catalog for this build only, put back byte for byte at once; LANGMODE=double uses Xcode's
-#              Double-Length Pseudolanguage instead, -NSDoubleLocalizedStrings, twice as long), on disposable simulators:
+#              Double-Length Pseudolanguage instead, -NSDoubleLocalizedStrings, twice as long; LANGMODE=de, pt-PT or cs runs
+#              a real language from the catalog with its region's number format), on disposable simulators:
 #              an iPhone 13 with the screen pinned to 320 x 693 pt (-diagScreenFrame, a Display Zoom iPhone 12) and an
 #              M4 iPad Air (the remote). Each scenario launches the app in test mode with the sample camera, waits,
 #              and keeps a screenshot. The app's own layout self-checks run as always (text fit of the strip line and
@@ -17,6 +18,7 @@
 #              summary.txt.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
 # Created: 2026-12-15
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09): LANGMODE=<language> for the real languages
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
 WHICH=${1:-both}
@@ -44,8 +46,14 @@ if [[ $LANGMODE == long ]]; then
   trap 'putback; cleanup' EXIT
   python3 -I "$HERE/catalog.py" pseudo "$CAT" eo 1.4 || exit 2
   LANGARGS=(-AppleLanguages "(eo)")
-else
+elif [[ $LANGMODE == double ]]; then
   LANGARGS=(-NSDoubleLocalizedStrings YES -AppleLanguages "(en)")
+else
+  # A real language: de -> de_DE, pt-PT -> pt_PT, cs -> cs_CZ.
+  case $LANGMODE in
+    de) region=de_DE ;; pt-PT) region=pt_PT ;; cs) region=cs_CZ ;; *) region=${LANGMODE//-/_} ;;
+  esac
+  LANGARGS=(-AppleLanguages "($LANGMODE)" -AppleLocale $region)
 fi
 print "build for the simulator ($LANGMODE language)"
 xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScope -configuration Debug -sdk iphonesimulator \
