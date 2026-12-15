@@ -22,7 +22,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and target, focus aid reading and reset
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): setups-load loads the test's
-//               own configuration, never the user's; -diagShutterPreCapture runs the 8-press step with pre-capture on
+//               own configuration, never the user's; -diagShutterPreCapture runs the 8-press step with pre-capture on;
+//               focus-aid-reading asks the camera to log its reading
 //
 
 import SwiftUI
@@ -1325,7 +1326,9 @@ final class ControlsTest {
         }
         // Focus aid (build 5): a reading while the loupe is open, the number's reset, none once it closes.
         if d.shown()?.focusReading != nil || ControlProbe.entries["Focus aid reset"] != nil {
-            await step("focus-aid-reading") { nil } expect: { c in
+            // The camera logs the reading it shows (logFocusReading), so the step has a camera-phone line for what
+            // was carried out (Astro device run 2026-12-14: C85 had none; readings are otherwise logged every 5 s).
+            await step("focus-aid-reading") { [self] in d.send(.logFocusReading); return nil } expect: { c in
                 [Self.same("focus aid reading shown", true, c.cam?.focusReading != nil)]
             }
             await step("focus-aid-reset") { await self.tap("Focus aid reset") } expect: { c in

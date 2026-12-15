@@ -8,6 +8,8 @@
 //              5 s, and a self-check that a reading arrives within 3 s of the loupe opening.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): the reading logged on request
+//               (RemoteCommand.logFocusReading), or "no reading" without a loupe
 //
 
 import CoreImage
@@ -33,6 +35,12 @@ final class FocusAid {
     var isOn: Bool { lastWhose != nil }
     private let local = OSAllocatedUnfairLock<(on: Bool, area: LoupeArea)>(initialState: (false, .centre))
     private let resetAsked = OSAllocatedUnfairLock<String?>(initialState: nil)
+    private let logAsked = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    /// Log the current reading at the next measurement, or say there is none (any queue); `source`: who asked.
+    func requestLog(from source: String) {
+        logAsked.withLock { $0 = source }
+    }
 
     /// This phone's own loupe (from the camera screen; any queue).
     func setLocalLoupe(on: Bool, area: LoupeArea) {
@@ -59,7 +67,12 @@ final class FocusAid {
             }
             lastWhose = pick?.1
         }
-        guard let pick else { return nil }
+        guard let pick else {
+            if let source = logAsked.withLock({ value -> String? in defer { value = nil }; return value }) {
+                CaptureDiagnostics.mark("focus aid: no reading (no loupe open; asked by \(source))")
+            }
+            return nil
+        }
         if !firstReadingChecked, let since = activeSince, now.timeIntervalSince(since) > Self.firstReadingLimit {
             firstReadingChecked = true
             CaptureDiagnostics.mark(String(format: "focus aid SELF-CHECK FAIL: no reading %.0f s after the loupe opened", Self.firstReadingLimit), level: .error)
@@ -86,9 +99,11 @@ final class FocusAid {
             CaptureDiagnostics.mark(String(format: "focus aid SELF-CHECK PASS: first reading %.0f ms after the loupe opened (%@)",
                                            now.timeIntervalSince(since) * 1000, update.reading.text))
         }
-        if now.timeIntervalSince(lastLogged) >= 5 {
+        let asked = logAsked.withLock { value -> String? in defer { value = nil }; return value }
+        if asked != nil || now.timeIntervalSince(lastLogged) >= 5 {
             lastLogged = now
-            CaptureDiagnostics.mark(String(format: "focus aid: %@ (%@, area %@, zoom %.2f)", update.reading.text, whose, area.logText, zoom))
+            CaptureDiagnostics.mark(String(format: "focus aid: %@ (%@, area %@, zoom %.2f%@)", update.reading.text, whose, area.logText, zoom,
+                                           asked.map { "; asked by \($0)" } ?? ""))
         }
         return update.reading
     }

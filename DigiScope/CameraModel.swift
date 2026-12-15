@@ -3178,6 +3178,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setCaptureMode(let mode): setCaptureMode(mode)
         case .setLuckyTarget(let target): setLuckyTarget(target)
         case .resetFocusBest: focusAid.requestReset(from: source)
+        case .logFocusReading: focusAid.requestLog(from: source)
         case .setViewBoost(let stops): setViewBoost(stops)
         case .setStackFrames(let n): setStackFrames(n)
         case .darkFrames(let take):
