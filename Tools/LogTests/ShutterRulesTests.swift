@@ -10,6 +10,8 @@
 //              Prints PASS/FAIL per case; exit status 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05)
 // Created: 2026-12-14
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): the remote race (presses
+//               1 ms apart, every window claimed before any fetch) through ShutterRules.PreCaptureClaims
 //
 
 import Foundation
@@ -31,7 +33,7 @@ struct ShutterRulesTests {
         var held = 0, taken = 0
         var refused: [String] = []
         var saved: [Double] = []
-        var takenUpTo: Double?
+        var claims = ShutterRules.PreCaptureClaims()
         for i in 0..<presses {
             let now = 50.0 + Double(i) * gap
             if let reason = ShutterRules.busyReason(countingDown: false, waitingForSteady: false, capturing: i > 0,
@@ -41,15 +43,23 @@ struct ShutterRulesTests {
             }
             taken += 1
             if preCapture > 0 {
-                let earliest = ShutterRules.preCaptureStart(now: now, duration: preCapture, previousEnd: takenUpTo)
-                let frames = ring.filter { $0 >= earliest && $0 <= now }
-                if let last = frames.last { takenUpTo = last }
+                let window = claims.claim(now: now, duration: preCapture)
+                let frames = ring.filter { $0 >= window.from && $0 <= window.to }
                 saved += frames
                 held += ShutterRules.holdsShutter(.preCaptureFrames, items: frames.count)
             }
             held += ShutterRules.holdsShutter(.photos, items: 1)
         }
         return (taken, refused, saved)
+    }
+
+    /// The remote's sequence (final Build 5 device run 2026-12-15): press times as they arrived, every window
+    /// claimed before any fetch finishes (the worst interleaving), then the frames fetched for each window.
+    static func remoteRace(times: [Double], preCapture: Double) -> [Double] {
+        let ring = stride(from: 0.0, through: 100.0, by: 0.1).map { ($0 * 10).rounded() / 10 }
+        var claims = ShutterRules.PreCaptureClaims()
+        let windows = times.map { claims.claim(now: $0, duration: preCapture) }
+        return windows.flatMap { w in ring.filter { $0 >= w.from && $0 <= w.to } }
     }
 
     static func main() {
@@ -85,6 +95,16 @@ struct ShutterRulesTests {
                                                                            heldPhotos: 0, limit: limit) == "timer counting down"
               && ShutterRules.busyReason(countingDown: false, waitingForSteady: true, capturing: false, single: true,
                                          heldPhotos: 0, limit: limit) == "waiting for steady")
+
+        // The remote race: presses at the device run's arrival times (ms after the first: 0, 1, 71, 111, 190, 224, 277),
+        // all claimed before any fetch finished. Before the fix the first two both took the same 9 frames (21 in total).
+        let race = remoteRace(times: [50.000, 50.001, 50.071, 50.111, 50.190, 50.224, 50.277], preCapture: 1)
+        check("remote race: no live frame saved twice", Set(race).count == race.count, "\(race.count) saved, \(Set(race).count) different")
+        check("remote race: frames fit the presses' span plus 1 s (≤ 14)", race.count <= 14, "\(race.count)")
+        var two = ShutterRules.PreCaptureClaims()
+        let first = two.claim(now: 50.000, duration: 1), second = two.claim(now: 50.001, duration: 1)
+        check("two presses 1 ms apart: the second window starts after the first ends", second.from > first.to,
+              "first \(first), second \(second)")
 
         // Pre-capture windows.
         check("first press: the whole window", ShutterRules.preCaptureStart(now: 10, duration: 1, previousEnd: nil) == 9)
