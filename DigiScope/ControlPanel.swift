@@ -78,7 +78,9 @@ struct ControlPanel: View {
             // ControlProbe: each control registers the closure it holds, for the all-controls
             // device test (diagnostics only; does nothing otherwise).
             FitSegments(title: "Panel", selection: ControlProbe.binding("Panel", $tab),
-                        segments: Tab.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "panelTabs")
+                        segments: Tab.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "panelTabs",
+                        // Each tab registers for HitCheck (the loupe once covered them, 2026-12-15); not the sizing copies.
+                        hitCheckSuffix: sizingCopy ? nil : "tab")
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -795,6 +797,7 @@ struct ControlPanel: View {
                         identifier: "timerPicker")
             .frame(maxWidth: .infinity)
             ShutterButton(state: state) { send(state.shutterCommand(delay: timerSeconds)) }
+                .hitCheckTarget("Shutter")
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {

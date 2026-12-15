@@ -32,6 +32,9 @@ struct FitSegments<Value: Hashable>: View {
     let segments: [FitSegment<Value>]
     /// The identifier the row's Picker had ("tapActionPicker"); also "segments.<id>" for generic test lookups.
     var identifier: String? = nil
+    /// When set, each segment registers for HitCheck as "<English label> <suffix>" ("Expo tab"), so the always-on
+    /// hit check confirms that the segment itself takes its taps (the loupe once covered the panel tabs, 2026-12-15).
+    var hitCheckSuffix: String? = nil
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -73,6 +76,15 @@ struct FitSegments<Value: Hashable>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue(Text("\(index + 1) of \(segments.count)", comment: "VoiceOver: position of a choice in a row of choices"))
         .accessibilityIdentifier(segment.label.key)
+        .modifier(HitCheckName(name: hitCheckSuffix.map { "\(segment.label.key) \($0)" }))
+    }
+}
+
+/// Registers a segment for HitCheck when it has a name (the panel tabs), and nothing otherwise.
+private struct HitCheckName: ViewModifier {
+    let name: String?
+    func body(content: Content) -> some View {
+        if let name { content.hitCheckTarget(name) } else { content }
     }
 }
 
