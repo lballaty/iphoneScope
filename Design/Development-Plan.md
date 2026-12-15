@@ -144,6 +144,25 @@ Limits to keep in mind:
   - website pages (privacy, terms, support);
   - reviewer test accounts;
   - the operator's go for every live deployment and every submission.
+- **Purpose (operator, 2026-12-15 ~11:28 UTC):** "we are making this so that a user can be in a claude, chatgpt or gemini session and have agents take actions monitor and so on so this is an MCP implementation and connector/plugin implementation that will allow users with their existing accounts to add the connector ... so primarily for subscrption based LLM, for local of course ti will be different but let's leave local to build 7 or build 8".
+  - One MCP server, offered as a connector or plugin in Claude, ChatGPT and Gemini. Users add it with their existing subscriptions; justScope does not pay for or resell any model use.
+  - Agents can act (take photos, change settings, run Lucky, stacks and timelapses) and monitor (status, alerts, photo arrival).
+  - Local models are out of this build; see Build 7.
+  - **Lead's note, for the operator's decision on hosting:** the web and phone apps of Claude, ChatGPT and Gemini reach a connector only over the internet, so this needs a small hosted relay (HTTPS and OAuth) and its running cost. The desktop apps on a Mac can also use a connector that runs locally inside the justScope Mac app, with no hosting. A possible order: the local Mac connector first, with no running cost, then the hosted relay. To be confirmed against each vendor's current connector rules before work starts.
+
+## Build 7 (operator agreed, 2026-12-15 ~11:28 UTC: "ok that sounds fine")
+
+- **Languages, first three: German, Portuguese (Portugal), Czech** (order and reasons under *Later → Other languages*).
+  - **Built to make each new language a translation only, with no code change** (operator asked, 2026-12-15). State on 2026-12-15 (release/build5): English only, no string catalog, about 106 on-screen texts written as literals (picked up automatically) and about 83 built in code (need marking).
+  - Steps:
+    1. Add one string catalog for the whole app, and mark every text built in code.
+    2. Add a check that fails when a new on-screen text is not translatable.
+    3. Add a layout test with an artificially long test language, at 320 × 693 pt and on the iPad.
+    4. Then add each language as its own entry in the catalog, with a native-speaker review (the operator reviews Czech).
+  - Numbers, units and dates follow the phone's settings. Logs stay in English.
+- **iPhone 13 compared with the iPhone 12 as the scope camera** (see *Later*), in a device slot from the controller.
+- **Local models** (operator: "build 7 or build 8"): assistants running on the user's own computer, connected the same way as Build 6. The scope is to be decided.
+- **Proposed for Build 8:** the cross-platform link, the foundation for the Android and Windows apps.
 
 ## Build 6: Review and editing in the app (operator, 2026-12-14 ~09:35 UTC)
 
