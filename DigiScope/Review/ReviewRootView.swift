@@ -46,7 +46,13 @@ struct ReviewRootView: View {
             .toolbar { toolbar }
             .navigationDestination(for: ReviewRoute.self) { route in
                 switch route {
-                case .photo(let index): ReviewPhotoView(library: library, index: index)
+                case .photo(let index):
+                    ReviewPhotoView(library: library, index: index, compareWithNext: { i in
+                        guard library.assets.indices.contains(i + 1) else { return }
+                        let a = library.assets[i].localIdentifier, b = library.assets[i + 1].localIdentifier
+                        ReviewLog.mark("compare: \(a.prefix(8)) vs \(b.prefix(8)) (with next)")
+                        path.append(.compare(a, b))
+                    })
                 case .compare(let a, let b): ReviewCompareView(library: library, ids: (a, b))
                 }
             }
@@ -152,7 +158,7 @@ struct ReviewRootView: View {
                 Button("Compare") { comparing = true; picked = [] }
                     .disabled(library.assets.count < 2)
                     .accessibilityIdentifier("review.compare")
-                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .reviewKey(.compare)
             }
             Menu {
                 Button("Delete rejected (\(rejectedHere.count))", systemImage: "trash", role: .destructive) {

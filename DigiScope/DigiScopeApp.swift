@@ -7,6 +7,8 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): transfer queue self-test hook (merged with
 //               worker-loupe's -diagPutBackKeys and worker-logging's always-on log start, session state)
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst only: the review "Photo" menu
+//               (DigiScope/Review/ReviewCommands.swift); iPhone and iPad unchanged
 //
 
 import SwiftUI
@@ -33,6 +35,9 @@ struct DigiScopeApp: App {
         WindowGroup {
             ContentView()
         }
+        #if targetEnvironment(macCatalyst)
+        .commands { ReviewCommands() }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             let name: String
             switch phase {

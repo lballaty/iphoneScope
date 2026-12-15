@@ -7,6 +7,8 @@
 //              Compare.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): Mac "Photo"
+//               menu actions (ReviewCommands.swift), Compare with Next, Revert to Original with confirmation
 //
 
 import MapKit
@@ -16,6 +18,9 @@ import SwiftUI
 struct ReviewPhotoView: View {
     @ObservedObject var library: ReviewPhotoLibrary
     @State var index: Int
+    /// Opens Compare with the photo at this index and the next one (from the browser's navigation).
+    var compareWithNext: ((Int) -> Void)? = nil
+    @State private var confirmRevert = false
     @State private var fullSize = false
     @State private var showInfo = false
     @State private var editing = false
@@ -46,7 +51,7 @@ struct ReviewPhotoView: View {
                 Button("Edit") { editing = true }
                     .disabled(asset == nil)
                     .accessibilityIdentifier("review.edit")
-                    .keyboardShortcut("e", modifiers: [])
+                    .reviewKey(.edit)
             }
         }
         .sheet(isPresented: $showInfo) {
@@ -60,38 +65,63 @@ struct ReviewPhotoView: View {
         .onChange(of: editing) { _, open in if !open { reloadToken += 1 } }
         .onChange(of: index) { _, _ in fullSize = false; log("shown") }
         .onAppear { log("shown") }
+        .confirmationDialog("Revert to the original? This removes every edit, also those made in Photos.",
+                            isPresented: $confirmRevert, titleVisibility: .visible) {
+            Button("Revert to Original", role: .destructive) {
+                guard let asset else { return }
+                Task { _ = await library.revert(asset); reloadToken += 1 }
+            }
+        }
+        .reviewMenuActions(menuActions)
+    }
+
+    /// What the Mac's "Photo" menu can do for this photo (ReviewCommands.swift).
+    private var menuActions: ReviewMenuActions {
+        guard let asset else { return ReviewMenuActions() }
+        let count = library.assets.count
+        let rejected = library.isRejected(asset)
+        return ReviewMenuActions(
+            previous: index > 0 ? { index -= 1 } : nil,
+            next: index < count - 1 ? { index += 1 } : nil,
+            flag: { Task { _ = await library.setFlagged(asset, !asset.isFavorite) } },
+            flagged: asset.isFavorite,
+            reject: { library.setRejected(asset, !rejected) },
+            rejected: rejected,
+            compare: index < count - 1 ? compareWithNext.map { f in { f(index) } } : nil,
+            edit: { editing = true },
+            revert: { confirmRevert = true })
     }
 
     private func title(_ asset: PHAsset) -> String { "\(index + 1) of \(library.assets.count)" }
 
     private func actions(_ asset: PHAsset) -> some View {
         HStack(spacing: 0) {
-            bar("Previous", "chevron.left", id: "review.previous", key: .leftArrow) { index -= 1 }
+            bar("Previous", "chevron.left", id: "review.previous", key: .previous) { index -= 1 }
                 .disabled(index == 0)
-            bar(asset.isFavorite ? "Unflag" : "Flag", asset.isFavorite ? "flag.fill" : "flag", id: "review.flag", key: "f") {
+            bar(asset.isFavorite ? "Unflag" : "Flag", asset.isFavorite ? "flag.fill" : "flag", id: "review.flag", key: .flag) {
                 Task { _ = await library.setFlagged(asset, !asset.isFavorite) }
             }
             let rejected = library.isRejected(asset)
-            bar(rejected ? "Keep" : "Reject", rejected ? "xmark.circle.fill" : "xmark.circle", id: "review.reject", key: "x") {
+            bar(rejected ? "Keep" : "Reject", rejected ? "xmark.circle.fill" : "xmark.circle", id: "review.reject", key: .reject) {
                 library.setRejected(asset, !rejected)
             }
-            bar("Info", "info.circle", id: "review.info", key: "i") { showInfo = true }
-            bar("Delete", "trash", id: "review.delete", key: .delete, modifiers: .command) {
+            bar("Info", "info.circle", id: "review.info", key: .info) { showInfo = true }
+            bar("Delete", "trash", id: "review.delete", key: .delete) {
                 Task {
                     if await library.delete([asset]) {
                         if library.assets.isEmpty { dismiss() } else { index = min(index, library.assets.count - 1) }
                     }
                 }
             }
-            bar("Next", "chevron.right", id: "review.next", key: .rightArrow) { index += 1 }
+            bar("Next", "chevron.right", id: "review.next", key: .next) { index += 1 }
                 .disabled(index >= library.assets.count - 1)
         }
         .padding(.vertical, 4)
         .background(.bar)
     }
 
-    private func bar(_ label: String, _ symbol: String, id: String, key: KeyEquivalent,
-                     modifiers: EventModifiers = [], action: @escaping () -> Void) -> some View {
+    private func bar(_ label: String, _ symbol: String, id: String, key: ReviewShortcut,
+                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
                 Image(systemName: symbol).font(.title3)
@@ -101,7 +131,7 @@ struct ReviewPhotoView: View {
         }
         .accessibilityIdentifier(id)
         .accessibilityLabel(label)
-        .keyboardShortcut(key, modifiers: modifiers)
+        .reviewKey(key)
     }
 
     private func log(_ what: String) {
