@@ -98,7 +98,8 @@ final class SimulatorCompatibilityTests: XCTestCase {
     }
 
     private func launch(remote: Bool) {
-        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES",
+        // Numbers on screen follow the phone's region since Build 7; the tests read them as en_US ("1.000").
+        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLocale", "en_US",
                                "-isRemoteMode", remote ? "YES" : "NO", "-panelTab", "Colour",
                                "-colourView", "Picture", "-cameraScreenDark", "NO"]
         if remote { app.launchArguments += ["-diagFakeRemote", "YES"] }

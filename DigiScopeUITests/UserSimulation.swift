@@ -30,7 +30,8 @@ final class UserSimulation {
         // UISIM_FAKE_CAMERA=1 (runner): the remote works against its built-in sample camera (no
         // camera phone; the device readback then says "no camera"), for checking the tests themselves.
         let fake = ProcessInfo.processInfo.environment["UISIM_FAKE_CAMERA"] == "1" && role == .remote
-        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES",
+        // Numbers on screen follow the phone's region since Build 7 (1.5× or 1,5×); the tests read them as en_US.
+        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLocale", "en_US",
                                "-isRemoteMode", role == .remote ? "YES" : "NO"] + (fake ? ["-diagFakeRemote", "YES"] : []) + extra
         app.launch()
         if role == .remote {
