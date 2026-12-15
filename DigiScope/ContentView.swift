@@ -6,7 +6,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): role for the always-on log
-// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst shows MacRootView, never the camera
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst and review UI tests show the review module (ReviewEntry.swift), never the camera
 //
 
 import SwiftUI
@@ -24,9 +24,10 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if DeviceKind.isMac {
-                // Mac Catalyst: review and editing only, never the camera (DigiScope/Review/MacRootView.swift).
-                MacRootView()
+            if ReviewModule.isRoot {
+                // Mac Catalyst (review and editing only, never the camera) and the review UI tests
+                // (DigiScope/Review/ReviewEntry.swift).
+                ReviewEntryView()
             } else if DeviceKind.isPad {
                 RemoteScreen(link: link) {}
             } else if isRemoteMode {
@@ -36,13 +37,17 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            guard !DeviceKind.isMac else { DiagnosticsLog.shared.setRole("Mac review"); return }
+            guard !ReviewModule.isRoot else {
+                DiagnosticsLog.shared.setRole(DeviceKind.isMac ? "Mac review" : "review test")
+                ReviewEntryView.logStart()
+                return
+            }
             DiagnosticsLog.shared.setRole(DeviceKind.isPad ? "iPad remote" : isRemoteMode ? "remote" : "camera")
             let screen = UIScreen.main.bounds.size
             CaptureDiagnostics.mark("device: \(UIDevice.current.model), \(DeviceKind.isPad ? "iPad: remote only" : "iPhone: \(isRemoteMode ? "remote" : "camera")"), screen \(Int(screen.width))x\(Int(screen.height)) pt, iOS \(UIDevice.current.systemVersion)")
         }
         .onChange(of: isRemoteMode) { _, remote in
-            guard !DeviceKind.isPad, !DeviceKind.isMac else { return }
+            guard !DeviceKind.isPad, !ReviewModule.isRoot else { return }
             DiagnosticsLog.shared.setRole(remote ? "remote" : "camera")
         }
     }
