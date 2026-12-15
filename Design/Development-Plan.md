@@ -149,6 +149,14 @@ Limits to keep in mind:
   - Agents can act (take photos, change settings, run Lucky, stacks and timelapses) and monitor (status, alerts, photo arrival).
   - Local models are out of this build; see Build 7.
   - **Lead's note, for the operator's decision on hosting:** the web and phone apps of Claude, ChatGPT and Gemini reach a connector only over the internet, so this needs a small hosted relay (HTTPS and OAuth) and its running cost. The desktop apps on a Mac can also use a connector that runs locally inside the justScope Mac app, with no hosting. A possible order: the local Mac connector first, with no running cost, then the hosted relay. To be confirmed against each vendor's current connector rules before work starts.
+  - **Model to follow: the operator's Safari AI Agent** (operator, 2026-12-15 ~11:33 UTC: "we can provide a service that will work similarly to our safari-agent"). From that repo's architecture and data-flow document and its D-055 decision and addendum:
+    - **A gateway holds the public address.** The assistant's cloud calls it over HTTPS with a token.
+    - **The device dials out.** The gateway never pushes: it queues work until the device polls for it. That is how an iPad or iPhone can be reached at all.
+    - **Approvals and limits sit on the device.** Actions are classed as routine, needs approval, or refused. There is a Stop control. Credentials never leave the host.
+    - **On the Mac, a local connector needs no address at all.**
+    - For justScope, the **remote** is the device that dials out. The scope phone stays offline behind it.
+  - **What changes for a product.** Safari Agent runs on the user's own Mac through Tailscale Funnel, which is fine for one person but not for App Store users. justScope needs one hosted relay that we run, with pairing for each user's devices and token revocation. That is the hosting and cost decision above.
+  - **Lower risk than a browser agent.** The tools are a fixed list inside our own app, with no web pages feeding text into the model. Irreversible actions (delete, send, share) still ask on the device.
 
 ## Build 7 (operator agreed, 2026-12-15 ~11:28 UTC: "ok that sounds fine")
 
