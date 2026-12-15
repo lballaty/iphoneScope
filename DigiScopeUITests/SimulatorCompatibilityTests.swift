@@ -28,7 +28,9 @@ final class SimulatorCompatibilityTests: XCTestCase {
         assertEnhancedRoundTrip()
         openSetups()
         let saveNew = app.buttons["Save current settings as new…"]
-        if !saveNew.isHittable { app.swipeUp() }
+        // One swipe was not enough on the iPhone SE (667 pt) with several saved setups listed (2026-12-15 gates):
+        // scroll as the saved rows are, until the button is fully in view.
+        revealSetupRow(saveNew)
         XCTAssertTrue(saveNew.waitForExistence(timeout: 5))
         saveNew.tap()
         let name = "Z UI compatibility \(UUID().uuidString.prefix(6))"
@@ -116,14 +118,28 @@ final class SimulatorCompatibilityTests: XCTestCase {
     private func revealSetupRow(_ row: XCUIElement) {
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5))
-        for _ in 0..<6 {
-            // XCTest can call a partly visible row hittable while its tap point is below the sheet.
-            if row.exists, row.isHittable {
-                let viewport = list.frame.insetBy(dx: 0, dy: 8)
-                if row.frame.minY >= viewport.minY, row.frame.maxY <= viewport.maxY { return }
+        for _ in 0..<8 {
+            // XCTest can call a partly visible row hittable while its tap point is below the sheet. The list runs
+            // under the sheet's title bar, so the visible part starts below it (iPhone SE, 2026-12-15: the "Save
+            // current settings as new…" button sat at y 35.5, under the bar, and swiping up only moved it further).
+            var viewport = list.frame.insetBy(dx: 0, dy: 8)
+            let bar = app.navigationBars["Setups"]
+            if bar.exists, bar.frame.maxY > viewport.minY { viewport.origin.y = bar.frame.maxY + 4; viewport.size.height = list.frame.maxY - 8 - viewport.minY }
+            if row.exists {
+                if row.isHittable, row.frame.minY >= viewport.minY, row.frame.maxY <= viewport.maxY { return }
+                // Above the visible part: scroll the list down (drag towards the bottom); otherwise up.
+                if row.frame.minY < viewport.minY {
+                    // A slow drag from the list's middle: swipeDown left the list where it was on the SE.
+                    let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                    from.press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)))
+                } else {
+                    list.swipeUp()
+                }
+            } else {
+                list.swipeUp()
             }
-            list.swipeUp()
         }
+        print("UISIM revealSetupRow gave up on \(row.label) at \(row.frame), list \(list.frame):\n\(app.debugDescription)")
         XCTFail("The saved setup row could not be scrolled fully into view")
     }
 
