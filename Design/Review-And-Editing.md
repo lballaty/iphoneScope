@@ -4,7 +4,7 @@
 **Description:** What the Build 6 review and editing module does and how it is built, the Mac Catalyst trial, and the open-source licence check (research only, nothing adopted).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 **Created:** 2026-12-14
-**Last Updated:** 2026-12-14
+**Last Updated:** 2026-12-15
 **Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review)
 
 The plan and the operator's decisions are in `Design/Development-Plan.md`, section "Build 6: Review and editing in the app". This note records what the branch `feat/build6review` built and what was found along the way.
@@ -90,6 +90,36 @@ All code is in `DigiScope/Review/`. It is not yet wired to the shutter's photo i
   - On iOS 26, `simctl privacy grant photos` does not answer the full-access prompt; the tests tap "Allow Full Access" as a user would.
   - The simulator shows a comma decimal mark ("0,00 EV"), and the tests accept either mark.
 - **Not covered yet:** a run on this Mac (it needs development signing), on physical devices (out of scope for this lane), and at large text sizes.
+
+## Connected to the app (step 2, 2026-12-15)
+
+Build 5 (`release/build5` at 8194fed) is merged in, so "Save photos on" is available.
+
+**Where review opens.** The rules live in one place: `DigiScope/Review/ReviewRouting.swift`, Mac-tested by `Tools/ReviewMeasurements/ReviewRoutingCheck`.
+
+| "Save photos on" | Camera phone: photo icon | Remote: photo icon |
+|---|---|---|
+| Camera phone | Opens review | Today's quick sharpness check, once a last photo exists; no icon before that |
+| Remote | No icon | Opens review |
+| Both | Opens review | Opens review |
+
+- **Remote quick check (lead proposal, not yet confirmed):** when the remote's icon opens review, the module offers the quick check as a toolbar button. So the quick check stays in every mode. Turning `ReviewRouting.remoteKeepsQuickCheck` off removes it.
+- **"Arriving" (lead proposal, not yet confirmed):** a photo still in transfer shows on the remote as an "Arriving" tile. Its first file starting to arrive adds the tile; saving it, or a failure, removes it. Turning `ReviewRouting.remoteShowsArriving` off removes the tiles.
+- **Camera phone icon:** the camera phone gets a photos symbol in the slot that was already reserved next to the shutter, so the row keeps its layout at 320 pt. The module opens full screen with Done.
+
+**"A photo just taken must already be there"** (`DigiScope/Review/JustTakenCheck.swift`). After each save on the camera phone, and after each save of a transferred photo on the remote, the new item is looked up by its identifier for up to 10 s.
+- **Found:** `just-taken: <ref> in Photos on the <device>, N s after the shutter, M s after saving`. The shutter time is the photo's own EXIF time (with sub-seconds and offset), so both devices measure from the same moment.
+- **Missing:** an error line `just-taken: <ref> NOT in Photos on the <device> …` and a red warning on the transfer line: "A photo just taken isn't in Photos on this device. Review would not show it."
+- **Not checkable:** a device that has never opened review has add-only Photos access, so it cannot look the item up. It logs that the check was not possible, and why.
+- The open module reloads when a just-taken photo arrives.
+
+**Tests.**
+- **Mac:** `ReviewRoutingCheck` covers every setting × device, the shutter time from EXIF, the verdict and the log lines.
+- **Simulator:** `DigiScopeUITests/ReviewWiringTests`, run by `review-ui-simulator.sh` with the module tests. They cover:
+  - the camera phone's icon per setting;
+  - a seeded save through the app's own save path (`-diagJustTakenSeed`) that must appear in Recent with no warning;
+  - the same save with `-diagJustTakenFakeMissing`, which must show the warning;
+  - the remote's icon per setting, and two "Arriving" tiles (`-diagReviewArriving 2`).
 
 ## Open-source licence check (Part 3, research only)
 

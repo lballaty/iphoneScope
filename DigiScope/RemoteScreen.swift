@@ -11,6 +11,8 @@
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
 //               "Connecting to … attempt N"; "Save photos on" menu item, sheet and banner
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): focus aid and Bright view chip with the release's below-the-photo strip
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo icon opens the review module when "Save photos on"
+//               saves here; the quick sharpness check stays, inside the module and on its own otherwise (ReviewRouting.swift)
 //
 
 import SwiftUI
@@ -36,6 +38,8 @@ struct RemoteScreen: View {
     /// Short note on the picture (the camera phone can't move its loupe), cleared after a few seconds.
     @State private var loupeNotice: String?
     @State private var showReview = false
+    /// Build 6: the review module, from the photo icon next to the shutter.
+    @State private var showReviewModule = false
     @State private var showSetups = false
     /// "Save photos on" (PhotoDestinationView.swift); the setting is held by the camera phone.
     @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
@@ -186,6 +190,11 @@ struct RemoteScreen: View {
                 ReviewView(review: review, nightMode: nightMode)
             }
         }
+        .fullScreenCover(isPresented: $showReviewModule) {
+            ReviewRootView(device: .remote, onClose: { showReviewModule = false },
+                           quickCheck: ReviewRouting.moduleOffersQuickCheck(on: .remote, hasLastPhoto: link.review != nil)
+                               ? link.review.map { AnyView(ReviewView(review: $0, nightMode: nightMode)) } : nil)
+        }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             link.exposureAnalysisEnabled = exposureWarnings
@@ -281,8 +290,26 @@ struct RemoteScreen: View {
     private func controlPanel(_ state: RemoteState) -> some View {
         ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
                      reviewThumbnail: link.review?.overview,
-                     onShowReview: { showReview = true })
+                     onShowReview: { openPhotoIcon() },
+                     onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+    }
+
+    /// What the photo icon next to the shutter does here (ReviewRouting.swift; the setting is the camera phone's).
+    private var iconAction: ReviewRouting.IconAction {
+        let s = transfer.status.settings
+        return ReviewRouting.iconAction(on: .remote, savesOnCamera: s.savesOnCamera, savesOnRemote: s.sendsToRemote(.photo),
+                                        hasLastPhoto: link.review != nil)
+    }
+
+    private func openPhotoIcon() {
+        let action = iconAction
+        CaptureDiagnostics.mark("review: photo icon on the remote: \(action), Save photos on \(transfer.status.settings.destination.rawValue)")
+        switch action {
+        case .module: showReviewModule = true
+        case .quickCheck: showReview = true
+        case .hidden: break
+        }
     }
 
     /// For the always-on layout log (RemotePreview logs one line when any part changes).

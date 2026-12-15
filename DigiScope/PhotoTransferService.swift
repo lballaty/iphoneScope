@@ -13,6 +13,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): the remote's save sets the
 //               Photos item's location from the file's own GPS (FileLocation.swift) and logs it ("none in file" without)
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): the remote's
+//               save hands the new item to JustTakenCheck; items in transfer are counted as "arriving" for review
 //
 
 import Combine
@@ -612,6 +614,9 @@ final class PhotoTransferService: ObservableObject {
 
     func fileStarting(name: String) {
         receiveLock.lock(); receiveStarted[name] = Date(); receiveLock.unlock()
+        // "xfer|<id>|…": the item counts as arriving in review until it is saved (JustTakenCheck.swift).
+        let parts = name.split(separator: "|", omittingEmptySubsequences: false)
+        if parts.count == 7, parts[0] == "xfer", parts[2] == TransferKind.photo.rawValue { JustTakenCheck.noteArriving(String(parts[1])) }
     }
 
     private func receiveSeconds(name: String) -> Double? {
@@ -628,6 +633,7 @@ final class PhotoTransferService: ObservableObject {
         }
         let id = parts[1], kind = TransferKind(rawValue: parts[2]) ?? .photo, role = parts[3], ext = parts[6]
         if let error {
+            JustTakenCheck.noteDone(id, saved: false)
             CaptureDiagnostics.mark("transfer: remote: receiving \(role) of \(id.prefix(8)) FAILED after \(took.map { String(format: "%.2f s", $0) } ?? "unknown time"): \(error.localizedDescription)")
             return
         }
@@ -665,6 +671,7 @@ final class PhotoTransferService: ObservableObject {
         // Sent again after the first confirmation was lost: confirm, don't save a second copy.
         if savedItems()[id] == hashes {
             CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) was already saved; confirming again, no second copy")
+            JustTakenCheck.noteDone(id, saved: true)
             try? fm.removeItem(at: dir)
             sendAck(TransferAck(id: id, hashes: hashes, saved: true, error: nil))
             return
@@ -680,6 +687,7 @@ final class PhotoTransferService: ObservableObject {
         }
         guard auth == .authorized || auth == .limited else {
             CaptureDiagnostics.mark("transfer: remote: cannot save \(id.prefix(8)): Photos access \(Self.name(auth)); kept on the camera phone")
+            JustTakenCheck.noteDone(id, saved: false)
             try? fm.removeItem(at: dir)
             sendAck(TransferAck(id: id, hashes: hashes, saved: false,
                                 error: "Photos access is off on this device (Settings > justScope > Photos)"))
@@ -701,8 +709,12 @@ final class PhotoTransferService: ObservableObject {
         }
         CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) Photos location: \(FileLocation.logText(location, from: source))")
         let saveStarted = Date()
+        // For "a photo just taken must already be there": the new item's identifier and the photo's own capture time.
+        let newIDs = JustTakenCheck.IDBox()
+        let shutterSource = kind == .photo ? (urls["photo"] ?? urls["raw"]).flatMap { try? Data(contentsOf: $0) } : nil
         PHPhotoLibrary.shared().performChanges({
             let request = PHAssetCreationRequest.forAsset()
+            newIDs.add(request.placeholderForCreatedAsset?.localIdentifier)
             let options = PHAssetResourceCreationOptions()
             options.shouldMoveFile = true
             switch kind {
@@ -720,6 +732,8 @@ final class PhotoTransferService: ObservableObject {
         }) { ok, error in
             try? fm.removeItem(at: dir)
             if ok { self.remember(id: id, hashes: hashes) }
+            JustTakenCheck.noteDone(id, saved: ok)
+            if ok, kind == .photo { JustTakenCheck.saved(ids: newIDs.values, photo: shutterSource, device: .remote, capture: nil) }
             CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) \(ok ? "saved in Photos" : "NOT saved: \(error?.localizedDescription ?? "unknown")") (\(String(format: "%.2f", Date().timeIntervalSince(saveStarted))) s in Photos)")
             self.sendAck(TransferAck(id: id, hashes: hashes, saved: ok, error: ok ? nil : error?.localizedDescription))
         }

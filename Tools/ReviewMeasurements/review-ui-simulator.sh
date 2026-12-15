@@ -8,6 +8,8 @@
 #              Usage (from anywhere): Tools/ReviewMeasurements/review-ui-simulator.sh [runtime id]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 # Created: 2026-12-14
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): also runs
+#               ReviewWiringTests (photo icon per "Save photos on", arriving, a photo just taken)
 
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
@@ -27,7 +29,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 deps=()
-for f in SetupRecord ImageMotionMeter PhotoTools PictureFilter HazeFilter DiagnosticsText; do deps+="$ROOT/DigiScope/$f.swift"; done
+for f in SetupRecord CaptureGeo ImageMotionMeter PhotoTools PictureFilter HazeFilter DiagnosticsText; do deps+="$ROOT/DigiScope/$f.swift"; done
 xcrun swiftc -O -o "$OUT/make-review-photos" "$HERE/MakeTestPhotos/main.swift" $deps || exit 2
 "$OUT/make-review-photos" "$OUT/photos" || exit 2
 
@@ -45,10 +47,10 @@ for type in "iPhone 16e" "iPad (A16)"; do
   xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
     -destination "platform=iOS Simulator,id=$id" -derivedDataPath "${UIDD:-$OUT/DerivedData}" \
     -resultBundlePath "$OUT/${name// /-}.xcresult" -parallel-testing-enabled NO \
-    -only-testing:DigiScopeUITests/ReviewModuleTests test > "$log" 2>&1
+    -only-testing:DigiScopeUITests/ReviewModuleTests -only-testing:DigiScopeUITests/ReviewWiringTests test > "$log" 2>&1
   r=$?
   grep -E "REVIEWUI|error:|Test Case .*(passed|failed)|\*\* TEST" "$log" | sed 's/^/  /' | sort -u
-  if [[ $r -eq 0 ]] && [[ $(grep -c "REVIEWUI .* PASS" "$log") -ge 4 ]]; then print "review-ui $type PASS ($log)"; else print "review-ui $type FAIL ($log)"; rc=1; fi
+  if [[ $r -eq 0 ]] && [[ $(grep -c "REVIEWUI .* PASS" "$log") -ge 6 ]]; then print "review-ui $type PASS ($log)"; else print "review-ui $type FAIL ($log)"; rc=1; fi
   # Keep the app's always-on log for correlation before the simulator is deleted.
   data=$(xcrun simctl get_app_container "$id" "$BUNDLE" data 2>/dev/null)
   [[ -d "$data/Documents/Diagnostics" ]] && cp -R "$data/Documents/Diagnostics" "$OUT/${name// /-}-Diagnostics" &&

@@ -12,6 +12,7 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): one panel height on every tab; Colour and Shoot short, less-used settings in a More… card
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and its Moon/Planet target; Mode label gives way at 320 pt
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Lucky target, Stack frames and dark frames in the Shoot tab's More… card, so the panel keeps one height
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): review icon next to the shutter where review is allowed
 //
 
 import SwiftUI
@@ -32,6 +33,9 @@ struct ControlPanel: View {
     /// Remote only: thumbnail of the last photo, shown next to the shutter.
     var reviewThumbnail: UIImage? = nil
     var onShowReview: (() -> Void)? = nil
+    /// Build 6: opens the review module (a photos symbol in the same slot when there is no thumbnail).
+    /// Nil where review is not allowed (ReviewRouting.swift), so the slot stays empty there.
+    var onOpenReview: (() -> Void)? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
 
@@ -772,6 +776,15 @@ struct ControlPanel: View {
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.6), lineWidth: 1))
                     }
                     .accessibilityLabel("Last photo")
+                } else if let onOpenReview {
+                    Button(action: onOpenReview) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .accessibilityLabel("Review photos")
+                    .accessibilityIdentifier("shutter.review")
                 } else {
                     Color.clear
                 }

@@ -10,6 +10,7 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady): picture speed and shutter per shot; "moved" includes the picture
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" routing (PhotoRouting.swift)
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): location and direction (CaptureGeo) in the camera's file
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo save hands the new items to JustTakenCheck
 //              (EXIF GPS via the photo customiser, RAW untouched) and as the Photos item's location, photos and videos
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist and feat/capturelocation
 //
@@ -259,10 +260,13 @@ enum PhotoLibrary {
             // Moved into the library on success; anything left over is removed.
             rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
         }
+        // The new items' identifiers, for "a photo just taken must already be there" (JustTakenCheck.swift).
+        let newIDs = JustTakenCheck.IDBox()
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 for (shot, rawFile) in zip(shots, rawFiles) {
                     let request = PHAssetCreationRequest.forAsset()
+                    newIDs.add(request.placeholderForCreatedAsset?.localIdentifier)
                     // The Photos item's location matches the file's EXIF GPS (and covers the RAW, which is
                     // kept exactly as the camera made it).
                     if let location = shot.geo?.photosLocation { request.location = location }
@@ -279,6 +283,7 @@ enum PhotoLibrary {
                 }
             }
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
+            JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
             return nil
         } catch {
             let nsError = error as NSError

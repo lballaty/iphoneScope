@@ -12,6 +12,8 @@
 //               "Save photos on" menu item, sheet and banner
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip in the release's strip
 //               and full-screen row; Assist (feat/assist 8fa7610) merged onto the Astro release
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): photo icon next
+//               to the shutter opens the review module when "Save photos on" saves here (ReviewRouting.swift)
 //
 
 import AVKit
@@ -47,12 +49,21 @@ struct CameraScreen: View {
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (question: String, command: RemoteCommand)?
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
+    /// Build 6: the review module, from the photo icon next to the shutter.
+    @State private var showReviewModule = false
+
+    /// Review is allowed on the camera phone when "Save photos on" saves here (Camera phone or Both).
+    private var reviewAllowedHere: Bool {
+        let s = transfer.status.settings
+        return ReviewRouting.reviewAllowed(on: .cameraPhone, savesOnCamera: s.savesOnCamera, savesOnRemote: s.sendsToRemote(.photo))
+    }
 
     var body: some View {
         content
             .diagnosticsProgress()
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
+                JustTakenCheck.seedIfRequested()
                 camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
                 link.onCommand = { [weak model] command, source in model?.handle(command, from: source ?? "remote") }
@@ -179,6 +190,9 @@ struct CameraScreen: View {
             }
             .sheet(isPresented: $showPhotoDestination) {
                 PhotoDestinationSheet(from: "camera phone")
+            }
+            .fullScreenCover(isPresented: $showReviewModule) {
+                ReviewRootView(device: .cameraPhone, onClose: { showReviewModule = false })
             }
             .onChange(of: link.unreadablePeer) { _, peer in
                 // A remote on another app version: its buttons would seem to do nothing.
@@ -482,7 +496,8 @@ struct CameraScreen: View {
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                onBrightOff: { camera.handle(.setViewBoost(0)) },
                                text: camera.message ?? progressText)
-                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
+                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
+                             onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil)
                     .padding(.horizontal)
                     .padding(.bottom)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }

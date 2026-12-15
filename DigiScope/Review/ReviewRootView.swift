@@ -6,13 +6,25 @@
 //              be deleted together (the system asks to confirm).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): opened from the
+//               shutter's photo icon (Done closes it); the remote's quick sharpness check as a toolbar button; photos
+//               still in transfer shown as "arriving"; reloads when a just-taken photo lands (JustTakenCheck.swift)
 //
 
 import Photos
 import SwiftUI
 
 struct ReviewRootView: View {
+    /// Which device shows it (ReviewRouting.swift): the camera phone, the remote, or the Mac.
+    var device: ReviewRouting.Device = .mac
+    /// Opened from the shutter's photo icon: closes it. Nil when it is the app's root (Mac, UI tests).
+    var onClose: (() -> Void)? = nil
+    /// Remote: today's quick sharpness check of the last photo (ReviewView), kept in every mode.
+    var quickCheck: AnyView? = nil
+
     @StateObject private var library = ReviewPhotoLibrary()
+    @ObservedObject private var justTaken = JustTakenCheck.shared
+    @State private var showQuickCheck = false
     @State private var source = ReviewSource.recent
     @State private var path: [ReviewRoute] = []
     @State private var comparing = false
@@ -40,7 +52,15 @@ struct ReviewRootView: View {
             }
         }
         .task(id: source) { await library.open(source) }
+        .onChange(of: justTaken.arrivals) { _, _ in Task { await library.open(source) } }
+        .sheet(isPresented: $showQuickCheck) { quickCheck }
+        .onAppear {
+            ReviewLog.mark("module opened on the \(device.rawValue)\(onClose == nil ? "" : " from the photo icon")\(quickCheck == nil ? "" : ", quick check offered")")
+        }
     }
+
+    /// Remote: photos still in transfer, shown before the grid as "arriving" (not as missing).
+    private var arrivingCount: Int { device == .remote && ReviewRouting.remoteShowsArriving ? justTaken.arriving.count : 0 }
 
     @ViewBuilder private var content: some View {
         switch library.access {
@@ -56,7 +76,7 @@ struct ReviewRootView: View {
             }
             .accessibilityIdentifier("review.noAccess")
         default:
-            if library.assets.isEmpty {
+            if library.assets.isEmpty && arrivingCount == 0 {
                 ContentUnavailableView(emptyTitle, systemImage: "photo.on.rectangle", description: Text(emptyText))
                     .accessibilityIdentifier("review.empty")
             } else {
@@ -79,6 +99,18 @@ struct ReviewRootView: View {
     private var grid: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 180), spacing: 3)], spacing: 3) {
+                ForEach(0..<arrivingCount, id: \.self) { i in
+                    Color.secondary.opacity(0.15)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay {
+                            VStack(spacing: 4) {
+                                ProgressView()
+                                Text("Arriving").font(.caption)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("review.arriving.\(i)")
+                }
                 ForEach(Array(library.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
                     Button {
                         tapped(index, asset)
@@ -98,6 +130,20 @@ struct ReviewRootView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if let onClose {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Done") { ReviewLog.mark("module closed on the \(device.rawValue)"); onClose() }
+                    .accessibilityIdentifier("review.close")
+            }
+        }
+        if quickCheck != nil {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showQuickCheck = true; ReviewLog.mark("quick check opened from the module") } label: {
+                    Image(systemName: "scope").accessibilityLabel("Sharpness check")
+                }
+                .accessibilityIdentifier("review.quickCheck")
+            }
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if comparing {
                 Button("Cancel") { comparing = false; picked = [] }
