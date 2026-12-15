@@ -147,7 +147,11 @@ struct SetupsSheet: View {
     private func list(_ s: SetupsState) -> some View {
         List {
             Section("In use") {
-                LabeledContent("Framing", value: s.selectedFraming ?? "None")
+                LabeledContent {
+                    if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }
+                } label: {
+                    Text("Framing")
+                }
                 if let framing = s.currentFraming {
                     ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
                         if let value = framing.fields[safe: i], !value.isEmpty {
@@ -205,7 +209,7 @@ struct SetupsSheet: View {
             }
 
             Section("Framing fields") {
-                NavigationLink("Field names: \(s.fieldLabels.joined(separator: ", "))") {
+                NavigationLink("Field names: \(s.fieldLabels.enumerated().map { SetupLibrary.shownLabel($0.element, index: $0.offset) }.joined(separator: ", "))") {
                     FieldLabelsEditor(labels: s.fieldLabels, nightMode: nightMode) { send(.setFieldLabels($0)) }
                 }
                 .font(.callout)

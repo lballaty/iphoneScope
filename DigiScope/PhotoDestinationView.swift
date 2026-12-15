@@ -194,12 +194,14 @@ struct TransferReminder: View {
             HStack(spacing: 8) {
                 // In the camera phone's language already (PhotoTransferService.remindAfterSetupLoaded).
                 Text(verbatim: reminder)
-                    .lineLimit(2)
+                    // 3 lines: a language ~40% longer than English needs them at 320 pt (Build 7 long-language run:
+                    // 3 lines at 164 pt). It lies over the control panel, so it never moves the photo.
+                    .lineLimit(3)
                     .truncationMode(.middle)
                     .minimumScaleFactor(0.8)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                         // The fixed words must fit; a long typed name is cut in the middle on purpose.
-                        BannerFitCheck.check(BannerFitCheck.withoutName(reminder), width: width, lines: 2, what: "reminder")
+                        BannerFitCheck.check(BannerFitCheck.withoutName(reminder), width: width, lines: 3, what: "reminder")
                     }
                 Spacer(minLength: 4)
                 Button("Change") {
@@ -226,12 +228,14 @@ struct TransferStripLine: View {
         Button(action: open) {
             Text(text)
                 .font(.caption)
-                .lineLimit(1)
+                // English fits one line (PhotoTransferTest); a longer language may wrap to a second line inside the
+                // strip's fixed height (Build 7 long-language run: "Allow Photos on this iPhone" needed 2 at 215 pt).
+                .lineLimit(2)
                 .minimumScaleFactor(BannerFitCheck.stripScale)
                 .foregroundStyle(level == .problem ? .red : level == .warning ? .orange : .secondary)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                     // The text as shown (in the phone's language): a long translation must fit too.
-                    BannerFitCheck.check(text.shown, width: width, lines: 1, scale: BannerFitCheck.stripScale, what: "strip")
+                    BannerFitCheck.check(text.shown, width: width, lines: 2, scale: BannerFitCheck.stripScale, what: "strip")
                 }
         }
         .buttonStyle(.plain)

@@ -685,7 +685,8 @@ struct RemoteScreen: View {
             badge("AF", on: s.isFocusLocked)
             badge(s.isManualExposure ? "M" : "AE", on: s.isManualExposure || s.isExposureLocked)
             badge("WB", on: s.whiteBalance != .auto)
-            Text("\(formatShutter(s.exposureDuration))  ISO \(Int(s.iso))  \(Int(s.temperature))K")
+            // Whole numbers without a thousands separator (5500K, ISO 1600), as before.
+            Text("\(formatShutter(s.exposureDuration))  ISO \(String(Int(s.iso)))  \(String(Int(s.temperature)))K")
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)

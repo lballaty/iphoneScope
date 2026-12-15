@@ -327,7 +327,7 @@ struct ControlPanel: View {
                     send(.setExposureBias(Float($0)))
                 }
                 HStack {
-                    Text("\(formatShutter(state.exposureDuration))  ISO \(Int(state.iso))")
+                    Text("\(formatShutter(state.exposureDuration))  ISO \(String(Int(state.iso)))")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

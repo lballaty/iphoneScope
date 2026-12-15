@@ -12,22 +12,22 @@
     "%@" : {
       "shouldTranslate" : false
     },
-    "%@  ISO %lld" : {
+    "%@  ISO %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@  ISO %2$lld"
+            "value" : "%1$@  ISO %2$@"
           }
         }
       }
     },
-    "%@  ISO %lld  %lldK" : {
+    "%@  ISO %@  %@K" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@  ISO %2$lld  %3$lldK"
+            "value" : "%1$@  ISO %2$@  %3$@K"
           }
         }
       }
@@ -827,7 +827,7 @@
     "No video was recorded" : {},
     "Noise reduction" : {},
     "None" : {
-      "comment" : "No configuration selected"
+      "comment" : "No configuration selected\nNo framing selected"
     },
     "None kept" : {},
     "None ▾" : {},
