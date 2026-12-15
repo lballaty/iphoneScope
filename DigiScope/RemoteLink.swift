@@ -14,6 +14,7 @@
 //               diagnostics switches for connection tests (LinkAttempts.swift), "Connecting… attempt N" on the remote,
 //               Network.framework prototype (NWLink.swift), last camera first
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): lastShot after the Astro fields
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): RemoteCommand.logFocusReading
 //
 
 import MultipeerConnectivity
@@ -72,6 +73,9 @@ enum RemoteCommand: Codable, Equatable {
     case setLuckyTarget(LuckyImaging.Target)
     /// Focus aid: start the best value again. Sent only to a camera phone whose state has a focusReading.
     case resetFocusBest
+    /// Focus aid: log the current reading now (the controls test's focus-aid-reading step; the reading is otherwise
+    /// logged every 5 s). Sent only to a camera phone whose state has a focusReading.
+    case logFocusReading
     /// Bright view: live pictures brightened by 0...4 stops (never the photos). Sent only to a camera phone
     /// whose state has viewBoost.
     case setViewBoost(Int)

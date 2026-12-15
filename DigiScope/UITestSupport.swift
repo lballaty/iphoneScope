@@ -12,6 +12,8 @@
 //              and in the bars around it. Nothing here changes how a control behaves.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): -diagPutBackKeys "found":
+//               saved keys the found state did not have are removed (removeKeysNotFound)
 //
 
 import SwiftUI
@@ -56,6 +58,29 @@ enum UITestSupport {
             done.append("\(key) removed")
         }
         CaptureDiagnostics.mark("put back keys: \(done.sorted().joined(separator: ", "))")
+        if let found = json["found"] as? [String] {
+            foundKeys = Set(found)
+            removeKeysNotFound(when: "at launch")
+        }
+    }
+
+    /// Every key of the preferences as the device suite found them (-diagPutBackKeys "found"); nil without one.
+    private(set) static var foundKeys: Set<String>?
+    /// Keys the found-state diff leaves alone (run-all.sh), so the put-back does too.
+    static func ignoredByFoundState(_ key: String) -> Bool {
+        key.hasPrefix("diag") || key == "isRemoteMode" || key == "AppleLanguages"
+    }
+
+    /// Removes every saved key the found state did not have: keys a run created (Astro device run 2026-12-14:
+    /// viewBoost and remoteTimerLoadApplied were left behind, as only known keys were put back). Run at launch
+    /// and again after the camera's settings restore, whose setters write their keys (SettingsPersistenceTest).
+    static func removeKeysNotFound(when: String) {
+        guard let found = foundKeys, let domain = Bundle.main.bundleIdentifier else { return }
+        let defaults = UserDefaults.standard
+        let saved = defaults.persistentDomain(forName: domain) ?? [:]
+        let extra = saved.keys.filter { !found.contains($0) && !ignoredByFoundState($0) }.sorted()
+        for key in extra { defaults.removeObject(forKey: key) }
+        CaptureDiagnostics.mark("put back keys: \(when), \(extra.isEmpty ? "no key the run created" : "removed keys not in the found state: \(extra.joined(separator: ", "))")")
     }
 
     /// "key=value;…" of what a screen shows (or the camera app's own state).

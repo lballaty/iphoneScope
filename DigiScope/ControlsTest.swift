@@ -21,6 +21,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and target, focus aid reading and reset
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): setups-load loads the test's
+//               own configuration, never the user's; -diagShutterPreCapture runs the 8-press step with pre-capture on;
+//               focus-aid-reading asks the camera to log its reading
 //
 
 import SwiftUI
@@ -212,6 +215,9 @@ final class ControlsTest {
     /// -diagShutterGiveUp YES (with -diagShutterTest; the camera phone launched with -diagGiveUpCapture 3):
     /// only the 8-press Single step, expecting one photo given up and the rest saved.
     static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
+    /// -diagShutterPreCapture YES (with -diagShutterTest; the camera phone launched with -preCaptureSeconds 1):
+    /// only the 8-press Single step, expecting every press taken and no live frame saved twice (build 5).
+    static var preCaptureRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterPreCapture") }
     /// -diagLayoutOnly YES (with a controls-test flag): only the overlay walk (Tools/DeviceTests/overlays.sh).
     static var layoutOnly: Bool { UserDefaults.standard.bool(forKey: "diagLayoutOnly") }
     private static var started = false
@@ -962,6 +968,13 @@ final class ControlsTest {
             await sleep(1.0)
             return
         }
+        if Self.preCaptureRun {
+            // The camera phone runs with -preCaptureSeconds 1: each press also saves the live frames before it.
+            // Photo presses never wait (df1315b), with pre-capture on too (Astro device run 2026-12-14: 7 of 8
+            // refused). check-shutter-logs.py checks the frames are saved once each.
+            await fastShots("fast-single-8-precapture", taps: 8, shots: 8)
+            return
+        }
         await fastShots("fast-single-8", taps: 8, shots: 8)
 
         await step("shutter-setup-burst") { await self.choose("Mode", CaptureMode.burst) } expect: { c in
@@ -1313,7 +1326,9 @@ final class ControlsTest {
         }
         // Focus aid (build 5): a reading while the loupe is open, the number's reset, none once it closes.
         if d.shown()?.focusReading != nil || ControlProbe.entries["Focus aid reset"] != nil {
-            await step("focus-aid-reading") { nil } expect: { c in
+            // The camera logs the reading it shows (logFocusReading), so the step has a camera-phone line for what
+            // was carried out (Astro device run 2026-12-14: C85 had none; readings are otherwise logged every 5 s).
+            await step("focus-aid-reading") { [self] in d.send(.logFocusReading); return nil } expect: { c in
                 [Self.same("focus aid reading shown", true, c.cam?.focusReading != nil)]
             }
             await step("focus-aid-reset") { await self.tap("Focus aid reset") } expect: { c in
@@ -1336,25 +1351,21 @@ final class ControlsTest {
     }
 
     private func setupsSteps(_ initial: RemoteState) async {
-        // Without a saved configuration, one is made for the test (and deleted after); the settings
-        // test's restore also puts the user's saved setups back exactly.
-        var made: String?
-        if initial.setups != nil, initial.setups?.configurations.isEmpty == true {
-            made = "Controls test"
-            log("no saved configuration: saving one named “Controls test” to load, deleted afterwards")
-            d.send(.setups(.saveConfigurationAsNew(name: "Controls test")))
-            await sleep(1.5)
-        }
-        guard let name = made ?? d.shown()?.setups?.selectedConfiguration
-                ?? d.shown()?.setups?.configurations.first?.name else {
-            await step("setups-load") { "SKIP – no saved configuration to load" }
+        // The test loads its own configuration, saved from the settings as they are now, so loading it changes
+        // nothing, and deletes it after. It never loads one of the user's: on the Astro device run (2026-12-14)
+        // it loaded the user's "Action", whose pre-capture and high-speed burst stayed on for the shutter test
+        // that followed (7 of 8 presses refused). The settings test's restore also puts the user's setups back.
+        guard initial.setups != nil else {
+            await step("setups-load") { "SKIP – the camera phone's build has no setups" }
             return
         }
+        let name = "Controls test"
+        log("saving the current settings as “\(name)” to load (loading it changes nothing), deleted afterwards; the user's configurations are not loaded")
+        d.send(.setups(.saveConfigurationAsNew(name: name)))
+        await sleep(1.5)
         defer {
-            if let made {
-                log("deleting the test's configuration “\(made)”")
-                d.send(.setups(.deleteConfiguration(name: made)))
-            }
+            log("deleting the test's configuration “\(name)”")
+            d.send(.setups(.deleteConfiguration(name: name)))
         }
         if let err = await tap("Setups") {
             await step("setups-load") { err }

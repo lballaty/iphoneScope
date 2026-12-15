@@ -11,6 +11,8 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): Tap setting in both sets and checked
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): recordLocationInPhotos backed up and restored
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): keys the run created removed
+//               after the restore (UITestSupport.removeKeysNotFound)
 //
 
 import Foundation
@@ -82,6 +84,8 @@ extension CameraModel {
         recordLocation = defaults.object(forKey: CaptureGeo.settingKey) as? Bool ?? false
         captureGeo.setEnabled(recordLocation, ask: false)
         CaptureDiagnostics.mark("settings test: restore – setups: \(setups.configurations.count) configurations, \(setups.framings.count) framings")
+        // Keys the run created that the found state did not have (viewBoost, …), after the setters above.
+        UITestSupport.removeKeysNotFound(when: "after the settings restore")
         CaptureDiagnostics.mark("settings test: restore – the user's settings are back")
     }
 
