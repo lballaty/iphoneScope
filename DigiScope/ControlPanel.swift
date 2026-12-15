@@ -57,6 +57,20 @@ struct ControlPanel: View {
                 ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
+            // Each tab's centre must take its own tap (HitCheck; the loupe once covered them, 2026-12-15).
+            .overlay {
+                if !sizingCopy {
+                    GeometryReader { g in
+                        HStack(spacing: 0) {
+                            ForEach(Tab.allCases, id: \.self) { t in
+                                Color.clear.frame(width: g.size.width / CGFloat(Tab.allCases.count)).hitCheckTarget("\(t.rawValue) tab")
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -678,6 +692,7 @@ struct ControlPanel: View {
             .pickerStyle(.segmented)
             .frame(maxWidth: .infinity)
             ShutterButton(state: state) { send(state.shutterCommand(delay: timerSeconds)) }
+                .hitCheckTarget("Shutter")
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {
