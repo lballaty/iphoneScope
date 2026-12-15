@@ -104,6 +104,9 @@ rem remote_watching 5
 for t in FocusExposureColour ZoomShootScreen HumanMistakes EmptyAreas RandomSession; do
   uitest "$C" "camera-$t" "CameraPhoneUserTests/test$t"
 done
+# With the loupe on, real taps on the top bar, every tab and the shutter must reach them (field report 2026-12-15:
+# the enlarged preview took them and the loupe could not be turned off).
+uitest "$C" "camera-LoupeHit" "LoupeHitTests/testControlsReactWithLoupeOnEverywhere"
 
 # 2. Operated on the remote; the camera phone runs normally. Sideways first (the operator's usual), then upright.
 cam camera_running 5

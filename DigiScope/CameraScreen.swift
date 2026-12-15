@@ -132,9 +132,11 @@ struct CameraScreen: View {
             }
             .onChange(of: loupeArea) { _, area in
                 camera.focusAid.setLocalLoupe(on: loupe, area: area)
+                HitCheck.schedule(reason: "loupe moved")
             }
             .onChange(of: loupe) { _, on in
                 camera.focusAid.setLocalLoupe(on: on, area: loupeArea)
+                HitCheck.schedule(reason: on ? "loupe on" : "loupe off")
                 tapPoint = nil
                 LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
             }
@@ -222,14 +224,24 @@ struct CameraScreen: View {
     }
 
     /// A tap on the live preview: focus there (screen point, and the camera's own point).
-    private func previewTap(_ point: CGPoint, _ devicePoint: CGPoint) {
+    private func previewTap(_ point: CGPoint, _ devicePoint: CGPoint, _ screen: CGPoint? = nil) {
+        // A touch from outside the preview's own (unscaled) frame must never get here: it belonged to another control
+        // (field report 2026-12-15: with the loupe's 4x scale the preview took the top bar's and the panel's taps).
+        let frame = CGRect(origin: previewOrigin, size: previewSize)
+        if let screen, previewSize.width > 0, !frame.insetBy(dx: -1, dy: -1).contains(screen) {
+            CaptureDiagnostics.mark(String(format: "touch reached the camera preview from outside it (%@): screen %.0f,%.0f over %@; preview frame %.0f,%.0f %.0fx%.0f pt",
+                                           loupe ? "loupe x\(Int(LoupeArea.magnification))" : "no loupe",
+                                           screen.x, screen.y, HitCheck.control(at: screen) ?? "no registered control",
+                                           frame.minX, frame.minY, frame.width, frame.height), level: .error)
+        }
         // Only the photo itself takes taps: in the margins beside or above it (normal and full
         // screen) a tap focused there and drew the focus box there (operator 2026-12-11 23:18).
         let r = LoupeView.pictureRect(in: previewSize)
         guard r.contains(point), !loupe else {
-            CaptureDiagnostics.mark(String(format: "tap ignored: %@ (%.0f,%.0f pt; photo rect %.0f,%.0f %.0fx%.0f pt)",
-                                           loupe ? "outside the photo, loupe on" : "outside the photo",
-                                           point.x, point.y, r.minX, r.minY, r.width, r.height))
+            let screenText = screen.map { String(format: ", screen %.0f,%.0f", $0.x, $0.y) } ?? ""
+            CaptureDiagnostics.mark(String(format: "tap ignored: %@ (preview %.0f,%.0f pt%@; photo rect %.0f,%.0f %.0fx%.0f pt)",
+                                           loupe ? "the loupe is on (the loupe's own surface takes taps on the photo)" : "in the margin beside the photo",
+                                           point.x, point.y, screenText, r.minX, r.minY, r.width, r.height))
             return
         }
         CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
@@ -352,6 +364,10 @@ struct CameraScreen: View {
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
                 .uiTestPictureMarker(LoupeView.pictureRect(in: previewSize))
                 // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
+                // While the loupe enlarges it, the preview takes no touches at all: mask and clip below hide the enlarged
+                // part but do not limit where a UIKit view takes touches, so it lay invisibly over the top bar and the
+                // panel and took their taps (field report 2026-12-15). The loupe's own surface covers the photo.
+                .allowsHitTesting(!loupe)
                 .scaleEffect(loupe ? LoupeArea.magnification : 1,
                              anchor: loupe ? LoupeView.anchor(for: loupeArea, viewSize: previewSize) : .center)
                 // The loupe shows only inside the photo's own rectangle, never over the margins or
@@ -363,8 +379,8 @@ struct CameraScreen: View {
                 .clipped()
 
                 if loupe {
-                    // Exactly over the photo: touches in the margins reach the preview, which
-                    // ignores them (logged). Its tap locations are local, so offset to the preview's.
+                    // Exactly over the photo. With the loupe on the preview takes no touches (see above), so taps
+                    // in the margins go nowhere. Its tap locations are local, so offset to the preview's.
                     let r = LoupeView.pictureRect(in: previewSize)
                     LoupeTouchSurface(onDrag: moveLoupe(by:),
                                       onDragEnded: { saveLoupeArea(how: "moved") },
@@ -592,8 +608,10 @@ struct CameraScreen: View {
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
                              action: ControlProbe.action("Setups") { showSetups = true })
+                    .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }
+                .hitCheckTarget("Full screen")
             Button(action: ControlProbe.action("Loupe") { loupe.toggle() }) {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
@@ -601,6 +619,7 @@ struct CameraScreen: View {
             .tint(loupe ? .yellow : nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
+            .hitCheckTarget("Loupe")
             // Made here, outside the menu, so the controls test finds them without opening it.
             // Night mode: one setting for both phones, held by the camera phone.
             let night = ControlProbe.binding("Night mode", Binding(get: { camera.nightMode },
@@ -626,6 +645,7 @@ struct CameraScreen: View {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
             .accessibilityIdentifier("menu")
+            .hitCheckTarget("Menu")
         }
         .padding(.horizontal)
     }
