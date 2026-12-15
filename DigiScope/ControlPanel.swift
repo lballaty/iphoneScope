@@ -10,6 +10,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): one panel height on every tab; Colour and Shoot short, less-used settings in a More… card
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and its Moon/Planet target; Mode label gives way at 320 pt
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Lucky target, Stack frames and dark frames in the Shoot tab's More… card, so the panel keeps one height
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): review icon next to the shutter where review is allowed
 //
 
 import SwiftUI
@@ -30,6 +33,9 @@ struct ControlPanel: View {
     /// Remote only: thumbnail of the last photo, shown next to the shutter.
     var reviewThumbnail: UIImage? = nil
     var onShowReview: (() -> Void)? = nil
+    /// Build 6: opens the review module (a photos symbol in the same slot when there is no thumbnail).
+    /// Nil where review is not allowed (ReviewRouting.swift), so the slot stays empty there.
+    var onOpenReview: (() -> Void)? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
 
@@ -45,6 +51,7 @@ struct ControlPanel: View {
     /// Diagnostics launch argument -diagShowMoreCard YES opens it at start (screenshots, layout checks).
     @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
     @State private var moreClosedBy = "swipe or tap outside"
+    @State private var rawNotice: String?
     /// The card's measured content height (its detent).
     @State private var moreHeight: CGFloat = 260
 
@@ -89,8 +96,12 @@ struct ControlPanel: View {
         }) {
             moreCard
         }
-        // The card belongs to the tab it was opened on.
-        .onChange(of: tab) { _, _ in showMore = false }
+        // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices in a
+        // test session with no record of why (2026-12-11), so every change is logged.
+        .onChange(of: tab) { old, new in
+            CaptureDiagnostics.mark("panel tab \(old.rawValue) → \(new.rawValue)")
+            showMore = false
+        }
     }
 
     // MARK: More… card
@@ -122,6 +133,15 @@ struct ControlPanel: View {
         case .shoot:
             if state.rawEnabled { changed.append("RAW on") }
             if !state.stabilizeVideo { changed.append("video stabilizing off") }
+            if let fast = state.fastShooting {
+                if fast.fastShutter { changed.append("fast shutter on") }
+                if fast.burst != .standard { changed.append("burst size or keep count changed") }
+                if fast.highSpeedBurst == true { changed.append("high-speed burst on") }
+                if (fast.preCaptureSeconds ?? 0) > 0 { changed.append("pre-capture on") }
+            }
+            if let frames = state.stackFrames, frames != CameraModel.stackCount { changed.append("stack frames \(frames)") }
+            if state.darkFrame != nil { changed.append("dark frames kept") }
+            if let target = state.luckyTarget, target != .moon { changed.append("Lucky target \(target.rawValue)") }
         case .colour:
             if state.whiteBalance == .manual { changed.append("manual white balance") }
             let p = state.picture
@@ -295,6 +315,22 @@ struct ControlPanel: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                // Hidden for a camera phone on an older build, which can't take the setting.
+                if let fast = state.fastShooting {
+                    HStack {
+                        Text("Slowest").font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Picker("Slowest auto shutter", selection: Binding(
+                            get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
+                            set: { send(.setShutterLimit(ShutterLimit.choices[$0])) })) {
+                            ForEach(ShutterLimit.choices.indices, id: \.self) { i in
+                                Text(ShutterLimit.label(ShutterLimit.choices[i])).tag(i)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("shutterLimitPicker")
+                    }
+                }
             }
         }
     }
@@ -459,14 +495,10 @@ struct ControlPanel: View {
     private var shootPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Three rows, like Focus, Expo and Zoom, so the picture keeps one size on every tab
-            // (operator 2026-12-11 23:14). RAW, Stabilize video and the mode notes are under More….
+            // (operator 2026-12-11 23:14). RAW, Stabilize video, Lucky's target, Stack's frames and
+            // dark frames, and the mode notes are under More….
             HStack(spacing: 8) {
-                Picker("Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
-                                                               Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
-                    ForEach(CaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .disabled(state.isRecording || state.isRepeating)
+                modePicker
                 moreButton
             }
             repeatRow
@@ -497,11 +529,59 @@ struct ControlPanel: View {
     /// The Shoot tab's less-used settings, in the More… card.
     private var shootMore: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope, enabled: state.rawSupported && state.captureMode == .single,
-                                              Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
-                Text("RAW (DNG) too")
+            // Build 5: Lucky's target and Stack's frame count and dark frames, for the mode chosen.
+            if state.captureMode == .lucky {
+                luckyTargetRow
+            } else if state.captureMode == .stack, state.darkFramesSupported == true {
+                stackRow
             }
-            .disabled(!state.rawSupported || state.captureMode != .single)
+            if let reason = rawUnavailableReason {
+                Button(action: ControlProbe.action("RAW unavailable: \(reason)", scope: probeScope) {
+                    rawNotice = reason
+                }) {
+                    HStack {
+                        Text("RAW (DNG) too")
+                        Spacer()
+                        Image(systemName: "info.circle").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue("Unavailable")
+                .accessibilityHint("Shows why RAW is unavailable")
+            } else {
+                Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope,
+                                                  Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
+                    Text("RAW (DNG) too")
+                }
+            }
+            if let fast = state.fastShooting {
+                if state.captureMode == .burst {
+                    burstRow(fast.burst)
+                    if let highSpeed = fast.highSpeedBurst {
+                        Toggle("High-speed burst", isOn: Binding(
+                            get: { highSpeed }, set: { send(.setHighSpeedBurst($0)) }
+                        ))
+                        .accessibilityIdentifier("highSpeedBurstToggle")
+                    }
+                } else if state.captureMode == .single {
+                    Toggle("Fast shutter", isOn: Binding(
+                        get: { fast.fastShutter }, set: { send(.setFastShutter($0)) }
+                    ))
+                    .accessibilityIdentifier("fastShutterToggle")
+                }
+                if let preCapture = fast.preCaptureSeconds, state.captureMode == .single || state.captureMode == .burst {
+                    Picker("Pre-capture", selection: Binding(
+                        get: { preCapture }, set: { send(.setPreCapture($0)) }
+                    )) {
+                        ForEach(FrameBurstSettings.preCaptureChoices, id: \.self) { duration in
+                            Text(duration == 0 ? "Off" : String(format: "%.1f s", duration)).tag(duration)
+                        }
+                    }
+                    .accessibilityIdentifier("preCapturePicker")
+                }
+            }
             Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
                                               Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
                 Text("Stabilize video")
@@ -512,6 +592,83 @@ struct ControlPanel: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .alert("RAW unavailable", isPresented: Binding(get: { rawNotice != nil }, set: { if !$0 { rawNotice = nil } }),
+               presenting: rawNotice) { _ in
+            Button("OK", role: .cancel) { rawNotice = nil }
+        } message: { notice in
+            Text(notice)
+        }
+    }
+
+    private var rawUnavailableReason: String? {
+        if state.captureMode != .single {
+            return "RAW is unavailable in \(state.captureMode.rawValue) mode. Choose Single in Shoot. A DNG is saved only at 1× zoom."
+        }
+        return state.rawSupported ? nil : "The connected camera doesn’t support RAW capture."
+    }
+
+    /// "Frames [12 ▾]   Dark [1/4 s ISO 800 … ▾]": Stack's frame count (12 = today's Stack, more = long astro
+    /// stack) and its dark frames (build 5).
+    private var stackRow: some View {
+        HStack {
+            Text("Frames")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 60, alignment: .leading)
+            if let frames = state.stackFrames {
+                Picker("Stack frames", selection: ControlProbe.binding("Stack frames", scope: probeScope, enabled: !state.isBusy,
+                                                                       Binding(get: { frames }, set: { send(.setStackFrames($0)) }))) {
+                    ForEach(CameraModel.stackFrameChoices, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(state.isBusy)
+            }
+            Spacer(minLength: 4)
+            Text("Dark")
+                .lineLimit(1)
+            Menu {
+                Button("Take dark frames (cap the scope first)", systemImage: "circle.slash",
+                       action: ControlProbe.action("Take dark frames", scope: probeScope, enabled: !state.isBusy) { send(.darkFrames(take: true)) })
+                if state.darkFrame != nil {
+                    Button("Remove dark frames", systemImage: "trash", role: .destructive,
+                           action: ControlProbe.action("Remove dark frames", scope: probeScope) { send(.darkFrames(take: false)) })
+                }
+            } label: {
+                Text(state.darkFrame.map { _ in "Kept ▾" } ?? "None ▾").lineLimit(1)
+            }
+            .disabled(state.isBusy)
+            .accessibilityLabel("Dark frames")
+            .accessibilityValue(state.darkFrame?.summary ?? "None kept")
+        }
+    }
+
+    /// "Target [Moon | Planet]": Lucky mode's target (build 5).
+    private var luckyTargetRow: some View {
+        HStack {
+            Text("Target")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 60, alignment: .leading)
+            Picker("Lucky target", selection: ControlProbe.binding("Lucky target", scope: probeScope, enabled: !state.isCapturing,
+                                                                   Binding(get: { state.luckyTarget ?? .moon },
+                                                                           set: { send(.setLuckyTarget($0)) }))) {
+                ForEach(LuckyImaging.Target.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(state.isCapturing)
+        }
+    }
+
+    private var modePicker: some View {
+        Picker("Mode", selection: ControlProbe.binding("Mode", scope: probeScope, enabled: !(state.isRecording || state.isRepeating),
+                                                       Binding(get: { state.captureMode }, set: { send(.setCaptureMode($0)) }))) {
+            ForEach(CaptureMode.offered(cameraHasLucky: state.luckyTarget != nil), id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .disabled(state.isRecording || state.isRepeating)
+        .accessibilityLabel("Mode")
     }
 
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
@@ -540,16 +697,49 @@ struct ControlPanel: View {
         .accessibilityValue(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.summary)
     }
 
+    /// "Burst  15 shots [-|+]  Keep 3 ▾": shots taken (5–30) and sharpest kept (1–10 or all).
+    private func burstRow(_ b: BurstSettings) -> some View {
+        HStack(spacing: 6) {
+            Text("Burst").lineLimit(1).frame(width: 60, alignment: .leading)
+            Stepper(value: Binding(get: { b.shots }, set: { send(.setBurst(shots: $0, keep: b.keep)) }),
+                    in: BurstSettings.shotRange) {
+                Text("\(b.shots) shots").monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .accessibilityIdentifier("burstShotsStepper")
+            Picker("Keep", selection: Binding(get: { b.keepsAll ? BurstSettings.keepAll : b.keep },
+                                              set: { send(.setBurst(shots: b.shots, keep: $0)) })) {
+                ForEach(Array(BurstSettings.keepRange).filter { $0 < b.shots }, id: \.self) { Text("Keep \($0)").tag($0) }
+                Text("Keep all").tag(BurstSettings.keepAll)
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("burstKeepPicker")
+        }
+        .controlSize(.small)
+    }
+
     private var shootNote: String {
         switch state.captureMode {
         case .burst:
-            return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
+            let b = state.fastShooting?.burst ?? .standard
+            let keep = b.keepsAll ? "keeps them all" : "keeps the \(b.keep) sharpest"
+            let source = state.fastShooting?.highSpeedBurst == true ? "lower-resolution live frames" : "full-resolution photos"
+            return "Burst takes \(b.shots) \(source) and \(keep). Saving runs behind the shutter. No RAW in burst."
         case .stack:
+            if let n = state.stackFrames, n > CameraModel.stackCount {
+                return "Long stack: \(n) frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: \(state.darkFrame?.summary ?? "none kept")."
+            }
             return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. No RAW."
         case .video:
             return "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly."
+        case .lucky:
+            let t = state.luckyTarget ?? .moon
+            let keep = LuckyImaging.keepCount(of: t.frameCount, fraction: t.keepFraction)
+            return "Lucky takes \(t.frameCount) frames from the live picture, lines up the \(keep) sharpest and combines them. Use 1/100 s or faster; centre the \(t == .moon ? "Moon" : "planet")."
         case .single:
             break
+        }
+        if state.fastShooting?.fastShutter == true, !state.rawEnabled {
+            return "Fast shutter: each photo is taken with less processing, so the next can follow sooner. Slightly more grain."
         }
         if !state.rawSupported { return "RAW isn't available on this camera." }
         // iOS only takes RAW at 1x zoom; zoomed in, photos are saved without RAW.
@@ -586,6 +776,15 @@ struct ControlPanel: View {
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.6), lineWidth: 1))
                     }
                     .accessibilityLabel("Last photo")
+                } else if let onOpenReview {
+                    Button(action: onOpenReview) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .accessibilityLabel("Review photos")
+                    .accessibilityIdentifier("shutter.review")
                 } else {
                     Color.clear
                 }
@@ -619,14 +818,17 @@ struct ShutterButton: View {
 
     /// Busy in a way a tap can't get past (timer counting, waiting for steady).
     private var blocked: Bool {
-        photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !state.isRepeating) || pending)
+        photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !stoppable) || pending)
     }
+
+    /// A Repeat run or a long stack (build 5) is running: the shutter stops it.
+    private var stoppable: Bool { state.isRepeating || state.isLongStacking == true }
 
     var body: some View {
         Button(action: ControlProbe.action("Shutter", enabled: !blocked, tapped)) {
             ZStack {
                 Circle().strokeBorder(.white, lineWidth: 4)
-                if (state.isRecording || state.isRepeating) && !pending {
+                if (state.isRecording || stoppable) && !pending {
                     RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
                 } else {
                     Circle().fill(blocked ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
@@ -831,6 +1033,15 @@ struct RepeatPanel: View {
                 } footer: {
                     Text("When the series ends, its photos are also joined into a video and saved next to them.")
                 }
+                Section {
+                    Toggle("Star trails (lighten)", isOn: ControlProbe.binding("Repeat star trails", enabled: !locked,
+                                                                               Binding(get: { settings.trails == true },
+                                                                                       set: { on in update { $0.trails = on ? true : nil } })))
+                } header: {
+                    Text("Star trails")
+                } footer: {
+                    Text("The series is also combined into one photo that keeps each spot's brightest moment, so stars draw trails. With a timelapse, the video shows the trails growing.")
+                }
             }
             .disabled(locked)
             .navigationTitle("Repeat")
@@ -852,7 +1063,7 @@ struct FullScreenControls: View {
     let onShutter: () -> Void
     let onExit: () -> Void
     /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
-    var onSetEnhanced: ((Bool) -> Void)? = nil
+    var onToggleEnhanced: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -869,8 +1080,8 @@ struct FullScreenControls: View {
                     .background(.black.opacity(0.55), in: Circle())
             }
             .accessibilityLabel("Loupe")
-            if let onSetEnhanced, !state.picture.isNeutral {
-                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onSet: onSetEnhanced)
+            if let onToggleEnhanced, !state.picture.isNeutral {
+                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onToggle: onToggleEnhanced)
             }
             Spacer()
             ShutterButton(state: state, action: onShutter)
@@ -890,14 +1101,14 @@ struct FullScreenControls: View {
 struct EnhancedViewChip: View {
     let enhanced: Bool
     let paused: Bool
-    let onSet: (Bool) -> Void
+    let onToggle: () -> Void
 
     /// A small round button with the wand (operator 2026-12-11 23:36): filled yellow when Enhanced,
     /// an outline when Original, greyed with a thermometer badge while the phone is hot (not tappable).
     /// It sits off the photo: in the strip below it, or in the full-screen button row.
     var body: some View {
         let showing = enhanced && !paused
-        Button(action: ControlProbe.action("Live view", enabled: !paused) { onSet(!enhanced) }) {
+        Button(action: ControlProbe.action("Live view", enabled: !paused, onToggle)) {
             Image(systemName: "wand.and.stars")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 28, height: 28)
@@ -952,13 +1163,10 @@ struct ValueSlider: View {
     var labelWidth: CGFloat = 64
     let onChange: (Double) -> Void
 
-    /// The value under the finger while dragging, so the slider doesn't jitter while the camera
-    /// catches up. Dropped once the drag ends, and whenever the camera reports a new value
-    /// while no drag is going on: otherwise a missed "drag ended" left the remote's slider stuck
-    /// and ∞, ± and AF on the other phone no longer showed on it (operator 2026-12-11: "if I
-    /// click infinity … on the iPad … the slider doesn't move although on the phone it seems to").
+    /// Keep the value under the finger while input is active and the camera catches up.
     @State private var local: Double?
     @State private var dragging = false
+    @State private var activity = 0
     @Environment(\.controlProbeOff) private var probeOff
 
     var body: some View {
@@ -993,11 +1201,20 @@ struct ValueSlider: View {
             CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
             local = nil
         }
+        .task(id: activity) {
+            guard dragging || local != nil else { return }
+            // Some slider gestures never deliver an editing-ended callback.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            dragging = false
+            local = nil
+        }
         .onDisappear { if !probeOff { ControlProbe.forgetSlider(title) } }
     }
 
     private func moved(to v: Double) {
         local = v
+        activity += 1
         onChange(v)
     }
 
@@ -1005,11 +1222,6 @@ struct ValueSlider: View {
         // Touch log: which slider a finger moved, from where to where (diagnostics only).
         CaptureDiagnostics.mark(String(format: "touch: slider %@ drag %@ at %.3f", title, editing ? "started" : "ended", local ?? value))
         dragging = editing
-        if !editing {
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                if !dragging { local = nil }
-            }
-        }
+        activity += 1
     }
 }

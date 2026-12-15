@@ -15,6 +15,8 @@ import SwiftUI
 struct SetupsButton: View {
     let state: SetupsState?
     var maxWidth: CGFloat = 120
+    /// This phone's timer, compared with the configuration's for "changed".
+    var timer: Int? = nil
     let action: () -> Void
 
     var body: some View {
@@ -24,7 +26,7 @@ struct SetupsButton: View {
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if state?.configurationChanged == true {
+                if state?.isChanged(timer: timer) == true {
                     Circle().fill(.orange).frame(width: 6, height: 6)
                 }
             }
@@ -48,6 +50,8 @@ struct SetupsSheet: View {
     /// nil: the camera phone runs an older version without setups.
     let state: SetupsState?
     let nightMode: Bool
+    /// This phone's timer: saved with a configuration, and compared for "changed".
+    var timer: Int? = nil
     let send: (SetupAction) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -79,7 +83,7 @@ struct SetupsSheet: View {
                     Button("Done", action: ControlProbe.action("Setups done") { dismiss() })
                 }
             }
-            .sheet(item: $editing) { draft in
+            .navigationDestination(item: $editing) { draft in
                 FramingEditor(draft: draft, state: state, nightMode: nightMode) { original, framing in
                     send(.saveFraming(original: original, framing: framing))
                 }
@@ -90,7 +94,7 @@ struct SetupsSheet: View {
         .alert("Save current settings as a new configuration", isPresented: $askingNewConfiguration) {
             TextField("Name", text: $newConfigurationName)
             Button("Save") {
-                send(.saveConfigurationAsNew(name: newConfigurationName))
+                send(.saveConfigurationAsNew(name: newConfigurationName, timer: timer))
                 newConfigurationName = ""
             }
             Button("Cancel", role: .cancel) { newConfigurationName = "" }
@@ -110,7 +114,7 @@ struct SetupsSheet: View {
         .alert("Save the current settings into “\(confirmOverwrite ?? "")”?",
                isPresented: Binding(get: { confirmOverwrite != nil }, set: { if !$0 { confirmOverwrite = nil } })) {
             Button("Save over it", role: .destructive) {
-                if let name = confirmOverwrite { send(.overwriteConfiguration(name: name)) }
+                if let name = confirmOverwrite { send(.overwriteConfiguration(name: name, timer: timer)) }
                 confirmOverwrite = nil
             }
             Button("Cancel", role: .cancel) { confirmOverwrite = nil }
@@ -157,8 +161,8 @@ struct SetupsSheet: View {
                 LabeledContent("Configuration") {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(s.selectedConfiguration ?? "None")
-                        if s.configurationChanged {
-                            Text("changed: \(s.changedItems.joined(separator: ", "))")
+                        if s.isChanged(timer: timer) {
+                            Text("changed: \(s.changedItems(timer: timer).joined(separator: ", "))")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                                 .multilineTextAlignment(.trailing)
@@ -203,6 +207,30 @@ struct SetupsSheet: View {
                 }
                 .font(.callout)
             }
+
+            if let record = s.recordInPhotos {
+                Section {
+                    Toggle("Record setup in photos", isOn: Binding(get: { record }, set: { send(.setRecordInPhotos($0)) }))
+                } header: {
+                    Text("Photos")
+                } footer: {
+                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. Location is recorded only with the switch below.")
+                }
+            }
+
+            if let location = s.recordLocation {
+                Section {
+                    Toggle("Record location and direction", isOn: Binding(get: { location }, set: { send(.setRecordLocation($0)) }))
+                    if location, let status = s.locationStatus, !status.isEmpty {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } header: {
+                    Text("Location")
+                } footer: {
+                    Text("Each photo and video gets where it was taken (GPS position and GPS altitude), the compass direction the scope points and its angle above the horizon. Asks the camera phone for location access once. Anyone you share a photo with can see where it was taken. Outside temperature is not recorded: no weather source is set up.")
+                }
+            }
         }
     }
 
@@ -233,14 +261,24 @@ struct SetupsSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Menu {
-                Button("Use", systemImage: "checkmark.circle") { send(.selectFraming(name: framing.name)) }
-                Button("Edit…", systemImage: "pencil") { editing = FramingDraft(original: framing.name, framing: framing) }
-                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteFraming = framing.name }
+            Button {
+                editing = FramingDraft(original: framing.name, framing: framing)
             } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
+                Image(systemName: "pencil")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("More for framing \(framing.name)")
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Edit framing \(framing.name)")
+            Button {
+                confirmDeleteFraming = framing.name
+            } label: {
+                Image(systemName: "trash")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Delete framing \(framing.name)")
         }
     }
 
@@ -253,7 +291,7 @@ struct SetupsSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
-                            if s.configurationChanged {
+                            if s.isChanged(timer: timer) {
                                 Text("changed").font(.caption).foregroundStyle(.orange)
                             }
                         }
@@ -281,10 +319,14 @@ struct SetupsSheet: View {
 }
 
 /// A framing being added (original nil) or edited.
-struct FramingDraft: Identifiable {
+struct FramingDraft: Hashable {
     var original: String?
     var framing: Framing
-    let id = UUID()
+    private let id = UUID()
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 struct FramingEditor: View {
@@ -307,50 +349,49 @@ struct FramingEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $framing.name)
-                    if let problem = nameProblem {
-                        Text(problem).font(.caption).foregroundStyle(.orange)
-                    }
-                }
-                Section("Details") {
-                    ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
-                        let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
-                        LabeledContent(label) {
-                            TextField(label, text: $framing.fields[i])
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                }
-                Section {
-                    Picker("Configuration", selection: Binding(get: { framing.configuration ?? "" },
-                                                               set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
-                        Text("None").tag("")
-                        ForEach(state?.configurations ?? []) { c in
-                            Text(c.name).tag(c.name)
-                        }
-                        // A linked configuration that no longer exists stays visible until changed.
-                        if let c = framing.configuration, state?.hasConfiguration(c) != true {
-                            Text("\(c) (not found)").tag(c)
-                        }
-                    }
-                } footer: {
-                    Text("Using this framing loads this configuration.")
+        Form {
+            Section {
+                TextField("Name", text: $framing.name)
+                if let problem = nameProblem {
+                    Text(problem).font(.caption).foregroundStyle(.orange)
                 }
             }
-            .navigationTitle(draft.original == nil ? "New framing" : "Edit framing")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        save(draft.original, framing)
-                        dismiss()
+            Section("Details") {
+                ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
+                    let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
+                    LabeledContent(label) {
+                        TextField(label, text: $framing.fields[i])
+                            .multilineTextAlignment(.trailing)
                     }
-                    .disabled(nameProblem != nil)
                 }
+            }
+            Section {
+                Picker("Configuration", selection: Binding(get: { framing.configuration ?? "" },
+                                                           set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
+                    Text("None").tag("")
+                    ForEach(state?.configurations ?? []) { c in
+                        Text(c.name).tag(c.name)
+                    }
+                    // A linked configuration that no longer exists stays visible until changed.
+                    if let c = framing.configuration, state?.hasConfiguration(c) != true {
+                        Text("\(c) (not found)").tag(c)
+                    }
+                }
+            } footer: {
+                Text("Using this framing loads this configuration.")
+            }
+        }
+        .navigationTitle(draft.original == nil ? "New framing" : "Edit framing")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    save(draft.original, framing)
+                    dismiss()
+                }
+                .disabled(nameProblem != nil)
             }
         }
         .preferredColorScheme(.dark)
@@ -359,7 +400,7 @@ struct FramingEditor: View {
 
     /// Checked here as well as on the camera phone, so the sheet can say why Save is off.
     private var nameProblem: String? {
-        let name = SetupLibrary.clean(framing.name)
+        let name = framing.name == draft.original ? framing.name : SetupLibrary.clean(framing.name)
         if name.isEmpty { return "Give the framing a name" }
         let others = (state?.framings ?? []).map(\.name).filter { $0 != draft.original }
         if others.contains(where: { SetupLibrary.sameName($0, name) }) { return "A framing called “\(name)” already exists" }

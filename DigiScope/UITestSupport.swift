@@ -1,8 +1,8 @@
 //
 // File: DigiScope/UITestSupport.swift
 // Description: Diagnostics-only bridge for the user-simulation UI tests (DigiScopeUITests), present only
-//              when the app is launched with -diagCapture YES -diagUITest YES. A tiny, almost invisible
-//              strip in the screen's corner holds:
+//              when the app is launched with -diagCapture YES -diagUITest YES. A visible
+//              strip inset from the screen's corner holds:
 //                diag.mark   button: starts the next test step (ID UC<n> on the camera phone, UR<n> on the
 //                            remote) and writes it to the log of the phone that executes the controls
 //                diag.check  button: asks the camera to read itself back for that step
@@ -12,6 +12,8 @@
 //              and in the bars around it. Nothing here changes how a control behaves.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): -diagPutBackKeys "found":
+//               saved keys the found state did not have are removed (removeKeysNotFound)
 //
 
 import SwiftUI
@@ -23,7 +25,9 @@ enum UITestSupport {
     /// them like a user does; the device suite puts them back with -diagPutBackKeys.
     static let screenKeys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe",
                              "cameraLoupeArea", "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid",
-                             "exposureWarnings", "nightMode"]
+                             "exposureWarnings", "nightMode",
+                             // The remote's last camera (LinkAttempts.swift LastCamera), written on connecting.
+                             "linkLastCamera"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.
@@ -54,6 +58,29 @@ enum UITestSupport {
             done.append("\(key) removed")
         }
         CaptureDiagnostics.mark("put back keys: \(done.sorted().joined(separator: ", "))")
+        if let found = json["found"] as? [String] {
+            foundKeys = Set(found)
+            removeKeysNotFound(when: "at launch")
+        }
+    }
+
+    /// Every key of the preferences as the device suite found them (-diagPutBackKeys "found"); nil without one.
+    private(set) static var foundKeys: Set<String>?
+    /// Keys the found-state diff leaves alone (run-all.sh), so the put-back does too.
+    static func ignoredByFoundState(_ key: String) -> Bool {
+        key.hasPrefix("diag") || key == "isRemoteMode" || key == "AppleLanguages"
+    }
+
+    /// Removes every saved key the found state did not have: keys a run created (Astro device run 2026-12-14:
+    /// viewBoost and remoteTimerLoadApplied were left behind, as only known keys were put back). Run at launch
+    /// and again after the camera's settings restore, whose setters write their keys (SettingsPersistenceTest).
+    static func removeKeysNotFound(when: String) {
+        guard let found = foundKeys, let domain = Bundle.main.bundleIdentifier else { return }
+        let defaults = UserDefaults.standard
+        let saved = defaults.persistentDomain(forName: domain) ?? [:]
+        let extra = saved.keys.filter { !found.contains($0) && !ignoredByFoundState($0) }.sorted()
+        for key in extra { defaults.removeObject(forKey: key) }
+        CaptureDiagnostics.mark("put back keys: \(when), \(extra.isEmpty ? "no key the run created" : "removed keys not in the found state: \(extra.joined(separator: ", "))")")
     }
 
     /// "key=value;…" of what a screen shows (or the camera app's own state).
@@ -109,25 +136,37 @@ struct UITestBridge: View {
 
     var body: some View {
         if UITestSupport.enabled {
-            VStack(spacing: 0) {
+            HStack(spacing: 0) {
                 Button {
                     step += 1
                     CaptureDiagnostics.mark("ui test step \(id) begin")
                     mark(id, false)
-                } label: { Color.white.frame(width: 6, height: 6) }
+                } label: {
+                    Label("Mark test step", systemImage: "flag")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
                 .accessibilityIdentifier("diag.mark")
                 Button {
                     CaptureDiagnostics.mark("ui test step \(id) check")
                     mark(id, true)
-                } label: { Color.white.frame(width: 6, height: 6) }
+                } label: {
+                    Label("Check test step", systemImage: "checkmark")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
                 .accessibilityIdentifier("diag.check")
-                Color.white.frame(width: 6, height: 6)
+                Color.clear.frame(width: 1, height: 1)
                     .accessibilityElement()
                     .accessibilityLabel(stateText)
                     .accessibilityIdentifier("diag.state")
             }
             .buttonStyle(.plain)
-            .opacity(0.06)
+            .foregroundStyle(.white)
+            .background(.black.opacity(0.85), in: Capsule())
+            .padding(8)
         }
     }
 

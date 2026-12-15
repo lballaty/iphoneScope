@@ -532,8 +532,8 @@ extension SetupAction {
     var logText: String {
         func q(_ s: String) -> String { "“\(s)”" }
         switch self {
-        case .saveConfigurationAsNew(let name): return "saveConfigurationAsNew \(q(name))"
-        case .overwriteConfiguration(let name): return "overwriteConfiguration \(q(name))"
+        case .saveConfigurationAsNew(let name, _): return "saveConfigurationAsNew \(q(name))"
+        case .overwriteConfiguration(let name, _): return "overwriteConfiguration \(q(name))"
         case .loadConfiguration(let name): return "loadConfiguration \(q(name))"
         case .renameConfiguration(let from, let to): return "renameConfiguration \(q(from)) -> \(q(to))"
         case .deleteConfiguration(let name): return "deleteConfiguration \(q(name))"
@@ -542,6 +542,8 @@ extension SetupAction {
         case .selectFraming(let name): return "selectFraming \(q(name))"
         case .deleteFraming(let name): return "deleteFraming \(q(name))"
         case .setFieldLabels(let labels): return "setFieldLabels \(labels.map(q))"
+        case .setRecordInPhotos(let on): return "setRecordInPhotos \(on)"
+        case .setRecordLocation(let on): return "setRecordLocation \(on)"
         }
     }
 }

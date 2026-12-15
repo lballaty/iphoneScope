@@ -9,15 +9,44 @@
 #              Env: UISIM_SEED (default 20261211), UISIM_MINUTES (default 5).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+
+if [[ ${1:-} == --framing-simulator ]]; then
+  # A separate, disposable simulator runs against the in-app sample camera.
+  device=${2:?Pass a disposable iPad simulator ID}
+  HERE="${0:A:h}"
+  OUT=${OUT:-$(mktemp -d /tmp/justscope-framing-ui.XXXXXX)}
+  mkdir -p "$OUT" || exit 1
+  run=$(mktemp -d "$OUT/framing-simulator.XXXXXX") || exit 1
+  if ! xcrun simctl list devices booted | grep -qF "$device"; then
+    xcrun simctl boot "$device" || exit 1
+    trap 'xcrun simctl shutdown "$device" >/dev/null 2>&1 || true' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+  fi
+  xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScopeUITests \
+    -configuration Release -destination "platform=iOS Simulator,id=$device" \
+    -derivedDataPath "${UIDD:-$OUT/DerivedData}" -resultBundlePath "$run/FramingEdit.xcresult" \
+    -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 100 \
+    -only-testing:DigiScopeUITests/FramingEditTests test > "$run/test.log" 2>&1
+  rc=$?
+  grep -E 'Test Case .*FramingEditTests|error:|\*\* TEST' "$run/test.log"
+  if [[ $rc -eq 0 ]] &&
+    grep -Eq 'Test Case .*testRemoteSavedFramingEditAndCancel.* passed' "$run/test.log" &&
+    grep -Eq 'Test Case .*testRemoteUnselectedFramingAndNewFramingOpen.* passed' "$run/test.log"; then
+    print "ui-framing-simulator PASS 2/2 sample-camera tests ($run/test.log)"
+    exit 0
+  fi
+  print "ui-framing-simulator FAIL ($run/test.log)"
+  exit 1
+fi
+
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 require_unlocked
-if [[ ! -d "$UIDD/Build/Products/Release-iphoneos/DigiScopeUITests-Runner.app" ]]; then
-  say "build UI tests"
-  xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
-    -derivedDataPath "$UIDD" build-for-testing > "$OUT/ui-build.txt" 2>&1 || { result ui-tests FAIL "UI test build failed ($OUT/ui-build.txt)"; exit 1; }
-fi
+say "build UI tests"
+xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
+  -derivedDataPath "$UIDD" build-for-testing > "$OUT/ui-build.txt" 2>&1 || { result ui-tests FAIL "UI test build failed ($OUT/ui-build.txt)"; exit 1; }
 
 # uitest <device> <name> <test id> [env assignments…]
 uitest() {
@@ -30,6 +59,17 @@ uitest() {
     -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-$name.xcresult" test-without-building \
     -only-testing:"DigiScopeUITests/$test" > "$OUT/ui-$name.txt" 2>&1
   rc=$?
+  if [[ $test == FramingEditTests/testConnectedRemoteFramingEdit ]]; then
+    launch "$dev" "$name" -isRemoteMode YES
+    if [[ $rc -eq 0 ]] &&
+      grep -Eq 'Test Case .*testConnectedRemoteFramingEdit.* passed' "$OUT/ui-$name.txt" &&
+      grep -q 'FRAMING_EDITOR_SAVED_READBACK' "$OUT/ui-$name.txt"; then
+      result "ui-$name" PASS "connected camera returned the edited value and fixture removal"
+      return 0
+    fi
+    result "ui-$name" FAIL "connected camera edit/readback gate failed ($OUT/ui-$name.txt)"
+    return 1
+  fi
   if grep -q "enabling automation mode" "$OUT/ui-$name.txt"; then
     result "ui-$name" FAIL "UI automation is off on the device (Settings → Developer → Enable UI Automation)"
     return
@@ -43,7 +83,7 @@ uitest() {
   pull "$R" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-remote.jsonl"
   # Steps where nothing should be carried out (empty-area touches, baselines, the session's final check).
   local quiet
-  quiet=$(grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" "$OUT/ui-$name.txt" | awk '{print $3}' | paste -sd, -)
+  quiet=$(tr -d '\r' < "$OUT/ui-$name.txt" | grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" | awk '{print $3}' | paste -sd, -)
   python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
     --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt"
   local logrc=$?
@@ -61,15 +101,18 @@ xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-i
 
 # 1. Operated on the scope phone; the remote just shows what happens.
 rem remote_watching 5
-for t in AllControls HumanMistakes EmptyAreas RandomSession; do
+for t in FocusExposureColour ZoomShootScreen HumanMistakes EmptyAreas RandomSession; do
   uitest "$C" "camera-$t" "CameraPhoneUserTests/test$t"
 done
 
 # 2. Operated on the remote; the camera phone runs normally. Sideways first (the operator's usual), then upright.
 cam camera_running 5
+framing_rc=0
+uitest "$R" remote-sideways-FramingEdit "FramingEditTests/testConnectedRemoteFramingEdit" || framing_rc=1
 for o in sideways upright; do
-  for t in AllControls HumanMistakes EmptyAreas; do
+  for t in FocusExposureColour ZoomShootScreen HumanMistakes EmptyAreas; do
     uitest "$R" "remote-$o-$t" "RemoteUserTests/test$t" TEST_RUNNER_UISIM_ORIENTATION=$o
   done
 done
 uitest "$R" "remote-sideways-RandomSession" "RemoteUserTests/testRandomSession" TEST_RUNNER_UISIM_ORIENTATION=sideways
+exit "$framing_rc"

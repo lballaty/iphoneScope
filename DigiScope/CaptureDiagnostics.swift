@@ -15,9 +15,11 @@
 //                -diagAutoShootEvery MS         milliseconds between those photos (default 5000)
 //                -diagSinglePriority speed      Single photos with speed (not quality) processing
 //                -diagZoom Z                    set zoom to Z before those photos
+//                -diagAutoShootDelay S|steady   shutter delay for those photos: seconds, or Steady
+//                                               (default 0)
 //                -diagFakeThermal serious|critical, -diagFakeBattery N, -diagFakeStorageMB N,
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
-//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
+//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO, -diagRepeatTrails YES
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
@@ -32,6 +34,7 @@
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): -diagRepeatTrails YES
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
 //
@@ -67,6 +70,21 @@ enum CaptureDiagnostics {
     /// Same without zoom control (-diagZoom is ignored).
     static func scheduleAutoShoot(_ shoot: @escaping @MainActor () -> Void) {
         scheduleAutoShoot(setZoom: { _ in }, shoot: shoot)
+    }
+
+    /// Shutter delay for auto-shoot: -diagAutoShootDelay S (seconds) or "steady" (CameraModel.steadyDelay),
+    /// so Steady can be tested without touching the phone. 0 when diagnostics are off or it isn't given.
+    /// ("-1" doesn't work: a value starting with "-" is read as the next option; seen on the device
+    /// 2026-12-11, the Steady test shot with no delay.)
+    static var autoShootDelay: Int {
+        guard isEnabled, let value = UserDefaults.standard.string(forKey: "diagAutoShootDelay") else { return 0 }
+        if value.lowercased() == "steady" { return CameraModel.steadyDelay }
+        guard let seconds = Int(value), seconds >= 0 else {
+            log.error("diagAutoShootDelay \(value, privacy: .public) not understood; using 0")
+            mark("diagAutoShootDelay \(value) not understood (seconds or steady); using 0")
+            return 0
+        }
+        return seconds
     }
 
     /// Takes -diagAutoShoot N photos, 5 s apart, starting 5 s after this call (diagnostics only).
@@ -111,6 +129,8 @@ enum CaptureDiagnostics {
         settings.limitTime = false
         settings.timelapse = UserDefaults.standard.object(forKey: "diagRepeatTimelapse") == nil
             || UserDefaults.standard.bool(forKey: "diagRepeatTimelapse")
+        // -diagRepeatTrails YES: star trails on for this run (build 5).
+        if UserDefaults.standard.bool(forKey: "diagRepeatTrails") { settings.trails = true }
         // -diagRepeatBattery P: stop level in percent (0 = off), to test the battery stop.
         if UserDefaults.standard.object(forKey: "diagRepeatBattery") != nil {
             settings.batteryStop = UserDefaults.standard.integer(forKey: "diagRepeatBattery")

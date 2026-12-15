@@ -10,6 +10,8 @@
 #              shutter-*-check.txt for the operator's clean-up.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): known pre-capture and
+#               high-speed burst on every sweep; pre-capture sweeps both ways (adds 2 × 8 photos and their live frames)
 source "${0:A:h}/lib.sh"
 require_unlocked
 
@@ -36,12 +38,17 @@ wait_timelapse() {
   say "no timelapse line within 60 s after the sweep"
 }
 
-# sweep <camera|remote> [give-up]: the sweep driven from that phone; "give-up" launches the camera
-# phone with -diagGiveUpCapture 3 and runs only the 8-press step (one photo lost, the rest saved).
+# sweep <camera|remote> [give-up|precapture]: the sweep driven from that phone; "give-up" launches the camera
+# phone with -diagGiveUpCapture 3 and runs only the 8-press step (one photo lost, the rest saved);
+# "precapture" launches it with pre-capture 1 s and runs only the 8-press step (every press taken, each
+# live frame saved once). Every sweep launches the camera phone with a known pre-capture and high-speed burst
+# (launch arguments: for that launch only, the user's saved values untouched): the Astro device run
+# (2026-12-14) inherited the user's "Action" configuration from the controls test (7 of 8 presses refused).
 sweep() {
-  local which=$1 mode=${2:-} since summary rc first tag camargs=() driveargs=()
+  local which=$1 mode=${2:-} since summary rc first tag camargs=(-preCaptureSeconds 0 -highSpeedBurst NO) driveargs=()
   tag="shutter-$which${mode:+-$mode}"
-  if [[ $mode == give-up ]]; then camargs=(-diagGiveUpCapture 3); driveargs=(-diagShutterGiveUp YES); fi
+  if [[ $mode == give-up ]]; then camargs+=(-diagGiveUpCapture 3); driveargs=(-diagShutterGiveUp YES); fi
+  if [[ $mode == precapture ]]; then camargs=(-preCaptureSeconds 1 -highSpeedBurst NO); driveargs=(-diagShutterPreCapture YES); fi
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if [[ $which == remote ]]; then
     cam camera_plain 6 "${camargs[@]}"
@@ -71,5 +78,7 @@ sweep camera
 sweep remote
 sweep camera give-up
 sweep remote give-up
-# The last sweep's camera launch carried -diagGiveUpCapture: open it once more without it.
+sweep camera precapture
+sweep remote precapture
+# The last sweeps' camera launches carried test arguments: open it once more without them.
 cam camera_plain 5

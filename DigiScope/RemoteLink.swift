@@ -7,6 +7,14 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): controls-test step command and readback; sample-camera loopback
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): diagnostics request over the link, link failures logged
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky capture mode, setLuckyTarget, RemoteState.luckyTarget
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): resetFocusBest, RemoteState.focusReading
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): commands can carry who asked (Siri/Shortcuts,
+//               the Mac connector); earlier by worker-fieldlink: per-attempt connection log, network log,
+//               diagnostics switches for connection tests (LinkAttempts.swift), "Connecting… attempt N" on the remote,
+//               Network.framework prototype (NWLink.swift), last camera first
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): lastShot after the Astro fields
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): RemoteCommand.logFocusReading
 //
 
 import MultipeerConnectivity
@@ -30,6 +38,13 @@ enum RemoteCommand: Codable, Equatable {
     /// What a tap on the picture sets. Sent only to a camera phone whose state has tapAction
     /// (an older one can't read it).
     case setTapAction(TapAction)
+    /// Fast shooting (FastShooting.swift). Sent only to a camera phone whose state has
+    /// fastShooting. Shutter limit in seconds; nil = no limit.
+    case setBurst(shots: Int, keep: Int)
+    case setFastShutter(Bool)
+    case setShutterLimit(Double?)
+    case setPreCapture(Double)
+    case setHighSpeedBurst(Bool)
     case focusAndLockCentre
     case unlock
     case toggleExposureLock
@@ -54,6 +69,22 @@ enum RemoteCommand: Codable, Equatable {
     case frameAck
     case setRaw(Bool)
     case setCaptureMode(CaptureMode)
+    /// Lucky mode: Moon or planet. Sent only to a camera phone whose state has luckyTarget.
+    case setLuckyTarget(LuckyImaging.Target)
+    /// Focus aid: start the best value again. Sent only to a camera phone whose state has a focusReading.
+    case resetFocusBest
+    /// Focus aid: log the current reading now (the controls test's focus-aid-reading step; the reading is otherwise
+    /// logged every 5 s). Sent only to a camera phone whose state has a focusReading.
+    case logFocusReading
+    /// Bright view: live pictures brightened by 0...4 stops (never the photos). Sent only to a camera phone
+    /// whose state has viewBoost.
+    case setViewBoost(Int)
+    /// Dark frames for Stack: take them (scope capped) or remove the kept ones. Sent only to a camera phone whose
+    /// state has darkFramesSupported.
+    case darkFrames(take: Bool)
+    /// Stack frames: 12 (today's Stack) or 50...300 (long astro stack). Sent only to a camera phone whose state has
+    /// stackFrames.
+    case setStackFrames(Int)
     /// Video mode: iOS video stabilization on or off.
     case setStabilizeVideo(Bool)
     /// Scene-motion trigger sensitivity (Off disarms), and arm/disarm.
@@ -75,12 +106,19 @@ enum RemoteCommand: Codable, Equatable {
     case controlsTestStep(id: String, check: Bool)
 }
 
-/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, or video.
+/// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
+/// lucky imaging (Moon and planets: many frames from the live stream, the sharpest few combined).
 enum CaptureMode: String, Codable, CaseIterable {
     case single = "Single"
     case burst = "Burst"
     case stack = "Stack"
     case video = "Video"
+    case lucky = "Lucky"
+
+    /// Modes a remote may offer: Lucky only when the camera phone has it (its state has luckyTarget).
+    static func offered(cameraHasLucky: Bool) -> [CaptureMode] {
+        cameraHasLucky ? allCases : allCases.filter { $0 != .lucky }
+    }
 }
 
 extension RemoteCommand {
@@ -186,6 +224,27 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil
+    /// Burst size, Fast shutter and shutter limit (FastShooting.swift). Nil from an older build
+    /// (burst 10 keep 3, and the remote hides these controls).
+    var fastShooting: FastShootingState? = nil
+    /// Lucky mode's target on the camera phone. Nil from an older build (no Lucky mode there).
+    var luckyTarget: LuckyImaging.Target? = nil
+    /// Focus aid reading while a loupe is open. Nil when no loupe is open, and from an older build.
+    var focusReading: FocusReading? = nil
+    /// Bright view stops on the camera phone (0 = off). Nil from an older build (no Bright view there).
+    var viewBoost: Int? = nil
+    /// The kept dark frames (nil: none). darkFramesSupported is nil from an older build.
+    var darkFrame: DarkFrameInfo? = nil
+    var darkFramesSupported: Bool? = nil
+    /// Dark frame number while they are being taken.
+    var darkProgress: Int? = nil
+    /// Stack frames on the camera phone, and whether a long stack is running (the shutter then stops it).
+    /// Nil from an older build.
+    var stackFrames: Int? = nil
+    var isLongStacking: Bool? = nil
+    /// The newest photo as it was taken (settings, motion, burst/stack frame scores; ShotRecords.swift). Nil
+    /// from an older build, which also cannot answer shot requests.
+    var lastShot: ShotInfo? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
@@ -194,6 +253,8 @@ struct RemoteState: Codable, Equatable {
     func shutterCommand(delay: Int) -> RemoteCommand {
         if isRecording { return .record(start: false, delay: 0) }
         if isRepeating { return .repeatRun(start: false, delay: 0) }
+        // A long stack is stopped by the shutter (the camera phone keeps what was combined).
+        if isLongStacking == true { return .shutter(delay: 0) }
         if captureMode == .video { return .record(start: true, delay: delay) }
         if repeatSettings.enabled { return .repeatRun(start: true, delay: delay) }
         return .shutter(delay: delay)
@@ -219,10 +280,13 @@ struct RemoteState: Codable, Equatable {
 
     /// "Burst 3 of 10" / "Stack 3 of 12" while the frames are being taken.
     var frameProgressText: String? {
+        if let d = darkProgress { return "Dark frame \(d) of \(DarkFrames.frameCount)" }
         guard let n = burstProgress else { return nil }
-        return captureMode == .stack
-            ? "Stack \(n) of \(CameraModel.stackCount)"
-            : "Burst \(n) of \(CameraModel.burstCount)"
+        switch captureMode {
+        case .stack: return "Stack \(n) of \(stackFrames ?? CameraModel.stackCount)"
+        case .lucky: return "Lucky \(n) of \((luckyTarget ?? .moon).frameCount)"
+        default: return "Burst \(n) of \(fastShooting?.burst.shots ?? BurstSettings.standard.shots)"
+        }
     }
 }
 
@@ -239,23 +303,22 @@ private struct Packet: Codable {
     var state: RemoteState?
     /// Camera to a turned-away remote: the name of the remote that has the camera.
     var busyWith: String? = nil
+    /// "Save photos on" (PhotoTransferService). Optional: builds without it ignore the field.
+    var transfer: TransferMessage? = nil
+    /// Who asked for the command on the remote, when not a tap there ("Siri/Shortcuts on the
+    /// remote", "Claude (Mac connector)"), for the camera phone's log. Older builds ignore it.
+    var source: String? = nil
 }
 
 final class RemoteLink: NSObject, ObservableObject {
     enum Role { case camera, remote }
 
     /// Bonjour service name; the device name must match NSBonjourServices in DigiScope-Info.plist.
-    /// A Simulator build uses "digiscope-sim", so it only sees other simulators: simulators reached
-    /// the real devices three times on 2026-12-11 (14:07 a remote reached the camera phone, 18:15 a
-    /// camera took the iPad remote, 21:48 a fake-remote layout check joined the iPhone 12 mid-test).
-    /// (Build 4's feat/link adds a diagnostics switch to join the real devices deliberately.)
-    static let serviceType: String = {
-        #if targetEnvironment(simulator)
-        return "digiscope-sim"
-        #else
-        return "digiscope"
-        #endif
-    }()
+    /// A Simulator build uses "digiscope-sim" unless -diagLinkService says otherwise (LinkTuning), so it
+    /// only sees other simulators: simulators reached the real devices three times on 2026-12-11 (14:07 a
+    /// remote reached the camera phone, 18:15 a camera took the iPad remote, 21:48 a fake-remote layout
+    /// check joined the iPhone 12 mid-test).
+    static var serviceType: String { LinkTuning.serviceType }
 
     @Published private(set) var connectedPeer: String?
     @Published var remoteState: RemoteState?
@@ -297,10 +360,17 @@ final class RemoteLink: NSObject, ObservableObject {
         /// resource transfer of a 10 KB package stalled silently (no completion, nothing arrived) while commands on
         /// this reliable channel kept flowing.
         case diagnosticsFile = 5
+        /// Remote asks for one of the camera's last photos (ShotRecords.swift: ShotRequest JSON); sent only to a
+        /// camera whose state has lastShot (an older one would ignore it). 7 and 8: 5 is the diagnostics package
+        /// (main c24ebf3) and 6 is left free next to it.
+        case shotRequest = 7
+        /// Camera's answer: [4-byte JSON length][ShotReply JSON][review payload].
+        case shotReply = 8
     }
 
-    /// Camera side: called on the main thread for each command received.
-    var onCommand: ((RemoteCommand) -> Void)?
+    /// Camera side: called on the main thread for each command received, with who asked for it
+    /// on the remote when that was not a tap there (nil: the remote's own controls).
+    var onCommand: ((RemoteCommand, String?) -> Void)?
     /// Camera side: makes this phone's diagnostics file when the remote asks (main).
     var diagnosticsProvider: (@MainActor () async -> URL?)?
     /// Remote side: the request waiting for the camera phone's diagnostics file (main).
@@ -308,11 +378,15 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Link state per peer, so a drop can be told from a failed connection (main).
     private var lastPeerState: [String: MCSessionState] = [:]
 
-    private let peerID = MCPeerID(displayName: UIDevice.current.name)
+    /// "iPhone 12", "iPad Pro 12.9", "Simulator iPhone 17" (LinkTuning.peerName), so each side
+    /// shows which device it is connected to.
+    private let peerID = MCPeerID(displayName: LinkTuning.peerName)
     private let log = Logger(subsystem: "DigiScope", category: "remote")
     private var session: MCSession?
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
+    /// The Network.framework link when chosen with -diagLinkTransport nw (prototype; NWLink.swift).
+    private var nwLink: NWLink?
 
     /// This install's own short ID. iOS gives apps only "iPhone" or "iPad" as the device name, so
     /// names can't tell two iPhones apart: a second iPhone remote was taken for the connected one
@@ -355,17 +429,51 @@ final class RemoteLink: NSObject, ObservableObject {
     /// timer that invites again while not connected (main thread). Inviting only once, on
     /// discovery, left the remote stuck if that invitation was declined or timed out.
     private var foundPeers: [MCPeerID] = []
+    /// Remote side (main): each found camera's advertised ID, and cameras skipped until a time because they
+    /// did not answer an invitation within LinkTuning.answerWait while another camera was in view.
+    private var foundIDs: [MCPeerID: String] = [:]
+    private var silentUntil: [MCPeerID: Date] = [:]
     private var invitePendingUntil = Date.distantPast
     private var retryTimer: Timer?
-    private static let inviteTimeout = 10.0
+    private static var inviteTimeout: Double { LinkTuning.inviteTimeout }
     private static let retryInterval = 4.0
+    /// Per-attempt connection log (LinkAttempts.swift); main thread.
+    private var attempts = LinkAttemptLog(side: "remote")
+    /// Remote side: the camera phone being connected to, and the attempt number, shown while
+    /// connecting ("Connecting to iPhone… attempt 2") instead of a silent spinner (main).
+    @Published private(set) var connectingTo: String?
+    @Published private(set) var connectAttempt = 0
+
+    /// A link session with the current encryption setting.
+    private func makeSession() -> MCSession {
+        let session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: LinkTuning.encryption)
+        session.delegate = self
+        return session
+    }
 
     func start(role: Role) {
         stop()
-        let session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: .required)
-        session.delegate = self
-        self.session = session
-        CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(peerID.displayName)\" on link name \"\(Self.serviceType)\"")
+        // Test clean-up (diagnostics only): -diagLinkForgetInstallID YES removes this device's link ID, for a
+        // device that did not have one before a test (found-state diff, 2026-12-12).
+        if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagLinkForgetInstallID"),
+           UserDefaults.standard.object(forKey: "linkInstallID") != nil {
+            UserDefaults.standard.removeObject(forKey: "linkInstallID")
+            CaptureDiagnostics.mark("link: install ID removed (diagnostics clean-up; a new one is made only when this device invites as a remote)")
+        }
+        attempts = LinkAttemptLog(side: role == .camera ? "camera" : "remote")
+        attempts.searchStarting()
+        LinkNetwork.shared.start()
+        LinkNetwork.shared.onChange = { [weak self] text in
+            guard let self, self.session != nil else { return }
+            CaptureDiagnostics.mark("link: network changed while \(self.connectedPeer == nil ? "not connected" : "connected to \(self.connectedPeer ?? "")") – \(text)")
+        }
+        CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(LinkTuning.peerName)\" on link name \"\(Self.serviceType)\", \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
+        PhotoTransferService.shared.attach(self, role: role)
+        if LinkTuning.transport == .network {
+            startNetworkLink(role: role)
+            return
+        }
+        self.session = makeSession()
         switch role {
         case .camera:
             advertise()
@@ -384,7 +492,8 @@ final class RemoteLink: NSObject, ObservableObject {
     /// dropped the remote that had just connected, and other remotes saw stale announcements
     /// (2026-12-10), so a turned-away remote is told directly instead (handleBusySession).
     private func advertise() {
-        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: nil, serviceType: Self.serviceType)
+        // The camera's ID lets a remote find the camera it last used among several (LinkTuning.pick).
+        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: ["id": LinkTuning.cameraID], serviceType: Self.serviceType)
         advertiser.delegate = self
         advertiser.startAdvertisingPeer()
         self.advertiser = advertiser
@@ -415,11 +524,56 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Remote side (main thread): invite the most recently seen camera phone unless connected or
     /// an invitation is still pending.
     private func inviteIfNeeded() {
-        guard let browser, let session, session.connectedPeers.isEmpty,
-              Date() >= invitePendingUntil, Date() >= busyRetryAfter, let peer = foundPeers.last else { return }
+        guard let browser, var session, session.connectedPeers.isEmpty,
+              Date() >= invitePendingUntil, Date() >= busyRetryAfter, !foundPeers.isEmpty else { return }
+        // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
+        let now = Date()
+        let answering = foundPeers.filter { (silentUntil[$0] ?? .distantPast) <= now }
+        let pool = answering.isEmpty ? foundPeers : answering
+        guard let index = LinkTuning.pick(pool.map { ($0.displayName, foundIDs[$0]) }) else { return }
+        let peer = pool[index]
+        if LinkTuning.freshSessionPerAttempt, attempts.number > 0 {
+            // Hypothesis test: a session that failed once may keep failing.
+            session.disconnect()
+            session = makeSession()
+            self.session = session
+        }
         invitePendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
-        CaptureDiagnostics.mark("link: inviting \(peer.displayName)")
+        attempts.begin(peer: LinkAttemptLog.tag(peer), detail: "inviting")
+        connectingTo = peer.displayName
+        connectAttempt = attempts.number
         browser.invitePeer(peer, to: session, withContext: Data(Self.installID.utf8), timeout: Self.inviteTimeout)
+        // Another camera in view: don't wait out one that doesn't answer (a silent "iPhone" cost ~10.6 s per launch,
+        // 2026-12-12 00:57–01:01). Skipped for LinkTuning.silentSkip, then tried again like any other.
+        if pool.count > 1 {
+            let number = attempts.number
+            DispatchQueue.main.asyncAfter(deadline: .now() + LinkTuning.answerWait) { [weak self, weak session] in
+                guard let self, let session, session === self.session, self.attempts.isActive,
+                      self.attempts.number == number, !self.attempts.answered, session.connectedPeers.isEmpty else { return }
+                self.silentUntil[peer] = Date().addingTimeInterval(LinkTuning.silentSkip)
+                let others = pool.filter { $0 != peer }
+                let next = LinkTuning.pick(others.map { ($0.displayName, self.foundIDs[$0]) }).map { others[$0].displayName } ?? "another camera"
+                CaptureDiagnostics.mark("link: camera \(peer.displayName) didn't answer in \(Int(LinkTuning.answerWait)) s; trying \(next)")
+                self.attempts.end("camera didn't answer in \(Int(LinkTuning.answerWait)) s")
+                self.invitePendingUntil = .distantPast
+                session.cancelConnectPeer(peer)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.inviteIfNeeded() }
+            }
+        }
+        // Test switch: give up early on an attempt that has not connected (measured 2026-12-11:
+        // working attempts connect in 2.4–4.1 s; stuck ones hang ~10 s and never recover).
+        if let giveUp = LinkTuning.giveUpAfter {
+            let number = attempts.number
+            DispatchQueue.main.asyncAfter(deadline: .now() + giveUp) { [weak self, weak session] in
+                guard let self, let session, session === self.session, self.attempts.isActive,
+                      self.attempts.number == number, session.connectedPeers.isEmpty else { return }
+                self.attempts.end("given up by the remote after \(giveUp) s")
+                // The cancel's own "not connected" report then asks again (0.3 s later); asking
+                // here as well would overlap two invitations. The retry timer is the fallback.
+                self.invitePendingUntil = .distantPast
+                session.cancelConnectPeer(peer)
+            }
+        }
     }
 
     /// A diagnostics sample is on screen (diagnostics only).
@@ -440,16 +594,23 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     func stop() {
+        attempts.end("link stopped")
+        connectingTo = nil
+        connectAttempt = 0
         retryTimer?.invalidate()
         retryTimer = nil
         lastSliderValues.removeAll()
         lastCommand = nil
         foundPeers.removeAll()
+        foundIDs.removeAll()
+        silentUntil.removeAll()
         invitePendingUntil = .distantPast
         connectedRemote = nil
         pendingRemote = nil
         cameraBusyWith = nil
         busyRetryAfter = .distantPast
+        nwLink?.stop()
+        nwLink = nil
         advertiser?.stopAdvertisingPeer()
         browser?.stopBrowsingForPeers()
         session?.disconnect()
@@ -470,6 +631,32 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Camera side: send the review of the photo just taken. Safe to call from any thread.
     func sendReview(_ payload: Data) {
         send(kind: .review, payload: payload)
+        // Which remote got the photo (its name, e.g. "Mac connector"; no ID) and how much, for the privacy record.
+        let kb = payload.count / 1024
+        DispatchQueue.main.async {
+            guard let peer = self.connectedPeer else { return }
+            CaptureDiagnostics.mark("photo review sent to the remote \(peer) (\(kb) KB: overview and full-resolution centre)")
+        }
+    }
+
+    /// "Save photos on" message (PhotoTransferService). Safe to call from any thread.
+    func sendTransfer(_ message: TransferMessage) {
+        TransferSelfCheck.shared.messageSent(message)
+        send(Packet(command: nil, state: nil, transfer: message))
+    }
+
+    /// Sends a file on the link's file channel (beside the live picture and the controls).
+    /// The completion runs on a framework queue; an error if not connected.
+    func sendFile(at url: URL, name: String, completion: @escaping (Error?) -> Void) {
+        if let nwLink {
+            nwLink.sendFile(at: url, name: name, completion: completion)
+            return
+        }
+        guard let session, let peer = session.connectedPeers.first else {
+            completion(NSError(domain: "DigiScope.link", code: 1, userInfo: [NSLocalizedDescriptionKey: "not connected"]))
+            return
+        }
+        session.sendResource(at: url, withName: name, toPeer: peer) { error in completion(error) }
     }
 
     /// Sends a command. Slider commands are sent at most 15 times a second (the latest value
@@ -518,6 +705,27 @@ final class RemoteLink: NSObject, ObservableObject {
         flushSliders()
         CaptureDiagnostics.mark("link sent \(command.logText)")
         send(Packet(command: command, state: nil))
+    }
+
+    /// Sends a command asked for by an assistant (Siri/Shortcuts) on this remote, with that source
+    /// for the camera phone's log. Sent at once, after any waiting slider values; not dropped as a
+    /// duplicate (each request is a deliberate one, and the camera drops exact repeats itself).
+    func send(_ command: RemoteCommand, source: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.send(command, source: source) }
+            return
+        }
+        if showingDiagnosticsSample, let loopback = diagnosticsLoopback {
+            CaptureDiagnostics.mark("link loopback (sample camera) \(command.logText) (asked by \(source))")
+            loopback(command)
+            return
+        }
+        flushSliders()
+        if let key = command.sliderKey { lastSliderValues[key] = command }
+        lastCommand = command
+        lastCommandTime = Date()
+        CaptureDiagnostics.mark("link sent \(command.logText) (asked by \(source))")
+        send(Packet(command: command, state: nil, source: source))
     }
 
     /// Repeats of the same command within this many seconds are dropped (sender and camera).
@@ -597,9 +805,13 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     private func send(kind: Kind, payload: Data) {
-        guard let session, !session.connectedPeers.isEmpty else { return }
         var data = Data([kind.rawValue])
         data.append(payload)
+        if let nwLink {
+            nwLink.send(message: data)
+            return
+        }
+        guard let session, !session.connectedPeers.isEmpty else { return }
         do {
             try session.send(data, toPeers: session.connectedPeers, with: .reliable)
         } catch {
@@ -631,8 +843,24 @@ extension RemoteLink: MCSessionDelegate {
             }
             CaptureDiagnostics.mark("link: \(peerID.displayName) \(label)\(reason)",
                                     level: before == .connected && state == .notConnected ? .warning : nil)
+            if state == .connected { LinkTuning.checkPeer(peerID.displayName) }
+            self.attempts.stateChanged(state, peer: LinkAttemptLog.tag(peerID))
             // Connected, or the invitation ended without connecting: either way none is pending.
             if state != .connecting { self.invitePendingUntil = .distantPast }
+            if self.browser != nil {
+                if state == .connected {
+                    self.connectingTo = nil
+                    self.connectAttempt = 0
+                    let id = self.foundIDs[peerID] ?? self.foundIDs.first { $0.key.displayName == peerID.displayName }?.value
+                    LastCamera(name: peerID.displayName, id: id).remember()
+                } else if state == .notConnected, name == nil {
+                    // Set again by the next invitation; cleared so a turned-away or dropped
+                    // link never shows a stale "Connecting…".
+                    self.connectingTo = nil
+                    // Ask again straight away rather than at the next retry tick (up to 4 s).
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.inviteIfNeeded() }
+                }
+            }
             // Camera side: which remote is connected (by install ID), for telling others apart.
             if self.advertiser != nil, state != .connecting {
                 self.connectedRemote = name.map { connectedName in
@@ -653,9 +881,23 @@ extension RemoteLink: MCSessionDelegate {
     }
 
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        // Send diagnostics needs the asking peer and its session (Multipeer only for now).
+        if data.first == Kind.diagnosticsRequest.rawValue {
+            let id = String(decoding: data.dropFirst(), as: UTF8.self)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.sendDiagnostics(requestID: id, to: peerID, in: session) }
+            }
+            return
+        }
+        handleMessage(data, from: peerID.displayName)
+    }
+
+    /// One message ([kind][payload]) from the other phone, on the link's queue: from the Multipeer session
+    /// or from the Network.framework link (NWLink), which carry the same messages.
+    fileprivate func handleMessage(_ data: Data, from peerName: String) {
         guard let first = data.first, let kind = Kind(rawValue: first) else {
-            log.error("Unknown message from \(peerID.displayName, privacy: .public)")
-            CaptureDiagnostics.mark("link: unknown message kind \(data.first.map { "\($0)" } ?? "-") from \(peerID.displayName) (\(data.count) bytes) – different app versions?")
+            log.error("Unknown message from \(peerName, privacy: .public)")
+            CaptureDiagnostics.mark("link: unknown message kind \(data.first.map { "\($0)" } ?? "-") from \(peerName) (\(data.count) bytes) – different app versions?")
             return
         }
         let payload = data.dropFirst()
@@ -678,8 +920,8 @@ extension RemoteLink: MCSessionDelegate {
             return
         case .review:
             guard let review = Self.decodeReview(Data(payload)) else {
-                log.error("Undecodable review from \(peerID.displayName, privacy: .public)")
-            CaptureDiagnostics.mark("link: photo review from \(peerID.displayName) could not be read (\(payload.count) bytes)")
+                log.error("Undecodable review from \(peerName, privacy: .public)")
+            CaptureDiagnostics.mark("link: photo review from \(peerName) could not be read (\(payload.count) bytes)")
                 return
             }
             DispatchQueue.main.async { self.review = review }
@@ -687,7 +929,7 @@ extension RemoteLink: MCSessionDelegate {
         case .diagnosticsFile:
             let bytes = Data(payload)
             guard let n = bytes.first.map(Int.init), bytes.count > 1 + n else {
-                CaptureDiagnostics.mark("link: diagnostics package from \(peerID.displayName) unreadable (\(bytes.count) bytes)", level: .error)
+                CaptureDiagnostics.mark("link: diagnostics package from \(peerName) unreadable (\(bytes.count) bytes)", level: .error)
                 return
             }
             let id = String(decoding: bytes.dropFirst().prefix(n), as: UTF8.self)
@@ -695,7 +937,7 @@ extension RemoteLink: MCSessionDelegate {
             let target = FileManager.default.temporaryDirectory.appendingPathComponent(name)
             do {
                 try bytes.dropFirst(1 + n).write(to: target, options: .atomic)
-                CaptureDiagnostics.mark("link: received \(name) (\(bytes.count - 1 - n) bytes) over the data channel from \(peerID.displayName)")
+                CaptureDiagnostics.mark("link: received \(name) (\(bytes.count - 1 - n) bytes) over the data channel from \(peerName)")
                 DispatchQueue.main.async { self.diagnosticsArrived(name: name, url: target) }
             } catch {
                 CaptureDiagnostics.mark("link: \(name) received but could not be kept: \(error.localizedDescription)", level: .error)
@@ -703,10 +945,21 @@ extension RemoteLink: MCSessionDelegate {
             }
             return
         case .diagnosticsRequest:
-            let id = String(decoding: payload, as: UTF8.self)
+            // Multipeer requests are handled by its receiver above; this is the Network.framework link (a phone
+            // remote on it, or the Mac connector): the same package as Send diagnostics, on the link's file channel.
+            let request = String(decoding: payload, as: UTF8.self)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.sendDiagnostics(requestID: id, to: peerID, in: session) }
+                MainActor.assumeIsolated { self.sendDiagnosticsOverNetworkLink(request: request, from: peerName) }
             }
+            return
+        case .shotRequest:
+            // Camera side: one of the last photos, as kept in memory (ShotRecords.swift); logged with the asker.
+            let answer = ShotHistory.shared.reply(to: Data(payload))
+            send(kind: .shotReply, payload: answer.data)
+            CaptureDiagnostics.mark("\(answer.logText) sent to the remote \(peerName) on request")
+            return
+        case .shotReply:
+            // Only the Mac connector asks for photos; a phone remote never gets one.
             return
         case .packet:
             break
@@ -717,14 +970,15 @@ extension RemoteLink: MCSessionDelegate {
         } catch {
             // Usually the two phones run different app versions (a command or state this build
             // does not know); logged so a remote button that "does nothing" can be explained.
-            log.error("Undecodable packet from \(peerID.displayName, privacy: .public)")
-            CaptureDiagnostics.mark("link: could not read a message from \(peerID.displayName) (\(payload.count) bytes) – different app versions? \(error)")
-            let name = peerID.displayName
+            log.error("Undecodable packet from \(peerName, privacy: .public)")
+            CaptureDiagnostics.mark("link: could not read a message from \(peerName) (\(payload.count) bytes) – different app versions? \(error)")
+            let name = peerName
             DispatchQueue.main.async { if self.unreadablePeer != name { self.unreadablePeer = name } }
             return
         }
         DispatchQueue.main.async {
             if self.unreadablePeer != nil { self.unreadablePeer = nil }
+            if let transfer = packet.transfer { PhotoTransferService.shared.received(transfer) }
             if let busy = packet.busyWith {
                 if self.cameraBusyWith != busy {
                     CaptureDiagnostics.mark("remote: camera phone is connected to another remote (\(busy)); asking again every \(Int(Self.busyRetryInterval)) s")
@@ -737,8 +991,8 @@ extension RemoteLink: MCSessionDelegate {
                 self.busyRetryAfter = .distantPast
             }
             if let command = packet.command {
-                if command != .frameAck { CaptureDiagnostics.mark("link received \(command.logText)") }
-                self.onCommand?(command)
+                if command != .frameAck { CaptureDiagnostics.mark("link received \(command.logText)\(packet.source.map { " (asked by \($0))" } ?? "")") }
+                self.onCommand?(command, packet.source)
             }
             if let state = packet.state {
                 // Camera controls as the remote receives them, so a remote control that doesn't
@@ -775,10 +1029,21 @@ extension RemoteLink: MCSessionDelegate {
 
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {
+        // "Save photos on" files (PhotoTransferService) and the camera's diagnostics file share this channel.
+        if resourceName.hasPrefix("xfer|") {
+            CaptureDiagnostics.mark("transfer: receiving \(resourceName.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) from \(peerID.displayName)")
+            PhotoTransferService.shared.fileStarting(name: resourceName)
+            return
+        }
         CaptureDiagnostics.mark("link: receiving \(resourceName) from \(peerID.displayName)")
     }
 
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {
+        if resourceName.hasPrefix("xfer|") {
+            // Handled here, before returning: the framework removes the temporary file afterwards.
+            PhotoTransferService.shared.fileReceived(name: resourceName, at: localURL, error: error)
+            return
+        }
         // The file is deleted when this returns: move it first.
         var kept: URL?
         if let localURL, error == nil {
@@ -812,6 +1077,7 @@ extension RemoteLink {
     /// Returns the file, or nil with the reason (not connected, older build, no answer in time).
     @MainActor
     func requestCameraDiagnostics(timeout: Double = 30) async -> (url: URL?, note: String) {
+        if nwLink != nil { return await requestCameraDiagnosticsOverNetworkLink(timeout: timeout) }
         guard let session, let peer = session.connectedPeers.first else {
             return (nil, "no camera phone connected")
         }
@@ -849,6 +1115,114 @@ extension RemoteLink {
             return (url, "camera phone's log included")
         }
         return (nil, "the camera phone's log did not arrive (link dropped, or no answer within \(Int(timeout)) s)")
+    }
+
+    /// Remote side on the Network.framework link (main): the same request, sent on that link; the camera
+    /// answers on the link's file channel (startNetworkLink routes "camera-diagnostics-…" files here).
+    @MainActor
+    private func requestCameraDiagnosticsOverNetworkLink(timeout: Double) async -> (url: URL?, note: String) {
+        guard connectedPeer != nil else { return (nil, "no camera phone connected") }
+        guard remoteState?.diagnosticsSupported == true else {
+            CaptureDiagnostics.mark("diagnostics: camera phone is on an older build without Send diagnostics; not asked")
+            return (nil, "camera phone is on an older build that cannot send its log")
+        }
+        if let old = pendingDiagnostics {
+            pendingDiagnostics = nil
+            old.continuation.resume(returning: nil)
+        }
+        let id = String(UUID().uuidString.prefix(8)).lowercased()
+        send(kind: .diagnosticsRequest, payload: Data(id.utf8))
+        CaptureDiagnostics.mark("diagnostics: asked the camera phone for its log over the Network.framework link (request \(id))")
+        let started = Date()
+        let url: URL? = await withCheckedContinuation { continuation in
+            pendingDiagnostics = (id, continuation)
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+                guard let pending = self.pendingDiagnostics, pending.id == id else { return }
+                self.pendingDiagnostics = nil
+                CaptureDiagnostics.mark("diagnostics: no log from the camera phone within \(Int(timeout)) s (request \(id))")
+                pending.continuation.resume(returning: nil)
+            }
+        }
+        if url != nil {
+            CaptureDiagnostics.mark(String(format: "diagnostics: camera phone's log arrived after %.1f s (Network.framework link)",
+                                           Date().timeIntervalSince(started)))
+            return (url, "camera phone's log included")
+        }
+        return (nil, "the camera phone's log did not arrive (link dropped, or no answer within \(Int(timeout)) s)")
+    }
+
+    /// Remote side, Network.framework link (framework queue, before the callback returns: the file is
+    /// removed after): a "camera-diagnostics-<id>…" file is kept and handed to the waiting request. Matched
+    /// by prefix, so an older camera that took "id|reason" as its whole ID still answers the request.
+    fileprivate func networkDiagnosticsReceived(name: String, at url: URL?, error: Error?) {
+        var kept: URL?
+        if let url, error == nil {
+            let target = FileManager.default.temporaryDirectory.appendingPathComponent("camera-diagnostics-\(UUID().uuidString.prefix(8)).zip")
+            do {
+                try FileManager.default.moveItem(at: url, to: target)
+                kept = target
+            } catch {
+                CaptureDiagnostics.mark("diagnostics: camera phone's log received but could not be kept: \(error.localizedDescription)")
+            }
+        } else if let error {
+            CaptureDiagnostics.mark("diagnostics: receiving the camera phone's log failed: \(error.localizedDescription)")
+        }
+        DispatchQueue.main.async {
+            guard let pending = self.pendingDiagnostics, name.hasPrefix("camera-diagnostics-\(pending.id)") else {
+                // No request waiting (it timed out): the file is not kept.
+                if let kept { try? FileManager.default.removeItem(at: kept) }
+                return
+            }
+            self.pendingDiagnostics = nil
+            pending.continuation.resume(returning: kept)
+        }
+    }
+
+    /// Camera side, Network.framework link (main): the request is "<id>" or "<id>|<reason>" (the Mac connector
+    /// says which of its tools reads the log). The ID is a short random request number; the reason is kept to
+    /// letters, digits, spaces and "_:-." (fixed labels, no device or user identifier) for the log line
+    /// "log read by <reason>".
+    @MainActor
+    fileprivate func sendDiagnosticsOverNetworkLink(request: String, from peerName: String) {
+        let parts = request.split(separator: "|", maxSplits: 1).map(String.init)
+        let id = parts.first ?? ""
+        guard !id.isEmpty, id.count <= 16, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            CaptureDiagnostics.mark("diagnostics: unreadable log request on the Network.framework link (\(request.count) characters) ignored")
+            return
+        }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " _:-."))
+        let reason = parts.count > 1
+            ? String(parts[1].unicodeScalars.filter { allowed.contains($0) && $0.isASCII }.prefix(80).map(Character.init)) : nil
+        CaptureDiagnostics.mark("diagnostics: \(peerName) asked for this phone's log over the Network.framework link (request \(id))"
+                                + (reason.map { "; log read by \($0)" } ?? ""))
+        guard let provider = diagnosticsProvider, let link = nwLink else {
+            CaptureDiagnostics.mark("diagnostics: no log to send (camera screen not open)")
+            return
+        }
+        Task { @MainActor in
+            guard let url = await provider() else {
+                CaptureDiagnostics.mark("diagnostics: this phone's log could not be packed")
+                return
+            }
+            let name = "camera-diagnostics-\(id).zip"
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            // As on Multipeer (main c24ebf3): up to 2 MB as one message (kind diagnosticsFile), larger on the
+            // link's file channel.
+            if size > 0, size <= 2_000_000, let zip = try? Data(contentsOf: url) {
+                var payload = Data([UInt8(id.utf8.count)])
+                payload.append(Data(id.utf8))
+                payload.append(zip)
+                self.send(kind: .diagnosticsFile, payload: payload)
+                CaptureDiagnostics.mark("diagnostics: \(name) (\(size) bytes) sent over the Network.framework link as one message")
+                try? FileManager.default.removeItem(at: url)
+                return
+            }
+            link.sendFile(at: url, name: name) { error in
+                CaptureDiagnostics.mark(error == nil ? "diagnostics: \(name) (\(size) bytes) sent over the Network.framework link as a file"
+                                        : "diagnostics: sending \(name) failed: \(error!.localizedDescription)")
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     /// Camera side (main): makes this phone's diagnostics file and sends it to the asking remote.
@@ -925,17 +1299,27 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
             if connected.isEmpty && !pendingOther {
                 // The install ID is not logged (operator 2026-12-11: no per-install identifier in the log).
                 CaptureDiagnostics.mark("link: invitation from \(name) (\(id == nil ? "no install ID" : "with install ID")) accepted")
+                var target = current
+                if LinkTuning.freshSessionPerAttempt {
+                    // Hypothesis test: never accept into a session that may hold a half-open
+                    // connection from an earlier, failed attempt.
+                    current.disconnect()
+                    target = self.makeSession()
+                    self.session = target
+                }
+                self.attempts.begin(peer: LinkAttemptLog.tag(peerID), detail: "accepted invitation from")
                 self.pendingRemote = (id, name)
                 self.pendingUntil = Date().addingTimeInterval(Self.inviteTimeout)
-                invitationHandler(true, current)
+                invitationHandler(true, target)
             } else if !connected.isEmpty && sameRemote {
                 // The same phone asking again: its old connection is stale (it restarted or
                 // dropped out). Refusing it kept the remote out until the stale link timed out.
                 CaptureDiagnostics.mark("link: invitation from \(name) replaces its stale connection")
                 current.disconnect()
-                let fresh = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
-                fresh.delegate = self
+                let fresh = self.makeSession()
                 self.session = fresh
+                if let old = connected.first { self.attempts.stateChanged(.notConnected, peer: LinkAttemptLog.tag(old)) }
+                self.attempts.begin(peer: LinkAttemptLog.tag(peerID), detail: "accepted (replacing a stale connection) invitation from")
                 self.connectedPeer = nil
                 self.lastSentState = nil
                 self.pendingRemote = (id, name)
@@ -944,8 +1328,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 // One remote at a time. This one is let in on a separate session only to be told
                 // who has the camera (handleBusySession), so it can say why instead of waiting.
                 CaptureDiagnostics.mark("link: invitation from \(name) turned away (\(sameRemote ? "same" : "another") remote by install ID), \(self.connectedRemote?.name ?? "\(connected.map(\.displayName))") connected")
-                let busy = MCSession(peer: self.peerID, securityIdentity: nil, encryptionPreference: .required)
-                busy.delegate = self
+                let busy = self.makeSession()
                 self.busySessions.append(busy)
                 invitationHandler(true, busy)
             }
@@ -962,9 +1345,14 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
 extension RemoteLink: MCNearbyServiceBrowserDelegate {
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         DispatchQueue.main.async {
-            CaptureDiagnostics.mark("link: found \(peerID.displayName)")
+            CaptureDiagnostics.mark("link: found \(peerID.displayName)\(info?["id"] == nil ? " (no camera ID: older build)" : "")")
+            for old in self.foundPeers where old.displayName == peerID.displayName {
+                self.foundIDs[old] = nil
+                self.silentUntil[old] = nil
+            }
             self.foundPeers.removeAll { $0.displayName == peerID.displayName }
             self.foundPeers.append(peerID)
+            if let id = info?["id"] { self.foundIDs[peerID] = id }
             self.inviteIfNeeded()
         }
     }
@@ -973,6 +1361,8 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
         DispatchQueue.main.async {
             CaptureDiagnostics.mark("link: lost \(peerID.displayName)")
             self.foundPeers.removeAll { $0 == peerID }
+            self.foundIDs[peerID] = nil
+            self.silentUntil[peerID] = nil
             if self.foundPeers.isEmpty { self.cameraBusyWith = nil }
         }
     }
@@ -981,5 +1371,65 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
         log.error("Browsing failed: \(error.localizedDescription, privacy: .public)")
         let nsError = error as NSError
         CaptureDiagnostics.mark("link: looking for the camera phone FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription) (local network access off for justScope?)")
+    }
+}
+
+// MARK: - Network.framework link (prototype, -diagLinkTransport nw)
+
+extension RemoteLink {
+    /// Main. Starts the Network.framework link instead of Multipeer; it reports to the same published state
+    /// (connectedPeer, connectingTo, …), the same attempt log and the same message handling, so the screens,
+    /// the photo transfer and the tests work unchanged on either link.
+    fileprivate func startNetworkLink(role: Role) {
+        // The camera's ID comes from LinkTuning.cameraID, never Self.installID: reading that creates the
+        // "linkInstallID" setting, which a camera phone never had on Multipeer (found-state diff failed, 01:05).
+        let link = NWLink(role: role == .camera ? .camera : .remote, name: LinkTuning.peerName,
+                          installID: role == .camera ? LinkTuning.cameraID : Self.installID, attempts: attempts)
+        link.onConnecting = { [weak self] name, number in
+            self?.connectingTo = name
+            self?.connectAttempt = number
+        }
+        link.onConnected = { [weak self] name, id in
+            guard let self else { return }
+            CaptureDiagnostics.mark("link: \(name) connected")
+            LinkTuning.checkPeer(name)
+            if role == .remote { LastCamera(name: name, id: id).remember() }
+            self.connectingTo = nil
+            self.connectAttempt = 0
+            self.connectedPeer = name
+        }
+        link.onDisconnected = { [weak self] name in
+            guard let self else { return }
+            CaptureDiagnostics.mark("link: \(name) not connected")
+            self.connectedPeer = nil
+            self.remoteState = nil
+            self.frame = nil
+            self.unreadablePeer = nil
+            // The next remote gets the whole state, not only changes.
+            self.lastSentState = nil
+        }
+        link.onMessage = { [weak self] data, name in self?.handleMessage(data, from: name) }
+        link.onFileStarting = { name in
+            // Only photo transfers ("xfer|…") go to the transfer service; the camera's log has its own path.
+            guard name.hasPrefix("xfer|") else { return }
+            CaptureDiagnostics.mark("transfer: receiving \(name.split(separator: "|").dropFirst().prefix(3).joined(separator: " ")) (Network.framework link)")
+            PhotoTransferService.shared.fileStarting(name: name)
+        }
+        link.onFileReceived = { [weak self] name, url, error in
+            if name.hasPrefix("camera-diagnostics-") {
+                self?.networkDiagnosticsReceived(name: name, at: url, error: error)
+            } else {
+                PhotoTransferService.shared.fileReceived(name: name, at: url, error: error)
+            }
+        }
+        link.mayConnect = { [weak self] in Date() >= (self?.busyRetryAfter ?? .distantPast) }
+        link.busyMessage = { busyName in
+            guard let json = try? JSONEncoder().encode(Packet(command: nil, state: nil, busyWith: busyName)) else { return nil }
+            var data = Data([Kind.packet.rawValue])
+            data.append(json)
+            return data
+        }
+        nwLink = link
+        link.start()
     }
 }
