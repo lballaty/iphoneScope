@@ -36,7 +36,7 @@ final class UserSimulation {
         app.launch()
         if role == .remote {
             // The remote shows its controls once the camera phone is connected and has sent its state.
-            let panel = app.segmentedControls.containing(.button, identifier: "Focus").firstMatch
+            let panel = app.segmentRow("panelTabs")
             let connected = waitFor(panel, 45) || waitFor(app.buttons["Focus"], 5)
             _ = try XCTUnwrap(connected ? true : nil, "The remote never showed its controls. A connected camera is required.")
         } else {
@@ -221,7 +221,7 @@ final class UserSimulation {
 
     /// The segmented control that has a segment called `member`.
     func segmented(containing member: String) -> XCUIElement? {
-        for c in app.segmentedControls.allElementsBoundByIndex where c.buttons[member].exists { return c }
+        for c in app.allSegmentRows where c.buttons[member].exists { return c }
         return nil
     }
 
@@ -337,4 +337,20 @@ struct SeededRandom {
         range.lowerBound + Int(nextUInt() % UInt64(range.count))
     }
     mutating func unit() -> Double { Double(nextUInt() % 10_000) / 10_000 }
+}
+
+extension XCUIApplication {
+    /// The app's rows of choices (FitSegments, Build 7): XCUITest sees them as groups, not segmented controls, so they
+    /// are found by the identifier their Picker had. Segments are buttons with the selected trait, as before.
+    static let segmentRowIDs = ["panelTabs", "tapActionPicker", "exposureModePicker", "shutterLimitPicker", "colourViewPicker",
+                                "hazePicker", "whiteBalancePicker", "triggerPicker", "luckyTargetPicker", "modePicker",
+                                "timerPicker", "destinationPicker"]
+
+    func segmentRow(_ id: String) -> XCUIElement { descendants(matching: .any).matching(identifier: id).firstMatch }
+
+    /// Every row of choices on screen: the app's FitSegments rows and the system segmented controls left (Repeat sheet,
+    /// review module).
+    var allSegmentRows: [XCUIElement] {
+        Self.segmentRowIDs.map(segmentRow).filter(\.exists) + segmentedControls.allElementsBoundByIndex
+    }
 }
