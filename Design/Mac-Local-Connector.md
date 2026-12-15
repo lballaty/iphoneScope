@@ -1,11 +1,11 @@
 # The Mac app's local connector (Build 6, phase 2, step 1)
 
 **File:** Design/Mac-Local-Connector.md
-**Description:** How desktop assistants on a Mac (Claude Desktop, ChatGPT for Mac, Antigravity, Gemini CLI, Claude Code) reach justScope through the Mac Catalyst app with no hosting. Covers how each assistant adds a local MCP server, how a sandboxed App Store app can provide one, which tools come first, and the one tool layer and approval model that the later hosted relay also uses. Status: **design accepted by the lead (a790523); first slice built (§6): the three read tools, catalogue, policy, dual-era server, helper and socket host, checked on the Mac and in the simulator. Not yet signed or run with a real assistant (§7).** Vendor facts checked against primary documentation on 2026-12-15.
+**Description:** How desktop assistants on a Mac (Claude Desktop, ChatGPT for Mac, Antigravity, Gemini CLI, Claude Code) reach justScope through the Mac Catalyst app with no hosting. Covers how each assistant adds a local MCP server, how a sandboxed App Store app can provide one, which tools come first, and the one tool layer and approval model that the later hosted relay also uses. Status: **design accepted by the lead (a790523); first slice and step 2 built (§6): eight tools (three read, four reversible, revert_edit which always asks), catalogue, policy, dual-era server, helper, socket host, approval card and assistants screen, checked on the Mac and in the simulator. Not yet signed or run with a real assistant (§7).** Vendor facts checked against primary documentation on 2026-12-15.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 **Created:** 2026-12-15
 **Last Updated:** 2026-12-15
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05 Part 2): §6 what is built, §7 the operator's Claude Desktop check)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): §6 step 2 (assistants screen, approval card, reversible tools, revert_edit)
 
 Operator decisions this follows (`Design/Development-Plan.md`, "Build 6: AI assistants, phase 2"):
 - "for macos we can combine as you suggested no reason not to" (2026-12-15, about 11:37 UTC): the Mac app carries the connector itself, with no hosting.
@@ -79,7 +79,7 @@ Every row was checked on 2026-12-15 in the vendor's own documentation. "stdio" m
 ### 2.3 What the user does (option A)
 
 1. Install justScope from the Mac App Store, open it once, and allow Photos access.
-2. In justScope: **Settings → Assistants on this Mac → Copy setup for Claude / ChatGPT / Antigravity**. The app puts the right text on the clipboard, with the helper's real path, for example `/Applications/justScope.app/Contents/MacOS/justscope-mcp`, and shows the next step in the assistant's own words. For Claude, that is "Settings → Developer → Edit Config, paste, quit and reopen Claude".
+2. In justScope: **Photo → Assistants…** (built in step 2, §6), then **Copy** under Claude Desktop, ChatGPT for Mac, Antigravity, Gemini CLI or Claude Code. The app puts the right text on the clipboard, with the helper's real path, for example `/Applications/justScope.app/Contents/MacOS/justscope-mcp`, and shows the next step in the assistant's own words. For Claude, that is "Settings → Developer → Edit Config, paste, quit and reopen Claude".
 3. Optional: **Save Claude extension…** writes a `.mcpb` file wherever the user picks (a save panel, so it stays inside the sandbox rules), and the user opens it in Claude. *Not verified:* whether a `.mcpb` binary server may point at an executable **outside** the bundle. The [MCPB manifest spec](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md) shows only in-bundle paths ("self-contained"). If it may not, the `.mcpb` would carry its own copy of the helper, which is a second signing question. **The clipboard route comes first.**
 4. The app shows **"Connected: Claude"** while an assistant session is open, with a **Stop** button that closes every session and refuses new ones until it is switched back on.
 
@@ -227,11 +227,21 @@ connector: <tool> client=<Claude|ChatGPT|Antigravity|Gemini CLI|other> args=<red
 | App start | `DigiScope/Connector/ConnectorHost.swift`, one hook in `ContentView.swift` | On the Mac, the app listens on the socket. Without an app-group container (unsigned builds) it logs that it isn't listening and why. On iPhone and iPad nothing starts, except the simulator self-test. |
 | Helper | `Tools/LocalConnector/Helper/main.swift` (`build-helper.sh`) | `justscope-mcp` passes messages through unchanged. When the app isn't open, it answers itself with the same server and policy: the client still connects, refused tools are refused the same way, and tool calls fail at once with `app_not_running`. When the app opens mid-session it replays the handshake, and when the app quits it falls back. |
 
-**Not built yet:**
-- the signed helper target embedded in the app (it needs the Mac's registration);
-- the app's "Copy setup" screen;
-- the approval sheet, which comes with the first "asks" tool, `revert_edit`;
-- the Stop control. The switch exists (`connectorStopped`) and the policy honours it, but the app has no button for it yet.
+**Step 2 (assignment -06), built:**
+
+| Part | File | What it does |
+|---|---|---|
+| Reversible tools | `ConnectorCatalog.swift`, `ConnectorReviewTools.swift`, `ConnectorPhotoKitSource.swift` | `open_photo` shows the photo in the review screen and returns no picture. `flag_photo` sets Photos' Favourite. `reject_photo` sets justScope's mark; nothing is deleted. `apply_edit` uses the review module's own non-destructive edits, and only the values given change. All go through `ConnectorPolicy.decide` and run without asking. |
+| `revert_edit` | same | Always asks. The user is never asked about a photo that isn't there: that gives `photo_not_found` straight away. |
+| Approval queue | `ConnectorApprovals.swift` | One request is shown at a time and the others wait in order. Each shown request has its own 60 s limit, and no answer counts as Don't allow. Stop answers every waiting request as refused. Each step writes an always-on line ("connector: approval asked / shown / allowed / not allowed / timed out", "connector: Stop: N approval(s) answered as refused"). |
+| Approval card | `ConnectorApprovalView.swift` | Names the assistant, the action and the photo (when it was taken and its size, never its id). It has a countdown, "N more waiting", Allow, Don't allow, and Stop all assistants. It is drawn over the review module and fits 320 × 693 pt and the iPad. |
+| Assistants screen | `ConnectorScreen.swift`, `ConnectorCenter.swift` | Reached from the review module's More menu on the Mac and from Photo → Assistants… (⌥⌘A). It shows:<ul><li>the state: listening, or not listening and why (off, not a Mac, no app group in this build, or failed);</li><li>On/off;</li><li>Stop, which refuses at once, is logged and survives a relaunch, and Resume;</li><li>setup text to copy for Claude Desktop, ChatGPT for Mac, Antigravity, Gemini CLI and Claude Code;</li><li>the last 20 requests (time, assistant, tool, decision; no photo ids).</li></ul>It notes when the build has no helper yet. |
+| Review screen hooks | `ReviewRootView.swift`, `ReviewCommands.swift`, `ReviewPhotoLibrary.reloadRejected` | Shows a photo an assistant opens, switching to All photos when needed, and reloads after an assistant's change. |
+
+- Every new on-screen text is a SwiftUI literal or `String(localized:comment:)`, with a translator comment where unclear. Assistant names, tool names and the setup snippets are shown verbatim. No string catalog was added.
+- Stop is read by the server from the app's own flag, not from UserDefaults. A launch argument for the same key would otherwise hide a Stop pressed during that launch (found while writing the tests).
+
+**Not built yet:** the signed helper target embedded in the app, and the App Groups capability. Both need the Mac's registration.
 
 **Checks:**
 - **`Tools/LocalConnector/test.sh`**, on the Mac with no app, no phone and no signing. It drives the real helper and socket host with a scripted client in both protocol eras, and also covers:
@@ -239,8 +249,17 @@ connector: <tool> client=<Claude|ChatGPT|Antigravity|Gemini CLI|other> args=<red
   - the pinned policy, with and without the app;
   - the app not running, opening, and quitting mid-session, each measured;
   - the log line's form, with no full ids and no typed text in it.
-  - A planted policy difference in the helper made the no-app policy gate fail, as it should.
-- **`DigiScopeUITests/ConnectorSelfTests`**, run by `Tools/ReviewMeasurements/review-ui-simulator.sh`. It runs the same server against the simulator's real Photos library holding the MakeTestPhotos pictures, and expects "connector self-test: PASS 6/6".
+  - A planted policy difference in the helper made the no-app policy gate fail, as it should. In step 2 the planted difference was `revert_edit` running without asking, and the gate caught it.
+  - Since step 2 it also covers:
+    - every tool in both eras, with bad arguments for each tool;
+    - approvals allowed, not allowed, timed out and stopped, through the real queue, and the queue's order;
+    - the list of recent requests.
+- **`DigiScopeUITests/ConnectorSelfTests`**, run by `Tools/ReviewMeasurements/review-ui-simulator.sh`. It runs the same server against the simulator's real Photos library holding the MakeTestPhotos pictures. Since step 2 it also runs the reversible tools, setting each back afterwards, and `revert_edit` answered through the real queue. It expects "connector self-test: PASS 11/11".
+- **`DigiScopeUITests/ConnectorScreenTests`**, at 320 × 693 pt and on the iPad. It covers:
+  - the screen: state, setup text, Copy, and Stop kept after a relaunch, then Resume;
+  - the approval card: Allow then Don't allow; a time-out then Stop all assistants;
+  - that the card fits.
+  - Screenshots go to the run's `shots` folder.
 
 ## 7. The operator's check with Claude Desktop (later, not done by an agent)
 
@@ -251,7 +270,7 @@ This needs the Mac registered with the developer account and a signed justScope 
 1. Install the signed justScope build on the Mac and open it once. When macOS asks about Photos, choose **Allow Full Access**.
 2. Quit Claude Desktop.
 3. Keep a copy of Claude's current settings. In Finder choose **Go → Go to Folder…**, enter `~/Library/Application Support/Claude`, and copy `claude_desktop_config.json` to the Desktop, if the file exists.
-4. Open justScope, then **Settings → Assistants on this Mac → Copy setup for Claude**. Until that screen exists, the lead supplies the exact text: a `justscope` entry under `mcpServers` whose `command` is the helper inside the installed app, for example `/Applications/justScope.app/Contents/MacOS/justscope-mcp`, with no arguments.
+4. Open justScope, then choose **Photo → Assistants…** in the menu bar. The same screen is also under the **⋯** (More) button in the review screen. Open **Claude Desktop** and choose **Copy**. The text is a `justscope` entry under `mcpServers` whose `command` is the helper inside the installed app, for example `/Applications/justScope.app/Contents/MacOS/justscope-mcp`. The screen should say **Listening**.
 5. Open Claude Desktop. Choose **Claude → Settings… → Developer → Edit Config**, paste the entry into the file, save it, then quit Claude completely and open it again.
 6. In a new chat, open **Add files, connectors, and more** (bottom left of the message box) → **Connectors** → **Manage connectors**. You should see **justscope** with three tools: review status, list photos and photo's setup record.
 7. Ask, one at a time. Claude asks before each tool; allow it.
