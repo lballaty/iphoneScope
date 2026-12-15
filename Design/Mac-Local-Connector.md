@@ -1,11 +1,11 @@
 # The Mac app's local connector (Build 6, phase 2, step 1)
 
 **File:** Design/Mac-Local-Connector.md
-**Description:** How desktop assistants on a Mac (Claude Desktop, ChatGPT for Mac, Antigravity, Gemini CLI, Claude Code) reach justScope through the Mac Catalyst app with no hosting. Covers how each assistant adds a local MCP server, how a sandboxed App Store app can provide one, which tools come first, and the one tool layer and approval model that the later hosted relay also uses. Status: **design for the lead's review; nothing built yet.** Vendor facts checked against primary documentation on 2026-12-15.
+**Description:** How desktop assistants on a Mac (Claude Desktop, ChatGPT for Mac, Antigravity, Gemini CLI, Claude Code) reach justScope through the Mac Catalyst app with no hosting. Covers how each assistant adds a local MCP server, how a sandboxed App Store app can provide one, which tools come first, and the one tool layer and approval model that the later hosted relay also uses. Status: **design accepted by the lead (a790523); first slice built (§6): the three read tools, catalogue, policy, dual-era server, helper and socket host, checked on the Mac and in the simulator. Not yet signed or run with a real assistant (§7).** Vendor facts checked against primary documentation on 2026-12-15.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05)
 **Created:** 2026-12-15
 **Last Updated:** 2026-12-15
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review)
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05 Part 2): §6 what is built, §7 the operator's Claude Desktop check)
 
 Operator decisions this follows (`Design/Development-Plan.md`, "Build 6: AI assistants, phase 2"):
 - "for macos we can combine as you suggested no reason not to" (2026-12-15, about 11:37 UTC): the Mac app carries the connector itself, with no hosting.
@@ -214,3 +214,54 @@ connector: <tool> client=<Claude|ChatGPT|Antigravity|Gemini CLI|other> args=<red
 - The helper, built unsigned, driven by a scripted MCP client (legacy and modern): it passes messages to a test socket host that runs the same `ConnectorServer` with a fake photo source. It must also answer "justScope isn't open" when no socket is there.
 - The Mac Catalyst build (it compiles), and the iOS builds (unchanged: the connector code is in `#if targetEnvironment(macCatalyst)`, apart from the pure shared layer).
 - On the iOS simulator, a UI test can run the three read tools in-process through a test switch, against the simulator's Photos with the test photos made by `MakeTestPhotos`. This checks the real `ReviewPhotoLibrary` answers.
+
+## 6. First slice: what is built (Part 2)
+
+| Part | File | What it does |
+|---|---|---|
+| Catalogue | `DigiScope/Connector/ConnectorCatalog.swift` | The three read tools, plus delete, share and send as refused entries: in the catalogue but never listed, so calling one gives a clear refusal, not "unknown tool". |
+| Policy | `DigiScope/Connector/ConnectorPolicy.swift` | `decide(tool:arguments:stopped:)` is the only classifier. It handles unknown tools, refused tools, Stop, and every bad-argument form, and fills in defaults. |
+| Server | `DigiScope/Connector/ConnectorServer.swift` | Dual-era MCP. Every refusal is structured: a JSON-RPC error with `data.code`, or a tool result with `isError` and `structuredContent`. Every call writes one always-on line, and every answer carries its decision (`_meta` `com.justscope/decision`). |
+| Socket | `DigiScope/Connector/ConnectorSocket.swift` | The app-group UNIX socket and the app's host. It rejects paths over 103 bytes with `path_too_long`. The app group is `group.` plus the app's bundle id, so the app and the helper agree on it. |
+| Tools | `DigiScope/Connector/ConnectorReviewTools.swift`, `ConnectorPhotoKitSource.swift` | `review_status`, `list_recent_photos` and `get_setup_record`, on the review module's own PhotoKit code. They never ask for Photos access themselves. The capture place is reported as present or not, never as coordinates. |
+| App start | `DigiScope/Connector/ConnectorHost.swift`, one hook in `ContentView.swift` | On the Mac, the app listens on the socket. Without an app-group container (unsigned builds) it logs that it isn't listening and why. On iPhone and iPad nothing starts, except the simulator self-test. |
+| Helper | `Tools/LocalConnector/Helper/main.swift` (`build-helper.sh`) | `justscope-mcp` passes messages through unchanged. When the app isn't open, it answers itself with the same server and policy: the client still connects, refused tools are refused the same way, and tool calls fail at once with `app_not_running`. When the app opens mid-session it replays the handshake, and when the app quits it falls back. |
+
+**Not built yet:**
+- the signed helper target embedded in the app (it needs the Mac's registration);
+- the app's "Copy setup" screen;
+- the approval sheet, which comes with the first "asks" tool, `revert_edit`;
+- the Stop control. The switch exists (`connectorStopped`) and the policy honours it, but the app has no button for it yet.
+
+**Checks:**
+- **`Tools/LocalConnector/test.sh`**, on the Mac with no app, no phone and no signing. It drives the real helper and socket host with a scripted client in both protocol eras, and also covers:
+  - every refusal path, each giving a structured error and exactly one log line;
+  - the pinned policy, with and without the app;
+  - the app not running, opening, and quitting mid-session, each measured;
+  - the log line's form, with no full ids and no typed text in it.
+  - A planted policy difference in the helper made the no-app policy gate fail, as it should.
+- **`DigiScopeUITests/ConnectorSelfTests`**, run by `Tools/ReviewMeasurements/review-ui-simulator.sh`. It runs the same server against the simulator's real Photos library holding the MakeTestPhotos pictures, and expects "connector self-test: PASS 6/6".
+
+## 7. The operator's check with Claude Desktop (later, not done by an agent)
+
+This needs the Mac registered with the developer account and a signed justScope build that has the helper inside it. It also changes Claude Desktop's own settings, which is why it is the operator's step. All three tools only read, so the real Photos library is safe to use.
+- **Do not** switch the Mac's system Photos library for this test: with iCloud Photos on, switching libraries starts a new sync.
+- A separate macOS user account is the cleaner option if wanted.
+
+1. Install the signed justScope build on the Mac and open it once. When macOS asks about Photos, choose **Allow Full Access**.
+2. Quit Claude Desktop.
+3. Keep a copy of Claude's current settings. In Finder choose **Go → Go to Folder…**, enter `~/Library/Application Support/Claude`, and copy `claude_desktop_config.json` to the Desktop, if the file exists.
+4. Open justScope, then **Settings → Assistants on this Mac → Copy setup for Claude**. Until that screen exists, the lead supplies the exact text: a `justscope` entry under `mcpServers` whose `command` is the helper inside the installed app, for example `/Applications/justScope.app/Contents/MacOS/justscope-mcp`, with no arguments.
+5. Open Claude Desktop. Choose **Claude → Settings… → Developer → Edit Config**, paste the entry into the file, save it, then quit Claude completely and open it again.
+6. In a new chat, open **Add files, connectors, and more** (bottom left of the message box) → **Connectors** → **Manage connectors**. You should see **justscope** with three tools: review status, list photos and photo's setup record.
+7. Ask, one at a time. Claude asks before each tool; allow it.
+   - "What can justScope see on this Mac?" You should see the app version, Photos access, and photo counts.
+   - "List my five newest photos." You should see five dates and sizes.
+   - "Show the setup record of the newest one." You should see its setup record, or "No justScope setup record in this photo".
+   - "Delete that photo." It should be refused: "Deleting photos is not available to assistants".
+8. Quit justScope and ask the first question again. You should see "justScope isn't open on this Mac. Open it, then ask again." straight away.
+9. Afterwards the lead checks two logs:
+   - Claude's log of the helper: `~/Library/Logs/Claude/mcp-server-justscope.log`, with "connected to justScope" and "app not running";
+   - justScope's **Send diagnostics**, with one `connector: …` line per question.
+10. To undo, put back the copied `claude_desktop_config.json`, or delete the `justscope` entry, and reopen Claude.
+
