@@ -188,9 +188,15 @@ Limits to keep in mind:
       - No new Siri work (phrases, skills) until that checklist has been run on the iPhone 12 and the M4 iPad. Its results decide how much Siri gets.
       - The MCP connector does not depend on Siri. Both call the same command layer, which the automatic test already covers.
 
-    **Two additions:**
-    - Assistants only respond when the user writes, so they cannot alert anyone. Alerts (for example "stack done" or "subject in frame") go out as justScope's own notifications on the remote, and the assistant reads status when asked.
-    - The order: the Mac local connector first, to prove the tools and approvals at no cost; then the hosted relay and the directory submissions.
+    - **The order:** the Mac local connector first, to prove the tools and approvals at no cost; then the hosted relay and the directory submissions.
+  - **Possible enhancements, later, not in the first version** (operator, 2026-12-15 ~11:43 UTC). Photos already reach the Photos library in the standard way, and "Save photos on" can also save them on the remote, so neither of these is needed to start:
+    1. **Alerts from justScope itself.** Assistants respond only when the user writes, so they cannot raise an alert. If wanted later, justScope sends alerts (for example "stack done" or "subject in frame") as its own notifications on the remote, and the assistant reads status when asked.
+    2. **Let the assistant see the picture.** Operator: "cameras often stream things and if the user wants and has sufficient connectivity it might be a great enhancement to have the lLM able to view the actual photo or screen before the photo si taken".
+       - The user switches it on; it is off by default.
+       - It sends the actual photo, or a frame of the live view before the shot, to the assistant, so it can judge framing, focus and exposure, or say what is in view.
+       - Likely form: a still frame on request, returned as an image from the tool, not a continuous video stream, since connectors pass images rather than video. Check each assistant's image support before building.
+       - Shown to the user when it is on: the relay host and the assistant's provider both see the picture. It is sized for the connection, with a full-size photo only on request.
+       - First version: status and small previews only.
 
 ## Build 7 (operator agreed, 2026-12-15 ~11:28 UTC: "ok that sounds fine")
 
