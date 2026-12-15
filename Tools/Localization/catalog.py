@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# File: Tools/Localization/catalog.py
+# Description: The app's string catalogs (DigiScope/Localizable.xcstrings, DigiScope/InfoPlist.xcstrings) after
+#              Xcode's export has synced them with the code:
+#                tidy    — English plural forms for the counts that can be 1 (PLURALS); "do not translate" for texts
+#                          without words (symbols, "%@", product names); stale entries with no translation removed.
+#                report  — counts per catalog, stale entries (texts no longer in the code), untranslated entries per
+#                          language, plural entries, and the App Intents / Siri texts left untranslated on purpose
+#                          (plan c31140b: no Siri work until the spoken checklist is run).
+#                compare A B — exit 1 when catalog B (fresh export, tidied) has texts catalog A lacks or no longer
+#                          has texts A has: the committed catalog is out of date with the code.
+#              Usage: python3 -I Tools/Localization/catalog.py tidy|report <catalog>… | compare <old> <new>
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
+# Created: 2026-12-15
+import json
+import os
+import re
+import sys
+
+# Texts whose count can be 1, with their English singular. Other languages add their own plural forms in the catalog.
+PLURALS = {
+    "%lld photos": "%lld photo",
+    "%lld shots": "%lld shot",
+    "%lld items waiting to send (%@)": "%lld item waiting to send (%@)",
+    "+%lld stops": "+%lld stop",
+    "Saved %lld photos from before the press": "Saved %lld photo from before the press",
+    "Locked exposure is %lld stops darker than the meter": "Locked exposure is %lld stop darker than the meter",
+    "Manual exposure is %lld stops darker than the meter": "Manual exposure is %lld stop darker than the meter",
+    "Combining %lld frames…": "Combining %lld frame…",
+}
+# Names that stay as they are in every language.
+NEVER_TRANSLATED = {"CFBundleName", "CFBundleDisplayName", "justScope", "DigiScope"}
+# App Intents and Siri: left as they are until the spoken Siri checklist is run (plan c31140b).
+SIRI_FILES = ("AssistantIntents.swift",)
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(path, data):
+    # Xcode's own layout: two-space indent, " : " separators, sorted keys, newline at the end.
+    text = json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True, separators=(",", " : "))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+
+
+def has_words(key):
+    return re.search(r"[A-Za-z]{2,}", re.sub(r"%(\d+\$)?(lld|ld|d|@|f|\.\d+f)|\$\{\w+\}", "", key)) is not None
+
+
+def tidy(path):
+    data = load(path)
+    strings = data["strings"]
+    removed = []
+    for key in list(strings):
+        entry = strings[key]
+        translated = [l for l in entry.get("localizations", {}) if l != "en"]
+        if entry.get("extractionState") == "stale" and not translated:
+            del strings[key]
+            removed.append(key)
+            continue
+        if key in NEVER_TRANSLATED or not has_words(key):
+            entry["shouldTranslate"] = False
+        if key in PLURALS:
+            entry.setdefault("localizations", {})["en"] = {"variations": {"plural": {
+                "one": {"stringUnit": {"state": "translated", "value": PLURALS[key]}},
+                "other": {"stringUnit": {"state": "translated", "value": key}},
+            }}}
+    save(path, data)
+    return removed
+
+
+def siri_texts(root):
+    """Catalog keys that come from the App Intents file(s): their literals, with ${…} placeholders kept."""
+    found = set()
+    for name in SIRI_FILES:
+        path = os.path.join(root, "DigiScope", name)
+        if os.path.exists(path):
+            src = open(path, encoding="utf-8").read()
+            found |= set(re.findall(r'"((?:[^"\\]|\\.)*)"', src))
+    return found
+
+
+def report(paths):
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    siri = siri_texts(root)
+    for path in paths:
+        strings = load(path)["strings"]
+        name = os.path.basename(path)
+        stale = [k for k, v in strings.items() if v.get("extractionState") == "stale"]
+        manual = [k for k, v in strings.items() if v.get("extractionState") == "manual"]
+        fixed = [k for k, v in strings.items() if v.get("shouldTranslate") is False]
+        plural = [k for k, v in strings.items()
+                  if "plural" in v.get("localizations", {}).get("en", {}).get("variations", {})]
+        langs = sorted({l for v in strings.values() for l in v.get("localizations", {})} - {"en"})
+        print(f"{name}: {len(strings)} texts, {len(strings) - len(fixed)} to translate, {len(fixed)} kept as they are, "
+              f"{len(plural)} with English plural forms; languages besides English: {', '.join(langs) or 'none'}")
+        for lang in langs:
+            missing = [k for k, v in strings.items() if v.get("shouldTranslate") is not False
+                       and lang not in v.get("localizations", {})]
+            print(f"  {lang}: {len(missing)} not translated")
+        print(f"  stale (no longer in the code): {len(stale)}" + "".join(f"\n    {k!r}" for k in stale))
+        print(f"  added by hand (not found in the code): {len(manual)}" + "".join(f"\n    {k!r}" for k in manual))
+        intents = sorted(k for k in strings if k in siri)
+        if intents:
+            print(f"  App Intents / Siri texts, left as they are (plan c31140b): {len(intents)}")
+
+
+def compare(old_path, new_path):
+    old, new = load(old_path)["strings"], load(new_path)["strings"]
+    added = sorted(set(new) - set(old))
+    gone = sorted(set(old) - set(new))
+    for k in added:
+        print(f"NOT IN THE CATALOG: {k!r}")
+    for k in gone:
+        print(f"NO LONGER IN THE CODE: {k!r}")
+    changed = sorted(k for k in set(old) & set(new) if old[k] != new[k])
+    for k in changed:
+        print(f"CHANGED (comment, plural or state): {k!r}")
+    return 1 if added or gone or changed else 0
+
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__ or "usage: catalog.py tidy|report <catalog>… | compare <old> <new>")
+        return 2
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "tidy":
+        for p in args:
+            removed = tidy(p)
+            print(f"{os.path.basename(p)}: tidied ({len(removed)} stale untranslated entries removed)")
+        return 0
+    if cmd == "report":
+        report(args)
+        return 0
+    if cmd == "compare":
+        return compare(args[0], args[1])
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
