@@ -7,6 +7,8 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): role for the always-on log
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst and review UI tests show the review module (ReviewEntry.swift), never the camera
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08): -diagScreenFrame for
+//               the long-language layout run on a stock simulator
 //
 
 import SwiftUI
@@ -23,6 +25,28 @@ struct ContentView: View {
     @StateObject private var link = RemoteLink()
 
     var body: some View {
+        if let size = Self.testFrame {
+            screen
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .border(Color.red.opacity(0.6))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("screen.testFrame")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            screen
+        }
+    }
+
+    /// Test mode only (-diagCapture YES): -diagScreenFrame 320x693 shows the camera or remote screen at that size, so
+    /// a stock simulator shows it as a Display Zoom iPhone does (Build 7: the long-language layout run).
+    static var testFrame: CGSize? {
+        guard CaptureDiagnostics.isEnabled, let text = UserDefaults.standard.string(forKey: "diagScreenFrame") else { return nil }
+        let parts = text.split(separator: "x").compactMap { Double($0) }
+        return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
+    }
+
+    private var screen: some View {
         Group {
             if ReviewModule.isRoot {
                 // Mac Catalyst (review and editing only, never the camera) and the review UI tests
@@ -44,7 +68,8 @@ struct ContentView: View {
             }
             DiagnosticsLog.shared.setRole(DeviceKind.isPad ? "iPad remote" : isRemoteMode ? "remote" : "camera")
             let screen = UIScreen.main.bounds.size
-            CaptureDiagnostics.mark("device: \(UIDevice.current.model), \(DeviceKind.isPad ? "iPad: remote only" : "iPhone: \(isRemoteMode ? "remote" : "camera")"), screen \(Int(screen.width))x\(Int(screen.height)) pt, iOS \(UIDevice.current.systemVersion)")
+            let frame = Self.testFrame.map { ", test frame \(Int($0.width))x\(Int($0.height)) pt" } ?? ""
+            CaptureDiagnostics.mark("device: \(UIDevice.current.model), \(DeviceKind.isPad ? "iPad: remote only" : "iPhone: \(isRemoteMode ? "remote" : "camera")"), screen \(Int(screen.width))x\(Int(screen.height)) pt\(frame), iOS \(UIDevice.current.systemVersion), language \(Locale.preferredLanguages.first ?? "?")\(UserDefaults.standard.bool(forKey: "NSDoubleLocalizedStrings") ? " (double-length pseudolanguage)" : "")")
         }
         .onChange(of: isRemoteMode) { _, remote in
             guard !DeviceKind.isPad, !ReviewModule.isRoot else { return }
