@@ -6,9 +6,12 @@
 #                 a text is no longer in the code, or a plural or comment changed (run update-catalog.sh, commit).
 #              Then reports the catalogs (stale entries, languages, App Intents / Siri texts left as they are).
 #              The export rewrites the catalogs; this check puts them back byte for byte afterwards.
-#              Usage: Tools/Localization/check.sh   (exit 0 = PASS)
+#              --release: also fails while any language has entries needing review or not translated (machine
+#              drafts are "needs_review" until a native speaker has checked them; the lead decides when one ships).
+#              Usage: Tools/Localization/check.sh [--release]   (exit 0 = PASS)
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
 # Created: 2026-12-15
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09): entries needing review per language, --release
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
 rc=0
@@ -45,7 +48,7 @@ fi
 restore
 trap - EXIT INT TERM
 
-echo "== catalog report"
-python3 -I "$HERE/catalog.py" report "$ROOT/DigiScope/Localizable.xcstrings" "$ROOT/DigiScope/InfoPlist.xcstrings"
+echo "== catalog report${1:+ ($1)}"
+python3 -I "$HERE/catalog.py" report "$ROOT/DigiScope/Localizable.xcstrings" "$ROOT/DigiScope/InfoPlist.xcstrings" ${1:-} || rc=1
 [[ $rc -eq 0 ]] && echo "TRANSLATABILITY CHECK: PASS" || echo "TRANSLATABILITY CHECK: FAIL"
 exit $rc

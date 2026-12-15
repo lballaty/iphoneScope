@@ -4,9 +4,11 @@
 #              Xcode's export has synced them with the code:
 #                tidy    — English plural forms for the counts that can be 1 (PLURALS); "do not translate" for texts
 #                          without words (symbols, "%@", product names); stale entries with no translation removed.
-#                report  — counts per catalog, stale entries (texts no longer in the code), untranslated entries per
-#                          language, plural entries, and the App Intents / Siri texts left untranslated on purpose
-#                          (plan c31140b: no Siri work until the spoken checklist is run).
+#                report [--release] — counts per catalog, stale entries (texts no longer in the code), entries per
+#                          language that need review (machine drafts) or are not translated, plural entries, and the App Intents / Siri texts left untranslated on purpose
+#                          (plan c31140b: no Siri work until the spoken checklist is run). With --release it exits 1
+#                          while any language has an entry needing review or not translated (the lead decides when a
+#                          language ships; nothing is shipped unreviewed).
 #                pseudo <catalog> <lang> [factor] — test builds only, never committed: adds a made-up language
 #                          whose every text is the English one with accented letters and padding to `factor` × its
 #                          length (default 1.4, about German's), format specifiers kept; long-language-layout.sh
@@ -16,6 +18,7 @@
 #              Usage: python3 -I Tools/Localization/catalog.py tidy|report <catalog>… | compare <old> <new>
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
 # Created: 2026-12-15
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09): entries needing review per language, --release
 import json
 import os
 import re
@@ -83,11 +86,34 @@ def siri_texts(root):
         path = os.path.join(root, "DigiScope", name)
         if os.path.exists(path):
             src = open(path, encoding="utf-8").read()
-            found |= set(re.findall(r'"((?:[^"\\]|\\.)*)"', src))
+            found |= {normalized(s, code=True) for s in re.findall(r'"((?:[^"\\]|\\.)*)"', src)}
     return found
 
 
-def report(paths):
+def normalized(text, code=False):
+    """A text with each value slot as "§": `\\(…)` in Swift source, %@ / %lld / %1$@ in a catalog key."""
+    if code:
+        return re.sub(r"\\\([^)]*\)", "§", text)
+    return re.sub(r"%(?:\d+\$)?(?:lld|ld|d|@|f)", "§", text)
+
+
+def states(entry, lang):
+    """The review states of one language's entry: one per plural form, or one."""
+    loc = entry.get("localizations", {}).get(lang)
+    if not loc:
+        return []
+    if "stringUnit" in loc:
+        return [loc["stringUnit"].get("state")]
+    out = []
+    for forms in loc.get("variations", {}).values():
+        for form in forms.values():
+            out.append(form.get("stringUnit", {}).get("state"))
+    return out
+
+
+def report(paths, release=False):
+    """Prints the report; returns the number of problems that block a release (with release=True)."""
+    blocking = 0
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
     siri = siri_texts(root)
     for path in paths:
@@ -101,15 +127,24 @@ def report(paths):
         langs = sorted({l for v in strings.values() for l in v.get("localizations", {})} - {"en"})
         print(f"{name}: {len(strings)} texts, {len(strings) - len(fixed)} to translate, {len(fixed)} kept as they are, "
               f"{len(plural)} with English plural forms; languages besides English: {', '.join(langs) or 'none'}")
+        on_hold = {k for k in strings if normalized(k) in siri or "${" in k}
         for lang in langs:
             missing = [k for k, v in strings.items() if v.get("shouldTranslate") is not False
-                       and lang not in v.get("localizations", {})]
-            print(f"  {lang}: {len(missing)} not translated")
+                       and k not in on_hold and lang not in v.get("localizations", {})]
+            review = [k for k, v in strings.items() if "needs_review" in states(v, lang)]
+            print(f"  {lang}: {len(review)} need review, {len(missing)} not translated"
+                  f" (App Intents / Siri texts on hold not counted)")
+            for k in missing[:10]:
+                print(f"    not translated: {k!r}")
+            if release and (review or missing):
+                print(f"  RELEASE BLOCKED: {lang} has {len(review)} entries needing review and {len(missing)} not translated")
+                blocking += 1
         print(f"  stale (no longer in the code): {len(stale)}" + "".join(f"\n    {k!r}" for k in stale))
         print(f"  added by hand (not found in the code): {len(manual)}" + "".join(f"\n    {k!r}" for k in manual))
-        intents = sorted(k for k in strings if k in siri)
+        intents = sorted(k for k in strings if normalized(k) in siri)
         if intents:
             print(f"  App Intents / Siri texts, left as they are (plan c31140b): {len(intents)}")
+    return blocking
 
 
 def compare(old_path, new_path):
@@ -167,8 +202,8 @@ def main():
             print(f"{os.path.basename(p)}: tidied ({len(removed)} stale untranslated entries removed)")
         return 0
     if cmd == "report":
-        report(args)
-        return 0
+        release = "--release" in args
+        return 1 if report([a for a in args if a != "--release"], release) else 0
     if cmd == "pseudo":
         pseudo(args[0], args[1], float(args[2]) if len(args) > 2 else 1.4)
         return 0
