@@ -10,6 +10,8 @@
 # Created: 2026-12-14
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): also runs
 #               ReviewWiringTests (photo icon per "Save photos on", arriving, a photo just taken)
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05): also runs
+#               ConnectorSelfTests (the local connector's read tools against the real PhotoKit code)
 
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
@@ -47,10 +49,11 @@ for type in "iPhone 16e" "iPad (A16)"; do
   xcodebuild -project "$ROOT/DigiScope.xcodeproj" -scheme DigiScopeUITests -configuration Debug \
     -destination "platform=iOS Simulator,id=$id" -derivedDataPath "${UIDD:-$OUT/DerivedData}" \
     -resultBundlePath "$OUT/${name// /-}.xcresult" -parallel-testing-enabled NO \
-    -only-testing:DigiScopeUITests/ReviewModuleTests -only-testing:DigiScopeUITests/ReviewWiringTests test > "$log" 2>&1
+    -only-testing:DigiScopeUITests/ReviewModuleTests -only-testing:DigiScopeUITests/ReviewWiringTests \
+    -only-testing:DigiScopeUITests/ConnectorSelfTests test > "$log" 2>&1
   r=$?
-  grep -E "REVIEWUI|error:|Test Case .*(passed|failed)|\*\* TEST" "$log" | sed 's/^/  /' | sort -u
-  if [[ $r -eq 0 ]] && [[ $(grep -c "REVIEWUI .* PASS" "$log") -ge 6 ]]; then print "review-ui $type PASS ($log)"; else print "review-ui $type FAIL ($log)"; rc=1; fi
+  grep -E "REVIEWUI|CONNECTORSELFTEST|error:|Test Case .*(passed|failed)|\*\* TEST" "$log" | sed 's/^/  /' | sort -u
+  if [[ $r -eq 0 ]] && [[ $(grep -c "REVIEWUI .* PASS" "$log") -ge 7 ]]; then print "review-ui $type PASS ($log)"; else print "review-ui $type FAIL ($log)"; rc=1; fi
   # Keep the app's always-on log for correlation before the simulator is deleted.
   data=$(xcrun simctl get_app_container "$id" "$BUNDLE" data 2>/dev/null)
   [[ -d "$data/Documents/Diagnostics" ]] && cp -R "$data/Documents/Diagnostics" "$OUT/${name// /-}-Diagnostics" &&

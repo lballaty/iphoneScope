@@ -10,6 +10,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): renamed from MacRootView.swift; test entry
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05): the connector
+//               self-test's label (-diagConnectorSelfTest YES, UI tests only)
 //
 
 import SwiftUI
@@ -40,6 +42,13 @@ enum ReviewModule {
 /// The review module as the app's root screen.
 struct ReviewEntryView: View {
     var body: some View {
+        root.overlay(alignment: .bottom) {
+            // Review UI tests only (-diagConnectorSelfTest YES): the connector self-test's result.
+            if ConnectorSelfTest.requested { ConnectorSelfTestLabel().padding(.bottom, 2) }
+        }
+    }
+
+    @ViewBuilder private var root: some View {
         if let size = ReviewModule.testFrame {
             ReviewRootView()
                 .frame(width: size.width, height: size.height)

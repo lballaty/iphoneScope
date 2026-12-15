@@ -7,6 +7,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): role for the always-on log
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst and review UI tests show the review module (ReviewEntry.swift), never the camera
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05): starts the local connector with the review module (DigiScope/Connector)
 //
 
 import SwiftUI
@@ -40,6 +41,10 @@ struct ContentView: View {
             guard !ReviewModule.isRoot else {
                 DiagnosticsLog.shared.setRole(DeviceKind.isMac ? "Mac review" : "review test")
                 ReviewEntryView.logStart()
+                // Local connector for assistants on the Mac; on iPhone/iPad only its simulator self-test
+                // (DigiScope/Connector/ConnectorHost.swift).
+                ConnectorHost.startIfAvailable()
+                ConnectorSelfTest.shared.runIfRequested()
                 return
             }
             DiagnosticsLog.shared.setRole(DeviceKind.isPad ? "iPad remote" : isRemoteMode ? "remote" : "camera")
