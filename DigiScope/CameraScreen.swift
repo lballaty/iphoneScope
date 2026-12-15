@@ -382,6 +382,10 @@ struct CameraScreen: View {
                 // part but do not limit where a UIKit view takes touches, so it lay invisibly over the top bar and the
                 // panel and took their taps (field report 2026-12-15). The loupe's own surface covers the photo.
                 .allowsHitTesting(!loupe)
+                // Nor for accessibility: its enlarged frame lay over the top bar for VoiceOver and XCUITest too, so a
+                // tap on Setups was moved to the button's uncovered edge and landed on the loupe button (iPhone SE
+                // simulator, loupe bottom right, 2026-12-15). The loupe's own surface stands for the photo.
+                .accessibilityHidden(loupe)
                 .scaleEffect(loupe ? LoupeArea.magnification : 1,
                              anchor: loupe ? LoupeView.anchor(for: loupeArea, viewSize: previewSize) : .center)
                 // The loupe shows only inside the photo's own rectangle, never over the margins or
