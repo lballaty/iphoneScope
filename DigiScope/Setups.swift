@@ -408,8 +408,9 @@ extension CameraModel {
             }
             guard setups.configuration(named: config) != nil else {
                 CaptureDiagnostics.mark("setups: link not found – framing “\(name)” selected, from the \(from); its configuration “\(config)” does not exist, nothing loaded")
-                setupsNotice = "Configuration “\(config)” not found – nothing loaded"
-                show(setupsNotice!)
+                let notice: LocalizedStringResource = "Configuration “\(config)” not found – nothing loaded"
+                setupsNotice = notice.shown
+                show(notice)
                 return
             }
             CaptureDiagnostics.mark("setups: framing “\(name)” selected, from the \(from); loading its configuration “\(config)”")
@@ -458,8 +459,9 @@ extension CameraModel {
             return
         }
         if isCapturing || isRecording || isRepeating || countdown != nil {
-            let what = isRecording ? "recording" : (isRepeating ? "Repeat is running" : "taking a photo")
-            setupsProblem("Not loaded while \(what) – try again after it", from: from)
+            setupsProblem(isRecording ? "Not loaded while recording – try again after it"
+                          : isRepeating ? "Not loaded while Repeat is running – try again after it"
+                          : "Not loaded while taking a photo – try again after it", from: from)
             return
         }
         let c = named.configuration
@@ -526,8 +528,10 @@ extension CameraModel {
                 // "camera: exposure manual 0.01 s ISO 80" -> "exposure"
                 let items = failed.map { $0.split(separator: ":").last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? $0 }
                     .map { $0.split(separator: " ").first.map(String.init) ?? $0 }
-                self.setupsNotice = "“\(name)”: the camera did not take \(Array(Set(items)).sorted().joined(separator: ", ")) – load it again"
-                self.show(self.setupsNotice!)
+                // The items are the camera's own setting names (exposure, focus, …), in English.
+                let notice: LocalizedStringResource = "“\(name)”: the camera did not take \(Array(Set(items)).sorted().joined(separator: ", ")) – load it again"
+                self.setupsNotice = notice.shown
+                self.show(notice)
             }
             completion(failed)
         }
@@ -535,19 +539,20 @@ extension CameraModel {
 
     private func validNewName(_ name: String, existing: [String], kind: String) -> Bool {
         if name.isEmpty {
-            setupsProblem("Give the \(kind) a name", from: commandSource)
+            setupsProblem(kind == "framing" ? "Give the framing a name" : "Give the configuration a name", from: commandSource)
             return false
         }
         if existing.contains(where: { SetupLibrary.sameName($0, name) }) {
-            setupsProblem("A \(kind) called “\(name)” already exists", from: commandSource)
+            setupsProblem(kind == "framing" ? "A framing called “\(name)” already exists"
+                          : "A configuration called “\(name)” already exists", from: commandSource)
             return false
         }
         return true
     }
 
-    private func setupsProblem(_ text: String, from: String) {
-        CaptureDiagnostics.mark("setups: refused, from the \(from): \(text)")
-        setupsNotice = text
+    private func setupsProblem(_ text: LocalizedStringResource, from: String) {
+        CaptureDiagnostics.mark("setups: refused, from the \(from): \(text.english)")
+        setupsNotice = text.shown
         show(text)
     }
 }

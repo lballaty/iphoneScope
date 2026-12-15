@@ -47,6 +47,15 @@ enum TimelapseWriter {
             case .failed: return "the video could not be finished"
             }
         }
+
+        /// `userText` on screen, in the phone's language (userText stays English for the log).
+        var shownText: LocalizedStringResource {
+            switch self {
+            case .notEnoughPhotos: return LocalizedStringResource("it needs at least 2 photos", comment: "Why a timelapse was not made")
+            case .cannotStart: return LocalizedStringResource("the video could not be started", comment: "Why a timelapse was not made")
+            case .failed: return LocalizedStringResource("the video could not be finished", comment: "Why a timelapse was not made")
+            }
+        }
     }
 
     /// An error as "text (domain code; underlying domain code …)", so the log carries what failed, not only the

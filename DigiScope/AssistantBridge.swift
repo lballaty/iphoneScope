@@ -229,6 +229,6 @@ final class AssistantBridge: AssistantTarget {
 
     /// Shows a short note on this phone's screen (camera phone: also mirrored to its remote).
     func showOnScreen(_ text: String) {
-        camera?.show(text)
+        camera?.show(verbatim: text)  // The assistant's own English text (assistant texts are not translated yet)
     }
 }

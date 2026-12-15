@@ -586,7 +586,8 @@ final class CameraModel: NSObject, ObservableObject {
     private static let repeatKey = "repeatSettings"
     private var repeatRunID = 0
     /// Why the current run should stop; set by stopRepeat, read by the run loop.
-    private var repeatStopReason: String?
+    /// Why the run is stopping (shown on screen in the phone's language, logged in English).
+    private var repeatStopReason: LocalizedStringResource?
     /// Settings fixed when the run started.
     private var repeatRunSettings = RepeatSettings()
     /// The run's star trail (StarTrails.swift), when Repeat's Star trails is on (main; used on timelapseQueue).
@@ -1847,9 +1848,9 @@ final class CameraModel: NSObject, ObservableObject {
                     }
                     await MainActor.run {
                         if let error {
-                            self.warningMonitor.saveFailed("Video not saved – \(Self.reason(error))")
+                            self.warningMonitor.saveFailed("Video not saved – \(Self.shownReason(error))")
                         } else {
-                            self.show(String(format: "Saved video (%d:%02d)", seconds / 60, seconds % 60))
+                            self.show("Saved video (\(String(format: "%d:%02d", seconds / 60, seconds % 60)))")
                         }
                         self.warningMonitor.videoSkipped(skippedFrames)
                     }
@@ -2016,19 +2017,19 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// Ends the current run after the shot in progress (any thread). Photos taken are kept.
-    func stopRepeat(reason: String) {
+    func stopRepeat(reason: LocalizedStringResource) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.stopRepeat(reason: reason) }
             return
         }
         guard isRepeating, repeatStopReason == nil else { return }
         repeatStopReason = reason
-        CaptureDiagnostics.mark("repeat stop requested: \(reason)")
+        CaptureDiagnostics.mark("repeat stop requested: \(reason.english)")
     }
 
     /// The run loop. Returns why it ended.
     @MainActor
-    private func runRepeat(settings: RepeatSettings, delay: Int, runID: Int) async -> String {
+    private func runRepeat(settings: RepeatSettings, delay: Int, runID: Int) async -> LocalizedStringResource {
         if delay > 0 {
             for remaining in stride(from: delay, to: 0, by: -1) {
                 if let reason = repeatStopReason { countdown = nil; return reason }
@@ -2095,7 +2096,8 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     @MainActor
-    private func finishRepeat(runID: Int, reason: String) {
+    private func finishRepeat(runID: Int, reason shownReason: LocalizedStringResource) {
+        let reason = shownReason.english
         guard repeatRunID == runID, isRepeating else { return }
         let shots = repeatShots
         let settings = repeatRunSettings
@@ -2108,7 +2110,7 @@ final class CameraModel: NSObject, ObservableObject {
         repeatFrames = []
         batteryPercent = nil
         // Battery monitoring stays on: the on-screen battery warning needs it.
-        let photos = shots == 1 ? "1 photo" : "\(shots) photos"
+        let photos: LocalizedStringResource = "\(shots) photos"
         if let trail = trailRun {
             trailRun = nil
             // The setup record (the run's camera settings, Repeat with its shot count and interval) and location,
@@ -2131,7 +2133,7 @@ final class CameraModel: NSObject, ObservableObject {
                     CaptureDiagnostics.mark(error == nil ? "star trails saved (\(trail.added) photos)" : "star trails save failed: \(error ?? "")",
                                             level: error == nil ? .info : .error)
                     if let error {
-                        self.warningMonitor.saveFailed("Star trails not saved – \(Self.reason(error))")
+                        self.warningMonitor.saveFailed("Star trails not saved – \(Self.shownReason(error))")
                     } else if let problem = stamped.problem {
                         self.show("Star trails saved – setup not recorded: \(problem)")
                     }
@@ -2140,11 +2142,11 @@ final class CameraModel: NSObject, ObservableObject {
         }
 
         guard settings.timelapse else {
-            show("Repeat done (\(reason)): saved \(photos)")
+            show("Repeat done (\(shownReason)): saved \(photos)")
             return
         }
         guard frames.count >= 2 else {
-            show("Repeat done (\(reason)): saved \(photos); a timelapse needs at least 2")
+            show("Repeat done (\(shownReason)): saved \(photos); a timelapse needs at least 2")
             timelapseQueue.async { Self.removeFiles(frames) }
             return
         }
@@ -2183,7 +2185,7 @@ final class CameraModel: NSObject, ObservableObject {
                     await MainActor.run {
                         if let error {
                             self.show("Saved \(photos)")
-                            self.warningMonitor.saveFailed("Timelapse not saved – \(Self.reason(error))")
+                            self.warningMonitor.saveFailed("Timelapse not saved – \(Self.shownReason(error))")
                         } else {
                             self.show("Saved \(photos) + timelapse (\(RepeatSettings.clock(max(length, 1))))")
                         }
@@ -2194,7 +2196,7 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.endCapture(capture, outcome: "timelapse not made: \(error.localizedDescription)", level: .error)
                 DispatchQueue.main.async {
                     self.show("Saved \(photos)")
-                    self.warningMonitor.saveFailed("Timelapse not made – \((error as? TimelapseWriter.WriterError)?.userText ?? error.localizedDescription)")
+                    self.warningMonitor.saveFailed("Timelapse not made – \((error as? TimelapseWriter.WriterError)?.shownText ?? "\(error.localizedDescription)")")
                 }
             }
         }
@@ -2520,7 +2522,7 @@ final class CameraModel: NSObject, ObservableObject {
                         return
                     }
                     ShotHistory.shared.motion(peak: shot.motionPeak, moved: shot.moved)
-                    let success = !rawWanted ? "Saved to Photos"
+                    let success: LocalizedStringResource = !rawWanted ? "Saved to Photos"
                         : shot.raw != nil ? "Saved photo + RAW"
                         : "Saved photo – no RAW: RAW needs 1× zoom"
                     await self.finishAndSave([shot], adjustments: adjustments, setup: setup, success: shot.moved
@@ -2629,11 +2631,11 @@ final class CameraModel: NSObject, ObservableObject {
         let saveError = await PhotoLibrary.save([stacked])
         CaptureDiagnostics.mark(saveError == nil ? "stack saved" : "stack save failed: \(saveError ?? "")")
         if let saveError {
-            warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
+            warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {
             collectTimelapseFrame(data)
-            let saved = "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
-            show(outcome.setupProblem.map { "\(saved) – setup not recorded: \($0)" } ?? saved)
+            let saved: LocalizedStringResource = "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
+            if let problem = outcome.setupProblem { show("\(saved) – setup not recorded: \(problem)") } else { show(saved) }
         }
     }
 
@@ -2743,7 +2745,7 @@ final class CameraModel: NSObject, ObservableObject {
                 return
             }
             let kept = plan.keepsAll ? ranked : Array(ranked.prefix(plan.keep))
-            let success = plan.keepsAll ? "Saved all \(kept.count) of \(frames.count) (high speed)"
+            let success: LocalizedStringResource = plan.keepsAll ? "Saved all \(kept.count) of \(frames.count) (high speed)"
                 : "Saved sharpest \(kept.count) of \(frames.count) (high speed)"
             await self.finishAndSave(kept, adjustments: adjustments, setup: setup, success: success)
         }
@@ -2799,7 +2801,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Applies the picture adjustments, sends a review to the remote, saves to Photos.
     @MainActor
     private func finishAndSave(_ shots: [CapturedPhoto], adjustments: PictureSettings, setup: SetupRecord?,
-                               success: String, timelapse: Bool = true) async {
+                               success: LocalizedStringResource, timelapse: Bool = true) async {
         let settings = adjustments
         CaptureDiagnostics.mark("adjusting \(shots.count) photo(s) with picture \(settings.logText)")
         let context = processingContext
@@ -2836,19 +2838,39 @@ final class CameraModel: NSObject, ObservableObject {
         }.value
         if let outcome {
             // Sticky on-screen warning (both phones), not a message that disappears.
-            warningMonitor.saveFailed("Photo not saved – \(Self.reason(outcome))")
+            warningMonitor.saveFailed("Photo not saved – \(Self.shownReason(outcome))")
         } else {
             if let best, timelapse {
                 // Burst: the sharpest of the kept photos; Single: the photo. Not pre-capture frames.
                 collectTimelapseFrame(best)
             }
-            show(setupProblem.map { "\(success) – setup not recorded: \($0)" } ?? success)
+            if let problem = setupProblem { show("\(success) – setup not recorded: \(problem)") } else { show(success) }
         }
     }
 
     /// "Save failed: X" -> "X", for the shorter warning text.
     static func reason(_ message: String) -> String {
         message.hasPrefix("Save failed: ") ? String(message.dropFirst("Save failed: ".count)) : message
+    }
+
+    /// `reason` on screen: PhotoLibrary's English messages in the phone's language. The system's own error text
+    /// inside them is already in the phone's language.
+    static func shownReason(_ message: String) -> LocalizedStringResource {
+        let plain = reason(message)
+        switch plain {
+        case "Allow Photos access in Settings to save pictures":
+            return LocalizedStringResource("Allow Photos access in Settings to save pictures", comment: "Why a photo was not saved")
+        case "Allow Photos access in Settings to save videos":
+            return LocalizedStringResource("Allow Photos access in Settings to save videos", comment: "Why a video was not saved")
+        default:
+            let prefix = "Saving the video failed: "
+            if plain.hasPrefix(prefix) {
+                return LocalizedStringResource("Saving the video failed: \(String(plain.dropFirst(prefix.count)))",
+                                               comment: "The argument is the system's error text")
+            }
+            // The system's error text (or a test's fake one): shown as it is.
+            return "\(plain)"
+        }
     }
 
     /// Photo settings for one capture (sessionQueue). HEIC, like Apple's Camera app: Photos/iCloud
@@ -3289,14 +3311,24 @@ final class CameraModel: NSObject, ObservableObject {
             || lower.contains("different version") ? .error : .info
     }
 
-    private func report(_ text: String) {
-        log.error("\(text, privacy: .public)")
+    private func report(_ text: LocalizedStringResource) {
+        log.error("\(text.english, privacy: .public)")
         DispatchQueue.main.async { self.show(text) }
     }
 
-    /// Short on-screen message (both phones). Logged with the code path that raised it.
-    func show(_ text: String, file: String = #fileID, line: Int = #line) {
-        CaptureDiagnostics.mark("message shown: \(text)", level: Self.messageLevel(text), file: file, line: line)
+    /// Short on-screen message (both phones), in this phone's language; logged in English with the code path that
+    /// raised it. A literal passed here is translatable (Localizable.xcstrings).
+    func show(_ text: LocalizedStringResource, file: String = #fileID, line: Int = #line) {
+        show(shown: text.shown, english: text.english, file: file, line: line)
+    }
+
+    /// A message already in the phone's language (the system's own error texts, a text from the camera phone).
+    func show(verbatim text: String, file: String = #fileID, line: Int = #line) {
+        show(shown: text, english: text, file: file, line: line)
+    }
+
+    private func show(shown text: String, english: String, file: String, line: Int) {
+        CaptureDiagnostics.mark("message shown: \(english)", level: Self.messageLevel(english), file: file, line: line)
         message = text
         // 2 s: over the photo in full screen, a message must be brief (operator 2026-12-11 23:34).
         Task { @MainActor in

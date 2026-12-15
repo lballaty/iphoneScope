@@ -109,11 +109,11 @@ extension CameraModel {
         CaptureDiagnostics.mark(saveError == nil ? "lucky saved (\(saved.count) bytes)" : "lucky save failed: \(saveError ?? "")",
                                 level: saveError == nil ? .info : .error)
         if let saveError {
-            warningMonitor.saveFailed("Lucky photo not saved – \(Self.reason(saveError))")
+            warningMonitor.saveFailed("Lucky photo not saved – \(Self.shownReason(saveError))")
         } else {
             collectTimelapseFrame(saved)
-            let text = "Saved Lucky \(target.rawValue): best \(result.used.count) of \(summary.measured)"
-            show(stamped.problem.map { "\(text) – setup not recorded: \($0)" } ?? text)
+            let text: LocalizedStringResource = "Saved Lucky \(target.shownName): best \(result.used.count) of \(summary.measured)"
+            if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }
         }
     }
 

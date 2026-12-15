@@ -60,6 +60,24 @@ struct RepeatSettings: Codable, Equatable {
         return parts.joined(separator: " · ")
     }
 
+    /// The Shoot tab row on screen, in the phone's language (`summary` stays English for the log).
+    var shownSummary: LocalizedStringResource {
+        guard enabled else { return LocalizedStringResource("Off", comment: "Repeat: off") }
+        var parts = [String(localized: "Every \(Self.shownDuration(interval))", comment: "Repeat: interval, e.g. Every 10 s")]
+        if limitCount { parts.append(String(localized: "\(count) photos", comment: "Repeat: stop after this many photos")) }
+        if limitTime { parts.append(String(localized: "\(minutes) min", comment: "Repeat: stop after this many minutes")) }
+        if trails == true { parts.append(String(localized: "trails", comment: "Repeat: star trails are made")) }
+        return "\(parts.joined(separator: " · "))"
+    }
+
+    /// A duration on screen: 1 s, 30 s, 1 min, 1 min 30 s.
+    static func shownDuration(_ seconds: Int) -> LocalizedStringResource {
+        if seconds < 60 { return LocalizedStringResource("\(seconds) s", comment: "A duration in seconds") }
+        let m = seconds / 60, s = seconds % 60
+        return s == 0 ? LocalizedStringResource("\(m) min", comment: "A duration in minutes")
+            : LocalizedStringResource("\(m) min \(s) s", comment: "A duration in minutes and seconds")
+    }
+
     /// 1 s, 30 s, 1 min, 1 min 30 s, 15 min.
     static func duration(_ seconds: Int) -> String {
         if seconds < 60 { return "\(seconds) s" }

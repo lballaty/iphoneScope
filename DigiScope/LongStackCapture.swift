@@ -221,11 +221,21 @@ extension CameraModel {
         var taken = 0
         var combining: Task<String, Never>?
         var hotLogged = false
+        // `reason` in English for the log; `shownReason` the same on screen, in the phone's language.
         var reason = "all frames taken"
+        var shownReason: LocalizedStringResource = "all frames taken"
         for i in 1...total {
-            if let asked = longStackStopReason { reason = asked; break }
+            if let asked = longStackStopReason {
+                reason = asked
+                shownReason = LocalizedStringResource("stopped with the shutter", comment: "Why a long stack stopped")
+                break
+            }
             let t = thermal()
-            if t == .critical { reason = "phone too hot (thermal critical)"; break }
+            if t == .critical {
+                reason = "phone too hot (thermal critical)"
+                shownReason = LocalizedStringResource("phone too hot", comment: "Why a long stack stopped")
+                break
+            }
             if t == .serious, !hotLogged {
                 hotLogged = true
                 CaptureDiagnostics.mark("long stack: phone hot (thermal serious) at frame \(i); continuing, stops if critical", level: .warning)
@@ -233,14 +243,19 @@ extension CameraModel {
             updateBattery()
             if let b = batteryPercent, b <= batteryStop {
                 reason = "battery at \(b)% (stop at \(batteryStop)%)"
+                shownReason = LocalizedStringResource("battery at \(b)% (stop at \(batteryStop)%)", comment: "Why a long stack stopped")
                 break
             }
             let sofar = await stacker.snapshot()
             if sofar.skippedInARow >= Self.longStackMaxSkippedInARow {
                 // Say what happened for the way frames are lined up (it said "stars left the view" for night scenes).
+                let n = Self.longStackMaxSkippedInARow
                 reason = sofar.alignment == .stars
-                    ? "stars left the view (\(Self.longStackMaxSkippedInARow) frames in a row not matched)"
-                    : "the scene could not be lined up (\(Self.longStackMaxSkippedInARow) frames in a row)"
+                    ? "stars left the view (\(n) frames in a row not matched)"
+                    : "the scene could not be lined up (\(n) frames in a row)"
+                shownReason = sofar.alignment == .stars
+                    ? LocalizedStringResource("stars left the view (\(n) frames in a row not matched)", comment: "Why a long stack stopped")
+                    : LocalizedStringResource("the scene could not be lined up (\(n) frames in a row)", comment: "Why a long stack stopped")
                 break
             }
             burstProgress = i
@@ -249,6 +264,8 @@ extension CameraModel {
                 shot = try await takePhoto(raw: false, fast: true)
             } catch {
                 reason = "frame \(i) failed: \(error.localizedDescription)"
+                shownReason = LocalizedStringResource("frame \(i) failed: \(error.localizedDescription)",
+                                                      comment: "Why a long stack stopped; the argument is the system's error text")
                 CaptureDiagnostics.mark("long stack: \(reason)", level: .error)
                 break
             }
@@ -269,7 +286,7 @@ extension CameraModel {
         CaptureDiagnostics.mark("long stack SELF-CHECK \(counted ? "PASS" : "FAIL"): combined \(outcome.combined) + skipped \(skipped) = taken \(taken)",
                                 level: counted ? .info : .error)
         guard let firstData, let result = await stacker.result() else {
-            show("Stack: nothing combined (\(reason))")
+            show("Stack: nothing combined (\(shownReason))")
             return
         }
         let expected = outcome.frameMeans.isEmpty ? 0 : outcome.frameMeans.reduce(0, +) / Double(outcome.frameMeans.count)
@@ -300,11 +317,12 @@ extension CameraModel {
         CaptureDiagnostics.mark(saveError == nil ? "stack saved (long, \(outcome.combined) frames)" : "stack save failed: \(saveError ?? "")",
                                 level: saveError == nil ? .info : .error)
         if let saveError {
-            warningMonitor.saveFailed("Stack photo not saved – \(Self.reason(saveError))")
+            warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {
             collectTimelapseFrame(saved)
-            let text = "Saved stack of \(outcome.combined)\(reason == "all frames taken" ? "" : " – stopped: \(reason)")"
-            show(stamped.problem.map { "\(text) – setup not recorded: \($0)" } ?? text)
+            let text: LocalizedStringResource = reason == "all frames taken" ? "Saved stack of \(outcome.combined)"
+                : "Saved stack of \(outcome.combined) – stopped: \(shownReason)"
+            if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }
         }
     }
 }

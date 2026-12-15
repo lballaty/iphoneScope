@@ -64,7 +64,7 @@ extension CameraModel {
         }
         if let problem = DarkFrames.problem(mean: mean), !acceptAnyway {
             CaptureDiagnostics.mark("dark SELF-CHECK FAIL: \(problem); not kept", level: .warning)
-            show("Not kept: \(problem)")
+            show("Not kept: too bright for a dark frame (average \(ShownNumber.fixed(mean, decimals: 3)), at most \(ShownNumber.fixed(DarkFrames.maxMean, decimals: 2))): cap the scope and try again")
             return
         }
         CaptureDiagnostics.mark(String(format: "dark SELF-CHECK %@: average %.4f (at most %.2f with the scope capped)",
@@ -75,7 +75,7 @@ extension CameraModel {
             try DarkFrames.save(master, info: info, context: context, in: DarkFrames.folder())
             darkFrame = info
             CaptureDiagnostics.mark("dark frames kept: \(info.summary), \(width)x\(height), average \(String(format: "%.4f", mean))")
-            show("Dark frames kept: \(info.summary)")
+            show("Dark frames kept: \(info.shownSummary)")
         } catch {
             CaptureDiagnostics.mark("dark frames not kept: \(error.localizedDescription)", level: .error)
             show("Dark frames could not be kept: \(error.localizedDescription)")
