@@ -11,6 +11,7 @@
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): peer name set
 # Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): remote's Photos location
 #               from the file (FileLocation.swift with the camera's writer CaptureGeo.swift)
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, -05/-06): shutter rules; timelapse writer
 HERE="${0:A:h}"
 APP="$HERE/../../DigiScope"
 DIR="$(mktemp -d)"
@@ -22,7 +23,8 @@ for name source test mode in \
   "Siri/Shortcuts text rules" AssistantText.swift+DiagnosticsText.swift AssistantTextTests.swift library \
   "link peer name (63-byte MCPeerID limit)" PeerName.swift PeerNameTests.swift library \
   "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+SetupRecord.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \
-  "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library; do
+  "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library \
+  "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library; do
   # Several app files are joined with "+".
   srcs=("${(@s:+:)source}"); paths=(); missing=0
   for s in $srcs; do paths+=("$APP/$s"); [[ -f "$APP/$s" ]] || missing=1; done

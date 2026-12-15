@@ -28,6 +28,8 @@
 //               their setup record and location; Lucky and long stack get the press's trigger for theirs
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): shutter rules in
 //               ShutterRules.swift; pre-capture's live frames never hold the shutter and are taken once each
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): timelapse writer stages
+//               logged; the screen says why without error codes
 //
 
 import AVFoundation
@@ -2162,7 +2164,8 @@ final class CameraModel: NSObject, ObservableObject {
                 .appendingPathComponent("DigiScope-timelapse-\(UUID().uuidString).mov")
             let started = Date()
             let result = Result(catching: { try TimelapseWriter.write(photos: frames, fps: fps, to: url, context: context,
-                                                                         metadata: timelapseMetadata) })
+                                                                         metadata: timelapseMetadata,
+                                                                         progress: { CaptureDiagnostics.mark($0, capture: capture) }) })
             Self.removeFiles(frames)
             switch result {
             case .success(let video):
@@ -2190,7 +2193,7 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.endCapture(capture, outcome: "timelapse not made: \(error.localizedDescription)", level: .error)
                 DispatchQueue.main.async {
                     self.show("Saved \(photos)")
-                    self.warningMonitor.saveFailed("Timelapse not made – \(error.localizedDescription)")
+                    self.warningMonitor.saveFailed("Timelapse not made – \((error as? TimelapseWriter.WriterError)?.userText ?? error.localizedDescription)")
                 }
             }
         }
