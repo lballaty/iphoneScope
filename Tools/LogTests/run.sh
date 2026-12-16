@@ -25,7 +25,8 @@ for name source test mode in \
   "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+SetupRecord.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \
   "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library \
   "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library \
-  "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library; do
+  "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library \
+  "app version and build date (About)" AppVersion.swift AppVersionTests.swift library; do
   # Several app files are joined with "+".
   srcs=("${(@s:+:)source}"); paths=(); missing=0
   for s in $srcs; do paths+=("$APP/$s"); [[ -f "$APP/$s" ]] || missing=1; done

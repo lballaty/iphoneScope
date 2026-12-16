@@ -43,6 +43,9 @@ enum ReviewModule {
 
 /// The review module as the app's root screen.
 struct ReviewEntryView: View {
+    /// The Mac's "About justScope" menu item (AboutView.swift).
+    @ObservedObject private var about = AboutPresenter.shared
+
     var body: some View {
         root.overlay(alignment: .bottom) {
             // Review UI tests only: the connector self-test's result (-diagConnectorSelfTest YES) and the approval
@@ -50,6 +53,7 @@ struct ReviewEntryView: View {
             if ConnectorSelfTest.requested { ConnectorSelfTestLabel().padding(.bottom, 2) }
             if UserDefaults.standard.bool(forKey: "diagConnectorApprovalDemo") { ConnectorDemoLabel().padding(.bottom, 2) }
         }
+        .sheet(isPresented: $about.isShown) { AboutView(openedFrom: "Mac") }
     }
 
     @ViewBuilder private var root: some View {

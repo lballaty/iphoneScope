@@ -93,10 +93,8 @@ final class DiagnosticsLog: NSObject {
     private var lastBatteryState: String?
 
     private override init() {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info["CFBundleVersion"] as? String ?? "?"
-        appVersion = "\(version) (\(build))"
+        // "1.0 (5), built 2026-12-16 21:40 UTC" (AppVersion.swift): a sent log names the exact build.
+        appVersion = AppVersion.current.logText
         var system = utsname()
         uname(&system)
         let machine = withUnsafeBytes(of: &system.machine) { raw in

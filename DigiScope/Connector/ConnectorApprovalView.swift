@@ -33,18 +33,19 @@ struct ConnectorApprovalView: View {
     private func card(_ r: ConnectorApprovalRequest) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Label {
-                Text(Self.question(r))
+                // Translated where it is made (String(localized:)), so shown as it is.
+                Text(verbatim: Self.question(r))
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("connector.approval.question")
             } icon: {
                 Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
             }
-            Text(Self.photoText(r))
+            Text(verbatim: Self.photoText(r))
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("connector.approval.photo")
-            Text(Self.consequence(r))
+            Text(verbatim: Self.consequence(r))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

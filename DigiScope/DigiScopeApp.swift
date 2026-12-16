@@ -36,7 +36,10 @@ struct DigiScopeApp: App {
             ContentView()
         }
         #if targetEnvironment(macCatalyst)
-        .commands { ReviewCommands() }
+        .commands {
+            ReviewCommands()
+            AboutCommands()
+        }
         #endif
         .onChange(of: scenePhase) { _, phase in
             let name: String

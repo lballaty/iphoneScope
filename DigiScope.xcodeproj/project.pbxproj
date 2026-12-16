@@ -76,6 +76,7 @@
 				D1000000000000000000C002 /* Sources */,
 				D1000000000000000000C001 /* Frameworks */,
 				D1000000000000000000C003 /* Resources */,
+				D1000000000000000000C004 /* Stamp build date */,
 			);
 			buildRules = (
 			);
@@ -168,6 +169,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		D1000000000000000000C004 /* Stamp build date */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Stamp build date";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/build-date-stamp.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The About screen shows the build date (AppVersion.swift): stamped into the built Info.plist at every build.\nset -e\nPLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nSTAMP=$(date -u '+%Y-%m-%d %H:%M UTC')\n/usr/libexec/PlistBuddy -c \"Delete :JustScopeBuildDate\" \"$PLIST\" 2>/dev/null || true\n/usr/libexec/PlistBuddy -c \"Add :JustScopeBuildDate string $STAMP\" \"$PLIST\"\necho \"$STAMP\" > \"${DERIVED_FILE_DIR}/build-date-stamp.txt\"\necho \"justScope build date stamped: $STAMP\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		D1000000000000000000C002 /* Sources */ = {

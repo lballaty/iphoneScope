@@ -424,6 +424,9 @@
         }
       }
     },
+    "%lld more waiting after this one." : {
+      "comment" : "Approval card: other assistant requests queued behind this one."
+    },
     "%lld of %lld" : {
       "comment" : "Review: photo number of the photos shown\nVoiceOver: position of a choice in a row of choices",
       "localizations" : {
@@ -1184,6 +1187,7 @@
         }
       }
     },
+    "About" : {},
     "About 10 MB more per photo" : {
       "localizations" : {
         "cs" : {
@@ -1206,6 +1210,7 @@
         }
       }
     },
+    "About justScope" : {},
     "Action" : {},
     "Adapter" : {
       "comment" : "Framing field: the phone adapter on the eyepiece",
@@ -1229,6 +1234,9 @@
           }
         }
       }
+    },
+    "Add this to the file .gemini/settings.json in your home folder (inside \"mcpServers\" if it already has one), then start Gemini CLI again." : {
+      "comment" : "Connector setup steps for Gemini CLI. The file name is not translated."
     },
     "After 10 seconds" : {},
     "After 2 seconds" : {},
@@ -1299,6 +1307,15 @@
           }
         }
       }
+    },
+    "Allow" : {
+      "comment" : "Approval card button: let the assistant do it."
+    },
+    "Allow %@ to change this photo?" : {
+      "comment" : "Approval card question. The placeholder is an assistant's name, e.g. Claude or ChatGPT."
+    },
+    "Allow %@ to revert this photo to its original?" : {
+      "comment" : "Approval card question. The placeholder is an assistant's name, e.g. Claude or ChatGPT."
     },
     "Allow Photos access in Settings to save pictures" : {
       "comment" : "Why a photo was not saved",
@@ -1389,6 +1406,12 @@
           }
         }
       }
+    },
+    "Allowed by you" : {
+      "comment" : "Assistant request result: you allowed it."
+    },
+    "Allowed, but failed" : {
+      "comment" : "Assistant request result."
     },
     "Allow…" : {
       "localizations" : {
@@ -1572,6 +1595,10 @@
         }
       }
     },
+    "Assistants" : {
+      "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope."
+    },
+    "Assistants…" : {},
     "At infinity" : {},
     "Auto" : {
       "comment" : "White balance mode: the camera sets it",
@@ -1800,6 +1827,8 @@
         }
       }
     },
+    "Build" : {},
+    "Built" : {},
     "Burst" : {
       "comment" : "Shooting mode: several photos per press",
       "localizations" : {
@@ -2887,6 +2916,12 @@
         }
       }
     },
+    "Copied" : {
+      "comment" : "Shown after the setup text was copied."
+    },
+    "Copy" : {
+      "comment" : "Button: copy the setup text."
+    },
     "Crop and straighten" : {
       "localizations" : {
         "cs" : {
@@ -3311,6 +3346,9 @@
         }
       }
     },
+    "Deleting, sharing and sending photos are never available to assistants. Reverting an edit always asks you here first." : {
+      "comment" : "Footer under the assistants screen's status."
+    },
     "Detail" : {
       "localizations" : {
         "cs" : {
@@ -3406,7 +3444,11 @@
         }
       }
     },
+    "Don't allow" : {
+      "comment" : "Approval card button: refuse the assistant's request."
+    },
     "Done" : {
+      "comment" : "Assistant request result: done.",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -3611,6 +3653,7 @@
         }
       }
     },
+    "Edge protection" : {},
     "Edit" : {
       "localizations" : {
         "cs" : {
@@ -3855,6 +3898,9 @@
         }
       }
     },
+    "Every edit on this photo is removed and it goes back to the original in Photos." : {
+      "comment" : "Approval card: what reverting does."
+    },
     "Expo" : {
       "comment" : "Control panel tab: exposure (short, five tabs share the width)",
       "localizations" : {
@@ -4011,6 +4057,9 @@
           }
         }
       }
+    },
+    "Failed" : {
+      "comment" : "Assistant request result: allowed but failed."
     },
     "Fast shutter" : {
       "localizations" : {
@@ -4802,6 +4851,12 @@
         }
       }
     },
+    "In ChatGPT, open Settings, then MCP servers, then Add server. Choose STDIO, paste this as the command, save, then choose Restart." : {
+      "comment" : "Connector setup steps for the ChatGPT Mac app. Settings, MCP servers, Add server, STDIO and Restart are ChatGPT's own names, in English."
+    },
+    "In Claude, choose Settings, then Developer, then Edit Config. Add this to the file (inside \"mcpServers\" if it already has one), save it, then quit Claude and open it again." : {
+      "comment" : "Connector setup steps for Claude Desktop. Settings, Developer and Edit Config are Claude's own menu names, in English."
+    },
     "In use" : {
       "localizations" : {
         "cs" : {
@@ -5045,6 +5100,9 @@
         }
       }
     },
+    "Last requests" : {
+      "comment" : "Section header: the last 20 assistant requests."
+    },
     "Leave full screen" : {
       "localizations" : {
         "cs" : {
@@ -5088,6 +5146,9 @@
           }
         }
       }
+    },
+    "Let assistants on this Mac use justScope" : {
+      "comment" : "Switch on the assistants screen."
     },
     "Light and colour" : {
       "localizations" : {
@@ -5138,6 +5199,9 @@
           }
         }
       }
+    },
+    "Listening: assistants on this Mac can reach justScope." : {
+      "comment" : "Assistants screen state."
     },
     "Live picture slow (%lld fps) – phone busy or hot" : {
       "localizations" : {
@@ -6664,6 +6728,12 @@
         }
       }
     },
+    "No answer in %lld s counts as Don't allow." : {
+      "comment" : "Countdown on the assistant approval card."
+    },
+    "No answer: not done" : {
+      "comment" : "Assistant request result: the question timed out."
+    },
     "No back wide camera found" : {
       "localizations" : {
         "cs" : {
@@ -6796,6 +6866,9 @@
         }
       }
     },
+    "No requests yet." : {
+      "comment" : "Assistants screen: no assistant has asked anything yet."
+    },
     "No video was recorded" : {
       "localizations" : {
         "cs" : {
@@ -6906,6 +6979,9 @@
           }
         }
       }
+    },
+    "Not allowed by you" : {
+      "comment" : "Assistant request result: you chose Don't allow."
     },
     "Not connected to the camera phone" : {
       "localizations" : {
@@ -7022,6 +7098,15 @@
           }
         }
       }
+    },
+    "Not listening: %@" : {
+      "comment" : "Assistants screen state when listening failed; the detail is technical."
+    },
+    "Not listening: assistants connect to justScope on a Mac." : {
+      "comment" : "Assistants screen state on iPhone and iPad."
+    },
+    "Not listening: this build can't share a folder with its helper. That comes with the signed Mac app." : {
+      "comment" : "Assistants screen state in an unsigned build (no App Group)."
     },
     "Not loaded while Repeat is running – try again after it" : {
       "localizations" : {
@@ -7268,6 +7353,9 @@
         }
       }
     },
+    "Off: assistants can't reach justScope." : {
+      "comment" : "Assistants screen state."
+    },
     "On the centre" : {},
     "Open Settings" : {
       "localizations" : {
@@ -7487,6 +7575,20 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografia não guardada – %@"
+          }
+        }
+      }
+    },
+    "Photo of %@ pixels, date unknown" : {
+      "comment" : "Approval card: which photo, when its date is unknown."
+    },
+    "Photo taken %@, %@ pixels" : {
+      "comment" : "Approval card: which photo. First placeholder: date and time; second: width × height.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo taken %1$@, %2$@ pixels"
           }
         }
       }
@@ -8185,6 +8287,7 @@
         }
       }
     },
+    "Quote the version and build when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {},
     "RAW" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -8548,6 +8651,21 @@
           }
         }
       }
+    },
+    "Refused" : {
+      "comment" : "Assistant request result."
+    },
+    "Refused: bad request" : {
+      "comment" : "Assistant request result."
+    },
+    "Refused: not for assistants" : {
+      "comment" : "Assistant request result: delete, share or send."
+    },
+    "Refused: stopped" : {
+      "comment" : "Assistant request result: refused because of Stop."
+    },
+    "Refused: unknown request" : {
+      "comment" : "Assistant request result."
     },
     "Reject" : {
       "localizations" : {
@@ -8991,6 +9109,9 @@
         }
       }
     },
+    "Resume" : {
+      "comment" : "Button: let assistants use justScope again after Stop."
+    },
     "Revert to Original" : {
       "localizations" : {
         "cs" : {
@@ -9122,6 +9243,12 @@
           }
         }
       }
+    },
+    "Run this in Terminal." : {
+      "comment" : "Connector setup step for Claude Code."
+    },
+    "Run this in Terminal. Or, in Antigravity, open Customizations, then Installed, then MCP Servers, and add a server with this command." : {
+      "comment" : "Connector setup steps for Google Antigravity. Customizations, Installed and MCP Servers are Antigravity's own names, in English."
     },
     "Saturn" : {},
     "Save" : {
@@ -10114,6 +10241,9 @@
         }
       }
     },
+    "Set up an assistant" : {
+      "comment" : "Section header on the assistants screen."
+    },
     "Set: %@K, tint %@" : {
       "localizations" : {
         "cs" : {
@@ -10897,6 +11027,9 @@
     },
     "Starts Repeat (interval shooting with the Repeat settings) or stops the run. Photos already taken are kept." : {},
     "Starts a video (switching to Video mode if needed) or stops the one recording. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
+    "Status" : {
+      "comment" : "Section header on the assistants screen."
+    },
     "Steadiness" : {
       "localizations" : {
         "cs" : {
@@ -10987,6 +11120,12 @@
         }
       }
     },
+    "Stop all assistants" : {
+      "comment" : "Approval card: refuse this and every waiting request, and stop assistants."
+    },
+    "Stop all assistants now" : {
+      "comment" : "Button: refuse every assistant request at once."
+    },
     "Stop at battery" : {
       "localizations" : {
         "cs" : {
@@ -11052,6 +11191,9 @@
           }
         }
       }
+    },
+    "Stopped: every assistant request is refused until you resume." : {
+      "comment" : "Shown on the assistants screen after Stop was pressed."
     },
     "Storage almost full (%@ free)" : {
       "localizations" : {
@@ -11706,6 +11848,9 @@
         }
       }
     },
+    "The photo is changed in Photos." : {
+      "comment" : "Approval card: what the change does."
+    },
     "The selected configuration is not changed." : {
       "localizations" : {
         "cs" : {
@@ -11771,6 +11916,9 @@
           }
         }
       }
+    },
+    "This build doesn't contain the helper yet. It comes with the signed Mac app; until then these steps won't connect." : {
+      "comment" : "Note on the assistants screen when the helper program is missing."
     },
     "This phone's battery" : {
       "comment" : "Battery warning on the remote: its own battery",
@@ -12149,6 +12297,7 @@
         }
       }
     },
+    "Unknown" : {},
     "Unlock AE" : {
       "localizations" : {
         "cs" : {
@@ -12260,6 +12409,7 @@
       }
     },
     "Venus" : {},
+    "Version" : {},
     "Video" : {
       "comment" : "Shooting mode",
       "localizations" : {
@@ -13161,6 +13311,7 @@
         }
       }
     },
+    "by SearchingFool Publishing" : {},
     "by iOS" : {
       "comment" : "Why the camera paused: iOS paused it, no reason given",
       "localizations" : {
@@ -13751,6 +13902,9 @@
           }
         }
       }
+    },
+    "justScope only gives you the text to copy. It never changes another app's settings." : {
+      "comment" : "Footer under the setup steps on the assistants screen."
     },
     "lucky imaging" : {},
     "lucky mode" : {},

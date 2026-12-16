@@ -76,7 +76,8 @@ struct ConnectorScreen: View {
 
     private var statusSection: some View {
         Section {
-            Label { Text(stateText).fixedSize(horizontal: false, vertical: true) } icon: {
+            // stateText, setup.steps and decisionText are translated where they are made (String(localized:)).
+            Label { Text(verbatim: stateText).fixedSize(horizontal: false, vertical: true) } icon: {
                 Image(systemName: center.state == .listening ? "dot.radiowaves.left.and.right" : "pause.circle")
                     .foregroundStyle(center.state == .listening ? .green : .secondary)
             }
@@ -156,7 +157,7 @@ struct ConnectorScreen: View {
             ForEach(ConnectorSetupText.all(helper: center.helperPath)) { setup in
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(setup.steps)
+                        Text(verbatim: setup.steps)
                             .font(.footnote)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(verbatim: setup.snippet)
@@ -207,12 +208,12 @@ struct ConnectorScreen: View {
                         HStack {
                             Text(verbatim: r.tool).font(.callout.monospaced())
                             Spacer(minLength: 4)
-                            Text(r.time, style: .time).font(.caption).foregroundStyle(.secondary)
+                            Text(r.time, style: .time).font(.caption).foregroundStyle(.secondary) // l10n-exempt: a clock time, formatted by the system in the phone's language
                         }
                         HStack {
                             Text(verbatim: r.client).font(.caption)
                             Text(verbatim: "·").font(.caption).foregroundStyle(.secondary)
-                            Text(Self.decisionText(r)).font(.caption).foregroundStyle(Self.isRefused(r) ? .red : .secondary)
+                            Text(verbatim: Self.decisionText(r)).font(.caption).foregroundStyle(Self.isRefused(r) ? .red : .secondary)
                         }
                     }
                     .accessibilityElement(children: .combine)

@@ -45,6 +45,8 @@ struct RemoteScreen: View {
     @State private var showSetups = false
     /// "Save photos on" (PhotoDestinationView.swift); the setting is held by the camera phone.
     @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    /// About: version, build and build date (AppVersion.swift).
+    @State private var showAbout = false
     @ObservedObject private var transfer = PhotoTransferService.shared
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
@@ -167,6 +169,9 @@ struct RemoteScreen: View {
             let was = timerSeconds
             timerSeconds = load.seconds
             CaptureDiagnostics.mark("setups: timer \(CameraConfiguration.timerLabel(load.seconds)) set on the remote by a loaded configuration (was \(CameraConfiguration.timerLabel(was)))")
+        }
+        .sheet(isPresented: $showAbout) {
+            AboutView(openedFrom: DeviceKind.isPad ? "iPad remote" : "remote")
         }
         .sheet(isPresented: $showPhotoDestination) {
             PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
@@ -545,6 +550,7 @@ struct RemoteScreen: View {
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
                 }
+                Button("About justScope", systemImage: "info.circle") { showAbout = true }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }

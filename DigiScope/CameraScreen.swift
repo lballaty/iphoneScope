@@ -46,6 +46,8 @@ struct CameraScreen: View {
     @State private var tapPoint: CGPoint?
     /// "Save photos on" (PhotoDestinationView.swift).
     @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    /// About: version, build and build date (AppVersion.swift).
+    @State private var showAbout = false
     @ObservedObject private var transfer = PhotoTransferService.shared
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
@@ -194,6 +196,9 @@ struct CameraScreen: View {
             }
             .sheet(isPresented: $showPhotoDestination) {
                 PhotoDestinationSheet(from: "camera phone")
+            }
+            .sheet(isPresented: $showAbout) {
+                AboutView(openedFrom: "camera phone")
             }
             .fullScreenCover(isPresented: $showReviewModule) {
                 ReviewRootView(device: .cameraPhone, onClose: { showReviewModule = false })
@@ -662,6 +667,7 @@ struct CameraScreen: View {
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
+                Button("About justScope", systemImage: "info.circle") { showAbout = true }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
