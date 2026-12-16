@@ -3,8 +3,9 @@
 // Description: Focus aid (build 5): a live sharpness number for the loupe's area, with the best value since the
 //              last reset, shown on both phones.
 //              - FocusMeter.measure(): the area's sharpness (gradient energy over the squared mean brightness, after
-//                a light smoothing: blur never changes the mean, so the number falls steadily with blur in any scene,
-//                and it ignores brightness changes and sensor noise), and, when the brightest thing in the area is a
+//                a light smoothing and with sensor noise's share taken off: blur never changes the mean, so the number
+//                falls steadily with blur in any scene and ignores brightness changes), its mean brightness (so a
+//                caller can tell a change of light from a change of focus), and, when the brightest thing in the area is a
 //                star, its size: the width at half its peak brightness (from the star's brightness-weighted spread,
 //                pixels of the live frame). Smaller star = better focus; higher number = better focus.
 //                (Lucky's per-frame score divides by the object's signal instead: right for ranking frames of one
@@ -47,34 +48,58 @@ enum FocusMeter {
     static let minStarContrast: Float = 0.08
 
     /// Sharpness and star size of an area (any extent; it is measured at its own resolution, at most 512 px).
-    static func measure(_ area: CIImage, context: CIContext) -> (score: Float, starSize: Float?)? {
+    static func measure(_ area: CIImage, context: CIContext) -> (score: Float, starSize: Float?, brightness: Float)? {
         let e = area.extent
-        guard e.width >= 8, e.height >= 8, e.width.isFinite else { return nil }
+        guard e.width >= 8, e.height >= 8, e.width.isFinite, e.height.isFinite else { return nil }
         let scale = min(1, 512 / max(e.width, e.height))
         let w = Int(e.width * scale), h = Int(e.height * scale)
         let g = LuckyImaging.grey(area, rect: e, scale: scale, width: w, height: h, context: context)
-        let background = LuckyImaging.percentile(g, 0.2)
-        let star = starSize(g, width: w, height: h, background: background)
-        return (sharpness(g, width: w, height: h), star.map { $0 / Float(scale) })
+        guard let reading = measureGrey(g, width: w, height: h) else { return nil }
+        return (reading.score, reading.starSize.map { $0 / Float(scale) }, reading.brightness)
     }
 
-    /// Mean gradient energy over the squared mean brightness (x1000), after a 3x3 smoothing.
+    /// The same measurement for already-linear grayscale pixels, including synthetic Mac frames.
+    static func measureGrey(_ g: [Float], width w: Int, height h: Int) -> (score: Float, starSize: Float?, brightness: Float)? {
+        guard w >= 4, h >= 4, g.count == w * h else { return nil }
+        let background = LuckyImaging.percentile(g, 0.2)
+        let star = starSize(g, width: w, height: h, background: background)
+        return (sharpness(g, width: w, height: h), star, g.reduce(0, +) / Float(g.count))
+    }
+
+    /// Mean gradient energy over the squared mean brightness (x1000), after a 3x3 smoothing, with sensor noise's
+    /// share taken off. (Gradient over variance was tried on 2026-12-12 and dropped: large-scale shading dominated the
+    /// variance, so a daytime texture hardly changed with blur and a star field rose again at strong blur.)
     static func sharpness(_ g: [Float], width w: Int, height h: Int) -> Float {
         guard w >= 4, h >= 4 else { return 0 }
         let s = LuckyImaging.boxSmooth(g, width: w, height: h)
         var gradient: Double = 0, sum: Double = 0, n = 0.0
+        // Distance of each pixel to its 3x3 mean, kept per tile of an 8 x 8 grid.
+        let tiles = 8
+        var residual = [[Float]](repeating: [], count: tiles * tiles)
         for y in 1..<(h - 1) {
             for x in 1..<(w - 1) {
                 let i = y * w + x
                 let gx = Double(s[i + 1] - s[i - 1]), gy = Double(s[i + w] - s[i - w])
                 gradient += gx * gx + gy * gy
                 sum += Double(s[i])
+                residual[min(tiles - 1, y * tiles / h) * tiles + min(tiles - 1, x * tiles / w)].append(abs(g[i] - s[i]))
                 n += 1
             }
         }
         let mean = sum / n
         guard mean > 1e-4 else { return 0 }
-        return Float(gradient / n / (mean * mean) * 1000)
+        // Sensor noise adds gradient energy that does not scale with brightness, so in a dark scene a brightness change
+        // moved the number (scope focus helper Mac check 2026-12-12: 134% on a star field dimmed to 60%). Its share is
+        // estimated from the picture and taken off. Noise level: the median distance to the 3x3 mean (that distance has
+        // 8/9 of the noise's variance) in the quietest quarter of the tiles, where there is sky or plain background and
+        // no detail to mistake for noise. White noise of variance v gives 24/81 v of gradient energy after the 3x3 mean
+        // and the central differences. What is left in a very dark star field still moves with the light (about 20%
+        // for 60% brightness), so callers watch `brightness` as well (FocusHelperTracker restarts on a change of light).
+        let tileNoise = residual.filter { !$0.isEmpty }.map { Double(LuckyImaging.percentile($0, 0.5)) / 0.6745 }.sorted()
+        let mad = tileNoise.isEmpty ? 0 : tileNoise[tileNoise.count / 4]
+        let noiseVariance = mad * mad * 9 / 8
+        let signal = max(0, gradient / n - 24.0 / 81.0 * noiseVariance)
+        return Float(signal / (mean * mean) * 1000)
     }
 
     /// Width at half brightness of the brightest spot, if it is a star (small, standing out, not cut by the edge).

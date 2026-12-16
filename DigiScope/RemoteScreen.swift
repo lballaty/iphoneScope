@@ -33,10 +33,23 @@ struct RemoteScreen: View {
     private var nightMode: Bool { link.remoteState?.nightMode ?? localNightMode }
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
-    @AppStorage("remoteLoupe") private var loupe = false
     /// Focus peaking on this phone's live picture, computed here from the received frames (per phone).
     @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
     @StateObject private var remotePeaking = RemotePeaking()
+    /// The loupe as chosen; the scope focus helper holds it on while it runs here (`loupe` below).
+    @AppStorage("remoteLoupe") private var savedLoupe = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var scopeFocusSound = false
+    @State private var scopeFocusHaptic = false
+    private var localScopeFocus: ScopeFocusState? {
+        let state = link.remoteState?.scopeFocus
+        return link.connectedPeer != nil && state?.owner == .remote ? state : nil
+    }
+    private var loupe: Bool {
+        get { localScopeFocus != nil || savedLoupe }
+        nonmutating set { if localScopeFocus == nil { savedLoupe = newValue } }
+    }
+    private var loupeBinding: Binding<Bool> { Binding(get: { loupe }, set: { loupe = $0 }) }
     /// Where this remote's loupe looks (movable, 2026-12-11); saved when a move ends, sent on connect.
     @State private var loupeArea = LoupeArea(text: UserDefaults.standard.string(forKey: RemoteScreen.loupeAreaKey) ?? "")
     static let loupeAreaKey = "remoteLoupeArea"
@@ -252,10 +265,22 @@ struct RemoteScreen: View {
         }
         .onDisappear {
             AssistantBridge.shared.detachRemote(link)
+            if localScopeFocus != nil { link.send(.setScopeFocus(false)) }
             link.exposureAnalysisEnabled = false
             battery.stop()
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
+        .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
+                                     sound: scopeFocusSound, haptic: scopeFocusHaptic))
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, localScopeFocus != nil { link.send(.setScopeFocus(false)) }
+        }
+        .onChange(of: scopeFocusSound) { _, on in
+            CaptureDiagnostics.mark("focus helper: sound \(on ? "on" : "off") (remote)")
+        }
+        .onChange(of: scopeFocusHaptic) { _, on in
+            CaptureDiagnostics.mark("focus helper: haptic \(on ? "on" : "off") (remote)")
+        }
         .onChange(of: loupe) { _, on in
             LoupeLog.toggled(on, area: loupeArea, phone: "remote")
             sendLoupe()
@@ -312,7 +337,8 @@ struct RemoteScreen: View {
         ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { openPhotoIcon() },
-                     onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil)
+                     onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil,
+                     scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
     }
@@ -345,6 +371,10 @@ struct RemoteScreen: View {
     private func picture(_ state: RemoteState) -> some View {
         VStack(spacing: 0) {
             pictureWithOverlays(state)
+            if let localScopeFocus {
+                ScopeFocusStrip(state: localScopeFocus,
+                                done: fullScreen || panelTab != "Focus" ? { link.send(.setScopeFocus(false)) } : nil)
+            }
             // Status, warnings, the Enhanced button and messages: below the photo, never on it
             // (operator 2026-12-11 23:34–23:36). In full screen there is no room: see the overlays.
             if !fullScreen {
@@ -438,7 +468,7 @@ struct RemoteScreen: View {
         }
         .overlay(alignment: .bottom) {
             if fullScreen {
-                FullScreenControls(state: state, loupe: $loupe, peaking: $peaking,
+                FullScreenControls(state: state, loupe: loupeBinding, peaking: $peaking,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
                                    onExit: { fullScreenChoice = false },
                                    onToggleEnhanced: toggleEnhanced)
@@ -533,6 +563,7 @@ struct RemoteScreen: View {
             .disabled(link.connectedPeer == nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
+            .disabled(localScopeFocus != nil)
             // Made here, outside the menu, so the controls test finds them without opening it.
             let night = ControlProbe.binding("Night mode", Binding(get: { nightMode }, set: { on in
                 localNightMode = on

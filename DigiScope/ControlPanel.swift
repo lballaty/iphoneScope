@@ -49,6 +49,10 @@ struct ControlPanel: View {
     /// Build 6: opens the review module (a photos symbol in the same slot when there is no thumbnail).
     /// Nil where review is not allowed (ReviewRouting.swift), so the slot stays empty there.
     var onOpenReview: (() -> Void)? = nil
+    /// Scope focus helper (FocusHelperUI.swift): which phone runs it, and its sound and vibration switches.
+    var scopeFocusOwner: ScopeFocusOwner = .camera
+    var scopeFocusSound: Binding<Bool> = .constant(false)
+    var scopeFocusHaptic: Binding<Bool> = .constant(false)
 
     @AppStorage("panelTab") private var tab: Tab = .focus
     /// Focus peaking on this phone's live picture (per phone; the screens act on it).
@@ -246,7 +250,7 @@ struct ControlPanel: View {
             return c
         }
         return ZStack(alignment: .top) {
-            copy().focusPanel
+            copy { $0.scopeFocus = nil }.focusPanel
             copy { $0.isManualExposure = false }.exposurePanel
             copy { $0.isManualExposure = true }.exposurePanel
             copy { $0.whiteBalance = .auto }.colourPanel(.whiteBalance)
@@ -266,6 +270,17 @@ struct ControlPanel: View {
     // MARK: Focus
 
     private var focusPanel: some View {
+        VStack(spacing: 10) {
+            if state.scopeFocus == nil {
+                phoneFocusControls
+            }
+            if state.scopeFocusSupported == true {
+                scopeFocusControls
+            }
+        }
+    }
+
+    private var phoneFocusControls: some View {
         VStack(spacing: 10) {
             ValueSlider(title: "Focus", value: Double(state.lensPosition), range: 0...1,
                         label: { ShownNumber.fixed($0, decimals: 3) }) {
@@ -311,6 +326,27 @@ struct ControlPanel: View {
             }
             .controlSize(.small)
         }
+    }
+
+    private var scopeFocusControls: some View {
+        HStack {
+            let active = state.scopeFocus != nil
+            Button(active ? "Done" : "Scope focus",
+                   action: ControlProbe.action(active ? "Scope focus Done" : "Scope focus", scope: probeScope) {
+                send(.setScopeFocus(!active))
+            })
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
+            Spacer(minLength: 0)
+            if state.scopeFocus?.owner == scopeFocusOwner {
+                Toggle("Sound", isOn: ControlProbe.binding("Scope focus Sound", scope: probeScope, scopeFocusSound))
+                    .accessibilityIdentifier("scopeFocusSound")
+                Toggle("Haptic", isOn: ControlProbe.binding("Scope focus Haptic", scope: probeScope, scopeFocusHaptic))
+                    .accessibilityIdentifier("scopeFocusHaptic")
+            }
+        }
+        .font(.caption)
+        .controlSize(.small)
     }
 
     /// The lens only stops at positions 1/255 apart and goes to the next one at or above what is

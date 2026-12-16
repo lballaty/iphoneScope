@@ -661,6 +661,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func stop() {
+        stopScopeFocus(source: "camera stopped")
         // A recording in progress is finished and saved, not lost; a Repeat run ends (its photos
         // are already saved) and still makes its timelapse.
         stopRecording()
@@ -729,7 +730,11 @@ final class CameraModel: NSObject, ObservableObject {
     func currentSettings() -> SavedCameraSettings {
         var s = SavedCameraSettings()
         s.zoom = Double(zoom)
-        s.lockedLensPosition = isFocusLocked ? lensPosition : nil
+        if scopeFocusTicket != nil {
+            s.lockedLensPosition = scopeFocusSavedLens
+        } else {
+            s.lockedLensPosition = isFocusLocked ? lensPosition : nil
+        }
         if isManualExposure {
             s.manualDuration = exposureDuration
             s.manualISO = iso
@@ -1307,6 +1312,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// 0 = closest, 1 = furthest the lens can go.
     func setLensPosition(_ position: Float) {
+        guard scopeFocusTicket == nil else { return }
         let clamped = max(0, min(1, position))
         lensPosition = clamped
         isManualFocus = true
@@ -1373,6 +1379,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// tap never moves the focus: it only sets the exposure there (if the setting includes
     /// exposure and exposure isn't manual) and says focus was kept.
     func tapToFocus(atDevicePoint point: CGPoint) {
+        if scopeFocusTicket != nil {
+            let meterExposure = tapAction != .focusOnly && !isManualExposure
+            CaptureDiagnostics.mark("focus helper: tap kept lens locked; exposure \(meterExposure ? "metered" : "unchanged") (asked by \(commandSource))")
+            if meterExposure { exposeAt(point) }
+            return
+        }
         if tapAction == .exposureOnly {
             if isManualExposure {
                 CaptureDiagnostics.mark(String(format: "tap at %.2f,%.2f (exposure only): exposure is manual, nothing set", point.x, point.y))
@@ -1402,6 +1414,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Single-shot autofocus (and, with `exposure`, auto-exposure unless manual) at a point; both
     /// lock once settled.
     func focusAndLock(atDevicePoint point: CGPoint, exposure: Bool = true) {
+        guard scopeFocusTicket == nil else { return }
         isManualFocus = false
         let manual = isManualExposure || !exposure
         CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f%@ (asked by %@)", point.x, point.y,
@@ -1479,6 +1492,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Back to continuous auto focus and exposure.
     func unlock() {
+        guard scopeFocusTicket == nil else { return }
         CaptureDiagnostics.mark("focus and exposure back to continuous auto (asked by \(commandSource))")
         isManualFocus = false
         withDevice { d in
@@ -1490,6 +1504,167 @@ final class CameraModel: NSObject, ObservableObject {
             if d.isExposureModeSupported(.continuousAutoExposure) {
                 if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = centre }
                 d.exposureMode = .continuousAutoExposure
+            }
+        }
+    }
+
+    // MARK: - Scope focus
+
+    @Published private(set) var scopeFocus: ScopeFocusState?
+    private var scopeFocusTicket: UUID?
+    private var scopeFocusOwner: ScopeFocusOwner?
+    private var scopeFocusSavedLens: Float?
+    private var scopeFocusStopping = false
+    private var scopeFocusLastReading = Date.distantPast
+    private var scopeFocusHintAt = Date.distantPast
+    private var scopeFocusShownHint: FocusHint?
+    // The device and its previous focus mode belong to sessionQueue.
+    private var scopeFocusPreviousMode: AVCaptureDevice.FocusMode?
+    // The sampling state belongs to frameQueue.
+    private var scopeFocusFrames: (ticket: UUID, owner: ScopeFocusOwner)?
+    private var scopeFocusFrameAt = Date.distantPast
+    private var scopeFocusCameraArea = LoupeArea.centre
+    private var scopeFocusMeasuredArea: LoupeArea?
+    private var scopeFocusTracker = FocusHelperTracker()
+
+    private func startScopeFocus(owner: ScopeFocusOwner, source: String) {
+        guard case .running = status, scopeFocusTicket == nil, !snapshot.isBusy, !isRecording, !isRepeating else {
+            CaptureDiagnostics.mark("focus helper: start refused, camera unavailable, busy, or helper in use (asked by \(source))")
+            show("Scope focus needs a running, idle camera")
+            return
+        }
+        let ticket = UUID()
+        scopeFocusTicket = ticket
+        scopeFocusOwner = owner
+        scopeFocusSavedLens = isFocusLocked ? lensPosition : nil
+        sessionQueue.async {
+            guard let d = self.device, d.isFocusModeSupported(.locked) else {
+                DispatchQueue.main.async { self.scopeFocusStartFailed(ticket, source: source, reason: "lens lock unavailable") }
+                return
+            }
+            do {
+                try d.lockForConfiguration()
+                let previous = d.focusMode
+                self.scopeFocusPreviousMode = previous
+                self.autofocusGeneration.withLock { $0 += 1 }
+                self.autofocusScanRunning.withLock { $0 = false }
+                if previous != .locked { d.focusMode = .locked }
+                let heldLens = d.lensPosition
+                d.unlockForConfiguration()
+                DispatchQueue.main.async {
+                    guard self.scopeFocusTicket == ticket, !self.scopeFocusStopping else { return }
+                    self.scopeFocusSavedLens = previous == .locked ? heldLens : nil
+                    self.scopeFocus = ScopeFocusState(owner: owner)
+                    self.scopeFocusLastReading = Date()
+                    self.scopeFocusHintAt = .distantPast
+                    self.scopeFocusShownHint = nil
+                    CaptureDiagnostics.mark(String(format: "focus helper: on, lens %.3f locked (previous %@, asked by %@)",
+                                                   heldLens, Self.focusModeName(previous), source))
+                    self.frameQueue.async {
+                        self.scopeFocusTracker.reset()
+                        self.scopeFocusMeasuredArea = nil
+                        self.scopeFocusFrameAt = .distantPast
+                        self.scopeFocusFrames = (ticket, owner)
+                    }
+                    self.checkScopeFocusFrames(ticket)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.scopeFocusStartFailed(ticket, source: source, reason: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func scopeFocusStartFailed(_ ticket: UUID, source: String, reason: String) {
+        guard scopeFocusTicket == ticket, !scopeFocusStopping else { return }
+        scopeFocusTicket = nil
+        scopeFocusOwner = nil
+        CaptureDiagnostics.mark("focus helper: could not lock lens (asked by \(source)): \(reason)", level: .error)
+        show("Scope focus could not lock the lens")
+    }
+
+    func stopScopeFocus(source: String) {
+        guard let ticket = scopeFocusTicket, !scopeFocusStopping else { return }
+        scopeFocusStopping = true
+        frameQueue.async { self.scopeFocusFrames = nil }
+        sessionQueue.async {
+            let previous = self.scopeFocusPreviousMode
+            do {
+                if let previous, let d = self.device {
+                    try d.lockForConfiguration()
+                    if d.focusMode != previous { d.focusMode = previous }
+                    d.unlockForConfiguration()
+                }
+                self.scopeFocusPreviousMode = nil
+            } catch {
+                DispatchQueue.main.async {
+                    guard self.scopeFocusTicket == ticket else { return }
+                    self.scopeFocusStopping = false
+                    self.scopeFocus?.reading = nil
+                    self.scopeFocus?.awaitingFrames = true
+                    CaptureDiagnostics.mark("focus helper: could not restore focus (asked by \(source)): \(error.localizedDescription)", level: .error)
+                    self.show("Focus could not be restored. Tap Done to retry.")
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                guard self.scopeFocusTicket == ticket else { return }
+                self.scopeFocusStopping = false
+                self.scopeFocus = nil
+                self.scopeFocusOwner = nil
+                self.scopeFocusTicket = nil
+                CaptureDiagnostics.mark("focus helper: off, restored \(previous.map(Self.focusModeName) ?? "unchanged") (asked by \(source))")
+            }
+        }
+    }
+
+    func setScopeFocusCameraArea(_ area: LoupeArea) {
+        frameQueue.async { self.scopeFocusCameraArea = area }
+    }
+
+    private func checkScopeFocusFrames(_ ticket: UUID) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.scopeFocusTicket == ticket, self.scopeFocus != nil, !self.scopeFocusStopping else { return }
+            if Date().timeIntervalSince(self.scopeFocusLastReading) >= 3, self.scopeFocus?.awaitingFrames == false {
+                self.scopeFocus?.awaitingFrames = true
+                self.scopeFocus?.reading = nil
+                CaptureDiagnostics.mark("focus helper: no readings for 3 s", level: .error)
+            }
+            self.checkScopeFocusFrames(ticket)
+        }
+    }
+
+    private func measureScopeFocus(_ frame: CIImage, at now: Date) {
+        guard let active = scopeFocusFrames else { return }
+        scopeFocusFrameAt = now
+        let area = active.owner == .remote ? streamLoupeArea : scopeFocusCameraArea
+        if let old = scopeFocusMeasuredArea, abs(area.x - old.x) > 0.01 || abs(area.y - old.y) > 0.01 {
+            scopeFocusTracker.reset()
+            scopeFocusMeasuredArea = nil
+        }
+        if scopeFocusMeasuredArea == nil { scopeFocusMeasuredArea = area }
+        guard let sample = FocusMeter.measure(frame.cropped(to: area.cropRect(in: frame.extent)), context: ciContext)
+        else { return }
+        let previousBest = scopeFocusTracker.best
+        let reading = scopeFocusTracker.add(score: Double(sample.score), starSize: sample.starSize.map(Double.init),
+                                            brightness: Double(sample.brightness))
+        let lightChanged = scopeFocusTracker.restartedForLight != nil
+        DispatchQueue.main.async {
+            guard self.scopeFocusTicket == active.ticket, !self.scopeFocusStopping else { return }
+            if self.scopeFocus?.awaitingFrames == true {
+                CaptureDiagnostics.mark("focus helper: readings resumed")
+            }
+            self.scopeFocusLastReading = Date()
+            self.scopeFocus = ScopeFocusState(owner: active.owner, reading: reading)
+            if lightChanged { CaptureDiagnostics.mark("focus helper: light changed, restarted best and trend") }
+            if reading.best > 0, reading.best != previousBest {
+                CaptureDiagnostics.mark(String(format: "focus helper: held best %.3f (%@)", reading.best, active.owner.rawValue))
+            }
+            if reading.hint != self.scopeFocusShownHint, now.timeIntervalSince(self.scopeFocusHintAt) >= 0.5 {
+                self.scopeFocusShownHint = reading.hint
+                self.scopeFocusHintAt = now
+                CaptureDiagnostics.mark("focus helper: hint \(reading.hint.rawValue) (\(active.owner.rawValue))")
             }
         }
     }
@@ -1586,6 +1761,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
         withDevice { d in
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
+            self.frameQueue.async { self.scopeFocusTracker.reset() }
         }
     }
 
@@ -1699,7 +1875,7 @@ final class CameraModel: NSObject, ObservableObject {
         // 2026-12-10).
         let testing = Self.settingsTestRunning
         if testing { CaptureDiagnostics.mark("settings test: trigger would have fired, ignored") }
-        guard !testing, isArmed, !isBusy, !isRecording, !isRepeating, case .running = status else {
+        guard !testing, scopeFocusTicket == nil, isArmed, !isBusy, !isRecording, !isRepeating, case .running = status else {
             // Not taken (busy or disarmed meanwhile): let the detector look again.
             frameQueue.async {
                 self.detectCooldownUntil = Date()
@@ -1995,6 +2171,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// Starts a run in the current photo mode. delay: timer before the first shot only, or
     /// steadyDelay to wait for the phone to be still before every shot.
     func startRepeat(delay: Int) {
+        if scopeFocusTicket != nil {
+            show("Finish Scope focus before starting Repeat")
+            return
+        }
         guard !isRepeating, !isRecording, !isBusy, case .running = status else {
             CaptureDiagnostics.mark("repeat start ignored (busy, recording or already running)")
             return
@@ -2282,6 +2462,10 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        if scopeFocusTicket != nil {
+            show("Finish Scope focus before shooting")
+            return
+        }
         if isRecording {
             stopRecording()
             return
@@ -3132,7 +3316,9 @@ final class CameraModel: NSObject, ObservableObject {
             darkProgress: darkProgress,
             stackFrames: stackFrames,
             isLongStacking: isLongStacking,
-            lastShot: lastShot
+            lastShot: lastShot,
+            scopeFocusSupported: true,
+            scopeFocus: scopeFocus
         )
     }
 
@@ -3190,6 +3376,12 @@ final class CameraModel: NSObject, ObservableObject {
             }
         case .setRepeat(let settings): setRepeat(settings)
         case .setLensPosition(let value): setLensPosition(value)
+        case .setScopeFocus(let on):
+            if on {
+                startScopeFocus(owner: source == "camera phone" ? .camera : .remote, source: source)
+            } else {
+                stopScopeFocus(source: source)
+            }
         case .focusAtInfinity: focusAtInfinity()
         case .setTapAction(let action): setTapAction(action)
         case .setBurst(let shots, let keep): setBurst(BurstSettings(shots: shots, keep: keep))
@@ -3239,7 +3431,16 @@ final class CameraModel: NSObject, ObservableObject {
         case .setPreviewEnhanced(let on): setViewEnhanced(on)
         case .setNightMode(let on): setNightMode(on)
         case .setScreenDark(let on): setScreenDark(on)
-        case .setups(let action): handleSetup(action)
+        case .setups(let action):
+            switch action {
+            case .loadConfiguration, .selectFraming:
+                if scopeFocusTicket != nil {
+                    show("Finish Scope focus before loading a setup")
+                    return
+                }
+            default: break
+            }
+            handleSetup(action)
         case .controlsTestStep(let id, let check): controlsTestStep(id, check: check, source: source)
         }
     }
@@ -3305,6 +3506,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Start or stop streaming the live picture to a connected remote.
     func setStreaming(_ on: Bool) {
+        if !on, scopeFocusOwner == .remote { stopScopeFocus(source: "remote disconnected") }
         frameQueue.async {
             self.streamEnabled = on
             self.awaitingAck = false
@@ -3453,7 +3655,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         }
         let hot = Self.pausesViewEnhancement(frameThermal)
         let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive)
-        let wantDetect = detectSensitivity != .off && now >= detectCooldownUntil
+        let wantDetect = scopeFocusFrames == nil && detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
         let wantLocal = localEnhanced && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
@@ -3473,7 +3675,10 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let peaking = peakingSink == nil ? nil : peakingRequest.withLock { $0 }
         let wantPeaking = peaking != nil && frameTime.isFinite
             && frameTime - lastPeaking >= 1 / (FocusPeaking.rate / (hot ? 2 : 1)) - 0.005
-        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil || wantPeaking,
+        // Scope focus helper: 5 readings a second while it runs (ScopeFocus / FocusHelper.swift).
+        let wantScopeFocus = scopeFocusFrames != nil && now.timeIntervalSince(scopeFocusFrameAt) >= 0.2
+        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil || wantPeaking
+                || wantScopeFocus,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
@@ -3522,6 +3727,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 if let problem = peakingTally.problem { CaptureDiagnostics.mark("log self-check: \(problem)", level: .error) }
             }
         }
+
+        if wantScopeFocus { measureScopeFocus(frame, at: now) }
 
         if wantDetect {
             lastDetect = now

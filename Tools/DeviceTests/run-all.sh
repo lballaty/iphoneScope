@@ -18,7 +18,7 @@ if [[ ${1:-} == --framing-simulator ]]; then
 fi
 
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe peaking shutter overlays lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -55,6 +55,7 @@ for t in ${=ONLY}; do
     regression) zsh "$HERE/regression.sh" ;;
     settings) zsh "$HERE/settings.sh" ;;
     controls) zsh "$HERE/controls.sh" ;;
+    focushelper) zsh "$HERE/focushelper.sh" ;;
     loupe) zsh "$HERE/loupe.sh" ;;
     peaking) zsh "$HERE/peaking.sh" || result peaking FAIL "check exited before completion ($?)" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
@@ -78,7 +79,7 @@ for t in ${=ONLY}; do
     script:*) zsh "${t#script:}" ;;
     # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
