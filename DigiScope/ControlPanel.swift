@@ -155,8 +155,10 @@ struct ControlPanel: View {
         .accessibilityLabel("More settings")
         .accessibilityValue(hiddenChanges.map(\.shown).joined(separator: ", "))
         .accessibilityIdentifier("more")
-        // Held to a 44 × 44 pt tap area by HitCheck's size check (both forms; the symbol is narrow).
-        .hitCheckTarget(compact ? "More… symbol" : "More…", minimumTapArea: true, enabled: !sizingCopy)
+        // Takes taps over at least 44 × 44 pt without growing the row (both forms are 28 pt tall, the symbol about
+        // 30 pt wide), leaving 1 pt of the gap to the row's left (6 pt beside the symbol, 8 pt beside the text);
+        // HitCheck's size check holds it to that.
+        .minimumTapArea(compact ? "More… symbol" : "More…", leadingRoom: compact ? 5 : 7, enabled: !sizingCopy)
     }
 
     /// What in this tab's card is not at its default (nil: nothing), for the mark (VoiceOver) and the log.

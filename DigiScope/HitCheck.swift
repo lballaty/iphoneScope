@@ -31,7 +31,7 @@ final class HitCheckReport {
 @MainActor
 enum HitCheck {
     /// The least tap area, both ways (Apple's Human Interface Guidelines).
-    static let minimumTap: CGFloat = 44
+    nonisolated static let minimumTap: CGFloat = 44
     /// Registered controls and their tap areas in screen (window) coordinates.
     private static var frames: [String: CGRect] = [:]
     /// Controls held to the 44 × 44 pt minimum.
@@ -118,14 +118,62 @@ extension View {
     func hitCheckTarget(_ name: String, minimumTapArea: Bool = false, enabled: Bool = true) -> some View {
         modifier(HitCheckTarget(name: name, minimumTapArea: minimumTapArea, enabled: enabled))
     }
+
+    /// Takes taps over at least 44 × 44 pt around the control without changing its drawn size or the layout: the
+    /// tap area reaches past the drawn edges (at most `leadingRoom` to the left, the gap to the neighbour there;
+    /// the rest to the right and equally up and down), and HitCheck checks that area. For a control in a row that has
+    /// no room to grow (the Shoot tab's More…, 28 pt tall, its "…" form about 30 pt wide; 2026-12-16).
+    func minimumTapArea(_ name: String, leadingRoom: CGFloat = .infinity, enabled: Bool = true) -> some View {
+        modifier(MinimumTapArea(name: name, leadingRoom: leadingRoom, enabled: enabled))
+    }
 }
 
-/// Registers only while the control is on screen: a ViewThatFits measures the forms it does not show (the Shoot tab's
-/// More… text beside its "…" symbol), and a frame reported from that measuring would be checked as if shown.
+/// How far a tap area reaches past a control's drawn edges so it is at least 44 × 44 pt.
+struct TapOutsets: Equatable {
+    var leading: CGFloat = 0, trailing: CGFloat = 0, vertical: CGFloat = 0
+
+    init() {}
+    init(size: CGSize, leadingRoom: CGFloat) {
+        let dx = max(0, HitCheck.minimumTap - size.width)
+        leading = min(dx / 2, max(0, leadingRoom))
+        trailing = dx - leading
+        vertical = max(0, HitCheck.minimumTap - size.height) / 2
+    }
+
+    func apply(to rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX - leading, y: rect.minY - vertical,
+               width: rect.width + leading + trailing, height: rect.height + 2 * vertical)
+    }
+}
+
+/// The control's rectangle reaching past its edges by the outsets (its tap area).
+private struct OutsetRectangle: Shape {
+    let outsets: TapOutsets
+    func path(in rect: CGRect) -> Path { Path(outsets.apply(to: rect)) }
+}
+
+private struct MinimumTapArea: ViewModifier {
+    let name: String
+    let leadingRoom: CGFloat
+    let enabled: Bool
+    @State private var size: CGSize = .zero
+
+    func body(content: Content) -> some View {
+        let outsets = TapOutsets(size: size, leadingRoom: leadingRoom)
+        content
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size = $0 }
+            .contentShape(OutsetRectangle(outsets: outsets))
+            .modifier(HitCheckTarget(name: name, minimumTapArea: true, enabled: enabled, outsets: outsets))
+    }
+}
+
+/// Registers only while the control is shown (onAppear to onDisappear), with its tap area: the drawn frame, or the
+/// larger area of minimumTapArea.
 private struct HitCheckTarget: ViewModifier {
     let name: String
     let minimumTapArea: Bool
     let enabled: Bool
+    var outsets = TapOutsets()
     @State private var shown = false
     @State private var frame: CGRect?
 
@@ -138,15 +186,20 @@ private struct HitCheckTarget: ViewModifier {
         content
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { new in
                 frame = new
-                if shown { MainActor.assumeIsolated { HitCheck.register(name, frame: new, requireMinimum: minimumTapArea) } }
+                if shown { register(new) }
             }
+            .onChange(of: outsets) { if shown, let frame { register(frame) } }
             .onAppear {
                 shown = true
-                if let frame { MainActor.assumeIsolated { HitCheck.register(name, frame: frame, requireMinimum: minimumTapArea) } }
+                if let frame { register(frame) }
             }
             .onDisappear {
                 shown = false
                 MainActor.assumeIsolated { HitCheck.unregister(name) }
             }
+    }
+
+    private func register(_ drawn: CGRect) {
+        MainActor.assumeIsolated { HitCheck.register(name, frame: outsets.apply(to: drawn), requireMinimum: minimumTapArea) }
     }
 }
