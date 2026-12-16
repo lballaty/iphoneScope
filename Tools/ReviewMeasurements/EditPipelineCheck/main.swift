@@ -16,7 +16,7 @@
 //                swiftc -O -o /tmp/editpipeline-check Tools/ReviewMeasurements/EditPipelineCheck/main.swift \
 //                  DigiScope/Review/PhotoEditPipeline.swift DigiScope/Review/ReviewRenderer.swift \
 //                  DigiScope/SetupRecord.swift DigiScope/CaptureGeo.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
-//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/DiagnosticsText.swift
+//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/EdgeProtection.swift DigiScope/DiagnosticsText.swift
 //                /tmp/editpipeline-check
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14

@@ -11,7 +11,7 @@
 //              Build and run (from the repo root; output folder outside git):
 //                swiftc -O -o /tmp/geocheck Tools/StabilizeMeasurements/CaptureGeoCheck/main.swift \
 //                  DigiScope/CaptureGeo.swift DigiScope/SetupRecord.swift DigiScope/ImageMotionMeter.swift \
-//                  DigiScope/PhotoTools.swift DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift \
+//                  DigiScope/PhotoTools.swift DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/EdgeProtection.swift \
 //                  DigiScope/DiagnosticsText.swift
 //                /tmp/geocheck /tmp/geocheck-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)

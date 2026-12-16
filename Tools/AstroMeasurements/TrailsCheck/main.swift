@@ -10,7 +10,8 @@
 //              Build and run (from the repo root):
 //                swiftc -O -o /tmp/trails-check Tools/AstroMeasurements/TrailsCheck/main.swift DigiScope/StarTrails.swift \
 //                  DigiScope/StarStack.swift DigiScope/DarkFrames.swift DigiScope/LuckyImaging.swift \
-//                  DigiScope/PhotoStacker.swift DigiScope/PhotoTools.swift DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift
+//                  DigiScope/PhotoStacker.swift DigiScope/PhotoTools.swift DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift \
+//                  DigiScope/EdgeProtection.swift
 //                /tmp/trails-check
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-12

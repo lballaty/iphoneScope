@@ -33,7 +33,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 deps=()
-for f in SetupRecord CaptureGeo ImageMotionMeter PhotoTools PictureFilter HazeFilter DiagnosticsText; do deps+="$ROOT/DigiScope/$f.swift"; done
+for f in SetupRecord CaptureGeo ImageMotionMeter PhotoTools PictureFilter HazeFilter EdgeProtection DiagnosticsText; do deps+="$ROOT/DigiScope/$f.swift"; done
 xcrun swiftc -O -o "$OUT/make-review-photos" "$HERE/MakeTestPhotos/main.swift" $deps || exit 2
 "$OUT/make-review-photos" "$OUT/photos" || exit 2
 

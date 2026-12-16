@@ -1,0 +1,55 @@
+#!/bin/zsh
+# File: Tools/run-mac-checks.sh
+# Description: Every self-contained Mac check in one run (no phone, no simulator, no signing): the log tests, each
+#              measurement check built from the app's own source files, and the two connector suites. Each check
+#              is built with the source list from its own header, run, and reported PASS or FAIL; the run fails if
+#              any check fails or does not build. Checks that need real photos or material (SetupRecordCheck,
+#              LuckyStackPrototype, SharpnessMeasures) and the photo generator (MakeTestPhotos) are not run here.
+#              Usage (from anywhere): zsh Tools/run-mac-checks.sh [name …]   e.g. "FocusPeakingCheck LogTests"
+#              Results: one line per check, then a summary; build and run output in a temporary folder (printed).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-16)
+# Created: 2026-12-16
+ROOT="${0:A:h:h}"
+cd "$ROOT" || exit 2
+OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
+mkdir -p "$OUT/geocheck-out" "$OUT/edge-out"
+D=DigiScope
+# PictureFilter.swift needs EdgeProtection.swift (edge protection, merged 2026-12-16): every check below that
+# compiles the picture filter lists both.
+# name | sources besides the check's own folder (app files) | extra arguments for the run
+CHECKS=(
+  "AstroMeasurements/FocusAidCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
+  "AstroMeasurements/FocusHelperCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusHelper.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
+  "AstroMeasurements/LuckyImagingCheck|$D/LuckyImaging.swift $D/LuckyRunner.swift $D/PhotoStacker.swift|"
+  "AstroMeasurements/NightViewCheck|$D/BrightView.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
+  "AstroMeasurements/StarStackCheck|$D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
+  "AstroMeasurements/TrailsCheck|$D/StarTrails.swift $D/StarStack.swift $D/DarkFrames.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift|"
+  "EdgeProtectionCheck|$D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/PhotoTools.swift|$OUT/edge-out"
+  "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
+  "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
+  "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"
+  "StabilizeMeasurements/FocusPeakingCheck|$D/FocusPeaking.swift|"
+  "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"
+  "StabilizeMeasurements/ImageMotionMeterCheck|$D/ImageMotionMeter.swift|"
+)
+WANT=("$@")
+wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }
+pass=0; fail=0; failed=()
+report() { # name ok detail
+  if [[ $2 == 1 ]]; then echo "PASS $1"; pass=$((pass + 1)); else echo "FAIL $1: $3"; fail=$((fail + 1)); failed+=($1); fi
+}
+for entry in $CHECKS; do
+  parts=("${(@s:|:)entry}"); dir=${parts[1]}; name=${dir:t}
+  wanted $name || continue
+  bin="$OUT/$name"
+  if ! xcrun swiftc -O -o "$bin" Tools/$dir/*.swift ${=parts[2]} > "$OUT/$name-build.log" 2>&1; then
+    report $name 0 "did not build ($OUT/$name-build.log)"; continue
+  fi
+  if "$bin" ${=parts[3]} > "$OUT/$name.log" 2>&1; then report $name 1; else report $name 0 "exit $? ($OUT/$name.log)"; fi
+done
+for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnector/test.sh" "MacConnector|Tools/MacConnector/test.sh"; do
+  parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
+  if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
+done
+echo "Mac checks: $pass passed, $fail failed${failed:+ (${failed[*]})}; output $OUT"
+[[ $fail -eq 0 ]]

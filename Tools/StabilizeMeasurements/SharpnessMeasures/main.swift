@@ -8,7 +8,7 @@
 //              Design/Stabilize-Tremor-and-Shimmer.md). Not part of the app.
 //              Build and run (from the repo root; keep the test material out of git):
 //                swiftc -O -o /tmp/sharpness Tools/StabilizeMeasurements/SharpnessMeasures/main.swift \
-//                  DigiScope/PhotoTools.swift DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift
+//                  DigiScope/PhotoTools.swift DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/EdgeProtection.swift
 //                /tmp/sharpness <folder with stack-frame-<n>-camera.heic> 7 18
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
