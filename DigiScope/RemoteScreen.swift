@@ -371,10 +371,18 @@ struct RemoteScreen: View {
     private func picture(_ state: RemoteState) -> some View {
         VStack(spacing: 0) {
             pictureWithOverlays(state)
-            if let localScopeFocus {
-                ScopeFocusStrip(state: localScopeFocus,
-                                done: fullScreen || panelTab != "Focus" ? { link.send(.setScopeFocus(false)) } : nil)
-            }
+                // The scope focus helper's strip lies over the bottom of the photo, like the focus aid's reading: as a
+                // row of its own it shrank and moved the photo whenever the helper started (device suite 2026-12-16,
+                // iPad 628x838 -> 606x808; the layout check fails a photo that moves).
+                .overlay(alignment: .bottom) {
+                    if let localScopeFocus {
+                        ScopeFocusStrip(state: localScopeFocus,
+                                        done: fullScreen || panelTab != "Focus" ? { link.send(.setScopeFocus(false)) } : nil)
+                            .background(.black.opacity(0.6))
+                            .padding(.bottom, fullScreen ? 96 : 0)
+                            .photoOverlay("focus helper", userOpened: true)
+                    }
+                }
             // Status, warnings, the Enhanced button and messages: below the photo, never on it
             // (operator 2026-12-11 23:34–23:36). In full screen there is no room: see the overlays.
             if !fullScreen {
