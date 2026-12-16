@@ -327,6 +327,21 @@ final class CameraModel: NSObject, ObservableObject {
     private var lastLocalFrame = Date.distantPast
     /// Called on frameQueue with each adjusted live-view frame for this phone's screen.
     var localFrameSink: ((CGImage) -> Void)?
+    /// Focus peaking on this phone's screen (FocusPeaking.swift): what to mark, nil = off (any queue).
+    struct PeakingRequest: Equatable {
+        /// The loupe's area in portrait picture coordinates (0...1, origin top-left); nil = whole picture.
+        var crop: CGRect?
+        /// Night mode: a dark rim around the marks.
+        var rim: Bool
+    }
+    let peakingRequest = OSAllocatedUnfairLock<PeakingRequest?>(initialState: nil)
+    /// Called on frameQueue with the marks and the crop they were made for.
+    var peakingSink: ((CGImage, CGRect?) -> Void)?
+    /// Frame time of the last peaking (frameQueue).
+    private var lastPeaking = -Double.infinity
+    private var peakingTally = PeakingTally()
+    /// Peaking's working memory, reused frame to frame (frameQueue only).
+    private let peakingBuffers = FocusPeaking.Buffers()
     private var awaitingAck = false
     private var lastFrameSent = Date.distantPast
     private var analysisEnabled = false
@@ -367,6 +382,8 @@ final class CameraModel: NSObject, ObservableObject {
         var picture = 0.0, pictureCount = 0, pictureSlowPath = 0
         /// The checks' own thread CPU time (picture is wall clock).
         var pictureCPU = 0.0
+        /// Focus peaking on this phone's screen.
+        var peaking = 0.0, peakingCount = 0
     }
 
     // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
@@ -907,7 +924,7 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps, peaking %d x %.2f ms",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -916,7 +933,8 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.blackCount, ms(w.black, w.blackCount),
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
                                            w.pictureCount, ms(w.picture, w.pictureCount), ms(w.pictureCPU, w.pictureCount),
-                                           w.pictureSlowPath, self.liveFrameRate))
+                                           w.pictureSlowPath, self.liveFrameRate,
+                                           w.peakingCount, ms(w.peaking, w.peakingCount)))
             // Self-check (build 4): the picture check must stay a small part of a core. Once per launch.
             let share = w.pictureCPU / max(now.timeIntervalSince(last.wall), 1) * 100
             if share > PictureSteadiness.cpuBudgetPercent, !self.pictureBudgetLogged {
@@ -3451,7 +3469,11 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             focusShown = false
             DispatchQueue.main.async { self.focusReading = nil }
         }
-        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil,
+        // Focus peaking: at half rate while the phone is hot.
+        let peaking = peakingSink == nil ? nil : peakingRequest.withLock { $0 }
+        let wantPeaking = peaking != nil && frameTime.isFinite
+            && frameTime - lastPeaking >= 1 / (FocusPeaking.rate / (hot ? 2 : 1)) - 0.005
+        guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil || wantPeaking,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
@@ -3480,6 +3502,24 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 // Nil (first frame, warm-up) changes nothing: the dot keeps the sensors' level until a
                 // measurement arrives, and a stale one is ignored after 0.5 s.
                 DispatchQueue.main.async { self.handlePictureSample(sample) }
+            }
+        }
+
+        if wantPeaking, let peaking, let sink = peakingSink {
+            lastPeaking = frameTime
+            let started = CACurrentMediaTime()
+            if let result = FocusPeaking.marks(from: pixelBuffer, crop: peaking.crop, rim: peaking.rim, buffers: peakingBuffers) {
+                let spent = CACurrentMediaTime() - started
+                frameWork.peaking += spent
+                frameWork.peakingCount += 1
+                peakingTally.add(seconds: spent, result: result)
+                sink(result.image, peaking.crop)
+            } else {
+                peakingTally.failed += 1
+            }
+            if let line = peakingTally.lineIfDue("camera phone", now: now) {
+                CaptureDiagnostics.mark(line)
+                if let problem = peakingTally.problem { CaptureDiagnostics.mark("log self-check: \(problem)", level: .error) }
             }
         }
 

@@ -51,6 +51,8 @@ struct ControlPanel: View {
     var onOpenReview: (() -> Void)? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
+    /// Focus peaking on this phone's live picture (per phone; the screens act on it).
+    @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
 
     enum ColourView: String, CaseIterable {
         case whiteBalance = "White balance"
@@ -291,6 +293,23 @@ struct ControlPanel: View {
                                 identifier: "tapActionPicker")
                 }
             }
+            HStack {
+                // View only: outlines the sharpest edges on this phone's live picture, never in the photo.
+                Button { peaking.toggle() } label: {
+                    Label("Peaking", systemImage: peaking ? "scope" : "circle.dashed")
+                }
+                .buttonStyle(.bordered)
+                .tint(peaking ? .red : nil)
+                .accessibilityIdentifier("peakingButton")
+                .accessibilityValue(peaking ? "on" : "off")
+                Text(peaking ? "Sharpest edges outlined in red (view only)" : "Outline the sharpest edges")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .controlSize(.small)
         }
     }
 
@@ -1133,6 +1152,7 @@ struct RepeatPanel: View {
 struct FullScreenControls: View {
     let state: RemoteState
     @Binding var loupe: Bool
+    @Binding var peaking: Bool
     let onShutter: () -> Void
     let onExit: () -> Void
     /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
@@ -1156,6 +1176,15 @@ struct FullScreenControls: View {
             if let onToggleEnhanced, !state.picture.isNeutral {
                 EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onToggle: onToggleEnhanced)
             }
+            Button { peaking.toggle() } label: {
+                Image(systemName: peaking ? "scope" : "circle.dashed")
+                    .foregroundStyle(peaking ? Color.red : Color.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.55), in: Circle())
+            }
+            .accessibilityLabel("Peaking")
+            .accessibilityValue(peaking ? "on" : "off")
+            .accessibilityIdentifier("peakingFullScreenButton")
             Spacer()
             ShutterButton(state: state, action: onShutter)
         }
