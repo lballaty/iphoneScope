@@ -224,6 +224,13 @@ struct TransferStripLine: View {
     let level: PhotoTransferService.StripLevel
     var open: () -> Void
 
+    /// Below this width the line gives way (hidden, logged) instead of showing a sliver: a warning in full text took
+    /// the strip and left it 2–4 pt, so the text was cut to nothing (device suite 2026-12-16, Build 6, iPhone 12:
+    /// "needs 17 lines at 3 pt"). The warning shrinks to its icon after a few seconds and the line comes back.
+    static let minWidth: CGFloat = 60
+    @State private var width: CGFloat = 0
+    @State private var gaveWay = false
+
     var body: some View {
         Button(action: open) {
             Text(text)
@@ -233,11 +240,22 @@ struct TransferStripLine: View {
                 .lineLimit(2)
                 .minimumScaleFactor(BannerFitCheck.stripScale)
                 .foregroundStyle(level == .problem ? .red : level == .warning ? .orange : .secondary)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                .opacity(width > 0 && width < Self.minWidth ? 0 : 1)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { newWidth in
+                    width = newWidth
+                    if newWidth > 0, newWidth < Self.minWidth {
+                        if !gaveWay {
+                            gaveWay = true
+                            CaptureDiagnostics.mark("transfer banner (strip) gives way: \(Int(newWidth)) pt left beside the warnings (under \(Int(Self.minWidth)) pt): \"\(text.english)\"")
+                        }
+                        return
+                    }
+                    gaveWay = false
                     // The text as shown (in the phone's language): a long translation must fit too.
-                    BannerFitCheck.check(text.shown, width: width, lines: 2, scale: BannerFitCheck.stripScale, what: "strip")
+                    BannerFitCheck.check(text.shown, width: newWidth, lines: 2, scale: BannerFitCheck.stripScale, what: "strip")
                 }
         }
         .buttonStyle(.plain)
+        .accessibilityHidden(width > 0 && width < Self.minWidth)
     }
 }
