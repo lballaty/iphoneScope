@@ -14,6 +14,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): -diagPutBackKeys "found":
 //               saved keys the found state did not have are removed (removeKeysNotFound)
+// Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-03): diag.state carries
+//               "hit.small=" (HitCheck's tap-area size check)
 //
 
 import SwiftUI
@@ -175,6 +177,9 @@ struct UITestBridge: View {
         if let readback { parts.append(UITestSupport.keyValues(readback)) }
         if let shown { parts.append(UITestSupport.keyValues(shown, prefix: "shown.")) }
         if !extra.isEmpty { parts.append(extra) }
+        // HitCheck's size check: the controls held to 44 × 44 pt that are smaller ("none" when all reach it).
+        let small = HitCheckReport.shared.undersized
+        parts.append("hit.small=\(small.isEmpty ? "none" : small.joined(separator: ","))")
         return parts.joined(separator: ";")
     }
 }

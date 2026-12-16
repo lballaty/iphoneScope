@@ -155,6 +155,8 @@ struct ControlPanel: View {
         .accessibilityLabel("More settings")
         .accessibilityValue(hiddenChanges.map(\.shown).joined(separator: ", "))
         .accessibilityIdentifier("more")
+        // Held to a 44 × 44 pt tap area by HitCheck's size check (both forms; the symbol is narrow).
+        .hitCheckTarget(compact ? "More… symbol" : "More…", minimumTapArea: true, enabled: !sizingCopy)
     }
 
     /// What in this tab's card is not at its default (nil: nothing), for the mark (VoiceOver) and the log.
@@ -207,6 +209,7 @@ struct ControlPanel: View {
                 })
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .accessibilityIdentifier("more.done")  // UI tests find it in any language
             }
             if tab == .shoot { shootMore } else { colourMore }
         }
