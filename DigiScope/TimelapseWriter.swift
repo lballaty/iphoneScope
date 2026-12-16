@@ -6,6 +6,9 @@
 //              AVFoundation and Core Image only, so it can be tested on a Mac. Call off the main thread.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): errors with domain and code
+//               (and underlying ones), a line per stage, a bounded finish (warn 10 s, cancel 60 s), one H.264 retry
+//               after an HEVC failure
 //
 
 import AVFoundation
@@ -35,13 +38,69 @@ enum TimelapseWriter {
             case .failed(let why): return "timelapse could not be finished: \(why)"
             }
         }
+
+        /// For the screen: no error codes (they are in the log).
+        var userText: String {
+            switch self {
+            case .notEnoughPhotos: return "it needs at least 2 photos"
+            case .cannotStart: return "the video could not be started"
+            case .failed: return "the video could not be finished"
+            }
+        }
+
+        /// `userText` on screen, in the phone's language (userText stays English for the log).
+        var shownText: LocalizedStringResource {
+            switch self {
+            case .notEnoughPhotos: return LocalizedStringResource("it needs at least 2 photos", comment: "Why a timelapse was not made")
+            case .cannotStart: return LocalizedStringResource("the video could not be started", comment: "Why a timelapse was not made")
+            case .failed: return LocalizedStringResource("the video could not be finished", comment: "Why a timelapse was not made")
+            }
+        }
     }
+
+    /// An error as "text (domain code; underlying domain code …)", so the log carries what failed, not only the
+    /// localized text (final Build 5 device run 2026-12-15: "Cannot Complete Action" after 36 s, nothing more).
+    static func errorDetail(_ error: Error?) -> String {
+        guard let error else { return "no error given" }
+        var parts: [String] = []
+        var seen = 0
+        var next: NSError? = error as NSError
+        while let e = next, seen < 6 {
+            parts.append("\(e.domain) \(e.code)")
+            seen += 1
+            next = (e.userInfo[NSUnderlyingErrorKey] as? NSError)
+                ?? (e.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError])?.first
+        }
+        let first = parts.removeFirst()
+        return "\(error.localizedDescription) (\(first)\(parts.isEmpty ? "" : "; underlying " + parts.joined(separator: "; underlying ")))"
+    }
+
+    /// Longest a finish may take before the writer is cancelled; a warning is logged at `finishWarnAfter`.
+    static let finishWarnAfter: Double = 10
+    static let finishGiveUpAfter: Double = 60
 
     /// Writes `photos` (in order) to `url` at `fps` frames per second. Photos that can't be decoded
     /// are skipped. Blocks until the file is finished. metadata: QuickTime items written into the movie
-    /// (the Repeat run's setup record).
+    /// (the Repeat run's setup record). `progress` gets one line per stage (frames appended, finish asked,
+    /// finished with status and time). If an HEVC file cannot be finished, it is made once more with H.264 from
+    /// the same photos. `failFirstAttemptForTest` (Mac test only) makes the first attempt fail, to test that.
     static func write(photos: [URL], fps: Int, to url: URL, maxLongSide: CGFloat = 1920,
-                      context: CIContext, metadata: [AVMetadataItem] = []) throws -> Result {
+                      context: CIContext, metadata: [AVMetadataItem] = [],
+                      progress: ((String) -> Void)? = nil, failFirstAttemptForTest: Bool = false) throws -> Result {
+        do {
+            return try writeOnce(photos: photos, fps: fps, to: url, maxLongSide: maxLongSide, context: context,
+                                 metadata: metadata, allowHEVC: true, progress: progress, failForTest: failFirstAttemptForTest)
+        } catch WriterError.failed(let why) where why.hasPrefix("[hvc1]") {
+            progress?("timelapse writer: the HEVC file could not be finished (\(why)); making it once more with H.264")
+            return try writeOnce(photos: photos, fps: fps, to: url, maxLongSide: maxLongSide, context: context,
+                                 metadata: metadata, allowHEVC: false, progress: progress, failForTest: false)
+        }
+    }
+
+    private static func writeOnce(photos: [URL], fps: Int, to url: URL, maxLongSide: CGFloat, context: CIContext,
+                                  metadata: [AVMetadataItem], allowHEVC: Bool, progress: ((String) -> Void)?,
+                                  failForTest: Bool) throws -> Result {
+        let started = Date()
         // Size from the first photo that decodes; every frame is fitted into it.
         guard let firstSize = photos.lazy.compactMap({ uprightImage($0, maxPixels: maxLongSide)?.extent.size }).first else {
             throw WriterError.notEnoughPhotos(0)
@@ -56,11 +115,11 @@ enum TimelapseWriter {
             writer = try AVAssetWriter(outputURL: url, fileType: .mov)
             writer.metadata = metadata
         } catch {
-            throw WriterError.cannotStart(error.localizedDescription)
+            throw WriterError.cannotStart(errorDetail(error))
         }
-        var codec: AVVideoCodecType = .hevc
+        var codec: AVVideoCodecType = allowHEVC ? .hevc : .h264
         var settings: [String: Any] = [AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height]
-        if !writer.canApply(outputSettings: settings, forMediaType: .video) {
+        if codec == .hevc && !writer.canApply(outputSettings: settings, forMediaType: .video) {
             codec = .h264
             settings[AVVideoCodecKey] = codec
         }
@@ -74,7 +133,7 @@ enum TimelapseWriter {
         guard writer.canAdd(input) else { throw WriterError.cannotStart("video input not accepted") }
         writer.add(input)
         guard writer.startWriting() else {
-            throw WriterError.cannotStart(writer.error?.localizedDescription ?? "writer did not start")
+            throw WriterError.cannotStart(errorDetail(writer.error))
         }
         writer.startSession(atSourceTime: .zero)
 
@@ -92,8 +151,15 @@ enum TimelapseWriter {
                                                    y: (CGFloat(height) - e.height * s) / 2))
                 .composited(over: CIImage(color: .black).cropped(to: canvas))
                 .cropped(to: canvas)
+            let waitStarted = Date()
             while !input.isReadyForMoreMediaData {
                 if writer.status == .failed { break }
+                if Date().timeIntervalSince(waitStarted) > finishWarnAfter {
+                    writer.cancelWriting()
+                    try? FileManager.default.removeItem(at: url)
+                    throw WriterError.failed(String(format: "[%@] the encoder took no frame for %.0f s at frame %d (status %d)",
+                                                    codec.rawValue, finishWarnAfter, written + 1, writer.status.rawValue))
+                }
                 Thread.sleep(forTimeInterval: 0.005)
             }
             guard writer.status == .writing, let pool = adaptor.pixelBufferPool else { break }
@@ -105,20 +171,41 @@ enum TimelapseWriter {
             }
         }
 
+        let tag = "[\(codec.rawValue)]"
+        if writer.status == .failed {
+            try? FileManager.default.removeItem(at: url)
+            throw WriterError.failed("\(tag) while appending frame \(written + 1): \(errorDetail(writer.error))")
+        }
         guard written >= 2 else {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: url)
             throw WriterError.notEnoughPhotos(written)
         }
+        progress?(String(format: "timelapse writer: %d of %d frames appended (%@) in %.2f s; finishing", written, photos.count,
+                         codec.rawValue, Date().timeIntervalSince(started)))
         input.markAsFinished()
         writer.endSession(atSourceTime: CMTime(value: CMTimeValue(written), timescale: CMTimeScale(fps)))
+        let finishAsked = Date()
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
-        done.wait()
+        if done.wait(timeout: .now() + finishWarnAfter) == .timedOut {
+            progress?(String(format: "timelapse writer: still finishing after %.0f s (status %d)", finishWarnAfter, writer.status.rawValue))
+            if done.wait(timeout: .now() + (finishGiveUpAfter - finishWarnAfter)) == .timedOut {
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: url)
+                throw WriterError.failed(String(format: "%@ finish did not return in %.0f s (status %d)", tag, finishGiveUpAfter, writer.status.rawValue))
+            }
+        }
+        if failForTest {
+            try? FileManager.default.removeItem(at: url)
+            throw WriterError.failed("\(tag) failure made for the test")
+        }
         guard writer.status == .completed else {
             try? FileManager.default.removeItem(at: url)
-            throw WriterError.failed(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)")
+            throw WriterError.failed(String(format: "%@ after %.2f s finishing: %@", tag, Date().timeIntervalSince(finishAsked),
+                                            writer.status == .failed ? errorDetail(writer.error) : "status \(writer.status.rawValue)"))
         }
+        progress?(String(format: "timelapse writer: finished (%@) in %.2f s", codec.rawValue, Date().timeIntervalSince(finishAsked)))
         return Result(url: url, frames: written, width: width, height: height, codec: codec,
                       duration: Double(written) / Double(fps))
     }

@@ -23,7 +23,7 @@ struct SetupsButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "rectangle.stack")
-                Text(title)
+                Text(verbatim: title)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if state?.isChanged(timer: timer) == true {
@@ -38,7 +38,8 @@ struct SetupsButton: View {
         .accessibilityLabel("Setups: \(title)")
     }
 
-    private var title: String { state?.selectedFraming ?? "Setups" }
+    /// The user's framing name as typed, or "Setups" in the phone's language.
+    private var title: String { state?.selectedFraming ?? String(localized: "Setups", comment: "Top-bar button: no framing selected") }
 }
 
 /// Diagnostics only: -diagOpenSetups YES opens the sheet on launch (layout checks).
@@ -146,11 +147,15 @@ struct SetupsSheet: View {
     private func list(_ s: SetupsState) -> some View {
         List {
             Section("In use") {
-                LabeledContent("Framing", value: s.selectedFraming ?? "None")
+                LabeledContent {
+                    if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }
+                } label: {
+                    Text("Framing")
+                }
                 if let framing = s.currentFraming {
                     ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
                         if let value = framing.fields[safe: i], !value.isEmpty {
-                            LabeledContent(s.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], value: value).font(.callout)
+                            LabeledContent(SetupLibrary.shownLabel(s.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], index: i), value: value).font(.callout)
                         }
                     }
                     if let config = framing.configuration, !s.hasConfiguration(config) {
@@ -160,9 +165,10 @@ struct SetupsSheet: View {
                 }
                 LabeledContent("Configuration") {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(s.selectedConfiguration ?? "None")
+                        if let name = s.selectedConfiguration { Text(verbatim: name) } else { Text("None", comment: "No configuration selected") }
                         if s.isChanged(timer: timer) {
-                            Text("changed: \(s.changedItems(timer: timer).joined(separator: ", "))")
+                            Text("changed: \(s.changedItems(timer: timer).map(SetupsState.shownItem).joined(separator: ", "))",
+                                 comment: "Settings changed since the configuration was loaded")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                                 .multilineTextAlignment(.trailing)
@@ -170,7 +176,8 @@ struct SetupsSheet: View {
                     }
                 }
                 if let notice = s.notice {
-                    Label(notice, systemImage: "exclamationmark.triangle")
+                    // Already in the camera phone's language (CameraModel.setupsProblem).
+                    Label { Text(verbatim: notice) } icon: { Image(systemName: "exclamationmark.triangle") }
                         .foregroundStyle(.orange)
                 }
             }
@@ -202,7 +209,7 @@ struct SetupsSheet: View {
             }
 
             Section("Framing fields") {
-                NavigationLink("Field names: \(s.fieldLabels.joined(separator: ", "))") {
+                NavigationLink("Field names: \(s.fieldLabels.enumerated().map { SetupLibrary.shownLabel($0.element, index: $0.offset) }.joined(separator: ", "))") {
                     FieldLabelsEditor(labels: s.fieldLabels, nightMode: nightMode) { send(.setFieldLabels($0)) }
                 }
                 .font(.callout)
@@ -214,7 +221,22 @@ struct SetupsSheet: View {
                 } header: {
                     Text("Photos")
                 } footer: {
-                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. No location is recorded.")
+                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. Location is recorded only with the switch below.")
+                }
+            }
+
+            if let location = s.recordLocation {
+                Section {
+                    Toggle("Record location and direction", isOn: Binding(get: { location }, set: { send(.setRecordLocation($0)) }))
+                    if location, let status = s.locationStatus, !status.isEmpty {
+                        // Already in the camera phone's language (CaptureGeoSource.shownStatusText).
+                        Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } header: {
+                    Text("Location")
+                } footer: {
+                    Text("Each photo and video gets where it was taken (GPS position and GPS altitude), the compass direction the scope points and its angle above the horizon. Asks the camera phone for location access once. Anyone you share a photo with can see where it was taken. Outside temperature is not recorded: no weather source is set up.")
                 }
             }
         }
@@ -227,7 +249,7 @@ struct SetupsSheet: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(framing.name).foregroundStyle(.primary)
+                        Text(verbatim: framing.name).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         if framing.name == s.selectedFraming {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -235,7 +257,7 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration {
                         if s.hasConfiguration(config) {
-                            Text(config).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: config).font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("“\(config)” not found").font(.caption).foregroundStyle(.orange)
                         }
@@ -273,7 +295,7 @@ struct SetupsSheet: View {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(config.name).foregroundStyle(.primary)
+                        Text(verbatim: config.name).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -282,7 +304,8 @@ struct SetupsSheet: View {
                             }
                         }
                     }
-                    Text(config.summary)
+                    // Already in the camera phone's language (CameraConfiguration.shownSummary).
+                    Text(verbatim: config.summary)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
@@ -344,7 +367,7 @@ struct FramingEditor: View {
             }
             Section("Details") {
                 ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
-                    let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
+                    let label = SetupLibrary.shownLabel(state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], index: i)
                     LabeledContent(label) {
                         TextField(label, text: $framing.fields[i])
                             .multilineTextAlignment(.trailing)
@@ -356,7 +379,7 @@ struct FramingEditor: View {
                                                            set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
                     Text("None").tag("")
                     ForEach(state?.configurations ?? []) { c in
-                        Text(c.name).tag(c.name)
+                        Text(verbatim: c.name).tag(c.name)
                     }
                     // A linked configuration that no longer exists stays visible until changed.
                     if let c = framing.configuration, state?.hasConfiguration(c) != true {
@@ -385,7 +408,7 @@ struct FramingEditor: View {
     }
 
     /// Checked here as well as on the camera phone, so the sheet can say why Save is off.
-    private var nameProblem: String? {
+    private var nameProblem: LocalizedStringResource? {
         let name = framing.name == draft.original ? framing.name : SetupLibrary.clean(framing.name)
         if name.isEmpty { return "Give the framing a name" }
         let others = (state?.framings ?? []).map(\.name).filter { $0 != draft.original }
@@ -410,7 +433,7 @@ struct FieldLabelsEditor: View {
         Form {
             Section {
                 ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
-                    TextField(SetupLibrary.defaultLabels[i], text: $labels[i])
+                    TextField(SetupLibrary.shownDefaultLabels[i], text: $labels[i])
                 }
             } footer: {
                 Text("Names of the 5 fields every framing has. Renaming keeps each framing's values; an empty name goes back to the default.")

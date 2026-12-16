@@ -13,11 +13,14 @@
 //              6. cost: copy and HEIC time per frame on this Mac.
 //              Build and run (from the repo root):
 //                swiftc -O -o /tmp/framecheck Tools/StabilizeMeasurements/FrameBurstCheck/*.swift \
-//                  DigiScope/FrameBurst.swift
+//                  DigiScope/FrameBurst.swift DigiScope/CaptureGeo.swift DigiScope/SetupRecord.swift \
+//                  DigiScope/DiagnosticsText.swift DigiScope/ImageMotionMeter.swift
 //                /tmp/framecheck
 //              Exits 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, build 4)
 // Created: 2026-12-12
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): build line adds
+//               CaptureGeo.swift and what it uses (FrameBurst.swift uses it since capture location)
 //
 
 import CoreImage

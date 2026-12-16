@@ -1,0 +1,79 @@
+//
+// File: DigiScope/AboutView.swift
+// Description: The About sheet (operator 2026-12-16: "there is no about for the app so I can't check to see what
+//              version I have"): version, build number and build date (AppVersion.swift). Opened from "About
+//              justScope" in the ⋯ menu of the camera phone and the remote (iPhone and iPad), and from the app menu on
+//              the Mac. Opening it logs "about opened (<where>): 1.0 (5), built …", as a warning when the build has no
+//              date stamp. Checked by DigiScopeUITests/AboutTests.swift.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-16)
+// Created: 2026-12-16
+//
+
+import SwiftUI
+
+/// Opens the About sheet from the Mac's app menu (the screens' ⋯ menus use their own state).
+final class AboutPresenter: ObservableObject {
+    static let shared = AboutPresenter()
+    @Published var isShown = false
+}
+
+#if targetEnvironment(macCatalyst)
+/// The Mac's "About justScope" item: the same sheet as on iPhone and iPad, with the build date the system panel lacks.
+struct AboutCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About justScope") { AboutPresenter.shared.isShown = true }
+        }
+    }
+}
+#endif
+
+/// What to read out when asked "which version do you have?".
+struct AboutView: View {
+    /// Which screen opened it, for the log: "camera phone", "remote", "iPad remote", "Mac".
+    var openedFrom: String
+    @Environment(\.dismiss) private var dismiss
+    private let info = AppVersion.current
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(spacing: 6) {
+                        Image(systemName: "scope").font(.system(size: 44)).foregroundStyle(.tint)
+                        Text(verbatim: "justScope").font(.title2.bold())
+                        Text("by SearchingFool Publishing").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                }
+                Section {
+                    LabeledContent("Version") { Text(verbatim: info.version).accessibilityIdentifier("about.version") }
+                    LabeledContent("Build") { Text(verbatim: info.build).accessibilityIdentifier("about.build") }
+                    LabeledContent("Built") {
+                        if let date = info.buildDate {
+                            Text(verbatim: date).accessibilityIdentifier("about.date")
+                        } else {
+                            Text("Unknown").accessibilityIdentifier("about.date")
+                        }
+                    }
+                }
+                Section {
+                    Text("Quote the version and build when reporting a problem. Send diagnostics in the ⋯ menu includes them.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("About")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("about.done")
+                }
+            }
+        }
+        .onAppear {
+            CaptureDiagnostics.mark("about opened (\(openedFrom)): \(info.logText)",
+                                    level: info.buildDate == nil ? .warning : .info)
+        }
+    }
+}

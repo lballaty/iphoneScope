@@ -12,7 +12,7 @@
 //              and last frame number, output folder for grey PNG crops; keep the output out of git):
 //                swiftc -O -o /tmp/lucky Tools/StabilizeMeasurements/LuckyStackPrototype/main.swift \
 //                  DigiScope/ImageMotionMeter.swift DigiScope/PhotoStacker.swift DigiScope/PhotoTools.swift \
-//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift
+//                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/EdgeProtection.swift
 //                /tmp/lucky <material folder> 7 18 /tmp/lucky-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11

@@ -58,6 +58,10 @@ struct SavedCameraSettings: Codable, Equatable {
     var burst: BurstSettings {
         BurstSettings(shots: burstShots ?? BurstSettings.standard.shots, keep: burstKeep ?? BurstSettings.standard.keep).clamped
     }
+    /// Lucky mode's target; nil = Moon (the default, and older saves).
+    var luckyTarget: LuckyImaging.Target?
+    /// Stack frames; nil = 12 (today's Stack, and older saves). More = a long astro stack.
+    var stackFrames: Int?
 
     static let key = "cameraSettings"
 
@@ -84,7 +88,7 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append(String(format: "bias %.1f", exposureBias))
         parts.append(whiteBalance == .auto ? "WB auto" : String(format: "WB %@ %.0f K tint %.0f", whiteBalance.rawValue, temperature, tint))
         parts.append("RAW \(raw ? "on" : "off")")
-        parts.append("mode \(captureMode.rawValue)")
+        parts.append("mode \(captureMode.rawValue)\(captureMode == .lucky ? " \((luckyTarget ?? .moon).rawValue)" : "")\(captureMode == .stack && stackFrames != nil ? " \(stackFrames!) frames" : "")")
         parts.append("trigger \(motionTrigger.rawValue)\(armed == true ? " armed" : "")")
         parts.append("tap \((tapAction ?? .focusAndExposure).rawValue)")
         parts.append(burst.summary)

@@ -93,10 +93,8 @@ final class DiagnosticsLog: NSObject {
     private var lastBatteryState: String?
 
     private override init() {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info["CFBundleVersion"] as? String ?? "?"
-        appVersion = "\(version) (\(build))"
+        // "1.0 (5), built 2026-12-16 21:40 UTC" (AppVersion.swift): a sent log names the exact build.
+        appVersion = AppVersion.current.logText
         var system = utsname()
         uname(&system)
         let machine = withUnsafeBytes(of: &system.machine) { raw in
@@ -182,6 +180,7 @@ final class DiagnosticsLog: NSObject {
               level: .info, capture: nil, source: "DiagnosticsLog")
         reportPreviousSession(previous)
         CaptureDiagnostics.clearCapturesIfRequested()
+        PhotoLibrary.deleteTestPhotosIfRequested()
 
         UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
@@ -543,6 +542,7 @@ extension SetupAction {
         case .deleteFraming(let name): return "deleteFraming \(q(name))"
         case .setFieldLabels(let labels): return "setFieldLabels \(labels.map(q))"
         case .setRecordInPhotos(let on): return "setRecordInPhotos \(on)"
+        case .setRecordLocation(let on): return "setRecordLocation \(on)"
         }
     }
 }
