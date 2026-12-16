@@ -1383,8 +1383,20 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("tap action: \(action.rawValue) (asked by \(commandSource))")
     }
 
+    /// A tap starts a one-off auto-exposure or autofocus that ends locked about a second later. The settings are saved
+    /// once it has settled, never the unlocked moment in between: device suite 2026-12-16 (Build 6, set B), an
+    /// exposure-only tap saved "exposure auto" and then "exposure auto, locked" a second later, the app was closed
+    /// (update) in between, and it came back with the exposure lock lost. Main only; never shortens a longer wait.
+    private func holdSavesWhileSettling(_ what: String) {
+        let until = Date().addingTimeInterval(Self.settingsSettleTime)
+        guard settingsSettleUntil < until else { return }
+        settingsSettleUntil = until
+        CaptureDiagnostics.mark(String(format: "settings save waits %.1f s: %@ settling", Self.settingsSettleTime, what))
+    }
+
     /// Sets the exposure at a point and lets it lock once settled (unless exposure is manual).
     private func exposeAt(_ point: CGPoint) {
+        holdSavesWhileSettling("exposure")
         withDevice { d in
             if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
                 d.exposurePointOfInterest = point
@@ -1438,6 +1450,7 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f%@ (asked by %@)", point.x, point.y,
                                        exposure ? "" : ", exposure untouched", commandSource))
         let generation = autofocusGeneration.withLock { g -> Int in g += 1; return g }
+        holdSavesWhileSettling(manual ? "autofocus" : "autofocus and exposure")
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 self.autofocusStartLens.withLock { $0 = d.lensPosition }
