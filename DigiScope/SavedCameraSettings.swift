@@ -43,6 +43,21 @@ struct SavedCameraSettings: Codable, Equatable {
     var lockedGains: [Float]?
     /// What a tap on the picture sets; nil = focus and exposure (the default, and older saves).
     var tapAction: TapAction?
+    /// Burst shots taken and sharpest kept (BurstSettings.keepAll = all); nil = 10 and 3 (older saves).
+    var burstShots: Int?
+    var burstKeep: Int?
+    /// Single photos favour speed over quality; nil = off.
+    var fastShutter: Bool?
+    /// Longest shutter time auto exposure may use, in seconds; nil = the camera's own choice.
+    var shutterLimit: Double?
+    /// Duration of the live-frame buffer; nil = off (including older configurations).
+    var preCaptureSeconds: Double?
+    /// Save a burst from live frames instead of full-resolution captures; nil = off.
+    var highSpeedBurst: Bool?
+
+    var burst: BurstSettings {
+        BurstSettings(shots: burstShots ?? BurstSettings.standard.shots, keep: burstKeep ?? BurstSettings.standard.keep).clamped
+    }
 
     static let key = "cameraSettings"
 
@@ -72,6 +87,9 @@ struct SavedCameraSettings: Codable, Equatable {
         parts.append("mode \(captureMode.rawValue)")
         parts.append("trigger \(motionTrigger.rawValue)\(armed == true ? " armed" : "")")
         parts.append("tap \((tapAction ?? .focusAndExposure).rawValue)")
+        parts.append(burst.summary)
+        parts.append("fast shutter \(fastShutter == true ? "on" : "off")")
+        parts.append("shutter limit \(ShutterLimit.label(shutterLimit))")
         return parts.joined(separator: ", ")
     }
 }

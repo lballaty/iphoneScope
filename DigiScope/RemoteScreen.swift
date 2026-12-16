@@ -15,6 +15,8 @@ struct RemoteScreen: View {
     @ObservedObject var link: RemoteLink
     var switchToCamera: () -> Void
     @AppStorage("remoteTimerSeconds") private var timerSeconds = 0
+    /// The last configuration timer applied here (so a reconnect doesn't apply it again).
+    @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
@@ -126,7 +128,15 @@ struct RemoteScreen: View {
         .statusBarHidden()
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
-            SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode) { link.send(.setups($0)) }
+            SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode, timer: timerSeconds) { link.send(.setups($0)) }
+        }
+        .onChange(of: link.remoteState?.setups?.timerLoad) { _, load in
+            // A configuration loaded from this phone carries a timer: set this phone's, once per load.
+            guard let load, load.id != appliedTimerLoad else { return }
+            appliedTimerLoad = load.id
+            let was = timerSeconds
+            timerSeconds = load.seconds
+            CaptureDiagnostics.mark("setups: timer \(CameraConfiguration.timerLabel(load.seconds)) set on the remote by a loaded configuration (was \(CameraConfiguration.timerLabel(was)))")
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
@@ -181,7 +191,7 @@ struct RemoteScreen: View {
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
         .onChange(of: loupe) { _, on in
-            LoupeLog.toggled(on, area: shownLoupeArea, phone: "remote")
+            LoupeLog.toggled(on, area: loupeArea, phone: "remote")
             sendLoupe()
             if on { noteIfCameraCannotMoveLoupe() }
         }
@@ -253,7 +263,7 @@ struct RemoteScreen: View {
             // (operator 2026-12-11 23:34–23:36). In full screen there is no room: see the overlays.
             if !fullScreen {
                 PhotoInfoStrip(state: state,
-                               onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                               onToggleEnhanced: toggleEnhanced,
                                onDismissWarning: { link.send(.dismissWarning($0)) },
                                ownWarnings: battery.warning.map { [$0] } ?? [],
                                text: loupeNotice ?? state.message ?? (state.countdown == nil ? progressText(state) : nil))
@@ -261,8 +271,14 @@ struct RemoteScreen: View {
         }
     }
 
+    private func toggleEnhanced() {
+        guard let state = link.remoteState, !state.viewEnhancementPaused else { return }
+        link.send(.setPreviewEnhanced(!state.viewEnhanced))
+    }
+
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
         RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
+                      savedLoupeArea: loupeArea,
                       clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
@@ -304,7 +320,7 @@ struct RemoteScreen: View {
         .overlay(alignment: .topLeading) {
             if fullScreen {
                 PictureStatusRow(state: state,
-                                 onSetEnhanced: { link.send(.setPreviewEnhanced($0)) },
+                                 onToggleEnhanced: toggleEnhanced,
                                  onDismissWarning: { link.send(.dismissWarning($0)) },
                                  ownWarnings: battery.warning.map { [$0] } ?? [],
                                  overPhoto: true)
@@ -324,7 +340,7 @@ struct RemoteScreen: View {
                 FullScreenControls(state: state, loupe: $loupe,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
                                    onExit: { fullScreenChoice = false },
-                                   onSetEnhanced: { link.send(.setPreviewEnhanced($0)) })
+                                   onToggleEnhanced: toggleEnhanced)
                     .photoOverlay("full-screen buttons", userOpened: true)
             }
         }
@@ -387,7 +403,7 @@ struct RemoteScreen: View {
     }
 
     private func setupsButton(maxWidth: CGFloat) -> some View {
-        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth,
+        SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth, timer: timerSeconds,
                      action: ControlProbe.action("Setups", enabled: link.connectedPeer != nil && link.remoteState != nil) { showSetups = true })
             .disabled(link.connectedPeer == nil || link.remoteState == nil)
     }
@@ -460,9 +476,9 @@ struct RemoteScreen: View {
         DiagnosticsSender.shared.send(summary: { remoteLink.diagnosticsSummary() }, cameraLog: cameraLog)
     }
 
-    /// Diagnostics sample picture: a scope-like circle on black, the camera's 3:4 portrait shape.
+    /// Diagnostics sample picture with a slight width variation like the live JPEG stream.
     private static func sampleFrame() -> UIImage {
-        let size = CGSize(width: 1128, height: 1504)
+        let size = CGSize(width: 1136, height: 1504)
         return UIGraphicsImageRenderer(size: size).image { context in
             UIColor.black.setFill()
             context.fill(CGRect(origin: .zero, size: size))

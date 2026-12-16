@@ -13,7 +13,8 @@ import SwiftUI
 struct CameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
     /// (point in view, point in camera coordinates 0...1)
-    var onTap: (CGPoint, CGPoint) -> Void
+    /// The tap in the preview's own coordinates, the camera point, and where the finger was on the screen (window).
+    var onTap: (CGPoint, CGPoint, CGPoint?) -> Void
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
@@ -41,9 +42,13 @@ struct CameraPreview: UIViewRepresentable {
             let point = gesture.location(in: view)
             let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
             // Touch log: where the finger was and what it does (the preview is the whole frame).
-            CaptureDiagnostics.mark(String(format: "touch: camera preview tap at %.0f,%.0f pt of %.0fx%.0f (camera point %.2f,%.2f): focus there",
-                                           point.x, point.y, view.bounds.width, view.bounds.height, devicePoint.x, devicePoint.y))
-            parent.onTap(point, devicePoint)
+            // The screen position too: with the loupe's 4x scale the local point says nothing about where the finger was
+            // (field report 2026-12-15: taps on the top bar arrived here as "outside the photo").
+            let screen = gesture.location(in: nil)
+            CaptureDiagnostics.mark(String(format: "touch: camera preview tap at %.0f,%.0f pt of %.0fx%.0f, screen %.0f,%.0f (camera point %.2f,%.2f)",
+                                           point.x, point.y, view.bounds.width, view.bounds.height, screen.x, screen.y,
+                                           devicePoint.x, devicePoint.y))
+            parent.onTap(point, devicePoint, screen)
         }
     }
 

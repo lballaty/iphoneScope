@@ -860,7 +860,9 @@ final class ControlsTest {
         d.send(.dismissWarning("save"))
         await sleep(0.5)
         // Judged once every save has finished (nothing waiting), not before.
-        await step(name, settle: 1.0, until: { !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0 }, maxWait: 90) {
+        await step(name, settle: 1.0, until: {
+            ($0.shotsTaken ?? 0) - before >= shots && !$0.isBusy && !$0.isRepeating && ($0.pendingSaves ?? 0) == 0
+        }, maxWait: 90) {
             before = self.d.shown()?.shotsTaken ?? 0
             return await self.fastTaps(name, taps, between: between)
         } expect: { c in

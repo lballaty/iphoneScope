@@ -45,6 +45,7 @@ struct ControlPanel: View {
     /// Diagnostics launch argument -diagShowMoreCard YES opens it at start (screenshots, layout checks).
     @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
     @State private var moreClosedBy = "swipe or tap outside"
+    @State private var rawNotice: String?
     /// The card's measured content height (its detent).
     @State private var moreHeight: CGFloat = 260
 
@@ -56,6 +57,20 @@ struct ControlPanel: View {
                 ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
+            // Each tab's centre must take its own tap (HitCheck; the loupe once covered them, 2026-12-15).
+            .overlay {
+                if !sizingCopy {
+                    GeometryReader { g in
+                        HStack(spacing: 0) {
+                            ForEach(Tab.allCases, id: \.self) { t in
+                                Color.clear.frame(width: g.size.width / CGFloat(Tab.allCases.count)).hitCheckTarget("\(t.rawValue) tab")
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -122,6 +137,12 @@ struct ControlPanel: View {
         case .shoot:
             if state.rawEnabled { changed.append("RAW on") }
             if !state.stabilizeVideo { changed.append("video stabilizing off") }
+            if let fast = state.fastShooting {
+                if fast.fastShutter { changed.append("fast shutter on") }
+                if fast.burst != .standard { changed.append("burst size or keep count changed") }
+                if fast.highSpeedBurst == true { changed.append("high-speed burst on") }
+                if (fast.preCaptureSeconds ?? 0) > 0 { changed.append("pre-capture on") }
+            }
         case .colour:
             if state.whiteBalance == .manual { changed.append("manual white balance") }
             let p = state.picture
@@ -295,6 +316,22 @@ struct ControlPanel: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                // Hidden for a camera phone on an older build, which can't take the setting.
+                if let fast = state.fastShooting {
+                    HStack {
+                        Text("Slowest").font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Picker("Slowest auto shutter", selection: Binding(
+                            get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
+                            set: { send(.setShutterLimit(ShutterLimit.choices[$0])) })) {
+                            ForEach(ShutterLimit.choices.indices, id: \.self) { i in
+                                Text(ShutterLimit.label(ShutterLimit.choices[i])).tag(i)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("shutterLimitPicker")
+                    }
+                }
             }
         }
     }
@@ -497,11 +534,53 @@ struct ControlPanel: View {
     /// The Shoot tab's less-used settings, in the More… card.
     private var shootMore: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope, enabled: state.rawSupported && state.captureMode == .single,
-                                              Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
-                Text("RAW (DNG) too")
+            if let reason = rawUnavailableReason {
+                Button(action: ControlProbe.action("RAW unavailable: \(reason)", scope: probeScope) {
+                    rawNotice = reason
+                }) {
+                    HStack {
+                        Text("RAW (DNG) too")
+                        Spacer()
+                        Image(systemName: "info.circle").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue("Unavailable")
+                .accessibilityHint("Shows why RAW is unavailable")
+            } else {
+                Toggle(isOn: ControlProbe.binding("RAW", scope: probeScope,
+                                                  Binding(get: { state.rawEnabled }, set: { send(.setRaw($0)) }))) {
+                    Text("RAW (DNG) too")
+                }
             }
-            .disabled(!state.rawSupported || state.captureMode != .single)
+            if let fast = state.fastShooting {
+                if state.captureMode == .burst {
+                    burstRow(fast.burst)
+                    if let highSpeed = fast.highSpeedBurst {
+                        Toggle("High-speed burst", isOn: Binding(
+                            get: { highSpeed }, set: { send(.setHighSpeedBurst($0)) }
+                        ))
+                        .accessibilityIdentifier("highSpeedBurstToggle")
+                    }
+                } else if state.captureMode == .single {
+                    Toggle("Fast shutter", isOn: Binding(
+                        get: { fast.fastShutter }, set: { send(.setFastShutter($0)) }
+                    ))
+                    .accessibilityIdentifier("fastShutterToggle")
+                }
+                if let preCapture = fast.preCaptureSeconds, state.captureMode == .single || state.captureMode == .burst {
+                    Picker("Pre-capture", selection: Binding(
+                        get: { preCapture }, set: { send(.setPreCapture($0)) }
+                    )) {
+                        ForEach(FrameBurstSettings.preCaptureChoices, id: \.self) { duration in
+                            Text(duration == 0 ? "Off" : String(format: "%.1f s", duration)).tag(duration)
+                        }
+                    }
+                    .accessibilityIdentifier("preCapturePicker")
+                }
+            }
             Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
                                               Binding(get: { state.stabilizeVideo }, set: { send(.setStabilizeVideo($0)) }))) {
                 Text("Stabilize video")
@@ -512,6 +591,19 @@ struct ControlPanel: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .alert("RAW unavailable", isPresented: Binding(get: { rawNotice != nil }, set: { if !$0 { rawNotice = nil } }),
+               presenting: rawNotice) { _ in
+            Button("OK", role: .cancel) { rawNotice = nil }
+        } message: { notice in
+            Text(notice)
+        }
+    }
+
+    private var rawUnavailableReason: String? {
+        if state.captureMode != .single {
+            return "RAW is unavailable in \(state.captureMode.rawValue) mode. Choose Single in Shoot. A DNG is saved only at 1× zoom."
+        }
+        return state.rawSupported ? nil : "The connected camera doesn’t support RAW capture."
     }
 
     /// "Repeat  Every 10 s · 30 photos  ›": opens the Repeat settings. Not in Video mode.
@@ -540,16 +632,42 @@ struct ControlPanel: View {
         .accessibilityValue(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.summary)
     }
 
+    /// "Burst  15 shots [-|+]  Keep 3 ▾": shots taken (5–30) and sharpest kept (1–10 or all).
+    private func burstRow(_ b: BurstSettings) -> some View {
+        HStack(spacing: 6) {
+            Text("Burst").lineLimit(1).frame(width: 60, alignment: .leading)
+            Stepper(value: Binding(get: { b.shots }, set: { send(.setBurst(shots: $0, keep: b.keep)) }),
+                    in: BurstSettings.shotRange) {
+                Text("\(b.shots) shots").monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .accessibilityIdentifier("burstShotsStepper")
+            Picker("Keep", selection: Binding(get: { b.keepsAll ? BurstSettings.keepAll : b.keep },
+                                              set: { send(.setBurst(shots: b.shots, keep: $0)) })) {
+                ForEach(Array(BurstSettings.keepRange).filter { $0 < b.shots }, id: \.self) { Text("Keep \($0)").tag($0) }
+                Text("Keep all").tag(BurstSettings.keepAll)
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("burstKeepPicker")
+        }
+        .controlSize(.small)
+    }
+
     private var shootNote: String {
         switch state.captureMode {
         case .burst:
-            return "Burst takes \(CameraModel.burstCount) photos and keeps the \(CameraModel.burstKeep) sharpest. No RAW in burst."
+            let b = state.fastShooting?.burst ?? .standard
+            let keep = b.keepsAll ? "keeps them all" : "keeps the \(b.keep) sharpest"
+            let source = state.fastShooting?.highSpeedBurst == true ? "lower-resolution live frames" : "full-resolution photos"
+            return "Burst takes \(b.shots) \(source) and \(keep). Saving runs behind the shutter. No RAW in burst."
         case .stack:
             return "Stack combines the \(CameraModel.stackKeep) sharpest of \(CameraModel.stackCount) photos into one with much less grain. Still subjects only. No RAW."
         case .video:
             return "The shutter starts and stops a video (no sound). Stabilizing smooths shake but crops slightly."
         case .single:
             break
+        }
+        if state.fastShooting?.fastShutter == true, !state.rawEnabled {
+            return "Fast shutter: each photo is taken with less processing, so the next can follow sooner. Slightly more grain."
         }
         if !state.rawSupported { return "RAW isn't available on this camera." }
         // iOS only takes RAW at 1x zoom; zoomed in, photos are saved without RAW.
@@ -574,6 +692,7 @@ struct ControlPanel: View {
             .pickerStyle(.segmented)
             .frame(maxWidth: .infinity)
             ShutterButton(state: state) { send(state.shutterCommand(delay: timerSeconds)) }
+                .hitCheckTarget("Shutter")
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {
@@ -852,7 +971,7 @@ struct FullScreenControls: View {
     let onShutter: () -> Void
     let onExit: () -> Void
     /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
-    var onSetEnhanced: ((Bool) -> Void)? = nil
+    var onToggleEnhanced: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -869,8 +988,8 @@ struct FullScreenControls: View {
                     .background(.black.opacity(0.55), in: Circle())
             }
             .accessibilityLabel("Loupe")
-            if let onSetEnhanced, !state.picture.isNeutral {
-                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onSet: onSetEnhanced)
+            if let onToggleEnhanced, !state.picture.isNeutral {
+                EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused, onToggle: onToggleEnhanced)
             }
             Spacer()
             ShutterButton(state: state, action: onShutter)
@@ -890,14 +1009,14 @@ struct FullScreenControls: View {
 struct EnhancedViewChip: View {
     let enhanced: Bool
     let paused: Bool
-    let onSet: (Bool) -> Void
+    let onToggle: () -> Void
 
     /// A small round button with the wand (operator 2026-12-11 23:36): filled yellow when Enhanced,
     /// an outline when Original, greyed with a thermometer badge while the phone is hot (not tappable).
     /// It sits off the photo: in the strip below it, or in the full-screen button row.
     var body: some View {
         let showing = enhanced && !paused
-        Button(action: ControlProbe.action("Live view", enabled: !paused) { onSet(!enhanced) }) {
+        Button(action: ControlProbe.action("Live view", enabled: !paused, onToggle)) {
             Image(systemName: "wand.and.stars")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 28, height: 28)
@@ -952,13 +1071,10 @@ struct ValueSlider: View {
     var labelWidth: CGFloat = 64
     let onChange: (Double) -> Void
 
-    /// The value under the finger while dragging, so the slider doesn't jitter while the camera
-    /// catches up. Dropped once the drag ends, and whenever the camera reports a new value
-    /// while no drag is going on: otherwise a missed "drag ended" left the remote's slider stuck
-    /// and ∞, ± and AF on the other phone no longer showed on it (operator 2026-12-11: "if I
-    /// click infinity … on the iPad … the slider doesn't move although on the phone it seems to").
+    /// Keep the value under the finger while input is active and the camera catches up.
     @State private var local: Double?
     @State private var dragging = false
+    @State private var activity = 0
     @Environment(\.controlProbeOff) private var probeOff
 
     var body: some View {
@@ -993,11 +1109,20 @@ struct ValueSlider: View {
             CaptureDiagnostics.mark(String(format: "slider %@ follows the camera: %.3f (was showing %.3f)", title, new, held))
             local = nil
         }
+        .task(id: activity) {
+            guard dragging || local != nil else { return }
+            // Some slider gestures never deliver an editing-ended callback.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            dragging = false
+            local = nil
+        }
         .onDisappear { if !probeOff { ControlProbe.forgetSlider(title) } }
     }
 
     private func moved(to v: Double) {
         local = v
+        activity += 1
         onChange(v)
     }
 
@@ -1005,11 +1130,6 @@ struct ValueSlider: View {
         // Touch log: which slider a finger moved, from where to where (diagnostics only).
         CaptureDiagnostics.mark(String(format: "touch: slider %@ drag %@ at %.3f", title, editing ? "started" : "ended", local ?? value))
         dragging = editing
-        if !editing {
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                if !dragging { local = nil }
-            }
-        }
+        activity += 1
     }
 }

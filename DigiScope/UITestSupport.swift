@@ -1,8 +1,8 @@
 //
 // File: DigiScope/UITestSupport.swift
 // Description: Diagnostics-only bridge for the user-simulation UI tests (DigiScopeUITests), present only
-//              when the app is launched with -diagCapture YES -diagUITest YES. A tiny, almost invisible
-//              strip in the screen's corner holds:
+//              when the app is launched with -diagCapture YES -diagUITest YES. A visible
+//              strip inset from the screen's corner holds:
 //                diag.mark   button: starts the next test step (ID UC<n> on the camera phone, UR<n> on the
 //                            remote) and writes it to the log of the phone that executes the controls
 //                diag.check  button: asks the camera to read itself back for that step
@@ -109,25 +109,37 @@ struct UITestBridge: View {
 
     var body: some View {
         if UITestSupport.enabled {
-            VStack(spacing: 0) {
+            HStack(spacing: 0) {
                 Button {
                     step += 1
                     CaptureDiagnostics.mark("ui test step \(id) begin")
                     mark(id, false)
-                } label: { Color.white.frame(width: 6, height: 6) }
+                } label: {
+                    Label("Mark test step", systemImage: "flag")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
                 .accessibilityIdentifier("diag.mark")
                 Button {
                     CaptureDiagnostics.mark("ui test step \(id) check")
                     mark(id, true)
-                } label: { Color.white.frame(width: 6, height: 6) }
+                } label: {
+                    Label("Check test step", systemImage: "checkmark")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
                 .accessibilityIdentifier("diag.check")
-                Color.white.frame(width: 6, height: 6)
+                Color.clear.frame(width: 1, height: 1)
                     .accessibilityElement()
                     .accessibilityLabel(stateText)
                     .accessibilityIdentifier("diag.state")
             }
             .buttonStyle(.plain)
-            .opacity(0.06)
+            .foregroundStyle(.white)
+            .background(.black.opacity(0.85), in: Capsule())
+            .padding(8)
         }
     }
 

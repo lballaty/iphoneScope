@@ -7,9 +7,14 @@
 #              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
 #              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
+#                     Tools/DeviceTests/run-all.sh --framing-simulator <iPad simulator ID>
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+if [[ ${1:-} == --framing-simulator ]]; then
+  exec zsh "${0:A:h}/ui-tests.sh" "$@"
+fi
+
 source "${0:A:h}/lib.sh"
 UI=1; ONLY="regression settings controls loupe shutter overlays ui"
 while [[ $# -gt 0 ]]; do
@@ -51,8 +56,8 @@ for t in ${=ONLY}; do
     afhang) zsh "$HERE/af-hang.sh" ;;
     overlays) zsh "$HERE/overlays.sh" ;;
     screens) zsh "$HERE/screenshots.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang ui)" ;;
     ui) zsh "$HERE/ui-tests.sh" ;;
+    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang ui)" ;;
   esac
 done
 

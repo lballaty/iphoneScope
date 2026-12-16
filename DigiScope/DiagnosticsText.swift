@@ -65,7 +65,9 @@ enum DiagnosticsText {
                 + String(event[close.lowerBound...])
         }
         let curly = !event.hasPrefix("touch:")
-        let straight = event.hasPrefix("setups:")
+        // "setup recorded:" lines carry the photo's caption (build 4): its names are marked, but a
+        // straight-quoted name that slipped through is replaced too.
+        let straight = event.hasPrefix("setups:") || event.hasPrefix("setup recorded:")
         guard event.contains(userTextMark) || (curly && event.contains("“")) || (straight && event.contains("\"")) else {
             return event
         }
@@ -108,6 +110,26 @@ enum DiagnosticsText {
         if event.hasPrefix("setups:"), event.contains("\"") {
             return "setups line with text in straight quotes (user text not marked; replaced anyway)"
         }
+        // Build 4 (worker-steady): the "setup recorded" line logged the caption with the typed framing
+        // and configuration names in straight quotes. Its names must now be marked: "\u{E000}name\u{E000}".
+        if event.hasPrefix("setup recorded:"), hasUnmarkedQuote(event) {
+            return "setup recorded line with a name not marked as user text (replaced anyway)"
+        }
         return nil
+    }
+
+    /// A straight-quoted text that is not marked user text: a quote followed by anything but a marker
+    /// (opening) where the quotes come in pairs. Empty quotes are fine.
+    static func hasUnmarkedQuote(_ event: String) -> Bool {
+        let chars = Array(event)
+        var open = false
+        for (i, ch) in chars.enumerated() where ch == "\"" {
+            if !open {
+                let next = i + 1 < chars.count ? chars[i + 1] : "\""
+                if next != userTextMark && next != "\"" { return true }
+            }
+            open.toggle()
+        }
+        return false
     }
 }
