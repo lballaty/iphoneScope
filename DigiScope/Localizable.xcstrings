@@ -1599,6 +1599,9 @@
       "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope."
     },
     "Assistants…" : {},
+    "At best – stop here" : {
+      "comment" : "Scope focus helper hint"
+    },
     "At infinity" : {},
     "Auto" : {
       "comment" : "White balance mode: the camera sets it",
@@ -4149,6 +4152,9 @@
         }
       }
     },
+    "Finish Scope focus before loading a setup" : {},
+    "Finish Scope focus before shooting" : {},
+    "Finish Scope focus before starting Repeat" : {},
     "Fit" : {
       "localizations" : {
         "cs" : {
@@ -4217,6 +4223,7 @@
       }
     },
     "Focus ${focus}" : {},
+    "Focus %@" : {},
     "Focus %@ · best %@" : {
       "localizations" : {
         "cs" : {
@@ -4269,6 +4276,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Foco %1$@ · melhor %2$@ · estrela %3$@ px"
+          }
+        }
+      }
+    },
+    "Focus %@ · star %@ px" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus %1$@ · star %2$@ px"
           }
         }
       }
@@ -4341,6 +4358,7 @@
       }
     },
     "Focus auto (focus and exposure follow the scene), autofocus on the centre and lock, or lock at infinity." : {},
+    "Focus could not be restored. Tap Done to retry." : {},
     "Focus only" : {
       "comment" : "What a tap on the picture sets",
       "localizations" : {
@@ -4630,6 +4648,9 @@
         }
       }
     },
+    "Getting worse – turn the other way" : {
+      "comment" : "Scope focus helper hint"
+    },
     "Give the configuration a name" : {
       "localizations" : {
         "cs" : {
@@ -4696,6 +4717,7 @@
         }
       }
     },
+    "Haptic" : {},
     "Haze" : {
       "localizations" : {
         "cs" : {
@@ -7379,6 +7401,7 @@
         }
       }
     },
+    "Outline the sharpest edges" : {},
     "PAUSED" : {
       "localizations" : {
         "cs" : {
@@ -7423,6 +7446,10 @@
         }
       }
     },
+    "Past best – turn back" : {
+      "comment" : "Scope focus helper hint"
+    },
+    "Peaking" : {},
     "Phone hot – Enhanced view off to cool it; photos still enhanced" : {
       "localizations" : {
         "cs" : {
@@ -10006,6 +10033,9 @@
         }
       }
     },
+    "Scope focus" : {},
+    "Scope focus could not lock the lens" : {},
+    "Scope focus needs a running, idle camera" : {},
     "Screen off (tap to show)" : {
       "localizations" : {
         "cs" : {
@@ -10432,6 +10462,11 @@
         }
       }
     },
+    "Sharper – keep turning" : {
+      "comment" : "Scope focus helper hint"
+    },
+    "Sharpest edges outlined in red (view only)" : {},
+    "Sharpness" : {},
     "Sharpness check" : {
       "localizations" : {
         "cs" : {
@@ -10678,6 +10713,7 @@
         }
       }
     },
+    "Sound" : {},
     "Stabilize video" : {
       "localizations" : {
         "cs" : {
@@ -12231,6 +12267,9 @@
         }
       }
     },
+    "Turn the focus slowly" : {
+      "comment" : "Scope focus helper hint: the user turns the scope's focus knob"
+    },
     "Turn the screen brightness down." : {
       "localizations" : {
         "cs" : {
@@ -12683,6 +12722,7 @@
         }
       }
     },
+    "Waiting for camera readings" : {},
     "Waiting for location permission on the camera phone." : {
       "localizations" : {
         "cs" : {
@@ -14121,6 +14161,7 @@
         }
       }
     },
+    "on" : {},
     "on the center" : {},
     "one photo" : {},
     "one stop brighter" : {},

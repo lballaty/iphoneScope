@@ -252,6 +252,32 @@ extension FocusReading {
         }
         return "Focus \(n(score)) · best \(n(best))"
     }
+}
+
+extension FocusHint {
+    /// The scope focus helper's hint on screen (the raw value stays English: it is logged and sent over the link).
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .starting: LocalizedStringResource("Turn the focus slowly", comment: "Scope focus helper hint: the user turns the scope's focus knob")
+        case .sharper: LocalizedStringResource("Sharper – keep turning", comment: "Scope focus helper hint")
+        case .worse: LocalizedStringResource("Getting worse – turn the other way", comment: "Scope focus helper hint")
+        case .pastBest: LocalizedStringResource("Past best – turn back", comment: "Scope focus helper hint")
+        case .atBest: LocalizedStringResource("At best – stop here", comment: "Scope focus helper hint")
+        }
+    }
+}
+
+extension FocusHelperReading {
+    /// `numbers` for VoiceOver, in the phone's language and number format.
+    var shownNumbers: LocalizedStringResource {
+        func n(_ v: Double) -> String { ShownNumber.fixed(v, decimals: v < 10 ? 1 : 0) }
+        switch (best > 0, starSize) {
+        case (true, let star?): return "Focus \(n(score)) · best \(n(best)) · star \(ShownNumber.fixed(star, decimals: 1)) px"
+        case (true, nil): return "Focus \(n(score)) · best \(n(best))"
+        case (false, let star?): return "Focus \(n(score)) · star \(ShownNumber.fixed(star, decimals: 1)) px"
+        case (false, nil): return "Focus \(n(score))"
+        }
+    }
 
 }
 

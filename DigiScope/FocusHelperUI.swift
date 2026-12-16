@@ -32,9 +32,12 @@ struct ScopeFocusStrip: View {
                 }
                 .frame(width: 60, height: 7)
                 .accessibilityLabel("Sharpness")
-                .accessibilityValue(reading.numbers)
+                .accessibilityValue(Text(reading.shownNumbers))
             }
-            Text(state.awaitingFrames ? "Waiting for camera readings" : (reading?.hint ?? .starting).rawValue)
+            Group {
+                if state.awaitingFrames { Text("Waiting for camera readings") }
+                else { Text((reading?.hint ?? .starting).shownName) }
+            }
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Spacer(minLength: 0)
