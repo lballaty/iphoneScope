@@ -12,6 +12,10 @@
 //                accessibility identifier its Picker had (UI tests find it by identifier, segments by label).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-10)
 // Created: 2026-12-15
+// Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): every segment
+//               first gets the width its longest word needs at 75 % (the long test language's mode row broke words
+//               mid-word: "Šîñglé·" / "ŵ" in 28 pt); the row's ideal width is that least width, so a parent can choose
+//               a more compact neighbour; UI-test launches read "<identifier>.fit" for labels that do not fit.
 //
 import SwiftUI
 import UIKit
@@ -37,6 +41,8 @@ struct FitSegments<Value: Hashable>: View {
     var hitCheckSuffix: String? = nil
 
     @Environment(\.isEnabled) private var isEnabled
+    /// Labels that do not fit at the floor (FitSegmentCheck), for the UI-test readback.
+    @State private var misfits: Set<String> = []
 
     static var height: CGFloat { 32 }
     /// The smallest a label is drawn before it wraps.
@@ -52,6 +58,17 @@ struct FitSegments<Value: Hashable>: View {
         .frame(height: Self.height)
         .background(Capsule().fill(Color(.tertiarySystemFill)))
         .opacity(isEnabled ? 1 : 0.45)
+        .overlay {
+            if UITestSupport.enabled {
+                // UI-test readback, a child of the row (a label set on the row from outside, such as "Mode", would
+                // otherwise cover it): "fit=yes", or "fit=no: <labels>" (FitSegmentsLayoutTests).
+                Color.clear.frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityLabel(misfits.isEmpty ? "fit=yes" : "fit=no: \(misfits.sorted().joined(separator: ", "))")  // l10n-exempt: test readback
+                    .accessibilityIdentifier("\(identifier ?? "segments.\(title.key)").fit")
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier(identifier ?? "segments.\(title.key)")
@@ -62,7 +79,9 @@ struct FitSegments<Value: Hashable>: View {
         return Button {
             selection = segment.value
         } label: {
-            FitLabel(segment: segment, selected: selected)
+            FitLabel(segment: segment, selected: selected) { text, fits in
+                if fits { misfits.remove(text) } else { misfits.insert(text) }
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .background {
@@ -77,7 +96,13 @@ struct FitSegments<Value: Hashable>: View {
         .accessibilityValue(Text("\(index + 1) of \(segments.count)", comment: "VoiceOver: position of a choice in a row of choices"))
         .accessibilityIdentifier(segment.label.key)
         .modifier(HitCheckName(name: hitCheckSuffix.map { "\(segment.label.key) \($0)" }))
+        .layoutValue(key: SegmentFloorWidth.self, value: FitSegmentCheck.floorWidth(of: segment))
     }
+}
+
+/// A segment's least width: its longest word at the floor size, plus the label's padding.
+private struct SegmentFloorWidth: LayoutValueKey {
+    static let defaultValue: CGFloat = 36
 }
 
 /// Registers a segment for HitCheck when it has a name (the panel tabs), and nothing otherwise.
@@ -92,6 +117,8 @@ private struct HitCheckName: ViewModifier {
 private struct FitLabel<Value: Hashable>: View {
     let segment: FitSegment<Value>
     let selected: Bool
+    /// The self-check's result for this label (text, fits).
+    var reported: (String, Bool) -> Void = { _, _ in }
 
     var body: some View {
         if let symbol = segment.systemImage {
@@ -110,7 +137,7 @@ private struct FitLabel<Value: Hashable>: View {
             }
             .padding(.horizontal, 4)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
-                FitSegmentCheck.check(text, width: width - 8, size: Self.size * FitSegments<Value>.floor, weight: weight)
+                reported(text, FitSegmentCheck.check(text, width: width - 8, size: Self.size * FitSegments<Value>.floor, weight: weight))
             }
         }
     }
@@ -156,8 +183,21 @@ private struct ProportionalRow: Layout {
 enum FitSegmentCheck {
     private static var checked: Set<String> = []
 
-    static func check(_ text: String, width: CGFloat, size: CGFloat, weight: Font.Weight) {
-        guard width > 1, checked.insert("\(text)|\(Int(width))").inserted else { return }
+    /// A segment's floor width: its longest word at 75 % (semibold, the wider selected style) plus 8 pt of label
+    /// padding and 1 pt to spare; a symbol segment needs its symbol's 36 pt share.
+    static func floorWidth<Value>(of segment: FitSegment<Value>) -> CGFloat {
+        guard segment.systemImage == nil else { return 36 }
+        let size = UIFont.preferredFont(forTextStyle: .footnote).pointSize * FitSegments<Int>.floor
+        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
+        let longest = segment.label.shown.split(separator: " ")
+            .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return ceil(longest) + 9
+    }
+
+    /// True when the label fits; logs a FAILED line (once per label and width) when it does not.
+    @discardableResult
+    static func check(_ text: String, width: CGFloat, size: CGFloat, weight: Font.Weight) -> Bool {
+        guard width > 1 else { return true }
         let font = UIFont.systemFont(ofSize: size, weight: weight == .semibold ? .semibold : .medium)
         let words = text.split(separator: " ").map(String.init)
         let longestWord = words.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
@@ -166,8 +206,10 @@ enum FitSegmentCheck {
                                                    attributes: [.font: font], context: nil)
         let lines = Int(ceil(rect.height / font.lineHeight - 0.01))
         let language = Locale.preferredLanguages.first ?? "?"
-        if lines > 2 || longestWord > width + 0.5 {
+        let fits = !(lines > 2 || longestWord > width + 0.5)
+        if !fits, checked.insert("\(text)|\(Int(width))").inserted {
             CaptureDiagnostics.mark("layout self-check FAILED: segment label \"\(text)\" does not fit \(Int(width)) pt even at 75 % on 2 lines (language \(language))")
         }
+        return fits
     }
 }
