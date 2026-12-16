@@ -158,6 +158,13 @@ enum CaptureDiagnostics {
         return UserDefaults.standard.integer(forKey: "diagFakeBattery")
     }
 
+    /// -diagFakeCameraPause YES: the camera counts as paused (as after an interruption) from launch, so the refusal of
+    /// Repeat and of the shutter while paused can be tested without sending the app to the background
+    /// (device suite 2026-12-16: a Repeat stack started 2 s after an interruption hung without a word).
+    static var fakeCameraPause: Bool {
+        isEnabled && UserDefaults.standard.bool(forKey: "diagFakeCameraPause")
+    }
+
     /// -diagFakeStorageMB N (free megabytes)
     static var fakeStorageMB: Int? {
         guard isEnabled, UserDefaults.standard.object(forKey: "diagFakeStorageMB") != nil else { return nil }

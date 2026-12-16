@@ -2335,6 +2335,50 @@
         }
       }
     },
+    "Camera paused – Repeat not started" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kamera pozastavena – Opakovat nespuštěno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kamera pausiert – Wiederholen nicht gestartet"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Câmara em pausa – Repetir não iniciado"
+          }
+        }
+      }
+    },
+    "Camera paused – shot not taken" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kamera pozastavena – snímek nepořízen"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kamera pausiert – keine Aufnahme"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Câmara em pausa – fotografia não tirada"
+          }
+        }
+      }
+    },
     "Camera paused: %@" : {
       "localizations" : {
         "cs" : {
