@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09)
 **Created:** 2026-12-15
 **Last Updated:** 2026-12-16
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): the shorter-wordings list emptied after the step 3 language runs
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope-worker-stabilize session, 2026-12-16): terms for the scope focus helper, peaking, the assistants screen and About (76 new drafts per language)
 
 ## How to read this
 
@@ -42,6 +42,10 @@
 | Enhanced / Original (live view) | Translate | Verbessert / Original | Melhorado / Original | Vylepšený / Původní | Apple Photos uses "Original" in all three. |
 | Bright view | Translate | Helle Ansicht | Vista clara | Jasný náhled | Screen-only brightening. ⚑ |
 | Review (the photo module) | Translate | Prüfen | Rever | Kontrola | ⚑ |
+| Scope focus (helper for turning the scope's own focus knob) | Translate | Fokushilfe | Focagem do telescópio | Ostření dalekohledu | Added 2026-12-16. German names what it does ("focus aid"); pt-PT and cs say whose focus it is. ⚑ |
+| Peaking (the panel switch) | Keep | Peaking | Peaking | Peaking | Short form of focus peaking, as camera apps show it. |
+| Assistants (Claude, ChatGPT … connected to justScope) | Translate | Assistenten | Assistentes | Asistenti | Added 2026-12-16. Menu names of other apps in the setup steps (Settings, Developer, MCP servers …) stay in English, as those apps show them. |
+| Build (in About: the build number) | Translate | Build | Compilação | Sestavení | Added 2026-12-16. German developers and TestFlight use "Build". ⚑ |
 
 ## Photography terms
 

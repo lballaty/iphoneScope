@@ -425,7 +425,27 @@
       }
     },
     "%lld more waiting after this one." : {
-      "comment" : "Approval card: other assistant requests queued behind this one."
+      "comment" : "Approval card: other assistant requests queued behind this one.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Další čekající požadavky: %lld."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Danach warten noch weitere: %lld."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pedidos em espera depois deste: %lld."
+          }
+        }
+      }
     },
     "%lld of %lld" : {
       "comment" : "Review: photo number of the photos shown\nVoiceOver: position of a choice in a row of choices",
@@ -1187,7 +1207,28 @@
         }
       }
     },
-    "About" : {},
+    "About" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O aplikaci"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Info"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Acerca de"
+          }
+        }
+      }
+    },
     "About 10 MB more per photo" : {
       "localizations" : {
         "cs" : {
@@ -1210,7 +1251,28 @@
         }
       }
     },
-    "About justScope" : {},
+    "About justScope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O aplikaci justScope"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Über justScope"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Acerca do justScope"
+          }
+        }
+      }
+    },
     "Action" : {},
     "Adapter" : {
       "comment" : "Framing field: the phone adapter on the eyepiece",
@@ -1236,7 +1298,27 @@
       }
     },
     "Add this to the file .gemini/settings.json in your home folder (inside \"mcpServers\" if it already has one), then start Gemini CLI again." : {
-      "comment" : "Connector setup steps for Gemini CLI. The file name is not translated."
+      "comment" : "Connector setup steps for Gemini CLI. The file name is not translated.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Přidejte toto do souboru .gemini/settings.json ve své domovské složce (dovnitř \"mcpServers\", pokud už existuje) a pak Gemini CLI spusťte znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge dies in die Datei .gemini/settings.json in deinem Benutzerordner ein (innerhalb von \"mcpServers\", falls vorhanden) und starte Gemini CLI dann neu."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adicione isto ao ficheiro .gemini/settings.json na pasta pessoal (dentro de \"mcpServers\", se já existir) e volte a iniciar o Gemini CLI."
+          }
+        }
+      }
     },
     "After 10 seconds" : {},
     "After 2 seconds" : {},
@@ -1309,13 +1391,73 @@
       }
     },
     "Allow" : {
-      "comment" : "Approval card button: let the assistant do it."
+      "comment" : "Approval card button: let the assistant do it.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Povolit"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erlauben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permitir"
+          }
+        }
+      }
     },
     "Allow %@ to change this photo?" : {
-      "comment" : "Approval card question. The placeholder is an assistant's name, e.g. Claude or ChatGPT."
+      "comment" : "Approval card question. The placeholder is an assistant's name, e.g. Claude or ChatGPT.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Povolit aplikaci %@ změnit tuto fotku?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ erlauben, dieses Foto zu ändern?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permitir que %@ altere esta fotografia?"
+          }
+        }
+      }
     },
     "Allow %@ to revert this photo to its original?" : {
-      "comment" : "Approval card question. The placeholder is an assistant's name, e.g. Claude or ChatGPT."
+      "comment" : "Approval card question. The placeholder is an assistant's name, e.g. Claude or ChatGPT.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Povolit aplikaci %@ vrátit tuto fotku do původního stavu?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ erlauben, dieses Foto auf das Original zurückzusetzen?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permitir que %@ reponha o original desta fotografia?"
+          }
+        }
+      }
     },
     "Allow Photos access in Settings to save pictures" : {
       "comment" : "Why a photo was not saved",
@@ -1408,10 +1550,50 @@
       }
     },
     "Allowed by you" : {
-      "comment" : "Assistant request result: you allowed it."
+      "comment" : "Assistant request result: you allowed it.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Povoleno vámi"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Von dir erlaubt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permitido por si"
+          }
+        }
+      }
     },
     "Allowed, but failed" : {
-      "comment" : "Assistant request result."
+      "comment" : "Assistant request result.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Povoleno, ale selhalo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erlaubt, aber fehlgeschlagen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permitido, mas falhou"
+          }
+        }
+      }
     },
     "Allow…" : {
       "localizations" : {
@@ -1596,11 +1778,72 @@
       }
     },
     "Assistants" : {
-      "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope."
+      "comment" : "Title of the screen where assistants (Claude, ChatGPT…) are connected to justScope.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asistenti"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistentes"
+          }
+        }
+      }
     },
-    "Assistants…" : {},
+    "Assistants…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asistenti…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten …"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistentes…"
+          }
+        }
+      }
+    },
     "At best – stop here" : {
-      "comment" : "Scope focus helper hint"
+      "comment" : "Scope focus helper hint",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejostřejší – zde zastavte"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Am schärfsten – hier anhalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No melhor ponto – pare aqui"
+          }
+        }
+      }
     },
     "At infinity" : {},
     "Auto" : {
@@ -1830,8 +2073,50 @@
         }
       }
     },
-    "Build" : {},
-    "Built" : {},
+    "Build" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sestavení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Build"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Compilação"
+          }
+        }
+      }
+    },
+    "Built" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vytvořeno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erstellt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Criada"
+          }
+        }
+      }
+    },
     "Burst" : {
       "comment" : "Shooting mode: several photos per press",
       "localizations" : {
@@ -2920,10 +3205,50 @@
       }
     },
     "Copied" : {
-      "comment" : "Shown after the setup text was copied."
+      "comment" : "Shown after the setup text was copied.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zkopírováno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopiert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copiado"
+          }
+        }
+      }
     },
     "Copy" : {
-      "comment" : "Button: copy the setup text."
+      "comment" : "Button: copy the setup text.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopírovat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copiar"
+          }
+        }
+      }
     },
     "Crop and straighten" : {
       "localizations" : {
@@ -3350,7 +3675,27 @@
       }
     },
     "Deleting, sharing and sending photos are never available to assistants. Reverting an edit always asks you here first." : {
-      "comment" : "Footer under the assistants screen's status."
+      "comment" : "Footer under the assistants screen's status.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mazání, sdílení a odesílání fotek asistenti nikdy nemohou. Vrácení úpravy se vás zde vždy nejdřív zeptá."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Löschen, Teilen und Senden von Fotos ist für Assistenten nie möglich. Vor dem Zurücksetzen einer Bearbeitung wirst du hier immer zuerst gefragt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar, partilhar e enviar fotografias nunca está disponível para os assistentes. Anular uma edição pede sempre primeiro a sua confirmação aqui."
+          }
+        }
+      }
     },
     "Detail" : {
       "localizations" : {
@@ -3448,7 +3793,27 @@
       }
     },
     "Don't allow" : {
-      "comment" : "Approval card button: refuse the assistant's request."
+      "comment" : "Approval card button: refuse the assistant's request.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nepovolit"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht erlauben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não permitir"
+          }
+        }
+      }
     },
     "Done" : {
       "comment" : "Assistant request result: done.",
@@ -3656,7 +4021,28 @@
         }
       }
     },
-    "Edge protection" : {},
+    "Edge protection" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ochrana hran"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kantenschutz"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Proteção de contornos"
+          }
+        }
+      }
+    },
     "Edit" : {
       "localizations" : {
         "cs" : {
@@ -3902,7 +4288,27 @@
       }
     },
     "Every edit on this photo is removed and it goes back to the original in Photos." : {
-      "comment" : "Approval card: what reverting does."
+      "comment" : "Approval card: what reverting does.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Všechny úpravy této fotky se odstraní a ve Fotkách se vrátí do původního stavu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Bearbeitungen dieses Fotos werden entfernt und es wird in Fotos auf das Original zurückgesetzt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Todas as edições desta fotografia são removidas e ela volta ao original em Fotografias."
+          }
+        }
+      }
     },
     "Expo" : {
       "comment" : "Control panel tab: exposure (short, five tabs share the width)",
@@ -4062,7 +4468,27 @@
       }
     },
     "Failed" : {
-      "comment" : "Assistant request result: allowed but failed."
+      "comment" : "Assistant request result: allowed but failed.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selhalo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehlgeschlagen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Falhou"
+          }
+        }
+      }
     },
     "Fast shutter" : {
       "localizations" : {
@@ -4152,9 +4578,72 @@
         }
       }
     },
-    "Finish Scope focus before loading a setup" : {},
-    "Finish Scope focus before shooting" : {},
-    "Finish Scope focus before starting Repeat" : {},
+    "Finish Scope focus before loading a setup" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Před načtením sestavy dokončete Ostření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende Fokushilfe, bevor du ein Setup lädst"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine a Focagem do telescópio antes de carregar uma montagem"
+          }
+        }
+      }
+    },
+    "Finish Scope focus before shooting" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Před fotografováním dokončete Ostření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende Fokushilfe vor der Aufnahme"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine a Focagem do telescópio antes de fotografar"
+          }
+        }
+      }
+    },
+    "Finish Scope focus before starting Repeat" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Před spuštěním Opakovat dokončete Ostření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende Fokushilfe, bevor du Wiederholen startest"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine a Focagem do telescópio antes de iniciar Repetir"
+          }
+        }
+      }
+    },
     "Fit" : {
       "localizations" : {
         "cs" : {
@@ -4282,10 +4771,28 @@
     },
     "Focus %@ · star %@ px" : {
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostrost %@ · hvězda %@ px"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus %@ · Stern %@ px"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Focus %1$@ · star %2$@ px"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco %@ · estrela %@ px"
           }
         }
       }
@@ -4358,7 +4865,28 @@
       }
     },
     "Focus auto (focus and exposure follow the scene), autofocus on the centre and lock, or lock at infinity." : {},
-    "Focus could not be restored. Tap Done to retry." : {},
+    "Focus could not be restored. Tap Done to retry." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření se nepodařilo obnovit. Klepnutím na Hotovo to zkuste znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Fokus konnte nicht wiederhergestellt werden. Tippe zum Wiederholen auf „Fertig“."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não foi possível repor o foco. Toque em OK para tentar de novo."
+          }
+        }
+      }
+    },
     "Focus only" : {
       "comment" : "What a tap on the picture sets",
       "localizations" : {
@@ -4649,7 +5177,27 @@
       }
     },
     "Getting worse – turn the other way" : {
-      "comment" : "Scope focus helper hint"
+      "comment" : "Scope focus helper hint",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zhoršuje se – otáčejte opačně"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wird unschärfer – andersherum drehen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Está a piorar – rode para o outro lado"
+          }
+        }
+      }
     },
     "Give the configuration a name" : {
       "localizations" : {
@@ -4717,7 +5265,28 @@
         }
       }
     },
-    "Haptic" : {},
+    "Haptic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vibrace"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Haptik"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vibração"
+          }
+        }
+      }
+    },
     "Haze" : {
       "localizations" : {
         "cs" : {
@@ -4874,10 +5443,50 @@
       }
     },
     "In ChatGPT, open Settings, then MCP servers, then Add server. Choose STDIO, paste this as the command, save, then choose Restart." : {
-      "comment" : "Connector setup steps for the ChatGPT Mac app. Settings, MCP servers, Add server, STDIO and Restart are ChatGPT's own names, in English."
+      "comment" : "Connector setup steps for the ChatGPT Mac app. Settings, MCP servers, Add server, STDIO and Restart are ChatGPT's own names, in English.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "V ChatGPT otevřete Settings, pak MCP servers a pak Add server. Zvolte STDIO, vložte toto jako příkaz, uložte a pak zvolte Restart."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne in ChatGPT „Settings“, dann „MCP servers“, dann „Add server“. Wähle „STDIO“, füge dies als Befehl ein, sichere und wähle dann „Restart“."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No ChatGPT, abra Settings, depois MCP servers e depois Add server. Escolha STDIO, cole isto como comando, guarde e escolha Restart."
+          }
+        }
+      }
     },
     "In Claude, choose Settings, then Developer, then Edit Config. Add this to the file (inside \"mcpServers\" if it already has one), save it, then quit Claude and open it again." : {
-      "comment" : "Connector setup steps for Claude Desktop. Settings, Developer and Edit Config are Claude's own menu names, in English."
+      "comment" : "Connector setup steps for Claude Desktop. Settings, Developer and Edit Config are Claude's own menu names, in English.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "V Claude zvolte Settings, pak Developer a pak Edit Config. Přidejte toto do souboru (dovnitř \"mcpServers\", pokud už existuje), uložte ho, ukončete Claude a znovu ho otevřete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle in Claude „Settings“, dann „Developer“, dann „Edit Config“. Füge dies in die Datei ein (innerhalb von \"mcpServers\", falls vorhanden), sichere sie, beende Claude und öffne es erneut."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Claude, escolha Settings, depois Developer e depois Edit Config. Adicione isto ao ficheiro (dentro de \"mcpServers\", se já existir), guarde-o, saia do Claude e abra-o de novo."
+          }
+        }
+      }
     },
     "In use" : {
       "localizations" : {
@@ -5123,7 +5732,27 @@
       }
     },
     "Last requests" : {
-      "comment" : "Section header: the last 20 assistant requests."
+      "comment" : "Section header: the last 20 assistant requests.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poslední požadavky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letzte Anfragen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Últimos pedidos"
+          }
+        }
+      }
     },
     "Leave full screen" : {
       "localizations" : {
@@ -5170,7 +5799,27 @@
       }
     },
     "Let assistants on this Mac use justScope" : {
-      "comment" : "Switch on the assistants screen."
+      "comment" : "Switch on the assistants screen.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Povolit asistentům na tomto Macu používat justScope"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten auf diesem Mac justScope nutzen lassen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permitir que os assistentes neste Mac usem o justScope"
+          }
+        }
+      }
     },
     "Light and colour" : {
       "localizations" : {
@@ -5223,7 +5872,27 @@
       }
     },
     "Listening: assistants on this Mac can reach justScope." : {
-      "comment" : "Assistants screen state."
+      "comment" : "Assistants screen state.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Naslouchá: asistenti na tomto Macu se k justScope dostanou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bereit: Assistenten auf diesem Mac erreichen justScope."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "À escuta: os assistentes neste Mac podem aceder ao justScope."
+          }
+        }
+      }
     },
     "Live picture slow (%lld fps) – phone busy or hot" : {
       "localizations" : {
@@ -6751,10 +7420,50 @@
       }
     },
     "No answer in %lld s counts as Don't allow." : {
-      "comment" : "Countdown on the assistant approval card."
+      "comment" : "Countdown on the assistant approval card.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bez odpovědi do %lld s se počítá jako Nepovolit."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine Antwort in %lld s gilt als „Nicht erlauben“."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sem resposta em %lld s conta como Não permitir."
+          }
+        }
+      }
     },
     "No answer: not done" : {
-      "comment" : "Assistant request result: the question timed out."
+      "comment" : "Assistant request result: the question timed out.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bez odpovědi: neprovedeno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine Antwort: nicht ausgeführt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sem resposta: não efetuado"
+          }
+        }
+      }
     },
     "No back wide camera found" : {
       "localizations" : {
@@ -6889,7 +7598,27 @@
       }
     },
     "No requests yet." : {
-      "comment" : "Assistants screen: no assistant has asked anything yet."
+      "comment" : "Assistants screen: no assistant has asked anything yet.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zatím žádné požadavky."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Anfragen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ainda sem pedidos."
+          }
+        }
+      }
     },
     "No video was recorded" : {
       "localizations" : {
@@ -7003,7 +7732,27 @@
       }
     },
     "Not allowed by you" : {
-      "comment" : "Assistant request result: you chose Don't allow."
+      "comment" : "Assistant request result: you chose Don't allow.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vámi nepovoleno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Von dir nicht erlaubt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não permitido por si"
+          }
+        }
+      }
     },
     "Not connected to the camera phone" : {
       "localizations" : {
@@ -7122,13 +7871,73 @@
       }
     },
     "Not listening: %@" : {
-      "comment" : "Assistants screen state when listening failed; the detail is technical."
+      "comment" : "Assistants screen state when listening failed; the detail is technical.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nenaslouchá: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht bereit: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não está à escuta: %@"
+          }
+        }
+      }
     },
     "Not listening: assistants connect to justScope on a Mac." : {
-      "comment" : "Assistants screen state on iPhone and iPad."
+      "comment" : "Assistants screen state on iPhone and iPad.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nenaslouchá: asistenti se k justScope připojují na Macu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht bereit: Assistenten verbinden sich mit justScope auf einem Mac."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não está à escuta: os assistentes ligam-se ao justScope num Mac."
+          }
+        }
+      }
     },
     "Not listening: this build can't share a folder with its helper. That comes with the signed Mac app." : {
-      "comment" : "Assistants screen state in an unsigned build (no App Group)."
+      "comment" : "Assistants screen state in an unsigned build (no App Group).",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nenaslouchá: toto sestavení nemůže sdílet složku se svým pomocníkem. To přijde s podepsanou aplikací pro Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht bereit: Dieser Build kann keinen Ordner mit seinem Hilfsprogramm teilen. Das kommt mit der signierten Mac-App."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não está à escuta: esta compilação não pode partilhar uma pasta com o seu auxiliar. Isso vem com a app para Mac assinada."
+          }
+        }
+      }
     },
     "Not loaded while Repeat is running – try again after it" : {
       "localizations" : {
@@ -7376,7 +8185,27 @@
       }
     },
     "Off: assistants can't reach justScope." : {
-      "comment" : "Assistants screen state."
+      "comment" : "Assistants screen state.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vypnuto: asistenti se k justScope nedostanou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aus: Assistenten erreichen justScope nicht."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desligado: os assistentes não podem aceder ao justScope."
+          }
+        }
+      }
     },
     "On the centre" : {},
     "Open Settings" : {
@@ -7401,7 +8230,28 @@
         }
       }
     },
-    "Outline the sharpest edges" : {},
+    "Outline the sharpest edges" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zvýraznit nejostřejší hrany"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfste Kanten umranden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Contornar as arestas mais nítidas"
+          }
+        }
+      }
+    },
     "PAUSED" : {
       "localizations" : {
         "cs" : {
@@ -7447,9 +8297,50 @@
       }
     },
     "Past best – turn back" : {
-      "comment" : "Scope focus helper hint"
+      "comment" : "Scope focus helper hint",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Za nejlepším bodem – otočte zpět"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Über das Optimum – zurückdrehen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Passou o melhor ponto – volte atrás"
+          }
+        }
+      }
     },
-    "Peaking" : {},
+    "Peaking" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Peaking"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Peaking"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Peaking"
+          }
+        }
+      }
+    },
     "Phone hot – Enhanced view off to cool it; photos still enhanced" : {
       "localizations" : {
         "cs" : {
@@ -7607,15 +8498,53 @@
       }
     },
     "Photo of %@ pixels, date unknown" : {
-      "comment" : "Approval card: which photo, when its date is unknown."
+      "comment" : "Approval card: which photo, when its date is unknown.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotka %@ pixelů, datum neznámé"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto mit %@ Pixeln, Datum unbekannt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotografia de %@ píxeis, data desconhecida"
+          }
+        }
+      }
     },
     "Photo taken %@, %@ pixels" : {
       "comment" : "Approval card: which photo. First placeholder: date and time; second: width × height.",
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotka pořízená %@, %@ pixelů"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto vom %@, %@ Pixel"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Photo taken %1$@, %2$@ pixels"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotografia tirada a %@, %@ píxeis"
           }
         }
       }
@@ -8314,7 +9243,28 @@
         }
       }
     },
-    "Quote the version and build when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {},
+    "Quote the version and build when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Při hlášení problému uveďte verzi a sestavení. Odeslat diagnostiku v nabídce ⋯ je obsahuje."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib Version und Build an, wenn du ein Problem meldest. „Diagnose senden“ im Menü ⋯ enthält beides."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indique a versão e a compilação ao comunicar um problema. Enviar diagnóstico no menu ⋯ inclui-as."
+          }
+        }
+      }
+    },
     "RAW" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -8680,19 +9630,119 @@
       }
     },
     "Refused" : {
-      "comment" : "Assistant request result."
+      "comment" : "Assistant request result.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odmítnuto"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abgelehnt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recusado"
+          }
+        }
+      }
     },
     "Refused: bad request" : {
-      "comment" : "Assistant request result."
+      "comment" : "Assistant request result.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odmítnuto: neplatný požadavek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abgelehnt: ungültige Anfrage"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recusado: pedido inválido"
+          }
+        }
+      }
     },
     "Refused: not for assistants" : {
-      "comment" : "Assistant request result: delete, share or send."
+      "comment" : "Assistant request result: delete, share or send.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odmítnuto: není pro asistenty"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abgelehnt: nicht für Assistenten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recusado: não disponível para assistentes"
+          }
+        }
+      }
     },
     "Refused: stopped" : {
-      "comment" : "Assistant request result: refused because of Stop."
+      "comment" : "Assistant request result: refused because of Stop.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odmítnuto: zastaveno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abgelehnt: gestoppt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recusado: parado"
+          }
+        }
+      }
     },
     "Refused: unknown request" : {
-      "comment" : "Assistant request result."
+      "comment" : "Assistant request result.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odmítnuto: neznámý požadavek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abgelehnt: unbekannte Anfrage"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recusado: pedido desconhecido"
+          }
+        }
+      }
     },
     "Reject" : {
       "localizations" : {
@@ -9137,7 +10187,27 @@
       }
     },
     "Resume" : {
-      "comment" : "Button: let assistants use justScope again after Stop."
+      "comment" : "Button: let assistants use justScope again after Stop.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pokračovat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fortsetzen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Retomar"
+          }
+        }
+      }
     },
     "Revert to Original" : {
       "localizations" : {
@@ -9272,10 +10342,50 @@
       }
     },
     "Run this in Terminal." : {
-      "comment" : "Connector setup step for Claude Code."
+      "comment" : "Connector setup step for Claude Code.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spusťte toto v Terminálu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Führe dies im Terminal aus."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Execute isto no Terminal."
+          }
+        }
+      }
     },
     "Run this in Terminal. Or, in Antigravity, open Customizations, then Installed, then MCP Servers, and add a server with this command." : {
-      "comment" : "Connector setup steps for Google Antigravity. Customizations, Installed and MCP Servers are Antigravity's own names, in English."
+      "comment" : "Connector setup steps for Google Antigravity. Customizations, Installed and MCP Servers are Antigravity's own names, in English.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spusťte toto v Terminálu. Nebo v Antigravity otevřete Customizations, pak Installed a pak MCP Servers a přidejte server s tímto příkazem."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Führe dies im Terminal aus. Oder öffne in Antigravity „Customizations“, dann „Installed“, dann „MCP Servers“ und füge einen Server mit diesem Befehl hinzu."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Execute isto no Terminal. Ou, no Antigravity, abra Customizations, depois Installed e depois MCP Servers, e adicione um servidor com este comando."
+          }
+        }
+      }
     },
     "Saturn" : {},
     "Save" : {
@@ -10033,9 +11143,72 @@
         }
       }
     },
-    "Scope focus" : {},
-    "Scope focus could not lock the lens" : {},
-    "Scope focus needs a running, idle camera" : {},
+    "Scope focus" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokushilfe"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Focagem do telescópio"
+          }
+        }
+      }
+    },
+    "Scope focus could not lock the lens" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření dalekohledu nemohlo zamknout objektiv"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokushilfe konnte das Objektiv nicht feststellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A Focagem do telescópio não conseguiu bloquear a objetiva"
+          }
+        }
+      }
+    },
+    "Scope focus needs a running, idle camera" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření dalekohledu potřebuje spuštěnou, volnou kameru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokushilfe braucht eine laufende, freie Kamera"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A Focagem do telescópio precisa da câmara ativa e livre"
+          }
+        }
+      }
+    },
     "Screen off (tap to show)" : {
       "localizations" : {
         "cs" : {
@@ -10272,7 +11445,27 @@
       }
     },
     "Set up an assistant" : {
-      "comment" : "Section header on the assistants screen."
+      "comment" : "Section header on the assistants screen.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit asistenta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistenten einrichten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configurar um assistente"
+          }
+        }
+      }
     },
     "Set: %@K, tint %@" : {
       "localizations" : {
@@ -10463,10 +11656,72 @@
       }
     },
     "Sharper – keep turning" : {
-      "comment" : "Scope focus helper hint"
+      "comment" : "Scope focus helper hint",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostřejší – otáčejte dál"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfer – weiterdrehen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais nítido – continue a rodar"
+          }
+        }
+      }
     },
-    "Sharpest edges outlined in red (view only)" : {},
-    "Sharpness" : {},
+    "Sharpest edges outlined in red (view only)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejostřejší hrany zvýrazněné červeně (jen v náhledu)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfste Kanten rot umrandet (nur Anzeige)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arestas mais nítidas contornadas a vermelho (só no ecrã)"
+          }
+        }
+      }
+    },
+    "Sharpness" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostrost"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfe"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nitidez"
+          }
+        }
+      }
+    },
     "Sharpness check" : {
       "localizations" : {
         "cs" : {
@@ -10713,7 +11968,28 @@
         }
       }
     },
-    "Sound" : {},
+    "Sound" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zvuk"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ton"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Som"
+          }
+        }
+      }
+    },
     "Stabilize video" : {
       "localizations" : {
         "cs" : {
@@ -11064,7 +12340,27 @@
     "Starts Repeat (interval shooting with the Repeat settings) or stops the run. Photos already taken are kept." : {},
     "Starts a video (switching to Video mode if needed) or stops the one recording. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
     "Status" : {
-      "comment" : "Section header on the assistants screen."
+      "comment" : "Section header on the assistants screen.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stav"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Status"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Estado"
+          }
+        }
+      }
     },
     "Steadiness" : {
       "localizations" : {
@@ -11157,10 +12453,50 @@
       }
     },
     "Stop all assistants" : {
-      "comment" : "Approval card: refuse this and every waiting request, and stop assistants."
+      "comment" : "Approval card: refuse this and every waiting request, and stop assistants.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zastavit všechny asistenty"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Assistenten stoppen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Parar todos os assistentes"
+          }
+        }
+      }
     },
     "Stop all assistants now" : {
-      "comment" : "Button: refuse every assistant request at once."
+      "comment" : "Button: refuse every assistant request at once.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zastavit všechny asistenty hned"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Assistenten jetzt stoppen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Parar já todos os assistentes"
+          }
+        }
+      }
     },
     "Stop at battery" : {
       "localizations" : {
@@ -11229,7 +12565,27 @@
       }
     },
     "Stopped: every assistant request is refused until you resume." : {
-      "comment" : "Shown on the assistants screen after Stop was pressed."
+      "comment" : "Shown on the assistants screen after Stop was pressed.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zastaveno: každý požadavek asistenta se odmítne, dokud nebudete pokračovat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gestoppt: Jede Anfrage eines Assistenten wird abgelehnt, bis du fortsetzt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Parado: todos os pedidos de assistentes são recusados até retomar."
+          }
+        }
+      }
     },
     "Storage almost full (%@ free)" : {
       "localizations" : {
@@ -11885,7 +13241,27 @@
       }
     },
     "The photo is changed in Photos." : {
-      "comment" : "Approval card: what the change does."
+      "comment" : "Approval card: what the change does.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotka se změní ve Fotkách."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Foto wird in Fotos geändert."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A fotografia é alterada em Fotografias."
+          }
+        }
+      }
     },
     "The selected configuration is not changed." : {
       "localizations" : {
@@ -11954,7 +13330,27 @@
       }
     },
     "This build doesn't contain the helper yet. It comes with the signed Mac app; until then these steps won't connect." : {
-      "comment" : "Note on the assistants screen when the helper program is missing."
+      "comment" : "Note on the assistants screen when the helper program is missing.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Toto sestavení ještě neobsahuje pomocníka. Přijde s podepsanou aplikací pro Mac; do té doby se tyto kroky nepřipojí."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Build enthält das Hilfsprogramm noch nicht. Es kommt mit der signierten Mac-App; bis dahin verbinden diese Schritte nicht."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta compilação ainda não inclui o auxiliar. Ele vem com a app para Mac assinada; até lá, estes passos não estabelecem ligação."
+          }
+        }
+      }
     },
     "This phone's battery" : {
       "comment" : "Battery warning on the remote: its own battery",
@@ -12268,7 +13664,27 @@
       }
     },
     "Turn the focus slowly" : {
-      "comment" : "Scope focus helper hint: the user turns the scope's focus knob"
+      "comment" : "Scope focus helper hint: the user turns the scope's focus knob",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Otáčejte ostřením pomalu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus langsam drehen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rode o foco devagar"
+          }
+        }
+      }
     },
     "Turn the screen brightness down." : {
       "localizations" : {
@@ -12336,7 +13752,28 @@
         }
       }
     },
-    "Unknown" : {},
+    "Unknown" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neznámé"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unbekannt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desconhecida"
+          }
+        }
+      }
+    },
     "Unlock AE" : {
       "localizations" : {
         "cs" : {
@@ -12448,7 +13885,28 @@
       }
     },
     "Venus" : {},
-    "Version" : {},
+    "Version" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verze"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Version"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Versão"
+          }
+        }
+      }
+    },
     "Video" : {
       "comment" : "Shooting mode",
       "localizations" : {
@@ -12722,7 +14180,28 @@
         }
       }
     },
-    "Waiting for camera readings" : {},
+    "Waiting for camera readings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Čeká se na údaje z kamery"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Warte auf Messwerte der Kamera"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "À espera de leituras da câmara"
+          }
+        }
+      }
+    },
     "Waiting for location permission on the camera phone." : {
       "localizations" : {
         "cs" : {
@@ -13351,7 +14830,28 @@
         }
       }
     },
-    "by SearchingFool Publishing" : {},
+    "by SearchingFool Publishing" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "od SearchingFool Publishing"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "von SearchingFool Publishing"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "por SearchingFool Publishing"
+          }
+        }
+      }
+    },
     "by iOS" : {
       "comment" : "Why the camera paused: iOS paused it, no reason given",
       "localizations" : {
@@ -13944,7 +15444,27 @@
       }
     },
     "justScope only gives you the text to copy. It never changes another app's settings." : {
-      "comment" : "Footer under the setup steps on the assistants screen."
+      "comment" : "Footer under the setup steps on the assistants screen.",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope vám dá jen text ke zkopírování. Nastavení jiné aplikace nikdy nemění."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope gibt dir nur den Text zum Kopieren. Es ändert nie die Einstellungen einer anderen App."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O justScope só lhe dá o texto para copiar. Nunca altera as definições de outra app."
+          }
+        }
+      }
     },
     "lucky imaging" : {},
     "lucky mode" : {},
@@ -14161,7 +15681,28 @@
         }
       }
     },
-    "on" : {},
+    "on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zap."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ein"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "lig."
+          }
+        }
+      }
+    },
     "on the center" : {},
     "one photo" : {},
     "one stop brighter" : {},
