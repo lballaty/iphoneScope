@@ -39,6 +39,7 @@ enum HitCheck {
     private static var pending = false
     private static var lastResult = ""
     private static var lastSizeResult = ""
+    private static var lastNotedNames: [String] = []
 
     static func register(_ name: String, frame: CGRect, requireMinimum: Bool = false) {
         if requireMinimum { sized.insert(name) }
@@ -92,21 +93,25 @@ enum HitCheck {
 
     /// Tap areas under 44 pt either way: FAILED for the controls held to it, one NOTE line for the others.
     private static func checkSizes(in window: UIWindow, reason: String) {
-        var failed: [String] = [], noted: [String] = []
+        var failed: [String] = [], noted: [String] = [], notedNames: [String] = []
         for (name, frame) in frames.sorted(by: { $0.key < $1.key })
         where window.bounds.contains(CGPoint(x: frame.midX, y: frame.midY))
             && (frame.width < minimumTap - 0.5 || frame.height < minimumTap - 0.5) {
             let size = "\(name) \(Int(frame.width.rounded()))×\(Int(frame.height.rounded()))"
-            if sized.contains(name) { failed.append(size) } else { noted.append(size) }
+            if sized.contains(name) { failed.append(size) } else { noted.append(size); notedNames.append(name) }
         }
         HitCheckReport.shared.undersized = failed
         let language = Locale.preferredLanguages.first ?? "?"
-        let line = (failed.isEmpty ? "" : "layout self-check FAILED: tap area of \(failed.joined(separator: ", ")) pt, under 44 × 44 pt (language \(language), \(reason))")
-            + (noted.isEmpty ? "" : "|hit check NOTE: tap areas under 44 pt, not held to it: \(noted.joined(separator: ", "))")
-        guard line != lastSizeResult else { return }
-        lastSizeResult = line
-        for part in line.split(separator: "|") {
-            CaptureDiagnostics.mark(String(part), level: part.hasPrefix("layout self-check FAILED") ? .error : .info)
+        let failedLine = failed.isEmpty ? "" : "layout self-check FAILED: tap area of \(failed.joined(separator: ", ")) pt, under 44 × 44 pt (language \(language), \(reason))"
+        if failedLine != lastSizeResult {
+            lastSizeResult = failedLine
+            if !failedLine.isEmpty { CaptureDiagnostics.mark(failedLine, level: .error) }
+        }
+        // The NOTE is logged when its list of controls changes, not when a width moves by a point (language runs
+        // 2026-12-16: 18 near-identical lines per run).
+        if notedNames != lastNotedNames {
+            lastNotedNames = notedNames
+            if !noted.isEmpty { CaptureDiagnostics.mark("hit check NOTE: tap areas under 44 pt, not held to it: \(noted.joined(separator: ", "))") }
         }
     }
 }
