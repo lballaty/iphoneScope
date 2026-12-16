@@ -139,7 +139,7 @@ struct ControlPanel: View {
             HStack(spacing: 3) {
                 if compact {
                     // In a Text, so the button keeps the text button's height.
-                    Text(Image(systemName: "ellipsis"))
+                    Text(Image(systemName: "ellipsis"))  // l10n-exempt: a symbol, no words (VoiceOver reads "More settings")
                 } else {
                     Text("More…")
                 }

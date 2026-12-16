@@ -64,7 +64,7 @@ struct FitSegments<Value: Hashable>: View {
                 // otherwise cover it): "fit=yes", or "fit=no: <labels>" (FitSegmentsLayoutTests).
                 Color.clear.frame(width: 1, height: 1)
                     .accessibilityElement()
-                    .accessibilityLabel(misfits.isEmpty ? "fit=yes" : "fit=no: \(misfits.sorted().joined(separator: ", "))")  // l10n-exempt: test readback
+                    .accessibilityLabel(Text(verbatim: misfits.isEmpty ? "fit=yes" : "fit=no: \(misfits.sorted().joined(separator: ", "))"))  // l10n-exempt: test readback
                     .accessibilityIdentifier("\(identifier ?? "segments.\(title.key)").fit")
                     .allowsHitTesting(false)
             }
@@ -76,6 +76,8 @@ struct FitSegments<Value: Hashable>: View {
 
     private func segmentButton(_ segment: FitSegment<Value>, index: Int) -> some View {
         let selected = segment.value == selection
+        // Typed here so the translatability check sees it is translatable ("label" is also a String elsewhere).
+        let spoken: LocalizedStringResource = segment.label
         return Button {
             selection = segment.value
         } label: {
@@ -91,7 +93,7 @@ struct FitSegments<Value: Hashable>: View {
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(segment.label))
+        .accessibilityLabel(Text(spoken))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue(Text("\(index + 1) of \(segments.count)", comment: "VoiceOver: position of a choice in a row of choices"))
         .accessibilityIdentifier(segment.label.key)

@@ -425,7 +425,7 @@
       }
     },
     "%lld of %lld" : {
-      "comment" : "Review: photo number of the photos shown",
+      "comment" : "Review: photo number of the photos shown\nVoiceOver: position of a choice in a row of choices",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
