@@ -13,6 +13,8 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and its Moon/Planet target; Mode label gives way at 320 pt
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Lucky target, Stack frames and dark frames in the Shoot tab's More… card, so the panel keeps one height
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): review icon next to the shutter where review is allowed
+// Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): the Shoot tab's More… becomes a
+//               "…" symbol when its text would leave the mode labels below the 75 % floor (long test language, larger text)
 //
 
 import SwiftUI
@@ -126,10 +128,21 @@ struct ControlPanel: View {
 
     /// The Colour and Shoot tabs' less-used settings, in a card over the lower part of the screen,
     /// so the panel keeps one height (operator 2026-12-11 23:14). Same card on both phones and the iPad.
-    private var moreButton: some View {
+    private var moreButton: some View { moreButton(compact: false) }
+    /// The compact More… is logged once per launch (main thread).
+    private static var loggedCompactMore = false
+
+    /// More…; `compact` shows a "…" symbol instead of the text, for a row that needs the room (the Shoot tab's mode
+    /// row in a long language or at a larger text size). Same action, VoiceOver label and identifier.
+    private func moreButton(compact: Bool) -> some View {
         Button(action: ControlProbe.action("More", scope: probeScope) { openMore("More… button") }) {
             HStack(spacing: 3) {
-                Text("More…")
+                if compact {
+                    // In a Text, so the button keeps the text button's height.
+                    Text(Image(systemName: "ellipsis"))
+                } else {
+                    Text("More…")
+                }
                 // A setting inside is not at its default: never forgotten because it is hidden.
                 if hiddenChange != nil {
                     Circle().fill(Color.yellow).frame(width: 6, height: 6)
@@ -513,9 +526,23 @@ struct ControlPanel: View {
             // Three rows, like Focus, Expo and Zoom, so the picture keeps one size on every tab
             // (operator 2026-12-11 23:14). RAW, Stabilize video, Lucky's target, Stack's frames and
             // dark frames, and the mode notes are under More….
-            HStack(spacing: 8) {
-                modePicker
-                moreButton
+            // More… as text when the mode labels still fit beside it at the 75 % floor (FitSegments' ideal width is
+            // that least width); otherwise as a "…" symbol. The long test language broke every mode label mid-word
+            // beside the text (136 FAILED lines at 320 pt, 2026-12-15).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    modePicker
+                    moreButton
+                }
+                HStack(spacing: 6) {
+                    modePicker
+                    moreButton(compact: true)
+                        .onAppear {
+                            guard !Self.loggedCompactMore else { return }
+                            Self.loggedCompactMore = true  // once per launch: the row appears on every tab switch
+                            CaptureDiagnostics.mark("layout: Shoot tab More… shown as a symbol, the mode labels need the room (language \(Locale.preferredLanguages.first ?? "?"))")
+                        }
+                }
             }
             repeatRow
             HStack(spacing: 8) {

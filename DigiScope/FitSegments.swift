@@ -155,26 +155,43 @@ private struct FitLabel<Value: Hashable>: View {
 }
 
 /// Shares the row's width out in proportion to each segment's natural width (its label at full size), so a long
-/// label gets more room than "5s"; every segment gets at least its share of 36 pt.
+/// label gets more room than "5s"; every segment gets at least its share of 36 pt and, when room is short, at least
+/// its floor width (its longest word at 75 %), the rest shared in proportion to what each still wants.
+/// Its ideal width (no width proposed) is the sum of the floor widths: the least it needs, so a parent's
+/// ViewThatFits can choose a more compact neighbour (the Shoot tab's More…) before a label breaks mid-word.
 private struct ProportionalRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let natural = subviews.map { $0.sizeThatFits(.unspecified).width + 16 }
-        let width = proposal.width ?? natural.reduce(0, +)
+        let width = proposal.width ?? subviews.map { $0[SegmentFloorWidth.self] }.reduce(0, +)
         return CGSize(width: width, height: proposal.height ?? FitSegments<Int>.height - 4)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let natural = subviews.map { max($0.sizeThatFits(.unspecified).width + 16, 36) }
-        let total = natural.reduce(0, +)
-        let extra = bounds.width - total
+        let widths = Self.widths(natural: natural, floors: subviews.map { $0[SegmentFloorWidth.self] },
+                                 available: bounds.width)
         var x = bounds.minX
         for (index, subview) in subviews.enumerated() {
-            // Room to spare is shared equally (as today's control looks); too little room is shared in proportion.
-            let width = extra >= 0 ? natural[index] + extra / CGFloat(subviews.count)
-                : bounds.width * natural[index] / max(total, 1)
-            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
-            x += width
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: widths[index], height: bounds.height))
+            x += widths[index]
         }
+    }
+
+    /// Room to spare is shared equally (as today's control looks); too little room is shared in proportion, unless
+    /// that leaves a segment below its floor: then each gets its floor first and the rest in proportion to
+    /// (natural − floor). A row whose proportional widths already clear the floors keeps them exactly.
+    static func widths(natural: [CGFloat], floors: [CGFloat], available: CGFloat) -> [CGFloat] {
+        let total = natural.reduce(0, +)
+        let extra = available - total
+        if extra >= 0 { return natural.map { $0 + extra / CGFloat(natural.count) } }
+        let proportional = natural.map { available * $0 / max(total, 1) }
+        if zip(proportional, floors).allSatisfy({ $0 >= $1 }) { return proportional }
+        let floorTotal = floors.reduce(0, +)
+        let left = available - floorTotal
+        // Not even the floors fit: share in proportion to the floors (the self-check then reports the misfit).
+        guard left > 0 else { return floors.map { available * $0 / max(floorTotal, 1) } }
+        let wants = zip(natural, floors).map { max($0 - $1, 0) }
+        let wantTotal = wants.reduce(0, +)
+        return zip(floors, wants).map { $0 + (wantTotal > 0 ? left * $1 / wantTotal : left / CGFloat(floors.count)) }
     }
 }
 
@@ -184,14 +201,14 @@ enum FitSegmentCheck {
     private static var checked: Set<String> = []
 
     /// A segment's floor width: its longest word at 75 % (semibold, the wider selected style) plus 8 pt of label
-    /// padding and 1 pt to spare; a symbol segment needs its symbol's 36 pt share.
+    /// padding (rounded up to whole points, which is the spare); a symbol segment needs its symbol's 36 pt share.
     static func floorWidth<Value>(of segment: FitSegment<Value>) -> CGFloat {
         guard segment.systemImage == nil else { return 36 }
         let size = UIFont.preferredFont(forTextStyle: .footnote).pointSize * FitSegments<Int>.floor
         let font = UIFont.systemFont(ofSize: size, weight: .semibold)
         let longest = segment.label.shown.split(separator: " ")
             .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return ceil(longest) + 9
+        return ceil(longest) + 8
     }
 
     /// True when the label fits; logs a FAILED line (once per label and width) when it does not.
