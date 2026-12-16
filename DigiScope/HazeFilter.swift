@@ -27,7 +27,7 @@ enum HazeFilter {
     /// Returns the image with haze reduced; unchanged when level is .off.
     /// `black`: the image's black levels if already measured (video reuses them for several frames).
     static func apply(_ image: CIImage, level: HazeLevel, context: CIContext,
-                      black measured: BlackLevels? = nil) -> CIImage {
+                      black measured: BlackLevels? = nil, edgeProtection: Double = 0) -> CIImage {
         guard level != .off else { return image }
         let extent = image.extent
         let black = measured ?? blackLevels(of: image, context: context)
@@ -58,11 +58,11 @@ enum HazeFilter {
 
         // Large-radius, low-intensity unsharp mask = local contrast ("clarity").
         let radius = max(extent.width, extent.height) * 0.01
-        out = out.clampedToExtent()
+        let contrast = out.clampedToExtent()
             .applyingFilter("CIUnsharpMask", parameters: [kCIInputRadiusKey: radius, kCIInputIntensityKey: level.contrast])
             .cropped(to: extent)
-        out = out.applyingFilter("CIVibrance", parameters: ["inputAmount": level.vibrance])
-        return out
+        let protected = EdgeProtection.limit(contrast, reference: out, strength: edgeProtection)
+        return protected.applyingFilter("CIVibrance", parameters: ["inputAmount": level.vibrance])
     }
 
     /// Per-channel brightness (0...1, sRGB) below which the darkest 0.5% of pixels fall.
