@@ -1,0 +1,182 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "justScope"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "DigiScope"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Privacy - Camera Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope používá kameru k fotografování přes váš spotting scope nebo dalekohled."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope nutzt die Kamera, um Fotos durch dein Spektiv oder Teleskop aufzunehmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "justScope uses the camera to take photos through your spotting scope or telescope."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O justScope usa a câmara para tirar fotografias através do seu telescópio ou luneta."
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Privacy - Local Network Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope se připojí k blízkému iPhonu nebo iPadu, aby ho šlo použít jako dálkový ovladač."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope verbindet sich mit einem iPhone oder iPad in der Nähe, damit es als Fernbedienung dienen kann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "justScope connects to a nearby iPhone or iPad so it can be used as a remote control."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O justScope liga-se a um iPhone ou iPad próximo para o poder usar como comando."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Privacy - Location When In Use Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Se zapnutým Zaznamenat polohu a směr zapisuje justScope do fotky a do vaší knihovny, kde byla každá fotka a video pořízena a kam dalekohled mířil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit „Ort und Richtung aufzeichnen“ schreibt justScope den Aufnahmeort jedes Fotos und Videos und die Richtung des Teleskops in das Foto und deine Mediathek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "With Record location and direction on, justScope writes where each photo and video was taken and which way the scope points into the photo and your library."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Com Registar localização e direção ativo, o justScope escreve onde cada fotografia e vídeo foi tirado e para onde o telescópio aponta na fotografia e na sua fototeca."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "Privacy - Photo Library Additions Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope ukládá pořízené fotky do vaší knihovny fotek."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope sichert deine Aufnahmen in deiner Fotomediathek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "justScope saves the photos you take to your photo library."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O justScope guarda as fotografias que tira na sua fototeca."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "comment" : "Privacy - Photo Library Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope zobrazuje vaše fotky, abyste je mohli kontrolovat, porovnávat, označovat a upravovat. Úpravy se ukládají ve Fotkách, které je mohou kdykoli vrátit."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "justScope zeigt deine Fotos, damit du sie prüfen, vergleichen, markieren und bearbeiten kannst. Änderungen werden in Fotos gesichert und lassen sich dort immer widerrufen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "justScope shows your photos so you can review, compare, flag and edit them. Edits are saved in Photos, which can always revert them."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O justScope mostra as suas fotografias para as rever, comparar, assinalar e editar. As edições são guardadas em Fotografias, que pode sempre revertê-las."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

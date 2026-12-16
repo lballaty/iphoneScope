@@ -12,6 +12,10 @@
 //              and in the bars around it. Nothing here changes how a control behaves.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): -diagPutBackKeys "found":
+//               saved keys the found state did not have are removed (removeKeysNotFound)
+// Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-03): diag.state carries
+//               "hit.small=" (HitCheck's tap-area size check)
 //
 
 import SwiftUI
@@ -23,7 +27,9 @@ enum UITestSupport {
     /// them like a user does; the device suite puts them back with -diagPutBackKeys.
     static let screenKeys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe",
                              "cameraLoupeArea", "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid",
-                             "exposureWarnings", "nightMode"]
+                             "exposureWarnings", "nightMode",
+                             // The remote's last camera (LinkAttempts.swift LastCamera), written on connecting.
+                             "linkLastCamera"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.
@@ -54,6 +60,29 @@ enum UITestSupport {
             done.append("\(key) removed")
         }
         CaptureDiagnostics.mark("put back keys: \(done.sorted().joined(separator: ", "))")
+        if let found = json["found"] as? [String] {
+            foundKeys = Set(found)
+            removeKeysNotFound(when: "at launch")
+        }
+    }
+
+    /// Every key of the preferences as the device suite found them (-diagPutBackKeys "found"); nil without one.
+    private(set) static var foundKeys: Set<String>?
+    /// Keys the found-state diff leaves alone (run-all.sh), so the put-back does too.
+    static func ignoredByFoundState(_ key: String) -> Bool {
+        key.hasPrefix("diag") || key == "isRemoteMode" || key == "AppleLanguages"
+    }
+
+    /// Removes every saved key the found state did not have: keys a run created (Astro device run 2026-12-14:
+    /// viewBoost and remoteTimerLoadApplied were left behind, as only known keys were put back). Run at launch
+    /// and again after the camera's settings restore, whose setters write their keys (SettingsPersistenceTest).
+    static func removeKeysNotFound(when: String) {
+        guard let found = foundKeys, let domain = Bundle.main.bundleIdentifier else { return }
+        let defaults = UserDefaults.standard
+        let saved = defaults.persistentDomain(forName: domain) ?? [:]
+        let extra = saved.keys.filter { !found.contains($0) && !ignoredByFoundState($0) }.sorted()
+        for key in extra { defaults.removeObject(forKey: key) }
+        CaptureDiagnostics.mark("put back keys: \(when), \(extra.isEmpty ? "no key the run created" : "removed keys not in the found state: \(extra.joined(separator: ", "))")")
     }
 
     /// "key=value;…" of what a screen shows (or the camera app's own state).
@@ -133,7 +162,7 @@ struct UITestBridge: View {
                 .accessibilityIdentifier("diag.check")
                 Color.clear.frame(width: 1, height: 1)
                     .accessibilityElement()
-                    .accessibilityLabel(stateText)
+                    .accessibilityLabel(stateText)  // l10n-exempt: test readback for the UI tests, never shown
                     .accessibilityIdentifier("diag.state")
             }
             .buttonStyle(.plain)
@@ -148,6 +177,9 @@ struct UITestBridge: View {
         if let readback { parts.append(UITestSupport.keyValues(readback)) }
         if let shown { parts.append(UITestSupport.keyValues(shown, prefix: "shown.")) }
         if !extra.isEmpty { parts.append(extra) }
+        // HitCheck's size check: the controls held to 44 × 44 pt that are smaller ("none" when all reach it).
+        let small = HitCheckReport.shared.undersized
+        parts.append("hit.small=\(small.isEmpty ? "none" : small.joined(separator: ","))")
         return parts.joined(separator: ";")
     }
 }

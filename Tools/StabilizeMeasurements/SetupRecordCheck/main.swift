@@ -7,11 +7,13 @@
 //              read back. Exit status 1 on any failed check. Not part of the app.
 //              Build and run (from the repo root; any HEIC photo as input, output folder outside git):
 //                swiftc -O -o /tmp/setupcheck Tools/StabilizeMeasurements/SetupRecordCheck/main.swift \
-//                  DigiScope/SetupRecord.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
+//                  DigiScope/SetupRecord.swift DigiScope/CaptureGeo.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
 //                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/DiagnosticsText.swift
 //                /tmp/setupcheck <photo.heic> /tmp/setupcheck-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 Astro records
+//               (Lucky, long stack, star trails) stamped onto a photo carrying Lucky's own EXIF record
 //
 
 import AVFoundation
@@ -179,6 +181,46 @@ func awaitValue(_ item: AVMetadataItem) throws -> String? {
 check(keys[AVMetadataKey.quickTimeMetadataKeyDescription.rawValue] == r.caption, "video: description = caption")
 let missingVideo = r.fields.filter { keys[SetupRecord.quickTimeKeyPrefix + $0.0] != $0.1 }.map(\.0)
 check(missingVideo.isEmpty, "video: all \(r.fields.count) DigiScope keys read back" + (missingVideo.isEmpty ? "" : " (missing: \(missingVideo))"))
+
+// Build 5 Astro results (2026-12-14): Lucky, long stack and star trails get the same setup record as every other
+// photo. Each is stamped (CaptureStamp, as the app does) onto a combined photo that already carries Lucky's own
+// EXIF record, which must survive; the picture must not be re-encoded.
+func astro(_ mode: SetupRecord.Mode, target: String?, taken: Int, used: Int) -> SetupRecord {
+    var a = r
+    a.mode = mode; a.target = target; a.framesTaken = taken; a.framesUsed = used
+    a.trigger = .shutter; a.steadyWaitSeconds = nil
+    return a
+}
+let luckyRecord = astro(.lucky, target: "Moon", taken: 400, used: 38)
+let longRecord = astro(.longStack, target: nil, taken: 300, used: 287)
+var trailsRecord = astro(.starTrails, target: nil, taken: 60, used: 60)
+trailsRecord.trigger = .repeatRun; trailsRecord.repeatTotal = 60; trailsRecord.repeatIntervalSeconds = 30
+check(luckyRecord.caption.hasPrefix("justScope · Lucky Moon best 38 of 400 · "), "Lucky caption: \(luckyRecord.caption)")
+check(longRecord.caption.hasPrefix("justScope · Long stack 287 of 300 · "), "long stack caption: \(longRecord.caption)")
+check(trailsRecord.caption.hasPrefix("justScope · Star trails of 60 · Repeat · "), "star trails caption: \(trailsRecord.caption)")
+check(luckyRecord.fields.contains { $0 == ("target", "Moon") } && !longRecord.fields.contains { $0.0 == "target" },
+      "target field only on Lucky")
+let luckyText = "justScope Lucky Moon: best 38 of 400 frames, 1/500 s, ISO 100"
+let withLuckyExif = NSMutableData()
+if let dest = CGImageDestinationCreateWithData(withLuckyExif, type, 1, nil) {
+    let props: [CFString: Any] = [kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: luckyText]]
+    CGImageDestinationAddImageFromSource(dest, source, 0, props as CFDictionary)
+    CGImageDestinationFinalize(dest)
+}
+let combined = withLuckyExif as Data
+for (label, record) in [("Lucky", luckyRecord), ("long stack", longRecord), ("star trails", trailsRecord)] {
+    let out = CaptureStamp.stamped(combined, setup: record, geo: nil)
+    guard let data = out.data else { check(false, "\(label): stamped (\(out.problem ?? "no reason"))"); continue }
+    let back = SetupRecord.readFields(from: data)
+    check(back.fields["mode"] == record.mode.rawValue && back.fields["framesUsed"] == "\(record.framesUsed ?? -1)"
+          && back.fields["framesTaken"] == "\(record.framesTaken ?? -1)" && back.fields["target"] == record.target,
+          "\(label): mode, frames and target read back (\(back.fields["mode"] ?? "-"), \(back.fields["framesUsed"] ?? "-") of \(back.fields["framesTaken"] ?? "-"))")
+    check(back.caption == record.caption, "\(label): caption read back")
+    let exif = CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
+    let comment = (exif?[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifUserComment] as? String
+    check(comment == luckyText, "\(label): the photo's own EXIF record kept (\(comment ?? "missing"))")
+    check(pixels(data) == pixels(combined), "\(label): pixels identical (not re-encoded)")
+}
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -20,6 +20,12 @@
 //              and Steady shutter steps).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky mode and target, focus aid reading and reset
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): setups-load loads the test's
+//               own configuration, never the user's; -diagShutterPreCapture runs the 8-press step with pre-capture on;
+//               focus-aid-reading asks the camera to log its reading
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): autofocus steps read back
+//               once the lens has held for 0.5 s (waitForStillLens)
 //
 
 import SwiftUI
@@ -211,6 +217,9 @@ final class ControlsTest {
     /// -diagShutterGiveUp YES (with -diagShutterTest; the camera phone launched with -diagGiveUpCapture 3):
     /// only the 8-press Single step, expecting one photo given up and the rest saved.
     static var giveUpRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterGiveUp") }
+    /// -diagShutterPreCapture YES (with -diagShutterTest; the camera phone launched with -preCaptureSeconds 1):
+    /// only the 8-press Single step, expecting every press taken and no live frame saved twice (build 5).
+    static var preCaptureRun: Bool { shutterOnly && UserDefaults.standard.bool(forKey: "diagShutterPreCapture") }
     /// -diagLayoutOnly YES (with a controls-test flag): only the overlay walk (Tools/DeviceTests/overlays.sh).
     static var layoutOnly: Bool { UserDefaults.standard.bool(forKey: "diagLayoutOnly") }
     private static var started = false
@@ -411,6 +420,28 @@ final class ControlsTest {
 
     // MARK: Steps
 
+    /// Waits (at most 4 s) until the shown lens position has not changed for 0.5 s; logs how long it took.
+    private func waitForStillLens(_ id: String) async {
+        let start = Date()
+        var last = d.shown()?.lensPosition
+        var stillSince = Date()
+        var moves = 0
+        while Date().timeIntervalSince(start) < 4 {
+            await sleep(0.1)
+            let now = d.shown()?.lensPosition
+            if let now, let was = last, abs(now - was) > 0.0005 {
+                moves += 1
+                stillSince = Date()
+            }
+            last = now
+            if Date().timeIntervalSince(stillSince) >= 0.5 {
+                log(String(format: "step %@ lens still for 0.5 s after %.1f s (%d moves seen)", id, Date().timeIntervalSince(start), moves))
+                return
+            }
+        }
+        log(String(format: "step %@ lens still moving after 4.0 s (%d moves seen): reading back anyway", id, moves))
+    }
+
     /// One step: begin mark on both phones, the action, settle, the camera's readback, then the
     /// checks (expectations + agreement), retried for up to 1 s for the screen to catch up.
     private func step(_ name: String, settle: Double = 1.0,
@@ -444,6 +475,10 @@ final class ControlsTest {
                 await sleep(0.1)
             }
             log(String(format: "step %@ waited %.1f s for the camera", id, Date().timeIntervalSince(start)))
+            // After an autofocus the camera can report "locked" while the lens is still moving: in near darkness
+            // a single-shot scan ran 1.4 s after the lock (iPhone 12, final Build 5 device run 2026-12-15, C29:
+            // readback at 0.749 mid-scan, settled 0.757). Read back once the lens has held for 0.5 s.
+            if d.shown()?.isFocusLocked == true { await waitForStillLens(id) }
         }
         d.mark(id, true)
         var rb: ControlsReadback?
@@ -704,6 +739,43 @@ final class ControlsTest {
                 [Self.same("mode", mode, c.cam?.captureMode)]
             }
         }
+        // Long stacks (build 5): Stack's Frames choice (in the More… card), 50 and back to the count found.
+        if let found = initial.stackFrames {
+            await step("mode-stack-for-frames") { await self.choose("Mode", CaptureMode.stack) } expect: { c in
+                [Self.same("mode", .stack, c.cam?.captureMode)]
+            }
+            await openMore()
+            let other = found == 50 ? 100 : 50
+            for n in [other, found] {
+                await step("stack-frames-\(n)") { await self.choose("Stack frames", n) } expect: { c in
+                    [Self.same("stack frames", n, c.cam?.stackFrames)]
+                }
+            }
+            await closeMore()
+        } else {
+            await step("stack-frames") { "SKIP – the camera phone's build has no long stacks" }
+        }
+        // Lucky (build 5): the mode, then its Moon / Planet target both ways, back to the target found.
+        if initial.luckyTarget != nil {
+            await step("mode-lucky") { await self.choose("Mode", CaptureMode.lucky) } expect: { c in
+                [Self.same("mode", .lucky, c.cam?.captureMode)]
+            }
+            // The target is in the More… card.
+            await openMore()
+            let found = initial.luckyTarget ?? .moon
+            let other: LuckyImaging.Target = found == .moon ? .planet : .moon
+            for t in [other, found] {
+                await step("lucky-target-\(t.rawValue.lowercased())") { await self.choose("Lucky target", t) } expect: { c in
+                    [Self.same("Lucky target", t, c.cam?.luckyTarget)]
+                }
+            }
+            await closeMore()
+            await step("mode-single-after-lucky") { await self.choose("Mode", CaptureMode.single) } expect: { c in
+                [Self.same("mode", .single, c.cam?.captureMode)]
+            }
+        } else {
+            await step("mode-lucky") { "SKIP – the camera phone's build has no Lucky mode" }
+        }
         // RAW and Stabilize video are in the More… card.
         if d.shown()?.rawSupported == true {
             let raw = !(d.shown()?.rawEnabled ?? false)
@@ -780,6 +852,13 @@ final class ControlsTest {
         }
         await step("repeat-timelapse") { await self.choose("Repeat timelapse", !r.timelapse) } expect: { c in
             [Self.same("repeat timelapse", !r.timelapse, c.cam?.repeatSettings.timelapse)]
+        }
+        // Star trails (build 5): on, then off; the found settings are sent back below.
+        if initial.stackFrames != nil {
+            let trails = r.trails != true
+            await step("repeat-star-trails") { await self.choose("Repeat star trails", trails) } expect: { c in
+                [Self.same("repeat star trails", trails, c.cam?.repeatSettings.trails == true)]
+            }
         }
         await step("repeat-on") { await self.choose("Repeat on", true) } expect: { c in
             [Self.same("repeat on", true, c.cam?.repeatSettings.enabled), Self.same("not running", false, c.cam?.isRepeating)]
@@ -915,6 +994,13 @@ final class ControlsTest {
             log("dismissing the test's “Photo not saved” warning")
             d.send(.dismissWarning("save"))
             await sleep(1.0)
+            return
+        }
+        if Self.preCaptureRun {
+            // The camera phone runs with -preCaptureSeconds 1: each press also saves the live frames before it.
+            // Photo presses never wait (df1315b), with pre-capture on too (Astro device run 2026-12-14: 7 of 8
+            // refused). check-shutter-logs.py checks the frames are saved once each.
+            await fastShots("fast-single-8-precapture", taps: 8, shots: 8)
             return
         }
         await fastShots("fast-single-8", taps: 8, shots: 8)
@@ -1206,6 +1292,22 @@ final class ControlsTest {
         await step("night-off") { await self.choose("Night mode", false) } expect: { c in
             [Self.same("night mode", false, c.cam?.nightMode)]
         }
+        // Bright view (build 5): +3 stops, the chip turns it off, then back to what was found.
+        if let found = initial.viewBoost {
+            await step("bright-view-3") { await self.choose("Bright view", 3) } expect: { c in
+                [Self.same("bright view", 3, c.cam?.viewBoost)]
+            }
+            await step("bright-view-chip-off") { await self.tap("Bright view chip") } expect: { c in
+                [Self.same("bright view", 0, c.cam?.viewBoost)]
+            }
+            if found != 0 {
+                await step("bright-view-back") { await self.choose("Bright view", found) } expect: { c in
+                    [Self.same("bright view", found, c.cam?.viewBoost)]
+                }
+            }
+        } else {
+            await step("bright-view") { "SKIP – the camera phone's build has no Bright view" }
+        }
         await step("screen-off") {
             if self.value("Screen off") != nil { return await self.choose("Screen off", true) }
             return await self.tap("Screen off")
@@ -1250,7 +1352,22 @@ final class ControlsTest {
         await step("loupe-centre") { await self.tap("Loupe double-tap") } expect: { [self] _ in
             [Self.same("area", LoupeArea.centre, d.loupeArea())]
         }
-        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] _ in [Self.same("loupe on", false, d.loupeOn())] }
+        // Focus aid (build 5): a reading while the loupe is open, the number's reset, none once it closes.
+        if d.shown()?.focusReading != nil || ControlProbe.entries["Focus aid reset"] != nil {
+            // The camera logs the reading it shows (logFocusReading), so the step has a camera-phone line for what
+            // was carried out (Astro device run 2026-12-14: C85 had none; readings are otherwise logged every 5 s).
+            await step("focus-aid-reading") { [self] in d.send(.logFocusReading); return nil } expect: { c in
+                [Self.same("focus aid reading shown", true, c.cam?.focusReading != nil)]
+            }
+            await step("focus-aid-reset") { await self.tap("Focus aid reset") } expect: { c in
+                [Self.same("focus aid reading after reset", true, c.cam?.focusReading != nil)]
+            }
+        } else {
+            await step("focus-aid-reading") { "SKIP – the camera phone's build has no focus aid" }
+        }
+        await step("loupe-off") { await self.tap("Loupe") } expect: { [self] c in
+            [Self.same("loupe on", false, d.loupeOn()), Self.same("focus aid reading cleared", true, c.cam?.focusReading == nil)]
+        }
         // Back as found: the area (as a drag end saves and sends it), then on/off.
         if wasArea != d.loupeArea(), let e = ControlProbe.entries["Loupe area"], let set = e.set {
             set(wasArea)
@@ -1262,25 +1379,21 @@ final class ControlsTest {
     }
 
     private func setupsSteps(_ initial: RemoteState) async {
-        // Without a saved configuration, one is made for the test (and deleted after); the settings
-        // test's restore also puts the user's saved setups back exactly.
-        var made: String?
-        if initial.setups != nil, initial.setups?.configurations.isEmpty == true {
-            made = "Controls test"
-            log("no saved configuration: saving one named “Controls test” to load, deleted afterwards")
-            d.send(.setups(.saveConfigurationAsNew(name: "Controls test")))
-            await sleep(1.5)
-        }
-        guard let name = made ?? d.shown()?.setups?.selectedConfiguration
-                ?? d.shown()?.setups?.configurations.first?.name else {
-            await step("setups-load") { "SKIP – no saved configuration to load" }
+        // The test loads its own configuration, saved from the settings as they are now, so loading it changes
+        // nothing, and deletes it after. It never loads one of the user's: on the Astro device run (2026-12-14)
+        // it loaded the user's "Action", whose pre-capture and high-speed burst stayed on for the shutter test
+        // that followed (7 of 8 presses refused). The settings test's restore also puts the user's setups back.
+        guard initial.setups != nil else {
+            await step("setups-load") { "SKIP – the camera phone's build has no setups" }
             return
         }
+        let name = "Controls test"
+        log("saving the current settings as “\(name)” to load (loading it changes nothing), deleted afterwards; the user's configurations are not loaded")
+        d.send(.setups(.saveConfigurationAsNew(name: name)))
+        await sleep(1.5)
         defer {
-            if let made {
-                log("deleting the test's configuration “\(made)”")
-                d.send(.setups(.deleteConfiguration(name: made)))
-            }
+            log("deleting the test's configuration “\(name)”")
+            d.send(.setups(.deleteConfiguration(name: name)))
         }
         if let err = await tap("Setups") {
             await step("setups-load") { err }

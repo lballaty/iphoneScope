@@ -103,7 +103,8 @@ final class LoupeHitTests: XCTestCase {
             if menuItem.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap() }
 
             for tab in ["Expo", "Colour", "Zoom", "Shoot", "Focus"] {
-                let b = app.segmentedControls.buttons[tab].firstMatch
+                // Build 7: the panel tabs are a FitSegments row ("panelTabs"), its segments buttons named by label.
+                let b = app.segmentRow("panelTabs").buttons[tab].firstMatch
                 tapLogged(b, "\(name) tab \(tab)")
                 let selected = NSPredicate(format: "isSelected == true")
                 let ok = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: b)], timeout: 3) == .completed

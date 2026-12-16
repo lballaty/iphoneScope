@@ -86,7 +86,7 @@ enum Sweeps {
             [same("focus", "locked", s, "dev.focus")]
         }
         u.step("Auto again") { u.tap("Auto") } expect: { s in [same("focus", "auto", s, "dev.focus")] }
-        let focusTap = u.app.segmentedControls["tapActionPicker"].buttons["Focus"]
+        let focusTap = u.app.segmentRow("tapActionPicker").buttons["Focus"]
         if focusTap.exists, !focusTap.isSelected {
             u.step("set picture taps to Focus") { focusTap.tap() }
         }
@@ -411,7 +411,7 @@ enum Sweeps {
                     }
                 }
             case 65..<75:
-                let pickers = u.app.segmentedControls.allElementsBoundByIndex.filter { $0.isHittable && !$0.buttons["Shoot"].exists && !$0.buttons["5s"].exists }
+                let pickers = u.app.allSegmentRows.filter { $0.isHittable && !$0.buttons["Shoot"].exists && !$0.buttons["5s"].exists }
                 if let p = pickers.isEmpty ? nil : pickers[rng.next(in: 0...(pickers.count - 1))] {
                     let segs = p.buttons.allElementsBoundByIndex
                     if !segs.isEmpty { segs[rng.next(in: 0...(segs.count - 1))].tap() }
