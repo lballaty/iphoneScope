@@ -4,15 +4,15 @@
 **Description:** The terms to decide before justScope's first three languages ship. For each one: whether it is kept in English or translated, the recommendation for each language with the reason, and whether a native speaker must decide. The machine drafts in `DigiScope/Localizable.xcstrings` and `DigiScope/InfoPlist.xcstrings` follow this glossary; every draft entry stays "needs review" until a native speaker has checked it (Build 7 step 2).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09)
 **Created:** 2026-12-15
-**Last Updated:** 2026-12-15
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09)
+**Last Updated:** 2026-12-16
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): the shorter-wordings list emptied after the step 3 language runs
 
 ## How to read this
 
 - **Keep** means the English word stays in every language. **Translate** gives the word per language.
 - ⚑ marks the items a native speaker must decide. Everything else is a recommendation the reviewer only needs to confirm.
 - The reference is Apple's own wording in that language (Camera, Photos, Settings), because users see it right next to justScope.
-- Lengths matter. The five panel tabs and the shooting modes share one row on a 320 pt phone (segmented controls cannot shrink their text), so short words win. The long-language run (`Tools/Localization/long-language-layout.sh`) shows what fits.
+- Lengths matter, less than before. The five panel tabs and the shooting modes each share one row on a 320 pt phone; since Build 7 step 3 the rows shrink a long word to 75 % and wrap two words onto 2 lines, but a single long word that does not fit at 75 % still fails. The language runs (`Tools/Localization/long-language-layout.sh`) show what fits.
 
 ## Register (how the user is addressed)
 
@@ -81,19 +81,8 @@
 
 The App Intents, Siri and Shortcuts texts (110 used only there) stay English until the spoken Siri checklist is run (plan c31140b).
 
-## Segmented controls that are too long at 320 pt (from the language runs)
+## Rows of choices that need a shorter wording at 320 pt (from the language runs)
 
-The language runs (2026-12-15, iPhone 13 at 320 × 693 pt; screenshots in /tmp/b7-lang-de, /tmp/b7-lang-pt-PT, /tmp/b7-lang-cs) show these segments cut short ("Ein…"). A segmented control cannot shrink or wrap its text, so the fix is a shorter word. Proposed shorter wordings for the reviewer (about 5 letters fit per segment); the iPad has room for the drafts as they are.
+**None at present.** Since Build 7 step 3 the rows of choices (panel tabs, mode, trigger, tap action, Save photos on, and the others) use the app's own control: each choice gets the width its words need, the text shrinks to 75 % and then wraps to 2 lines, and the Shoot tab's More… turns into a "…" symbol when the mode names need the room. With the drafts as they are, the language runs of 2026-12-16 show 0 labels cut short or broken mid-word in German, Portuguese (Portugal) and Czech, on the iPhone 13 at 320 × 693 pt and on the iPad Air M4 (/tmp/b7-3e75cc/gates/lang-de, lang-pt-PT, lang-cs). The earlier proposals ("Foto", "Mitt.", "Bx." and so on) are withdrawn, so the reviewer judges the drafts only on wording.
 
-| Control (English) | German draft → proposal | Portuguese draft → proposal | Czech draft → proposal |
-|---|---|---|---|
-| Panel tab Shoot | Aufnahme → **Foto** | Captura (fits) | Focení (fits) |
-| Mode: Single | Einzeln → **Foto** | Simples → **Foto** | Jeden → **Foto** |
-| Mode: Burst | Serie (fits) | Contínuo → **Rajada** | Série (fits) |
-| Mode: Stack | Stapel → **Stack** | Pilha (fits) | Skládání → **Stack** |
-| Mode: Video, Lucky | fit once the others are shorter | fit | fit |
-| Trigger: Low / Med / High | Niedrig → **Ger.**, Mittel → **Mitt.** | Baixo → **Bx.**, Médio → **Méd.** | Nízký → **Níz.**, Vysoký → **Vys.** |
-| Tap: Focus + expo | Fokus + Belicht. → **Beides** | Foco + expos. → **Ambos** | Ostření + expoz. → **Obojí** |
-| Save photos on: Camera phone | Kamera-iPhone (fits) | iPhone da câmara → **Câmara** | iPhone s kamerou → **Kamera** |
-
-⚑ Each needs a native speaker's yes: an abbreviation such as "Mitt." may read badly to them, and "Foto" for Single only works if it is clear next to "Serie" and "Video". A label beside a control ("Wiederholen") was fixed in the app instead (it now takes the width it needs).
+A future translation that does not fit is caught by the app's self-check ("layout self-check FAILED: segment label …") in the language runs; add it here with a proposed shorter word only then.
