@@ -11,7 +11,8 @@
 #              the reminder, the photo never moved or resized by status: "layout self-check FAILED" lines); the
 #              app log is kept and those lines are listed. A text left in plain English (no accents) is not translatable:
 #              the screenshots show it, and check.sh is the gate for it. Each device also gets one English screenshot.
-#              Simulators are named "iphonescope d03fd7 long …", one booted at a time, shut down and deleted after
+#              Simulators are named "iphonescope <seat> long …" (the seat from $QUEUECTL_AGENT, "iphonescope-<seat>";
+#              "manual" without one), one booted at a time, shut down and deleted after
 #              (also on failure or Ctrl-C).
 #              Usage: Tools/Localization/long-language-layout.sh [iphone|ipad|both]   (default both)
 #              Output: $OUT (default a new /tmp/l10n-long.XXXXXX): <device>/<scenario>.png, <device>-log.jsonl,
@@ -19,6 +20,7 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
 # Created: 2026-12-15
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09): LANGMODE=<language> for the real languages
+# Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): simulator names follow the running seat
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
 WHICH=${1:-both}
@@ -117,7 +119,8 @@ devices=()
 [[ $WHICH == ipad || $WHICH == both ]] && devices+=("iPad Air 11-inch (M4)|ipad-air-m4|")
 for d in $devices; do
   type=${d%%|*}; rest=${d#*|}; dirname=${rest%%|*}; frame=(${(z)${rest#*|}})
-  name="iphonescope d03fd7 long ${type//[()]/}"
+  seat=${QUEUECTL_AGENT#iphonescope-}; seat=${seat#worker-}
+  name="iphonescope ${seat:-manual} long ${type//[()]/}"
   id=$(xcrun simctl create "$name" "$type" "$RUNTIME") || { rc=1; continue; }
   created+=$id
   print "created simulator $name ($id), runtime $RUNTIME"
