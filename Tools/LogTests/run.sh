@@ -24,7 +24,8 @@ for name source test mode in \
   "link peer name (63-byte MCPeerID limit)" PeerName.swift PeerNameTests.swift library \
   "remote's Photos location from the file" FileLocation.swift+CaptureGeo.swift+SetupRecord.swift+DiagnosticsText.swift+ImageMotionMeter.swift FileLocationTests.swift library \
   "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library \
-  "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library; do
+  "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library \
+  "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library; do
   # Several app files are joined with "+".
   srcs=("${(@s:+:)source}"); paths=(); missing=0
   for s in $srcs; do paths+=("$APP/$s"); [[ -f "$APP/$s" ]] || missing=1; done

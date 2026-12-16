@@ -182,6 +182,7 @@ final class DiagnosticsLog: NSObject {
               level: .info, capture: nil, source: "DiagnosticsLog")
         reportPreviousSession(previous)
         CaptureDiagnostics.clearCapturesIfRequested()
+        PhotoLibrary.deleteTestPhotosIfRequested()
 
         UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
