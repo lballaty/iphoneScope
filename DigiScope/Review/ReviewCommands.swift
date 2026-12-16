@@ -7,6 +7,8 @@
 //              Every menu choice is logged ("review: menu …").
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02)
 // Created: 2026-12-15
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): "Assistants…"
+//               opens the assistants (connector) screen
 //
 
 import SwiftUI
@@ -73,6 +75,13 @@ struct ReviewCommands: Commands {
             item("Compare with Next", .compare, actions?.compare)
             item("Edit…", .edit, actions?.edit)
             item("Revert to Original…", .revert, actions?.revert)
+            Divider()
+            // The assistants screen (DigiScope/Connector/ConnectorScreen.swift): on/off, Stop, setup, last requests.
+            Button("Assistants…") {
+                ReviewLog.mark("menu Assistants…")
+                ConnectorCenter.shared.openScreen(from: "the Photo menu")
+            }
+            .keyboardShortcut("a", modifiers: [.command, .option])
         }
     }
 

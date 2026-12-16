@@ -10,6 +10,10 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-b6review): renamed from MacRootView.swift; test entry
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05): the connector
+//               self-test's label (-diagConnectorSelfTest YES, UI tests only)
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the assistant
+//               approval card over the review module (inside the test frame in UI tests)
 //
 
 import SwiftUI
@@ -40,15 +44,27 @@ enum ReviewModule {
 /// The review module as the app's root screen.
 struct ReviewEntryView: View {
     var body: some View {
+        root.overlay(alignment: .bottom) {
+            // Review UI tests only: the connector self-test's result (-diagConnectorSelfTest YES) and the approval
+            // demo's answers (-diagConnectorApprovalDemo YES).
+            if ConnectorSelfTest.requested { ConnectorSelfTestLabel().padding(.bottom, 2) }
+            if UserDefaults.standard.bool(forKey: "diagConnectorApprovalDemo") { ConnectorDemoLabel().padding(.bottom, 2) }
+        }
+    }
+
+    @ViewBuilder private var root: some View {
         if let size = ReviewModule.testFrame {
             ReviewRootView()
+                .overlay { ConnectorApprovalView() }
                 .frame(width: size.width, height: size.height)
                 .border(Color.red.opacity(0.6))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("review.testFrame")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
+            // The assistant approval card is drawn over everything (DigiScope/Connector/ConnectorApprovalView.swift).
             ReviewRootView()
+                .overlay { ConnectorApprovalView() }
         }
     }
 

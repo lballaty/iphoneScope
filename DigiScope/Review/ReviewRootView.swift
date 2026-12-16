@@ -9,6 +9,9 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): opened from the
 //               shutter's photo icon (Done closes it); the remote's quick sharpness check as a toolbar button; photos
 //               still in transfer shown as "arriving"; reloads when a just-taken photo lands (JustTakenCheck.swift)
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the assistants
+//               screen (More menu on the Mac, the Photo menu's command); shows a photo an assistant asks for; reloads
+//               after an assistant's change (DigiScope/Connector/ConnectorCenter.swift)
 //
 
 import Photos
@@ -24,6 +27,7 @@ struct ReviewRootView: View {
 
     @StateObject private var library = ReviewPhotoLibrary()
     @ObservedObject private var justTaken = JustTakenCheck.shared
+    @ObservedObject private var connector = ConnectorCenter.shared
     @State private var showQuickCheck = false
     @State private var source = ReviewSource.recent
     @State private var path: [ReviewRoute] = []
@@ -54,14 +58,45 @@ struct ReviewRootView: View {
                         path.append(.compare(a, b))
                     })
                 case .compare(let a, let b): ReviewCompareView(library: library, ids: (a, b))
+                case .connector: ConnectorScreen()
                 }
             }
         }
         .task(id: source) { await library.open(source) }
         .onChange(of: justTaken.arrivals) { _, _ in Task { await library.open(source) } }
+        // The assistant connector (DigiScope/Connector): its screen, a photo it asks to show, and its changes.
+        .onChange(of: connector.showScreen) { _, show in if show { showConnectorScreen() } }
+        .onChange(of: connector.openPhotoID) { _, id in if let id { showPhoto(id) } }
+        .onChange(of: connector.libraryChanges) { _, _ in
+            library.reloadRejected()
+            Task { await library.open(source) }
+        }
         .sheet(isPresented: $showQuickCheck) { quickCheck }
         .onAppear {
             ReviewLog.mark("module opened on the \(device.rawValue)\(onClose == nil ? "" : " from the photo icon")\(quickCheck == nil ? "" : ", quick check offered")")
+            if connector.showScreen { showConnectorScreen() }
+        }
+    }
+
+    private func showConnectorScreen() {
+        connector.showScreen = false
+        if path.last != .connector { path.append(.connector) }
+    }
+
+    /// open_photo: shows the photo, switching to All photos when the current source doesn't have it.
+    private func showPhoto(_ id: String) {
+        connector.openPhotoID = nil
+        Task {
+            if !library.assets.contains(where: { $0.localIdentifier == id }) {
+                source = .library
+                await library.open(.library)
+            }
+            guard let index = library.assets.firstIndex(where: { $0.localIdentifier == id }) else {
+                ReviewLog.mark("connector open_photo \(id.prefix(8)) FAILED: not in the library", level: .error)
+                return
+            }
+            path = [.photo(index)]
+            ReviewLog.mark("connector open_photo \(id.prefix(8)): showing photo \(index + 1) of \(library.source.rawValue)")
         }
     }
 
@@ -168,6 +203,10 @@ struct ReviewRootView: View {
                 .disabled(rejectedHere.isEmpty)
                 .accessibilityIdentifier("review.deleteRejected")
                 Button("Reload", systemImage: "arrow.clockwise") { Task { await library.open(source) } }
+                if DeviceKind.isMac {
+                    Button("Assistants…", systemImage: "sparkles") { connector.openScreen(from: "the review menu") }
+                        .accessibilityIdentifier("review.assistants")
+                }
             } label: {
                 Image(systemName: "ellipsis.circle").accessibilityLabel("More")
             }
@@ -211,6 +250,8 @@ struct ReviewRootView: View {
 enum ReviewRoute: Hashable {
     case photo(Int)
     case compare(String, String)
+    /// The assistants (connector) screen (DigiScope/Connector/ConnectorScreen.swift).
+    case connector
 }
 
 struct ReviewThumbnail: View {
