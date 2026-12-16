@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-14
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f0f2ba): Build 6 review and editing module
+**Last Updated:** 2026-12-16
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-5c00ad): Builds 3–5 state (Build 4 uploaded, Build 5 archived)
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -22,7 +22,9 @@ Rules for every build:
 |---|---|---|
 | 1 | TestFlight, approved, external tester | First test build. Crashes on a RAW photo while zoomed (testers told to keep RAW off). |
 | 2 | Uploaded, never submitted; skipped | Superseded. |
-| 3 | `main` `0f0b9d7`, on the iPhone 12 and iPad for the operator's testing | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. **Next:** operator tests → build number 3 → upload (operator's OK). |
+| 3 | In TestFlight (recorded 2026-12-16 08:14 UTC) | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. |
+| 4 | 1.0 (4), `release/build4integration` `e82659e`. **Uploaded to App Store Connect by the operator 2026-12-16 08:19:45 UTC** (Xcode Organizer, no errors). TestFlight processing and beta-review state **not yet confirmed** (operator to report). Installed on the iPhone 12, iPhone 13 and M4 iPad Air. | Build 4 items below, plus the loupe tap fix: with the loupe on, the enlarged preview no longer takes taps meant for the top bar and the panel, and it is hidden from VoiceOver (`d410ac3`, `58b3050`; found on the operator's iPhone 13 on 2026-12-15). **What to Test (draft; the operator confirms before submitting):** "Use the movable loupe: drag it, double-tap to centre, tap to focus, and check that every button still responds while it is on. Try Steady and the shake dot, saving photos on the camera phone, the remote or both, and connecting without a shared Wi-Fi network. Use Send diagnostics from the ⋯ menu if anything sticks." |
+| 5 | 1.0 (5), `release/build5` `d828548`. Archived, **not uploaded**. Simulator-verified, including the loupe tap fix. | Build 5 section below (astronomy, assistant and Siri). |
 
 ## Tonight (2026-12-11 evening): build 3 hardening, overnight with the operator offline
 
