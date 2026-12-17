@@ -60,6 +60,8 @@ enum PhotoAlbums {
     static func mayUseAlbums() async -> Bool {
         var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if status == .notDetermined {
+            // Logged before iOS shows its question: until someone answers it, no album line follows.
+            CaptureDiagnostics.mark("album: asking iOS for library access (first time); waiting for the answer on this device")
             status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
             CaptureDiagnostics.mark("permission Photos (read/write, for albums): now \(DiagnosticsLog.photosName(status))")
         }

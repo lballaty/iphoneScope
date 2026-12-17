@@ -140,7 +140,8 @@ bad = 0
 for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3], sys.argv[4], "remote")):
     found, after = load(found_p), load(after_p)
     if name == "camera" and "diagSettingsBackup" in found:
-        found = {**found, **found["diagSettingsBackup"]}
+        # includesFrameBurst marks what the backup covers; it is not a setting (2026-12-17: reported as a difference).
+        found = {**found, **{k: v for k, v in found["diagSettingsBackup"].items() if k != "includesFrameBurst"}}
     for k in sorted(set(found) | set(after)):
         if k in ignore or k.startswith("diag"): continue
         if norm(found.get(k)) != norm(after.get(k)):
