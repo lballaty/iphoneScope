@@ -458,11 +458,6 @@ final class RemoteLink: NSObject, ObservableObject {
     /// did not answer an invitation within LinkTuning.answerWait while another camera was in view.
     private var foundIDs: [MCPeerID: String] = [:]
     private var silentUntil: [MCPeerID: Date] = [:]
-    /// Remote side (main): cameras that answered "connected to another remote", set aside until a time while another
-    /// camera is in view (2026-12-17: an iPad Air kept asking the iPhone 13, busy with an iPad Pro, every 10 s and
-    /// never tried the free iPhone 12).
-    private var busyUntil: [MCPeerID: Date] = [:]
-    private static let busySetAside = 60.0
     private var invitePendingUntil = Date.distantPast
     private var retryTimer: Timer?
     private static var inviteTimeout: Double { LinkTuning.inviteTimeout }
@@ -558,7 +553,7 @@ final class RemoteLink: NSObject, ObservableObject {
               Date() >= invitePendingUntil, Date() >= busyRetryAfter, !foundPeers.isEmpty else { return }
         // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
         let now = Date()
-        let answering = foundPeers.filter { (silentUntil[$0] ?? .distantPast) <= now && (busyUntil[$0] ?? .distantPast) <= now }
+        let answering = foundPeers.filter { (silentUntil[$0] ?? .distantPast) <= now }
         let pool = answering.isEmpty ? foundPeers : answering
         guard let index = LinkTuning.pick(pool.map { ($0.displayName, foundIDs[$0]) }) else { return }
         let peer = pool[index]
@@ -634,7 +629,6 @@ final class RemoteLink: NSObject, ObservableObject {
         foundPeers.removeAll()
         foundIDs.removeAll()
         silentUntil.removeAll()
-        busyUntil.removeAll()
         invitePendingUntil = .distantPast
         connectedRemote = nil
         pendingRemote = nil
@@ -1016,23 +1010,6 @@ extension RemoteLink: MCSessionDelegate {
                 }
                 self.cameraBusyWith = busy
                 self.busyRetryAfter = Date().addingTimeInterval(Self.busyRetryInterval)
-                // Another camera in view and not busy: set this one aside and ask that one now.
-                let now = Date()
-                var setAside = false
-                for peer in self.foundPeers where peer.displayName == peerName {
-                    self.busyUntil[peer] = now.addingTimeInterval(Self.busySetAside)
-                    setAside = true
-                }
-                // A name not among the found cameras (the network link names peers its own way): no switch, as before.
-                let free = !setAside ? [] : self.foundPeers.filter {
-                    ($0.displayName != peerName) && (self.busyUntil[$0] ?? .distantPast) <= now
-                        && (self.silentUntil[$0] ?? .distantPast) <= now
-                }
-                if let next = free.last {
-                    CaptureDiagnostics.mark("remote: \(peerName) is busy with \(busy); trying \(next.displayName) instead, \(peerName) set aside for \(Int(Self.busySetAside)) s")
-                    self.busyRetryAfter = .distantPast
-                    self.cameraBusyWith = nil
-                }
             }
             if packet.state != nil, self.cameraBusyWith != nil {
                 self.cameraBusyWith = nil
@@ -1397,7 +1374,6 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
             for old in self.foundPeers where old.displayName == peerID.displayName {
                 self.foundIDs[old] = nil
                 self.silentUntil[old] = nil
-                self.busyUntil[old] = nil
             }
             self.foundPeers.removeAll { $0.displayName == peerID.displayName }
             self.foundPeers.append(peerID)
@@ -1412,7 +1388,6 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
             self.foundPeers.removeAll { $0 == peerID }
             self.foundIDs[peerID] = nil
             self.silentUntil[peerID] = nil
-            self.busyUntil[peerID] = nil
             if self.foundPeers.isEmpty { self.cameraBusyWith = nil }
         }
     }
