@@ -49,6 +49,9 @@ xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configu
 install_app "$C" "$APP" camera
 install_app "$R" "$APP" remote
 cam settings_backup 8 -diagSettingsTest backup
+# Parts that back up and restore on their own (logging, picture-checks, fastframes) take a fresh backup after
+# their restore when this is set, so the final restore below still has one.
+export DEVICE_SUITE=1
 
 for t in ${=ONLY}; do
   case $t in

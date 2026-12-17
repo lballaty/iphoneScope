@@ -188,6 +188,9 @@ done
 # The user's settings back (the setups test changed them), then both apps open in plain mode (the share sheet
 # is closed by the relaunch).
 cam settings_restore 10 -diagSettingsTest restore -diagClearCaptures YES
+# Inside run-all the suite's own backup was just used up: take a fresh one now, while the settings are as found
+# (2026-12-17: the suite's final restore found "no backup" and the camera kept the remote tests' settings).
+[[ -n $DEVICE_SUITE ]] && cam settings_backup_for_suite 8 -diagSettingsTest backup
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore.jsonl"
 grep -q '"event":"test captures cleared' "$OUT/restore.jsonl" \
   && result captures-cleared PASS "photo-byte and video copies removed" || result captures-cleared FAIL "no \"test captures cleared\" line"
