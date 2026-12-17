@@ -18,6 +18,9 @@ if [[ ${1:-} == --framing-simulator ]]; then
 fi
 
 source "${0:A:h}/lib.sh"
+# Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
+caffeinate -i -w $$ &
+say "Mac kept awake for this run (caffeinate pid $!)"
 UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
 while [[ $# -gt 0 ]]; do
   case $1 in
