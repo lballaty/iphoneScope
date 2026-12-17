@@ -27,13 +27,23 @@ say() { echo "== $* $(date -u +%H:%M:%S)" | tee -a "$OUT/run.log"; }
 result() { echo "$1 $2 ${3:-}" | tee -a "$OUT/results.txt"; }
 
 # Stops the run (exit 3) if a device is locked: every later step would fail for that reason only.
+# Unattended runs (2026-12-17): a device that is briefly out of reach (Wi-Fi drop, cable reseated, asleep) is waited
+# for, up to DEVICE_WAIT_MINUTES (default 15), with a line each minute, before the run stops.
 require_unlocked() {
-  local dev name
+  local dev name state waited
   for dev name in "$C" camera "$R" remote; do
-    if ! xcrun devicectl device info lockState --device "$dev" 2>&1 | grep -q "passcodeRequired: false"; then
-      say "STOP: the $name device is locked (unlock it; consider Auto-Lock: Never while testing)"
-      exit 3
-    fi
+    waited=0
+    while true; do
+      state=$(xcrun devicectl device info lockState --device "$dev" 2>&1)
+      grep -q "passcodeRequired: false" <<< "$state" && break
+      if (( waited >= ${DEVICE_WAIT_MINUTES:-15} )); then
+        say "STOP: the $name device was locked or out of reach for $waited min ($(grep -m1 -oE 'passcodeRequired: [a-z]+|ERROR: .*' <<< "$state" | cut -c1-120)); Auto-Lock Never and no passcode avoid this"
+        exit 3
+      fi
+      say "waiting for the $name device: $(grep -m1 -oE 'passcodeRequired: [a-z]+|ERROR: .*' <<< "$state" | cut -c1-120)"
+      sleep 60; (( waited++ ))
+    done
+    (( waited > 0 )) && say "the $name device is back after $waited min"
   done
 }
 
