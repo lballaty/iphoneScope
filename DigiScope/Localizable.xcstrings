@@ -1320,6 +1320,28 @@
         }
       }
     },
+    "Address copied" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adresa zkopírována"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adresse kopiert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Endereço copiado"
+          }
+        }
+      }
+    },
     "After 10 seconds" : {},
     "After 2 seconds" : {},
     "After 5 seconds" : {},
@@ -3290,6 +3312,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Copiar"
+          }
+        }
+      }
+    },
+    "Copy address" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopírovat adresu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adresse kopieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copiar endereço"
           }
         }
       }
@@ -6674,6 +6718,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ampliação"
+          }
+        }
+      }
+    },
+    "Mail is not set up on this device. Next, choose how to send the file, and send it to:" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pošta není v tomto zařízení nastavená. Dále zvolte, jak soubor odeslat, a pošlete ho na:"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mail ist auf diesem Gerät nicht eingerichtet. Wähle als Nächstes, wie du die Datei sendest, und sende sie an:"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O Mail não está configurado neste dispositivo. A seguir, escolha como enviar o ficheiro e envie-o para:"
           }
         }
       }
@@ -11322,6 +11388,28 @@
     "Select Framing" : {},
     "Select the framing ${framing}" : {},
     "Selects a saved framing by name and loads its configuration, if it has one." : {},
+    "Send" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odeslat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Senden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enviar"
+          }
+        }
+      }
+    },
     "Send RAW too" : {
       "localizations" : {
         "cs" : {
@@ -14335,6 +14423,50 @@
         }
       }
     },
+    "What happened" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Co se stalo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Was passiert ist"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O que aconteceu"
+          }
+        }
+      }
+    },
+    "What happened, and roughly when? (optional)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Co se stalo a přibližně kdy? (nepovinné)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Was ist passiert, und ungefähr wann? (optional)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O que aconteceu e mais ou menos quando? (opcional)"
+          }
+        }
+      }
+    },
     "When" : {},
     "When on, the shutter starts a series in the current mode (Single, Burst or Stack) and stops it. Every photo is saved as it is taken." : {
       "localizations" : {
@@ -14554,6 +14686,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sim"
+          }
+        }
+      }
+    },
+    "Your note and the app's log go to justScope support. No photos are included." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vaše poznámka a záznam aplikace půjdou podpoře justScope. Fotky se nepřikládají."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Notiz und das Protokoll der App gehen an den justScope-Support. Fotos werden nicht mitgesendet."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A sua nota e o registo da app são enviados para o suporte do justScope. Não são incluídas fotografias."
           }
         }
       }

@@ -10,6 +10,8 @@
 #                 (Documents/Diagnostics/last-sent.zip, test copy) holds the logs and summary.txt, and the
 #                 remote's holds the camera phone's package too; no typed name (the setups test's) and no device
 #                 name appears in either phone's log or summary, and no "log self-check:" error line;
+#                 the note typed on the note screen (-diagSendNote, 2026-12-17) is in the package's note.txt and
+#                 the summary says so, while the note's words never appear in either phone's log;
 #              6. View the log on both phones: the shown text holds the summary and the log, nothing forbidden.
 #              Forbidden: typed names, each device's own name, and the link identifiers (the remote's install ID and
 #              the camera ID it remembers; added by worker-fieldlink 2026-12-12 for the lead's CHECK 01:14).
@@ -44,6 +46,8 @@ since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 # Strings that must never be in a log or summary: the setups test's typed names (it saves, renames and loads
 # them) and each device's own name as set by its owner (read here, never written to a file in the repo).
 FORBID=("Test framing" "Test A2" "Test B" "Telescope")
+# The note screen's test note: one word, so it passes through a launch argument; must reach note.txt, never the log.
+SEND_NOTE="NoteMarker7Q2"; FORBID+=("$SEND_NOTE")
 devjson=$(mktemp); xcrun devicectl list devices --json-output "$devjson" >/dev/null 2>&1
 for dev in "$C" "$R"; do
   devname=$(python3 -I -c 'import json,sys
@@ -112,10 +116,10 @@ log_since "$OUT/s5-setups.jsonl" "$since5" | grep -q 'setups test: run done' \
   && result setups-run-for-names PASS "names went through save/load/rename/delete" \
   || result setups-run-for-names FAIL "setups test run did not finish within 2 min"
 plain "$R" remote; sleep 3
-cam send_camera 14 -diagSendDiagnostics YES
+cam send_camera 16 -diagSendDiagnostics YES -diagSendNote "$SEND_NOTE"
 pull "$C" Documents/Diagnostics/last-sent.zip "$OUT/sent-camera.zip"
 plain "$C" camera; sleep 10
-rem send_remote 30 -diagSendDiagnostics YES
+rem send_remote 32 -diagSendDiagnostics YES -diagSendNote "$SEND_NOTE"
 pull "$R" Documents/Diagnostics/last-sent.zip "$OUT/sent-remote.zip"
 pull_logs "$C" s5-camera; pull_logs "$R" s5-remote
 # Link identifiers (lead CHECK 2026-12-12 01:14): the remote's install ID and the camera ID it remembers for "last
@@ -143,6 +147,12 @@ for side in camera remote; do
   logs=("${(@f)$(find "$d" -maxdepth 2 -name 'app-log*.jsonl' | sort)}")
   python3 -I "$HERE/check-applog.py" $logs --summary "$summary" --since "$since" $forbid_args > "$OUT/send-$side-check.txt"
   ok=$?
+  note=$(find "$d" -maxdepth 2 -name note.txt | head -1)
+  if [[ -n $note ]] && grep -q "$SEND_NOTE" "$note" && grep -q "User's note: in note.txt" "$summary"; then
+    echo "PASS the user's note is in note.txt and the summary says so" >> "$OUT/send-$side-check.txt"
+  else
+    ok=1; echo "FAIL the user's note is missing from note.txt or the summary" >> "$OUT/send-$side-check.txt"
+  fi
   if [[ $side == remote ]]; then
     inner=$(find "$d" -name 'camera-diagnostics-*.zip' | head -1)
     if [[ -n $inner ]]; then

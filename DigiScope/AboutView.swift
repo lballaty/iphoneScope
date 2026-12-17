@@ -24,6 +24,12 @@ struct AboutCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About justScope") { AboutPresenter.shared.isShown = true }
         }
+        // Help → Send diagnostics (2026-12-17): the Mac had no way to send its log.
+        CommandGroup(after: .help) {
+            Button("Send diagnostics") {
+                DiagnosticsSender.shared.send(summary: { DiagnosticsSender.baseSummary() + "Opened from: Mac Help menu\n" })
+            }
+        }
     }
 }
 #endif
