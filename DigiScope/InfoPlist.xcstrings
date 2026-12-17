@@ -20,8 +20,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "DigiScope"
+            "state" : "translated",
+            "value" : "justScope"
           }
         }
       },

@@ -51,5 +51,13 @@ for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnect
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
+# AppName: the Mac menu bar shows the localized CFBundleName, which once said DigiScope (2026-12-17). Every
+# language of both app names must read justScope.
+if wanted AppName; then
+  names=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["strings"]
+print(" ".join(l["stringUnit"]["value"] for k in ("CFBundleName","CFBundleDisplayName") for l in d[k]["localizations"].values()))' DigiScope/InfoPlist.xcstrings 2>&1)
+  if [[ -n $names && -z ${${names//justScope/}// /} ]]; then report AppName 1
+  else report AppName 0 "app names are '$names', not all justScope (DigiScope/InfoPlist.xcstrings)"; fi
+fi
 echo "Mac checks: $pass passed, $fail failed${failed:+ (${failed[*]})}; output $OUT"
 [[ $fail -eq 0 ]]
