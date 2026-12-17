@@ -87,6 +87,12 @@ uitest() {
   python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
     --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt"
   local logrc=$?
+  # Tests without bridge steps (LoupeHit checks the screen only) have nothing to line up in the logs: their own
+  # UISIM lines decide (2026-12-17: LoupeHit passed 105 of 105 and was reported FAIL for "0 steps seen").
+  if ! tr -d '\r' < "$OUT/ui-$name.txt" | grep -qE "^UISIM [^ ]+ U[CR][0-9]+ "; then
+    logrc=0
+    echo "log cross-check not applicable: the test has no bridge steps" > "$OUT/ui-$name-check.txt"
+  fi
   if [[ $rc -eq 0 && -z $fails && $logrc -eq 0 && $steps -gt 0 ]]; then
     result "ui-$name" PASS "$steps steps; ${summary#*SUMMARY }; $(head -1 "$OUT/ui-$name-check.txt")"
   else
