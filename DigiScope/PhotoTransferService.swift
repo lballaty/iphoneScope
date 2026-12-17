@@ -267,7 +267,8 @@ final class PhotoTransferService: ObservableObject {
         // In the camera phone's language (sent to the remote as text); the log line below is English.
         let text = String(localized: "Photos are saved on: \(status.settings.destination.shownName) – right for “\(what)”?",
                           comment: "Reminder after loading a framing or configuration; the second argument is its name")
-        CaptureDiagnostics.mark("transfer: reminder shown after loading \(what): \(status.settings.summary)")
+        // The name is typed text: marked, so the log keeps only its number (2026-12-17: it was written as typed).
+        CaptureDiagnostics.mark("transfer: reminder shown after loading \(DiagnosticsText.userText(what)): \(status.settings.summary)")
         status.reminder = text
         sendStatus()
     }

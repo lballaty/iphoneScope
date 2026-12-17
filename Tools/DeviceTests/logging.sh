@@ -55,7 +55,11 @@ d=json.load(open(sys.argv[1]))
 for x in d["result"]["devices"]:
     if sys.argv[2] in (x.get("identifier"), x.get("hardwareProperties", {}).get("udid")):
         print(x.get("deviceProperties", {}).get("name", "")); break' "$devjson" "$dev")
-  [[ -n $devname ]] && FORBID+=("$devname") || say "NOTE: could not read the name of device $dev"
+  # A device still called by its kind ("iPad", "iPhone") has no personal name to leak, and the app's own words
+  # ("iPad remote", model iPad16,8) would match it (2026-12-17, the M4 iPad Air is named "iPad").
+  if [[ $devname == (iPad|iPhone|iPod) ]]; then say "NOTE: device $dev is named \"$devname\" (generic); not a forbidden string"
+  elif [[ -n $devname ]]; then FORBID+=("$devname")
+  else say "NOTE: could not read the name of device $dev"; fi
 done
 forbid_args=(); for f in $FORBID; do forbid_args+=(--forbid "$f"); done
 

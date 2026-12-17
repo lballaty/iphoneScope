@@ -270,7 +270,7 @@ extension CameraModel {
         if changedKey != lastLoggedChanged {
             lastLoggedChanged = changedKey
             if let name = lib.selectedConfiguration {
-                CaptureDiagnostics.mark("setups: \"\(name)\" \(changed.isEmpty ? "matches the settings in use" : "changed: \(changed.joined(separator: ", "))")")
+                CaptureDiagnostics.mark("setups: \(DiagnosticsText.userText(name)) \(changed.isEmpty ? "matches the settings in use" : "changed: \(changed.joined(separator: ", "))")")
             }
         }
         return SetupsState(

@@ -159,7 +159,7 @@ extension CameraModel {
             // user's setups, and a test that loads a configuration must not find it there (Astro device run
             // 2026-12-14: the controls test loaded "Action" and the shutter test inherited its pre-capture).
             if !defaults.bool(forKey: Self.actionOfferedKey) {
-                CaptureDiagnostics.mark("setups: ready-made \"\(Self.actionConfigurationName)\" not offered (test-mode launch; the user's setups stay as they are)")
+                CaptureDiagnostics.mark("setups: ready-made [\(Self.actionConfigurationName)] not offered (test-mode launch; the user's setups stay as they are)")
             }
             return
         }
@@ -168,11 +168,11 @@ extension CameraModel {
         if !again { defaults.set(true, forKey: Self.actionOfferedKey) }
         let name = Self.actionConfigurationName
         if setups.configurations.contains(where: { SetupLibrary.sameName($0.name, name) }) {
-            CaptureDiagnostics.mark("setups: ready-made \"\(name)\" not added – a configuration of that name already exists (kept as it is)")
+            CaptureDiagnostics.mark("setups: ready-made [\(name)] not added – a configuration of that name already exists (kept as it is)")
             return
         }
         let config = Self.actionConfiguration(from: currentConfiguration())
         setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config)], \.name)
-        CaptureDiagnostics.mark("setups: ready-made \"\(name)\" added (offered once): \(config.summary)")
+        CaptureDiagnostics.mark("setups: ready-made [\(name)] added (offered once): \(config.summary)")
     }
 }

@@ -19,13 +19,13 @@ L=$(log_since "$OUT/nightsetups-camera.jsonl" "$START")
 L2=$(log_since "$OUT/nightsetups-camera.jsonl" "$MID")
 judged=0
 for n in Moon Planets Stars "Night scene"; do
-  a=$(echo "$L" | grep -c "ready-made \\\\\"$n\\\\\" added\|ready-made \\\\\"$n\\\\\" not added")
+  a=$(echo "$L" | grep -c "ready-made \\[$n\\] added\|ready-made \\[$n\\] not added")
   [[ $a -ge 1 ]] && judged=$((judged + 1))
 done
-added=$(echo "$L" | grep -c 'ready-made \\".*\\" added (offered once)')
+added=$(echo "$L" | grep -c 'ready-made \[[^]]*\] added (offered once)')
 passed=$(echo "$L" | grep -c 'night setups SELF-CHECK PASS')
 failed=$(echo "$L" | grep -c 'night setups SELF-CHECK FAIL')
-again=$(echo "$L2" | grep -c 'ready-made \\"\(Moon\|Planets\|Stars\|Night scene\)\\"')
+again=$(echo "$L2" | grep -c 'ready-made \[\(Moon\|Planets\|Stars\|Night scene\)\]')
 # A plain test launch never offers them (device slot 2026-12-12: a test launch added them to the user's setups).
 skipped=$(echo "$L2" | grep -c 'ready-made night configurations not offered (test-mode launch')
 echo "$L" | grep -o '"event":"\(setups: ready-made\|night setups\)[^"]*' | sed 's/^"event":"/  /' | tee -a "$OUT/run.log"

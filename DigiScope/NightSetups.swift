@@ -93,11 +93,11 @@ enum NightSetups {
         var lines: [String] = [], added: [NamedConfiguration] = []
         for named in configurations(from: base) {
             if lib.configurations.contains(where: { SetupLibrary.sameName($0.name, named.name) }) {
-                lines.append("setups: ready-made \"\(named.name)\" not added – a configuration of that name already exists (kept as it is)")
+                lines.append("setups: ready-made [\(named.name)] not added – a configuration of that name already exists (kept as it is)")
             } else {
                 lib.configurations.append(named)
                 added.append(named)
-                lines.append("setups: ready-made \"\(named.name)\" added (offered once): \(named.configuration.summary)")
+                lines.append("setups: ready-made [\(named.name)] added (offered once): \(named.configuration.summary)")
             }
         }
         lib.configurations = SetupLibrary.sortedByName(lib.configurations, \.name)
