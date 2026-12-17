@@ -1,0 +1,293 @@
+//
+// File: DigiScope/ShownText.swift
+// Description: How on-screen text is made translatable (Build 7 step 1: adding a language is a translation in
+//              Localizable.xcstrings, with no code change).
+//              - A text written in a view as a literal is translatable already (SwiftUI looks it up).
+//              - A text built in code is a LocalizedStringResource (or String(localized:)), so Xcode puts it in the
+//                catalog. Views show it with Text(resource).
+//              - Logs stay in English whatever the phone's language: `english` gives the same text in English.
+//              - Settings keep their English raw values (they are stored and sent over the link); the names shown
+//                for them are below (`shownName`), so a translation never changes what is saved.
+//              - Text that is not translated on purpose (a user's own names, a device's name, numbers formatted by
+//                the phone's settings) is shown with Text(verbatim:) or carries the marker comment the check reads.
+//              Checked by Tools/Localization/check.sh.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
+// Created: 2026-12-15
+//
+import Foundation
+
+extension LocalizedStringResource {
+    /// The text in the phone's language (for code that needs a String, such as a text-fit check).
+    var shown: String { String(localized: self) }
+
+    /// The same text in English, for the log.
+    var english: String {
+        var r = self
+        r.locale = Locale(identifier: "en")
+        return String(localized: r)
+    }
+}
+
+/// Formatting for numbers on screen: the phone's settings decide the decimal mark (1.5 or 1,5). No thousands
+/// separator, as before (ISO 1600, 5000K).
+enum ShownNumber {
+    /// A fixed count of decimals.
+    static func fixed(_ value: Double, decimals: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(decimals)).grouping(.never))
+    }
+
+    /// Up to `decimals` decimals, trailing zeros dropped (2 and 2.5).
+    static func upTo(_ value: Double, decimals: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never))
+    }
+
+    /// Always with a sign (+0.5, −1.0, +0), as the EV and tint values show.
+    static func signed(_ value: Double, decimals: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(decimals)).grouping(.never).sign(strategy: .always(includingZero: true)))
+    }
+}
+
+// The names shown for settings whose raw values are saved and sent (raw values stay English and unchanged).
+
+extension HazeLevel {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .off: LocalizedStringResource("Off", comment: "Haze filter level: none")
+        case .low: LocalizedStringResource("Low", comment: "Haze filter level")
+        case .high: LocalizedStringResource("High", comment: "Haze filter level")
+        }
+    }
+}
+
+extension WhiteBalanceMode {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .auto: LocalizedStringResource("Auto", comment: "White balance mode: the camera sets it")
+        case .locked: LocalizedStringResource("Lock", comment: "White balance mode: keep the current value (verb, short)")
+        case .manual: LocalizedStringResource("Manual", comment: "White balance mode: the user sets it")
+        }
+    }
+}
+
+extension MotionSensitivity {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .off: LocalizedStringResource("Off", comment: "Motion trigger sensitivity: off")
+        case .low: LocalizedStringResource("Low", comment: "Motion trigger sensitivity")
+        case .medium: LocalizedStringResource("Med", comment: "Motion trigger sensitivity: medium (short, fits a segmented control)")
+        case .high: LocalizedStringResource("High", comment: "Motion trigger sensitivity")
+        }
+    }
+}
+
+extension LuckyImaging.Target {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .moon: LocalizedStringResource("Moon", comment: "Lucky imaging target")
+        case .planet: LocalizedStringResource("Planet", comment: "Lucky imaging target")
+        }
+    }
+}
+
+extension CaptureMode {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .single: LocalizedStringResource("Single", comment: "Shooting mode: one photo per press")
+        case .burst: LocalizedStringResource("Burst", comment: "Shooting mode: several photos per press")
+        case .stack: LocalizedStringResource("Stack", comment: "Shooting mode: photos combined into one")
+        case .video: LocalizedStringResource("Video", comment: "Shooting mode")
+        case .lucky: LocalizedStringResource("Lucky", comment: "Shooting mode: lucky imaging (keeps the sharpest frames)")
+        }
+    }
+}
+
+extension PhotoDestination {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .cameraPhone: LocalizedStringResource("Camera phone", comment: "Save photos on: the phone on the telescope")
+        case .remote: LocalizedStringResource("Remote", comment: "Save photos on: the phone or iPad that controls the camera phone")
+        case .both: LocalizedStringResource("Both", comment: "Save photos on: camera phone and remote")
+        }
+    }
+}
+
+extension ReviewSource {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .recent: LocalizedStringResource("Recent", comment: "Review: photos from the last 24 hours")
+        case .album: LocalizedStringResource("justScope album", comment: "Review: the app's own album in Photos")
+        case .library: LocalizedStringResource("All photos", comment: "Review: the whole photo library")
+        }
+    }
+}
+
+extension TapAction {
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .focusAndExposure: LocalizedStringResource("Focus + exposure", comment: "What a tap on the picture sets")
+        case .focusOnly: LocalizedStringResource("Focus only", comment: "What a tap on the picture sets")
+        case .exposureOnly: LocalizedStringResource("Exposure only", comment: "What a tap on the picture sets")
+        }
+    }
+}
+
+// Lines built from several settings. The English `summary` beside each stays as it is for the log.
+
+extension SavedCameraSettings {
+    /// The camera settings of a configuration, in the phone's language and number format (Setups list).
+    var shownSummary: String {
+        var parts = [String(localized: "zoom \(ShownNumber.fixed(zoom, decimals: 2))", comment: "Configuration summary")]
+        parts.append(lockedLensPosition.map { String(localized: "focus locked \(ShownNumber.fixed(Double($0), decimals: 3))", comment: "Configuration summary") }
+                     ?? String(localized: "focus auto", comment: "Configuration summary"))
+        if let d = manualDuration, let i = manualISO {
+            parts.append(String(localized: "exposure manual 1/\(ShownNumber.fixed(1 / d, decimals: 0)) s ISO \(Int(i.rounded()))", comment: "Configuration summary"))
+        } else {
+            parts.append(exposureLocked == true ? String(localized: "exposure auto, locked", comment: "Configuration summary")
+                                                : String(localized: "exposure auto", comment: "Configuration summary"))
+        }
+        parts.append(String(localized: "bias \(ShownNumber.fixed(Double(exposureBias), decimals: 1))", comment: "Configuration summary: exposure compensation"))
+        parts.append(whiteBalance == .auto ? String(localized: "WB auto", comment: "Configuration summary: white balance")
+                     : String(localized: "WB \(whiteBalance.shownName) \(Int(temperature.rounded())) K tint \(Int(tint.rounded()))", comment: "Configuration summary: white balance"))
+        parts.append(raw ? String(localized: "RAW on", comment: "Configuration summary") : String(localized: "RAW off", comment: "Configuration summary"))
+        var mode = String(localized: "mode \(captureMode.shownName)", comment: "Configuration summary: shooting mode")
+        if captureMode == .lucky { mode += " " + (luckyTarget ?? .moon).shownName.shown }
+        if captureMode == .stack, let frames = stackFrames { mode += " " + String(localized: "\(frames) frames", comment: "Configuration summary: Stack frame count") }
+        parts.append(mode)
+        parts.append(armed == true ? String(localized: "trigger \(motionTrigger.shownName) armed", comment: "Configuration summary: motion trigger")
+                     : String(localized: "trigger \(motionTrigger.shownName)", comment: "Configuration summary: motion trigger"))
+        parts.append(String(localized: "tap \((tapAction ?? .focusAndExposure).shownName)", comment: "Configuration summary: what a tap sets"))
+        parts.append(burst.keepsAll ? String(localized: "burst \(burst.shots) keep all", comment: "Configuration summary")
+                     : String(localized: "burst \(burst.shots) keep \(burst.keep)", comment: "Configuration summary"))
+        parts.append(fastShutter == true ? String(localized: "fast shutter on", comment: "Configuration summary")
+                     : String(localized: "fast shutter off", comment: "Configuration summary"))
+        parts.append(shutterLimit == nil ? String(localized: "shutter limit Any", comment: "Configuration summary: slowest auto shutter, no limit")
+                     : String(localized: "shutter limit \(ShutterLimit.label(shutterLimit))", comment: "Configuration summary: slowest auto shutter"))
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension CameraConfiguration {
+    /// `summary` on screen, in the camera phone's language (sent to the remote as text, like the English one was).
+    var shownSummary: String {
+        var parts = [camera.shownSummary]
+        parts.append(picture.isNeutral ? String(localized: "picture neutral", comment: "Configuration summary")
+                     : String(localized: "picture adjusted", comment: "Configuration summary"))
+        parts.append(repeatSettings.enabled ? String(localized: "Repeat every \(repeatSettings.interval) s", comment: "Configuration summary")
+                     : String(localized: "Repeat off", comment: "Configuration summary"))
+        if camera.captureMode == .video {
+            parts.append(stabilizeVideo ? String(localized: "stabilize on", comment: "Configuration summary: video stabilizing")
+                         : String(localized: "stabilize off", comment: "Configuration summary: video stabilizing"))
+        }
+        parts.append(viewEnhanced ? String(localized: "view Enhanced", comment: "Configuration summary: live view")
+                     : String(localized: "view Original", comment: "Configuration summary: live view"))
+        if nightMode { parts.append(String(localized: "night mode", comment: "Configuration summary")) }
+        if let timer {
+            let label = timer == CameraModel.steadyDelay ? String(localized: "Steady", comment: "Timer: wait until the phone is steady")
+                : timer == 0 ? String(localized: "off", comment: "Timer off") : String(localized: "\(timer) s", comment: "Timer seconds")
+            parts.append(String(localized: "timer \(label)", comment: "Configuration summary: shutter timer"))
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension SetupsState {
+    /// A setting name from `changedItems` (English, from the camera phone) on screen; an unknown one as it is.
+    static func shownItem(_ item: String) -> String {
+        switch item {
+        case "armed": String(localized: "armed", comment: "Setting changed since the configuration was loaded")
+        case "burst": String(localized: "burst", comment: "Setting changed since the configuration was loaded")
+        case "Enhanced/Original": String(localized: "Enhanced/Original", comment: "Setting changed since the configuration was loaded")
+        case "EV": String(localized: "EV", comment: "Setting changed since the configuration was loaded")
+        case "exposure lock": String(localized: "exposure lock", comment: "Setting changed since the configuration was loaded")
+        case "exposure": String(localized: "exposure", comment: "Setting changed since the configuration was loaded")
+        case "fast shutter": String(localized: "fast shutter", comment: "Setting changed since the configuration was loaded")
+        case "focus": String(localized: "focus", comment: "Setting changed since the configuration was loaded")
+        case "high-speed burst": String(localized: "high-speed burst", comment: "Setting changed since the configuration was loaded")
+        case "Lucky target": String(localized: "Lucky target", comment: "Setting changed since the configuration was loaded")
+        case "mode": String(localized: "mode", comment: "Setting changed since the configuration was loaded")
+        case "night mode": String(localized: "night mode", comment: "Setting changed since the configuration was loaded")
+        case "picture adjustments": String(localized: "picture adjustments", comment: "Setting changed since the configuration was loaded")
+        case "pre-capture": String(localized: "pre-capture", comment: "Setting changed since the configuration was loaded")
+        case "RAW": String(localized: "RAW", comment: "Setting changed since the configuration was loaded")
+        case "Repeat": String(localized: "Repeat", comment: "Setting changed since the configuration was loaded")
+        case "shutter limit": String(localized: "shutter limit", comment: "Setting changed since the configuration was loaded")
+        case "stabilize video": String(localized: "stabilize video", comment: "Setting changed since the configuration was loaded")
+        case "stack frames": String(localized: "stack frames", comment: "Setting changed since the configuration was loaded")
+        case "tap": String(localized: "tap", comment: "Setting changed since the configuration was loaded")
+        case "timer": String(localized: "timer", comment: "Setting changed since the configuration was loaded")
+        case "trigger": String(localized: "trigger", comment: "Setting changed since the configuration was loaded")
+        case "white balance": String(localized: "white balance", comment: "Setting changed since the configuration was loaded")
+        case "zoom": String(localized: "zoom", comment: "Setting changed since the configuration was loaded")
+        default: item
+        }
+    }
+}
+
+extension SetupLibrary {
+    /// A framing field's label on screen: a default label in the phone's language, a user's own as typed.
+    static func shownLabel(_ label: String, index i: Int) -> String {
+        guard defaultLabels.indices.contains(i), label == defaultLabels[i] else { return label }
+        return shownDefaultLabels[i]
+    }
+
+    /// `defaultLabels` in the phone's language (same order).
+    static var shownDefaultLabels: [String] {
+        [String(localized: "Scope", comment: "Framing field: the telescope or spotting scope"),
+         String(localized: "Eyepiece", comment: "Framing field"),
+         String(localized: "Magnification", comment: "Framing field"),
+         String(localized: "Adapter", comment: "Framing field: the phone adapter on the eyepiece"),
+         String(localized: "Notes", comment: "Framing field")]
+    }
+}
+
+// Screen texts of types whose files the Mac checks compile on their own (Tools/AstroMeasurements): kept here so those
+// files need nothing from this one.
+
+extension FocusReading {
+    /// `text` on screen, in the phone's language and number format.
+    var shownText: LocalizedStringResource {
+        func n(_ v: Double) -> String { ShownNumber.fixed(v, decimals: v < 10 ? 1 : 0) }
+        if let starSize {
+            return "Focus \(n(score)) · best \(n(best)) · star \(ShownNumber.fixed(starSize, decimals: 1)) px"
+        }
+        return "Focus \(n(score)) · best \(n(best))"
+    }
+}
+
+extension FocusHint {
+    /// The scope focus helper's hint on screen (the raw value stays English: it is logged and sent over the link).
+    var shownName: LocalizedStringResource {
+        switch self {
+        case .starting: LocalizedStringResource("Turn the focus slowly", comment: "Scope focus helper hint: the user turns the scope's focus knob")
+        case .sharper: LocalizedStringResource("Sharper – keep turning", comment: "Scope focus helper hint")
+        case .worse: LocalizedStringResource("Getting worse – turn the other way", comment: "Scope focus helper hint")
+        case .pastBest: LocalizedStringResource("Past best – turn back", comment: "Scope focus helper hint")
+        case .atBest: LocalizedStringResource("At best – stop here", comment: "Scope focus helper hint")
+        }
+    }
+}
+
+extension FocusHelperReading {
+    /// `numbers` for VoiceOver, in the phone's language and number format.
+    var shownNumbers: LocalizedStringResource {
+        func n(_ v: Double) -> String { ShownNumber.fixed(v, decimals: v < 10 ? 1 : 0) }
+        switch (best > 0, starSize) {
+        case (true, let star?): return "Focus \(n(score)) · best \(n(best)) · star \(ShownNumber.fixed(star, decimals: 1)) px"
+        case (true, nil): return "Focus \(n(score)) · best \(n(best))"
+        case (false, let star?): return "Focus \(n(score)) · star \(ShownNumber.fixed(star, decimals: 1)) px"
+        case (false, nil): return "Focus \(n(score))"
+        }
+    }
+
+}
+
+extension DarkFrameInfo {
+    /// The same on screen, in the phone's language and number format (`summary` stays English for the log).
+    var shownSummary: LocalizedStringResource {
+        let shutter = exposureSeconds >= 1 ? "\(ShownNumber.fixed(exposureSeconds, decimals: 0)) s"
+            : "1/\(ShownNumber.fixed(1 / exposureSeconds, decimals: 0)) s"
+        return LocalizedStringResource("\(shutter) ISO \(Int(iso.rounded())), \(frames) frames, \(hotPixels) hot pixels",
+                                       comment: "Kept dark frames: shutter, ISO, frame count, hot pixel count")
+    }
+
+}

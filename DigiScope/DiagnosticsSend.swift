@@ -37,7 +37,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
     static let shared = DiagnosticsSender()
 
     /// What is being prepared, shown over the screen; nil when idle.
-    @Published private(set) var progress: String?
+    @Published private(set) var progress: LocalizedStringResource?
 
     /// Packs and sends. `summary` describes this phone's settings; `cameraLog` (remote only) fetches
     /// the camera phone's package over the link.

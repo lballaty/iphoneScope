@@ -19,12 +19,13 @@
 //                                               (default 0)
 //                -diagFakeThermal serious|critical, -diagFakeBattery N, -diagFakeStorageMB N,
 //                -diagFakeSaveFailure YES       fake conditions for the on-screen warnings
-//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO
+//                -diagRepeatEvery S, -diagRepeatCount N, -diagRepeatTimelapse YES|NO, -diagRepeatTrails YES
 //                                               Repeat on for this launch (start with -diagAutoShoot 1)
 //                -diagLogCapBytes N             always-on log rotates at N bytes (test the rotation)
 //                -diagSendDiagnostics YES       open Send diagnostics 4 s after the screen appears
 //                -diagLogForgetState YES        remove the always-on log's two preference keys (hand-back)
 //                -diagClearCaptures YES         remove the kept photo bytes and video copies (hand-back; capped at 50 MB)
+//                -diagDeleteTestPhotos YES      delete the Photos items test mode saved (recorded by id; iOS asks to confirm)
 //                -diagViewLog YES               open View the log 4 s after the screen appears
 //                -diagPictureCheck dark|long, -diagNudgeLens YES   live-picture check tests (CameraPictureChecks.swift)
 //              log.jsonl is rotated by size (TestLogFiles.swift): over 1 MB at a launch's first line, 3 MB while
@@ -34,6 +35,7 @@
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): -diagRepeatTrails YES
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
 //
@@ -128,6 +130,8 @@ enum CaptureDiagnostics {
         settings.limitTime = false
         settings.timelapse = UserDefaults.standard.object(forKey: "diagRepeatTimelapse") == nil
             || UserDefaults.standard.bool(forKey: "diagRepeatTimelapse")
+        // -diagRepeatTrails YES: star trails on for this run (build 5).
+        if UserDefaults.standard.bool(forKey: "diagRepeatTrails") { settings.trails = true }
         // -diagRepeatBattery P: stop level in percent (0 = off), to test the battery stop.
         if UserDefaults.standard.object(forKey: "diagRepeatBattery") != nil {
             settings.batteryStop = UserDefaults.standard.integer(forKey: "diagRepeatBattery")
@@ -152,6 +156,13 @@ enum CaptureDiagnostics {
     static var fakeBattery: Int? {
         guard isEnabled, UserDefaults.standard.object(forKey: "diagFakeBattery") != nil else { return nil }
         return UserDefaults.standard.integer(forKey: "diagFakeBattery")
+    }
+
+    /// -diagFakeCameraPause YES: the camera counts as paused (as after an interruption) from launch, so the refusal of
+    /// Repeat and of the shutter while paused can be tested without sending the app to the background
+    /// (device suite 2026-12-16: a Repeat stack started 2 s after an interruption hung without a word).
+    static var fakeCameraPause: Bool {
+        isEnabled && UserDefaults.standard.bool(forKey: "diagFakeCameraPause")
     }
 
     /// -diagFakeStorageMB N (free megabytes)

@@ -14,7 +14,7 @@ final class RAWAvailabilityTests: XCTestCase {
         app.launchArguments = ["-diagCapture", "YES", "-diagFakeRemote", "YES",
                                "-isRemoteMode", "YES", "-panelTab", "Shoot"]
         app.launch()
-        let modes = app.segmentedControls.containing(.button, identifier: "Stack").firstMatch
+        let modes = app.segmentRow("modePicker")
         XCTAssertTrue(modes.waitForExistence(timeout: 10))
         modes.buttons["Stack"].tap()
         openMore()
@@ -36,7 +36,7 @@ final class RAWAvailabilityTests: XCTestCase {
         app.launchArguments = ["-diagCapture", "YES", "-diagCaptureMode", "single",
                                "-isRemoteMode", "NO", "-panelTab", "Shoot"]
         app.launch()
-        let modes = app.segmentedControls.containing(.button, identifier: "Single").firstMatch
+        let modes = app.segmentRow("modePicker")
         XCTAssertTrue(modes.waitForExistence(timeout: 10))
         XCTAssertTrue(modes.buttons["Single"].isSelected)
         openMore()
@@ -51,7 +51,7 @@ final class RAWAvailabilityTests: XCTestCase {
         app.launchArguments = ["-diagCapture", "YES", "-diagFakeRemote", "YES",
                                "-isRemoteMode", "YES", "-panelTab", "Shoot"]
         app.launch()
-        let modes = app.segmentedControls.containing(.button, identifier: "Single").firstMatch
+        let modes = app.segmentRow("modePicker")
         XCTAssertTrue(modes.waitForExistence(timeout: 12))
         modes.buttons["Single"].tap()
         openMore()

@@ -1,5 +1,6 @@
 #if targetEnvironment(simulator)
 import XCTest
+import UIKit
 
 final class SimulatorCompatibilityTests: XCTestCase {
     private let app = XCUIApplication()
@@ -14,7 +15,10 @@ final class SimulatorCompatibilityTests: XCTestCase {
         app.terminate()
     }
 
-    func testCameraLayoutAndSetupRoundTrip() {
+    func testCameraLayoutAndSetupRoundTrip() throws {
+        // An iPad is a remote only (operator rule): the camera-phone layout is not checked there. Was run on the M4 iPad
+        // Air and failed, so runs had to leave it out by hand (-skip-testing); now it skips itself with the reason.
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "Camera role: an iPad is a remote only")
         launch(remote: false)
         XCTAssertTrue(app.buttons["Shutter"].waitForExistence(timeout: 15))
         app.buttons["Off"].firstMatch.tap()
@@ -96,7 +100,8 @@ final class SimulatorCompatibilityTests: XCTestCase {
     }
 
     private func launch(remote: Bool) {
-        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES",
+        // Numbers on screen follow the phone's region since Build 7; the tests read them as en_US ("1.000").
+        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLocale", "en_US",
                                "-isRemoteMode", remote ? "YES" : "NO", "-panelTab", "Colour",
                                "-colourView", "Picture", "-cameraScreenDark", "NO"]
         if remote { app.launchArguments += ["-diagFakeRemote", "YES"] }
@@ -156,13 +161,31 @@ final class SimulatorCompatibilityTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, "Expected \(token); saw \(readback.label)")
     }
 
+    /// Rotates to landscape and checks the declared orientations: iPhone stays portrait (Build 3 declares
+    /// portrait-only iPhone UI); iPad (remote only) supports landscape and turns, with the same shutter and
+    /// picture visible inside the window (iPad branch added 2026-12-13, lead note 14:51).
     private func assertPortraitOnlyWithControlsAfterRotation() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let shutter = app.buttons["Shutter"].firstMatch
         XCTAssertTrue(shutter.waitForExistence(timeout: 5))
         let window = app.windows.firstMatch.frame
-        XCTAssertGreaterThan(window.height, window.width, "Build 3 declares portrait-only iPhone UI")
-        XCTAssertTrue(window.intersects(shutter.frame))
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let f = self.app.windows.firstMatch.frame
+                return f.width > f.height
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [turned], timeout: 5), .completed, "iPad declares landscape: the window turns")
+            let landscape = app.windows.firstMatch.frame
+            XCTAssertTrue(shutter.isHittable && landscape.contains(shutter.frame), "shutter visible in landscape")
+            let picture = app.descendants(matching: .any)["picture.visible"].firstMatch
+            if picture.exists {
+                XCTAssertTrue(landscape.intersects(picture.frame), "picture visible in landscape")
+                XCTAssertGreaterThan(picture.frame.height, 120)
+            }
+        } else {
+            XCTAssertGreaterThan(window.height, window.width, "Build 3 declares portrait-only iPhone UI")
+            XCTAssertTrue(window.intersects(shutter.frame))
+        }
         XCUIDevice.shared.orientation = .portrait
     }
 }
