@@ -8754,6 +8754,7 @@
       }
     },
     "Photos are saved on the camera phone and a copy goes to the remote, checked on arrival." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8775,7 +8776,30 @@
         }
       }
     },
+    "Photos are saved on the camera phone and a copy goes to the remote, checked on arrival. You can review them on either device. Sending the copies over Wi-Fi uses more battery on both devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos werden auf dem Kamera-iPhone gesichert, und eine Kopie geht an die Fernbedienung, beim Eintreffen geprüft. Prüfen kannst du sie auf beiden Geräten. Das Senden der Kopien über WLAN braucht auf beiden Geräten mehr Akku."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As fotografias são guardadas no iPhone da câmara e uma cópia vai para o comando, verificada à chegada. Pode revê-las em qualquer dos aparelhos. Enviar as cópias por Wi-Fi gasta mais bateria nos dois aparelhos."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky se ukládají na iPhonu s kamerou a kopie jde do ovladače, zkontrolovaná po příchodu. Prohlížet je můžete na obou zařízeních. Posílání kopií přes Wi-Fi spotřebuje na obou zařízeních víc baterie."
+          }
+        }
+      }
+    },
     "Photos are saved on the camera phone only, as before." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8793,6 +8817,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "As fotografias são guardadas só no iPhone da câmara, como antes."
+          }
+        }
+      }
+    },
+    "Photos are saved on the camera phone only. You can review them only on the camera phone; to review on the remote too, choose Both." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos werden nur auf dem Kamera-iPhone gesichert. Ansehen und prüfen kannst du sie nur dort; um sie auch auf der Fernbedienung zu prüfen, wähle Beide."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As fotografias são guardadas só no iPhone da câmara. Só as pode rever no iPhone da câmara; para as rever também no comando, escolha Ambos."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky se ukládají jen na iPhonu s kamerou. Prohlížet je můžete jen tam; chcete-li je prohlížet i na ovladači, zvolte Obojí."
           }
         }
       }
@@ -8894,6 +8940,7 @@
       }
     },
     "Photos go to the remote (the iPhone or iPad used as the remote) and are not kept on the camera phone. Each one is deleted from the camera phone only after the remote has checked it arrived intact and saved it. While no remote is connected they wait on the camera phone." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8911,6 +8958,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "As fotografias vão para o comando (o iPhone ou iPad usado como comando) e não ficam no iPhone da câmara. Cada uma só é apagada do iPhone da câmara depois de o comando verificar que chegou intacta e a guardar. Sem comando ligado, ficam à espera no iPhone da câmara."
+          }
+        }
+      }
+    },
+    "Photos go to the remote (the iPhone or iPad used as the remote) and are not kept on the camera phone. Each one is deleted from the camera phone only after the remote has checked it arrived intact and saved it. While no remote is connected they wait on the camera phone. You can review them only on the remote. Sending photos over Wi-Fi uses more battery on both devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos gehen an die Fernbedienung (das iPhone oder iPad, das als Fernbedienung dient) und bleiben nicht auf dem Kamera-iPhone. Jedes wird dort erst gelöscht, wenn die Fernbedienung es unversehrt erhalten und gesichert hat. Solange keine Fernbedienung verbunden ist, warten sie auf dem Kamera-iPhone. Prüfen kannst du sie nur auf der Fernbedienung. Das Senden über WLAN braucht auf beiden Geräten mehr Akku."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As fotografias vão para o comando (o iPhone ou iPad usado como comando) e não ficam no iPhone da câmara. Cada uma só é apagada do iPhone da câmara depois de o comando confirmar que chegou intacta e a guardar. Enquanto nenhum comando estiver ligado, esperam no iPhone da câmara. Só as pode rever no comando. Enviar fotografias por Wi-Fi gasta mais bateria nos dois aparelhos."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky jdou do ovladače (iPhonu nebo iPadu použitého jako ovladač) a na iPhonu s kamerou nezůstávají. Každá se z iPhonu s kamerou smaže až poté, co ovladač ověří, že dorazila v pořádku, a uloží ji. Dokud není připojen žádný ovladač, čekají na iPhonu s kamerou. Prohlížet je můžete jen na ovladači. Posílání fotek přes Wi-Fi spotřebuje na obou zařízeních víc baterie."
           }
         }
       }

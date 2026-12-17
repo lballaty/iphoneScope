@@ -119,11 +119,11 @@ struct PhotoDestinationSheet: View {
     private var explanation: LocalizedStringResource {
         switch settings.destination {
         case .cameraPhone:
-            return "Photos are saved on the camera phone only, as before."
+            return "Photos are saved on the camera phone only. You can review them only on the camera phone; to review on the remote too, choose Both."
         case .remote:
-            return "Photos go to the remote (the iPhone or iPad used as the remote) and are not kept on the camera phone. Each one is deleted from the camera phone only after the remote has checked it arrived intact and saved it. While no remote is connected they wait on the camera phone."
+            return "Photos go to the remote (the iPhone or iPad used as the remote) and are not kept on the camera phone. Each one is deleted from the camera phone only after the remote has checked it arrived intact and saved it. While no remote is connected they wait on the camera phone. You can review them only on the remote. Sending photos over Wi-Fi uses more battery on both devices."
         case .both:
-            return "Photos are saved on the camera phone and a copy goes to the remote, checked on arrival."
+            return "Photos are saved on the camera phone and a copy goes to the remote, checked on arrival. You can review them on either device. Sending the copies over Wi-Fi uses more battery on both devices."
         }
     }
 }

@@ -67,7 +67,7 @@ enum PhotoAlbums {
         }
         let ok = status == .authorized || status == .limited
         if !ok {
-            lock.lock(); let first = !loggedNoAccess; loggedNoAccess = true; lock.unlock()
+            let first = lock.withLock { () -> Bool in let f = !loggedNoAccess; loggedNoAccess = true; return f }
             if first {
                 CaptureDiagnostics.mark("album: skipped (Photos access for albums is \(DiagnosticsLog.photosName(status)); items saved outside albums)",
                                         level: .warning)
