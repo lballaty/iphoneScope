@@ -13,7 +13,7 @@
 //              6. cost: copy and HEIC time per frame on this Mac.
 //              Build and run (from the repo root):
 //                swiftc -O -o /tmp/framecheck Tools/StabilizeMeasurements/FrameBurstCheck/*.swift \
-//                  DigiScope/FrameBurst.swift DigiScope/CaptureGeo.swift DigiScope/SetupRecord.swift \
+//                  DigiScope/FrameBurst.swift DigiScope/CaptureGeo.swift DigiScope/SetupRecord.swift DigiScope/PhotoNamePattern.swift \
 //                  DigiScope/DiagnosticsText.swift DigiScope/ImageMotionMeter.swift
 //                /tmp/framecheck
 //              Exits 1 on any failure.

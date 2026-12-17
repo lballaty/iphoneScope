@@ -7,7 +7,7 @@
 //              read back. Exit status 1 on any failed check. Not part of the app.
 //              Build and run (from the repo root; any HEIC photo as input, output folder outside git):
 //                swiftc -O -o /tmp/setupcheck Tools/StabilizeMeasurements/SetupRecordCheck/main.swift \
-//                  DigiScope/SetupRecord.swift DigiScope/CaptureGeo.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
+//                  DigiScope/SetupRecord.swift DigiScope/PhotoNamePattern.swift DigiScope/CaptureGeo.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
 //                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/EdgeProtection.swift DigiScope/DiagnosticsText.swift
 //                /tmp/setupcheck <photo.heic> /tmp/setupcheck-out
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)

@@ -99,6 +99,10 @@ struct SetupRecord: Equatable {
     var thermalState = ""
     var batteryPercent: Int?
     var charging: Bool?
+    /// The session name the user typed (TransferSettings.sessionName), and this item's name (PhotoNamePattern),
+    /// 2026-12-17: both in the caption, so Photos search finds them.
+    var sessionName: String?
+    var photoName: String?
 
     // MARK: - Caption
 
@@ -159,6 +163,11 @@ struct SetupRecord: Equatable {
             parts.append(shutter + (iso.map { " ISO \(Int($0.rounded()))" } ?? ""))
         }
         parts.append(String(format: "zoom %.1f×", zoom))
+        if let sessionName, !sessionName.isEmpty { parts.append("Session \"\(name(sessionName))\"") }
+        if let photoName, !photoName.isEmpty {
+            // In the photo the whole name; in the log (`name` hides typed text) the session part as ‹session›.
+            parts.append(sessionName.map { name($0) == $0 ? photoName : PhotoNamePattern.logText(photoName, session: $0) } ?? photoName)
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -214,6 +223,8 @@ struct SetupRecord: Equatable {
         add("thermalState", thermalState)
         add("batteryPercent", batteryPercent)
         add("charging", charging)
+        add("sessionName", sessionName)
+        add("photoName", photoName)
         return f
     }
 

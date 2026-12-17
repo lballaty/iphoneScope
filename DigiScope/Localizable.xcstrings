@@ -7353,6 +7353,28 @@
         }
       }
     },
+    "Names and albums" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Názvy a alba"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Namen und Alben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nomes e álbuns"
+          }
+        }
+      }
+    },
     "Names of the 5 fields every framing has. Renaming keeps each framing's values; an empty name goes back to the default." : {
       "localizations" : {
         "cs" : {
@@ -8681,6 +8703,34 @@
         }
       }
     },
+    "Photos and videos are named like %@, with the shooting mode before the number. The session name is also in each photo's caption, so searching Photos for it finds them. Albums: %@. iOS asks once for access to sort them into albums; Limited access is enough." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky a videa dostanou názvy jako %@, s režimem snímání před číslem. Název relace je také v popisku každé fotky, takže je hledání ve Fotkách najde. Alba: %@. iOS se jednou zeptá na přístup, aby je mohl řadit do alb; stačí omezený přístup."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos und Videos heißen zum Beispiel %@, mit dem Aufnahmemodus vor der Nummer. Der Name der Sitzung steht auch in der Bildunterschrift jedes Fotos, sodass die Suche in Fotos sie findet. Alben: %@. iOS fragt einmal nach Zugriff, um sie in Alben einzuordnen; eingeschränkter Zugriff genügt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photos and videos are named like %1$@, with the shooting mode before the number. The session name is also in each photo's caption, so searching Photos for it finds them. Albums: %2$@. iOS asks once for access to sort them into albums; Limited access is enough."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As fotos e os vídeos recebem nomes como %@, com o modo de captação antes do número. O nome da sessão também fica na legenda de cada foto, por isso a pesquisa na app Fotos encontra-as. Álbuns: %@. O iOS pede uma vez acesso para as organizar em álbuns; o acesso limitado chega."
+          }
+        }
+      }
+    },
     "Photos are not affected by this." : {
       "localizations" : {
         "cs" : {
@@ -8799,6 +8849,7 @@
       }
     },
     "Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. It can only add photos; it can't see your library." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8816,6 +8867,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "As fotografias do iPhone da câmara são guardadas aqui, por isso o justScope precisa de autorização para as adicionar à fototeca. Só pode adicionar fotografias; não consegue ver a fototeca."
+          }
+        }
+      }
+    },
+    "Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. To sort them into albums, iOS also asks for access to the library; with Limited access justScope sees only the photos it saved." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky z telefonu s kamerou se ukládají sem, proto justScope potřebuje povolení přidávat je do vaší knihovny Fotek. Aby je mohl řadit do alb, iOS se také zeptá na přístup ke knihovně; s omezeným přístupem justScope vidí jen fotky, které sám uložil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos vom Kamera-Telefon werden hier gespeichert, daher braucht justScope die Erlaubnis, sie zu Ihrer Fotomediathek hinzuzufügen. Um sie in Alben einzuordnen, fragt iOS außerdem nach Zugriff auf die Mediathek; mit eingeschränktem Zugriff sieht justScope nur die Fotos, die es selbst gespeichert hat."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As fotos do telemóvel da câmara são guardadas aqui, por isso o justScope precisa de autorização para as adicionar à sua fototeca. Para as organizar em álbuns, o iOS também pede acesso à fototeca; com acesso limitado, o justScope só vê as fotos que guardou."
           }
         }
       }
@@ -9349,6 +9422,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Anterior"
+          }
+        }
+      }
+    },
+    "Put photos in albums" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ukládat fotky do alb"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos in Alben ablegen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Colocar fotos em álbuns"
           }
         }
       }
@@ -11495,6 +11590,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A enviar %@"
+          }
+        }
+      }
+    },
+    "Session name, e.g. Jupiter 17 Dec" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Název relace, např. Jupiter 17. 12."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Name der Sitzung, z. B. Jupiter 17. Dez."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nome da sessão, p. ex. Júpiter 17 dez"
           }
         }
       }

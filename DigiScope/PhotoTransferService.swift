@@ -110,7 +110,14 @@ final class PhotoTransferService: ObservableObject {
     static let shared = PhotoTransferService()
 
     /// Both sides: the camera phone's setting and queue (the remote's copy comes from the camera).
-    @Published private(set) var status = TransferStatus(settings: TransferSettings.load(), waiting: 0, waitingBytes: 0)
+    @Published private(set) var status = TransferStatus(settings: TransferSettings.load(), waiting: 0, waitingBytes: 0) {
+        didSet { settingsLock.lock(); settingsCopy = status.settings; settingsLock.unlock() }
+    }
+    /// The settings as last known (camera phone: its own; remote: from the camera phone's status), readable from the
+    /// link's queues, where received items are saved (session name and albums, 2026-12-17).
+    private let settingsLock = NSLock()
+    private var settingsCopy = TransferSettings.load()
+    var currentSettings: TransferSettings { settingsLock.lock(); defer { settingsLock.unlock() }; return settingsCopy }
 
     private weak var link: RemoteLink?
     private var role: RemoteLink.Role?
@@ -782,20 +789,32 @@ final class PhotoTransferService: ObservableObject {
         // For "a photo just taken must already be there": the new item's identifier and the photo's own capture time.
         let newIDs = JustTakenCheck.IDBox()
         let shutterSource = kind == .photo ? (urls["photo"] ?? urls["raw"]).flatMap { try? Data(contentsOf: $0) } : nil
+        // The camera phone's name for it (2026-12-17), read from the photo's own record; videos and photos without a
+        // record are named here. Session and albums as the camera phone holds them (sent in its status).
+        let settings = currentSettings
+        let named = (urls["photo"]).flatMap { try? Data(contentsOf: $0) }.flatMap { SetupRecord.readFields(from: $0).fields["photoName"] }
+        let name = named ?? PhotoNaming.next(mode: kind == .video ? "Video" : nil, settings: settings)
+        CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) named \(named != nil ? "as on the camera phone" : "here")")
         PHPhotoLibrary.shared().performChanges({
             let request = PHAssetCreationRequest.forAsset()
             newIDs.add(request.placeholderForCreatedAsset?.localIdentifier)
-            let options = PHAssetResourceCreationOptions()
-            options.shouldMoveFile = true
+            func options(_ ext: String) -> PHAssetResourceCreationOptions {
+                let o = PHAssetResourceCreationOptions()
+                o.shouldMoveFile = true
+                o.originalFilename = name + "." + ext
+                return o
+            }
             switch kind {
             case .video:
-                if let video = urls["video"] { request.addResource(with: .video, fileURL: video, options: options) }
+                if let video = urls["video"] {
+                    request.addResource(with: .video, fileURL: video, options: options(video.pathExtension.isEmpty ? "mov" : video.pathExtension))
+                }
             case .photo:
                 if let photo = urls["photo"] {
-                    request.addResource(with: .photo, fileURL: photo, options: options)
-                    if let raw = urls["raw"] { request.addResource(with: .alternatePhoto, fileURL: raw, options: options) }
+                    request.addResource(with: .photo, fileURL: photo, options: options(photo.pathExtension.isEmpty ? "heic" : photo.pathExtension))
+                    if let raw = urls["raw"] { request.addResource(with: .alternatePhoto, fileURL: raw, options: options("dng")) }
                 } else if let raw = urls["raw"] {
-                    request.addResource(with: .photo, fileURL: raw, options: options)
+                    request.addResource(with: .photo, fileURL: raw, options: options("dng"))
                 }
             }
             if let location { request.location = location }
@@ -806,6 +825,10 @@ final class PhotoTransferService: ObservableObject {
             if ok, kind == .photo { JustTakenCheck.saved(ids: newIDs.values, photo: shutterSource, device: .remote, capture: nil) }
             CaptureDiagnostics.mark("transfer: remote: \(kind.rawValue) \(id.prefix(8)) \(ok ? "saved in Photos" : "NOT saved: \(error?.localizedDescription ?? "unknown")") (\(String(format: "%.2f", Date().timeIntervalSince(saveStarted))) s in Photos)")
             self.sendAck(TransferAck(id: id, hashes: hashes, saved: ok, error: ok ? nil : error?.localizedDescription))
+            if ok {
+                let ids = newIDs.values
+                Task { await PhotoAlbums.file(ids, name: name, settings: settings) }
+            }
         }
     }
 

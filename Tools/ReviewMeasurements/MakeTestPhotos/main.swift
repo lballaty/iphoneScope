@@ -6,7 +6,7 @@
 //              a real record and location to show. Used by Tools/ReviewMeasurements/review-ui-simulator.sh.
 //              Build and run (from the repo root):
 //                swiftc -O -o /tmp/make-review-photos Tools/ReviewMeasurements/MakeTestPhotos/main.swift \
-//                  DigiScope/SetupRecord.swift DigiScope/CaptureGeo.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
+//                  DigiScope/SetupRecord.swift DigiScope/PhotoNamePattern.swift DigiScope/CaptureGeo.swift DigiScope/ImageMotionMeter.swift DigiScope/PhotoTools.swift \
 //                  DigiScope/PictureFilter.swift DigiScope/HazeFilter.swift DigiScope/EdgeProtection.swift DigiScope/DiagnosticsText.swift
 //                /tmp/make-review-photos <output folder>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)

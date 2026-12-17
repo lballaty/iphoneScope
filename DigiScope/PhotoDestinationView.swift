@@ -21,8 +21,21 @@ struct PhotoDestinationSheet: View {
     let from: String
     var connected: Bool = true
     @Environment(\.dismiss) private var dismiss
+    /// The session name while it is typed; applied on Return, and when the sheet closes.
+    @State private var sessionDraft = ""
 
     private var settings: TransferSettings { service.status.settings }
+
+    private func commitSession() {
+        let typed = sessionDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed != settings.sessionName else { return }
+        set { $0.sessionName = typed }
+    }
+
+    /// How the next photo will be named (the mode part depends on the shot, so it is left out here).
+    private var exampleName: String {
+        PhotoNamePattern.name(date: Date(), session: sessionDraft, mode: nil, number: 1, test: false)
+    }
 
     private func set(_ change: (inout TransferSettings) -> Void) {
         var s = settings
@@ -43,6 +56,21 @@ struct PhotoDestinationSheet: View {
                     Text("Save photos on")
                 } footer: {
                     Text(explanation)
+                }
+                Section {
+                    TextField("Session name, e.g. Jupiter 17 Dec", text: $sessionDraft)
+                        .accessibilityIdentifier("photos.sessionName")
+                        .submitLabel(.done)
+                        .autocorrectionDisabled()
+                        .onSubmit { commitSession() }
+                        .disabled(!connected)
+                    Toggle("Put photos in albums", isOn: Binding(get: { settings.useAlbums }, set: { v in set { $0.useAlbums = v } }))
+                        .accessibilityIdentifier("photos.useAlbums")
+                        .disabled(!connected)
+                } header: {
+                    Text("Names and albums")
+                } footer: {
+                    Text("Photos and videos are named like \(exampleName), with the shooting mode before the number. The session name is also in each photo's caption, so searching Photos for it finds them. Albums: \(settings.useAlbums ? PhotoNamePattern.album(session: sessionDraft, test: false) : String(localized: "off")). iOS asks once for access to sort them into albums; Limited access is enough.")
                 }
                 if settings.destination != .cameraPhone {
                     Section {
@@ -81,7 +109,11 @@ struct PhotoDestinationSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        .onAppear { CaptureDiagnostics.mark("transfer: settings opened (\(from)): \(settings.summary)") }
+        .onAppear {
+            sessionDraft = settings.sessionName
+            CaptureDiagnostics.mark("transfer: settings opened (\(from)): \(settings.summary)")
+        }
+        .onDisappear { commitSession() }
     }
 
     private var explanation: LocalizedStringResource {
@@ -107,7 +139,7 @@ struct PhotosPrePromptView: View {
             Text("Save photos on this \(DeviceKind.isPad ? "iPad" : "iPhone")")
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
-            Text("Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. It can only add photos; it can't see your library.")
+            Text("Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. To sort them into albums, iOS also asks for access to the library; with Limited access justScope sees only the photos it saved.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Button("Continue") { service.continueFromPrePrompt() }

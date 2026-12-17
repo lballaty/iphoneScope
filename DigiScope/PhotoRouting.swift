@@ -42,7 +42,9 @@ enum PhotoRouting {
                 forCamera.append(shot)
             } else if !settings.sendRaw, shot.raw != nil {
                 // Remote: the photo goes; its RAW stays here (RAW not sent).
-                forCamera.append(CapturedPhoto(processed: nil, raw: shot.raw, motionPeak: shot.motionPeak))
+                var rawOnly = CapturedPhoto(processed: nil, raw: shot.raw, motionPeak: shot.motionPeak)
+                rawOnly.photoName = shot.photoName
+                forCamera.append(rawOnly)
             }
         }
         CaptureDiagnostics.mark("transfer: \(shots.count) photo(s): \(queued) queued for the remote, \(forCamera.count) saved on the camera phone (\(settings.summary))")
@@ -83,7 +85,8 @@ enum PhotoRouting {
         return .remoteOnly
     }
 
-    private static func fileExtension(_ data: Data) -> String {
+    /// The file extension for image data, read from the data itself ("heic" when unknown).
+    static func fileExtension(_ data: Data) -> String {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let typeID = CGImageSourceGetType(source),
               let type = UTType(typeID as String)

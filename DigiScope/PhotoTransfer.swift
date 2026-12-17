@@ -30,8 +30,33 @@ struct TransferSettings: Codable, Equatable {
     var sendRaw = false
     /// Videos go to the remote too.
     var sendVideo = false
+    /// Session name typed by the user (2026-12-17): part of every photo's name, caption and album until changed.
+    /// Held by the camera phone like the rest, so a name typed on the remote applies to the camera phone's saves.
+    var sessionName = ""
+    /// New photos and videos go into an album ("justScope", "justScope – <session>", tests in "justScope Tests").
+    var useAlbums = true
 
     static let key = "photoTransfer"
+
+    init(destination: PhotoDestination = .cameraPhone, sendRaw: Bool = false, sendVideo: Bool = false,
+         sessionName: String = "", useAlbums: Bool = true) {
+        self.destination = destination
+        self.sendRaw = sendRaw
+        self.sendVideo = sendVideo
+        self.sessionName = sessionName
+        self.useAlbums = useAlbums
+    }
+
+    // Saved settings and messages from builds before sessionName/useAlbums lack those keys: defaults, not a failure.
+    private enum CodingKeys: String, CodingKey { case destination, sendRaw, sendVideo, sessionName, useAlbums }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        destination = try c.decode(PhotoDestination.self, forKey: .destination)
+        sendRaw = try c.decode(Bool.self, forKey: .sendRaw)
+        sendVideo = try c.decode(Bool.self, forKey: .sendVideo)
+        sessionName = try c.decodeIfPresent(String.self, forKey: .sessionName) ?? ""
+        useAlbums = try c.decodeIfPresent(Bool.self, forKey: .useAlbums) ?? true
+    }
 
     /// Diagnostics only, for device tests that must leave the user's settings untouched:
     /// -diagTransferSetting camera|remote|both, -diagTransferRaw YES, -diagTransferVideo YES.
@@ -47,6 +72,16 @@ struct TransferSettings: Codable, Equatable {
     }
 
     static func load(_ defaults: UserDefaults = .standard) -> TransferSettings {
+        var s = loadSaved(defaults)
+        // Diagnostics only (device test Tools/DeviceTests/photonames.sh): -diagPhotoSession NAME for this launch, never saved.
+        if defaults === UserDefaults.standard, CaptureDiagnostics.isEnabled,
+           let session = UserDefaults.standard.string(forKey: "diagPhotoSession") {
+            s.sessionName = session
+        }
+        return s
+    }
+
+    private static func loadSaved(_ defaults: UserDefaults) -> TransferSettings {
         if defaults === UserDefaults.standard, let forced = diagnosticsOverride { return forced }
         guard let data = defaults.data(forKey: key) else { return TransferSettings() }
         do {
@@ -83,6 +118,7 @@ struct TransferSettings: Codable, Equatable {
 
     var summary: String {
         "\(destination.rawValue), RAW \(sendRaw ? "sent" : "kept on camera phone"), video \(sendVideo ? "sent" : "kept on camera phone")"
+            + ", session \(sessionName.isEmpty ? "none" : "set (\(sessionName.count) characters)"), albums \(useAlbums ? "on" : "off")"
     }
 }
 

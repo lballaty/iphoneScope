@@ -87,8 +87,14 @@ extension CameraModel {
     static func stampSetup(_ shots: [CapturedPhoto], records: [SetupRecord]) -> (shots: [CapturedPhoto], problems: [String]) {
         var out = shots
         var problems: [String] = []
+        let settings = TransferSettings.load()
         for i in out.indices {
-            let record = i < records.count ? records[i] : nil
+            var record = i < records.count ? records[i] : nil
+            // Each item's name is decided here, once, and written into its caption and record, so the camera phone
+            // and the remote (which reads it back from the photo) save it under the same name (2026-12-17).
+            if out[i].photoName == nil { out[i].photoName = PhotoNaming.next(mode: record?.mode.rawValue, settings: settings) }
+            record?.sessionName = settings.sessionName.isEmpty ? nil : settings.sessionName
+            record?.photoName = out[i].photoName
             let geoFields = out[i].geo?.fields ?? []
             guard record != nil || !geoFields.isEmpty, let data = out[i].processed else { continue }
             let started = CACurrentMediaTime()

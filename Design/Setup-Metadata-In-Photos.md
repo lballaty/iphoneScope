@@ -60,6 +60,7 @@
 | Steadiness | Shake dot at capture; motion-sensor peak during the shot; picture speed and shimmer at capture | still; 0.004 rad/s; 14 photo px/s, shimmer 0.3 px | no |
 | Phone | Thermal state, battery % (and charging) | nominal, 80% | no |
 | App | App version and build | 1.0 (4) | no |
+| Name (2026-12-17) | Session name typed by the user, and the item's own name (Design: PhotoNamePattern.swift) | Session "Jupiter 17 Dec" · justScope_2026-12-17_2245_Jupiter-17-Dec_Lucky_014 | yes (both, at the end) |
 | Not recorded | Device name, remote's name, install IDs. Location and direction: only with the separate "Record location and direction" switch (Design/Capture-Location-And-Direction.md, 2026-12-13) | | |
 
 Notes on fields:
@@ -103,6 +104,7 @@ Notes on fields:
 | `sensorPeakRadPerSec` | real | 0.004 |
 | `pictureSpeedPhotoPxPerSec`, `shimmerPhotoPx` | real | 14.0, 0.3 |
 | `thermalState`, `batteryPercent`, `charging` | text, integer, boolean | nominal, 80, False |
+| `sessionName`, `photoName` (2026-12-17) | text, text | Jupiter 17 Dec, justScope_2026-12-17_2245_Jupiter-17-Dec_Lucky_014 |
 
 ## 3. Where it is written (one place, before saving)
 

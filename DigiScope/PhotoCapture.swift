@@ -34,6 +34,8 @@ struct CapturedPhoto {
     var shimmer: Float?
     /// Where and which way when it was taken ("Record location and direction" on), validated; nil when off.
     var geo: CaptureGeo?
+    /// Its name in Photos (PhotoNamePattern), given when its setup is stamped, else when it is saved.
+    var photoName: String?
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
@@ -197,11 +199,14 @@ enum PhotoLibrary {
             CaptureDiagnostics.mark("video save FAILED: no Photos access (\(DiagnosticsLog.photosName(status)))", capture: capture)
             return "Allow Photos access in Settings to save videos"
         }
+        let settings = TransferSettings.load()
+        let name = PhotoNaming.next(mode: "Video", settings: settings)
         do {
             let created = CreatedAssets()
             try await PHPhotoLibrary.shared().performChanges {
                 let options = PHAssetResourceCreationOptions()
                 options.shouldMoveFile = true
+                options.originalFilename = name + "." + (url.pathExtension.isEmpty ? "mov" : url.pathExtension)
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .video, fileURL: url, options: options)
                 if let location = geo?.photosLocation { request.location = location }
@@ -209,6 +214,7 @@ enum PhotoLibrary {
             }
             CaptureDiagnostics.mark("video saved to Photos\(geo?.position != nil ? " with its location" : "")", capture: capture)
             recordTestPhotos(created.ids, capture: capture)
+            await PhotoAlbums.file(created.ids, name: name, settings: settings, capture: capture)
             return nil
         } catch {
             try? FileManager.default.removeItem(at: url)
@@ -226,8 +232,14 @@ enum PhotoLibrary {
             CaptureDiagnostics.mark("photo save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
+        // Items saved without a setup record (setting off, or a path that does not stamp) get their name here.
+        let settings = TransferSettings.load()
+        var named = allShots
+        for i in named.indices where named[i].photoName == nil {
+            named[i].photoName = PhotoNaming.next(mode: nil, settings: settings)
+        }
         // "Save photos on" (PhotoRouting.swift): queue for the remote; save here what stays here.
-        let shots = PhotoRouting.photos(allShots)
+        let shots = PhotoRouting.photos(named)
         guard !shots.isEmpty else { return nil }
         let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
@@ -276,8 +288,11 @@ enum PhotoLibrary {
                     if let location = shot.geo?.photosLocation { request.location = location }
                     let rawOptions = PHAssetResourceCreationOptions()
                     rawOptions.shouldMoveFile = true
+                    if let name = shot.photoName { rawOptions.originalFilename = name + ".dng" }
                     if let processed = shot.processed {
-                        request.addResource(with: .photo, data: processed, options: nil)
+                        let photoOptions = PHAssetResourceCreationOptions()
+                        if let name = shot.photoName { photoOptions.originalFilename = name + "." + PhotoRouting.fileExtension(processed) }
+                        request.addResource(with: .photo, data: processed, options: photoOptions)
                         if let rawFile {
                             request.addResource(with: .alternatePhoto, fileURL: rawFile, options: rawOptions)
                         }
@@ -289,6 +304,8 @@ enum PhotoLibrary {
             CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
             JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
             recordTestPhotos(newIDs.values, capture: capture)
+            // Album (2026-12-17) after the save, so an album problem can never cost the photo.
+            await PhotoAlbums.file(newIDs.values, name: shots.first?.photoName, settings: settings, capture: capture)
             return nil
         } catch {
             let nsError = error as NSError
