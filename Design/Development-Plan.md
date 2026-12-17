@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-16
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-5c00ad): Builds 3–5 state (Build 4 uploaded, Build 5 archived)
+**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-16): fleet wound down; what is on the devices; branches merged into `release/build6`; About screen; location and temperature
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -24,9 +24,28 @@ Rules for every build:
 | 2 | Uploaded, never submitted; skipped | Superseded. |
 | 3 | In TestFlight (recorded 2026-12-16 08:14 UTC) | RAW crash fixed; settings kept across launches and updates; hot-phone handling; battery tips; one Enhanced/Original setting for both phones; tap keeps manual focus; camera-phone screen off; iPad upright and sideways; saved setups (framings and configurations); video start fix (no skipped frames); renamed justScope. |
 | 4 | 1.0 (4), `release/build4integration` `e82659e`. **Uploaded to App Store Connect by the operator 2026-12-16 08:19:45 UTC** (Xcode Organizer, no errors). TestFlight processing and beta-review state **not yet confirmed** (operator to report). Installed on the iPhone 12, iPhone 13 and M4 iPad Air. | Build 4 items below, plus the loupe tap fix: with the loupe on, the enlarged preview no longer takes taps meant for the top bar and the panel, and it is hidden from VoiceOver (`d410ac3`, `58b3050`; found on the operator's iPhone 13 on 2026-12-15). **What to Test (draft; the operator confirms before submitting):** "Use the movable loupe: drag it, double-tap to centre, tap to focus, and check that every button still responds while it is on. Try Steady and the shake dot, saving photos on the camera phone, the remote or both, and connecting without a shared Wi-Fi network. Use Send diagnostics from the ⋯ menu if anything sticks." |
-| 5 | 1.0 (5), `release/build5` `d828548`. Archived, **not uploaded**. Simulator-verified, including the loupe tap fix. | Build 5 section below (astronomy, assistant and Siri). |
+| 5 | 1.0 (5), `release/build5` `d828548`. Archived, **not uploaded**. Simulator-verified, including the loupe tap fix. **On no device** (checked 2026-12-16, see below). | Build 5 section below (astronomy, assistant and Siri), plus location, direction and elevation in photos (off by default). |
+| 6 | Branch `release/build6` (from `main`, 2026-12-16), **being integrated, not archived**. Simulator suite and device tests pending. | Everything in Build 5; the review and editing module and the Mac version (Build 6); the Mac connector for AI assistants (Build 6); the first three languages (Build 7 work); edge (halo) protection; test-photo clean-up for device tests; the **About screen** (version, build and build date). |
 
-## Tonight (2026-12-11 evening): build 3 hardening, overnight with the operator offline
+**What is installed (checked 2026-12-16 ~21:45 UTC with `devicectl`):** the iPhone 12, the iPhone 13 and the M4 iPad Air all have justScope **1.0 (4)**, installed from Xcode (a development build of `e82659e`, the loupe-fixed Build 4), not from TestFlight. The iPad Pro was not reachable. Build 5 is on none of them.
+
+**`main`** now holds the Build 4 code exactly (`release/build4integration` merged 2026-12-16), plus the plan and the release-plan draft (`Design/DigiScope-Release-Plan.md`).
+
+## State on 2026-12-16: fleet wound down, work integrated
+
+- **Fleet:** at the operator's request (2026-12-16 ~21:00 UTC) every agent handed off and every seat, the lead included, was vacated. The handoffs are in the fleet mailbox status files.
+- **Integration branch `release/build6`** (worktree `iphoneScope-release-build6`), in merge order:
+  1. `feat/build7lang` `967682f`: Build 5, the Build 6 review module and Mac version, Build 7 languages (steps 1–3 and the 44 pt More button);
+  2. `feat/edgeprotection`: edge (halo) protection, Colour → Picture → More;
+  3. `feat/build6connector`: the Mac connector for AI assistants and `Design/Assistant-Relay-Options.md`;
+  4. `feat/testphotos`: test mode records the photos it saves, and the device suite can delete exactly those;
+  5. the About screen (below).
+- **Still to merge (conflicts with later work, to be resolved and retested):** focus peaking (`fix/b3logcheck`, the newest version) and the scope focus helper (`fix/b3rawcheck`, the newest version).
+- **Not merged, superseded or already carried forward:** `feat/fastshoot`, `feat/setups`, `feat/stabilize`, `feat/steadyb4`, `fix/framingedit`, `fix/rawnotice`, `feat/simulatorcompat` (their work reached later branches in other commits); `feat/peakingbuild3` and `feat/focushelper` (older versions of the two above).
+- **About screen** (operator 2026-12-16: "there is no about for the app"): "About justScope" in the ⋯ menu on the camera phone and the remote, and in the Mac's app menu. It shows the version, the build number and the build date (UTC), which a build step stamps into every build. The diagnostics log and Send diagnostics carry the same text.
+- **Location, direction, elevation and temperature in photos** (operator 2026-12-16: "I would really like to have the elevation logging, the location logging, if possible direction like north south etc. and also the temp if available"). Built in Build 5 (`8159b00`, `Design/Capture-Location-And-Direction.md`), switch "Record location and direction", **off by default**. It records the GPS position and altitude, the compass direction the camera points (true or magnetic north) and its angle above the horizon, in standard photo and video fields. Not yet on a device: the devices have Build 4. **Outside temperature is not recorded:** a phone has no air thermometer, and the code has a place for it waiting for a source. **Operator decision needed:** a weather service (Apple WeatherKit: needs an internet connection, which the remote phone could supply) or a Bluetooth temperature sensor.
+
+## Tonight (2026-12-11 evening): build 3 hardening, overnight with the operator offline (history)
 
 Found by the operator on the devices and fixed on `main` (device test pending in the overnight suite):
 - **Focus:** a tap or AF centre left the camera in "auto once", so no position was saved and the next launch hunted. The fix locks after the scan has run (`ebaaf83`, `cad72c3`).
@@ -55,7 +74,9 @@ Both get on-screen notes and logging (worker-logging).
 - the daylight checks (dot/Steady, AF, shimmer at 2–3×);
 - the decisions on tap behaviour ("Focus only" vs "Focus and exposure"), the support email address, user-triggered direct sending of diagnostics, and free vs. tip jar.
 
-## Build 4 (in progress, four workers)
+## Build 4 plan as of 2026-12-11 (history; the workers named here have since left)
+
+What actually shipped in 1.0 (4) is the table at the top. Branches that never reached a build are listed under *State on 2026-12-16*.
 
 | Item | Worker | State |
 |---|---|---|
@@ -252,6 +273,12 @@ Operator: "there should be an editing and review module so that the user doesn't
 
 ## Later
 
+- **Merge Exposures** (operator request, 2026-12-12; from `docs/mergeexposures` `e61b424`). Planned after Build 5. Assign a release number once the image-quality and alignment checks pass on representative scope photos.
+
+  **First version.** Choose two to five existing HEIC or JPEG photos of the same scene in the system Photos picker. Align and merge them on the device to recover highlight and shadow detail and improve local contrast. Show the standard dynamic range (SDR) result beside a reference original. Save a separate photo at full resolution within the shared aligned crop, preserving the originals.
+
+  **Before scheduling a build.** Compare against a reference exposure on photos with clipped highlights, dark detail and different exposure settings. Include images with missing exposure metadata. Verify alignment and predictable results with subject motion.
+
 - **Other languages** (operator, 2026-12-11 ~23:00 UTC: "multi-language for the app … will need to be researched for later").
 
   **PLAN OF RECORD (operator, 2026-12-11 23:11 UTC: "consider your suggestions for the languages as the plan of record"). Order of translation:**
@@ -295,10 +322,14 @@ Operator: "there should be an editing and review module so that the user doesn't
 ## Operator actions (only the operator can do these)
 
 - **App Store Connect:** set the app name **justScope** and the subtitle (e.g. "Spotting scope camera & remote"); later the Support and Marketing URLs `https://justscope.searchingfool.com`.
-- **Uploads:** OK each TestFlight/App Store upload (build 3 next).
+- **Uploads:** OK each TestFlight/App Store upload. Build 4 is uploaded; confirm its TestFlight state.
+- **Decide:** the source of outside temperature (weather service or Bluetooth sensor); the hosting for the assistant relay (Build 6 recommendation: Cloudflare); Mac registration for the signed Mac app.
+- **Translations:** the texts added on 2026-12-16 (About, Edge protection, the assistant screens) are in English only; Czech, German and Portuguese drafts are needed, with the operator reviewing Czech.
 - **Website:** launch a SearchingFool Publishing lead so the site assignment can start (filed by the controller as `gfc-justscope-site-01`).
 - **Clean-up:**
   - Delete test photos on the iPhone 12, 2026-12-10: about 15:29, 16:54–17:09 and 17:52–18:01 UTC.
   - Delete test photos on the iPhone 12, 2026-12-11: 14:01–14:03, 14:12–14:14, 15:28–15:32 and today's later worker sessions (the workers list the times).
-  - Remove the two stale inbox files in the fleet mailbox.
+  - Remove the three stale inbox files in the fleet mailbox (`worker-link.md`, `worker-stabilize.md`, `assignment-feat-setups.md`).
+  - Delete `/tmp/tf-export/organizer.png`: a screenshot that accidentally captured a private WhatsApp window.
+  - Free disk space (about 69 GB of old test output and simulators, listed by the lead on 2026-12-16).
 - **Directory submissions:** OK each one (Anthropic plugin at build 5; others at build 6).

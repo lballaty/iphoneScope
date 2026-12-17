@@ -562,9 +562,17 @@ struct CameraScreen: View {
             // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
             // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
             .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
-            if let localScopeFocus {
-                ScopeFocusStrip(state: localScopeFocus,
-                                done: fullScreen || panelTab != "Focus" ? { camera.handle(.setScopeFocus(false)) } : nil)
+            // The scope focus helper's strip lies over the bottom of the photo, like the focus aid's reading: as a row
+            // of its own it shrank and moved the photo whenever the helper started (device suite 2026-12-16, iPad
+            // remote 628x838 -> 606x808; the layout check fails a photo that moves).
+            .overlay(alignment: .bottom) {
+                if let localScopeFocus {
+                    ScopeFocusStrip(state: localScopeFocus,
+                                    done: fullScreen || panelTab != "Focus" ? { camera.handle(.setScopeFocus(false)) } : nil)
+                        .background(.black.opacity(0.6))
+                        .padding(.bottom, fullScreen ? 96 : 0)
+                        .photoOverlay("focus helper", userOpened: true)
+                }
             }
             if !fullScreen {
                 // Status, warnings, the Enhanced button and messages: below the photo, never on it.

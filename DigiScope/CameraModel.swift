@@ -560,6 +560,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// Recording number, so a timed stop (motion trigger) only stops its own recording (main only).
     private var recordingID = 0
     private var interruptionObserver: NSObjectProtocol?
+    /// Why the camera is paused (an interruption: background, call, another app), nil while it delivers (main only).
+    /// While paused the session still counts as running, but no photo request is ever answered, so Repeat and the
+    /// shutter refuse to start (device suite 2026-12-16: a Repeat stack started 2 s after an interruption hung).
+    private var cameraPausedReason: String? = CaptureDiagnostics.fakeCameraPause ? "test switch -diagFakeCameraPause" : nil
     /// Interruption-ended, runtime-error and thermal-state observers (logging).
     private var lifecycleObservers: [NSObjectProtocol] = []
 
@@ -656,6 +660,12 @@ final class CameraModel: NSObject, ObservableObject {
                 return
             }
             startMotion()
+            // A restart after the camera was stopped gets no "interruption ended"; a pause still in force when the
+            // session starts is reported again by iOS, so the flag starts clear (never stuck refusing every shot).
+            if let paused = cameraPausedReason, !CaptureDiagnostics.fakeCameraPause {
+                CaptureDiagnostics.mark("camera paused flag cleared: camera starting (was \(paused))")
+                cameraPausedReason = nil
+            }
             sessionQueue.async { self.configureSession() }
         }
     }
@@ -1156,6 +1166,11 @@ final class CameraModel: NSObject, ObservableObject {
                 CaptureDiagnostics.mark("camera interrupted: \(reason.map { String(describing: $0) } ?? "unknown")")
                 MainActor.assumeIsolated {
                     self?.warningMonitor.cameraPaused(reason ?? .videoDeviceNotAvailableInBackground)
+                    self?.cameraPausedReason = reason.map { String(describing: $0) } ?? "unknown"
+                    // A shot in progress cannot finish until the camera is back: say so, instead of a silent wait.
+                    if self?.isCapturing == true {
+                        CaptureDiagnostics.mark("capture waiting: camera paused during the shot (\(self?.cameraPausedReason ?? "unknown")); it finishes only when the camera is back", level: .error)
+                    }
                 }
                 self?.stopRecording()
                 self?.stopRepeat(reason: "camera interrupted")
@@ -1165,7 +1180,10 @@ final class CameraModel: NSObject, ObservableObject {
                     forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main
                 ) { [weak self] _ in
                     CaptureDiagnostics.mark("camera interruption ended")
-                    MainActor.assumeIsolated { self?.warningMonitor.cameraPaused(nil) }
+                    MainActor.assumeIsolated {
+                        self?.warningMonitor.cameraPaused(nil)
+                        self?.cameraPausedReason = nil
+                    }
                 },
                 NotificationCenter.default.addObserver(
                     forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main
@@ -1365,8 +1383,20 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark("tap action: \(action.rawValue) (asked by \(commandSource))")
     }
 
+    /// A tap starts a one-off auto-exposure or autofocus that ends locked about a second later. The settings are saved
+    /// once it has settled, never the unlocked moment in between: device suite 2026-12-16 (Build 6, set B), an
+    /// exposure-only tap saved "exposure auto" and then "exposure auto, locked" a second later, the app was closed
+    /// (update) in between, and it came back with the exposure lock lost. Main only; never shortens a longer wait.
+    private func holdSavesWhileSettling(_ what: String) {
+        let until = Date().addingTimeInterval(Self.settingsSettleTime)
+        guard settingsSettleUntil < until else { return }
+        settingsSettleUntil = until
+        CaptureDiagnostics.mark(String(format: "settings save waits %.1f s: %@ settling", Self.settingsSettleTime, what))
+    }
+
     /// Sets the exposure at a point and lets it lock once settled (unless exposure is manual).
     private func exposeAt(_ point: CGPoint) {
+        holdSavesWhileSettling("exposure")
         withDevice { d in
             if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.autoExpose) {
                 d.exposurePointOfInterest = point
@@ -1420,6 +1450,7 @@ final class CameraModel: NSObject, ObservableObject {
         CaptureDiagnostics.mark(String(format: "autofocus asked at %.2f,%.2f%@ (asked by %@)", point.x, point.y,
                                        exposure ? "" : ", exposure untouched", commandSource))
         let generation = autofocusGeneration.withLock { g -> Int in g += 1; return g }
+        holdSavesWhileSettling(manual ? "autofocus" : "autofocus and exposure")
         withDevice { d in
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 self.autofocusStartLens.withLock { $0 = d.lensPosition }
@@ -2179,6 +2210,11 @@ final class CameraModel: NSObject, ObservableObject {
             CaptureDiagnostics.mark("repeat start ignored (busy, recording or already running)")
             return
         }
+        if let paused = cameraPausedReason {
+            CaptureDiagnostics.mark("repeat not started: camera paused (\(paused))", level: .error)
+            show("Camera paused – Repeat not started")
+            return
+        }
         MainActor.assumeIsolated { warningMonitor.checkStorage() }
         guard captureMode != .video else {
             show("Repeat isn't available in Video mode")
@@ -2577,6 +2613,11 @@ final class CameraModel: NSObject, ObservableObject {
         show("No camera in the Simulator")
         return
         #endif
+        if let paused = cameraPausedReason {
+            CaptureDiagnostics.mark("shot not taken: camera paused (\(paused))", level: .error)
+            show("Camera paused – shot not taken")
+            return
+        }
         isCapturing = true
         let captureID = CaptureDiagnostics.beginCapture(captureMode.rawValue.lowercased(),
                                                         detail: "RAW \(rawEnabled ? "on" : "off"), zoom \(String(format: "%.2f", zoom))")

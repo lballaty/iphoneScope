@@ -1195,7 +1195,10 @@ struct FullScreenControls: View {
     var onToggleEnhanced: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
+        // Spacing 8 and side margins 14: with the peaking button (merged 2026-12-16) the row was 332 pt and pushed the
+        // whole screen 12 pt past a 320 pt phone's edge (device suite 2026-12-16, iPhone 12 at Display Zoom; layout
+        // ERROR "screen content 332 pt wide"). Now about 308 pt with the Enhanced chip shown, every button kept at 44 pt.
+        HStack(spacing: 8) {
             Button(action: onExit) {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                     .frame(width: 44, height: 44)
@@ -1226,7 +1229,7 @@ struct FullScreenControls: View {
         }
         .font(.title3)
         .foregroundStyle(.white)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 14)
         .padding(.bottom, 12)
     }
 }

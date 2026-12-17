@@ -52,3 +52,22 @@ if [[ $checks -eq 4 && -z $fails ]]; then
 else
   result settings FAIL "$checks of 4 checks ran; FAILs: ${fails:-none} (AF-centre focus in a dark scene is a known environmental failure)"
 fi
+# A tap's one-off exposure ends locked, so the first save after an exposure tap must say "locked": a save of the
+# unlocked moment in between is lost-lock-on-close waiting to happen (2026-12-16, set B after the update).
+transient=$(echo "$L" | python3 -I -c '
+import json, sys
+waiting, bad, taps = False, 0, 0
+for line in sys.stdin:
+    try: e = json.loads(line).get("event", "")
+    except ValueError: continue
+    if "exposure set there" in e: waiting, taps = True, taps + 1
+    elif waiting and e.startswith("settings saved: "):
+        waiting = False
+        if "exposure auto," in e and "exposure auto, locked" not in e: bad += 1
+print(taps, bad)')
+read taps bad <<< "$transient"
+if [[ ${taps:-0} -ge 1 && ${bad:-1} -eq 0 ]]; then
+  result settings-tap-settled PASS "$taps exposure taps; every first save after one has the exposure locked"
+else
+  result settings-tap-settled FAIL "${taps:-0} exposure taps, ${bad:-?} saved the unlocked moment before the lock (log $OUT/settings-camera.jsonl)"
+fi
