@@ -16,9 +16,12 @@
 //               saved keys the found state did not have are removed (removeKeysNotFound)
 // Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-03): diag.state carries
 //               "hit.small=" (HitCheck's tap-area size check)
+// Last Updated: 2026-12-17 by Claude Opus 5.5 (iphonescope-worker-stabilize session): the strip has its own small window
+//               above sheets and the screen-off cover (UITestBridgeModel), so steps after the Repeat sheet can run
 //
 
 import SwiftUI
+import UIKit
 
 enum UITestSupport {
     static let enabled = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagUITest")
@@ -122,7 +125,10 @@ enum UITestSupport {
     }
 }
 
-/// The corner strip (see the file header). Shown only in UI-test launches.
+/// The corner strip (see the file header). Shown only in UI-test launches. Placed in a screen, it hands its
+/// facts to UITestBridgeModel; the strip itself lives in its own small window above everything else
+/// (2026-12-17: in the screen it sat under the Repeat sheet and the screen-off cover, so every step after
+/// them failed with "the UI-test bridge did not advance").
 struct UITestBridge: View {
     /// "UC" on the camera phone, "UR" on the remote.
     let prefix: String
@@ -132,51 +138,103 @@ struct UITestBridge: View {
     var extra: String = ""
     let mark: (String, Bool) -> Void
 
-    @State private var step = 0
-
-    private var id: String { "\(prefix)\(step)" }
-
-    var body: some View {
-        if UITestSupport.enabled {
-            HStack(spacing: 0) {
-                Button {
-                    step += 1
-                    CaptureDiagnostics.mark("ui test step \(id) begin")
-                    mark(id, false)
-                } label: {
-                    Label("Mark test step", systemImage: "flag")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("diag.mark")
-                Button {
-                    CaptureDiagnostics.mark("ui test step \(id) check")
-                    mark(id, true)
-                } label: {
-                    Label("Check test step", systemImage: "checkmark")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("diag.check")
-                Color.clear.frame(width: 1, height: 1)
-                    .accessibilityElement()
-                    .accessibilityLabel(stateText)  // l10n-exempt: test readback for the UI tests, never shown
-                    .accessibilityIdentifier("diag.state")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(.black.opacity(0.85), in: Capsule())
-            .padding(8)
-        }
-    }
-
-    private var stateText: String {
-        var parts = ["current=\(id)"]
+    private var facts: String {
+        var parts: [String] = []
         if let readback { parts.append(UITestSupport.keyValues(readback)) }
         if let shown { parts.append(UITestSupport.keyValues(shown, prefix: "shown.")) }
         if !extra.isEmpty { parts.append(extra) }
+        return parts.joined(separator: ";")
+    }
+
+    var body: some View {
+        if UITestSupport.enabled {
+            Color.clear.frame(width: 0, height: 0)
+                .onAppear { UITestBridgeModel.shared.update(prefix: prefix, facts: facts, mark: mark) }
+                .onChange(of: facts) { _, f in UITestBridgeModel.shared.update(prefix: prefix, facts: f, mark: mark) }
+        }
+    }
+}
+
+/// What the strip shows and does; fed by the screen's UITestBridge.
+@MainActor
+final class UITestBridgeModel: ObservableObject {
+    static let shared = UITestBridgeModel()
+    @Published private(set) var prefix = "UC"
+    @Published private(set) var facts = ""
+    @Published var step = 0
+    private(set) var mark: (String, Bool) -> Void = { _, _ in }
+    private var window: UIWindow?
+
+    var id: String { "\(prefix)\(step)" }
+
+    func update(prefix: String, facts: String, mark: @escaping (String, Bool) -> Void) {
+        self.prefix = prefix
+        self.facts = facts
+        self.mark = mark
+        if window == nil { install() }
+    }
+
+    /// A window just big enough for the strip, at the top left, above sheets, alerts and covers.
+    private func install() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
+            CaptureDiagnostics.mark("ui test bridge: no window scene to show the strip in", level: .error)
+            return
+        }
+        let inset = scene.keyWindow?.safeAreaInsets ?? .zero
+        let w = UIWindow(windowScene: scene)
+        w.windowLevel = .alert + 1
+        w.frame = CGRect(x: inset.left, y: inset.top, width: 112, height: 60)
+        let host = UIHostingController(rootView: UITestBridgeStrip(model: self))
+        host.view.backgroundColor = .clear
+        w.rootViewController = host
+        w.isHidden = false
+        window = w
+        CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(w.frame.minX)),\(Int(w.frame.minY))")
+    }
+}
+
+private struct UITestBridgeStrip: View {
+    @ObservedObject var model: UITestBridgeModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button {
+                model.step += 1
+                CaptureDiagnostics.mark("ui test step \(model.id) begin")
+                model.mark(model.id, false)
+            } label: {
+                Label("Mark test step", systemImage: "flag")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("diag.mark")
+            Button {
+                CaptureDiagnostics.mark("ui test step \(model.id) check")
+                model.mark(model.id, true)
+            } label: {
+                Label("Check test step", systemImage: "checkmark")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("diag.check")
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel(stateText)  // l10n-exempt: test readback for the UI tests, never shown
+                .accessibilityIdentifier("diag.state")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .background(.black.opacity(0.85), in: Capsule())
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var stateText: String {
+        var parts = ["current=\(model.id)"]
+        if !model.facts.isEmpty { parts.append(model.facts) }
         // HitCheck's size check: the controls held to 44 × 44 pt that are smaller ("none" when all reach it).
         let small = HitCheckReport.shared.undersized
         parts.append("hit.small=\(small.isEmpty ? "none" : small.joined(separator: ","))")
