@@ -334,6 +334,9 @@ enum Sweeps {
         u.step("1× double-tapped") { u.button("1×").doubleTap() } expect: { s in [near("zoom", 1, s, "dev.zoom", 0.02)] }
         u.showTab("Shoot")
         u.segment("Off", in: "5s")
+        // Single, so one photo finishes within the 3 s settle (2026-12-17: the camera was left in Lucky, whose one
+        // press records 200 frames for about 8 s, and the step failed with the camera still busy).
+        u.segment("Single", in: "Burst")
         u.step("shutter double-tapped (one photo)", settle: 3) { u.button("Shutter").doubleTap() } expect: { s in
             [same("camera finished", "false", s, "cam.busy")]
         }
