@@ -41,8 +41,12 @@ enum ReviewSource: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     /// Recent captures: photos taken in the last 24 hours, newest first.
     static let recentWindow: TimeInterval = 24 * 3600
-    /// The app's own album, by its title in Photos.
-    static let albumTitle = "justScope"
+    /// The source Review opens with: Recent, or in test mode the one named by -diagReviewSource (a raw value, e.g.
+    /// "justScope album"; device test photonames.sh).
+    static var initial: ReviewSource {
+        guard CaptureDiagnostics.isEnabled, let raw = UserDefaults.standard.string(forKey: "diagReviewSource") else { return .recent }
+        return ReviewSource(rawValue: raw) ?? .recent
+    }
 }
 
 enum ReviewAccess: Equatable {
@@ -126,6 +130,8 @@ final class ReviewPhotoLibrary: ObservableObject {
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         var result: PHFetchResult<PHAsset>?
+        var albumAssets: [PHAsset]?
+        var albumCount = 0
         albumMissing = false
         switch source {
         case .library:
@@ -135,19 +141,29 @@ final class ReviewPhotoLibrary: ObservableObject {
                                             PHAssetMediaType.image.rawValue, Date().addingTimeInterval(-ReviewSource.recentWindow) as NSDate)
             result = PHAsset.fetchAssets(with: options)
         case .album:
+            // Every justScope album: "justScope", each session's "justScope – …", and "justScope Tests" (2026-12-17).
             let albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
-            var album: PHAssetCollection?
-            albums.enumerateObjects { c, _, stop in
-                if c.localizedTitle == ReviewSource.albumTitle { album = c; stop.pointee = true }
+            var found: [PHAssetCollection] = []
+            albums.enumerateObjects { c, _, _ in
+                if PhotoNamePattern.isAppAlbum(c.localizedTitle) { found.append(c) }
             }
-            if let album { result = PHAsset.fetchAssets(in: album, options: options) } else { albumMissing = true }
+            albumMissing = found.isEmpty
+            albumCount = found.count
+            var seen = Set<String>()
+            var merged: [PHAsset] = []
+            for album in found {
+                PHAsset.fetchAssets(in: album, options: options).enumerateObjects { a, _, _ in
+                    if seen.insert(a.localIdentifier).inserted { merged.append(a) }
+                }
+            }
+            albumAssets = merged.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
         }
-        var list: [PHAsset] = []
+        var list: [PHAsset] = albumAssets ?? []
         result?.enumerateObjects { a, _, _ in list.append(a) }
         assets = list
         let newest = list.first?.creationDate.map { "newest taken \(Int(Date().timeIntervalSince($0))) s ago" } ?? "none"
         ReviewLog.mark("open \(source.rawValue): \(list.count) photo(s), \(newest), access \(access)"
-                       + (albumMissing ? ", album \"\(ReviewSource.albumTitle)\" not found" : "")
+                       + (source == .album ? (albumMissing ? ", no justScope album found" : ", from \(albumCount) justScope album(s)") : "")
                        + ", \(ReviewLog.ms(since: start)) ms")
     }
 

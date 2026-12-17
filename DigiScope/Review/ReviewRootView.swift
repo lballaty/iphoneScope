@@ -29,7 +29,7 @@ struct ReviewRootView: View {
     @ObservedObject private var justTaken = JustTakenCheck.shared
     @ObservedObject private var connector = ConnectorCenter.shared
     @State private var showQuickCheck = false
-    @State private var source = ReviewSource.recent
+    @State private var source = ReviewSource.initial
     @State private var path: [ReviewRoute] = []
     @State private var comparing = false
     @State private var picked: [String] = []
@@ -133,7 +133,7 @@ struct ReviewRootView: View {
     private var emptyText: LocalizedStringResource {
         switch source {
         case .recent: return "No photos taken in the last 24 hours."
-        case .album: return library.albumMissing ? "Photos has no album called “\(ReviewSource.albumTitle)”." : "The album is empty."
+        case .album: return library.albumMissing ? "Photos has no justScope albums yet." : "The justScope albums are empty."
         case .library: return "The Photos library has no photos."
         }
     }

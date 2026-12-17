@@ -23,6 +23,15 @@ enum PhotoNaming {
     /// The next name (any thread), e.g. justScope_2026-12-17_2245_Jupiter_Lucky_014.
     /// Test launches count in memory only, so a test leaves the saved settings as it found them.
     private static var testCounter: String?
+    /// Until CameraModel sets it: its own starting mode.
+    private static var currentMode: String? = CaptureMode.single.rawValue
+
+    /// The camera phone's shooting mode (Single, Burst, Stack, Video, Lucky), set by CameraModel whenever it changes.
+    /// Names photos saved without a setup record ("Record setup in photos" off), so the mode is in every name.
+    static var cameraMode: String? {
+        get { lock.withLock { currentMode } }
+        set { lock.withLock { currentMode = newValue } }
+    }
 
     static func next(mode: String?, date: Date = Date(), settings: TransferSettings = TransferSettings.load()) -> String {
         lock.lock()

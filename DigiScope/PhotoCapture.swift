@@ -236,7 +236,7 @@ enum PhotoLibrary {
         let settings = TransferSettings.load()
         var named = allShots
         for i in named.indices where named[i].photoName == nil {
-            named[i].photoName = PhotoNaming.next(mode: nil, settings: settings)
+            named[i].photoName = PhotoNaming.next(mode: PhotoNaming.cameraMode, settings: settings)
         }
         // "Save photos on" (PhotoRouting.swift): queue for the remote; save here what stays here.
         let shots = PhotoRouting.photos(named)

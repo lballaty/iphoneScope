@@ -92,7 +92,8 @@ extension CameraModel {
             var record = i < records.count ? records[i] : nil
             // Each item's name is decided here, once, and written into its caption and record, so the camera phone
             // and the remote (which reads it back from the photo) save it under the same name (2026-12-17).
-            if out[i].photoName == nil { out[i].photoName = PhotoNaming.next(mode: record?.mode.rawValue, settings: settings) }
+            // Without a record ("Record setup in photos" off) the mode comes from the camera's shooting mode.
+            if out[i].photoName == nil { out[i].photoName = PhotoNaming.next(mode: record?.mode.rawValue ?? PhotoNaming.cameraMode, settings: settings) }
             record?.sessionName = settings.sessionName.isEmpty ? nil : settings.sessionName
             record?.photoName = out[i].photoName
             let geoFields = out[i].geo?.fields ?? []

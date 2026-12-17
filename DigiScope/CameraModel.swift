@@ -92,7 +92,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// Diagnostics only: the camera's own readback for the controls-test step last checked (ControlsTest.swift).
     @Published var controlsReadback: ControlsReadback?
     @Published var rawEnabled = false
-    @Published var captureMode: CaptureMode = .single
+    @Published var captureMode: CaptureMode = .single {
+        // Photo names carry the mode even when no setup record is written (PhotoAlbums.swift).
+        didSet { PhotoNaming.cameraMode = captureMode.rawValue }
+    }
     /// Lucky mode: Moon or planet (frames taken and kept). Saved with the camera settings.
     @Published var luckyTarget: LuckyImaging.Target = .moon
     /// Lucky mode's frame collector (fed from the frame queue) and its own Core Image context.

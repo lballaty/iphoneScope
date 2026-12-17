@@ -45,6 +45,14 @@ check("unreadable counter starts at 1", "\(PhotoNamePattern.nextNumber(stored: "
 check("album without session", PhotoNamePattern.album(session: " ", test: false), "justScope")
 check("album with session", PhotoNamePattern.album(session: "Jupiter 17 Dec", test: false), "justScope – Jupiter 17 Dec")
 check("test album", PhotoNamePattern.album(session: "Jupiter", test: true), "justScope Tests")
+// Review's "justScope album" covers every album the app files into (2026-12-17 defect: it opened only "justScope").
+for title in [PhotoNamePattern.album(session: "", test: false), PhotoNamePattern.album(session: "Jupiter 17 Dec", test: false),
+              PhotoNamePattern.album(session: "x", test: true)] {
+    check("app album \(title)", PhotoNamePattern.isAppAlbum(title), "not taken as an app album")
+}
+for title in ["justScoped", "Holiday", "My justScope", "justScope-old", nil] as [String?] {
+    check("not an app album: \(title ?? "untitled")", !PhotoNamePattern.isAppAlbum(title), "taken as an app album")
+}
 check("test name recognised", PhotoNamePattern.isTestName("TEST_justScope_2026-12-17_2245_001"), "not recognised")
 check("real name not a test", !PhotoNamePattern.isTestName("justScope_2026-12-17_2245_001"), "taken for a test name")
 let named = PhotoNamePattern.name(date: date, timeZone: utc, session: "Secret Place", mode: "Single", number: 3, test: false)

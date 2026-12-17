@@ -82,6 +82,13 @@ enum PhotoNamePattern {
         return s.isEmpty ? product : "\(product) – \(s)"
     }
 
+    /// Whether a Photos album is one of the app's: "justScope", a session album "justScope – …", or the tests album.
+    /// Review's "justScope album" shows the photos of all of them.
+    static func isAppAlbum(_ title: String?) -> Bool {
+        guard let title else { return false }
+        return title == product || title == testAlbum || title.hasPrefix("\(product) – ")
+    }
+
     /// Whether a name came from a test run (the remote reads it from the photo, so it files it in the same album).
     static func isTestName(_ name: String) -> Bool { name.hasPrefix(testPrefix) }
 
