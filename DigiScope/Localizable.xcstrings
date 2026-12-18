@@ -4667,6 +4667,7 @@
       }
     },
     "Finish Scope focus before loading a setup" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -4689,6 +4690,7 @@
       }
     },
     "Finish Scope focus before shooting" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -4711,6 +4713,7 @@
       }
     },
     "Finish Scope focus before starting Repeat" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -4728,6 +4731,72 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Termine a Focagem do telescópio antes de iniciar Repetir"
+          }
+        }
+      }
+    },
+    "Finish the scope focus assistant before loading a setup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende den Fokus-Assistenten, bevor du eine Einstellung lädst"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine o assistente de focagem antes de carregar uma configuração"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Před načtením nastavení ukončete asistenta ostření"
+          }
+        }
+      }
+    },
+    "Finish the scope focus assistant before shooting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende den Fokus-Assistenten vor der Aufnahme"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine o assistente de focagem antes de fotografar"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Před fotografováním ukončete asistenta ostření"
+          }
+        }
+      }
+    },
+    "Finish the scope focus assistant before starting Repeat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende den Fokus-Assistenten, bevor du Wiederholen startest"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine o assistente de focagem antes de iniciar Repetir"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Před spuštěním Opakování ukončete asistenta ostření"
           }
         }
       }
@@ -5354,6 +5423,7 @@
       }
     },
     "Haptic" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -9009,6 +9079,12 @@
     },
     "Photos has no justScope albums yet." : {
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky zatím nemají žádná alba justScope."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -9019,12 +9095,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "As Fotografias ainda não têm álbuns justScope."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Fotky zatím nemají žádná alba justScope."
           }
         }
       }
@@ -11441,6 +11511,7 @@
       }
     },
     "Scope focus" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -11462,7 +11533,30 @@
         }
       }
     },
+    "Scope focus assistant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus-Assistent"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assistente de focagem"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asistent ostření"
+          }
+        }
+      }
+    },
     "Scope focus could not lock the lens" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -11485,6 +11579,7 @@
       }
     },
     "Scope focus needs a running, idle camera" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -13540,6 +13635,12 @@
     },
     "The justScope albums are empty." : {
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alba justScope jsou prázdná."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -13550,12 +13651,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Os álbuns justScope estão vazios."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Alba justScope jsou prázdná."
           }
         }
       }
@@ -13623,6 +13718,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A fotografia é alterada em Fotografias."
+          }
+        }
+      }
+    },
+    "The scope focus assistant could not lock the lens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Fokus-Assistent konnte das Objektiv nicht fixieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O assistente de focagem não conseguiu fixar a lente"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asistent ostření nemohl zamknout objektiv"
+          }
+        }
+      }
+    },
+    "The scope focus assistant needs a running, idle camera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Fokus-Assistent braucht eine laufende, freie Kamera"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O assistente de focagem precisa de uma câmara ligada e livre"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asistent ostření potřebuje spuštěný, nevytížený fotoaparát"
           }
         }
       }
@@ -14267,6 +14406,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Versão"
+          }
+        }
+      }
+    },
+    "Vibrate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vibration"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vibrar"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vibrace"
           }
         }
       }

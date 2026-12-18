@@ -1564,7 +1564,7 @@ final class CameraModel: NSObject, ObservableObject {
     private func startScopeFocus(owner: ScopeFocusOwner, source: String) {
         guard case .running = status, scopeFocusTicket == nil, !snapshot.isBusy, !isRecording, !isRepeating else {
             CaptureDiagnostics.mark("focus helper: start refused, camera unavailable, busy, or helper in use (asked by \(source))")
-            show("Scope focus needs a running, idle camera")
+            show("The scope focus assistant needs a running, idle camera")
             return
         }
         let ticket = UUID()
@@ -1615,7 +1615,7 @@ final class CameraModel: NSObject, ObservableObject {
         scopeFocusTicket = nil
         scopeFocusOwner = nil
         CaptureDiagnostics.mark("focus helper: could not lock lens (asked by \(source)): \(reason)", level: .error)
-        show("Scope focus could not lock the lens")
+        show("The scope focus assistant could not lock the lens")
     }
 
     func stopScopeFocus(source: String) {
@@ -2206,7 +2206,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// steadyDelay to wait for the phone to be still before every shot.
     func startRepeat(delay: Int) {
         if scopeFocusTicket != nil {
-            show("Finish Scope focus before starting Repeat")
+            show("Finish the scope focus assistant before starting Repeat")
             return
         }
         guard !isRepeating, !isRecording, !isBusy, case .running = status else {
@@ -2502,7 +2502,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
         if scopeFocusTicket != nil {
-            show("Finish Scope focus before shooting")
+            show("Finish the scope focus assistant before shooting")
             return
         }
         if isRecording {
@@ -3479,7 +3479,7 @@ final class CameraModel: NSObject, ObservableObject {
             switch action {
             case .loadConfiguration, .selectFraming:
                 if scopeFocusTicket != nil {
-                    show("Finish Scope focus before loading a setup")
+                    show("Finish the scope focus assistant before loading a setup")
                     return
                 }
             default: break

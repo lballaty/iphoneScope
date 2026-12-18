@@ -331,7 +331,8 @@ struct ControlPanel: View {
     private var scopeFocusControls: some View {
         HStack {
             let active = state.scopeFocus != nil
-            Button(active ? "Done" : "Scope focus",
+            // Named in full (operator 2026-12-18: "Scope focus" alone did not say it is an assistant).
+            Button(active ? "Done" : "Scope focus assistant",
                    action: ControlProbe.action(active ? "Scope focus Done" : "Scope focus", scope: probeScope) {
                 send(.setScopeFocus(!active))
             })
@@ -339,10 +340,20 @@ struct ControlPanel: View {
             .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
             Spacer(minLength: 0)
             if state.scopeFocus?.owner == scopeFocusOwner {
-                Toggle("Sound", isOn: ControlProbe.binding("Scope focus Sound", scope: probeScope, scopeFocusSound))
-                    .accessibilityIdentifier("scopeFocusSound")
-                Toggle("Haptic", isOn: ControlProbe.binding("Scope focus Haptic", scope: probeScope, scopeFocusHaptic))
-                    .accessibilityIdentifier("scopeFocusHaptic")
+                // Each switch is a button carrying its own name and icon, lit when on (operator 2026-12-18: the
+                // switches' labels sat apart from their switches, so it was unclear which was which).
+                Toggle(isOn: ControlProbe.binding("Scope focus Sound", scope: probeScope, scopeFocusSound)) {
+                    Label("Sound", systemImage: scopeFocusSound.wrappedValue ? "speaker.wave.2.fill" : "speaker.slash")
+                }
+                .toggleStyle(.button)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("scopeFocusSound")
+                Toggle(isOn: ControlProbe.binding("Scope focus Haptic", scope: probeScope, scopeFocusHaptic)) {
+                    Label("Vibrate", systemImage: scopeFocusHaptic.wrappedValue ? "iphone.radiowaves.left.and.right" : "iphone.slash")
+                }
+                .toggleStyle(.button)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("scopeFocusHaptic")
             }
         }
         .font(.caption)
