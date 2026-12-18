@@ -56,8 +56,31 @@ launch() {
   exit 2
 }
 
+# The test camera's name on the link (its model, e.g. "iPhone 12"): the remote tries it first, ahead of the camera it
+# used last. Without it the remote joined another phone in camera mode nearby (2026-12-18 14:22: the operator's iPhone
+# 13 was open in camera mode for manual testing, and the camera sweep's steps never reached the iPad). Pairing
+# (feat/pairing) makes this a hard rule; until then it is the preference -diagLinkPreferCamera.
+camera_link_name() {
+  xcrun devicectl list devices --json-output /dev/stdout 2>/dev/null | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except ValueError: sys.exit()
+for x in d.get("result",{}).get("devices",[]):
+    if x.get("hardwareProperties",{}).get("udid")==sys.argv[1]: print(x["hardwareProperties"].get("marketingName","")); break' "$C"
+}
+CAMERA_LINK_NAME=${CAMERA_LINK_NAME:-$(camera_link_name)}
+export CAMERA_LINK_NAME
+
 cam() { say "camera: $1"; local s=$2; shift 2; launch "$C" camera -isRemoteMode NO "$@"; sleep "$s"; }
-rem() { say "remote: $1"; local s=$2; shift 2; launch "$R" remote -isRemoteMode YES "$@"; sleep "$s"; }
+rem() {
+  say "remote: $1"; local s=$2; shift 2
+  # A script that names its own preferred camera (link.sh's decoy) keeps it.
+  if [[ -n $CAMERA_LINK_NAME && ${@[(Ie)-diagLinkPreferCamera]} -eq 0 ]]; then
+    launch "$R" remote -isRemoteMode YES -diagLinkPreferCamera "$CAMERA_LINK_NAME" "$@"
+  else
+    launch "$R" remote -isRemoteMode YES "$@"
+  fi
+  sleep "$s"
+}
 
 # install <device> <app> <role: camera|remote>: install, then open the app at once (no idle home screen).
 install_app() {

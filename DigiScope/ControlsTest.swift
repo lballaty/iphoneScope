@@ -597,7 +597,10 @@ final class ControlsTest {
              Self.same("loupe restored", wasLoupeOn, self.d.loupeOn())]
         }
         await step("scope-focus-manual-before") {
-            await self.drag("Focus", to: [0.4, 0.5])
+            // The slider is shown in Manual (the Focus mode switch, 2026-12-18), as a user would choose first.
+            if let err = await self.choose("Focus mode", true) { return err }
+            await self.sleep(0.5)
+            return await self.drag("Focus", to: [0.4, 0.5])
         } expect: { c in
             [Self.same("manual focus", "locked", c.rb.focus),
              Self.near("lens", 0.5, Double(c.rb.lens), 0.01)]
