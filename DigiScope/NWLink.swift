@@ -54,6 +54,30 @@ final class NWLink {
         var fileHandle: FileHandle?
         /// Main: the TCP connection is up (the camera answered).
         var ready = false
+        /// Any thread: whether this connection's messages and files reach RemoteLink (which then lets nothing but
+        /// the pairing handshake through until it passes). Until the camera has decided on the connection (its hello
+        /// is read on the main thread), frames are held in order and delivered once it is accepted: the remote's
+        /// first pairing message can follow its hello at once. A turned-away connection's frames are dropped.
+        enum Admission { case deliver, held, dropped }
+        private let acceptLock = NSLock()
+        private var acceptedFlag = false
+        private var decided = false
+        private var held: [(UInt8, Data)] = []
+        /// Connection queue: frames dropped because the connection was not accepted (logged once).
+        var droppedLogged = false
+        static let maxHeld = 64
+
+        func admit(_ type: UInt8, _ body: Data) -> Admission {
+            acceptLock.withLock {
+                if acceptedFlag && held.isEmpty { return .deliver }
+                if (acceptedFlag || !decided) && held.count < Self.maxHeld { held.append((type, body)); return .held }
+                return .dropped
+            }
+        }
+        /// Accepted: returns nothing; the caller drains the held frames in order on the connection queue.
+        func accept() { acceptLock.withLock { acceptedFlag = true; decided = true } }
+        func reject() { acceptLock.withLock { acceptedFlag = false; decided = true; held.removeAll() } }
+        func nextHeld() -> (UInt8, Data)? { acceptLock.withLock { held.isEmpty ? nil : held.removeFirst() } }
 
         init(connection: NWConnection, name: String) {
             self.connection = connection
@@ -80,6 +104,10 @@ final class NWLink {
     var mayConnect: (() -> Bool)?
     /// Main, camera: the message telling a turned-away remote which remote has the camera.
     var busyMessage: ((String) -> Data?)?
+    /// Main, remote: the camera phones in view changed (Bonjour name, camera ID), for the camera list.
+    var onFoundChanged: (([(name: String, id: String?)]) -> Void)?
+    /// Main, remote: whether to connect to this camera (name, camera ID): paired, or the one the user chose to pair.
+    var mayConnectTo: ((String, String?) -> Bool)?
 
     private let role: Role
     private let name: String
@@ -234,7 +262,18 @@ final class NWLink {
                 break
             }
         }
+        onFoundChanged?(order.map { ($0, ids[$0]) })
         connectIfNeeded()
+    }
+
+    /// Main, remote: try connecting now (the user chose a camera, or a pairing changed).
+    func connectNow() { connectIfNeeded() }
+
+    /// Main: closes the accepted connection (the pairing check refused it).
+    func closeActive() {
+        guard let peer = active else { return }
+        peer.reject()
+        peer.connection.cancel()
     }
 
     private func connectIfNeeded() {
@@ -242,7 +281,8 @@ final class NWLink {
         // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
         let now = Date()
         let answering = order.filter { (silentUntil[$0] ?? .distantPast) <= now }
-        let pool = answering.isEmpty ? order : answering
+        let allowed = (answering.isEmpty ? order : answering).filter { mayConnectTo?($0, ids[$0]) ?? true }
+        let pool = allowed
         guard let index = LinkTuning.pick(pool.map { ($0, ids[$0]) }), let endpoint = endpoints[pool[index]] else { return }
         let found = pool[index]
         let connection = NWConnection(to: endpoint, using: Self.parameters())
@@ -307,11 +347,13 @@ final class NWLink {
                 setTarget(nil)
                 attempts.stateChanged(.notConnected, peer: current.tag)
                 onDisconnected?(current.name)
+                current.reject()
                 current.connection.cancel()
                 attempts.begin(peer: peer.tag, detail: "accepted (replacing a stale connection) connection from")
                 connected(peer)
             } else {
                 CaptureDiagnostics.mark("link: invitation from \(hello.name) turned away (another remote by install ID), \(current.name) connected")
+                peer.reject()
                 if let data = busyMessage?(current.name) { sendFrame(.message, data, on: peer) }
                 CaptureDiagnostics.mark("link: told \(hello.name) the camera is connected to \(current.name)")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { peer.connection.cancel() }
@@ -327,6 +369,11 @@ final class NWLink {
     private func connected(_ peer: Peer) {
         attempt = nil
         active = peer
+        peer.accept()
+        // Frames that arrived before the decision, in order (the queue is serial, so later frames wait behind them).
+        queue.async { [weak self] in
+            while let (type, body) = peer.nextHeld() { self?.deliver(type, body, from: peer) }
+        }
         setTarget(peer)
         attempts.stateChanged(.connected, peer: peer.tag)
         onConnected?(peer.name, role == .remote ? ids[peer.name] : peer.remoteID)
@@ -490,6 +537,25 @@ final class NWLink {
 
     /// Connection queue.
     private func handleFrame(_ type: UInt8, _ body: Data, from peer: Peer) {
+        // A connection that was turned away never reaches RemoteLink, and one not yet decided on waits: only its
+        // hello is read straight away.
+        if let frame = Frame(rawValue: type), frame != .hello {
+            switch peer.admit(type, body) {
+            case .deliver: break
+            case .held: return
+            case .dropped:
+                if !peer.droppedLogged {
+                    peer.droppedLogged = true
+                    CaptureDiagnostics.mark("link (nw): data from \(peer.tag) ignored: not the accepted connection")
+                }
+                return
+            }
+        }
+        deliver(type, body, from: peer)
+    }
+
+    /// Connection queue: one frame from an accepted connection (or a hello).
+    private func deliver(_ type: UInt8, _ body: Data, from peer: Peer) {
         switch Frame(rawValue: type) {
         case .hello:
             guard let hello = try? JSONDecoder().decode(Hello.self, from: body) else {

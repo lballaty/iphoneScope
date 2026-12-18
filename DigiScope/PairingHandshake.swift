@@ -64,6 +64,8 @@ enum AuthRefusal: String, Codable, Equatable {
     case busy
     /// A message arrived out of order or unreadable.
     case broken
+    /// The other device did not finish in time (no answer, or the code was not answered).
+    case noAnswer
 }
 
 /// What a side asks RemoteLink to do.
