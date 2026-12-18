@@ -79,7 +79,8 @@ struct ControlPanel: View {
     @State private var moreClosedBy = "swipe or tap outside"
     @State private var rawNotice: LocalizedStringResource?
     /// The card's measured content height (its detent).
-    @State private var moreHeight: CGFloat = 260
+    /// The tab area's height (the tallest tab), so the More… page fits exactly in it.
+    @State private var tabAreaHeight: CGFloat = 200
 
     var body: some View {
         VStack(spacing: 10) {
@@ -95,13 +96,21 @@ struct ControlPanel: View {
             // Colour views included, size the area to the tallest; the open tab sits at its top.
             ZStack(alignment: .top) {
                 tallestTab
-                Group {
-                    switch tab {
-                    case .focus: focusPanel
-                    case .exposure: exposurePanel
-                    case .colour: colourPanel(colourView)
-                    case .zoom: zoomPanel
-                    case .shoot: shootPanel
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabAreaHeight = $0 }
+                if showMore && !sizingCopy {
+                    // The More… settings take the tab's place, at the panel's own height, never over the picture
+                    // (operator 2026-12-18: "tools should not obstruct the display window where the image is"; the
+                    // sheet it was covered the photo, even on the iPad).
+                    morePage
+                } else {
+                    Group {
+                        switch tab {
+                        case .focus: focusPanel
+                        case .exposure: exposurePanel
+                        case .colour: colourPanel(colourView)
+                        case .zoom: zoomPanel
+                        case .shoot: shootPanel
+                        }
                     }
                 }
             }
@@ -117,16 +126,15 @@ struct ControlPanel: View {
         .sheet(isPresented: $showRepeat) {
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
         }
-        .sheet(isPresented: $showMore, onDismiss: {
-            CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))")
-        }) {
-            moreCard
-        }
         // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices in a
         // test session with no record of why (2026-12-11), so every change is logged.
         .onChange(of: tab) { old, new in
             CaptureDiagnostics.mark("panel tab \(old.rawValue) → \(new.rawValue)")
+            if showMore { moreClosedBy = "tab changed" }
             showMore = false
+        }
+        .onChange(of: showMore) { _, open in
+            if !open { CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))") }
         }
     }
 
@@ -202,12 +210,13 @@ struct ControlPanel: View {
     private func openMore(_ source: String) {
         guard !sizingCopy, !showMore else { return }
         CaptureDiagnostics.mark("More… card opened on the \(tab.rawValue) tab (\(source))\(hiddenChange.map { "; not at default: \($0)" } ?? "")")
-        moreClosedBy = "swipe or tap outside"
+        moreClosedBy = "unknown"
         showMore = true
     }
 
-    private var moreCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    /// The More… settings in the tab area: the title row with Done stays put, the rest scrolls if it needs more room.
+    private var morePage: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(tab == .shoot ? "More shooting settings" : "More colour settings").font(.headline)
                 Spacer()
@@ -219,18 +228,17 @@ struct ControlPanel: View {
                 .controlSize(.small)
                 .accessibilityIdentifier("more.done")  // UI tests find it in any language
             }
-            if tab == .shoot { shootMore } else { colourMore }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if tab == .shoot { shootMore } else { colourMore }
+                }
+                .padding(.bottom, 4)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding()
         .font(.subheadline)
-        // Exactly as tall as its contents, so it covers as little of the photo as it can (operator 23:34).
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreHeight = $0 }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(moreHeight + 24)])
-        .presentationDragIndicator(.visible)
-        // The picture above stays visible and usable while the card is open.
-        .presentationBackgroundInteraction(.enabled)
+        .frame(height: tabAreaHeight, alignment: .top)
+        .accessibilityIdentifier("more.page")
     }
 
     /// A copy of this panel used only to measure the tabs: it registers nothing with the test probe
@@ -250,16 +258,16 @@ struct ControlPanel: View {
             return c
         }
         return ZStack(alignment: .top) {
-            copy { $0.scopeFocus = nil; $0.isFocusLocked = false }.focusPanel
-            copy { $0.scopeFocus = nil; $0.isFocusLocked = true }.focusPanel
-            copy { $0.isManualExposure = false }.exposurePanel
-            copy { $0.isManualExposure = true }.exposurePanel
-            copy { $0.whiteBalance = .auto }.colourPanel(.whiteBalance)
-            copy { $0.whiteBalance = .manual }.colourPanel(.whiteBalance)
-            copy().colourPanel(.picture)
-            copy().zoomPanel
+            copy { $0.scopeFocus = nil; $0.isFocusLocked = false }.focusPanel.tabHeight("Focus auto")
+            copy { $0.scopeFocus = nil; $0.isFocusLocked = true }.focusPanel.tabHeight("Focus manual")
+            copy { $0.isManualExposure = false }.exposurePanel.tabHeight("Expo auto")
+            copy { $0.isManualExposure = true }.exposurePanel.tabHeight("Expo manual")
+            copy { $0.whiteBalance = .auto }.colourPanel(.whiteBalance).tabHeight("Colour WB auto")
+            copy { $0.whiteBalance = .manual }.colourPanel(.whiteBalance).tabHeight("Colour WB manual")
+            copy().colourPanel(.picture).tabHeight("Colour picture")
+            copy().zoomPanel.tabHeight("Zoom")
             ForEach(CaptureMode.allCases, id: \.self) { mode in
-                copy { $0.captureMode = mode }.shootPanel
+                copy { $0.captureMode = mode }.shootPanel.tabHeight("Shoot \(mode.rawValue)")
             }
         }
         .hidden()
@@ -288,34 +296,30 @@ struct ControlPanel: View {
 
     private var phoneFocusControls: some View {
         VStack(spacing: 10) {
-            FitSegments(title: "Focus mode", selection: ControlProbe.binding("Focus mode", scope: probeScope, Binding(
-                get: { state.isFocusLocked },
-                set: { manual in
-                    // Manual holds the lens where it is now (no jump); the slider and buttons then move it.
-                    send(manual ? .setLensPosition(state.lensPosition) : focusAuto)
-                }
-            )), segments: [FitSegment(value: false, label: "Auto"), FitSegment(value: true, label: "Manual")],
-               identifier: "focusModePicker")
-            if state.isFocusLocked {
-                ValueSlider(title: "Focus", value: Double(state.lensPosition), range: 0...1,
-                            label: { ShownNumber.fixed($0, decimals: 3) }) {
-                    send(.setLensPosition(Float($0)))
-                }
-            } else {
-                Text("The camera focuses by itself. Tap the picture to focus on a spot, or choose Manual to set the focus by hand.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+            // Shown in both modes (same height either way: the panel is as tall as its tallest tab, and every added row
+            // shrinks the picture, operator 2026-12-18). In Auto it follows the lens; moving it switches to Manual.
+            ValueSlider(title: "Focus", value: Double(state.lensPosition), range: 0...1,
+                        label: { ShownNumber.fixed($0, decimals: 3) }) {
+                send(.setLensPosition(Float($0)))
             }
             HStack {
+                FitSegments(title: "Focus mode", selection: ControlProbe.binding("Focus mode", scope: probeScope, Binding(
+                    get: { state.isFocusLocked },
+                    set: { manual in
+                        // Manual holds the lens where it is now (no jump); the slider and buttons then move it.
+                        send(manual ? .setLensPosition(state.lensPosition) : focusAuto)
+                    }
+                )), segments: [FitSegment(value: false, label: "Auto"), FitSegment(value: true, label: "Manual")],
+                   identifier: "focusModePicker")
+                .fixedSize()
+                Spacer(minLength: 4)
                 if state.isFocusLocked {
                     Button("−", action: ControlProbe.action("Focus −", scope: probeScope) { nudgeLens(-1) })
                     Button("+", action: ControlProbe.action("Focus +", scope: probeScope) { nudgeLens(1) })
                     Button("∞", action: ControlProbe.action("Focus ∞", scope: probeScope) { send(.setLensPosition(1)) })
+                } else {
+                    Button("AF centre", action: ControlProbe.action("AF centre", scope: probeScope) { send(.focusAndLockCentre) })
                 }
-                Spacer()
-                Button("AF centre", action: ControlProbe.action("AF centre", scope: probeScope) { send(.focusAndLockCentre) })
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -1400,5 +1404,36 @@ struct ValueSlider: View {
         CaptureDiagnostics.mark(String(format: "touch: slider %@ drag %@ at %.3f", name, editing ? "started" : "ended", local ?? value))
         dragging = editing
         activity += 1
+    }
+}
+
+/// Each tab's own height, logged when it changes ("panel tabs: tallest Shoot Lucky 236 pt; Focus manual 180, …"), so the
+/// tab that makes the panel tall (and the picture small) is named (operator 2026-12-18: the picture got smaller build by
+/// build as tabs grew; iPhone 12 at 320 pt: panel 282 → 318 → 375 pt).
+private enum TabHeights {
+    static var heights: [String: CGFloat] = [:]
+    static var lastLogged = ""
+    static var scheduled = false
+
+    static func record(_ name: String, _ height: CGFloat) {
+        heights[name] = height.rounded()
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            scheduled = false
+            let sorted = heights.sorted { $0.value > $1.value }
+            guard let top = sorted.first else { return }
+            let text = "panel tabs: tallest \(top.key) \(Int(top.value)) pt; " + sorted.dropFirst().map { "\($0.key) \(Int($0.value))" }.joined(separator: ", ")
+            if text != lastLogged {
+                lastLogged = text
+                CaptureDiagnostics.mark(text)
+            }
+        }
+    }
+}
+
+private extension View {
+    func tabHeight(_ name: String) -> some View {
+        onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { TabHeights.record(name, $0) }
     }
 }

@@ -5046,6 +5046,12 @@
     },
     "Focus mode" : {
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Režim ostření"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -5056,12 +5062,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Modo de focagem"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Režim ostření"
           }
         }
       }
@@ -6793,6 +6793,12 @@
     },
     "MF" : {
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MF"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -6800,12 +6806,6 @@
           }
         },
         "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "MF"
-          }
-        },
-        "cs" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "MF"
@@ -13540,7 +13540,14 @@
       }
     },
     "The camera focuses by itself. Tap the picture to focus on a spot, or choose Manual to set the focus by hand." : {
+      "extractionState" : "stale",
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotoaparát ostří sám. Klepněte do obrazu pro zaostření na místo, nebo zvolte Ručně pro ruční ostření."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -13551,12 +13558,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A câmara foca sozinha. Toque na imagem para focar num ponto, ou escolha Manual para focar à mão."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Fotoaparát ostří sám. Klepněte do obrazu pro zaostření na místo, nebo zvolte Ručně pro ruční ostření."
           }
         }
       }
