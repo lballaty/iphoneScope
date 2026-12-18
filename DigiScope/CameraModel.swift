@@ -1524,6 +1524,18 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// Focus only back to continuous auto (the Focus tab's Auto); exposure is left as it is.
+    func autoFocusOnly() {
+        guard scopeFocusTicket == nil else { return }
+        CaptureDiagnostics.mark("focus back to continuous auto, exposure unchanged (asked by \(commandSource))")
+        isManualFocus = false
+        withDevice { d in
+            guard d.isFocusModeSupported(.continuousAutoFocus) else { return }
+            if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5) }
+            d.focusMode = .continuousAutoFocus
+        }
+    }
+
     /// Back to continuous auto focus and exposure.
     func unlock() {
         guard scopeFocusTicket == nil else { return }
@@ -3348,6 +3360,7 @@ final class CameraModel: NSObject, ObservableObject {
             pendingSaves: pendingSaves,
             shotsTaken: shotsTaken,
             tapAction: tapAction,
+            focusAutoOnly: true,
             diagnosticsSupported: true,
             fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit,
                                             preCaptureSeconds: FrameBurstSettings.preCaptureSeconds,
@@ -3435,6 +3448,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .setHighSpeedBurst(let enabled): setHighSpeedBurst(enabled)
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
         case .unlock: unlock()
+        case .autoFocusOnly: autoFocusOnly()
         case .toggleExposureLock: toggleExposureLock()
         case .setExposureBias(let value): setExposureBias(value)
         case .setManualExposure(let duration, let iso): setManualExposure(duration: duration, iso: iso)

@@ -48,6 +48,9 @@ enum RemoteCommand: Codable, Equatable {
     case setHighSpeedBurst(Bool)
     case focusAndLockCentre
     case unlock
+    /// Focus only back to continuous auto; exposure stays as it is (the Focus tab's Auto, 2026-12-18). Sent only to a
+    /// camera phone whose state has focusAutoOnly (an older one gets unlock).
+    case autoFocusOnly
     case toggleExposureLock
     case setExposureBias(Float)
     case setManualExposure(duration: Double?, iso: Float?)
@@ -222,6 +225,8 @@ struct RemoteState: Codable, Equatable {
     /// What a tap on the picture sets on the camera phone. Nil from an older build (taps then
     /// always set focus and exposure, and the remote hides the choice).
     var tapAction: TapAction? = nil
+    /// The camera phone takes autoFocusOnly (nil from an older build: the remote sends unlock instead).
+    var focusAutoOnly: Bool? = nil
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil

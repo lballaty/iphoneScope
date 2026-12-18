@@ -684,7 +684,8 @@ struct CameraScreen: View {
 
     private func topBarRow(withSetups: Bool) -> some View {
         HStack(spacing: 8) {
-            badge("AF", on: camera.isFocusLocked)
+            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
+            badge(camera.isFocusLocked ? "MF" : "AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
             badge("WB", on: camera.whiteBalance != .auto)
             if withSetups { linkIcon }

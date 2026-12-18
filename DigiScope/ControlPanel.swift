@@ -250,7 +250,8 @@ struct ControlPanel: View {
             return c
         }
         return ZStack(alignment: .top) {
-            copy { $0.scopeFocus = nil }.focusPanel
+            copy { $0.scopeFocus = nil; $0.isFocusLocked = false }.focusPanel
+            copy { $0.scopeFocus = nil; $0.isFocusLocked = true }.focusPanel
             copy { $0.isManualExposure = false }.exposurePanel
             copy { $0.isManualExposure = true }.exposurePanel
             copy { $0.whiteBalance = .auto }.colourPanel(.whiteBalance)
@@ -280,19 +281,41 @@ struct ControlPanel: View {
         }
     }
 
+    /// Focus mode, as on the Exposure tab (operator 2026-12-18: "it is not clear how manual focus works … I don't see any
+    /// setting to manual"). Manual = the lens held where it is (also after AF centre or a tap that locks); Auto =
+    /// continuous autofocus. Auto leaves exposure alone on a camera phone that can (focusAutoOnly).
+    private var focusAuto: RemoteCommand { state.focusAutoOnly == true ? .autoFocusOnly : .unlock }
+
     private var phoneFocusControls: some View {
         VStack(spacing: 10) {
-            ValueSlider(title: "Focus", value: Double(state.lensPosition), range: 0...1,
-                        label: { ShownNumber.fixed($0, decimals: 3) }) {
-                send(.setLensPosition(Float($0)))
+            FitSegments(title: "Focus mode", selection: ControlProbe.binding("Focus mode", scope: probeScope, Binding(
+                get: { state.isFocusLocked },
+                set: { manual in
+                    // Manual holds the lens where it is now (no jump); the slider and buttons then move it.
+                    send(manual ? .setLensPosition(state.lensPosition) : focusAuto)
+                }
+            )), segments: [FitSegment(value: false, label: "Auto"), FitSegment(value: true, label: "Manual")],
+               identifier: "focusModePicker")
+            if state.isFocusLocked {
+                ValueSlider(title: "Focus", value: Double(state.lensPosition), range: 0...1,
+                            label: { ShownNumber.fixed($0, decimals: 3) }) {
+                    send(.setLensPosition(Float($0)))
+                }
+            } else {
+                Text("The camera focuses by itself. Tap the picture to focus on a spot, or choose Manual to set the focus by hand.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Button("−", action: ControlProbe.action("Focus −", scope: probeScope) { nudgeLens(-1) })
-                Button("+", action: ControlProbe.action("Focus +", scope: probeScope) { nudgeLens(1) })
-                Button("∞", action: ControlProbe.action("Focus ∞", scope: probeScope) { send(.setLensPosition(1)) })
+                if state.isFocusLocked {
+                    Button("−", action: ControlProbe.action("Focus −", scope: probeScope) { nudgeLens(-1) })
+                    Button("+", action: ControlProbe.action("Focus +", scope: probeScope) { nudgeLens(1) })
+                    Button("∞", action: ControlProbe.action("Focus ∞", scope: probeScope) { send(.setLensPosition(1)) })
+                }
                 Spacer()
                 Button("AF centre", action: ControlProbe.action("AF centre", scope: probeScope) { send(.focusAndLockCentre) })
-                Button("Auto", action: ControlProbe.action("Focus Auto", scope: probeScope) { send(.unlock) })
             }
             .buttonStyle(.bordered)
             .controlSize(.small)

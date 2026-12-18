@@ -743,7 +743,8 @@ struct RemoteScreen: View {
 
     private func badges(_ s: RemoteState) -> some View {
         HStack(spacing: 8) {
-            badge("AF", on: s.isFocusLocked)
+            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
+            badge(s.isFocusLocked ? "MF" : "AF", on: s.isFocusLocked)
             badge(s.isManualExposure ? "M" : "AE", on: s.isManualExposure || s.isExposureLocked)
             badge("WB", on: s.whiteBalance != .auto)
             // Whole numbers without a thousands separator (5500K, ISO 1600), as before.

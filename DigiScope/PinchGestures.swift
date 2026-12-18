@@ -5,7 +5,7 @@
 //              small recogniser reads the fingers itself. It sits on the window and takes only touches that start on
 //              the picture (PinchControls marks where that is), and only once two or more fingers are down: single
 //              taps, the loupe's drag and every button work as before. Adding a third finger to a zoom switches to
-//              focus from where the lens is. Sends the same commands the sliders send (zoom, lens position), at most
+//              focus from where the lens is; lifting a finger while focusing ends the pinch (never a stray zoom). Sends the same commands the sliders send (zoom, lens position), at most
 //              30 a second. Does not focus while the scope focus assistant holds the lens.
 //              Logged: one line per pinch, "touch: two-finger pinch zoom 1.00 → 2.40 (camera phone)" or
 //              "touch: three-finger pinch focus lens 0.500 → 0.560 (remote)", and why a pinch was ignored.
@@ -196,6 +196,12 @@ final class SpreadRecognizer: UIGestureRecognizer {
 
     private func lift(_ touches: Set<UITouch>) {
         down.subtract(touches)
+        // Fingers come off one at a time: once focusing, losing a finger ends the pinch rather than turning the last
+        // two into a zoom (iPhone 13, 2026-12-18 14:15:05: each three-finger focus was followed by a stray zoom).
+        if kind == .focus, down.count < 3 {
+            state = (state == .began || state == .changed) ? .ended : .failed
+            return
+        }
         if down.count < 2 {
             state = (state == .began || state == .changed) ? .ended : .failed
         } else {

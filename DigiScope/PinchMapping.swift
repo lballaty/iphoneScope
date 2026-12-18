@@ -15,8 +15,9 @@ import CoreGraphics
 import Foundation
 
 enum PinchMapping {
-    /// Lens travel (of its 0...1 range) per doubling (or halving) of the fingers' spread.
-    static let lensPerDoubling = 0.08
+    /// Lens travel (of its 0...1 range) per doubling (or halving) of the fingers' spread. 0.08 moved too little to see
+    /// (iPhone 13, 2026-12-18 14:15: a full spread moved the lens 0.000 → 0.098 and the operator saw no change).
+    static let lensPerDoubling = 0.25
     /// The fingers must spread or close by this share before a pinch counts (a resting hand does nothing).
     static let startThreshold = 0.06
 

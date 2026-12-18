@@ -576,7 +576,7 @@ final class ControlsTest {
         _ = await showTab(.focus)
         let owner: ScopeFocusOwner = d.streamedLoupe ? .remote : .camera
         let wasLoupeOn = d.loupeOn()
-        await step("scope-focus-auto-before") { await self.tap("Focus Auto") } expect: { c in
+        await step("scope-focus-auto-before") { await self.choose("Focus mode", false) } expect: { c in
             [Self.same("autofocus", "auto", c.rb.focus)]
         }
         await step("scope-focus-start", until: { $0.scopeFocus?.reading != nil }) {
@@ -617,11 +617,15 @@ final class ControlsTest {
              Self.same("loupe restored", wasLoupeOn, self.d.loupeOn())]
         }
         d.send(.setScopeFocus(false))
-        if !Self.scopeFocusOnly { _ = await tap("Focus Auto") }
+        if !Self.scopeFocusOnly { _ = await choose("Focus mode", false) }
     }
 
     private func focusSteps() async {
         _ = await showTab(.focus)
+        // The focus slider and − / + / ∞ are shown in Manual (the Focus mode switch, 2026-12-18).
+        await step("focus-manual") { await self.choose("Focus mode", true) } expect: { c in
+            [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
+        }
         await step("focus-slider") { await self.drag("Focus", to: [0.30, 0.34, 0.38, 0.40]) } expect: { c in
             [Self.near("lens", 0.40, Double(c.rb.lens), 0.01), Self.same("focus", "locked", c.rb.focus)]
         }
@@ -659,14 +663,14 @@ final class ControlsTest {
         } expect: { c in
             [Self.near("lens", 1.0, Double(c.rb.lens), 0.01)]
         }
-        await step("focus-auto") { await self.tap("Focus Auto") } expect: { c in
+        await step("focus-auto") { await self.choose("Focus mode", false) } expect: { c in
             [Self.same("focus", "auto", c.rb.focus), Self.same("camera app focus held", false, c.cam?.isFocusLocked)]
         }
         // Autofocus in a dark scene takes several frames (3.9 s at 1/5 s, 18:43); wait for the lock.
         await step("focus-af-centre", until: { $0.isFocusLocked }) { await self.tap("AF centre") } expect: { c in
             [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
         }
-        await step("focus-auto-again") { await self.tap("Focus Auto") } expect: { c in
+        await step("focus-auto-again") { await self.choose("Focus mode", false) } expect: { c in
             [Self.same("focus", "auto", c.rb.focus)]
         }
         // A tap focuses only with Tap = Focus + exposure (the settings test's set B leaves "Exposure
@@ -675,7 +679,7 @@ final class ControlsTest {
         await step("focus-picture-tap", until: { $0.isFocusLocked }) { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { c in
             [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
         }
-        await step("focus-auto-end") { await self.tap("Focus Auto") } expect: { c in
+        await step("focus-auto-end") { await self.choose("Focus mode", false) } expect: { c in
             [Self.same("focus", "auto", c.rb.focus)]
         }
     }
@@ -1143,7 +1147,7 @@ final class ControlsTest {
                 [Self.same("tap setting", choice, c.cam?.tapAction)]
             }
             for (gesture, place) in [("Picture tap", "picture"), ("Loupe tap", "loupe")] {
-                await step("tap-reset-auto-\(label)-\(place)") { await self.tap("Focus Auto") } expect: { c in
+                await step("tap-reset-auto-\(label)-\(place)") { self.d.send(.unlock); return nil } expect: { c in
                     [Self.same("focus", "auto", c.rb.focus), Self.same("exposure", "auto", c.rb.exposure)]
                 }
                 if place == "loupe" { _ = await choose("Loupe on", true); await sleep(0.5) }
