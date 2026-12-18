@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-17
-**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session): the two suspected defects fixed (L4b, M2b); the known name difference with Record setup off (L5)
+**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -304,16 +304,16 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   2. Tap the small badge at the bottom right of the picture.
   - Expect: the badge shows a sharpness reading and marks when you are at the best so far; tapping it starts the best value again.
 
-- [ ] **C8. Scope focus helper** (camera phone, remote)
-  1. On the Focus tab, tap **Scope focus**.
+- [ ] **C8. Scope focus assistant** (camera phone, remote)
+  1. On the Focus tab, tap **Scope focus assistant**.
   2. Turn the scope's own focus knob slowly.
-  3. Switch **Sound** on.
-  4. Switch **Haptic** on.
+  3. Tap the **Sound** button (speaker icon).
+  4. Tap the **Vibrate** button (phone icon).
   5. Tap **Done**.
-  - Expect: the loupe turns on and its button is greyed out; a strip over the bottom of the photo shows a sharpness bar and a hint: "Turn the focus slowly", "Sharper – keep turning", "Getting worse – turn the other way", "Past best – turn back", "At best – stop here". Sound and haptic follow the hint. The photo does not move or shrink. Done ends it. (also automated: focushelper.sh)
+  - Expect: the loupe turns on and its button is greyed out; a strip over the bottom of the photo shows a sharpness bar and a hint: "Turn the focus slowly", "Sharper – keep turning", "Getting worse – turn the other way", "Past best – turn back", "At best – stop here". Sound and Vibrate are buttons with their own name and icon, lit when on, so it is clear which is which; sound and vibration follow the hint. The photo does not move or shrink. Done ends it. (also automated: focushelper.sh)
 
 - [ ] **C9. Scope focus helper ends when leaving** (remote)
-  1. Start **Scope focus** on the remote.
+  1. Start **Scope focus assistant** on the remote.
   2. Go to the iPad's home screen.
   3. Come back.
   - Expect: the helper has stopped.
@@ -406,6 +406,18 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   2. Drag the slider.
   3. Tap **1×**, **1.5×**, **2×**, **3×**, **4×** in turn.
   - Expect: the picture zooms; the number shows e.g. "2.0×". (also automated: controls.sh)
+
+- [ ] **F2. Pinch to zoom with two fingers** (camera phone, remote)
+  1. Put two fingers on the live picture and spread them apart.
+  2. Pinch them together.
+  - Expect: the picture zooms in as the fingers spread and out as they close, like the Camera app; the Zoom slider follows. Single taps still focus. (also automated: pinch.sh, camera phone)
+
+- [ ] **F3. Pinch to focus with three fingers** (camera phone, remote)
+  1. Open the Focus tab, so you can see the Focus slider.
+  2. Put three fingers on the live picture and spread them apart slowly.
+  3. Pinch them together slowly.
+  4. Start a two-finger pinch, then add a third finger.
+  - Expect: spreading focuses farther and pinching focuses nearer, in fine steps; the Focus slider follows. Adding the third finger switches from zoom to focus. While the scope focus assistant runs, a three-finger pinch does nothing (the assistant holds the lens). On the iPad, check that iPadOS does not show its copy/paste bar for the three-finger pinch.
 
 ---
 

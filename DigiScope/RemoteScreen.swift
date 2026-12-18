@@ -414,6 +414,8 @@ struct RemoteScreen: View {
                       onCentreLoupe: centreLoupe,
                       onTap: pictureTap,
                       layoutContext: layoutContext)
+        // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
+        .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
         .overlay(alignment: .top) {
             // Full screen only: one line, small, at the top edge (the camera's messages last 2 s).
             if fullScreen, let text = loupeNotice ?? state.message {

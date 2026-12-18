@@ -28,6 +28,7 @@ CHECKS=(
   "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
+  "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"
   "StabilizeMeasurements/FocusPeakingCheck|$D/FocusPeaking.swift|"
   "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"

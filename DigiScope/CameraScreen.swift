@@ -559,6 +559,8 @@ struct CameraScreen: View {
                     }
                 }
             }
+            // Two fingers zoom, three focus (PinchGestures.swift); outside the loupe's scale, over the whole picture area.
+            .background(PinchControls(phone: "camera phone", current: { camera.snapshot }, send: { camera.handle($0) }))
             // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
             // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
             .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
