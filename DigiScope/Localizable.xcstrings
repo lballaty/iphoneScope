@@ -4762,6 +4762,7 @@
       }
     },
     "Finish the scope focus assistant before loading a setup" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -4779,6 +4780,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Termine o assistente de focagem antes de carregar uma configuração"
+          }
+        }
+      }
+    },
+    "Finish the scope focus assistant before loading saved settings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Než načtete uložená nastavení, dokončete asistenta ostření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende den Fokusassistenten fürs Spektiv, bevor du gespeicherte Einstellungen lädst"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine o assistente de focagem do telescópio antes de carregar definições guardadas"
           }
         }
       }
@@ -12071,6 +12094,51 @@
     "Sets the digital zoom, from 1× to the camera's most." : {},
     "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {},
     "Sets what Lucky mode shoots: the Moon or a planet." : {},
+    "Settings" : {
+      "comment" : "Top-bar button: saved framings and configurations, no framing selected",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definições"
+          }
+        }
+      }
+    },
+    "Settings: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavení: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definições: %@"
+          }
+        }
+      }
+    },
     "Settling" : {
       "comment" : "Steadiness of the phone",
       "localizations" : {
@@ -12118,6 +12186,7 @@
     },
     "Setups" : {
       "comment" : "Top-bar button: no framing selected",
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -12140,6 +12209,7 @@
       }
     },
     "Setups: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -13707,7 +13777,30 @@
         }
       }
     },
+    "The camera phone runs an older version of justScope without saved settings. Update it to use framings and configurations." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "V telefonu s kamerou běží starší verze justScope bez uložených nastavení. Aktualizujte ji, abyste mohli používat sestavy a konfigurace."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf dem Kamera-iPhone läuft eine ältere Version von justScope ohne gespeicherte Einstellungen. Aktualisiere sie, um Aufbauten und Konfigurationen zu nutzen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O telemóvel da câmara tem uma versão antiga do justScope sem definições guardadas. Atualize-a para usar enquadramentos e configurações."
+          }
+        }
+      }
+    },
     "The camera phone runs an older version of justScope without setups. Update it to use framings and configurations." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {

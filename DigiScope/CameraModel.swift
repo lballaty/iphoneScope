@@ -3493,7 +3493,7 @@ final class CameraModel: NSObject, ObservableObject {
             switch action {
             case .loadConfiguration, .selectFraming:
                 if scopeFocusTicket != nil {
-                    show("Finish the scope focus assistant before loading a setup")
+                    show("Finish the scope focus assistant before loading saved settings")
                     return
                 }
             default: break

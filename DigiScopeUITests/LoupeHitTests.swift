@@ -111,10 +111,10 @@ final class LoupeHitTests: XCTestCase {
                 report("\(name) tab \(tab)", ok, "tab \(tab) selected")
             }
 
-            let setups = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Setups")).firstMatch
+            let setups = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
             if setups.exists {
                 tapLogged(setups, "\(name) setups")
-                let open = app.navigationBars["Setups"].waitForExistence(timeout: 4)
+                let open = app.navigationBars["Settings"].waitForExistence(timeout: 4)
                 report("\(name) setups", open, "Setups sheet opens")
                 if open { app.buttons["Done"].firstMatch.tap() }
             }

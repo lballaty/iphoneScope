@@ -162,7 +162,7 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
 - [ ] **A4. Waiting for a camera** (remote iPhone or iPad)
   1. Close justScope on the camera phone.
   2. Open justScope on the remote.
-  - Expect: "Looking for a phone in Camera mode…" with advice to keep the devices close with Wi-Fi and Bluetooth on. The top shows "justScope Remote". **Setups**, full screen and the loupe button are greyed out.
+  - Expect: "Looking for a phone in Camera mode…" with advice to keep the devices close with Wi-Fi and Bluetooth on. The top shows "justScope Remote". **Settings**, full screen and the loupe button are greyed out.
 
 - [ ] **A5. Connecting without shared Wi-Fi** (camera phone, remote)
   1. Turn Wi-Fi off on both devices, leaving Bluetooth on.
@@ -214,7 +214,7 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
 - [ ] **B4. Night mode (red)** (camera phone, remote)
   1. Open the ⋯ menu.
   2. Switch **Night mode (red)** on.
-  - Expect: the whole screen turns red-on-black, on both devices (it follows from either side). Sheets such as Setups are red too.
+  - Expect: the whole screen turns red-on-black, on both devices (it follows from either side). Sheets such as Settings are red too.
 
 - [ ] **B5. Bright view (screen only)** (camera phone, remote)
   1. Open the ⋯ menu.
@@ -615,10 +615,10 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
 
 ---
 
-## J. Setups: framings, configurations and what photos record
+## J. Settings (saved framings and configurations) and what photos record
 
-- [ ] **J1. Open Setups** (camera phone, remote)
-  1. Tap the **Setups** button in the top bar (stack icon; shows the framing name when one is chosen).
+- [ ] **J1. Open Settings** (camera phone, remote)
+  1. Tap the **Settings** button in the top bar (called Setups before 2026-12-19) (stack icon; shows the framing name when one is chosen).
   - Expect: **In use** (framing, its fields, configuration), **Framings**, **Configurations**, **Framing fields**, **Photos**, **Location**.
 
 - [ ] **J2. Ready-made configurations** (camera phone)
@@ -628,9 +628,9 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
 - [ ] **J3. Save a configuration and load it back** (camera phone, remote)
   1. Tap **Save current settings as new…**.
   2. Type a name, tap **Save**.
-  3. Close Setups and change zoom, EV and mode.
-  4. Open Setups and tap the configuration.
-  - Expect: every setting returns. After changing something, the configuration shows "changed" in orange with what changed, and the Setups button shows an orange dot. (also automated: controls.sh)
+  3. Close Settings and change zoom, EV and mode.
+  4. Open Settings and tap the configuration.
+  - Expect: every setting returns. After changing something, the configuration shows "changed" in orange with what changed, and the Settings button shows an orange dot. (also automated: controls.sh)
 
 - [ ] **J4. Configuration menu** (camera phone, remote)
   1. Tap the ⋯ button on a configuration row.
@@ -645,7 +645,7 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   3. Choose a **Configuration**.
   4. Tap **Save**.
   5. Tap the new framing in the list.
-  - Expect: the framing gets a tick; its configuration loads on the camera phone; the Setups button shows its name. An empty or duplicate name is refused with a message. The pencil edits it, the bin deletes it (confirm).
+  - Expect: the framing gets a tick; its configuration loads on the camera phone; the Settings button shows its name. An empty or duplicate name is refused with a message. The pencil edits it, the bin deletes it (confirm).
 
 - [ ] **J6. Field names** (camera phone, remote)
   1. Tap **Field names: …**.
@@ -659,21 +659,21 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   - Expect: a blue note above the panel "Photos are saved on: … – right for "<name>"?" with **Change** (opens Save photos on) and **OK**.
 
 - [ ] **J8. Record setup in photos** (camera phone, remote)
-  1. In Setups, make sure **Record setup in photos** is on.
+  1. In Settings, make sure **Record setup in photos** is on.
   2. Take a photo.
   3. Open it in Review and tap **Info**.
   - Expect: a caption (framing, configuration, mode, what took it) and the setup record. With the switch off, Info says "This photo carries no setup record."
 
 - [ ] **J9. Record location and direction** (camera phone)
-  1. In Setups, switch **Record location and direction** on.
+  1. In Settings, switch **Record location and direction** on.
   2. Answer the location question with **Allow While Using App**.
   3. Take a photo outdoors.
   4. Open it in Review and tap **Info**.
   - Expect: a status line under the switch; Info shows the position and a map. The photo also carries the compass direction and the angle above the horizon. Off by default. Outside temperature is not recorded. (also automated: capture-location-simulators.sh, on simulators only)
 
-- [ ] **J10. Setups from the remote with an older camera phone** (remote)
+- [ ] **J10. Settings from the remote with an older camera phone** (remote)
   - Only with an older build on the camera phone.
-  - Expect: "The camera phone runs an older version of justScope without setups…".
+  - Expect: "The camera phone runs an older version of justScope without saved settings…".
 
 ---
 
@@ -759,7 +759,7 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   - Expect: the mode appears before the number (…_Burst_…, …_Stack_…, …_Lucky_…, …_Video_…).
 
 - [ ] **L4b. Mode in the name with "Record setup in photos" off** (camera phone)
-  1. In **Setups**, switch **Record setup in photos** off.
+  1. In **Settings**, switch **Record setup in photos** off.
   2. Take a Single photo and a Burst.
   3. Switch it back on.
   - Expect: the names still read …_Single_… and …_Burst_… (fixed 2026-12-17; also automated: photonames.sh).
@@ -1028,7 +1028,7 @@ The German, Portuguese (Portugal) and Czech texts are first drafts waiting for r
 
 - [ ] **R1. Each language** (camera phone, remote iPhone, remote iPad)
   1. In iOS Settings → justScope → **Language**, choose **Deutsch**.
-  2. Open justScope and visit every tab, the More cards, Repeat, Setups, Save photos on, Review and About.
+  2. Open justScope and visit every tab, the More cards, Repeat, Settings, Save photos on, Review and About.
   3. Repeat for **Português (Portugal)** and **Čeština**.
   - Expect: all on-screen text is in that language; nothing is cut off or overlaps at Display Zoom (320 points wide) or on the iPad; numbers use the language's decimal mark. Note any wrong or odd wording.
 

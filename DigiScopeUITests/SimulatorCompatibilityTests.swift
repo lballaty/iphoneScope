@@ -109,10 +109,10 @@ final class SimulatorCompatibilityTests: XCTestCase {
     }
 
     private func openSetups() {
-        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Setups:")).firstMatch
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         button.tap()
-        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
     private func revealSetupRow(_ row: XCUIElement) {
@@ -123,7 +123,7 @@ final class SimulatorCompatibilityTests: XCTestCase {
             // under the sheet's title bar, so the visible part starts below it (iPhone SE, 2026-12-15: the "Save
             // current settings as new…" button sat at y 35.5, under the bar, and swiping up only moved it further).
             var viewport = list.frame.insetBy(dx: 0, dy: 8)
-            let bar = app.navigationBars["Setups"]
+            let bar = app.navigationBars["Settings"]
             if bar.exists, bar.frame.maxY > viewport.minY { viewport.origin.y = bar.frame.maxY + 4; viewport.size.height = list.frame.maxY - 8 - viewport.minY }
             if row.exists {
                 if row.isHittable, row.frame.minY >= viewport.minY, row.frame.maxY <= viewport.maxY { return }

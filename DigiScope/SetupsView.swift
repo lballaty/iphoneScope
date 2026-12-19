@@ -35,11 +35,12 @@ struct SetupsButton: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.bordered)
-        .accessibilityLabel("Setups: \(title)")
+        .accessibilityLabel("Settings: \(title)")
     }
 
-    /// The user's framing name as typed, or "Setups" in the phone's language.
-    private var title: String { state?.selectedFraming ?? String(localized: "Setups", comment: "Top-bar button: no framing selected") }
+    /// The user's framing name as typed, or "Settings" in the phone's language (called "Setups" until 2026-12-19; the
+    /// operator renamed it on screen; the code, logs and test hooks keep "setups").
+    private var title: String { state?.selectedFraming ?? String(localized: "Settings", comment: "Top-bar button: saved framings and configurations, no framing selected") }
 }
 
 /// Diagnostics only: -diagOpenSetups YES opens the sheet on launch (layout checks).
@@ -71,13 +72,13 @@ struct SetupsSheet: View {
                 if let state {
                     list(state)
                 } else {
-                    Text("The camera phone runs an older version of justScope without setups. Update it to use framings and configurations.")
+                    Text("The camera phone runs an older version of justScope without saved settings. Update it to use framings and configurations.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .padding()
                 }
             }
-            .navigationTitle("Setups")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

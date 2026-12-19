@@ -34,10 +34,10 @@ final class LocationSettingTests: XCTestCase {
     }
 
     private func openSetups() {
-        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Setups:")).firstMatch
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()
-        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
     private func reveal(_ element: XCUIElement) {

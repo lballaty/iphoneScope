@@ -291,7 +291,7 @@ enum Sweeps {
     }
 
     static func setups(_ u: UserSimulation) {
-        let b = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Setups'")).firstMatch
+        let b = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings:'")).firstMatch
         guard u.waitFor(b, 3) else { return u.report("setups", ok: false, "Setups button not on screen") }
         b.tap()
         u.pause(1.5)
