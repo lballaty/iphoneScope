@@ -147,6 +147,9 @@
         }
       }
     },
+    "%@ AE" : {
+      "shouldTranslate" : false
+    },
     "%@ ISO %lld, %lld frames, %lld hot pixels" : {
       "comment" : "Kept dark frames: shutter, ISO, frame count, hot pixel count",
       "localizations" : {

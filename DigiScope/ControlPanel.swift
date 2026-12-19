@@ -458,9 +458,11 @@ struct ControlPanel: View {
                 Spacer(minLength: 0)
                 if !state.isManualExposure {
                     Button("EV 0", action: ControlProbe.action("EV 0", scope: probeScope) { send(.setExposureBias(0)) })
-                    // The lock as a symbol with "AE": the words did not fit this row on a 320 pt phone.
+                    // The lock as a symbol with "AE": the words did not fit this row on a 320 pt phone. One Text, so the
+                    // button has EV 0's shape (as a Label it showed the symbol only and became a round button beside
+                    // EV 0's rounded rectangle, operator 2026-12-19).
                     Button(action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) }) {
-                        Label("AE", systemImage: state.isExposureLocked ? "lock.fill" : "lock.open")
+                        Text("\(Image(systemName: state.isExposureLocked ? "lock.fill" : "lock.open")) AE")
                     }
                     .tint(state.isExposureLocked ? .yellow : nil)
                     .accessibilityLabel(state.isExposureLocked ? "Unlock AE" : "Lock AE")
