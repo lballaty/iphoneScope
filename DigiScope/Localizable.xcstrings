@@ -1438,6 +1438,28 @@
         }
       }
     },
+    "All settings…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Všechna nastavení…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Einstellungen…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Todas as definições…"
+          }
+        }
+      }
+    },
     "Allow" : {
       "comment" : "Approval card button: let the assistant do it.",
       "localizations" : {
@@ -3022,6 +3044,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Configuração “%@” não encontrada"
+          }
+        }
+      }
+    },
+    "Configuration “%@” not found – not pinned" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfigurace „%@“ nenalezena – nepřipnuta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration „%@“ nicht gefunden – nicht angeheftet"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuração “%@” não encontrada – não afixada"
           }
         }
       }
@@ -9612,6 +9656,28 @@
         }
       }
     },
+    "Pin %@ to the quick choice" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Připnout %@ do rychlé volby"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ an die Schnellauswahl anheften"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afixar %@ na escolha rápida"
+          }
+        }
+      }
+    },
     "Planet" : {
       "comment" : "Lucky imaging target",
       "localizations" : {
@@ -12412,6 +12478,28 @@
       }
     },
     "Shooting Mode" : {},
+    "Shows the pinned and recent settings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ukáže připnutá a nedávná nastavení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zeigt die angehefteten und zuletzt verwendeten Einstellungen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mostra as definições afixadas e recentes"
+          }
+        }
+      }
+    },
     "Shows the warning text" : {
       "localizations" : {
         "cs" : {
@@ -13505,6 +13593,28 @@
         }
       }
     },
+    "Tap a configuration to load it. Changing a setting afterwards does not change the configuration. Pin up to 5 to the Settings button's quick choice; the most recently used fill the rest." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klepnutím konfiguraci načtete. Pozdější změna nastavení konfiguraci nezmění. Připněte až 5 do rychlé volby tlačítka Nastavení; zbytek doplní naposledy použité."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tippe auf eine Konfiguration, um sie zu laden. Spätere Änderungen ändern die Konfiguration nicht. Hefte bis zu 5 an die Schnellauswahl der Einstellungstaste; die zuletzt verwendeten füllen den Rest."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Toque numa configuração para a carregar. Alterar uma definição depois não altera a configuração. Afixe até 5 na escolha rápida do botão Definições; as usadas mais recentemente preenchem o resto."
+          }
+        }
+      }
+    },
     "Tap a framing to use it: its configuration is loaded on the camera phone." : {
       "localizations" : {
         "cs" : {
@@ -14554,6 +14664,28 @@
         }
       }
     },
+    "Unpin %@ from the quick choice" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odepnout %@ z rychlé volby"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ von der Schnellauswahl lösen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desafixar %@ da escolha rápida"
+          }
+        }
+      }
+    },
     "Until then, photos wait on the camera phone." : {
       "localizations" : {
         "cs" : {
@@ -14572,6 +14704,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Até lá, as fotografias esperam no iPhone da câmara."
+          }
+        }
+      }
+    },
+    "Up to 5 can be pinned. Unpin one first." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Připnout lze nejvýše 5. Nejdřív jednu odepněte."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Höchstens 5 können angeheftet werden. Löse zuerst eine."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Podem ser afixadas até 5. Desafixe uma primeiro."
           }
         }
       }

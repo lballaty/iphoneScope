@@ -543,6 +543,7 @@ extension SetupAction {
         case .setFieldLabels(let labels): return "setFieldLabels \(labels.map(q))"
         case .setRecordInPhotos(let on): return "setRecordInPhotos \(on)"
         case .setRecordLocation(let on): return "setRecordLocation \(on)"
+        case .pinConfiguration(let name, let pinned): return "pinConfiguration \(q(name)) \(pinned)"
         }
     }
 }

@@ -665,7 +665,8 @@ struct CameraScreen: View {
                 topBarRow(withSetups: false)
                 HStack(spacing: 8) {
                     SetupsButton(state: camera.snapshot.setups, maxWidth: 250, timer: timerSeconds,
-                                 action: ControlProbe.action("Setups") { showSetups = true })
+                                 action: ControlProbe.action("Setups") { showSetups = true },
+                                 load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
                     linkIcon
                 }
                 .padding(.horizontal)
@@ -696,7 +697,8 @@ struct CameraScreen: View {
             Spacer(minLength: 4)
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
-                             action: ControlProbe.action("Setups") { showSetups = true })
+                             action: ControlProbe.action("Setups") { showSetups = true },
+                             load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
                     .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }

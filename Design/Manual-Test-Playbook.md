@@ -675,6 +675,18 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   - Only with an older build on the camera phone.
   - Expect: "The camera phone runs an older version of justScope without saved settings…".
 
+- [ ] **J11. Quick choice of five: pinned, then recent** (camera phone, remote)
+  1. Have at least six configurations saved. Load three of them from Settings, one after the other.
+  2. Close Settings and tap the **Settings** button once.
+  - Expect: a short list opens: the three just loaded, the last one first (clock icon, a tick on the one in use), then others up to five, then **All settings…**. Choosing one loads it at once and the list closes; nothing stays over the picture.
+  3. Open **All settings…**, tap the pin beside two configurations, close, tap the **Settings** button.
+  - Expect: the two pinned come first (pin icon), in the order pinned; the most recently loaded fill the other three.
+  4. Pin five; try a sixth.
+  - Expect: "Up to 5 can be pinned. Unpin one first." The list shows only the five pinned.
+  5. Rename a pinned configuration, then delete one.
+  - Expect: the renamed one stays pinned under its new name; the deleted one leaves the list.
+  6. On the remote: the same list, and a choice loads on the camera phone. (Automated: setups.sh; the order rule: QuickSettingsCheck.)
+
 ---
 
 ## K. Save photos on and transfer to the remote

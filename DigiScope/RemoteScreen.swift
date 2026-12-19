@@ -547,7 +547,8 @@ struct RemoteScreen: View {
 
     private func setupsButton(maxWidth: CGFloat) -> some View {
         SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth, timer: timerSeconds,
-                     action: ControlProbe.action("Setups", enabled: link.connectedPeer != nil && link.remoteState != nil) { showSetups = true })
+                     action: ControlProbe.action("Setups", enabled: link.connectedPeer != nil && link.remoteState != nil) { showSetups = true },
+                     load: link.connectedPeer == nil ? nil : { link.send(.setups(.loadConfiguration(name: $0))) }, phone: "remote")
             .disabled(link.connectedPeer == nil || link.remoteState == nil)
     }
 

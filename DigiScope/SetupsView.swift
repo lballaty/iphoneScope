@@ -17,25 +17,76 @@ struct SetupsButton: View {
     var maxWidth: CGFloat = 120
     /// This phone's timer, compared with the configuration's for "changed".
     var timer: Int? = nil
+    /// Opens the Settings screen.
     let action: () -> Void
+    /// Loads a configuration from the quick choice (nil: the button only opens the Settings screen).
+    var load: ((String) -> Void)? = nil
+    /// "camera phone" or "remote", for the log.
+    var phone = ""
+
+    /// The quick choice (QuickSettings.swift); empty from an older camera phone or with nothing saved.
+    private var quick: [String] { load == nil ? [] : state?.quick ?? [] }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: "rectangle.stack")
-                Text(verbatim: title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if state?.isChanged(timer: timer) == true {
-                    Circle().fill(.orange).frame(width: 6, height: 6)
+        // All-controls device test: the quick choice and a way to choose from it (diagnostics only).
+        let _ = ControlProbe.binding("Quick list", Binding(get: { quick }, set: { (_: [String]) in }))
+        let _ = ControlProbe.handler("Quick setting") { (name: String) in choose(name, how: "test") }
+        if quick.isEmpty {
+            Button(action: action) { label }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Settings: \(title)")
+        } else {
+            // One tap shows the top five (operator 2026-12-19: "the top 5 settings available via a quick slide out so
+            // that one can choose quickly without having to scroll through the settings screen"); the menu closes on
+            // a choice and covers the picture only while open.
+            Menu {
+                ForEach(quick, id: \.self) { name in
+                    Button { choose(name, how: "menu") } label: {
+                        Label {
+                            Text(verbatim: name)
+                        } icon: {
+                            Image(systemName: icon(for: name))
+                        }
+                    }
                 }
-            }
-            .font(.caption.bold())
-            .frame(maxWidth: maxWidth)
-            .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                Button("All settings…", systemImage: "list.bullet") {
+                    CaptureDiagnostics.mark("setups: quick choice: All settings… on the \(phone)")
+                    action()
+                }
+            } label: { label }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Settings: \(title)")
+                .accessibilityHint("Shows the pinned and recent settings")
         }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Settings: \(title)")
+    }
+
+    private var label: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "rectangle.stack")
+            Text(verbatim: title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if state?.isChanged(timer: timer) == true {
+                Circle().fill(.orange).frame(width: 6, height: 6)
+            }
+        }
+        .font(.caption.bold())
+        .frame(maxWidth: maxWidth)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Pinned: a pin; the one in use: a tick; otherwise a clock (recent or from the list).
+    private func icon(for name: String) -> String {
+        if state?.pinned?.contains(name) == true { return "pin.fill" }
+        if name == state?.selectedConfiguration { return "checkmark" }
+        return "clock"
+    }
+
+    private func choose(_ name: String, how: String) {
+        let why = state?.pinned?.contains(name) == true ? "pinned" : "recent or listed"
+        CaptureDiagnostics.mark("setups: quick choice: “\(name)” chosen on the \(phone) (\(why), \(how)); list [\(CaptureDiagnostics.userTextList(quick))]")
+        load?(name)
     }
 
     /// The user's framing name as typed, or "Settings" in the phone's language (called "Setups" until 2026-12-19; the
@@ -206,7 +257,11 @@ struct SetupsSheet: View {
             } header: {
                 Text("Configurations")
             } footer: {
-                Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
+                if s.pinned == nil {
+                    Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
+                } else {
+                    Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration. Pin up to 5 to the Settings button's quick choice; the most recently used fill the rest.")
+                }
             }
 
             Section("Framing fields") {
@@ -315,6 +370,22 @@ struct SetupsSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Pinned ones lead the Settings button's quick choice (five at most; QuickSettings.swift). Not shown for
+            // an older camera phone, which can't keep pins.
+            if let pinned = s.pinned {
+                let on = pinned.contains(config.name)
+                Button(action: ControlProbe.action("Pin \(config.name)") {
+                    send(.pinConfiguration(name: config.name, pinned: !on))
+                }) {
+                    Image(systemName: on ? "pin.fill" : "pin")
+                        .foregroundStyle(on ? Color.orange : Color.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(on ? "Unpin \(config.name) from the quick choice" : "Pin \(config.name) to the quick choice")
+                .accessibilityIdentifier("pin.\(config.name)")
+            }
             Menu {
                 Button("Load", systemImage: "arrow.down.circle") { send(.loadConfiguration(name: config.name)) }
                 Button("Save current settings here…", systemImage: "square.and.arrow.down") { confirmOverwrite = config.name }

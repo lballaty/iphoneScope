@@ -118,6 +118,15 @@ struct SetupLibrary: Codable, Equatable {
     var fieldLabels: [String] = SetupLibrary.defaultLabels
     var selectedFraming: String?
     var selectedConfiguration: String?
+    /// The Settings button's quick choice (QuickSettings.swift): configurations pinned there, in pin order, and the
+    /// most recently loaded first. Optional, so lists saved before 2026-12-19 still read.
+    var pinnedConfigurations: [String]?
+    var recentConfigurations: [String]?
+
+    /// The quick choice as the Settings button shows it.
+    var quickList: [(name: String, source: QuickSettings.Source)] {
+        QuickSettings.list(pinned: pinnedConfigurations ?? [], recent: recentConfigurations ?? [], all: configurations.map(\.name))
+    }
 
     static func load() -> SetupLibrary {
         guard let data = UserDefaults.standard.data(forKey: key) else { return SetupLibrary() }
@@ -205,6 +214,10 @@ struct SetupsState: Codable, Equatable {
         var id: String
         var seconds: Int
     }
+    /// The Settings button's quick choice (five at most, QuickSettings.swift) and which of them are pinned. Nil from a
+    /// camera phone before 2026-12-19: the remote then opens the Settings screen directly and offers no pins.
+    var quick: [String]? = nil
+    var pinned: [String]? = nil
 
     /// The camera's changed list plus "timer" when this phone's timer differs from the configuration's.
     func changedItems(timer: Int?) -> [String] {
@@ -248,6 +261,9 @@ enum SetupAction: Codable, Equatable {
     /// on the camera phone on its own. Turning it on asks for location permission on the camera phone (once).
     /// Sent only to a camera phone whose SetupsState has recordLocation.
     case setRecordLocation(Bool)
+    /// Pin a configuration to the Settings button's quick choice, or unpin it (five at most). Sent only to a camera
+    /// phone whose SetupsState has `pinned`.
+    case pinConfiguration(name: String, pinned: Bool)
 }
 
 extension CameraModel {
@@ -283,7 +299,9 @@ extension CameraModel {
             recordLocation: recordLocation,
             locationStatus: locationStatus,
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
-            timerLoad: setupsTimerLoad)
+            timerLoad: setupsTimerLoad,
+            quick: lib.quickList.map(\.name),
+            pinned: (lib.pinnedConfigurations ?? []).filter { lib.configuration(named: $0) != nil })
     }
 
     /// The camera phone's own timer (CameraScreen keeps it in UserDefaults).
@@ -360,6 +378,8 @@ extension CameraModel {
                 linked.append(lib.framings[j].name)
             }
             if lib.selectedConfiguration == oldName { lib.selectedConfiguration = name }
+            lib.pinnedConfigurations = lib.pinnedConfigurations.map { QuickSettings.renamed($0, from: oldName, to: name) }
+            lib.recentConfigurations = lib.recentConfigurations.map { QuickSettings.renamed($0, from: oldName, to: name) }
             setups = lib
             CaptureDiagnostics.mark("setups: configuration “\(oldName)” renamed “\(name)”, from the \(from); framings updated: \(linked.isEmpty ? "none" : linked.map { "“\($0)”" }.joined(separator: ", "))")
 
@@ -371,6 +391,8 @@ extension CameraModel {
             var lib = setups
             lib.configurations.removeAll { $0.name == name }
             if lib.selectedConfiguration == name { lib.selectedConfiguration = nil }
+            lib.pinnedConfigurations?.removeAll { $0 == name }
+            lib.recentConfigurations?.removeAll { $0 == name }
             setups = lib
             // Framings keep the name and show it as missing.
             let orphaned = lib.framings.filter { $0.configuration == name }.map(\.name)
@@ -442,6 +464,21 @@ extension CameraModel {
             UserDefaults.standard.set(on, forKey: CaptureGeo.settingKey)
             captureGeo.setEnabled(on, ask: on)
             refreshLocationStatus()
+        case .pinConfiguration(let name, let pin):
+            guard setups.configuration(named: name) != nil else {
+                setupsProblem("Configuration “\(name)” not found – not pinned", from: from)
+                return
+            }
+            let was = setups.pinnedConfigurations ?? []
+            guard let now = QuickSettings.pinned(name, pin: pin, in: was) else {
+                CaptureDiagnostics.mark("setups: quick choice: “\(name)” not pinned, from the \(from): \(QuickSettings.count) are pinned already [\(CaptureDiagnostics.userTextList(was))]", level: .warning)
+                let notice: LocalizedStringResource = "Up to 5 can be pinned. Unpin one first."
+                setupsNotice = notice.shown
+                show(notice)
+                return
+            }
+            setups.pinnedConfigurations = now
+            CaptureDiagnostics.mark("setups: quick choice: “\(name)” \(pin ? "pinned" : "unpinned"), from the \(from); pinned [\(CaptureDiagnostics.userTextList(now))]; quick choice [\(CaptureDiagnostics.userTextList(setups.quickList.map { "\($0.name) (\($0.source.rawValue))" }))]")
         }
     }
 
@@ -475,6 +512,8 @@ extension CameraModel {
         setViewEnhanced(c.viewEnhanced)
         setNightMode(c.nightMode)
         setups.selectedConfiguration = name
+        // Most recent first, for the Settings button's quick choice (QuickSettings.swift).
+        setups.recentConfigurations = QuickSettings.recent(after: name, in: setups.recentConfigurations ?? [])
         CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
         applyConfigurationTimer(c.timer, name: name, from: from)
         // "Save photos on" is not part of configurations: remind both screens (operator, 2026-12-11).
