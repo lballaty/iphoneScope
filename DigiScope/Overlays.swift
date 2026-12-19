@@ -476,8 +476,12 @@ struct ClipMaskView: View {
 
 extension View {
     /// Night mode: everything shown in dim red, so eyes stay adapted to the dark.
+    /// Controls are tinted white while it is on: the system's blue under the red multiply came out black, so the ⋯
+    /// button (where night mode is switched off) and every tinted control disappeared (operator 2026-12-19: "the
+    /// three dots are invisible in nightmode"). White under the filter shows as clear red.
     func nightMode(_ on: Bool) -> some View {
-        overlay {
+        tint(on ? Color.white : nil)
+        .overlay {
             if on {
                 ZStack {
                     Color.red.blendMode(.multiply)

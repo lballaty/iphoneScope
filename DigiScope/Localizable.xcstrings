@@ -3026,6 +3026,50 @@
         }
       }
     },
+    "Configuration “%@” loaded – night mode off" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfigurace „%@“ načtena – noční režim vypnut"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration „%@“ geladen – Nachtmodus aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuração “%@” carregada – modo noturno desligado"
+          }
+        }
+      }
+    },
+    "Configuration “%@” loaded – night mode on (⋯ menu to turn off)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfigurace „%@“ načtena – noční režim zapnut (vypnete v nabídce ⋯)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration „%@“ geladen – Nachtmodus an (im ⋯-Menü ausschalten)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuração “%@” carregada – modo noturno ligado (desligar no menu ⋯)"
+          }
+        }
+      }
+    },
     "Configuration “%@” not found" : {
       "localizations" : {
         "cs" : {

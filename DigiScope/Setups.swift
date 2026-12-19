@@ -503,6 +503,9 @@ extension CameraModel {
             return
         }
         let c = named.configuration
+        // Night mode changes the whole screen: the message says so (operator 2026-12-19: a configuration turned the
+        // screen red with nothing saying why or how to undo it).
+        let nightChange: Bool? = c.nightMode != nightMode ? c.nightMode : nil
         configurationSettleUntil = Date().addingTimeInterval(3)
         holdSettingsSave()
         applySavedSettings(c.camera, resetOthers: true)
@@ -521,7 +524,14 @@ extension CameraModel {
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }
-        show("Configuration “\(name)” loaded")
+        switch nightChange {
+        case true?: show("Configuration “\(name)” loaded – night mode on (⋯ menu to turn off)")
+        case false?: show("Configuration “\(name)” loaded – night mode off")
+        case nil: show("Configuration “\(name)” loaded")
+        }
+        if let nightChange {
+            CaptureDiagnostics.mark("setups: configuration “\(name)” turned night mode \(nightChange ? "on" : "off"), said in the message")
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
             self?.checkLoadedConfiguration(named: name, expected: c) { _ in }
         }
