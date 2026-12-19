@@ -191,6 +191,12 @@ struct ControlPanel: View {
             if let frames = state.stackFrames, frames != CameraModel.stackCount { changed.append("stack frames \(frames)") }
             if state.darkFrame != nil { changed.append("dark frames kept") }
             if let target = state.luckyTarget, target != .moon { changed.append("Lucky target \(target.shownName)") }
+        case .focus:
+            switch state.tapAction {
+            case .focusOnly: changed.append("tap sets focus only")
+            case .exposureOnly: changed.append("tap sets exposure only")
+            default: break
+            }
         case .colour:
             if state.whiteBalance == .manual { changed.append("manual white balance") }
             let p = state.picture
@@ -218,7 +224,8 @@ struct ControlPanel: View {
     private var morePage: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(tab == .shoot ? "More shooting settings" : "More colour settings").font(.headline)
+                Text(tab == .shoot ? "More shooting settings" : tab == .focus ? "More focus settings" : "More colour settings")
+                    .font(.headline)
                 Spacer()
                 Button("Done", action: ControlProbe.action("More done", scope: probeScope) {
                     moreClosedBy = "Done"
@@ -230,7 +237,11 @@ struct ControlPanel: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if tab == .shoot { shootMore } else { colourMore }
+                    switch tab {
+                    case .shoot: shootMore
+                    case .focus: focusMore
+                    default: colourMore
+                    }
                 }
                 .padding(.bottom, 4)
             }
@@ -278,14 +289,15 @@ struct ControlPanel: View {
 
     // MARK: Focus
 
+    /// Three rows at most, like the other tabs (operator 2026-12-18: the picture got "smaller and smaller"; the Focus
+    /// tab had five rows, 190 pt on the iPhone 12, and every tab takes the tallest tab's height). The tap setting is in
+    /// More…, peaking shares the assistant's row.
     private var focusPanel: some View {
         VStack(spacing: 10) {
             if state.scopeFocus == nil {
                 phoneFocusControls
             }
-            if state.scopeFocusSupported == true {
-                scopeFocusControls
-            }
+            focusBottomRow
         }
     }
 
@@ -323,49 +335,61 @@ struct ControlPanel: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            // Hidden for a camera phone on an older build, which can't take the setting.
-            if let tap = state.tapAction {
-                HStack {
-                    Text("Tap").font(.caption).foregroundStyle(.secondary)
-                    FitSegments(title: "Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
-                                                                                   Binding(get: { tap }, set: { send(.setTapAction($0)) })),
-                                segments: [FitSegment(value: TapAction.focusAndExposure, label: "Focus + expo"),
-                                           FitSegment(value: TapAction.focusOnly, label: "Focus"),
-                                           FitSegment(value: TapAction.exposureOnly, label: "Expo")],
-                                identifier: "tapActionPicker")
-                }
-            }
-            HStack {
-                // View only: outlines the sharpest edges on this phone's live picture, never in the photo.
-                Button { peaking.toggle() } label: {
-                    Label("Peaking", systemImage: peaking ? "scope" : "circle.dashed")
-                }
-                .buttonStyle(.bordered)
-                .tint(peaking ? .red : nil)
-                .accessibilityIdentifier("peakingButton")
-                .accessibilityValue(peaking ? "on" : "off")
-                Text(peaking ? "Sharpest edges outlined in red (view only)" : "Outline the sharpest edges")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            .controlSize(.small)
         }
     }
 
-    private var scopeFocusControls: some View {
+    /// The tap setting (Focus tab's More…). Hidden for a camera phone on an older build, which can't take it.
+    @ViewBuilder
+    private var focusMore: some View {
+        if let tap = state.tapAction {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("A tap on the picture sets").font(.caption).foregroundStyle(.secondary)
+                FitSegments(title: "Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
+                                                                               Binding(get: { tap }, set: { send(.setTapAction($0)) })),
+                            segments: [FitSegment(value: TapAction.focusAndExposure, label: "Focus + expo"),
+                                       FitSegment(value: TapAction.focusOnly, label: "Focus"),
+                                       FitSegment(value: TapAction.exposureOnly, label: "Expo")],
+                            identifier: "tapActionPicker")
+            }
+        }
+        Text("Peaking outlines the sharpest edges in red, on this screen only; photos are not changed.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The scope focus assistant, peaking and More… in one row; while the assistant runs, its Done, Sound and Vibrate.
+    private var focusBottomRow: some View {
         HStack {
             let active = state.scopeFocus != nil
-            // Named in full (operator 2026-12-18: "Scope focus" alone did not say it is an assistant).
-            Button(active ? "Done" : "Scope focus assistant",
-                   action: ControlProbe.action(active ? "Scope focus Done" : "Scope focus", scope: probeScope) {
-                send(.setScopeFocus(!active))
-            })
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
+            if state.scopeFocusSupported == true {
+                // Named in full (operator 2026-12-18: "Scope focus" alone did not say it is an assistant).
+                Button(active ? "Done" : "Scope focus assistant",
+                       action: ControlProbe.action(active ? "Scope focus Done" : "Scope focus", scope: probeScope) {
+                    send(.setScopeFocus(!active))
+                })
+                .buttonStyle(.bordered)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityIdentifier(active ? "scopeFocusDone" : "scopeFocusStart")
+            }
+            if !active {
+                // View only: outlines the sharpest edges on this phone's live picture, never in the photo (explained
+                // in More…).
+                Button { peaking.toggle() } label: {
+                    Label("Peaking", systemImage: peaking ? "scope" : "circle.dashed")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.bordered)
+                .tint(peaking ? .red : nil)
+                .fixedSize()
+                .accessibilityIdentifier("peakingButton")
+                .accessibilityValue(peaking ? "on" : "off")
+            }
             Spacer(minLength: 0)
+            if !active {
+                moreButton(compact: true)
+            }
             if state.scopeFocus?.owner == scopeFocusOwner {
                 // Each switch is a button carrying its own name and icon, lit when on (operator 2026-12-18: the
                 // switches' labels sat apart from their switches, so it was unclear which was which).
@@ -406,15 +430,44 @@ struct ControlPanel: View {
 
     // MARK: Exposure
 
+    /// Three rows at most (operator 2026-12-18, the picture shrinking): in Auto the mode switch shares its row with the
+    /// values the camera chose and EV 0 / AE lock.
     private var exposurePanel: some View {
         VStack(spacing: 10) {
-            FitSegments(title: "Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: probeScope, Binding(
-                get: { state.isManualExposure },
-                set: { manual in
-                    send(manual ? .setManualExposure(duration: state.exposureDuration, iso: state.iso) : .autoExposure)
+            HStack(spacing: 8) {
+                FitSegments(title: "Exposure mode", selection: ControlProbe.binding("Exposure mode", scope: probeScope, Binding(
+                    get: { state.isManualExposure },
+                    set: { manual in
+                        send(manual ? .setManualExposure(duration: state.exposureDuration, iso: state.iso) : .autoExposure)
+                    }
+                )), segments: [FitSegment(value: false, label: "Auto"), FitSegment(value: true, label: "Manual")],
+                   identifier: "exposureModePicker")
+                .fixedSize()
+                if !state.isManualExposure {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: formatShutter(state.exposureDuration))
+                        Text("ISO \(String(Int(state.iso)))")
+                    }
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityElement(children: .combine)
                 }
-            )), segments: [FitSegment(value: false, label: "Auto"), FitSegment(value: true, label: "Manual")],
-               identifier: "exposureModePicker")
+                Spacer(minLength: 0)
+                if !state.isManualExposure {
+                    Button("EV 0", action: ControlProbe.action("EV 0", scope: probeScope) { send(.setExposureBias(0)) })
+                    // The lock as a symbol with "AE": the words did not fit this row on a 320 pt phone.
+                    Button(action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) }) {
+                        Label("AE", systemImage: state.isExposureLocked ? "lock.fill" : "lock.open")
+                    }
+                    .tint(state.isExposureLocked ? .yellow : nil)
+                    .accessibilityLabel(state.isExposureLocked ? "Unlock AE" : "Lock AE")
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
 
             if state.isManualExposure {
                 // Shutter on a log scale: equal slider steps = equal stops.
@@ -432,19 +485,6 @@ struct ControlPanel: View {
                             label: { ShownNumber.signed($0, decimals: 1) }) {
                     send(.setExposureBias(Float($0)))
                 }
-                HStack {
-                    Text("\(formatShutter(state.exposureDuration))  ISO \(String(Int(state.iso)))")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    Button("EV 0", action: ControlProbe.action("EV 0", scope: probeScope) { send(.setExposureBias(0)) })
-                    Button(state.isExposureLocked ? "Unlock AE" : "Lock AE",
-                           action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) })
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
                 // Hidden for a camera phone on an older build, which can't take the setting.
                 if let fast = state.fastShooting {
                     HStack {

@@ -263,7 +263,9 @@ struct CameraScreen: View {
                 // Already in the phone's language (CameraModel.fail).
                 Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.white).padding()
             case .running:
-                cameraScreen
+                // Boxed (AnyView), like the screen's large parts below: unboxed, the Debug build crashed on every
+                // launch, its main-thread stack used up by the nested view (StackHeadroom.swift, 2026-12-19).
+                AnyView(cameraScreen)
             }
         }
         .preferredColorScheme(.dark)
@@ -403,9 +405,9 @@ struct CameraScreen: View {
             if !fullScreen {
                 // Nothing else in this column: whatever appears here moves and resizes the photo (the transfer
                 // banner did, final Build 5 device run 2026-12-15). Transfer status is in the strip below the photo.
-                topBar
+                AnyView(topBar)
             }
-            ZStack {
+            AnyView(ZStack {
                 ZStack {
                     // While the screen is off the preview is not drawn at all (nobody sees it).
                     if camera.screenDark {
@@ -575,23 +577,23 @@ struct CameraScreen: View {
                         .padding(.bottom, fullScreen ? 96 : 0)
                         .photoOverlay("focus helper", userOpened: true)
                 }
-            }
+            })
             if !fullScreen {
                 // Status, warnings, the Enhanced button and messages: below the photo, never on it.
-                PhotoInfoStrip(state: camera.snapshot,
+                AnyView(PhotoInfoStrip(state: camera.snapshot,
                                onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
                                onBrightOff: { camera.handle(.setViewBoost(0)) },
                                text: camera.message ?? progressText,
                                transfer: transfer.stripLine,
-                               onTransfer: { showPhotoDestination = true })
-                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
+                               onTransfer: { showPhotoDestination = true }))
+                AnyView(ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
                              onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
                     .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
                     .padding(.horizontal)
                     .padding(.bottom)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 })
             }
         }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) {
@@ -683,7 +685,9 @@ struct CameraScreen: View {
     }
 
     private func topBarRow(withSetups: Bool) -> some View {
-        HStack(spacing: 8) {
+        // The deepest point of the screen's drawing where it crashed (Debug build, 2026-12-19).
+        let _ = StackHeadroom.note("camera top bar")
+        return HStack(spacing: 8) {
             // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
             badge(camera.isFocusLocked ? "MF" : "AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)

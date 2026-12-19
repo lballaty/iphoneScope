@@ -86,10 +86,13 @@ enum Sweeps {
             [same("focus", "locked", s, "dev.focus")]
         }
         u.step("Auto again") { u.tap("Auto") } expect: { s in [same("focus", "auto", s, "dev.focus")] }
+        // The tap setting is in the Focus tab's More… (2026-12-19: the tab was cut to three rows).
+        u.openMore()
         let focusTap = u.app.segmentRow("tapActionPicker").buttons["Focus"]
-        if focusTap.exists, !focusTap.isSelected {
+        if focusTap.waitForExistence(timeout: 3), !focusTap.isSelected {
             u.step("set picture taps to Focus") { focusTap.tap() }
         }
+        u.closeMore()
         u.step("tap on the picture", until: { $0["shown.focusHeld"] == "true" }) { u.picturePoint(0.5, 0.5).tap() } expect: { s in
             [same("focus", "locked", s, "dev.focus")]
         }

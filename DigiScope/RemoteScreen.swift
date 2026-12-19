@@ -98,26 +98,28 @@ struct RemoteScreen: View {
             if !fullScreen {
                 // Nothing else in this column: whatever appears here moves and resizes the photo (the transfer
                 // banner did, final Build 5 device run 2026-12-15). Transfer status is in the strip below the photo.
-                topBar
+                // The large parts are boxed (AnyView): unboxed, the camera screen's Debug build used up the main
+                // thread's stack on launch (StackHeadroom.swift, 2026-12-19); this screen is built the same way.
+                AnyView(topBar)
             }
             if let state = link.remoteState, link.connectedPeer != nil {
                 if wide && !fullScreen {
                     HStack(alignment: .top, spacing: 12) {
-                        picture(state)
+                        AnyView(picture(state))
                         VStack(spacing: 8) {
                             badges(state)
-                            controlPanel(state)
+                            AnyView(controlPanel(state))
                             Spacer(minLength: 0)
                         }
                         .frame(width: min(480, width * 0.4))
                     }
                     .padding(.horizontal, 8)
                 } else {
-                    picture(state)
+                    AnyView(picture(state))
                     if !fullScreen {
                         badges(state)
                             .padReadableWidth()
-                        controlPanel(state)
+                        AnyView(controlPanel(state))
                             .padding(.horizontal)
                             .padReadableWidth()
                     }
@@ -550,7 +552,8 @@ struct RemoteScreen: View {
     }
 
     private func topBarRow(withSetups: Bool) -> some View {
-        HStack(spacing: 8) {
+        let _ = StackHeadroom.note("remote top bar")
+        return HStack(spacing: 8) {
             if let peer = link.connectedPeer {
                 // Which camera this remote drives, by model (a simulator says so).
                 Label("Camera: \(peer)", systemImage: "antenna.radiowaves.left.and.right")

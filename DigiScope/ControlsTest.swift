@@ -324,6 +324,15 @@ final class ControlsTest {
         await sleep(1.0)
     }
 
+    /// The Tap setting, in the Focus tab's More… since 2026-12-19 (the tab was cut to three rows): opened, chosen, closed,
+    /// so the tab's own controls (the Focus slider, AF centre) are on screen again for the next step.
+    private func chooseTap(_ choice: TapAction) async -> String? {
+        await openMore()
+        let err = await choose("Tap", choice)
+        await closeMore()
+        return err
+    }
+
     /// Waits for the Colour tab's view switch to be registered (just after a tab change it may not be yet),
     /// then switches without clearing the registrations: clearing needed a later redraw to bring them
     /// back, and an idle camera phone may not redraw for seconds (C22–C31, C80 "not on screen",
@@ -678,7 +687,7 @@ final class ControlsTest {
         }
         // A tap focuses only with Tap = Focus + exposure (the settings test's set B leaves "Exposure
         // only", and this sweep runs after it: C12/R12 failed 2026-12-12 00:2x).
-        if d.shown()?.tapAction != nil { _ = await choose("Tap", TapAction.focusAndExposure) }
+        if d.shown()?.tapAction != nil { _ = await chooseTap(TapAction.focusAndExposure) }
         await step("focus-picture-tap", until: { $0.isFocusLocked }) { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { c in
             [Self.same("focus", "locked", c.rb.focus), Self.same("camera app focus held", true, c.cam?.isFocusLocked)]
         }
@@ -1146,7 +1155,7 @@ final class ControlsTest {
         let moved: Set<String> = ["locked", "auto once"]
         let choices: [(TapAction, String)] = [(.focusOnly, "focus-only"), (.exposureOnly, "expo-only"), (.focusAndExposure, "focus-and-expo")]
         for (choice, label) in choices {
-            await step("tap-choose-\(label)") { await self.choose("Tap", choice) } expect: { c in
+            await step("tap-choose-\(label)") { await self.chooseTap(choice) } expect: { c in
                 [Self.same("tap setting", choice, c.cam?.tapAction)]
             }
             for (gesture, place) in [("Picture tap", "picture"), ("Loupe tap", "loupe")] {
@@ -1171,7 +1180,7 @@ final class ControlsTest {
             [Self.same("focus", "locked", c.rb.focus)]
         }
         for (choice, label) in choices {
-            _ = await choose("Tap", choice)
+            _ = await chooseTap(choice)
             await sleep(0.5)
             await step("tap-manual-focus-kept-\(label)", settle: 1.5) {
                 await self.gesture("Picture tap", CGPoint(x: 0.3, y: 0.7))
@@ -1181,7 +1190,7 @@ final class ControlsTest {
             }
         }
         // "Exposure only" with manual exposure: a message, nothing changes.
-        _ = await choose("Tap", TapAction.exposureOnly)
+        _ = await chooseTap(TapAction.exposureOnly)
         _ = await showTab(.exposure)
         await step("tap-setup-expo-manual") { await self.choose("Exposure mode", true) } expect: { c in
             [Self.same("exposure", "manual", c.rb.exposure)]
@@ -1198,14 +1207,14 @@ final class ControlsTest {
         }
         // A configuration saved with "Focus only" brings it back on load.
         _ = await showTab(.focus)
-        await step("tap-choose-focus-only-for-configuration") { await self.choose("Tap", TapAction.focusOnly) } expect: { c in
+        await step("tap-choose-focus-only-for-configuration") { await self.chooseTap(TapAction.focusOnly) } expect: { c in
             [Self.same("tap setting", .focusOnly, c.cam?.tapAction)]
         }
         let name = "Tap test"
         log("saving configuration “\(name)” with Tap = Focus only (deleted afterwards)")
         d.send(.setups(.saveConfigurationAsNew(name: name)))
         await sleep(1.5)
-        await step("tap-choose-focus-and-expo-before-load") { await self.choose("Tap", TapAction.focusAndExposure) } expect: { c in
+        await step("tap-choose-focus-and-expo-before-load") { await self.chooseTap(TapAction.focusAndExposure) } expect: { c in
             [Self.same("tap setting", .focusAndExposure, c.cam?.tapAction)]
         }
         if let err = await tap("Setups") {
@@ -1220,7 +1229,7 @@ final class ControlsTest {
         }
         log("deleting the test's configuration “\(name)”; Tap back to \(initial.tapAction?.rawValue ?? "-")")
         d.send(.setups(.deleteConfiguration(name: name)))
-        if let t = initial.tapAction { _ = await choose("Tap", t) }
+        if let t = initial.tapAction { _ = await chooseTap(t) }
         d.send(.unlock)
     }
 
@@ -1238,7 +1247,7 @@ final class ControlsTest {
         }
         _ = await showTab(.focus)
         // Tap = Focus + exposure, so the tap below gives its message (set B leaves "Exposure only").
-        if d.shown()?.tapAction != nil { _ = await choose("Tap", TapAction.focusAndExposure) }
+        if d.shown()?.tapAction != nil { _ = await chooseTap(TapAction.focusAndExposure) }
         // A message: a tap on the photo with manual focus says "Manual focus kept…".
         await step("overlay-setup-manual-focus") { await self.tap("Focus ∞") } expect: { c in
             [Self.same("focus", "locked", c.rb.focus)]

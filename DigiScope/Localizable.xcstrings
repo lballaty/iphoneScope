@@ -13,6 +13,7 @@
       "shouldTranslate" : false
     },
     "%@  ISO %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -1093,6 +1094,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Uma fotografia acabada de tirar não está em Fotografias no comando. Rever não a mostraria lá."
+          }
+        }
+      }
+    },
+    "A tap on the picture sets" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klepnutí na obraz nastaví"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Tippen auf das Bild stellt ein"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um toque na imagem define"
           }
         }
       }
@@ -5600,6 +5623,28 @@
         }
       }
     },
+    "ISO %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ISO %@"
+          }
+        }
+      }
+    },
     "If you want it dark on purpose, dismiss this." : {
       "localizations" : {
         "cs" : {
@@ -7202,6 +7247,28 @@
         }
       }
     },
+    "More focus settings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Další nastavení ostření"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Weitere Fokuseinstellungen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais definições de focagem"
+          }
+        }
+      }
+    },
     "More for configuration %@" : {
       "localizations" : {
         "cs" : {
@@ -8477,6 +8544,7 @@
       }
     },
     "Outline the sharpest edges" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8583,6 +8651,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Peaking"
+          }
+        }
+      }
+    },
+    "Peaking outlines the sharpest edges in red, on this screen only; photos are not changed." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Peaking obtáhne nejostřejší hrany červeně, jen na této obrazovce; fotky se nemění."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Peaking umrandet die schärfsten Kanten rot, nur auf diesem Bildschirm; Fotos werden nicht verändert."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O peaking contorna a vermelho as arestas mais nítidas, só neste ecrã; as fotografias não são alteradas."
           }
         }
       }
@@ -12159,6 +12249,7 @@
       }
     },
     "Sharpest edges outlined in red (view only)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -13275,6 +13366,7 @@
     },
     "Takes a photo in the current mode (Single, Burst or Stack), like the shutter button. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
     "Tap" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16940,6 +17032,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "toque %@"
+          }
+        }
+      }
+    },
+    "tap sets exposure only" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "klepnutí nastaví jen expozici"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tippen stellt nur die Belichtung ein"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "o toque define só a exposição"
+          }
+        }
+      }
+    },
+    "tap sets focus only" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "klepnutí nastaví jen ostření"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tippen stellt nur den Fokus ein"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "o toque define só a focagem"
           }
         }
       }
