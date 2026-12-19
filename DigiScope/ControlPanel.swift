@@ -381,7 +381,7 @@ struct ControlPanel: View {
                         .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
-                .tint(peaking ? .red : nil)
+                .nightAwareTint(peaking ? .red : nil)
                 .fixedSize()
                 .accessibilityIdentifier("peakingButton")
                 .accessibilityValue(peaking ? "on" : "off")
@@ -464,7 +464,7 @@ struct ControlPanel: View {
                     Button(action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) }) {
                         Text("\(Image(systemName: state.isExposureLocked ? "lock.fill" : "lock.open")) AE")
                     }
-                    .tint(state.isExposureLocked ? .yellow : nil)
+                    .nightAwareTint(state.isExposureLocked ? .yellow : nil)
                     .accessibilityLabel(state.isExposureLocked ? "Unlock AE" : "Lock AE")
                 }
             }

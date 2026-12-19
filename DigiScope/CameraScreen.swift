@@ -709,7 +709,7 @@ struct CameraScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .tint(loupe ? .yellow : nil)
+            .nightAwareTint(loupe ? .yellow : nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
             .hitCheckTarget("Loupe")

@@ -12205,7 +12205,7 @@
     "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {},
     "Sets what Lucky mode shoots: the Moon or a planet." : {},
     "Settings" : {
-      "comment" : "Top-bar button: saved framings and configurations, no framing selected",
+      "comment" : "Top-bar button: saved framings and configurations, none selected",
       "localizations" : {
         "cs" : {
           "stringUnit" : {

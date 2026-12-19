@@ -102,4 +102,75 @@ final class MenuReliabilityTests: XCTestCase {
         }
         XCTAssertTrue(failures.isEmpty, "taps without effect: \(failures)")
     }
+
+    /// Buttons on the screen and in the panel, pressed like a finger (0.25 s), many times: each press must take effect.
+    func testButtonsManyTimes() {
+        app.launchArguments = ["-isRemoteMode", "NO", "-diagCapture", "YES", "-diagUITest", "YES", "-panelTab", "Focus",
+                               "-cameraFullScreen", "NO", "-cameraScreenDark", "NO"]
+        app.launch()
+        XCTAssertTrue(app.otherElements["picture.visible"].waitForExistence(timeout: 30), "the live picture")
+        sleep(3)
+        var failures: [String] = []
+        // Loupe: the screen state says whether it is on.
+        let loupe = app.buttons["loupe"].firstMatch
+        for i in 1...8 {
+            let was = state()["screen.loupe"] ?? "?"
+            let want = was == "true" ? "false" : "true"
+            loupe.press(forDuration: 0.25)
+            let ok = waitFor("screen.loupe", want, 3)
+            print("BUTTON Loupe \(i): \(was) → \(state()["screen.loupe"] ?? "?") \(ok ? "OK" : "NO EFFECT")")
+            if !ok { failures.append("Loupe \(i)") }
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        // Peaking: the button carries on/off as its value.
+        let peaking = app.buttons["peakingButton"].firstMatch
+        XCTAssertTrue(peaking.waitForExistence(timeout: 5), "Peaking button")
+        for i in 1...8 {
+            let was = peaking.value as? String ?? "?"
+            peaking.press(forDuration: 0.25)
+            Thread.sleep(forTimeInterval: 1)
+            let now = peaking.value as? String ?? "?"
+            let ok = now != was
+            print("BUTTON Peaking \(i): \(was) → \(now) \(ok ? "OK" : "NO EFFECT")")
+            if !ok { failures.append("Peaking \(i)") }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        // Focus mode Auto / Manual segments: the screen state says whether focus is held.
+        for i in 1...8 {
+            let manual = i % 2 == 1
+            let seg = app.buttons[manual ? "Manual" : "Auto"].firstMatch
+            seg.press(forDuration: 0.25)
+            let ok = waitFor("shown.focusHeld", manual ? "true" : "false", 4)
+            print("BUTTON Focus \(manual ? "Manual" : "Auto") \(i): focus held \(state()["shown.focusHeld"] ?? "?") \(ok ? "OK" : "NO EFFECT")")
+            if !ok { failures.append("Focus \(manual ? "Manual" : "Auto") \(i)") }
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        XCTAssertTrue(failures.isEmpty, "presses without effect: \(failures)")
+    }
+
+    /// Night mode on: a screenshot of the screen as a person sees it (every control must show as red, none black), the
+    /// ⋯ menu found and night mode switched off from it.
+    func testNightModeScreenAndWayOut() {
+        app.launchArguments = ["-isRemoteMode", "NO", "-diagCapture", "YES", "-diagUITest", "YES", "-panelTab", "Focus",
+                               "-cameraFullScreen", "NO", "-cameraScreenDark", "NO"]
+        app.launch()
+        XCTAssertTrue(app.otherElements["picture.visible"].waitForExistence(timeout: 30), "the live picture")
+        sleep(3)
+        if state()["shown.night"] != "true" {
+            app.buttons["menu"].firstMatch.tap()
+            item("Night mode (red)").press(forDuration: 0.25)
+            XCTAssertTrue(waitFor("shown.night", "true", 4), "night mode on")
+        }
+        sleep(2)
+        shot("night mode on – the whole screen")
+        app.buttons["menu"].firstMatch.tap()
+        let it = item("Night mode (red)")
+        XCTAssertTrue(it.waitForExistence(timeout: 4), "Night mode in the ⋯ menu")
+        shot("night mode on – ⋯ menu open")
+        it.press(forDuration: 0.25)
+        XCTAssertTrue(waitFor("shown.night", "false", 4), "night mode off again from the ⋯ menu")
+        sleep(1)
+        shot("night mode off again")
+    }
 }
+

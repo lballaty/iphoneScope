@@ -481,6 +481,7 @@ extension View {
     /// three dots are invisible in nightmode"). White under the filter shows as clear red.
     func nightMode(_ on: Bool) -> some View {
         tint(on ? Color.white : nil)
+        .environment(\.nightModeOn, on)
         .overlay {
             if on {
                 ZStack {
@@ -574,4 +575,29 @@ struct ScreenOffOverlay: View {
     private static var currentScreen: UIScreen? {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
     }
+}
+
+private struct NightModeOnKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set by .nightMode(_:) for everything under it.
+    var nightModeOn: Bool {
+        get { self[NightModeOnKey.self] }
+        set { self[NightModeOnKey.self] = newValue }
+    }
+}
+
+/// A control's own colour when it has one (on: yellow, red …); otherwise, in night mode, white like every other control.
+/// `.tint(nil)` brought back the system blue, which the night filter turns black (Loupe and Peaking were invisible in
+/// night mode, screenshot 2026-12-19).
+private struct NightAwareTint: ViewModifier {
+    let color: Color?
+    @Environment(\.nightModeOn) private var night
+    func body(content: Content) -> some View {
+        content.tint(color ?? (night ? Color.white : nil))
+    }
+}
+
+extension View {
+    func nightAwareTint(_ color: Color?) -> some View { modifier(NightAwareTint(color: color)) }
 }

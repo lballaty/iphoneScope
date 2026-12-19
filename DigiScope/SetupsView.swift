@@ -98,7 +98,12 @@ struct SetupsButton: View, Equatable {
 
     /// The user's framing name as typed, or "Settings" in the phone's language (called "Setups" until 2026-12-19; the
     /// operator renamed it on screen; the code, logs and test hooks keep "setups").
-    private var title: String { state?.selectedFraming ?? String(localized: "Settings", comment: "Top-bar button: saved framings and configurations, no framing selected") }
+    /// With no framing chosen, the configuration in use: the button then shows what a choice from its menu loaded
+    /// (operator 2026-12-19: a choice from the menu looked as if nothing happened).
+    private var title: String {
+        state?.selectedFraming ?? state?.selectedConfiguration
+            ?? String(localized: "Settings", comment: "Top-bar button: saved framings and configurations, none selected")
+    }
 }
 
 /// Diagnostics only: -diagOpenSetups YES opens the sheet on launch (layout checks).

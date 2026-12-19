@@ -574,7 +574,7 @@ struct RemoteScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .tint(loupe ? .yellow : nil)
+            .nightAwareTint(loupe ? .yellow : nil)
             .disabled(link.connectedPeer == nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
