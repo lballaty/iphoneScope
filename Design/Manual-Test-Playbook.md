@@ -419,6 +419,18 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   4. Start a two-finger pinch, then add a third finger.
   - Expect: spreading focuses farther and pinching focuses nearer, in fine steps; the Focus slider follows. Adding the third finger switches from zoom to focus. While the scope focus assistant runs, a three-finger pinch does nothing (the assistant holds the lens). On the iPad, check that iPadOS does not show its copy/paste bar for the three-finger pinch.
 
+- [ ] **F4. Eyepiece ring: Fit to eyepiece and metering on the picture only** (camera phone on the scope, remote)
+  1. Without the scope: use the app indoors for a few minutes.
+  - Expect: no **Fit to eyepiece** button in the Zoom tab; the picture's brightness is as before.
+  2. On the scope at 20×, phone zoom 1×, Expo on Auto: open the Zoom tab.
+  - Expect: **Fit to eyepiece (n×)** appears while the black ring is visible; the picture inside the ring is not overexposed (the black edge no longer brightens it).
+  3. Tap **Fit to eyepiece**.
+  - Expect: the zoom changes to the number shown and no black corner is left; the button goes away.
+  4. Shift the phone a little to one side on the adapter, zoom back to 1×.
+  - Expect: the hint names the side the circle sits on; the fit zoom is larger.
+  5. On the remote: the same button, and it zooms the camera phone.
+  - Details and the measurements to record: Design/Scope-Ring-Light-And-Presets-Test-Plan.md.
+
 ---
 
 ## G. Shooting: modes, timer and shutter

@@ -51,6 +51,9 @@ enum RemoteCommand: Codable, Equatable {
     /// Focus only back to continuous auto; exposure stays as it is (the Focus tab's Auto, 2026-12-18). Sent only to a
     /// camera phone whose state has focusAutoOnly (an older one gets unlock).
     case autoFocusOnly
+    /// Zoom just far enough that the eyepiece's black ring is cropped away (EyepieceRing.swift). Sent only to a camera
+    /// phone whose state has eyepieceRing.
+    case fitZoomToEyepiece
     case toggleExposureLock
     case setExposureBias(Float)
     case setManualExposure(duration: Double?, iso: Float?)
@@ -227,6 +230,8 @@ struct RemoteState: Codable, Equatable {
     var tapAction: TapAction? = nil
     /// The camera phone takes autoFocusOnly (nil from an older build: the remote sends unlock instead).
     var focusAutoOnly: Bool? = nil
+    /// The eyepiece's image circle as the camera phone sees it now (nil: no ring seen, or an older build).
+    var eyepieceRing: EyepieceRingInfo? = nil
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil
@@ -1462,4 +1467,14 @@ extension RemoteLink {
         nwLink = link
         link.start()
     }
+}
+
+/// What the panels show about the eyepiece ring (EyepieceRing.swift): the zoom that crops it, and how far off-centre
+/// the circle sits (fractions of the frame's height; x right, y down), so the adapter can be nudged.
+struct EyepieceRingInfo: Codable, Equatable {
+    var fitZoom: Double
+    var offsetX: Double
+    var offsetY: Double
+    /// The exposure correction in use for metering on the image only (EV, 0 when none).
+    var meteringCorrection: Double
 }

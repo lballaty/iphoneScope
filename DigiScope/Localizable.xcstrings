@@ -2760,6 +2760,94 @@
         }
       }
     },
+    "Circle sits high: re-centre the phone on the eyepiece" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kruh je výš: vycentrujte telefon na okuláru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kreis sitzt zu hoch: iPhone am Okular neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O círculo está alto: volte a centrar o telemóvel na ocular"
+          }
+        }
+      }
+    },
+    "Circle sits left of centre: re-centre the phone on the eyepiece" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kruh je vlevo od středu: vycentrujte telefon na okuláru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kreis sitzt links der Mitte: iPhone am Okular neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O círculo está à esquerda: volte a centrar o telemóvel na ocular"
+          }
+        }
+      }
+    },
+    "Circle sits low: re-centre the phone on the eyepiece" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kruh je níž: vycentrujte telefon na okuláru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kreis sitzt zu tief: iPhone am Okular neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O círculo está baixo: volte a centrar o telemóvel na ocular"
+          }
+        }
+      }
+    },
+    "Circle sits right of centre: re-centre the phone on the eyepiece" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kruh je vpravo od středu: vycentrujte telefon na okuláru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kreis sitzt rechts der Mitte: iPhone am Okular neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O círculo está à direita: volte a centrar o telemóvel na ocular"
+          }
+        }
+      }
+    },
     "Colour" : {
       "comment" : "Control panel tab",
       "localizations" : {
@@ -4956,6 +5044,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ajustar"
+          }
+        }
+      }
+    },
+    "Fit to eyepiece (%@×)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Přizpůsobit okuláru (%@×)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "An Okular anpassen (%@×)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ajustar à ocular (%@×)"
           }
         }
       }
@@ -7932,6 +8042,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sem configuração"
+          }
+        }
+      }
+    },
+    "No eyepiece ring seen" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Okraj okuláru nenalezen"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kein Okularrand erkannt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nenhum anel da ocular detetado"
           }
         }
       }

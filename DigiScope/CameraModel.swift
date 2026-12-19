@@ -242,6 +242,16 @@ final class CameraModel: NSObject, ObservableObject {
     }
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
+    /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
+    @Published private(set) var eyepieceRing: EyepieceRing.Ring?
+    /// Exposure correction added to the person's EV while a ring is seen, so the phone meters on the image only and
+    /// not on the black edge (operator 2026-12-19: "the phone should not use the black on the edges"). Main.
+    private(set) var ringBias: Float = 0
+    /// Frame queue: when the ring was last looked for, and the ring last found (for the exposure warnings).
+    private var lastRingCheck = Date.distantPast
+    private var frameRing: EyepieceRing.Ring?
+    /// Main: what the log said last about the ring, so it speaks only on a change.
+    private var lastRingLog = ""
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
     /// "Record setup in photos" (SetupRecord): on unless turned off; saved on its own, not in configurations.
     @Published var recordSetupInPhotos = UserDefaults.standard.object(forKey: SetupRecord.settingKey) as? Bool ?? true
@@ -707,6 +717,8 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func deviceReadback(_ completion: @escaping @MainActor (String, DeviceState?) -> Void) {
+        // The person's EV only: the eyepiece ring's metering correction is the app's, not a setting (EyepieceRing.swift).
+        let ringShare = ringBias
         sessionQueue.async {
             guard let d = self.device else {
                 DispatchQueue.main.async { completion("no camera", nil) }
@@ -730,10 +742,10 @@ final class CameraModel: NSObject, ObservableObject {
             }
             let text = String(format: "camera itself: zoom %.2f, focus %@ %.3f, exposure %@ 1/%.0f s ISO %.0f bias %.1f, white balance %@ %.0f K tint %.0f",
                               d.videoZoomFactor, focus, d.lensPosition, exposure, 1 / d.exposureDuration.seconds,
-                              d.iso, d.exposureTargetBias, wb, tt.temperature, tt.tint)
+                              d.iso, d.exposureTargetBias - ringShare, wb, tt.temperature, tt.tint)
             let state = DeviceState(zoom: Double(d.videoZoomFactor), lens: d.lensPosition, focusLocked: d.focusMode == .locked,
                                     exposure: exposure, duration: d.exposureDuration.seconds, iso: d.iso,
-                                    bias: d.exposureTargetBias, whiteBalance: wb,
+                                    bias: d.exposureTargetBias - ringShare, whiteBalance: wb,
                                     temperature: tt.temperature, tint: tt.tint)
             DispatchQueue.main.async { completion(text, state) }
         }
@@ -1753,8 +1765,10 @@ final class CameraModel: NSObject, ObservableObject {
 
     func setExposureBias(_ bias: Float) {
         exposureBias = bias
+        // The person's EV plus the eyepiece ring's metering correction (0 without a ring).
+        let total = bias + ringBias
         withDevice { d in
-            let value = max(d.minExposureTargetBias, min(d.maxExposureTargetBias, bias))
+            let value = max(d.minExposureTargetBias, min(d.maxExposureTargetBias, total))
             d.setExposureTargetBias(value, completionHandler: nil)
         }
     }
@@ -3361,6 +3375,10 @@ final class CameraModel: NSObject, ObservableObject {
             shotsTaken: shotsTaken,
             tapAction: tapAction,
             focusAutoOnly: true,
+            eyepieceRing: eyepieceRing.map { r in
+                EyepieceRingInfo(fitZoom: min(Double(maxZoom), Double(zoom) * r.fitFactor), offsetX: r.offsetX,
+                                 offsetY: r.offsetY, meteringCorrection: Double(ringBias))
+            },
             diagnosticsSupported: true,
             fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit,
                                             preCaptureSeconds: FrameBurstSettings.preCaptureSeconds,
@@ -3449,6 +3467,7 @@ final class CameraModel: NSObject, ObservableObject {
         case .focusAndLockCentre: focusAndLock(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
         case .unlock: unlock()
         case .autoFocusOnly: autoFocusOnly()
+        case .fitZoomToEyepiece: fitZoomToEyepiece()
         case .toggleExposureLock: toggleExposureLock()
         case .setExposureBias(let value): setExposureBias(value)
         case .setManualExposure(let duration, let iso): setManualExposure(duration: duration, iso: iso)
@@ -3843,9 +3862,20 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
 
+        // The eyepiece ring, twice a second (EyepieceRing.swift): cheap (a 120 px wide grey copy).
+        if now.timeIntervalSince(lastRingCheck) >= 0.5 {
+            lastRingCheck = now
+            let result = Self.findEyepieceRing(frame, context: ciContext)
+            if case .ring(let r) = result { frameRing = r } else { frameRing = nil }
+            DispatchQueue.main.async { self.ringMeasured(result) }
+        }
+
         if wantAnalysis {
             lastAnalysis = now
-            let analysis = ExposureAnalysis.analyze(frame, context: ciContext)
+            // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
+            let analysis = ExposureAnalysis.analyze(frame, context: ciContext, circle: frameRing.map {
+                ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius)
+            })
             DispatchQueue.main.async {
                 if self.analysisEnabled { self.exposure = analysis }
             }
@@ -3961,5 +3991,88 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         case .serious: return (local, 8)
         default: return (local, streamMaxFPS)
         }
+    }
+}
+
+// MARK: - Eyepiece ring (EyepieceRing.swift)
+
+extension CameraModel {
+    /// Frame queue: a small grey copy of the frame, searched for the ring.
+    nonisolated static func findEyepieceRing(_ image: CIImage, context: CIContext, width: Int = 120) -> EyepieceRing.Result {
+        let extent = image.extent
+        guard extent.width > 1, extent.height > 1 else { return .none("no frame") }
+        let scale = CGFloat(width) / extent.width
+        let height = max(1, Int((extent.height * scale).rounded()))
+        let small = image
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let rowBytes = width * 4
+        var pixels = [UInt8](repeating: 0, count: rowBytes * height)
+        context.render(small, toBitmap: &pixels, rowBytes: rowBytes, bounds: CGRect(x: 0, y: 0, width: width, height: height),
+                       format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        var luma = [UInt8](repeating: 0, count: width * height)
+        for i in 0..<(width * height) {
+            let r = Int(pixels[i * 4]), g = Int(pixels[i * 4 + 1]), b = Int(pixels[i * 4 + 2])
+            luma[i] = UInt8((r * 54 + g * 183 + b * 19) >> 8)
+        }
+        return EyepieceRing.find(luma: luma, width: width, height: height)
+    }
+
+    /// Main: publishes the ring when it changes noticeably, logs it, and keeps the metering on the image only.
+    func ringMeasured(_ result: EyepieceRing.Result) {
+        let ring: EyepieceRing.Ring?
+        switch result {
+        case .ring(let r): ring = r
+        case .none: ring = nil
+        }
+        // Published (and sent to the remote) only on a real change, not on every reading.
+        let changed: Bool = {
+            switch (eyepieceRing, ring) {
+            case (nil, nil): return false
+            case let (a?, b?): return abs(a.fitFactor - b.fitFactor) > 0.04 * a.fitFactor || abs(a.centreX - b.centreX) > 0.02
+                || abs(a.centreY - b.centreY) > 0.02
+            default: return true
+            }
+        }()
+        if changed { eyepieceRing = ring }
+        // Metering on the image only: with auto exposure and a ring seen, the phone is told the difference between the
+        // whole frame and the image; otherwise no correction.
+        var wanted: Float = 0
+        if let r = ring, !isManualExposure, !isExposureLocked {
+            wanted = Float((EyepieceRing.meteringCorrection(insideMean: r.insideMean, frameMean: r.frameMean) * 10).rounded() / 10)
+        }
+        if abs(wanted - ringBias) >= 0.15 || (wanted == 0 && ringBias != 0) {
+            let was = ringBias
+            ringBias = wanted
+            setExposureBias(exposureBias)
+            CaptureDiagnostics.mark(String(format: "eyepiece ring: metering on the image only, correction %+.1f EV (was %+.1f)%@",
+                                           wanted, was, ring.map { String(format: "; image %.0f, whole frame %.0f of 255", $0.insideMean, $0.frameMean) } ?? "; no ring"))
+        }
+        let text: String
+        if let r = ring {
+            text = String(format: "seen: circle centre %.2f,%.2f, radius %.2f of the frame height, off-centre %+.2f,%+.2f; zoom ×%.2f crops it (%.1f → %.1f); %.0f%% of the frame dark",
+                          r.centreX, r.centreY, r.radius, r.offsetX, r.offsetY, r.fitFactor, zoom, min(maxZoom, zoom * r.fitFactor), r.darkShare * 100)
+        } else if case .none(let why) = result {
+            text = "none (\(why))"
+        } else { text = "none" }
+        // Logged when it appears, goes, or its fit changes noticeably.
+        let key = ring == nil ? "none" : String(format: "%.1f %.2f %.2f", ring!.fitFactor, ring!.centreX, ring!.centreY)
+        if key != lastRingLog, ring != nil || lastRingLog != "none" {
+            lastRingLog = key
+            CaptureDiagnostics.mark("eyepiece ring: \(text)")
+        }
+    }
+
+    /// Main: zoom just far enough to crop the ring away (the Zoom tab's "Fit to eyepiece").
+    func fitZoomToEyepiece() {
+        guard let r = eyepieceRing else {
+            CaptureDiagnostics.mark("eyepiece ring: Fit to eyepiece – no ring seen, zoom left at \(String(format: "%.2f", zoom))")
+            show("No eyepiece ring seen")
+            return
+        }
+        let target = min(maxZoom, zoom * CGFloat(r.fitFactor))
+        CaptureDiagnostics.mark(String(format: "eyepiece ring: Fit to eyepiece, zoom %.2f → %.2f (circle off-centre %+.2f,%+.2f)%@",
+                                       zoom, target, r.offsetX, r.offsetY, target >= maxZoom ? "; limited by the maximum zoom" : ""))
+        setZoom(target)
     }
 }

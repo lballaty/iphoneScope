@@ -277,6 +277,8 @@ struct ControlPanel: View {
             copy { $0.whiteBalance = .manual }.colourPanel(.whiteBalance).tabHeight("Colour WB manual")
             copy().colourPanel(.picture).tabHeight("Colour picture")
             copy().zoomPanel.tabHeight("Zoom")
+            copy { $0.eyepieceRing = EyepieceRingInfo(fitZoom: 5.5, offsetX: 0.1, offsetY: 0, meteringCorrection: -1) }
+                .zoomPanel.tabHeight("Zoom with ring")
             ForEach(CaptureMode.allCases, id: \.self) { mode in
                 copy { $0.captureMode = mode }.shootPanel.tabHeight("Shoot \(mode.rawValue)")
             }
@@ -663,7 +665,40 @@ struct ControlPanel: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            // The eyepiece's black ring (EyepieceRing.swift): one tap zooms just far enough to crop it away; shown only
+            // while a ring is seen. A circle well off the frame's centre needs extra zoom: the hint says which way to
+            // move the phone on the adapter instead.
+            if let ring = state.eyepieceRing {
+                HStack {
+                    Button(action: ControlProbe.action("Fit to eyepiece", scope: probeScope) { send(.fitZoomToEyepiece) }) {
+                        Label("Fit to eyepiece (\(ShownNumber.fixed(ring.fitZoom, decimals: 1))×)", systemImage: "circle.dashed.inset.filled")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .accessibilityIdentifier("fitToEyepiece")
+                    Spacer(minLength: 4)
+                    if let hint = Self.ringHint(ring) {
+                        Text(hint).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(2).minimumScaleFactor(0.7)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
+    }
+
+    /// Where the circle sits when it is off the frame's centre enough to cost zoom (over 5% of the frame height). Which
+    /// way the phone must move depends on the optics and is not yet measured (scope session planned), so the hint names
+    /// the side and asks for re-centring rather than a direction.
+    static func ringHint(_ ring: EyepieceRingInfo) -> LocalizedStringResource? {
+        let x = ring.offsetX, y = ring.offsetY
+        guard max(abs(x), abs(y)) > 0.05 else { return nil }
+        if abs(x) >= abs(y) {
+            return x > 0 ? "Circle sits right of centre: re-centre the phone on the eyepiece"
+                         : "Circle sits left of centre: re-centre the phone on the eyepiece"
+        }
+        return y > 0 ? "Circle sits low: re-centre the phone on the eyepiece" : "Circle sits high: re-centre the phone on the eyepiece"
     }
 
     // MARK: Shoot (capture options)

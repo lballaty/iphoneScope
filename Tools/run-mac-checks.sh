@@ -30,6 +30,7 @@ CHECKS=(
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift|"
+  "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
   "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"
   "StabilizeMeasurements/FocusPeakingCheck|$D/FocusPeaking.swift|"
   "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"
