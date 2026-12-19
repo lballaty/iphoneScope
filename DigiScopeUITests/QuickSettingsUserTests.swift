@@ -130,7 +130,7 @@ final class QuickSettingsUserTests: XCTestCase {
             // As a person does: look at the menu for a moment before choosing (operator 2026-12-19: no choice worked
             // by hand, while immediate taps did).
             Thread.sleep(forTimeInterval: 3)
-            item.tap()
+            item.press(forDuration: 0.25)  // a finger's length, not XCUITest's 0.06 s tap
             XCTAssertTrue(waitForState("shown.config", name, 8), "choosing \(name) loads it (config \(state()["shown.config"] ?? "?"))")
             sleep(2)
         }

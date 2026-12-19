@@ -71,10 +71,16 @@ struct PinchControls: UIViewRepresentable {
 
         init(parent: PinchControls) { self.parent = parent }
 
-        /// Only touches that start on the picture.
+        /// Only touches that start on the picture itself: never one on a menu, a sheet or anything else shown over it.
+        /// Before 2026-12-19 any touch inside the picture's area counted, a menu item over the picture included: a
+        /// second contact on the picture (a thumb resting there) and a tap on the menu could start a "pinch", and a
+        /// started pinch cancels the other touches, so the menu item never acted (operator: menu items unreliable).
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let anchor = (gestureRecognizer as? SpreadRecognizer)?.anchor else { return false }
-            return anchor.bounds.contains(touch.location(in: anchor))
+            guard let anchor = (gestureRecognizer as? SpreadRecognizer)?.anchor,
+                  anchor.bounds.contains(touch.location(in: anchor)) else { return false }
+            guard let root = anchor.window?.rootViewController, root.presentedViewController == nil,
+                  let view = touch.view, view.isDescendant(of: root.view) else { return false }
+            return true
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -99,6 +105,8 @@ struct PinchControls: UIViewRepresentable {
         private func begin(_ r: SpreadRecognizer) {
             segment = r.segment
             kind = r.kind
+            // A started pinch cancels the picture's other touches: always on record, with or without a change.
+            CaptureDiagnostics.mark("touch: \(r.kind == .focus ? "three" : "two")-finger pinch began on the picture (\(parent.phone)); other touches there cancelled")
             lastZoom = nil
             lastLens = nil
             ignoredReason = nil

@@ -21,6 +21,8 @@ struct DigiScopeApp: App {
     init() {
         // First thing: the always-on log, so the start and the previous session's end are recorded.
         DiagnosticsLog.shared.start()
+        // Every real touch, one line each (TouchTrace.swift; operator 2026-12-19: taps on menus unreliable).
+        MainActor.assumeIsolated { TouchTrace.start() }
         // Diagnostics only (-diagTransferTest YES): self-test of the photo transfer queue.
         PhotoTransferTest.runIfRequested()
         // Device tests: screen choices put back as found (diagnostics only, UITestSupport.swift).

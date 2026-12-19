@@ -667,6 +667,7 @@ struct CameraScreen: View {
                     SetupsButton(state: camera.snapshot.setups, maxWidth: 250, timer: timerSeconds,
                                  action: ControlProbe.action("Setups") { showSetups = true },
                                  load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
+                        .equatable()
                     linkIcon
                 }
                 .padding(.horizontal)
@@ -699,6 +700,7 @@ struct CameraScreen: View {
                 SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
                              action: ControlProbe.action("Setups") { showSetups = true },
                              load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
+                    .equatable()
                     .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }
@@ -720,6 +722,9 @@ struct CameraScreen: View {
             let screenOff = ControlProbe.action("Screen off") { camera.handle(.setScreenDark(true)) }
             let bright = ControlProbe.binding("Bright view", Binding(get: { camera.viewBoost },
                                                                      set: { camera.handle(.setViewBoost($0)) }))
+            // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
+            // (StableMenu.swift, 2026-12-19).
+            StableMenu(key: "\(showGrid) \(exposureWarnings) \(camera.nightMode) \(camera.viewBoost) \(transfer.status.settings.destination.rawValue)") {
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
@@ -740,6 +745,8 @@ struct CameraScreen: View {
             }
             .accessibilityIdentifier("menu")
             .hitCheckTarget("Menu")
+            }
+            .stable()
         }
         .padding(.horizontal)
     }

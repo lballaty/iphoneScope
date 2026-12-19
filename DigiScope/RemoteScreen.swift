@@ -549,6 +549,7 @@ struct RemoteScreen: View {
         SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth, timer: timerSeconds,
                      action: ControlProbe.action("Setups", enabled: link.connectedPeer != nil && link.remoteState != nil) { showSetups = true },
                      load: link.connectedPeer == nil ? nil : { link.send(.setups(.loadConfiguration(name: $0))) }, phone: "remote")
+            .equatable()
             .disabled(link.connectedPeer == nil || link.remoteState == nil)
     }
 
@@ -591,6 +592,9 @@ struct RemoteScreen: View {
                 ControlProbe.binding("Bright view", enabled: link.connectedPeer != nil,
                                      Binding(get: { stops }, set: { link.send(.setViewBoost($0)) }))
             }
+            // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
+            // (StableMenu.swift, 2026-12-19).
+            StableMenu(key: "\(showGrid) \(exposureWarnings) \(nightMode) \(String(describing: link.remoteState?.viewBoost)) \(String(describing: link.remoteState?.screenDark)) \(link.connectedPeer != nil) \(transfer.status.settings.destination.rawValue)") {
             Menu {
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
@@ -614,6 +618,8 @@ struct RemoteScreen: View {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
             .accessibilityIdentifier("menu")
+            }
+            .stable()
         }
         .padding(.horizontal)
     }

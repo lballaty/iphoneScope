@@ -12,7 +12,14 @@
 import SwiftUI
 
 /// Top-bar button: the current framing's name, or "Setups".
-struct SetupsButton: View {
+/// Equatable (used with .equatable()): drawn again only when what it shows changes, never on the screens' many redraws,
+/// which rebuilt its open menu and cancelled the finger on a row (StableMenu.swift, 2026-12-19). The closures are not
+/// compared: they call into the same camera or link every time.
+struct SetupsButton: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.state == b.state && a.maxWidth == b.maxWidth && a.timer == b.timer && a.phone == b.phone && (a.load == nil) == (b.load == nil)
+    }
+
     let state: SetupsState?
     var maxWidth: CGFloat = 120
     /// This phone's timer, compared with the configuration's for "changed".
