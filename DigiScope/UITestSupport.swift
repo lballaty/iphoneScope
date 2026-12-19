@@ -106,6 +106,8 @@ enum UITestSupport {
             ("enhanced", "\(s.viewEnhanced)"), ("busy", "\(s.isBusy)"), ("recording", "\(s.isRecording)"),
             ("countdown", s.countdown.map { "\($0)" } ?? "none"), ("steadyWait", "\(s.isWaitingForSteady)"),
             ("config", s.setups?.selectedConfiguration ?? "none"),
+            // The Settings button's quick choice in order, "|" between names (QuickSettingsUserTests).
+            ("quick", s.setups?.quick.map { $0.joined(separator: "|") } ?? "none"),
         ]
         return items.map { "\(p)\($0.0)=\($0.1)" }.joined(separator: ";")
     }
