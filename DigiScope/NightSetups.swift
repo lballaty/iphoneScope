@@ -114,9 +114,7 @@ extension CameraModel {
         if testLaunch && !again {
             // Never on a test launch: a device run must not add them to the user's setups (device slot 2026-12-12
             // 02:13: the suite's first launch offered them before its settings backup, and the restore kept them).
-            if !defaults.bool(forKey: NightSetups.offeredKey) {
-                CaptureDiagnostics.mark("setups: ready-made night configurations not offered (test-mode launch; the user's setups stay as they are)")
-            }
+            CaptureDiagnostics.mark("setups: ready-made night configurations not offered (test-mode launch; the user's setups stay as they are)")
             return
         }
         guard again || !defaults.bool(forKey: NightSetups.offeredKey) else { return }
