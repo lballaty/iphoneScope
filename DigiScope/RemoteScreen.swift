@@ -391,7 +391,7 @@ struct RemoteScreen: View {
     }
 
     private func toggleEnhanced() {
-        guard let state = link.remoteState, !state.viewEnhancementPaused else { return }
+        guard let state = link.remoteState, !state.viewEnhancementPaused, state.fieldPowerSaver != true else { return }
         link.send(.setPreviewEnhanced(!state.viewEnhanced))
     }
 
@@ -582,18 +582,34 @@ struct RemoteScreen: View {
                 ControlProbe.binding("Bright view", enabled: link.connectedPeer != nil,
                                      Binding(get: { stops }, set: { link.send(.setViewBoost($0)) }))
             }
+            let powerSaver = link.remoteState?.fieldPowerSaver.map { on in
+                ControlProbe.binding("Field power saver", enabled: link.connectedPeer != nil,
+                                     Binding(get: { on }, set: { link.send(.setFieldPowerSaver($0)) }))
+            }
+            let savesPower = link.remoteState?.fieldPowerSaver == true
+            let powerThreshold = link.remoteState?.fieldPowerThreshold.map { threshold in
+                Binding(get: { threshold }, set: { link.send(.setFieldPowerThreshold($0)) })
+            }
             // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
             // (StableMenu.swift, 2026-12-19).
-            StableMenu(key: "\(showGrid) \(exposureWarnings) \(nightMode) \(String(describing: link.remoteState?.viewBoost)) \(String(describing: link.remoteState?.screenDark)) \(link.connectedPeer != nil) \(transfer.status.settings.destination.rawValue)") {
+            StableMenu(key: "\(showGrid) \(exposureWarnings) \(nightMode) \(String(describing: link.remoteState?.viewBoost)) \(String(describing: link.remoteState?.screenDark)) \(String(describing: link.remoteState?.fieldPowerSaver)) \(String(describing: link.remoteState?.fieldPowerThreshold)) \(link.connectedPeer != nil) \(transfer.status.settings.destination.rawValue)") {
             Menu {
+                Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
-                if let bright, link.connectedPeer != nil {
+                if let powerSaver, link.connectedPeer != nil {
+                    Toggle("Field power saver", isOn: powerSaver)
+                }
+                if let powerThreshold, link.connectedPeer != nil {
+                    FieldPowerThresholdPicker(percent: powerThreshold)
+                }
+                if let bright, link.connectedPeer != nil, !savesPower {
                     BrightViewPicker(stops: bright)
                 }
                 if let screenOff, link.connectedPeer != nil {
                     Toggle("Camera phone screen off", isOn: screenOff)
+                        .disabled(savesPower)
                     Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
                            systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
                 }
@@ -603,7 +619,6 @@ struct RemoteScreen: View {
                 if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
                 }
-                Button("About justScope", systemImage: "info.circle") { showAbout = true }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }

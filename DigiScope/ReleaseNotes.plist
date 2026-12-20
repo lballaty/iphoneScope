@@ -4,6 +4,17 @@
 <array>
     <dict>
         <key>version</key>
+        <string>1.1.0</string>
+        <key>build</key>
+        <string>8</string>
+        <key>changes</key>
+        <array>
+            <string>Use Field power saver on the camera phone or remote. It switches to Original preview with Bright view off. With the remote connected, it also darkens the camera phone and sends a slower preview. Photo and video capture keep their settings.</string>
+            <string>Set a battery percentage to turn on Field power saver automatically while the camera phone is unplugged.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
         <string>1.0.1</string>
         <key>build</key>
         <string>7</string>

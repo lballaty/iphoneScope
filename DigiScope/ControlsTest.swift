@@ -1413,6 +1413,22 @@ final class ControlsTest {
         } expect: { c in
             [Self.same("Enhanced", enhanced, c.cam?.viewEnhanced)]
         }
+        if value("Field power saver") != nil, let before = d.shown(), before.fieldPowerSaver == false {
+            await step("field-power-saver-on") { await self.choose("Field power saver", true) } expect: { c in
+                let checks = [Self.same("power saver", true, c.cam?.fieldPowerSaver),
+                              Self.same("Enhanced", false, c.cam?.viewEnhanced),
+                              Self.same("Bright view", 0, c.cam?.viewBoost),
+                              Self.same("capture mode", before.captureMode, c.cam?.captureMode),
+                              Self.same("picture settings", before.picture, c.cam?.picture)]
+                return self.d.prefix == "C" ? checks : checks + [Self.same("screen off", true, c.cam?.screenDark)]
+            }
+            await step("field-power-saver-off") { await self.choose("Field power saver", false) } expect: { c in
+                [Self.same("power saver", false, c.cam?.fieldPowerSaver),
+                 Self.same("screen off", before.screenDark, c.cam?.screenDark),
+                 Self.same("Enhanced", before.viewEnhanced, c.cam?.viewEnhanced),
+                 Self.same("Bright view", before.viewBoost, c.cam?.viewBoost)]
+            }
+        }
         await loupeSteps()
         await setupsSteps(initial)
     }

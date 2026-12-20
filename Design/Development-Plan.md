@@ -20,7 +20,9 @@ Rules for every build:
 
 Give each distributed update a new visible version and a higher build number in `Config/Base.xcconfig`. Use a patch version for a fix-only update. Add a matching first entry in `DigiScope/ReleaseNotes.plist` in the same commit, with plain-language notes for the changes and fixes. Keep earlier entries so users can read the history offline. The build checks that the current version and build number have a matching entry.
 
-The next development candidate is 1.0.1 (7). About shows the version, build number, UTC build date and Git revision. A revision ending in `-dirty` means the app was built with local changes. Open **Release Notes** from About to read the history. Use the same version, build and revision when reporting a result from the camera or remote.
+The next development candidate is 1.1.0 (8). About shows the version, build number, UTC build date and Git revision. A revision ending in `-dirty` means the app was built with local changes. Open **Release Notes** from About to read the history. Use the same version, build and revision when reporting a result from the camera or remote.
+
+On the camera phone or remote, open **⋯ → Field power saver** to switch the live view to Original without Bright view. With a remote connected, the mode also darkens the camera phone and caps the remote preview at six frames per second. Thermal protection can reduce that rate further. The camera phone display stays available in direct use. **Auto power saver at** saves a threshold on the camera phone and applies the same mode at or below that charge while unplugged. A manual override lasts for the camera app session or until the threshold is changed. After a depleted phone is charged above the threshold, automatic activation is available again. Camera commands, photo and video settings, and save destinations keep working as selected. Airplane Mode and Low Power Mode are set on the iPhone. Verify runtime gains with a matched battery test that includes recording and saving video.
 
 ## Released and in testing
 

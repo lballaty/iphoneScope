@@ -1941,6 +1941,28 @@
     },
     "Auto exposure at EV 0, or auto exposure with a compensation (brighter or darker)." : {},
     "Auto exposure with a compensation from −3 to +3 EV (0.1 steps)." : {},
+    "Auto power saver at" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Automatická úspora energie od"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Automatisch Strom sparen ab"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ativar poupança automática aos"
+          }
+        }
+      }
+    },
     "Autofocus did not finish – focus held where it is" : {
       "localizations" : {
         "cs" : {
@@ -4864,6 +4886,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Nomes dos campos: %@"
+          }
+        }
+      }
+    },
+    "Field power saver" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Úspora energie v terénu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Energiesparmodus im Einsatz"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poupança de energia no terreno"
           }
         }
       }

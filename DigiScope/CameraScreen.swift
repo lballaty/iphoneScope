@@ -722,14 +722,20 @@ struct CameraScreen: View {
             let screenOff = ControlProbe.action("Screen off") { camera.handle(.setScreenDark(true)) }
             let bright = ControlProbe.binding("Bright view", Binding(get: { camera.viewBoost },
                                                                      set: { camera.handle(.setViewBoost($0)) }))
+            let powerSaver = ControlProbe.binding("Field power saver", Binding(get: { camera.fieldPowerSaver },
+                                                                              set: { camera.handle(.setFieldPowerSaver($0)) }))
+            let powerThreshold = Binding(get: { camera.fieldPowerThreshold }, set: { camera.handle(.setFieldPowerThreshold($0)) })
             // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
             // (StableMenu.swift, 2026-12-19).
-            StableMenu(key: "\(showGrid) \(exposureWarnings) \(camera.nightMode) \(camera.viewBoost) \(transfer.status.settings.destination.rawValue)") {
+            StableMenu(key: "\(showGrid) \(exposureWarnings) \(camera.nightMode) \(camera.viewBoost) \(camera.fieldPowerSaver) \(camera.fieldPowerThreshold) \(transfer.status.settings.destination.rawValue)") {
             Menu {
+                Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
-                BrightViewPicker(stops: bright)
+                Toggle("Field power saver", isOn: powerSaver)
+                FieldPowerThresholdPicker(percent: powerThreshold)
+                if !camera.fieldPowerSaver { BrightViewPicker(stops: bright) }
                 Button("Save photos on: \(transfer.status.settings.destination.rawValue)", systemImage: "square.and.arrow.down.on.square") {
                     showPhotoDestination = true
                 }
@@ -739,7 +745,6 @@ struct CameraScreen: View {
                 Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
                     switchToRemote()
                 }
-                Button("About justScope", systemImage: "info.circle") { showAbout = true }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
@@ -841,7 +846,7 @@ struct CameraScreen: View {
         // Not while the screen is off: nobody sees it, and it is the biggest power user.
         // Bright view (build 5) needs the drawn live view too, even with Original chosen.
         (camera.viewEnhanced && !camera.picture.isNeutral || camera.viewBoost > 0)
-            && !camera.viewEnhancementPaused && !camera.screenDark
+            && !camera.viewEnhancementPaused && !camera.screenDark && !camera.fieldPowerSaver
     }
 
     /// In the phone's language: it shares the strip with the messages, which are text already.

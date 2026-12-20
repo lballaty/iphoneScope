@@ -205,13 +205,50 @@ final class CameraModel: NSObject, ObservableObject {
     /// Camera phone's screen off (black, lowest brightness) while the remote is used, to save
     /// battery (operator, 2026-12-10); optional, set from either phone, tap the camera phone to
     /// see it again. Saved like the other settings. The camera, trigger and remote keep working.
-    @Published private(set) var screenDark = UserDefaults.standard.bool(forKey: "cameraScreenDark")
+    @Published private var prefersDarkScreen = UserDefaults.standard.bool(forKey: "cameraScreenDark")
+    @Published private var hasRemotePreview = false
+    var screenDark: Bool { prefersDarkScreen || (fieldPowerSaver && hasRemotePreview) }
 
     func setScreenDark(_ on: Bool) {
-        guard on != screenDark else { return }
-        screenDark = on
+        if !on && hasRemotePreview && fieldPowerSaver { setFieldPowerSaver(false) }
+        guard on != prefersDarkScreen else { return }
+        prefersDarkScreen = on
         UserDefaults.standard.set(on, forKey: "cameraScreenDark")
         CaptureDiagnostics.mark("camera phone screen \(on ? "off (dark)" : "on"), from the \(commandSource)")
+    }
+
+    /// Manual changes last for this session. The automatic threshold is saved on the camera phone.
+    @Published private(set) var fieldPowerSaver = false
+    @Published private(set) var fieldPowerThreshold = UserDefaults.standard.integer(forKey: CameraModel.fieldPowerThresholdKey)
+    static let fieldPowerThresholds = [0, 10, 15, 20, 25, 30, 40, 50]
+    private static let fieldPowerThresholdKey = "fieldPowerThreshold"
+    private var manualFieldPowerSaver: Bool?
+    private var unpluggedBatteryLevel: Int?
+
+    func setFieldPowerSaver(_ on: Bool) {
+        manualFieldPowerSaver = on || automaticallySavesPower ? on : nil
+        refreshFieldPowerSaver()
+    }
+
+    func setFieldPowerThreshold(_ percent: Int) {
+        guard Self.fieldPowerThresholds.contains(percent), percent != fieldPowerThreshold else { return }
+        fieldPowerThreshold = percent
+        UserDefaults.standard.set(percent, forKey: Self.fieldPowerThresholdKey)
+        manualFieldPowerSaver = nil
+        refreshFieldPowerSaver()
+    }
+
+    private var automaticallySavesPower: Bool {
+        guard fieldPowerThreshold > 0, let unpluggedBatteryLevel else { return false }
+        return unpluggedBatteryLevel <= fieldPowerThreshold
+    }
+
+    private func refreshFieldPowerSaver() {
+        let enabled = manualFieldPowerSaver ?? automaticallySavesPower
+        guard enabled != fieldPowerSaver else { return }
+        fieldPowerSaver = enabled
+        frameQueue.async { self.framePowerSaver = enabled }
+        CaptureDiagnostics.mark("field power saver \(enabled ? "on (Original preview, remote up to 6 fps)" : "off")")
     }
 
     /// Bright view: the live pictures on both phones brightened by this many stops (0 = off). Never the photos.
@@ -237,9 +274,16 @@ final class CameraModel: NSObject, ObservableObject {
         frameQueue.async { self.streamEnhanced = on }
         CaptureDiagnostics.mark("live view choice: \(on ? "Enhanced" : "Original") (both phones), from the \(commandSource)")
     }
-    @MainActor private(set) lazy var warningMonitor = DeviceWarningMonitor { [weak self] list in
+    @MainActor private(set) lazy var warningMonitor = DeviceWarningMonitor(onChange: { [weak self] list in
         self?.warnings = list
-    }
+    }, onUnpluggedBattery: { [weak self] level in
+        guard let self else { return }
+        self.unpluggedBatteryLevel = level
+        if self.manualFieldPowerSaver == false && !self.automaticallySavesPower {
+            self.manualFieldPowerSaver = nil
+        }
+        self.refreshFieldPowerSaver()
+    })
     /// Brightness histogram + blown-highlight mask (only while exposure warnings are on).
     @Published var exposure: ExposureAnalysis?
     /// The eyepiece's image circle in the live picture, when there is one (EyepieceRing.swift). Main.
@@ -325,6 +369,7 @@ final class CameraModel: NSObject, ObservableObject {
     private let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
+    private var framePowerSaver = false
     private var streamLoupe = false
     /// Where the remote's loupe is (frameQueue); the centre for a remote on an older build.
     private var streamLoupeArea = LoupeArea.centre
@@ -3364,10 +3409,12 @@ final class CameraModel: NSObject, ObservableObject {
             isCapturing: isCapturing || savesFull,
             message: message,
             warnings: warnings,
-            viewEnhanced: viewEnhanced,
+            viewEnhanced: viewEnhanced && !fieldPowerSaver,
             viewEnhancementPaused: viewEnhancementPaused,
             nightMode: nightMode,
             screenDark: screenDark,
+            fieldPowerSaver: fieldPowerSaver,
+            fieldPowerThreshold: fieldPowerThreshold,
             setups: setupsState,
             loupeAreaSupported: true,
             controlsReadback: controlsReadback,
@@ -3385,7 +3432,7 @@ final class CameraModel: NSObject, ObservableObject {
                                             highSpeedBurst: FrameBurstSettings.highSpeedBurst),
             luckyTarget: luckyTarget,
             focusReading: focusReading,
-            viewBoost: viewBoost,
+            viewBoost: fieldPowerSaver ? 0 : viewBoost,
             darkFrame: darkFrame,
             darkFramesSupported: true,
             darkProgress: darkProgress,
@@ -3508,6 +3555,8 @@ final class CameraModel: NSObject, ObservableObject {
         case .setPreviewEnhanced(let on): setViewEnhanced(on)
         case .setNightMode(let on): setNightMode(on)
         case .setScreenDark(let on): setScreenDark(on)
+        case .setFieldPowerSaver(let on): setFieldPowerSaver(on)
+        case .setFieldPowerThreshold(let percent): setFieldPowerThreshold(percent)
         case .setups(let action):
             switch action {
             case .loadConfiguration, .selectFraming:
@@ -3583,6 +3632,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Start or stop streaming the live picture to a connected remote.
     func setStreaming(_ on: Bool) {
+        if hasRemotePreview != on { hasRemotePreview = on }
         if !on, scopeFocusOwner == .remote { stopScopeFocus(source: "remote disconnected") }
         frameQueue.async {
             self.streamEnabled = on
@@ -3720,9 +3770,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             let thermal = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
             if thermal != frameThermal {
                 let paused = Self.pausesViewEnhancement(thermal)
-                let (local, stream) = Self.liveRates(thermal: thermal, recording: recordingActive)
+                let (local, stream) = Self.liveRates(thermal: thermal, recording: recordingActive, fieldPowerSaver: framePowerSaver)
                 CaptureDiagnostics.mark(String(format: "live view: thermal %@ -> enhanced views %@, adjusted live view %.0f fps, remote stream %.0f fps",
-                                               Self.thermalName(thermal), paused ? "PAUSED (photos still adjusted)" : "allowed",
+                                               Self.thermalName(thermal), paused || framePowerSaver ? "PAUSED (photos still adjusted)" : "allowed",
                                                local, stream))
                 frameThermal = thermal
                 DispatchQueue.main.async {
@@ -3731,11 +3781,11 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
         let hot = Self.pausesViewEnhancement(frameThermal)
-        let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive)
+        let (localFPS, streamFPS) = Self.liveRates(thermal: frameThermal, recording: recordingActive, fieldPowerSaver: framePowerSaver)
         let wantDetect = scopeFocusFrames == nil && detectSensitivity != .off && now >= detectCooldownUntil
             && now.timeIntervalSince(lastDetect) >= Self.detectInterval
         let wantAnalysis = analysisEnabled && now.timeIntervalSince(lastAnalysis) >= Self.analysisInterval
-        let wantLocal = localEnhanced && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
+        let wantLocal = localEnhanced && !framePowerSaver && !hot && localFrameSink != nil && (!framePicture.isNeutral || frameBoost > 0)
             && now.timeIntervalSince(lastLocalFrame) >= 1.0 / localFPS
         let sinceLast = now.timeIntervalSince(lastFrameSent)
         let wantStream = streamEnabled && frameSink != nil
@@ -3939,7 +3989,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         image = image
             .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        if streamEnhanced && !hot {
+        if streamEnhanced && !framePowerSaver && !hot {
             var black: HazeFilter.BlackLevels?
             if framePicture.haze != .off {
                 if let cached = streamHazeBlack, cached.loupe == streamLoupe,
@@ -3953,7 +4003,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
             image = PictureFilter.apply(image, settings: framePicture, context: ciContext, hazeBlack: black)
         }
-        if frameBoost > 0 && !hot { image = BrightView.apply(image, stops: frameBoost) }
+        if frameBoost > 0 && !framePowerSaver && !hot { image = BrightView.apply(image, stops: frameBoost) }
         guard let colourSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let jpeg = ciContext.jpegRepresentation(
                 of: image, colorSpace: colourSpace,
@@ -3984,13 +4034,15 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
     /// Frame-rate caps (adjusted live view, remote stream) for the phone's temperature; a hot
     /// phone also sends the remote fewer frames. The plain camera preview is unaffected.
-    static func liveRates(thermal: ProcessInfo.ThermalState, recording: Bool) -> (local: Double, stream: Double) {
+    static func liveRates(thermal: ProcessInfo.ThermalState, recording: Bool, fieldPowerSaver: Bool = false) -> (local: Double, stream: Double) {
         let local = recording ? localRecordingFPS : localMaxFPS
+        let stream: Double
         switch thermal {
-        case .critical: return (local, 4)
-        case .serious: return (local, 8)
-        default: return (local, streamMaxFPS)
+        case .critical: stream = 4
+        case .serious: stream = 8
+        default: stream = streamMaxFPS
         }
+        return (local, fieldPowerSaver ? min(stream, 6) : stream)
     }
 }
 

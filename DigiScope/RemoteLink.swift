@@ -105,6 +105,9 @@ enum RemoteCommand: Codable, Equatable {
     case setNightMode(Bool)
     /// Camera phone's screen off (black, lowest brightness) to save battery; the camera keeps working.
     case setScreenDark(Bool)
+    /// Conserve power on the camera phone for the current session.
+    case setFieldPowerSaver(Bool)
+    case setFieldPowerThreshold(Int)
     /// Saved framings and configurations: save, load, rename, delete, select (Setups.swift).
     case setups(SetupAction)
     /// Diagnostics only (-diagRemoteControlsTest): a controls-test step starts (check false) or is
@@ -211,6 +214,9 @@ struct RemoteState: Codable, Equatable {
     var nightMode: Bool
     /// The camera phone's screen is off (black) to save battery; set from either phone.
     var screenDark: Bool
+    /// Nil for a camera on an older build.
+    var fieldPowerSaver: Bool? = nil
+    var fieldPowerThreshold: Int? = nil
     /// Saved framings and configurations, held by the camera phone. Optional: a camera phone on
     /// an older build sends none, and the remote says so instead of failing to read the state.
     var setups: SetupsState? = nil

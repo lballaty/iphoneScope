@@ -180,6 +180,7 @@ extension RemoteState {
 final class DeviceWarningMonitor {
     private let log = Logger(subsystem: "DigiScope", category: "warnings")
     private let onChange: ([DeviceWarning]) -> Void
+    private let onUnpluggedBattery: (Int?) -> Void
     private var current: [String: DeviceWarning] = [:]
     private var observers: [NSObjectProtocol] = []
     private var storageTimer: Timer?
@@ -187,8 +188,9 @@ final class DeviceWarningMonitor {
     /// Display order: red before amber, then by kind.
     private static let order = ["camera", "save", "thermal", "battery", "storage", "videoFrames", "dark", "slowView"]
 
-    init(onChange: @escaping ([DeviceWarning]) -> Void) {
+    init(onChange: @escaping ([DeviceWarning]) -> Void, onUnpluggedBattery: @escaping (Int?) -> Void) {
         self.onChange = onChange
+        self.onUnpluggedBattery = onUnpluggedBattery
     }
 
     func start() {
@@ -242,6 +244,7 @@ final class DeviceWarningMonitor {
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
         let charging = CaptureDiagnostics.fakeBattery == nil
             && (device.batteryState == .charging || device.batteryState == .full)
+        onUnpluggedBattery(level >= 0 && !charging ? Int((level * 100).rounded()) : nil)
         // "Camera phone" so the remote, which also watches its own battery, can tell them apart.
         if let warning = DeviceWarning.battery(id: "battery", label: LocalizedStringResource("Camera phone battery", comment: "Battery warning: the camera phone's battery"), level: level,
                                                charging: charging, tips: DeviceWarning.cameraBatteryTips) {

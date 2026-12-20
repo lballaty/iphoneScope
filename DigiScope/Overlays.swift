@@ -13,6 +13,19 @@
 
 import SwiftUI
 
+struct FieldPowerThresholdPicker: View {
+    @Binding var percent: Int
+
+    var body: some View {
+        Picker("Auto power saver at", selection: $percent) {
+            Text("Off").tag(0)
+            ForEach(CameraModel.fieldPowerThresholds.dropFirst(), id: \.self) { value in
+                Text(verbatim: (Double(value) / 100).formatted(.percent)).tag(value)
+            }
+        }
+    }
+}
+
 /// The status row (warnings, shake dot, REC, ARMED, Enhanced/Original chip, Repeat progress), the same
 /// on the camera and the remote phone. Normally it sits in the strip **below** the photo, one line
 /// (`inline`), so nothing covers the photo (operator 2026-12-11 23:34–23:35). In full screen, where there
@@ -83,7 +96,11 @@ struct PictureStatusRow: View {
                        : "Motion trigger paused: whole picture moved")
                     : "Motion trigger armed")
         }
-        if showEnhanced && !state.picture.isNeutral {
+        if state.fieldPowerSaver == true {
+            Image(systemName: "leaf.fill")
+                .accessibilityLabel("Field power saver")
+                .accessibilityIdentifier("fieldPowerSaver.active")
+        } else if showEnhanced && !state.picture.isNeutral {
             EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
                              onToggle: onToggleEnhanced)
                 .photoOverlay("Enhanced chip")
