@@ -22,6 +22,8 @@ For authorized justScope changes, work in the existing development checkout for 
 
 Preserve other agents' edits and commit coherent increments. Follow the shared-device schedule and agreed handback. Existing real-answer approvals and external release gates apply.
 
+Use this workflow during private use. Revisit it with the operator after public deployment and continue under the existing workflow until the operator agrees to a change.
+
 ## Released and in testing
 
 | Build | State | Contents |
