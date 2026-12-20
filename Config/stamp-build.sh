@@ -1,4 +1,9 @@
 #!/bin/sh
+# File: Config/stamp-build.sh
+# Description: Captures source metadata and validates the bundled notes before stamping the built app.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Codex (iPhoneScope fleet lead)
+# Created: 2026-12-20
+
 set -eu
 
 revision_file="$TARGET_TEMP_DIR/justscope-source-revision.txt"

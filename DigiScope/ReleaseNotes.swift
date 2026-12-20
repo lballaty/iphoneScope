@@ -1,3 +1,8 @@
+// File: DigiScope/ReleaseNotes.swift
+// Description: Loads the offline release history shown in About on each device.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Codex (iPhoneScope fleet lead)
+// Created: 2026-12-20
+
 import Foundation
 
 struct ReleaseNotes: Decodable, Identifiable {

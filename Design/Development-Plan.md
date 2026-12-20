@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-17
-**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17): Build 6 on the iPhone 13 and this Mac; Mac menu name fix; old branches and worktrees cleaned up
+**Last Updated:** 2026-12-20
+**Last Updated By:** Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
