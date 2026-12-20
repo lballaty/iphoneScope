@@ -1057,7 +1057,17 @@ extension RemoteLink: MCSessionDelegate {
                 if self.remoteState?.screenDark != state.screenDark || self.remoteState?.nightMode != state.nightMode {
                     CaptureDiagnostics.mark("link state: camera phone screen \(state.screenDark ? "off" : "on"), night mode \(state.nightMode ? "on" : "off")")
                 }
+                let previousStep = self.remoteState?.controlsReadback?.step
                 self.remoteState = state
+                // SwiftUI can coalesce state changes between renders. Record each test step as its
+                // packet arrives, then sample the state exposed to the remote one second later.
+                if let step = state.controlsReadback?.step, step != previousStep {
+                    CaptureDiagnostics.mark("controls test step \(step): remote received the readback; remote shows \(Self.controlsSummary(state)); \(ControlsTest.appSummary(state))")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                        guard let now = self?.remoteState else { return }
+                        CaptureDiagnostics.mark("controls test step \(step): remote shows after 1 s \(Self.controlsSummary(now)); \(ControlsTest.appSummary(now))")
+                    }
+                }
             }
         }
     }

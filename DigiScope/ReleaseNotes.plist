@@ -12,6 +12,7 @@
             <string>About shows the exact source revision and includes release notes for this update and earlier builds.</string>
             <string>Fit to eyepiece is available from the camera phone and its remote. It crops out the dark rim, and automatic exposure can meter the picture inside the ring.</string>
             <string>Fixed dropped taps in the three-dot and Settings menus while the live preview updates.</string>
+            <string>Improved diagnostics for control updates that reach the remote while its screen is updating.</string>
             <string>Added photo naming and albums, quick access to pinned settings, and pinch gestures for zoom and focus.</string>
             <string>Send diagnostics opens a share sheet when Mail is unavailable and lets you add an optional note.</string>
         </array>

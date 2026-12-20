@@ -304,16 +304,6 @@ struct RemoteScreen: View {
                 noteIfCameraCannotMoveLoupe()
             }
         }
-        .onChange(of: link.remoteState?.controlsReadback?.step) { _, step in
-            // A test step was checked on the camera phone (driven from either phone): log what this
-            // remote shows then and 1 s later, so both phones' logs can be compared step by step.
-            guard let step, let state = link.remoteState else { return }
-            CaptureDiagnostics.mark("controls test step \(step): remote received the readback; remote shows \(RemoteLink.controlsSummary(state)); \(ControlsTest.appSummary(state))")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                guard let now = link.remoteState else { return }
-                CaptureDiagnostics.mark("controls test step \(step): remote shows after 1 s \(RemoteLink.controlsSummary(now)); \(ControlsTest.appSummary(now))")
-            }
-        }
         .onChange(of: link.remoteState.flatMap { $0.isFocusLocked ? $0.lensPosition : nil }) { _, lens in
             // Asked/reached pair on this side too: "link sent setLensPosition(asked)" above, and
             // here the lens position the camera reports reaching (shown on this screen). A step that
