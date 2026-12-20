@@ -63,9 +63,20 @@ struct AboutView: View {
                             Text("Unknown").accessibilityIdentifier("about.date")
                         }
                     }
+                    LabeledContent("Revision") {
+                        if let revision = info.revision {
+                            Text(verbatim: revision).accessibilityIdentifier("about.revision")
+                        } else {
+                            Text("Unknown").accessibilityIdentifier("about.revision")
+                        }
+                    }
                 }
                 Section {
-                    Text("Quote the version and build when reporting a problem. Send diagnostics in the ⋯ menu includes them.")
+                    NavigationLink("Release Notes") {
+                        ReleaseNotesView()
+                    }
+                    .accessibilityIdentifier("about.releaseNotes")
+                    Text("Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -81,5 +92,26 @@ struct AboutView: View {
             CaptureDiagnostics.mark("about opened (\(openedFrom)): \(info.logText)",
                                     level: info.buildDate == nil ? .warning : .info)
         }
+    }
+}
+
+private struct ReleaseNotesView: View {
+    var body: some View {
+        List {
+            if ReleaseNotes.history.isEmpty {
+                Text("Release notes are unavailable.")
+            }
+            ForEach(ReleaseNotes.history) { release in
+                Section {
+                    ForEach(release.changes.indices, id: \.self) { index in
+                        Text(verbatim: release.changes[index])
+                            .accessibilityIdentifier("releaseNotes.\(release.build).\(index)")
+                    }
+                } header: {
+                    Text(verbatim: release.id)
+                }
+            }
+        }
+        .navigationTitle("Release Notes")
     }
 }

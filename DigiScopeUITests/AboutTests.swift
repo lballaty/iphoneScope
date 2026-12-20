@@ -45,12 +45,22 @@ final class AboutTests: XCTestCase {
         let version = value("about.version", title: "Version")
         let build = value("about.build", title: "Build")
         let date = value("about.date", title: "Built")
+        let revision = value("about.revision", title: "Revision")
         print("UISIM about: version \(version), build \(build), built \(date)")
         XCTAssertTrue(matches(version, #"^\d+(\.\d+){1,2}$"#), "version \"\(version)\"")
         XCTAssertTrue(matches(build, #"^\d+$"#), "build \"\(build)\"")
         XCTAssertTrue(matches(date, #"^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$"#),
-                      "build date \"\(date)\": the build was not stamped (Stamp build date phase)")
+                      "build date \"\(date)\": the build was not stamped")
+        XCTAssertTrue(matches(revision, #"^[0-9a-f]{12,}(-dirty)?$"#), "revision \"\(revision)\"")
 
+        let releaseNotes = app.descendants(matching: .any)["about.releaseNotes"].firstMatch
+        if !releaseNotes.isHittable { app.swipeUp() }
+        XCTAssertTrue(releaseNotes.waitForExistence(timeout: 5), "Release Notes from About")
+        releaseNotes.tap()
+        XCTAssertTrue(app.staticTexts["releaseNotes.\(build).0"].waitForExistence(timeout: 5),
+                      "notes for the installed version and build")
+
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["about.done"].firstMatch.tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "back on the screen after Done")
     }

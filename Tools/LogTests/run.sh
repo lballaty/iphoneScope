@@ -26,7 +26,7 @@ for name source test mode in \
   "shutter dispatch rules (pre-capture never holds a press)" ShutterRules.swift ShutterRulesTests.swift library \
   "timelapse writer (error codes, bounded finish, H.264 retry)" TimelapseWriter.swift TimelapseWriterTests.swift library \
   "test-photo record" TestPhotoRecord.swift TestPhotoRecordTests.swift library \
-  "app version and build date (About)" AppVersion.swift AppVersionTests.swift library; do
+  "app version and release notes (About)" AppVersion.swift+ReleaseNotes.swift AppVersionTests.swift library; do
   # Several app files are joined with "+".
   srcs=("${(@s:+:)source}"); paths=(); missing=0
   for s in $srcs; do paths+=("$APP/$s"); [[ -f "$APP/$s" ]] || missing=1; done
@@ -38,6 +38,10 @@ for name source test mode in \
   echo "== $name"
   flags=(); [[ $mode == library ]] && flags=(-parse-as-library)
   xcrun swiftc -O $flags $paths "$HERE/$test" -o "$DIR/${source%.swift}-test" || exit 2
-  "$DIR/${source%.swift}-test" || rc=1
+  if [[ $source == AppVersion.swift ]]; then
+    "$DIR/${source%.swift}-test" "$APP/ReleaseNotes.plist" || rc=1
+  else
+    "$DIR/${source%.swift}-test" || rc=1
+  fi
 done
 exit $rc

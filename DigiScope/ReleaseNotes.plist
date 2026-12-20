@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+    <dict>
+        <key>version</key>
+        <string>1.0.1</string>
+        <key>build</key>
+        <string>7</string>
+        <key>changes</key>
+        <array>
+            <string>About shows the exact source revision and includes release notes for this update and earlier builds.</string>
+            <string>Fit to eyepiece is available from the camera phone and its remote. It crops out the dark rim, and automatic exposure can meter the picture inside the ring.</string>
+            <string>Fixed dropped taps in the three-dot and Settings menus while the live preview updates.</string>
+            <string>Added photo naming and albums, quick access to pinned settings, and pinch gestures for zoom and focus.</string>
+            <string>Send diagnostics opens a share sheet when Mail is unavailable and lets you add an optional note.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.0</string>
+        <key>build</key>
+        <string>6</string>
+        <key>changes</key>
+        <array>
+            <string>Added in-app photo review and editing, the Mac app and the local assistant connector.</string>
+            <string>Added focus peaking, a scope focus helper and edge protection. Fixed the Mac menu bar app name.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.0</string>
+        <key>build</key>
+        <string>5</string>
+        <key>changes</key>
+        <array>
+            <string>Added astronomy capture tools and Siri controls.</string>
+            <string>Added optional capture location, direction and elevation in photos.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.0</string>
+        <key>build</key>
+        <string>4</string>
+        <key>changes</key>
+        <array>
+            <string>Added a movable loupe and improved capture controls and camera-to-remote operation.</string>
+            <string>Fixed the enlarged loupe preview intercepting taps and covering controls for VoiceOver.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.0</string>
+        <key>build</key>
+        <string>3</string>
+        <key>changes</key>
+        <array>
+            <string>Fixed a RAW capture crash while zoomed and skipped frames at the start of video.</string>
+            <string>Added saved framings and configurations and improved settings restoration, iPad orientation and hot-phone handling.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.0</string>
+        <key>build</key>
+        <string>2</string>
+        <key>changes</key>
+        <array>
+            <string>This development build was superseded before beta testing.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.0</string>
+        <key>build</key>
+        <string>1</string>
+        <key>changes</key>
+        <array>
+            <string>First TestFlight build for shooting through a scope with an iPhone camera and a second device as the remote.</string>
+        </array>
+    </dict>
+</array>
+</plist>

@@ -26,12 +26,20 @@ struct AppVersionTests {
         check("short form as App Store Connect shows it", stamped.short == "1.0 (5)", stamped.short)
         check("log form carries the date", stamped.logText == "1.0 (5), built 2026-12-16 21:40 UTC", stamped.logText)
 
+        let revised = AppVersion(info: ["CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "7",
+                                        AppVersion.buildDateKey: "2026-12-20 12:05 UTC",
+                                        AppVersion.revisionKey: "  abcdef012345-dirty  "])
+        check("revision is trimmed and dirty state preserved", revised.revision == "abcdef012345-dirty")
+        check("diagnostics identify the revision", revised.logText ==
+              "1.0.1 (7), built 2026-12-20 12:05 UTC, revision abcdef012345-dirty", revised.logText)
+
         let unstamped = AppVersion(info: ["CFBundleShortVersionString": "1.0", "CFBundleVersion": "5"])
         check("no stamp: no date", unstamped.buildDate == nil)
         check("no stamp: log says date unknown", unstamped.logText == "1.0 (5), built date unknown", unstamped.logText)
 
         let blank = AppVersion(info: ["CFBundleShortVersionString": "1.0", "CFBundleVersion": "5", AppVersion.buildDateKey: "  "])
         check("blank stamp counts as none", blank.buildDate == nil)
+        check("blank revision counts as none", AppVersion(info: [AppVersion.revisionKey: " \n"]).revision == nil)
 
         let empty = AppVersion(info: [:])
         check("empty Info.plist: question marks, not a crash", empty.short == "? (?)", empty.short)
@@ -46,6 +54,25 @@ struct AppVersionTests {
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd HH:mm 'UTC'"
         check("a stamp written now has the form", AppVersion.isStampForm(f.string(from: Date())))
+
+        if let notesPath = CommandLine.arguments.dropFirst().first {
+            do {
+                let notes = try ReleaseNotes.decode(Data(contentsOf: URL(fileURLWithPath: notesPath)))
+                let builds = notes.compactMap { Int($0.build) }
+                check("release notes are nonempty with strictly descending build numbers",
+                      !notes.isEmpty && builds.count == notes.count &&
+                      zip(builds, builds.dropFirst()).allSatisfy { $0.0 > $0.1 })
+                check("each release has a version and nonblank changes",
+                      notes.allSatisfy { note in
+                          !note.version.isEmpty && !note.changes.isEmpty &&
+                          note.changes.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                      })
+            } catch {
+                check("read the shipped release notes", false, String(describing: error))
+            }
+        } else {
+            check("release notes file was supplied", false)
+        }
 
         print(failures == 0 ? "app version: all PASS" : "app version: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)

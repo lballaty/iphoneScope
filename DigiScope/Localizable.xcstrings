@@ -10013,6 +10013,7 @@
       }
     },
     "Quote the version and build when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10034,6 +10035,7 @@
         }
       }
     },
+    "Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {},
     "RAW" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -10535,6 +10537,8 @@
         }
       }
     },
+    "Release Notes" : {},
+    "Release notes are unavailable." : {},
     "Reload" : {
       "localizations" : {
         "cs" : {
@@ -11088,6 +11092,7 @@
         }
       }
     },
+    "Revision" : {},
     "Right" : {
       "localizations" : {
         "cs" : {
