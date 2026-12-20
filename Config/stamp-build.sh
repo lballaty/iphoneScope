@@ -1,6 +1,23 @@
 #!/bin/sh
 set -eu
 
+revision_file="$TARGET_TEMP_DIR/justscope-source-revision.txt"
+
+# Scheme pre-action. Export a small input for the sandboxed build phase.
+if [ "${1:-}" = capture-revision ]; then
+    revision=
+    if source_revision=$(git -C "$SRCROOT" rev-parse --short=12 HEAD 2>/dev/null) &&
+       source_status=$(GIT_OPTIONAL_LOCKS=0 git -C "$SRCROOT" status --porcelain --untracked-files=normal 2>/dev/null); then
+        revision="$source_revision"
+        if [ -n "$source_status" ]; then
+            revision="$revision-dirty"
+        fi
+    fi
+    mkdir -p "$TARGET_TEMP_DIR"
+    printf '%s\n' "$revision" > "$revision_file"
+    exit 0
+fi
+
 plist="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
 notes="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ReleaseNotes.plist"
 buddy=/usr/libexec/PlistBuddy
@@ -20,13 +37,8 @@ stamp=$(date -u '+%Y-%m-%d %H:%M UTC')
 "$buddy" -c "Add :JustScopeBuildDate string $stamp" "$plist"
 
 "$buddy" -c 'Delete :JustScopeRevision' "$plist" 2>/dev/null || true
-if revision=$(git -C "$SRCROOT" rev-parse --short=12 HEAD 2>/dev/null); then
-    if source_status=$(GIT_OPTIONAL_LOCKS=0 git -C "$SRCROOT" status --porcelain --untracked-files=normal 2>/dev/null); then
-        if [ -n "$source_status" ]; then
-            revision="$revision-dirty"
-        fi
-        "$buddy" -c "Add :JustScopeRevision string $revision" "$plist"
-    fi
+if [ -s "$revision_file" ] && read -r revision < "$revision_file" && [ -n "$revision" ]; then
+    "$buddy" -c "Add :JustScopeRevision string $revision" "$plist"
 fi
 
 printf '%s\n' "$stamp" > "$DERIVED_FILE_DIR/build-date-stamp.txt"
