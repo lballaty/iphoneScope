@@ -8,8 +8,9 @@ checks, and what to do when something fails.
 **Last Updated:** 2026-12-12
 **Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): steadiness.sh (picture movement meter)
 
-The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote,
-both wired to the Mac. Everything is driven from the Mac. The devices are left as they were found.
+The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote.
+The Mac can use a wired or paired local-network connection. Confirm that Core Device can reach both test
+devices before starting. The devices are left as they were found.
 
 ## Before the first run
 
@@ -34,6 +35,9 @@ Options:
 
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
 checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
+
+Set `JUSTSCOPE_TEST_CAMERA_ID` or `JUSTSCOPE_TEST_REMOTE_ID` for one run to use an assigned device without
+changing the checkout's default device configuration.
 
 Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS/FAIL line per part),
 `run.log`, each device's pulled log, and the preferences before and after.

@@ -15,7 +15,9 @@ if [[ ! -f "$HERE/config.local.sh" ]]; then
   exit 2
 fi
 source "$HERE/config.local.sh"
-C="$CAMERA_ID"; R="$REMOTE_ID"; B="$BUNDLE_ID"
+C="${JUSTSCOPE_TEST_CAMERA_ID:-$CAMERA_ID}"
+R="${JUSTSCOPE_TEST_REMOTE_ID:-$REMOTE_ID}"
+B="$BUNDLE_ID"
 APP="$DERIVED_DATA/Build/Products/Release-iphoneos/DigiScope.app"
 OUT="${OUT:-$RESULTS_DIR/run-$(date -u +%Y%m%d-%H%M%S)}"
 mkdir -p "$OUT"
