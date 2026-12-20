@@ -190,8 +190,8 @@ def main():
     remote_ignored = [e["event"] for e in remote if e["event"].startswith("shutter press ignored")]
     if remote_ignored:
         report.append(f"remote shutter presses ignored while waiting for the camera: {len(remote_ignored)}")
-    results = [e["event"] for e in cam + remote if "): step " in e.get("event", "") and ("PASS" in e["event"] or "FAIL" in e["event"])]
-    test_fails = [x for x in results if " FAIL" in x and "-fast-" in x or (" FAIL" in x and "repeat-3" in x)]
+    failed_step = re.compile(r"^controls test \((?:remote|camera phone)\): step \S+ FAIL\b")
+    test_fails = [e["event"] for e in cam + remote if failed_step.match(e.get("event", ""))]
     print(f"fast shutter: {len(problems)} log problem(s), {len(test_fails)} test step FAIL(s); photos added to Photos: {added}")
     for line in report + problems + test_fails:
         print(line)

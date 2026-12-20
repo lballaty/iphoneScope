@@ -129,11 +129,22 @@ struct SetupsSheet: View {
     @State private var confirmDeleteConfiguration: String?
     @State private var confirmDeleteFraming: String?
 
+    private struct ConfigurationRowID: Hashable {
+        let name: String
+    }
+
     var body: some View {
         NavigationStack {
             Group {
                 if let state {
-                    list(state)
+                    ScrollViewReader { proxy in
+                        list(state)
+                            .onAppear {
+                                ControlProbe.handler("Scroll to configuration") { (name: String) in
+                                    proxy.scrollTo(ConfigurationRowID(name: name), anchor: .center)
+                                }
+                            }
+                    }
                 } else {
                     Text("The camera phone runs an older version of justScope without saved settings. Update it to use framings and configurations.")
                         .multilineTextAlignment(.center)
@@ -262,6 +273,7 @@ struct SetupsSheet: View {
             Section {
                 ForEach(s.configurations) { config in
                     configurationRow(config, s)
+                        .id(ConfigurationRowID(name: config.name))
                 }
                 Button("Save current settings as new…", systemImage: "square.and.arrow.down") {
                     askingNewConfiguration = true

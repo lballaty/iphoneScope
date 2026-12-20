@@ -224,6 +224,8 @@ final class ControlsTest {
     static var layoutOnly: Bool { UserDefaults.standard.bool(forKey: "diagLayoutOnly") }
     /// -diagScopeFocusOnly YES with either controls-test flag.
     static var scopeFocusOnly: Bool { UserDefaults.standard.bool(forKey: "diagScopeFocusOnly") }
+    /// -diagTapSettingsOnly YES with either controls-test flag.
+    static var tapSettingsOnly: Bool { UserDefaults.standard.bool(forKey: "diagTapSettingsOnly") }
     private static var started = false
 
     static func startIfRequested(_ driver: Driver, requested: Bool) {
@@ -276,6 +278,11 @@ final class ControlsTest {
     }
 
     private func value(_ name: String) -> Any? { ControlProbe.entries[name]?.get?() }
+
+    private func loadConfigurationThroughSettings(_ name: String) async -> String? {
+        if let error = await gesture("Scroll to configuration", name) { return error }
+        return await tap("Load \(name)")
+    }
 
     private func gesture<T>(_ name: String, _ arg: T) async -> String? {
         guard let e = await entry(name), let h = e.handler else { return "gesture “\(name)” not on screen" }
@@ -538,6 +545,8 @@ final class ControlsTest {
             await scopeFocusSteps()
         } else if Self.layoutOnly {
             await overlaySteps()
+        } else if Self.tapSettingsOnly {
+            await tapSettingSteps(initial)
         } else if Self.shutterOnly {
             await fastShutterSteps(initial)
             if !Self.giveUpRun { await tapSettingSteps(initial) }
@@ -1210,7 +1219,7 @@ final class ControlsTest {
         await step("tap-choose-focus-only-for-configuration") { await self.chooseTap(TapAction.focusOnly) } expect: { c in
             [Self.same("tap setting", .focusOnly, c.cam?.tapAction)]
         }
-        let name = "Tap test"
+        let name = "Tap test \(UUID().uuidString.prefix(8))"
         log("saving configuration “\(name)” with Tap = Focus only (deleted afterwards)")
         d.send(.setups(.saveConfigurationAsNew(name: name)))
         await sleep(1.5)
@@ -1221,7 +1230,7 @@ final class ControlsTest {
             await step("tap-configuration-load") { err }
         } else {
             await sleep(1.5)
-            await step("tap-configuration-load", settle: 2.0) { await self.tap("Load \(name)") } expect: { c in
+            await step("tap-configuration-load", settle: 2.0) { await self.loadConfigurationThroughSettings(name) } expect: { c in
                 [Self.same("tap setting from the configuration", .focusOnly, c.cam?.tapAction)]
             }
             _ = await tap("Setups done")
@@ -1458,7 +1467,7 @@ final class ControlsTest {
             await step("setups-load") { "SKIP – the camera phone's build has no setups" }
             return
         }
-        let name = "Controls test"
+        let name = "Controls test \(UUID().uuidString.prefix(8))"
         log("saving the current settings as “\(name)” to load (loading it changes nothing), deleted afterwards; the user's configurations are not loaded")
         d.send(.setups(.saveConfigurationAsNew(name: name)))
         await sleep(1.5)
@@ -1471,7 +1480,7 @@ final class ControlsTest {
             return
         }
         await sleep(1.5)
-        await step("setups-load", settle: 2.0) { await self.tap("Load \(name)") } expect: { c in
+        await step("setups-load", settle: 2.0) { await self.loadConfigurationThroughSettings(name) } expect: { c in
             [Self.same("configuration selected", name, c.cam?.setups?.selectedConfiguration),
              Self.same("configuration unchanged after load", false, c.cam?.setups?.configurationChanged)]
         }
