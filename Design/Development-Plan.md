@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-17
-**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17): Build 6 on the iPhone 13 and this Mac; Mac menu name fix; old branches and worktrees cleaned up
+**Last Updated:** 2026-12-20
+**Last Updated By:** Codex (iPhoneScope fleet lead, operator direction on 2026-12-20)
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -15,6 +15,12 @@ Rules for every build:
 - Devices are returned to the state they were found in.
 - Defects found are fixed right away.
 - Every TestFlight or App Store upload, and every directory submission, needs the operator's explicit OK.
+
+### Working on the installed app
+
+For authorized justScope changes, work in the existing development checkout for the assigned feature or release. Run the required checks, then rebuild and reload the operator's installed development app on the assigned device when the change needs it. Verify the changed behavior directly there and record the checkout, installed revision, and observed result. Use one build and verification run when that covers the required checks. Avoid creating a parallel copy or repeating a run solely for isolation.
+
+Preserve other agents' edits and commit coherent increments. Follow the shared-device schedule and agreed handback. Existing real-answer approvals and external release gates apply.
 
 ## Released and in testing
 
