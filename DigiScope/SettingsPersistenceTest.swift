@@ -122,7 +122,18 @@ extension CameraModel {
             return
         }
         guard let domain = Bundle.main.bundleIdentifier else { return }
-        let saved = defaults.persistentDomain(forName: domain) ?? [:]
+        let saved: [String: Any]
+        if let encoded = defaults.string(forKey: "diagSettingsFoundState") {
+            guard let data = Data(base64Encoded: encoded),
+                  let found = try? PropertyListSerialization.propertyList(from: data, format: nil),
+                  let preferences = found as? [String: Any] else {
+                CaptureDiagnostics.mark("settings test: FAIL – could not read the pre-install settings snapshot", level: .error)
+                return
+            }
+            saved = preferences
+        } else {
+            saved = defaults.persistentDomain(forName: domain) ?? [:]
+        }
         var backup: [String: Any] = [Self.includesFrameBurst: true]
         for key in Self.savedKeys + Self.frameBurstKeys {
             if let value = saved[key] { backup[key] = value }

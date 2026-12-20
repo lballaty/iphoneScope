@@ -37,7 +37,19 @@ say "run-all: $ONLY; results in $OUT"
 require_unlocked
 
 # Found state, before anything is installed or launched.
-prefs "$C" "$OUT/found-camera.plist"; prefs "$R" "$OUT/found-remote.plist"
+prefs "$C" "$OUT/found-camera.plist" || { say "STOP: could not read the camera settings before installation"; exit 1; }
+prefs "$R" "$OUT/found-remote.plist" || { say "STOP: could not read the remote settings before installation"; exit 1; }
+if [[ -n ${JUSTSCOPE_TEST_CAMERA_BASELINE:-} ]]; then
+  # A previous run may have left a setting changed even after its restore.
+  if plutil -extract diagSettingsBackup xml1 -o - "$OUT/found-camera.plist" >/dev/null 2>&1; then
+    say "STOP: the camera already holds a settings backup"
+    exit 1
+  fi
+  plutil -lint "$JUSTSCOPE_TEST_CAMERA_BASELINE" >/dev/null || exit 1
+  cp "$OUT/found-camera.plist" "$OUT/before-baseline-override.plist" || exit 1
+  cp "$JUSTSCOPE_TEST_CAMERA_BASELINE" "$OUT/found-camera.plist" || exit 1
+  plutil -p "$OUT/found-camera.plist" > "$OUT/found-camera.plist.txt"
+fi
 crashes "$C" > "$OUT/crashes-camera-before.txt"; crashes "$R" > "$OUT/crashes-remote-before.txt"
 if grep -q diagSettingsBackup "$OUT/found-camera.plist.txt"; then
   say "NOTE: the camera phone already holds a settings backup from an earlier test: that backup is the user's"
@@ -51,7 +63,14 @@ xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configu
   -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
 install_app "$C" "$APP" camera
 install_app "$R" "$APP" remote
-cam settings_backup 8 -diagSettingsTest backup
+backup_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cam settings_backup 8 -diagSettingsTest backup -diagSettingsFoundState "$(base64 < "$OUT/found-camera.plist")"
+if ! pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-backup.jsonl" ||
+   ! log_since "$OUT/settings-backup.jsonl" "$backup_since" |
+     grep -qE 'settings test: (backed up the user|backup already there, kept)'; then
+  say "STOP: the camera did not confirm its settings backup"
+  exit 1
+fi
 # Parts that back up and restore on their own (logging, picture-checks, fastframes) take a fresh backup after
 # their restore when this is set, so the final restore below still has one.
 export DEVICE_SUITE=1

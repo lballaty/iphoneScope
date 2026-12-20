@@ -39,6 +39,10 @@ checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
 Set `JUSTSCOPE_TEST_CAMERA_ID` or `JUSTSCOPE_TEST_REMOTE_ID` for one run to use an assigned device without
 changing the checkout's default device configuration.
 
+The camera backs up the saved settings captured before installation. If an earlier run left a setting changed,
+set `JUSTSCOPE_TEST_CAMERA_BASELINE` to that run's original `found-camera.plist` to restore it during handback.
+An existing on-device backup takes precedence during a normal run.
+
 Results go to a new folder under `RESULTS_DIR`. It holds `results.txt` (one PASS/FAIL line per part),
 `run.log`, each device's pulled log, and the preferences before and after.
 
