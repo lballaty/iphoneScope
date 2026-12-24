@@ -120,6 +120,10 @@ def run(d):
     d.check("camera starts", ready)
     if not ready:
         return
+    night = [e["details"] for e in d.events() if e.get("event") == "setups.night_added"]
+    d.check("night configurations offered once at first launch, read back the same",
+            sorted(n["name"] for n in night) == sorted(["Moon", "Planets", "Stars", "Night scene"]) and all(n["selfCheck"] == "PASS" for n in night),
+            json.dumps(night))
     time.sleep(1.5)
     d.screenshot("01-start")
 
@@ -324,8 +328,9 @@ def run(d):
     # Setups: save a configuration, change a setting (dot), load it back (cleared), photo caption, no names in the log.
     d.tap("setups-open"); time.sleep(0.8)
     d.check("Setups opens with the Action preset", d.find("setups") and d.has_text("Action"))
+    d.check("Setups has the night configurations", d.has_text("Moon") and d.has_text("Planets"))
     d.tap("config-new"); time.sleep(0.6); d.tap("name-field"); d.shell("input text TestConfigA"); d.tap("name-ok"); time.sleep(0.5)
-    d.tap("setups-done"); time.sleep(0.4)
+    close_setups(d)
     d.tap("menu"); d.tap("menu-night"); time.sleep(0.6)
     d.check("changed setting shows the orange dot", d.find("setups-dot"))
     d.tap("menu"); d.tap("menu-night"); time.sleep(0.6)
@@ -382,6 +387,7 @@ def run(d):
     ready = d.launch(clear=False)
     time.sleep(1.5)
     d.check("restart: camera starts again", ready)
+    d.check("restart: night configurations not offered again", not [e for e in d.events() if e.get("event") == "setups.night_added"])
     opened = d.wait_event("camera.open", 5)
     d.check("restart: Steady and warnings kept", d.find("histogram") is not None and d.has_text("Steady"))
 
@@ -405,11 +411,25 @@ TEST_LAT, TEST_LON, TEST_ALT = 50.0755, 14.4378, 245   # a test position (Prague
 
 def scroll_to(d, tag, tries=6):
     """Swipes the open sheet up until [tag] is on screen."""
+    def visible():
+        # Clear of the bottom edge and gesture bar (a clipped node at the edge is not tappable).
+        n = d.find(tag)
+        return n and n["bounds"][3] - n["bounds"][1] > 30 and n["bounds"][3] < 2750
     for _ in range(tries):
-        if d.find(tag):
+        if visible():
             return True
-        d.shell("input swipe 540 1700 540 700 300"); time.sleep(0.5)
-    return bool(d.find(tag))
+        # Slow drag, not a fling: the list must stop where it was checked.
+        d.shell("input swipe 540 1700 540 900 900"); time.sleep(0.8)
+    return bool(visible())
+
+
+def close_setups(d, tries=8):
+    """Scrolls the Setups sheet back to the top (its Done scrolls away with a long list) and taps Done."""
+    for _ in range(tries):
+        if d.find("setups-done"):
+            break
+        d.shell("input swipe 540 700 540 1900 250"); time.sleep(0.4)
+    d.tap("setups-done"); time.sleep(0.5)
 
 
 def latest_photo_exif(d, name):
@@ -442,7 +462,7 @@ def location_checks(d):
     time.sleep(1.0); scroll_to(d, "location-status")
     d.check("status says recording", d.has_text("Recording location, direction and elevation"))
     d.screenshot("17-location-recording")
-    d.tap("setups-done"); time.sleep(0.5)
+    close_setups(d)
 
     s = d.last_seq(); d.tap("timer-0"); d.tap("shutter")
     snap = d.wait_event("location.snapshot", 15, after_seq=s)
@@ -480,7 +500,7 @@ def location_checks(d):
     d.check("revoked: status says not allowed, with a settings button", d.has_text("Location not allowed") and d.find("location-settings"))
     d.screenshot("18-location-denied")
     s = d.last_seq(); d.tap("record-location"); d.wait_event("setups.record_location", 5, after_seq=s)
-    d.tap("setups-done"); time.sleep(0.5)
+    close_setups(d)
     d.tap(STEADY)
 
 
@@ -646,7 +666,7 @@ def aim_checks(d, camera_bearing, camera_elevation):
     d.check("calibrating on a landmark", ev and ev["details"].get("method") == "landmark", json.dumps(ev.get("details")) if ev else "")
     d.check("status says the aim is calibrated", d.has_text("Scope aim calibrated"))
     d.screenshot("21-aim-calibrated")
-    d.tap("setups-done"); time.sleep(0.4)
+    close_setups(d)
     x = photo()
     d.check("calibrated: the scope's direction and angle are recorded",
             x.get("AimSource") == "scope" and x.get("GPSImgDirection") is not None and angle_diff(x["GPSImgDirection"], 120) < 1.0
@@ -656,7 +676,7 @@ def aim_checks(d, camera_bearing, camera_elevation):
 
     ev = calibrate("", "0")
     d.check("calibrating level (tilt only)", ev and ev["details"].get("method") == "level", json.dumps(ev.get("details")) if ev else "")
-    d.tap("setups-done"); time.sleep(0.4)
+    close_setups(d)
     x = photo()
     d.check("level: scope level, direction from the phone camera",
             x.get("AimSource") == "scope" and abs(x.get("AimElevationDeg", 99)) < 1.0
@@ -665,7 +685,7 @@ def aim_checks(d, camera_bearing, camera_elevation):
 
     d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "aim-clear"); d.tap("aim-clear"); time.sleep(0.4)
     d.check("cleared: back to the phone camera", d.has_text("Scope aim not calibrated"))
-    d.tap("setups-done"); time.sleep(0.4)
+    close_setups(d)
 
 
 def main():

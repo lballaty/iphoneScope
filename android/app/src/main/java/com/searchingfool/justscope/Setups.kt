@@ -32,6 +32,8 @@ data class SetupsModel(
     val actionAdded: Boolean = false,
     /** "Record location and direction": off unless turned on (it needs location permission). */
     val recordLocation: Boolean = false,
+    /** The night configurations (Moon, Planets, Stars, Night scene) have been offered (once per install). */
+    val nightAdded: Boolean = false,
 ) {
     companion object {
         val DEFAULT_FIELDS = listOf("Scope", "Eyepiece", "Magnification", "Adapter", "Notes")
@@ -68,6 +70,45 @@ data class SetupsModel(
             exposureMode = ExposureMode.AUTO, aeLocked = false, evIndex = 0, tapMode = TapMode.FOCUS, timerSeconds = 0,
             repeatOn = false, armed = false, raw = false, fastShutter = true, slowestNs = 1_000_000L, highSpeedBurst = true,
             preCaptureS = 1f))
+
+        val NIGHT_NAMES = listOf("Moon", "Planets", "Stars", "Night scene")
+
+        /**
+         * The iPhone's night configurations (NightSetups.swift), each built from the current settings (zoom and focus
+         * stay the user's): Moon = Lucky Moon, manual 1/250 s ISO 200, Detail 2; Planets = Lucky Planet, 1/125 s ISO
+         * 800, Detail 2; Stars = long Stack 100 frames, 1 s ISO 1250, night mode (red); Night scene = long Stack 50,
+         * 1/4 s ISO 800, night mode. All: RAW off, Repeat off, motion trigger off, EV 0, auto white balance.
+         */
+        fun nightConfigs(base: CameraSettings): List<Pair<String, Map<String, Any>>> {
+            fun night(mode: ShootMode, exposureNs: Long, iso: Int, red: Boolean, detail: Int?, target: LuckyImaging.Target = LuckyImaging.Target.MOON,
+                      frames: Int = Stacker.FRAMES) = configOf(base.copy(
+                shootMode = mode, luckyTarget = target, stackFrames = frames, exposureMode = ExposureMode.MANUAL, exposureNs = exposureNs,
+                iso = iso, aeLocked = false, evIndex = 0, wbLocked = false, wbManual = false, raw = false, trigger = TriggerSensitivity.OFF,
+                armed = false, repeatOn = false, nightMode = red, detail = detail ?: base.detail))
+            return listOf(
+                "Moon" to night(ShootMode.LUCKY, 4_000_000L, 200, red = false, detail = 2, target = LuckyImaging.Target.MOON),
+                "Planets" to night(ShootMode.LUCKY, 8_000_000L, 800, red = false, detail = 2, target = LuckyImaging.Target.PLANET),
+                "Stars" to night(ShootMode.STACK, 1_000_000_000L, 1250, red = true, detail = null, frames = 100),
+                "Night scene" to night(ShootMode.STACK, 250_000_000L, 800, red = true, detail = null, frames = 50),
+            )
+        }
+    }
+
+    /**
+     * The ready-made night configurations (iPhone NightSetups.swift), offered once: each one whose name is free is
+     * added; one of the user's under the same name (any letter case) is never replaced; once offered they are not
+     * offered again (deleting or renaming one keeps it gone). Returns the model and, per configuration, whether it
+     * was added (for the log).
+     */
+    fun withNightOnce(base: CameraSettings): Pair<SetupsModel, List<Pair<String, Boolean>>> {
+        if (nightAdded) return Pair(this, emptyList())
+        var next = configs
+        val outcome = nightConfigs(base).map { (name, c) ->
+            val taken = next.keys.any { it.equals(name, ignoreCase = true) }
+            if (!taken) next = next + (name to c)
+            name to !taken
+        }
+        return Pair(copy(configs = next, nightAdded = true), outcome)
     }
 
     fun withActionOnce(base: CameraSettings): SetupsModel =
@@ -103,6 +144,7 @@ data class SetupsModel(
         put("recordInPhotos", recordInPhotos)
         put("actionAdded", actionAdded)
         put("recordLocation", recordLocation)
+        put("nightAdded", nightAdded)
     }
 }
 
@@ -141,7 +183,8 @@ object SetupsStore {
         return SetupsModel(configs, framings, fields,
             o.optString("framingInUse").takeIf { !o.isNull("framingInUse") && it.isNotEmpty() },
             o.optString("configInUse").takeIf { !o.isNull("configInUse") && it.isNotEmpty() },
-            o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false), o.optBoolean("recordLocation", false))
+            o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false), o.optBoolean("recordLocation", false),
+            o.optBoolean("nightAdded", false))
     }
 
     private fun JSONObject.toMap(): Map<String, Any> = keys().asSequence().associateWith { k ->

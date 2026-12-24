@@ -1832,7 +1832,34 @@ class CameraController(private val context: Context) {
     private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
     val setups: StateFlow<SetupsModel> = _setups
 
-    init { geo.setEnabled(_setups.value.recordLocation) }
+    init {
+        geo.setEnabled(_setups.value.recordLocation)
+        offerNightConfigurationsOnce()
+    }
+
+    /**
+     * The night configurations Moon, Planets, Stars and Night scene (iPhone NightSetups.swift), once per install, built
+     * from the current settings; each logged as added or not (and why); each added one read back from the saved file
+     * and compared (self-check).
+     */
+    private fun offerNightConfigurationsOnce() {
+        val (next, outcome) = _setups.value.withNightOnce(_state.value.settings)
+        if (outcome.isEmpty()) return
+        _setups.value = next
+        SetupsStore.save(context, next)
+        val saved = SetupsStore.load(context)
+        outcome.forEach { (name, added) ->
+            if (!added) {
+                DiagnosticsLog.info("setups.night_not_added", mapOf("name" to name, "why" to "a configuration of that name already exists (kept as it is)"))
+                return@forEach
+            }
+            val built = next.configs[name]!!
+            val back = saved.configs[name]
+            val diff = if (back == null) listOf("missing") else SetupsModel.changes(SetupsModel.apply(back, CameraSettings()), built)
+            DiagnosticsLog.info("setups.night_added", mapOf("name" to name, "mode" to built["shootMode"], "selfCheck" to if (diff.isEmpty()) "PASS" else "FAIL",
+                "differences" to diff.joinToString()))
+        }
+    }
 
     private fun changeSetups(event: String, details: Map<String, Any?> = emptyMap(), f: (SetupsModel) -> SetupsModel) {
         val next = f(_setups.value)

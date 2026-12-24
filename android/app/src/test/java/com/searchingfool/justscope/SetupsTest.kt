@@ -71,6 +71,40 @@ class SetupsTest {
         assertFalse("not added again after delete", deleted.configs.containsKey("Action"))
     }
 
+    /** The iPhone's night configurations (NightSetups.swift): values, offered once, never replacing or re-adding. */
+    @Test fun nightConfigurationsOfferedOnce() {
+        val start = base.copy(zoom = 3f, focusMode = FocusMode.MANUAL, focusDiopters = 0.1f, raw = true, repeatOn = true,
+            trigger = TriggerSensitivity.HIGH, armed = true, evIndex = 2, wbLocked = true, detail = 5)
+        val (m, outcome) = SetupsModel().withNightOnce(start)
+        assertEquals(listOf("Moon" to true, "Planets" to true, "Stars" to true, "Night scene" to true), outcome)
+        assertTrue(m.nightAdded)
+        fun cfg(name: String) = SetupsModel.apply(m.configs[name]!!, CameraSettings())
+        val moon = cfg("Moon"); val planets = cfg("Planets"); val stars = cfg("Stars"); val scene = cfg("Night scene")
+        assertEquals(ShootMode.LUCKY, moon.shootMode); assertEquals(LuckyImaging.Target.MOON, moon.luckyTarget)
+        assertEquals(4_000_000L, moon.exposureNs); assertEquals(200, moon.iso); assertEquals(2, moon.detail); assertFalse(moon.nightMode)
+        assertEquals(ShootMode.LUCKY, planets.shootMode); assertEquals(LuckyImaging.Target.PLANET, planets.luckyTarget)
+        assertEquals(8_000_000L, planets.exposureNs); assertEquals(800, planets.iso); assertEquals(2, planets.detail)
+        assertEquals(ShootMode.STACK, stars.shootMode); assertEquals(100, stars.stackFrames)
+        assertEquals(1_000_000_000L, stars.exposureNs); assertEquals(1250, stars.iso); assertTrue(stars.nightMode); assertEquals(5, stars.detail)
+        assertEquals(ShootMode.STACK, scene.shootMode); assertEquals(50, scene.stackFrames)
+        assertEquals(250_000_000L, scene.exposureNs); assertEquals(800, scene.iso); assertTrue(scene.nightMode)
+        for (c in listOf(moon, planets, stars, scene)) {
+            assertEquals(ExposureMode.MANUAL, c.exposureMode); assertFalse(c.raw); assertFalse(c.repeatOn)
+            assertEquals(TriggerSensitivity.OFF, c.trigger); assertFalse(c.armed); assertEquals(0, c.evIndex)
+            assertFalse(c.wbLocked); assertFalse(c.wbManual)
+            // Zoom and focus stay the user's.
+            assertEquals(3f, c.zoom, 0f); assertEquals(FocusMode.MANUAL, c.focusMode); assertEquals(0.1f, c.focusDiopters, 0f)
+        }
+        // A configuration of the user's under one of the names (any case) is kept as it is.
+        val (mine, mineOutcome) = SetupsModel().saveNew("moon", base).withNightOnce(start)
+        assertEquals(ShootMode.SINGLE.name, mine.configs["moon"]!!["shootMode"])
+        assertFalse(mine.configs.containsKey("Moon"))
+        assertEquals("Moon" to false, mineOutcome[0])
+        // Offered once: deleted ones do not come back, and nothing is offered again (also after a restart).
+        val again = SetupsStore.parse(m.deleteConfig("Stars").toJson()).withNightOnce(start)
+        assertFalse(again.first.configs.containsKey("Stars")); assertTrue(again.second.isEmpty())
+    }
+
     @Test fun jsonRoundTrip() {
         val m = SetupsModel(fieldNames = listOf("Scope", "Eyepiece", "Power", "Adapter", "Notes")).saveNew("Day", base)
             .addFraming(Framing("Railing", listOf("Swaro", "25-60", "40x", "PhoneSkope", "windy"), "Day"))
