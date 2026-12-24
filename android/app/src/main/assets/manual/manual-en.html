@@ -94,6 +94,7 @@ switch at the top shows only what applies to yours.</p>
       <li><a href="#p-poloha">Record where and which way you were shooting</a></li>
       <li><a href="#p-kontrola">Check sharpness and pick the best photos</a></li>
       <li><a href="#p-ovladac">Control the camera from a second phone</a> <span class="badge i">iPhone</span></li>
+      <li><a href="#p-pocitac">Control the camera from a computer (Windows 11)</a> <span class="badge a">Android</span></li>
       <li><a href="#p-problem">Something isn't working: send diagnostics</a></li>
     </ol>
   </li>
@@ -477,12 +478,41 @@ and the angle are still recorded.</div>
 </ol>
 <p><span class="ui">⋯</span> → <span class="ui">Save photos on</span>: photos can be saved on the remote as well.</p>
 </div>
-<p class="only-android"><span class="badge a">Android</span> Not on Android yet. Connecting Android and iPhone needs a new
-kind of link in both apps; it is planned.</p>
+<p class="only-android"><span class="badge a">Android</span> A second phone as a remote isn't available on Android (Android
+and iPhone can't talk to each other). Instead you can control the Pixel <b>from a computer</b>: see <a href="#p-pocitac">3.14</a>.</p>
+</section>
+
+<section id="p-pocitac">
+<h3>3.14 Control the camera from a computer (Windows 11) <span class="badge a">Android</span></h3>
+<p>On a computer you see the live picture from the Pixel on the scope and can control it: focus by clicking the picture,
+take photos, zoom, change the mode and timer, start a video, Repeat or the motion trigger. You never touch the phone.
+Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrome). It also works from a tablet or a Mac.</p>
+<ol>
+  <li><b>The phone and the computer must be on the same Wi-Fi network</b> (at home they usually are). A guest network often
+      keeps devices apart; it won't work on one.</li>
+  <li>On the phone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">Remote from a computer</span> and turn it
+      on. The phone shows an <b>address</b> (e.g. <b>http://192.168.1.23:8766</b>), a QR code and a <b>6-digit code</b>.</li>
+  <li>On the computer, open Microsoft Edge, type that address into the address bar at the top exactly as the phone shows
+      it, and press Enter.</li>
+  <li>The page asks for the code. Type the 6-digit code from the phone. The code is new every time; after 5 wrong tries
+      you have to wait a little.</li>
+  <li>You see the live picture and the controls. The space bar = shutter.</li>
+  <li>Finished? On the phone tap <span class="ui">Disconnect</span> or turn the remote off. It also turns off by itself when
+      you close the app, or when nobody connects for a while.</li>
+</ol>
+<div class="note"><b>What you may see the first time:</b>
+<ul>
+  <li>Edge shows <b>"Not secure"</b> by the address. That is expected: the connection goes only over your home Wi-Fi from the
+      computer to the phone and is not encrypted (https). That is why the page shows nothing sensitive, not even location.</li>
+  <li>Windows doesn't ask anything when a browser opens the page. If the page doesn't load, check that both are on the same
+      Wi-Fi and that the remote is turned on in the phone (the address can change after the Wi-Fi reconnects).</li>
+  <li>Only <b>one computer</b> can connect at a time; the phone shows which. Another computer sees that the remote is in use.</li>
+</ul></div>
+<p class="small">Not yet tried on a real Windows 11 computer (only in a browser on a Mac); your experience will help.</p>
 </section>
 
 <section id="p-problem">
-<h3>3.14 Something isn't working: send diagnostics</h3>
+<h3>3.15 Something isn't working: send diagnostics</h3>
 <p>The app keeps a record of what it does (no photos, no location, no names you typed). From it we can find what went
 wrong. When an error appears, it has a <b>ref.</b> number; note it down.</p>
 <ol>

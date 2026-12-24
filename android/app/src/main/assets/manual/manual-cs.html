@@ -95,6 +95,7 @@ telefonu, jsou označené <span class="badge a">Android</span> nebo <span class=
       <li><a href="#p-poloha">Zaznamenat, kde a kterým směrem jste fotili</a></li>
       <li><a href="#p-kontrola">Zkontrolovat ostrost a vybrat nejlepší fotky</a></li>
       <li><a href="#p-ovladac">Ovládat fotoaparát z druhého telefonu</a> <span class="badge i">iPhone</span></li>
+      <li><a href="#p-pocitac">Ovládat fotoaparát z počítače (Windows 11)</a> <span class="badge a">Android</span></li>
       <li><a href="#p-problem">Něco nefunguje: poslat diagnostiku</a></li>
     </ol>
   </li>
@@ -482,12 +483,42 @@ na bodu chybu z velké části odstraní. Bez povolení polohy se dál zaznamen�
 </ol>
 <p><span class="ui">⋯</span> → <span class="ui">Ukládat fotky na</span>: fotky se mohou ukládat i na ovladač.</p>
 </div>
-<p class="only-android"><span class="badge a">Android</span> Na Androidu zatím není. Spojení Android ↔ iPhone vyžaduje nový
-způsob propojení v obou aplikacích; je v plánu.</p>
+<p class="only-android"><span class="badge a">Android</span> Druhý telefon jako ovladač na Androidu zatím není (Android a
+iPhone spolu neumějí mluvit). Místo toho můžete Pixel ovládat <b>z počítače</b>: viz <a href="#p-pocitac">3.14</a>.</p>
+</section>
+
+<section id="p-pocitac">
+<h3>3.14 Ovládat fotoaparát z počítače (Windows 11) <span class="badge a">Android</span></h3>
+<p>Na počítači uvidíte živý obraz z Pixelu na dalekohledu a můžete ho ovládat: zaostřit klepnutím (kliknutím) do obrazu,
+fotit, přibližovat, měnit režim a časovač, spustit video, opakování nebo spoušť pohybem. Na telefon tak vůbec nesáhnete.
+Do počítače se nic neinstaluje: stačí prohlížeč (Microsoft Edge, Chrome). Funguje to i z tabletu nebo Macu.</p>
+<ol>
+  <li><b>Telefon i počítač musí být na stejné Wi-Fi síti</b> (doma obvykle ano). Síť pro hosty často zařízení od sebe
+      odděluje; s ní to fungovat nebude.</li>
+  <li>V telefonu otevřete justScope a klepněte na <span class="ui">⋯</span> → <span class="ui">Ovládání z počítače</span>
+      a zapněte ho. Telefon ukáže <b>adresu</b> (např. <b>http://192.168.1.23:8766</b>), QR kód a <b>šestimístný kód</b>.</li>
+  <li>Na počítači otevřete Microsoft Edge a do řádku s adresou nahoře napište tu adresu přesně tak, jak ji ukazuje telefon,
+      a stiskněte Enter.</li>
+  <li>Stránka se zeptá na kód. Napište šestimístný kód z telefonu. Kód je pokaždé nový; po 5 špatných pokusech musíte
+      chvíli počkat.</li>
+  <li>Uvidíte živý obraz a ovládací prvky. Mezerník na klávesnici = spoušť.</li>
+  <li>Hotovo? V telefonu klepněte na <span class="ui">Odpojit</span> nebo ovládání vypněte. Vypne se i samo, když
+      zavřete aplikaci nebo když se delší dobu nikdo nepřipojí.</li>
+</ol>
+<div class="note"><b>Co se může objevit poprvé:</b>
+<ul>
+  <li>Edge u adresy napíše <b>„Není zabezpečeno“</b>. To je v pořádku: spojení vede jen přes vaši domácí Wi-Fi z počítače do
+      telefonu a nepoužívá šifrování (https). Proto na té stránce nejsou žádné citlivé údaje, ani poloha.</li>
+  <li>Windows se při otevření stránky v prohlížeči na nic neptá. Kdyby se stránka nenačetla, zkontrolujte, že jsou oba
+      přístroje na stejné Wi-Fi, a v telefonu, že je ovládání zapnuté (adresa se může po přepojení Wi-Fi změnit).</li>
+  <li>Připojit se může jen <b>jeden počítač</b> najednou; telefon ukazuje, který. Další počítač uvidí, že je ovládání obsazené.</li>
+</ul></div>
+<p class="small">Na skutečném počítači s Windows 11 to zatím nebylo vyzkoušeno (jen v prohlížeči na Macu); vaše zkušenost
+pomůže.</p>
 </section>
 
 <section id="p-problem">
-<h3>3.14 Něco nefunguje: poslat diagnostiku</h3>
+<h3>3.15 Něco nefunguje: poslat diagnostiku</h3>
 <p>Aplikace si vede záznam o tom, co dělá (bez fotek, bez polohy, bez názvů, které jste napsali). Podle něj se dá zjistit,
 co se pokazilo. Když se objeví chyba, má číslo <b>ref.</b>; to si poznamenejte.</p>
 <ol>
