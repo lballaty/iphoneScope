@@ -45,12 +45,34 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 object Manual {
-    fun asset(language: String) = "file:///android_asset/manual/manual-${if (language == "cs") "cs" else "en"}.html"
+    /** The manual page in [language], showing the Android parts, opened at section [anchor] (an id in the HTML). */
+    fun asset(language: String, anchor: String? = null) =
+        "file:///android_asset/manual/manual-${if (language == "cs") "cs" else "en"}.html?p=android" + (anchor?.let { "#$it" } ?: "")
+
+    // Sections the app's "?" buttons open (ids in manual-cs.html and manual-en.html; keep them in step).
+    const val FIRST_PHOTO = "p-prvni-fotka"
+    const val FOCUS = "ref-ostreni"
+    const val EXPOSURE = "ref-expozice"
+    const val COLOUR = "ref-barva"
+    const val ZOOM = "ref-zoom"
+    const val SHOOT = "ref-foceni"
+    const val REPEAT = "p-serie"
+    const val TRIGGER = "p-cekani"
+    const val LUCKY = "p-mesic"
+    const val STARS = "p-hvezdy"
+    const val SCOPE_FOCUS = "p-ostreni-dalekohledu"
+    const val SETUPS = "p-sestavy"
+    const val LOCATION = "p-poloha"
+    const val REVIEW = "p-kontrola"
+    const val WARNINGS = "ref-upozorneni"
+    const val DIAGNOSTICS = "p-problem"
+    val ALL = listOf(FIRST_PHOTO, FOCUS, EXPOSURE, COLOUR, ZOOM, SHOOT, REPEAT, TRIGGER, LUCKY, STARS, SCOPE_FOCUS,
+        SETUPS, LOCATION, REVIEW, WARNINGS, DIAGNOSTICS)
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun ManualScreen(onClose: () -> Unit) {
+fun ManualScreen(anchor: String? = null, onClose: () -> Unit) {
     val appLanguage = LocalConfiguration.current.locales[0].language
     var language by remember { mutableStateOf(if (appLanguage == "cs") "cs" else "en") }
     BackHandler(onBack = onClose)
@@ -67,7 +89,11 @@ fun ManualScreen(onClose: () -> Unit) {
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
-                    settings.javaScriptEnabled = false
+                    // The manual's own script: search and the Android/iPhone switch. It is a local file; nothing is
+                    // loaded from the internet (outside links open in the browser, below).
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.blockNetworkLoads = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
                     setBackgroundColor(android.graphics.Color.parseColor("#111113"))
@@ -88,10 +114,10 @@ fun ManualScreen(onClose: () -> Unit) {
                 }
             },
             update = { web ->
-                val url = Manual.asset(language)
-                if (web.url != url) {
-                    web.loadUrl(url)
-                    DiagnosticsLog.info("manual.open", mapOf("language" to language))
+                val page = Manual.asset(language)
+                if (web.url?.substringBefore('#') != page) {
+                    web.loadUrl(Manual.asset(language, anchor))
+                    DiagnosticsLog.info("manual.open", mapOf("language" to language, "section" to anchor))
                 }
             },
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("manual-text"),

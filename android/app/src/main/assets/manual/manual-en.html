@@ -1,11 +1,721 @@
 <!DOCTYPE html>
 <!--
   File: android/app/src/main/assets/manual/manual-en.html
-  Description: Placeholder for the English justScope manual (in progress; the Czech manual-cs.html is written first).
+  Description: justScope manual (English) for complete beginners: it assumes no knowledge of scopes, phones, the app or
+               photography. Built around journeys (what you want to do → step by step), then the controls, problems
+               and a glossary. Covers Android and iPhone: the switch at the top shows only what applies to your phone.
+               Searchable (accents ignored). The same file shows in the app (⋯ → Manual, and from the "?" buttons next
+               to controls) and opens in a browser on a computer (Windows 11: double-click). Czech version:
+               manual-cs.html with the same section ids. Button names match the apps (Android res/values/strings.xml,
+               iPhone Localizable.xcstrings on release/build6).
+               Links from the app: manual-en.html?p=android#<id>; section ids never change (ManualScreen.kt links them).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
 -->
-<html lang="en"><head><meta charset="utf-8"><title>justScope manual</title></head>
-<body style="background:#111113;color:#ececf0;font-family:system-ui,sans-serif;padding:16px">
-<p>The English manual is being written. The Czech manual is complete: tap <b>Česky</b>.</p>
-</body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>justScope – manual</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #111113; color: #ececf0;
+         line-height: 1.55; margin: 0 auto; padding: 0 16px 40px; max-width: 780px; font-size: 16px; }
+  header { position: sticky; top: 0; background: #111113; padding: 10px 0 8px; border-bottom: 1px solid #2c2c32; z-index: 2; }
+  h1 { font-size: 1.5em; margin: 0.3em 0 0.2em; }
+  h2 { font-size: 1.3em; margin-top: 2em; color: #ffd34d; }
+  h3 { font-size: 1.08em; margin-top: 1.4em; }
+  section { scroll-margin-top: 130px; }
+  a { color: #7cb4ff; }
+  .ui { color: #ffd34d; font-weight: 600; }
+  .note { background: #1d1d22; border-left: 3px solid #ffb74d; padding: 8px 12px; margin: 12px 0; }
+  .tip { background: #1a221a; border-left: 3px solid #7cd67c; padding: 8px 12px; margin: 12px 0; }
+  .why { color: #b8b8c0; font-size: 0.95em; }
+  .badge { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 6px; margin-right: 4px; vertical-align: 1px; }
+  .badge.a { background: #2e4d2e; color: #bfe8bf; } .badge.i { background: #2e3b55; color: #c4d4f5; }
+  ol li, ul li { margin: 5px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  td, th { border: 1px solid #3a3a40; padding: 6px 8px; text-align: left; vertical-align: top; }
+  .small { color: #9a9aa2; font-size: 0.9em; }
+  #search { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #55555c;
+            background: #1c1c20; color: #fff; }
+  .platform { margin-top: 6px; font-size: 0.9em; }
+  .platform button { background: #1c1c20; color: #ececf0; border: 1px solid #55555c; border-radius: 8px; padding: 4px 10px; margin-right: 4px; font-size: 0.95em; }
+  .platform button.on { background: #ffd34d; color: #111; border-color: #ffd34d; }
+  #found { color: #9a9aa2; font-size: 0.85em; margin-top: 4px; min-height: 1em; }
+  mark { background: #ffd34d; color: #111; border-radius: 2px; }
+  body.p-android .only-iphone, body.p-iphone .only-android { display: none; }
+  body.p-android .badge, body.p-iphone .badge { display: none; }
+  .hidden { display: none !important; }
+  nav ol { padding-left: 1.3em; }
+  @media print {
+    :root { color-scheme: light; }
+    body { background: #fff; color: #000; max-width: none; }
+    header { position: static; }
+    #search, .platform, #found { display: none; }
+    .ui, h2 { color: #000; }
+    .note, .tip { background: #f4f4f4; }
+    a { color: #000; }
+  }
+</style>
+</head>
+<body class="p-both">
+<header>
+  <h1>justScope – manual</h1>
+  <input id="search" type="search" placeholder="Search the manual (e.g. focus, Moon, location)…" aria-label="Search the manual">
+  <div class="platform">My phone:
+    <button data-p="android">Android</button><button data-p="iphone">iPhone</button><button data-p="both">Both</button>
+  </div>
+  <div id="found"></div>
+</header>
+
+<section id="obsah">
+<p class="small">This manual assumes you have never used a scope, this kind of phone, this app or a camera. Every
+unfamiliar word is explained in the <a href="#slovnicek">Glossary</a> at the end. Parts that apply to one kind of
+phone only are marked <span class="badge a">Android</span> or <span class="badge i">iPhone</span>; the <b>My phone</b>
+switch at the top shows only what applies to yours.</p>
+<nav>
+<h2>Contents</h2>
+<ol>
+  <li><a href="#zacatek">Getting started</a>: what justScope is, what you need, installing, first start, using the touch screen</li>
+  <li><a href="#obrazovka">What is on the screen</a></li>
+  <li><b>Step by step</b>
+    <ol>
+      <li><a href="#p-prvni-fotka">Mount the phone and take a first sharp photo</a></li>
+      <li><a href="#p-sedici-ptak">A bird sitting still</a></li>
+      <li><a href="#p-pohyb">A bird in flight or moving fast</a></li>
+      <li><a href="#p-cekani">Wait for a bird to arrive (the app shoots by itself)</a></li>
+      <li><a href="#p-sero">Dusk, dull days, little light</a></li>
+      <li><a href="#p-serie">Photos over time and a timelapse video</a></li>
+      <li><a href="#p-mesic">The Moon and planets</a></li>
+      <li><a href="#p-hvezdy">Stars and night scenes</a></li>
+      <li><a href="#p-ostreni-dalekohledu">Focus exactly with the scope's knob</a></li>
+      <li><a href="#p-sestavy">Save your equipment and settings</a></li>
+      <li><a href="#p-poloha">Record where and which way you were shooting</a></li>
+      <li><a href="#p-kontrola">Check sharpness and pick the best photos</a></li>
+      <li><a href="#p-ovladac">Control the camera from a second phone</a> <span class="badge i">iPhone</span></li>
+      <li><a href="#p-problem">Something isn't working: send diagnostics</a></li>
+    </ol>
+  </li>
+  <li><a href="#prehled">All the controls</a></li>
+  <li><a href="#problemy">Problems and fixes</a></li>
+  <li><a href="#tipy">Tips for shooting through a scope</a></li>
+  <li><a href="#slovnicek">Glossary</a></li>
+</ol>
+</nav>
+</section>
+
+<h2 id="zacatek">1. Getting started</h2>
+
+<section id="co-to-je">
+<h3>What justScope is for</h3>
+<p>A <b>spotting scope</b> is a simple one-eyed telescope that brings faraway things close, birds on a lake for
+example, 20 to 60 times. You look into it through a small lens at your eye called the <b>eyepiece</b>. Hold a phone's
+camera to the eyepiece and the phone "sees" what you would see, and can photograph it. This is called
+<b>digiscoping</b>. It works the same with an astronomical telescope.</p>
+<p>A phone's own camera app is poor at this: it switches lenses by itself, changes focus, and you have to tap the
+screen to take a photo, which shakes the scope. <b>justScope</b> is a camera made for this one job:</p>
+<ul>
+  <li>it always stays on one (the main) camera of the phone,</li>
+  <li>it lets you set focus, brightness and colour by hand and lock them so they don't change on their own,</li>
+  <li>it helps against shake: it waits until the scope is still, picks the sharpest of several photos, or combines
+      several photos into one cleaner one,</li>
+  <li>it can photograph the Moon, planets and stars,</li>
+  <li>it remembers your equipment and settings and writes them into every photo.</li>
+</ul>
+</section>
+
+<section id="potrebujete">
+<h3>What you need</h3>
+<ul>
+  <li><b>A phone</b>: <span class="only-android"><span class="badge a">Android</span> a Google Pixel (the app is tuned for
+      the Pixel 8 Pro) with Android 11 or later;</span>
+      <span class="only-iphone"><span class="badge i">iPhone</span> an iPhone with iOS 18 or later;</span></li>
+  <li>a <b>scope</b> (spotting scope or telescope), ideally on a <b>tripod</b> (a three-legged stand, so it keeps still);</li>
+  <li>a <b>phone adapter</b>: a holder that clamps the phone to the eyepiece so the phone's camera sits exactly in the
+      middle of it. You can manage without one, but it is much harder;</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> optionally a second iPhone or an iPad as a remote control.</li>
+</ul>
+</section>
+
+<section id="instalace">
+<h3>Installing</h3>
+<div class="only-android">
+<p><span class="badge a">Android</span> The app is not in the Play Store yet. You receive a file called
+<b>justScope-android-….apk</b> (by e-mail or WhatsApp).</p>
+<ol>
+  <li>On the phone, open the message and tap the file.</li>
+  <li>The phone asks whether it may install apps from this source (e-mail, WhatsApp or Files). Tap
+      <span class="ui">Settings</span>, turn on <span class="ui">Allow from this source</span>, go back with the back
+      arrow, and tap <span class="ui">Install</span>.</li>
+  <li>A <b>Google Play Protect</b> message may say it doesn't know the app. Tap <span class="ui">More details</span>,
+      then <span class="ui">Install anyway</span>. The app comes from a developer you know; it just isn't in the store.</li>
+  <li>When it is installed, tap <span class="ui">Open</span>. You also find <b>justScope</b> among your other apps (swipe
+      up from the bottom edge of the screen).</li>
+</ol>
+<p><b>A new version</b> installs exactly the same way, over the old one. Settings, saved setups and photos stay.</p>
+</div>
+<div class="only-iphone">
+<p><span class="badge i">iPhone</span> The app installs through Apple's free <b>TestFlight</b> app.</p>
+<ol>
+  <li>On the iPhone, open <a href="https://testflight.apple.com/join/DJaf3JzU">testflight.apple.com/join/DJaf3JzU</a>.</li>
+  <li>If asked, install <b>TestFlight</b> from the App Store, then open the link again.</li>
+  <li>Tap <span class="ui">Accept</span>, then <span class="ui">Install</span>.</li>
+</ol>
+<p>TestFlight tells you when there is a new version. Each test version works for 90 days; a new one comes out before then.</p>
+</div>
+</section>
+
+<section id="prvni-spusteni">
+<h3>First start and permissions</h3>
+<p>Your phone protects your privacy: an app may use the camera, your location and so on only if you allow it. A system
+window asks you; this is called a <b>permission</b>.</p>
+<ol>
+  <li>Open justScope. It asks for the <b>camera</b>. Tap
+      <span class="only-android"><span class="ui">While using the app</span></span><span class="only-iphone"><span class="ui">Allow</span></span>.
+      The app can't work without the camera; if you refused by mistake, tap the screen and you are asked again.</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> With the first photo, the iPhone asks for access to
+      <b>Photos</b> so it can save it. Allow it.</li>
+  <li>The app doesn't ask for your <b>location</b> unless you turn on recording it yourself (see
+      <a href="#p-poloha">Record where and which way you were shooting</a>).</li>
+</ol>
+<p><b>Where are my photos?</b> <span class="only-android"><span class="badge a">Android</span> In <b>Google Photos</b> (or
+Gallery), folder <b>Pictures/justScope</b>; videos in <b>Movies/justScope</b>.</span>
+<span class="only-iphone"><span class="badge i">iPhone</span> In the <b>Photos</b> app, with all your other photos.</span>
+Quickest: tap the small picture of the last photo, right of the shutter.</p>
+</section>
+
+<section id="dotyky">
+<h3>Using the touch screen</h3>
+<table>
+  <tr><th>Word in this manual</th><th>What you do</th></tr>
+  <tr><td><b>Tap</b></td><td>Touch briefly with a finger and lift it straight away.</td></tr>
+  <tr><td><b>Double-tap</b></td><td>Tap twice quickly in the same place.</td></tr>
+  <tr><td><b>Drag</b></td><td>Put a finger down, move it across the screen, then lift it.</td></tr>
+  <tr><td><b>Slider</b></td><td>A line with a knob. Drag the knob left or right to change a value (brightness, say).</td></tr>
+  <tr><td><b>Switch</b> (✓ / –)</td><td>Tap to turn on (✓) or off (–).</td></tr>
+  <tr><td><b>⋯ menu</b></td><td>Three dots at the top right. Tap to open a list of more choices.</td></tr>
+  <tr><td><b>Back</b></td><td><span class="only-android">On Android, swipe in from the left or right edge of the screen,
+      or tap the back arrow.</span><span class="only-iphone">On the iPhone, tap <span class="ui">Done</span> or swipe the
+      window down.</span></td></tr>
+</table>
+<p>You can also take photos with the phone's <b>volume buttons</b> on its side (either one). That is gentler than tapping
+the screen, because it shakes the scope less.</p>
+</section>
+
+<h2 id="obrazovka">2. What is on the screen</h2>
+<section id="obrazovka-popis">
+<p>From top to bottom:</p>
+<ol>
+  <li><b>Top bar.</b> On the left three letters: <b>AF</b> (focus), <b>AE</b> (brightness, called exposure; <b>M</b>
+      when set by hand) and <b>WB</b> (colour, called white balance). A <b>yellow</b> letter means that setting is locked
+      or set by hand and won't change by itself. Then the <span class="ui">Setups</span> button (an orange dot beside it
+      means you changed something since loading a configuration), <span class="ui">Full screen</span> (two arrows),
+      <span class="ui">Loupe</span> (a magnifier) and the <span class="ui">⋯</span> menu.</li>
+  <li><b>Picture.</b> The live view from the camera: exactly what the photo will show. Tap it to focus and set the
+      brightness at that spot (a yellow square). The picture also shows:
+    <ul>
+      <li>the <b>shake dot</b> at the top left: <b>green</b> = still, <b>amber</b> = settling, <b>red</b> = shaking. Shoot
+          when it is green;</li>
+      <li><b>REC</b> with a time (a video is recording), <b>ARMED</b> (the app is waiting for movement and will shoot by
+          itself), <b>PAUSED</b> (waiting interrupted because the whole phone is moving);</li>
+      <li><b>phone warnings</b> at the top: hot phone, low battery, little storage (amber = take care, red = serious).</li>
+    </ul></li>
+  <li><b>Readout line:</b> ISO, shutter time, focus and zoom the camera is using now (explained in the
+      <a href="#slovnicek">Glossary</a>).</li>
+  <li><b>Tabs</b> <span class="ui">Focus</span>, <span class="ui">Exposure</span> <span class="only-iphone">(on the
+      iPhone <span class="ui">Expo</span>)</span>, <span class="ui">Colour</span>, <span class="ui">Zoom</span>,
+      <span class="ui">Shoot</span>. Tap a tab's name to show its controls under it.</li>
+  <li><b>Bottom row:</b> the big round button is the <b>shutter</b> (takes the photo). On its right is a small picture of
+      the last photo. During a video or a series the shutter becomes a red <b>Stop</b> square. A small yellow number on
+      the shutter = photos still being saved.</li>
+</ol>
+<p class="only-android"><span class="badge a">Android</span> Some controls have a small <b>?</b>: it opens this manual at
+exactly the part that explains them.</p>
+</section>
+
+<h2 id="postupy">3. Step by step</h2>
+
+<section id="p-prvni-fotka">
+<h3>3.1 Mount the phone and take a first sharp photo</h3>
+<ol>
+  <li><b>Set up the scope</b> on the tripod and tighten the tripod's screws.</li>
+  <li><b>Without the phone</b>, look into the eyepiece, aim the scope at your subject (a tree, a bird, a roof) and focus
+      with the <b>knob on the scope</b> until the view is sharp. <span class="why">Why: the phone then only fine-tunes;
+      the scope does the main focusing.</span></li>
+  <li><b>Put the phone in the adapter</b> so the <b>main camera</b> (the largest lens on the back) sits exactly over the
+      middle of the eyepiece, as close as it will go.</li>
+  <li><b>Open justScope.</b> You see a round picture from the eyepiece. If it is cut off on one side, or a dark crescent
+      shows at the edge, move the phone in the adapter until the circle is in the middle.</li>
+  <li>Tap the <span class="ui">Zoom</span> tab and use the slider (<span class="only-iphone">or the 1×–4× buttons</span>)
+      to zoom in until the <b>black ring</b> around the picture disappears. <b>3× to 4×</b> is usually best.
+      <span class="why">Why: measurements on real photos showed detail increasing up to 3–4×; beyond that it only enlarges.</span></li>
+  <li><b>Tap your subject</b> in the picture. The app focuses on it, sets the brightness and locks both (a yellow square;
+      AF and AE turn yellow at the top).</li>
+  <li>Turn on the <span class="ui">Loupe</span> (the magnifier at the top). The picture is enlarged 4×. Drag with a finger
+      to move the loupe onto the subject. Is it sharp? If not, turn the scope's knob gently (or use
+      <a href="#p-ostreni-dalekohledu">Scope focus</a>). Then turn the loupe off.</li>
+  <li>On the <span class="ui">Shoot</span> tab, set the <span class="ui">Timer</span> to <span class="ui">Steady</span>.
+      <span class="why">Why: after you press, the app waits until the scope stops shaking, then takes the photo.</span></li>
+  <li><b>Take the photo:</b> press a <b>volume button</b> or tap the shutter.</li>
+  <li><b>Check it:</b> tap the small picture right of the shutter and choose <span class="ui">Centre 100%</span>. You see
+      the middle of the photo at its real size, where sharpness shows best.</li>
+</ol>
+<div class="tip">If the photo is too bright or too dark, move the <span class="ui">EV</span> slider on the
+<span class="ui">Exposure</span> tab (right = brighter). <span class="ui">EV 0</span> puts it back.</div>
+</section>
+
+<section id="p-sedici-ptak">
+<h3>3.2 A bird sitting still</h3>
+<ol>
+  <li>Do as in <a href="#p-prvni-fotka">3.1</a>: focus with a tap, check with the loupe.</li>
+  <li>On the <span class="ui">Shoot</span> tab, choose <span class="ui">Mode</span> → <span class="ui">Burst</span>. The
+      app takes several photos quickly and keeps the sharpest.
+      <span class="why">Why: between photos the scope trembles a little and the air shimmers; some photos come out sharper.</span></li>
+  <li>Timer <span class="ui">Steady</span>, take the photo with a volume button.</li>
+  <li>For faraway subjects, in heat or over water, set <span class="ui">Colour</span> → <span class="ui">Picture</span> →
+      <span class="ui">Haze</span> to <b>Low</b> (heavy haze: <b>High</b>). It removes the grey veil.</li>
+</ol>
+</section>
+
+<section id="p-pohyb">
+<h3>3.3 A bird in flight or moving fast</h3>
+<p>Movement blurs a photo when the <b>shutter time</b> (how long the photo collects light) is long. You need a short one.</p>
+<ol>
+  <li>Tap <span class="ui">Setups</span> and, under <span class="ui">Configurations</span>, tap <b>Action</b> (ready-made
+      settings for movement). It sets a burst of 15 photos (keeping the 3 sharpest), a short time of 1/1000 s, high-speed
+      burst and 1 s of <b>pre-capture</b>.</li>
+  <li>Follow the bird and press as soon as it is in the picture. <b>Pre-capture</b> also saves the last second
+      <i>before</i> you pressed, so you don't miss a take-off.</li>
+  <li>The timer is off in Action (with movement there is nothing to wait for). A tap on the picture only focuses.</li>
+</ol>
+<div class="note">A short time means less light, so the app raises ISO and the photo is a little grainier. For a sharp
+bird it is worth it.</div>
+</section>
+
+<section id="p-cekani">
+<h3>3.4 Wait for a bird to arrive (the app shoots by itself)</h3>
+<p>At a feeder, a nest or a favourite branch, the app can shoot by itself as soon as something moves in the picture.</p>
+<ol>
+  <li>Aim and focus on the spot where the bird will land. Then don't touch the scope.</li>
+  <li>On the <span class="ui">Shoot</span> tab, tap <span class="ui">Trigger</span> until it says <span class="ui">Med</span>
+      (medium; <span class="ui">Low</span> = only big movement, <span class="ui">High</span> = small too).</li>
+  <li>Turn on <span class="ui">Armed</span>. A yellow <b>ARMED</b> appears in the picture.</li>
+  <li>When something moves in the picture, the app shoots in the current mode (in <b>Video</b> it records 10 seconds),
+      says "Motion detected" and waits 5 seconds before it can shoot again.</li>
+</ol>
+<p class="why">The app tells a bird apart from the whole scope moving (wind, a bump): when the whole picture moves, waiting
+pauses (<b>PAUSED</b>) and carries on after a second of stillness. Clouds and changes of light don't set it off.</p>
+</section>
+
+<section id="p-sero">
+<h3>3.5 Dusk, dull days, little light</h3>
+<p>In low light photos are <b>grainy</b> (noise). Combining several photos into one helps.</p>
+<ol>
+  <li>The subject must be <b>still</b> (a perched bird, a landscape).</li>
+  <li><span class="ui">Shoot</span> → <span class="ui">Mode</span> → <span class="ui">Stack</span>. The app takes 12 photos
+      with the same settings, drops the 3 blurriest, lines up the rest and combines them. The result has about a quarter
+      of one photo's grain.</li>
+  <li>Timer <span class="ui">Steady</span>, take it. The shutter shows the frame count, then "Combining…". Only the
+      combined photo is saved.</li>
+</ol>
+</section>
+
+<section id="p-serie">
+<h3>3.6 Photos over time and a timelapse video</h3>
+<p>For a nest, changing light or a rising Moon: the app shoots by itself at a regular interval.</p>
+<ol>
+  <li>Aim, focus, and lock the colour (<span class="ui">Colour</span> → <span class="ui">White balance</span> →
+      <span class="ui">Lock</span>) so the photos match.</li>
+  <li><span class="ui">Shoot</span> → <span class="ui">Repeat …</span>. Turn on <span class="ui">Repeat</span>, choose
+      <span class="ui">Every</span> (e.g. 10 s), when to stop (<span class="ui">After a number of photos</span>,
+      <span class="ui">After a length of time</span>, <span class="ui">Stop at battery</span>) and whether to
+      <span class="ui">Make a timelapse video</span> (on). <span class="ui">Done</span>.</li>
+  <li>Timer <span class="ui">Steady</span>: before each photo the app waits for stillness.</li>
+  <li>Press the shutter once. A blue line at the top shows e.g. "Repeat 3 of 30 · next 0:07 · 82%" (battery). The
+      shutter is now a red square: tap it to end the series. The timelapse is still made.</li>
+</ol>
+<p>The <span class="ui">Star trails</span> option in Repeat combines night photos into one with the stars' trails (see
+<a href="#p-hvezdy">3.8</a>).</p>
+<div class="tip">A long series uses battery because the screen stays on. Turn on <span class="ui">⋯</span> →
+<span class="ui">Screen off (tap to show)</span> and bring a power bank.</div>
+</section>
+
+<section id="p-mesic">
+<h3>3.7 The Moon and planets</h3>
+<p>The air above us is always moving, so the Moon and planets "swim" and blur. <b>Lucky</b> mode takes hundreds of short
+frames from the live picture, picks those taken when the air was briefly calm, lines them up and combines them into one
+sharp photo.</p>
+<ol>
+  <li>Aim the scope at the Moon or a planet and put it in the middle of the picture. Focus
+      (<a href="#p-ostreni-dalekohledu">Scope focus</a> helps).</li>
+  <li><span class="ui">Setups</span> → <span class="ui">Configurations</span> → <b>Moon</b> or <b>Planets</b>. It sets the
+      <span class="ui">Lucky</span> mode, a short time and a suitable ISO.</li>
+  <li>Turn on <span class="ui">⋯</span> → <span class="ui">Exposure warnings</span>. If the Moon is marked <b>red</b> (blown
+      out, no detail), set a shorter shutter or lower ISO on the <span class="ui">Exposure</span> tab.</li>
+  <li>Press the shutter. "Lucky 120 of 200" runs on the shutter. The phone must not move (timer
+      <span class="ui">Steady</span>).</li>
+  <li>The finished photo's description says how many of the best frames it used, out of how many.</li>
+</ol>
+<p>Change the Lucky target (<span class="ui">Moon</span> / <span class="ui">Planet</span>) in <span class="ui">Shoot</span>
+→ <span class="ui">More…</span>. Moon: 200 frames, the best 10% used; planet: 400 frames, 5%.</p>
+<div class="note">Lucky only works with a short time (1/100 s or shorter); the app warns when it is longer. Best on a night
+when the stars twinkle little (calm air).</div>
+</section>
+
+<section id="p-hvezdy">
+<h3>3.8 Stars and night scenes</h3>
+<p>A phone can keep its shutter open for about 1 second at most. For faint stars the app therefore combines many frames
+(a <b>long stack</b>) and lines them up on the stars, which move across the sky meanwhile.</p>
+<ol>
+  <li>Turn on <span class="ui">⋯</span> → <span class="ui">Night mode (red)</span>: the screen turns red and your eyes stay
+      used to the dark.</li>
+  <li><span class="ui">Setups</span> → <span class="ui">Configurations</span> → <b>Stars</b> (100 frames of 1 s) or
+      <b>Night scene</b> (50 frames of 1/4 s).</li>
+  <li><b>Dark frames</b> (recommended): <b>cover the scope</b> with its cap, then in <span class="ui">Shoot</span> →
+      <span class="ui">More…</span> tap <span class="ui">Take dark frames (cap the scope first)</span>. The app records
+      what the sensor adds by itself (hot pixels, glow) and later subtracts it from each photo. Take the cap off.</li>
+  <li>Press the shutter and leave the scope still. The stack stops by itself when the stars leave the view.</li>
+</ol>
+<p><b>Star trails:</b> in <span class="ui">Repeat …</span> turn on <span class="ui">Star trails</span>: a series becomes
+one photo in which the stars draw arcs.</p>
+<p><b>Bright view</b> (<span class="ui">⋯</span>): brightens only the picture on the screen (+1 to +4), so you can see
+where you are aiming in the dark. It doesn't change the photos.</p>
+</section>
+
+<section id="p-ostreni-dalekohledu">
+<h3>3.9 Focus exactly with the scope's knob</h3>
+<p>Focusing with the scope's knob is the most precise, but on a small screen it is hard to tell when it is at its best.
+<span class="ui">Scope focus</span> guides you.</p>
+<ol>
+  <li>On the <span class="ui">Focus</span> tab, tap <span class="ui">Start</span> by <span class="ui">Scope focus</span>.
+      The app holds the phone's own focus so it doesn't change.</li>
+  <li>Turn the scope's knob slowly. A bar shows the sharpness, a mark the best so far, and a hint says:
+      <b>"Sharper – keep turning"</b>, <b>"Past best – turn back"</b>, <b>"At best – stop here"</b>.</li>
+  <li>With <span class="ui">Sound</span> on, a tone rises with sharpness; with <span class="ui">Haptic</span> the phone
+      taps at the best point, so you don't have to look at the screen.</li>
+  <li>When done, tap <span class="ui">Done</span>.</li>
+</ol>
+<p>The <b>loupe</b> also shows a sharpness number (and a star's size when you aim at a star); tap the number to start the
+"best" again.</p>
+</section>
+
+<section id="p-sestavy">
+<h3>3.10 Save your equipment and settings</h3>
+<p>So you don't have to set everything up again each time.</p>
+<ul>
+  <li>A <b>configuration</b> = camera settings saved under your own name (e.g. "Birds morning"): zoom, focus,
+      brightness, colour, mode, picture adjustments…</li>
+  <li>A <b>framing</b> = your equipment: scope, eyepiece, magnification, adapter, notes, plus the configuration to use.</li>
+</ul>
+<ol>
+  <li>Set everything as you want it.</li>
+  <li>Tap <span class="ui">Setups</span> → <span class="ui">Save current settings as new…</span>, type a name,
+      <span class="ui">Save</span>.</li>
+  <li>For your equipment: <span class="ui">New framing…</span>, fill in scope, eyepiece, magnification, adapter and pick
+      the configuration.</li>
+  <li>Next time, just tap the framing or configuration in Setups (<span class="ui">Load</span>).</li>
+</ol>
+<p>The ready-made configurations <b>Action</b>, <b>Moon</b>, <b>Planets</b>, <b>Stars</b> and <b>Night scene</b> are added
+once by themselves. You can change them and save them under your own name; if you delete them, they are not added again.</p>
+<p><span class="ui">Record setup in photos</span> (on): every photo gets a caption with the framing and settings (in the
+gallery, in the photo's details). It travels with the photo when you share it; if your framing names say where you were,
+turn it off before sharing.</p>
+</section>
+
+<section id="p-poloha">
+<h3>3.11 Record where and which way you were shooting</h3>
+<p>Every photo can carry the <b>place</b> (GPS coordinates and height above sea level), the <b>direction</b> the scope
+points (as on a compass: 0° = north, 90° = east) and its <b>angle</b> above the horizon.</p>
+<ol>
+  <li><span class="ui">Setups</span> → <span class="ui">Location</span> → <span class="ui">Record location and direction</span>.</li>
+  <li>The phone asks for your location: choose <span class="ui">While using the app</span> and keep <b>Precise</b>.</li>
+  <li>Wait until the line under the switch says in green <b>Recording location, direction and elevation</b> (outdoors this
+      takes a moment).</li>
+</ol>
+<p class="only-android"><span class="badge a">Android</span> <b>Calibrate the aim each time you mount the phone on the
+scope.</b> The phone may not point where the scope points: with an <b>angled eyepiece</b> (bent by 45°) the camera looks
+down at an angle even when the scope points level.</p>
+<ol class="only-android">
+  <li>Aim the scope at a distant landmark whose direction you know from a map (a tower, a mast, a summit). You can find
+      the direction (bearing) on an online map.</li>
+  <li><span class="ui">Setups</span> → <span class="ui">Location</span> → <span class="ui">Calibrate aim…</span></li>
+  <li>Enter the landmark's <span class="ui">Bearing</span> (0–360°) and its <span class="ui">Angle above the horizon</span>
+      (0 for a distant point at about your height).</li>
+  <li>Hold the scope still on the landmark and tap <span class="ui">Calibrate</span>.</li>
+</ol>
+<p class="only-android">Without a known bearing, leave the field empty and aim the scope <b>level</b>: at least the angle
+is calibrated.</p>
+<div class="note">Anyone you send a photo to can see where it was taken. Metal (tripod, adapter) disturbs the compass;
+calibrating on a landmark removes most of that error. Without location permission, the direction (from magnetic north)
+and the angle are still recorded.</div>
+</section>
+
+<section id="p-kontrola">
+<h3>3.12 Check sharpness and pick the best photos</h3>
+<ol>
+  <li>Tap the small picture of the last photo right of the shutter.</li>
+  <li><span class="ui">Whole photo</span> / <span class="ui">Fit</span> shows the whole photo, <span class="ui">Centre
+      100%</span> its middle at real size (drag to look around). That is where you see whether it is really sharp.</li>
+  <li><b>Review</b> (browsing all photos): go through the photos, <span class="ui">Flag</span> the good ones,
+      <span class="ui">Reject</span> the bad ones and finally <span class="ui">Delete rejected</span>.
+      <span class="ui">Compare</span> shows two photos side by side. <span class="ui">Edit</span>: crop, straighten,
+      brighten, colour, haze, sharpen… An edit can always be undone.</li>
+</ol>
+</section>
+
+<section id="p-ovladac">
+<h3>3.13 Control the camera from a second phone <span class="badge i">iPhone</span></h3>
+<div class="only-iphone">
+<p>A second iPhone (or an iPad) shows the live picture and controls the phone on the scope, so you never touch it.</p>
+<ol>
+  <li>Install justScope on both iPhones.</li>
+  <li>On the iPhone on the scope, open justScope and leave it on the camera screen.</li>
+  <li>On the other iPhone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">Use this phone as remote</span>.</li>
+  <li>On both, allow <b>Local Network</b>. Keep Wi-Fi and Bluetooth on, on both (no network or internet is needed).</li>
+  <li>Within a few seconds the remote shows the live picture. You control everything just as on the camera.</li>
+</ol>
+<p><span class="ui">⋯</span> → <span class="ui">Save photos on</span>: photos can be saved on the remote as well.</p>
+</div>
+<p class="only-android"><span class="badge a">Android</span> Not on Android yet. Connecting Android and iPhone needs a new
+kind of link in both apps; it is planned.</p>
+</section>
+
+<section id="p-problem">
+<h3>3.14 Something isn't working: send diagnostics</h3>
+<p>The app keeps a record of what it does (no photos, no location, no names you typed). From it we can find what went
+wrong. When an error appears, it has a <b>ref.</b> number; note it down.</p>
+<ol>
+  <li><span class="ui">⋯</span> → <span class="ui">Send diagnostics</span>.</li>
+  <li>Choose e-mail or WhatsApp and send. In the message, write what you were doing, roughly when, and the ref. number.</li>
+</ol>
+<p>You can see exactly what is sent beforehand in <span class="ui">⋯</span> → <span class="ui">View the log</span>.</p>
+</section>
+
+<h2 id="prehled">4. All the controls</h2>
+
+<section id="ref-ostreni">
+<h3>Focus tab</h3>
+<table>
+  <tr><td><span class="ui">Distance</span> (slider)</td><td>Focus by hand: left near, right far.</td></tr>
+  <tr><td><b>−</b> / <b>+</b> / <b>∞</b></td><td>A small step nearer / further; ∞ = infinity (far away).</td></tr>
+  <tr><td><span class="ui">AF centre</span></td><td>Focuses once automatically on the centre and locks.</td></tr>
+  <tr><td><span class="ui">All auto</span> <span class="only-iphone">(iPhone: <span class="ui">Auto</span>)</span></td><td>Focus and brightness back to automatic, locks cleared.</td></tr>
+  <tr><td><span class="ui">Tap</span></td><td>What a tap on the picture sets: <span class="ui">Focus + expo</span>, only
+      <span class="ui">Focus</span>, or only <span class="ui">Expo</span>.</td></tr>
+  <tr><td><span class="ui">Peaking</span></td><td>Colours sharp edges red; on the screen only, never in the photo.</td></tr>
+  <tr><td><span class="ui">Scope focus</span></td><td>Guides you while you focus with the scope's knob
+      (<a href="#p-ostreni-dalekohledu">3.9</a>).</td></tr>
+</table>
+</section>
+
+<section id="ref-expozice">
+<h3>Exposure tab</h3>
+<table>
+  <tr><td><span class="ui">Auto</span> + <span class="ui">EV</span></td><td>The app sets the brightness; EV moves it
+      brighter (+) or darker (−). <span class="ui">EV 0</span> resets it. <span class="ui">Lock AE</span> freezes the
+      current brightness.</td></tr>
+  <tr><td><span class="ui">Slowest</span></td><td>The longest time automatic exposure may use: <span class="ui">Any</span>,
+      1/250, 1/500, 1/1000 s. Shorter time = less blur, more grain.</td></tr>
+  <tr><td><span class="ui">Manual</span>: <span class="ui">ISO</span>, <span class="ui">Shutter</span></td><td>You set
+      sensitivity and time yourself. Tip: let Auto find a good brightness first, then switch to Manual.</td></tr>
+</table>
+</section>
+
+<section id="ref-barva">
+<h3>Colour tab</h3>
+<table>
+  <tr><td><span class="ui">White balance</span>: <span class="ui">Auto</span> / <span class="ui">Lock</span> /
+      <span class="ui">Manual</span></td><td>Colour automatic, locked (the same on every photo), or by hand:
+      <span class="ui">Temp</span> (lower = bluer, higher = yellower) and <span class="ui">Tint</span> (green ↔ magenta).</td></tr>
+  <tr><td><span class="ui">Picture</span>: <span class="ui">Haze</span></td><td>Off / Low / High: removes the grey veil
+      of the air.</td></tr>
+  <tr><td><span class="ui">More…</span></td><td><span class="ui">Detail</span> (sharpening), <span class="ui">Contrast</span>,
+      <span class="ui">Shadows</span> (brightens dark parts), <span class="ui">Highlights</span> (tones down bright parts),
+      <span class="ui">Edge protection</span> (stops bright fringes around outlines).</td></tr>
+  <tr><td><span class="ui">Enhanced</span> / <span class="ui">Original</span></td><td>Whether the live picture shows the
+      adjustments. Photos are always adjusted.</td></tr>
+</table>
+</section>
+
+<section id="ref-zoom">
+<h3>Zoom tab</h3>
+<p>A slider and buttons 1×, 1.5×, 2×, 3×, 4×. Stays on the main camera. Zoom in until the black ring is gone; 3–4× is ideal.</p>
+</section>
+
+<section id="ref-foceni">
+<h3>Shoot tab</h3>
+<table>
+  <tr><td><span class="ui">Mode</span></td><td><span class="ui">Single</span> (one photo), <span class="ui">Burst</span>
+      (several, keeps the sharpest), <span class="ui">Stack</span> (combines several photos into one cleaner one),
+      <span class="ui">Video</span>, <span class="ui">Lucky</span> (Moon and planets).</td></tr>
+  <tr><td><span class="ui">More…</span></td><td>Burst count and how many to keep; Stack frame count (12, 50, 100, 200,
+      300) and dark frames; Lucky target; <span class="ui">RAW (DNG) too</span> (also an unprocessed file for editing on
+      a computer; Single mode at 1× zoom only); <span class="ui">Stabilize video</span>; <span class="ui">Fast shutter</span>;
+      <span class="ui">High-speed burst</span> (from the live picture, about 30 a second); <span class="ui">Pre-capture</span>
+      (saves up to 2 s before you press). A yellow dot on More… = something inside is not at its usual value.</td></tr>
+  <tr><td><span class="ui">Timer</span></td><td>Off, 2 s, 5 s, <span class="ui">Steady</span> (waits for stillness; if it
+      never comes within 15 s, shoots anyway).</td></tr>
+  <tr><td><span class="ui">Repeat …</span></td><td>A series over time and timelapse (<a href="#p-serie">3.6</a>).</td></tr>
+  <tr><td><span class="ui">Trigger</span> + <span class="ui">Armed</span></td><td>Shoots by itself on movement
+      (<a href="#p-cekani">3.4</a>).</td></tr>
+</table>
+</section>
+
+<section id="ref-nabidka">
+<h3>The ⋯ menu and top bar</h3>
+<ul>
+  <li><span class="ui">Loupe</span>: 4× enlargement of part of the picture; drag = move, double-tap = back to the centre,
+      tap = focus there. A small box at the bottom left shows where in the picture the loupe is.</li>
+  <li><span class="ui">Full screen</span>: only the picture and the shutter.</li>
+  <li><span class="ui">Grid</span>: lines for aiming, a cross in the middle.</li>
+  <li><span class="ui">Exposure warnings</span>: a brightness graph (histogram) and blown-out areas in red.</li>
+  <li><span class="ui">Night mode (red)</span>, <span class="ui">Bright view</span>, <span class="ui">Screen off (tap to
+      show)</span>.</li>
+  <li><span class="ui">Send diagnostics</span>, <span class="ui">View the log</span>, <span class="ui">Manual</span>,
+      <span class="ui">About justScope</span>.</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> <span class="ui">Use this phone as remote</span>,
+      <span class="ui">Save photos on</span>.</li>
+</ul>
+</section>
+
+<section id="ref-upozorneni">
+<h3>Phone warnings and picture notes</h3>
+<table>
+  <tr><td><b>Phone hot</b> (amber) / <b>too hot</b> (red)</td><td>The Enhanced view turns off so the phone can cool;
+      photos are still adjusted. Put the phone in the shade, take it out of its case, stop charging.</td></tr>
+  <tr><td><b>Battery n%</b></td><td>Amber below 30%, red below 10%.</td></tr>
+  <tr><td><b>Storage low</b></td><td>Free some space on the phone.</td></tr>
+  <tr><td><b>"… start anyway?"</b></td><td>Before a video, Stack or Repeat while a red warning shows, the app asks first.</td></tr>
+  <tr><td><b>Picture very dark</b>, <b>Long shutter – live picture updates slowly</b>, <b>Manual exposure n stops darker
+      than the meter</b></td><td>Notes about a setting that makes the picture dark or jerky. Simplest fix: the
+      <span class="ui">Exposure</span> tab → <span class="ui">Auto</span>.</td></tr>
+</table>
+</section>
+
+<h2 id="problemy">5. Problems and fixes</h2>
+<section id="problemy-tabulka">
+<table>
+  <tr><th>Problem</th><th>What to do</th></tr>
+  <tr><td>A black ring or crescent around the picture</td><td>Centre the phone in the adapter; zoom in.</td></tr>
+  <tr><td>Photos are blurred</td><td>Focus the scope with the loupe; zoom 3–4×; a shorter time
+      (<span class="ui">Slowest</span> 1/250 s); timer <span class="ui">Steady</span> or <span class="ui">Burst</span>;
+      a little <span class="ui">Detail</span>.</td></tr>
+  <tr><td>Photos are grainy</td><td>For still subjects, <span class="ui">Stack</span>; lower ISO; a steadier tripod.</td></tr>
+  <tr><td>Photos look grey and flat</td><td><span class="ui">Haze</span> Low or High; wipe the lenses (salt and damp look
+      like haze).</td></tr>
+  <tr><td>A white bird or the Moon has no detail</td><td>Turn on Exposure warnings and lower <span class="ui">EV</span>
+      until the red goes.</td></tr>
+  <tr><td>Volume buttons don't take photos</td><td>They only work with the app open on the camera screen.</td></tr>
+  <tr><td>The app says "Camera paused"</td><td>Another app is using the camera, or the phone is hot. It clears by itself.</td></tr>
+  <tr><td>Location isn't recorded</td><td>The line under the switch says why; <span class="ui">Open settings</span> takes
+      you straight to the permission.</td></tr>
+  <tr class="only-android"><td><span class="badge a">Android</span> Installing says "App not installed"</td><td>If an older
+      version from another source is installed, uninstall it (hold a finger on the icon → Uninstall) and install again.</td></tr>
+  <tr class="only-iphone"><td><span class="badge i">iPhone</span> The remote won't connect</td><td>Turn on Wi-Fi and
+      Bluetooth on both, allow Local Network, and use the same version on both.</td></tr>
+  <tr><td>Anything else</td><td><a href="#p-problem">Send diagnostics</a> with a note of what happened.</td></tr>
+</table>
+</section>
+
+<h2 id="tipy">6. Tips for shooting through a scope</h2>
+<section id="tipy-seznam">
+<ul>
+  <li><b>Centre first:</b> most black rings and soft edges come from the phone being off the eyepiece's centre.</li>
+  <li><b>Focus by eye first</b> with the scope, then fine-tune in the app.</li>
+  <li><b>Let it settle:</b> wait a moment after touching the scope; timer <span class="ui">Steady</span>.</li>
+  <li><b>Short times</b> (1/250 s or shorter) for birds and in wind.</li>
+  <li><b>Heat shimmer</b> over warm ground or water: shoot in the morning; <span class="ui">Stack</span> helps.</li>
+  <li><b>Lock the colour</b> at the start so a series matches.</li>
+  <li><b>The screen stays on</b> while the app is open: bring a power bank on long outings.</li>
+  <li><b>By the sea and in the tropics:</b> haze is strongest in the afternoon; wipe the lenses with a microfibre cloth;
+      after leaving air-conditioning, let the gear warm up for a few minutes or it fogs up.</li>
+</ul>
+</section>
+
+<h2 id="slovnicek">7. Glossary</h2>
+<section id="slovnicek-seznam">
+<table>
+  <tr><td><b>Eyepiece</b></td><td>The scope's lens you look into with your eye.</td></tr>
+  <tr><td><b>Angled eyepiece</b></td><td>An eyepiece bent at 45° so you don't have to stoop; the phone then points at an angle.</td></tr>
+  <tr><td><b>Adapter</b></td><td>A holder that keeps the phone on the eyepiece.</td></tr>
+  <tr><td><b>Tripod</b></td><td>A three-legged stand for the scope.</td></tr>
+  <tr><td><b>Focus</b></td><td>Setting things so the subject is sharp, not blurred.</td></tr>
+  <tr><td><b>Exposure, brightness</b></td><td>How much light gets into the photo: a bright or a dark photo.</td></tr>
+  <tr><td><b>Shutter time</b></td><td>How long the camera "collects light", e.g. 1/500 s. Shorter = movement is sharper,
+      but darker.</td></tr>
+  <tr><td><b>ISO</b></td><td>Sensitivity: higher ISO = brighter photo, but grainier.</td></tr>
+  <tr><td><b>EV</b></td><td>A shift in brightness from the automatic: +1 = twice as bright, −1 = half as bright.</td></tr>
+  <tr><td><b>White balance</b></td><td>The colour tone of the photo, so white looks white (not yellow or blue).</td></tr>
+  <tr><td><b>Zoom</b></td><td>Enlarging the picture in the phone.</td></tr>
+  <tr><td><b>Noise, grain</b></td><td>Speckles in dark photos.</td></tr>
+  <tr><td><b>Blown out</b></td><td>So bright that only white is left, with no detail.</td></tr>
+  <tr><td><b>Histogram</b></td><td>A brightness graph: dark parts of the photo on the left, bright on the right.</td></tr>
+  <tr><td><b>RAW (DNG)</b></td><td>An unprocessed file straight from the sensor, for advanced editing on a computer.</td></tr>
+  <tr><td><b>Peaking</b></td><td>Sharp edges highlighted in colour.</td></tr>
+  <tr><td><b>Bearing</b></td><td>A direction as on a compass, in degrees: 0° north, 90° east, 180° south, 270° west.</td></tr>
+  <tr><td><b>Dark frames</b></td><td>Frames taken with the scope covered; they record the sensor's faults, which are then
+      subtracted from the photos.</td></tr>
+  <tr><td><b>Timelapse</b></td><td>A video made of photos taken at longer intervals; time runs fast in it.</td></tr>
+  <tr><td><b>Configuration / Framing</b></td><td>Saved settings / saved equipment (<a href="#p-sestavy">3.10</a>).</td></tr>
+  <tr><td><b>Permission</b></td><td>Your consent for the app to use something (camera, location…).</td></tr>
+</table>
+</section>
+
+<p class="small">justScope · SearchingFool Publishing. A problem or an idea: <span class="ui">⋯</span> →
+<span class="ui">About justScope</span>.</p>
+
+<script>
+(function () {
+  // Platform: from the app (?p=android / ?p=iphone), else the reader's last choice, else both.
+  var params = new URLSearchParams(location.search);
+  var saved = null;
+  try { saved = localStorage.getItem("justscope-manual-platform"); } catch (e) {}
+  function setPlatform(p) {
+    document.body.classList.remove("p-android", "p-iphone", "p-both");
+    document.body.classList.add("p-" + p);
+    document.querySelectorAll(".platform button").forEach(function (b) { b.classList.toggle("on", b.dataset.p === p); });
+    try { localStorage.setItem("justscope-manual-platform", p); } catch (e) {}
+    runSearch();
+  }
+  document.querySelectorAll(".platform button").forEach(function (b) { b.onclick = function () { setPlatform(b.dataset.p); }; });
+
+  // Search: letters without accents, case ignored; sections without a match are hidden, matches highlighted.
+  var input = document.getElementById("search"), found = document.getElementById("found");
+  var sections = Array.prototype.slice.call(document.querySelectorAll("section"));
+  var originals = sections.map(function (s) { return s.innerHTML; });
+  function plain(t) { return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function highlight(node, q) {
+    if (node.nodeType === 3) {
+      var p = plain(node.nodeValue), i = p.indexOf(q);
+      if (i < 0) return;
+      var mark = document.createElement("mark");
+      var after = node.splitText(i); after.splitText(q.length);
+      mark.appendChild(after.cloneNode(true)); after.parentNode.replaceChild(mark, after);
+      return;
+    }
+    if (node.nodeType === 1 && node.tagName !== "SCRIPT" && node.tagName !== "MARK") {
+      Array.prototype.slice.call(node.childNodes).forEach(function (c) { highlight(c, q); });
+    }
+  }
+  function runSearch() {
+    var q = plain(input.value.trim());
+    var hits = 0;
+    sections.forEach(function (s, i) {
+      s.innerHTML = originals[i];
+      if (!q) { s.classList.remove("hidden"); return; }
+      var match = plain(s.textContent).indexOf(q) >= 0;
+      s.classList.toggle("hidden", !match);
+      if (match) { hits++; highlight(s, q); }
+    });
+    document.querySelectorAll("h2").forEach(function (h) { h.classList.toggle("hidden", !!q); });
+    found.textContent = q ? (hits ? "Found in " + hits + " parts" : "Nothing found") : "";
+  }
+  input.addEventListener("input", runSearch);
+  var p = params.get("p");
+  setPlatform(p === "android" || p === "iphone" ? p : (saved || "both"));
+  if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+</body>
+</html>

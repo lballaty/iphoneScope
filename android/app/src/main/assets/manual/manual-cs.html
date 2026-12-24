@@ -1,9 +1,15 @@
 <!DOCTYPE html>
 <!--
   File: android/app/src/main/assets/manual/manual-cs.html
-  Description: Návod k aplikaci justScope pro Android (česky). Stejný soubor se zobrazuje v aplikaci (⋯ → Návod) a
-               je i ve složce pro testera, kde se otevře v prohlížeči na počítači (Windows 11: dvojklik). Anglická
-               verze: manual-en.html. Názvy tlačítek odpovídají textům v aplikaci (res/values-cs/strings.xml).
+  Description: Návod k aplikaci justScope (česky) pro úplné začátečníky: nepředpokládá žádné znalosti dalekohledů,
+               telefonu, aplikace ani fotografování. Je postavený na postupech (co chcete udělat → krok za krokem),
+               potom přehled ovládání, řešení problémů a slovníček. Platí pro Android i iPhone: přepínač nahoře
+               ukáže jen to, co platí pro váš telefon. Má vyhledávání (bez ohledu na diakritiku). Stejný soubor se
+               zobrazuje v aplikaci (⋯ → Návod, otevírá se i z tlačítek „?“ přímo u ovládání) a otevře se v
+               prohlížeči na počítači (Windows 11: dvojklik). Anglická verze: manual-en.html se stejnými kotvami (id).
+               Názvy tlačítek odpovídají textům v aplikacích (Android res/values-cs/strings.xml, iPhone
+               Localizable.xcstrings z větve release/build6).
+               Odkazy z aplikace: manual-cs.html?p=android#<id>; id sekcí se nemění (ManualLinks.kt na ně odkazuje).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
 -->
@@ -11,287 +17,713 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>justScope pro Android – návod</title>
+<title>justScope – návod</title>
 <style>
   :root { color-scheme: dark; }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #111113; color: #ececf0;
-         line-height: 1.5; margin: 0 auto; padding: 16px; max-width: 760px; font-size: 16px; }
-  h1 { font-size: 1.6em; margin: 0.2em 0 0.4em; }
-  h2 { font-size: 1.25em; margin-top: 1.8em; border-bottom: 1px solid #3a3a40; padding-bottom: 4px; }
-  h3 { font-size: 1.05em; margin-top: 1.3em; }
+         line-height: 1.55; margin: 0 auto; padding: 0 16px 40px; max-width: 780px; font-size: 16px; }
+  header { position: sticky; top: 0; background: #111113; padding: 10px 0 8px; border-bottom: 1px solid #2c2c32; z-index: 2; }
+  h1 { font-size: 1.5em; margin: 0.3em 0 0.2em; }
+  h2 { font-size: 1.3em; margin-top: 2em; color: #ffd34d; }
+  h3 { font-size: 1.08em; margin-top: 1.4em; }
+  section { scroll-margin-top: 130px; }
   a { color: #7cb4ff; }
-  b.ui { color: #ffd34d; font-weight: 600; }
+  .ui { color: #ffd34d; font-weight: 600; }
   .note { background: #1d1d22; border-left: 3px solid #ffb74d; padding: 8px 12px; margin: 12px 0; }
   .tip { background: #1a221a; border-left: 3px solid #7cd67c; padding: 8px 12px; margin: 12px 0; }
-  ol li, ul li { margin: 4px 0; }
-  nav ol { padding-left: 1.3em; }
+  .why { color: #b8b8c0; font-size: 0.95em; }
+  .badge { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 6px; margin-right: 4px; vertical-align: 1px; }
+  .badge.a { background: #2e4d2e; color: #bfe8bf; } .badge.i { background: #2e3b55; color: #c4d4f5; }
+  ol li, ul li { margin: 5px 0; }
   table { border-collapse: collapse; width: 100%; margin: 8px 0; }
   td, th { border: 1px solid #3a3a40; padding: 6px 8px; text-align: left; vertical-align: top; }
   .small { color: #9a9aa2; font-size: 0.9em; }
+  #search { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #55555c;
+            background: #1c1c20; color: #fff; }
+  .platform { margin-top: 6px; font-size: 0.9em; }
+  .platform button { background: #1c1c20; color: #ececf0; border: 1px solid #55555c; border-radius: 8px; padding: 4px 10px; margin-right: 4px; font-size: 0.95em; }
+  .platform button.on { background: #ffd34d; color: #111; border-color: #ffd34d; }
+  #found { color: #9a9aa2; font-size: 0.85em; margin-top: 4px; min-height: 1em; }
+  mark { background: #ffd34d; color: #111; border-radius: 2px; }
+  body.p-android .only-iphone, body.p-iphone .only-android { display: none; }
+  body.p-android .badge, body.p-iphone .badge { display: none; }
+  .hidden { display: none !important; }
+  nav ol { padding-left: 1.3em; }
   @media print {
     :root { color-scheme: light; }
     body { background: #fff; color: #000; max-width: none; }
-    b.ui { color: #000; }
+    header { position: static; }
+    #search, .platform, #found { display: none; }
+    .ui, h2 { color: #000; }
     .note, .tip { background: #f4f4f4; }
     a { color: #000; }
   }
 </style>
 </head>
-<body>
-<h1>justScope pro Android – návod</h1>
-<p class="small">Pro telefony Google Pixel (napsáno pro Pixel 8 Pro) s Androidem 11 a novějším. Verze návodu: prosinec 2026.
-Návod je i v aplikaci: <b class="ui">⋯ → Návod</b>. Aplikace je česky, když je telefon česky; jazyk aplikace lze změnit
-i zvlášť v <b class="ui">Nastavení → Aplikace → justScope → Jazyk</b>.</p>
+<body class="p-both">
+<header>
+  <h1>justScope – návod</h1>
+  <input id="search" type="search" placeholder="Hledat v návodu (např. ostření, Měsíc, poloha)…" aria-label="Hledat v návodu">
+  <div class="platform">Můj telefon:
+    <button data-p="android">Android</button><button data-p="iphone">iPhone</button><button data-p="both">Oba</button>
+  </div>
+  <div id="found"></div>
+</header>
 
+<section id="obsah">
+<p class="small">Tento návod předpokládá, že s dalekohledem, telefonem, aplikací ani fotografováním nemáte žádné zkušenosti.
+Každé neznámé slovo je vysvětlené ve <a href="#slovnicek">Slovníčku</a> na konci. Části, které platí jen pro jeden druh
+telefonu, jsou označené <span class="badge a">Android</span> nebo <span class="badge i">iPhone</span>; přepínačem
+<b>Můj telefon</b> nahoře se zobrazí jen to, co platí pro ten váš.</p>
 <nav>
 <h2>Obsah</h2>
 <ol>
-  <li><a href="#co-to-je">Co je justScope</a></li>
-  <li><a href="#instalace">Instalace a první spuštění</a></li>
-  <li><a href="#obrazovka">Obrazovka fotoaparátu</a></li>
-  <li><a href="#zoom">Zoom</a></li>
-  <li><a href="#ostreni">Ostření</a></li>
-  <li><a href="#expozice">Expozice</a></li>
-  <li><a href="#barva">Barva a úpravy obrazu</a></li>
-  <li><a href="#foceni">Focení: režimy, časovač, série</a></li>
-  <li><a href="#opakovat">Opakování a časosběr</a></li>
-  <li><a href="#spoust">Spoušť pohybem</a></li>
-  <li><a href="#sestavy">Sestavy a konfigurace</a></li>
-  <li><a href="#poloha">Poloha, směr a kalibrace míření</a></li>
-  <li><a href="#posledni">Poslední fotka</a></li>
-  <li><a href="#displej">Displej: lupa, mřížka, noční režim, upozornění</a></li>
-  <li><a href="#diagnostika">Když něco nefunguje: diagnostika</a></li>
+  <li><a href="#zacatek">Začínáme</a>: co je justScope, co budete potřebovat, instalace, první spuštění, jak se ovládá dotykem</li>
+  <li><a href="#obrazovka">Co je na obrazovce</a></li>
+  <li><b>Postupy krok za krokem</b>
+    <ol>
+      <li><a href="#p-prvni-fotka">Nasadit telefon a pořídit první ostrou fotku</a></li>
+      <li><a href="#p-sedici-ptak">Pták, který sedí (nehybný cíl)</a></li>
+      <li><a href="#p-pohyb">Pták v letu nebo v rychlém pohybu</a></li>
+      <li><a href="#p-cekani">Čekat, až pták přiletí (fotí sama aplikace)</a></li>
+      <li><a href="#p-sero">Šero, zatažená obloha, málo světla</a></li>
+      <li><a href="#p-serie">Série fotek v čase a časosběrné video</a></li>
+      <li><a href="#p-mesic">Měsíc a planety</a></li>
+      <li><a href="#p-hvezdy">Hvězdy a noční krajina</a></li>
+      <li><a href="#p-ostreni-dalekohledu">Přesně zaostřit kolečkem dalekohledu</a></li>
+      <li><a href="#p-sestavy">Uložit své vybavení a nastavení</a></li>
+      <li><a href="#p-poloha">Zaznamenat, kde a kterým směrem jste fotili</a></li>
+      <li><a href="#p-kontrola">Zkontrolovat ostrost a vybrat nejlepší fotky</a></li>
+      <li><a href="#p-ovladac">Ovládat fotoaparát z druhého telefonu</a> <span class="badge i">iPhone</span></li>
+      <li><a href="#p-problem">Něco nefunguje: poslat diagnostiku</a></li>
+    </ol>
+  </li>
+  <li><a href="#prehled">Přehled všech ovládacích prvků</a></li>
+  <li><a href="#problemy">Řešení problémů</a></li>
   <li><a href="#tipy">Tipy pro focení dalekohledem</a></li>
+  <li><a href="#slovnicek">Slovníček pojmů</a></li>
 </ol>
 </nav>
+</section>
 
-<h2 id="co-to-je">1. Co je justScope</h2>
-<p>justScope je fotoaparát na jedinou věc: ostré fotky telefonem přiloženým k okuláru pozorovacího dalekohledu nebo
-teleskopu (digiscoping). Na rozdíl od běžného fotoaparátu telefonu:</p>
+<h2 id="zacatek">1. Začínáme</h2>
+
+<section id="co-to-je">
+<h3>Co je justScope a k čemu je</h3>
+<p><b>Pozorovací dalekohled</b> (anglicky „spotting scope“) je jednoduchý dalekohled pro jedno oko, který přiblíží
+vzdálené věci, například ptáky na rybníce, třeba 20× až 60×. Díváte se do něj malou čočkou u oka, které se říká
+<b>okulár</b>. Když k okuláru přiložíte fotoaparát telefonu, telefon „vidí“ to, co byste viděli vy, a může to vyfotit.
+Tomu se říká <b>digiscoping</b>. Stejně to jde s hvězdářským dalekohledem (teleskopem).</p>
+<p>Běžný fotoaparát v telefonu se na to nehodí: sám přepíná mezi objektivy, mění zaostření a pro fotku musíte ťuknout na
+displej, čímž dalekohled rozkmitáte. <b>justScope</b> je fotoaparát udělaný jen pro tohle:</p>
 <ul>
-  <li>zůstává <b>na jednom objektivu</b> (hlavním). Telefon nepřepne sám na teleobjektiv ani na makro, což by za
-      okulárem zkazilo obraz;</li>
-  <li>dává <b>plnou ruční kontrolu</b> nad ostřením, expozicí a barvou a umí je zamknout;</li>
-  <li>pomáhá s <b>chvěním</b>: počká, až se dalekohled uklidní (<b class="ui">Klid</b>), vybere nejostřejší snímek ze série,
-      nebo složí několik snímků do jednoho méně zašuměného;</li>
-  <li>pamatuje si <b>sestavy</b> (dalekohled, okulár, adaptér) a nastavení a zapíše je do každé fotky.</li>
+  <li>zůstává stále na jednom (hlavním) objektivu telefonu,</li>
+  <li>dovolí vám nastavit ostření, jas a barvy ručně a zamknout je, aby se samy neměnily,</li>
+  <li>pomáhá proti chvění: počká, až se dalekohled uklidní, vybere nejostřejší z více fotek, nebo složí více fotek do jedné
+      čistší,</li>
+  <li>umí fotit Měsíc, planety a hvězdy,</li>
+  <li>pamatuje si vaše vybavení a nastavení a zapíše je do každé fotky.</li>
 </ul>
-<p>Fotky a videa se ukládají do Galerie (Google Fotky) do alba <b>Pictures/justScope</b>, videa do
-<b>Movies/justScope</b>.</p>
+</section>
 
-<h2 id="instalace">2. Instalace a první spuštění</h2>
+<section id="potrebujete">
+<h3>Co budete potřebovat</h3>
+<ul>
+  <li><b>Telefon</b>: <span class="only-android"><span class="badge a">Android</span> telefon Google Pixel (aplikace je
+      vyladěná pro Pixel 8 Pro) s Androidem 11 nebo novějším;</span>
+      <span class="only-iphone"><span class="badge i">iPhone</span> iPhone se systémem iOS 18 nebo novějším;</span></li>
+  <li><b>dalekohled</b> (pozorovací nebo hvězdářský), nejlépe na <b>stativu</b> (třínohý stojan, aby se nehýbal);</li>
+  <li><b>adaptér pro telefon</b>: držák, který přichytí telefon k okuláru tak, aby objektiv telefonu byl přesně uprostřed
+      okuláru. Bez adaptéru to jde, ale je to mnohem těžší;</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> volitelně druhý iPhone nebo iPad jako dálkové ovládání.</li>
+</ul>
+</section>
+
+<section id="instalace">
+<h3>Instalace</h3>
+<div class="only-android">
+<p><span class="badge a">Android</span> Aplikace zatím není v Obchodě Play. Dostanete soubor s názvem
+<b>justScope-android-….apk</b> (e-mailem nebo přes WhatsApp).</p>
 <ol>
-  <li>Otevřete v telefonu soubor <b>justScope-android-….apk</b> (z e-mailu, WhatsAppu nebo ze Souborů).</li>
-  <li>Android se zeptá, zda povolit instalaci z tohoto zdroje. Klepněte na <b class="ui">Nastavení</b>, zapněte
-      <b class="ui">Povolit z tohoto zdroje</b>, vraťte se zpět a klepněte na <b class="ui">Instalovat</b>.</li>
-  <li>Pokud se objeví varování Google Play Protect, že aplikace není známá, klepněte na <b class="ui">Další informace</b>
-      a <b class="ui">Přesto nainstalovat</b>. Aplikace je od vývojáře, kterého znáte, a není v Obchodě Play.</li>
-  <li>Spusťte <b>justScope</b> a povolte <b>fotoaparát</b>. Bez něj aplikace nefunguje; klepnutím na obrazovku se
-      dotaz zobrazí znovu.</li>
+  <li>V telefonu otevřete zprávu se souborem a klepněte na soubor.</li>
+  <li>Telefon se zeptá, zda smí instalovat aplikace z tohoto zdroje (z e-mailu, WhatsAppu nebo ze Souborů). Klepněte na
+      <span class="ui">Nastavení</span>, zapněte přepínač <span class="ui">Povolit z tohoto zdroje</span>, vraťte se šipkou
+      zpět a klepněte na <span class="ui">Instalovat</span>.</li>
+  <li>Může se objevit upozornění <b>Google Play Protect</b>, že aplikaci nezná. Klepněte na
+      <span class="ui">Další informace</span> a potom <span class="ui">Přesto nainstalovat</span>. Aplikace je od vývojáře,
+      kterého znáte; jen není v obchodě.</li>
+  <li>Po instalaci klepněte na <span class="ui">Otevřít</span>. Ikonu <b>justScope</b> najdete i mezi ostatními aplikacemi
+      (přejeďte prstem od spodního okraje displeje nahoru).</li>
 </ol>
-<p><b>Nová verze</b> se instaluje stejně, přes starou. Nastavení, sestavy a fotky zůstanou.</p>
-<div class="note">Poloha se zapíná zvlášť a jen pokud ji chcete (kapitola <a href="#poloha">Poloha</a>). Při spuštění se
-na ni aplikace neptá.</div>
+<p><b>Nová verze</b> se instaluje úplně stejně, přes tu starou. Nastavení, uložené sestavy i fotky zůstanou.</p>
+</div>
+<div class="only-iphone">
+<p><span class="badge i">iPhone</span> Aplikace se instaluje přes bezplatnou aplikaci Apple <b>TestFlight</b>.</p>
+<ol>
+  <li>V iPhonu otevřete odkaz <a href="https://testflight.apple.com/join/DJaf3JzU">testflight.apple.com/join/DJaf3JzU</a>.</li>
+  <li>Pokud o to iPhone požádá, nainstalujte z App Storu aplikaci <b>TestFlight</b> a odkaz otevřete znovu.</li>
+  <li>Klepněte na <span class="ui">Přijmout</span> a potom <span class="ui">Instalovat</span>.</li>
+</ol>
+<p>TestFlight vám dá vědět, když vyjde nová verze. Každá zkušební verze platí 90 dní; nová vyjde dřív.</p>
+</div>
+</section>
 
-<h2 id="obrazovka">3. Obrazovka fotoaparátu</h2>
-<p>Odshora dolů:</p>
-<ul>
-  <li><b>Horní lišta:</b> ukazatele <b>AF</b> (ostření), <b>AE</b> (expozice) a <b>WB</b> (vyvážení bílé). Žlutě
-      svítí, když je dané nastavení zamčené nebo ruční. Dále tlačítko <b class="ui">Sestavy</b> (oranžová tečka u něj
-      znamená, že jste od načtené konfigurace něco změnili), <b class="ui">Celá obrazovka</b>, <b class="ui">Lupa</b>
-      (ikona lupy) a nabídka <b class="ui">⋯</b>.</li>
-  <li><b>Obraz:</b> živý obraz z fotoaparátu. Klepnutím do obrazu zaostříte a nastavíte expozici na dané místo
-      (viz <a href="#ostreni">Ostření</a>).</li>
-  <li><b>Údaje:</b> ISO, čas závěrky, vzdálenost ostření a zoom právě teď.</li>
-  <li><b>Karty:</b> <b class="ui">Zoom</b>, <b class="ui">Ostření</b>, <b class="ui">Expozice</b>, <b class="ui">Barva</b>,
-      <b class="ui">Focení</b>. Pod nimi jsou ovládací prvky vybrané karty.</li>
-  <li><b>Spodní řada:</b> spoušť (velké kolečko), vpravo náhled poslední fotky. Během videa nebo série je místo spouště
-      čtvereček <b>Stop</b>.</li>
-</ul>
-<p>Fotit lze také <b>tlačítky hlasitosti</b> (oběma), což se hodí, když se nechcete dotýkat displeje na stativu.</p>
+<section id="prvni-spusteni">
+<h3>První spuštění a oprávnění</h3>
+<p>Telefon chrání vaše soukromí: aplikace smí použít fotoaparát, polohu a podobně, jen když jí to dovolíte. Ptá se na to
+okénko systému, kterému se říká <b>oprávnění</b>.</p>
+<ol>
+  <li>Otevřete justScope. Objeví se dotaz na <b>fotoaparát</b> (kameru). Klepněte na
+      <span class="only-android"><span class="ui">Při používání aplikace</span></span><span class="only-iphone"><span class="ui">Povolit</span></span>.
+      Bez fotoaparátu aplikace nefunguje; když omylem odmítnete, klepněte na displej a dotaz přijde znovu.</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> Při první fotce se iPhone zeptá na přístup k <b>Fotkám</b>,
+      aby mohl fotku uložit. Povolte ho.</li>
+  <li>Na <b>polohu</b> se aplikace nezeptá, dokud si sami nezapnete její záznam (postup
+      <a href="#p-poloha">Zaznamenat, kde a kterým směrem jste fotili</a>).</li>
+</ol>
+<p><b>Kde najdu fotky?</b> <span class="only-android"><span class="badge a">Android</span> V aplikaci <b>Fotky Google</b>
+(nebo Galerie), složka <b>Pictures/justScope</b>; videa ve složce <b>Movies/justScope</b>.</span>
+<span class="only-iphone"><span class="badge i">iPhone</span> V aplikaci <b>Fotky</b>, jako všechny ostatní fotky.</span>
+Nejrychleji: klepněte na malý náhled poslední fotky vpravo vedle spouště.</p>
+</section>
 
-<h2 id="zoom">4. Zoom</h2>
-<p>Karta <b class="ui">Zoom</b> má posuvník zoomu. justScope zůstává na hlavním objektivu, takže zoom končí těsně před
-místem, kde by telefon přepnul na teleobjektiv (u Pixelu 8 Pro asi 4,9×). Za okulárem dalekohledu obvykle stačí
-1× až 2×; větší zoom jen zvětšuje rozmazání a šum.</p>
-<div class="tip">Nejlepší kvalita je při 1×. Zvětšení dělá dalekohled; zoom použijte hlavně k oříznutí černého kruhu
-okolo obrazu okuláru (vinětace).</div>
-
-<h2 id="ostreni">5. Ostření</h2>
-<h3>Klepnutí do obrazu</h3>
-<p>Na kartě <b class="ui">Ostření</b> vyberete, co dělá klepnutí do obrazu (<b class="ui">Klepnutí</b>):</p>
-<ul>
-  <li><b class="ui">Ostření + expoz.</b> – zaostří a nastaví expozici na místo klepnutí a obojí zamkne;</li>
-  <li><b class="ui">Ostření</b> – jen zaostří a zamkne ostření;</li>
-  <li><b class="ui">Expoz.</b> – jen nastaví a zamkne expozici.</li>
-</ul>
-<p>Zamčené ostření zůstane, i když se obraz změní (pták odletí). Tlačítkem <b class="ui">Odemknout</b> se vrátíte
-k automatice.</p>
-<h3>Ruční ostření</h3>
-<p>Posuvník <b class="ui">Vzdálenost</b> ostří ručně, tlačítka <b>−</b> a <b>+</b> po malých krocích, <b>∞</b> na
-nekonečno. <b class="ui">AF střed</b> zaostří automaticky na střed obrazu. <b class="ui">Vše auto</b> vrátí ostření,
-expozici i barvu na automatiku.</p>
-<div class="tip">Za okulárem se většinou ostří <b>kolečkem dalekohledu</b>. Telefon nechte na <b>∞</b> nebo na
-<b class="ui">AF střed</b> a doostřete dalekohledem při zapnuté <b class="ui">Lupě</b> a <b class="ui">Peakingu</b>.</div>
-<h3>Peaking</h3>
-<p><b class="ui">Peaking</b> zvýrazní barevně ostré hrany v obraze. Při ostření dalekohledem hledejte polohu, kdy je
-zvýrazněných hran na objektu nejvíc.</p>
-
-<h2 id="expozice">6. Expozice</h2>
-<ul>
-  <li><b class="ui">Auto</b> s posuvníkem <b class="ui">EV</b> (korekce expozice: světlejší / tmavší).
-      <b class="ui">EV 0</b> vrátí korekci na nulu. <b class="ui">Zamknout AE</b> zamkne současnou expozici.</li>
-  <li><b class="ui">Nejdelší</b> – nejdelší čas, který automatika smí použít (<b class="ui">Libovolná</b>, 1/250, 1/500,
-      1/1000 s). Delší čas by s chvěním dalekohledu rozmazal; místo něj aplikace zvýší ISO.</li>
-  <li><b class="ui">Ručně</b> – posuvníky <b class="ui">ISO</b> a <b class="ui">Závěrka</b>.</li>
-</ul>
-<p>Údaj <b>Nyní</b> ukazuje, jaký čas a ISO fotoaparát právě používá.</p>
-
-<h2 id="barva">7. Barva a úpravy obrazu</h2>
-<h3>Vyvážení bílé</h3>
-<p>Karta <b class="ui">Barva</b> → <b class="ui">Vyvážení bílé</b>: <b class="ui">Auto</b>, <b class="ui">Zamknout</b>
-(podrží současné barvy, aby se mezi snímky neměnily) nebo <b class="ui">Ručně</b> s posuvníky <b class="ui">Tepl.</b>
-(teplota v kelvinech) a <b class="ui">Odstín</b>. <b>Změřeno</b> ukazuje teplotu, kterou naměřila automatika.</p>
-<h3>Obraz (úpravy)</h3>
-<p>Karta <b class="ui">Barva</b> → <b class="ui">Obraz</b>:</p>
-<ul>
-  <li><b class="ui">Opar</b> – potlačí mlhavý závoj, který přidává vzduch a sklo dalekohledu;</li>
-  <li><b class="ui">Více…</b> otevře další úpravy: <b class="ui">Detaily</b> (doostření), <b class="ui">Kontrast</b>,
-      <b class="ui">Stíny</b> (zesvětlí tmavé části), <b class="ui">Světla</b> (ztlumí světlé části).</li>
-  <li><b class="ui">Vylepšený</b> / <b class="ui">Původní</b> – zda živý obraz ukazuje úpravy už při míření.</li>
-</ul>
-<p>Úpravy se použijí na každou uloženou fotku. Údaje o fotce (čas, expozice, fotoaparát) zůstanou zachovány.</p>
-
-<h2 id="foceni">8. Focení: režimy, časovač, série</h2>
-<h3>Režim</h3>
+<section id="dotyky">
+<h3>Jak se ovládá dotykem</h3>
 <table>
-  <tr><th>Režim</th><th>Co dělá</th></tr>
-  <tr><td><b class="ui">Jeden</b></td><td>Jedna fotka. Když se telefon během expozice pohnul, aplikace upozorní
-      „Pohyb během snímku – může být rozmazaný“.</td></tr>
-  <tr><td><b class="ui">Série</b></td><td>Více fotek rychle za sebou (5–30); aplikace je seřadí podle ostrosti a ponechá
-      nejlepší (<b class="ui">Ponechat</b> 1–10 nebo <b class="ui">Ponechat vše</b>). Proti chvění a vzduchu.</td></tr>
-  <tr><td><b class="ui">Skládání</b></td><td>12 snímků se stejnou expozicí, aplikace je srovná a 9 nejlepších složí
-      do jedné fotky s menším šumem. Pro šero a nehybné objekty.</td></tr>
-  <tr><td><b class="ui">Video</b></td><td>Video až 1920 bodů, volitelně se stabilizací (<b class="ui">Stabilizovat
-      video</b>). Spoušť video spustí, čtvereček Stop ho uloží.</td></tr>
+  <tr><th>Slovo v návodu</th><th>Co uděláte</th></tr>
+  <tr><td><b>Klepnout</b></td><td>Krátce se dotknout prstem a hned ho zvednout.</td></tr>
+  <tr><td><b>Dvakrát klepnout</b></td><td>Dvakrát rychle za sebou klepnout na stejné místo.</td></tr>
+  <tr><td><b>Táhnout</b></td><td>Položit prst a posunout ho po displeji, pak zvednout.</td></tr>
+  <tr><td><b>Posuvník</b></td><td>Vodorovná čára s kolečkem. Kolečko táhnete doleva nebo doprava a měníte tím hodnotu
+      (například jas).</td></tr>
+  <tr><td><b>Přepínač</b> (✓ / –)</td><td>Klepnutím zapnete (✓) nebo vypnete (–).</td></tr>
+  <tr><td><b>Nabídka ⋯</b></td><td>Tři tečky vpravo nahoře. Klepnutím otevřete seznam dalších voleb.</td></tr>
+  <tr><td><b>Zpět</b></td><td><span class="only-android">Na Androidu přejeďte prstem od levého nebo pravého okraje
+      displeje dovnitř, nebo klepněte na šipku zpět.</span><span class="only-iphone">Na iPhonu klepněte na
+      <span class="ui">Hotovo</span> nebo stáhněte okno prstem dolů.</span></td></tr>
 </table>
-<h3>Více… (karta Focení)</h3>
-<ul>
-  <li>Počet snímků série a kolik ponechat;</li>
-  <li><b class="ui">I RAW (DNG)</b> – k fotce uloží i surový snímek pro úpravy v počítači (jen režim Jeden a zoom 1×);</li>
-  <li><b class="ui">Rychlá závěrka</b> – méně úprav v telefonu, další fotka jde pořídit dřív;</li>
-  <li><b class="ui">Rychlá série</b> – série z živého obrazu, asi 30 snímků za sekundu (menší rozlišení), pro rychlý pohyb;</li>
-  <li><b class="ui">Předzáznam</b> (0,5–2 s) – aplikace průběžně drží posledních pár okamžiků a po stisku je uloží
-      s fotkou, takže nepropásnete vzlet ptáka těsně před stiskem.</li>
-</ul>
-<h3>Časovač a Klid</h3>
-<p><b class="ui">Časovač</b>: vypnuto, 2, 5 nebo 10 s, nebo <b class="ui">Klid</b>. S Klidem aplikace po stisku
-počká, až se dalekohled přestane chvět (tečka chvění zezelená), a teprve pak fotí. Když klid nenastane do 15 s,
-vyfotí i tak a řekne to.</p>
-<div class="tip">Doporučené výchozí nastavení na stativu: časovač <b class="ui">Klid</b> a ovládání tlačítky hlasitosti.</div>
+<p>Fotit můžete i <b>tlačítky hlasitosti</b> na boku telefonu (kterýmkoli z nich). Je to šetrnější než klepnout na displej,
+protože dalekohled tolik nerozkmitáte.</p>
+</section>
 
-<h2 id="opakovat">9. Opakování a časosběr</h2>
-<p>Karta <b class="ui">Focení</b> → <b class="ui">Opakovat …</b>: fotí opakovaně v nastaveném intervalu
-(<b class="ui">Každých</b>). Zastaví se <b class="ui">Po určitém počtu fotek</b>, <b class="ui">Po určité době</b>,
-nebo když baterie klesne pod nastavenou hodnotu (<b class="ui">Zastavit při baterii</b>). Se zapnutým
-<b class="ui">Vytvořit časosběrné video</b> aplikace na konci složí fotky do videa (<b class="ui">Fotek za sekundu</b>).
-Spoušť opakování spustí, čtvereček Stop ho ukončí (časosběr se i tak vytvoří).</p>
-
-<h2 id="spoust">10. Spoušť pohybem</h2>
-<p>Aplikace sama vyfotí, když se v obraze něco pohne (pták přiletí na krmítko). Na kartě <b class="ui">Focení</b>
-nastavte <b class="ui">Spoušť</b> (citlivost <b class="ui">Nízký</b>, <b class="ui">Stř.</b>, <b class="ui">Vysoký</b>)
-a zapněte <b class="ui">Aktivní</b>. V obraze se ukáže <b>AKTIVNÍ</b>; při pohybu aplikace fotí v nastaveném režimu.
-Při pohybu celého obrazu (posun dalekohledu) se spoušť pozastaví (<b>POZASTAVENO</b>).</p>
-
-<h2 id="sestavy">11. Sestavy a konfigurace</h2>
-<p>Tlačítko <b class="ui">Sestavy</b> nahoře otevře přehled:</p>
-<ul>
-  <li><b>Konfigurace</b> – uložené nastavení fotoaparátu pod jménem (např. „Ptáci ráno“). <b class="ui">Uložit
-      aktuální nastavení jako nové…</b>, u každé <b class="ui">Načíst</b>, <b class="ui">Uložit</b> (přepsat současným
-      nastavením), <b class="ui">Přejmenovat…</b>, <b class="ui">Smazat…</b>. Připravená konfigurace
-      <b>Action</b> je pro rychlou akci (krátký čas, rychlá série, předzáznam).</li>
-  <li><b>Sestavy</b> – vaše vybavení: dalekohled, okulár, zvětšení, adaptér, poznámky, a k nim konfigurace.
-      Názvy polí lze přejmenovat (<b class="ui">Pole sestavy</b>).</li>
-  <li><b class="ui">Zaznamenat sestavu do fotek</b> – každá fotka dostane krátký popisek se sestavou, konfigurací
-      a nastavením (v Galerii pod <b>Podrobnosti</b>). Při sdílení jde popisek s fotkou; pokud názvy sestav prozrazují,
-      kde jste byli, před sdílením ho vypněte.</li>
-</ul>
-<p>Oranžová tečka u tlačítka Sestavy znamená, že se nastavení liší od načtené konfigurace (co se změnilo, je
-v Sestavách napsáno).</p>
-
-<h2 id="poloha">12. Poloha, směr a kalibrace míření</h2>
-<h3>Zapnutí</h3>
-<p><b class="ui">Sestavy</b> → <b class="ui">Poloha</b> → <b class="ui">Zaznamenat polohu a směr</b> (výchozí stav:
-vypnuto). Při zapnutí se Android jednou zeptá na polohu: zvolte <b class="ui">Při používání aplikace</b> a ponechte
-<b>Přesná</b>. Každá fotka a video pak dostane:</p>
-<ul>
-  <li>místo pořízení (GPS) a nadmořskou výšku,</li>
-  <li>směr kompasu, kam dalekohled míří (od zeměpisného severu),</li>
-  <li>úhel dalekohledu nad obzorem (nebo pod ním).</li>
-</ul>
-<p>Pod přepínačem je stav: <b>Zaznamenává se poloha, směr a výška nad obzorem</b> (zeleně), nebo co chybí
-(čeká se na určení polohy, poloha není povolená, jen přibližná poloha). Tlačítko <b class="ui">Otevřít nastavení</b>
-vede přímo k oprávnění aplikace. Bez povolení polohy se dál zaznamenává směr (od magnetického severu) a úhel.</p>
-<div class="note">Kdo od vás fotku dostane, uvidí, kde byla pořízena. Souřadnice se nikdy nezapisují do záznamu
-aplikace (diagnostiky).</div>
-<h3>Kalibrace míření – po každém nasazení telefonu</h3>
-<p>Telefon nemíří vždy přesně tam co dalekohled: u <b>šikmého okuláru</b> (45°) se fotoaparát telefonu dívá šikmo dolů,
-i když dalekohled míří vodorovně, a u okuláru otočeného do strany se liší i směr. Proto po nasazení telefonu na
-dalekohled míření zkalibrujte:</p>
+<h2 id="obrazovka">2. Co je na obrazovce</h2>
+<section id="obrazovka-popis">
+<p>Odshora dolů:</p>
 <ol>
-  <li>Namiřte dalekohled na <b>vzdálený orientační bod</b>, jehož směr znáte (kostelní věž, stožár, vrchol hory).
-      Azimut zjistíte z mapy (např. Mapy.cz: měření → azimut, nebo kompas v mapě).</li>
-  <li><b class="ui">Sestavy</b> → <b class="ui">Poloha</b> → <b class="ui">Kalibrovat míření…</b></li>
-  <li>Zadejte <b class="ui">Azimut (°)</b> bodu (od zeměpisného severu, 0–360) a <b class="ui">Úhel nad obzorem (°)</b>
-      (0 pro vzdálený bod zhruba ve vaší výšce).</li>
-  <li>Držte dalekohled na bodu v klidu a klepněte na <b class="ui">Kalibrovat</b>.</li>
+  <li><b>Horní lišta.</b> Vlevo tři značky: <b>AF</b> (ostření), <b>AE</b> (jas, tedy expozice; při ručním nastavení
+      <b>M</b>) a <b>WB</b> (barvy, tedy vyvážení bílé). Když je značka <b>žlutá</b>, je dané nastavení zamčené nebo ruční
+      a samo se nezmění. Dále tlačítko <span class="ui">Sestavy</span> (oranžová tečka u něj = od načtené konfigurace
+      jste něco změnili), <span class="ui">Celá obrazovka</span> (dvě šipky), <span class="ui">Lupa</span> (ikona lupy)
+      a nabídka <span class="ui">⋯</span>.</li>
+  <li><b>Obraz.</b> Živý obraz z fotoaparátu: přesně to, co bude na fotce. Klepnutím do obrazu zaostříte a nastavíte jas
+      na to místo (žlutý čtvereček). V obraze se ukazují i:
+    <ul>
+      <li><b>tečka chvění</b> vlevo nahoře: <b>zelená</b> = klid, <b>oranžová</b> = uklidňuje se, <b>červená</b> = chvěje se.
+          Foťte, když je zelená;</li>
+      <li><b>REC</b> s časem (natáčí se video), <b>AKTIVNÍ</b> (aplikace čeká na pohyb a sama vyfotí),
+          <b>POZASTAVENO</b> (čekání přerušeno, protože se hýbe celý telefon);</li>
+      <li><b>upozornění telefonu</b> nahoře: horký telefon, slabá baterie, málo místa (oranžově = pozor, červeně = vážné).</li>
+    </ul></li>
+  <li><b>Řádek s údaji:</b> ISO, čas závěrky, zaostření a zoom, které fotoaparát právě používá (vysvětlení
+      ve <a href="#slovnicek">Slovníčku</a>).</li>
+  <li><b>Karty</b> <span class="ui">Ostření</span>, <span class="ui">Expozice</span> <span class="only-iphone">(na iPhonu
+      <span class="ui">Expoz.</span>)</span>, <span class="ui">Barva</span>, <span class="ui">Zoom</span>,
+      <span class="ui">Focení</span>. Klepnutím na název karty se pod ní ukážou její ovládací prvky.</li>
+  <li><b>Spodní řada:</b> velké kulaté tlačítko je <b>spoušť</b> (vyfotí). Vpravo od ní je malý náhled poslední fotky.
+      Během videa nebo série je místo spouště červený čtvereček <b>Stop</b>. Malé žluté číslo na spoušti = kolik fotek se
+      ještě ukládá.</li>
 </ol>
-<p>Pokud azimut neznáte, nechte ho <b>prázdný</b> a dalekohled namiřte <b>vodorovně</b> (např. podle vodováhy na stativu):
-zkalibruje se jen sklon. To stačí u šikmého okuláru v normální poloze (nahoru).</p>
-<p>Po kalibraci je stav zeleně: <b>Míření dalekohledu kalibrováno</b>, s časem a odchylkou fotoaparátu od dalekohledu ve
-stupních. Kalibrace platí, dokud ji neuděláte znovu nebo nevymažete (<b class="ui">Vymazat</b>). <b>Po každém novém
-nasazení telefonu kalibrujte znovu.</b> Každá fotka zaznamená, zda šlo o kalibrované míření dalekohledu, nebo jen směr
-fotoaparátu telefonu.</p>
-<div class="tip">Kompas ruší kov: stativ, kovový adaptér i samotný dalekohled. Kalibrace na orientačním bodě tuto
-chybu z velké části odstraní, pokud se sestava mezi kalibrací a focením nepřesune.</div>
+<p class="only-android"><span class="badge a">Android</span> U ovládacích prvků je občas malé <b>?</b>: otevře tento návod
+přesně na místě, které ho vysvětluje.</p>
+</section>
 
-<h2 id="posledni">13. Poslední fotka</h2>
-<p>Klepnutím na náhled vpravo od spouště se otevře poslední fotka: <b class="ui">Přizpůsobit</b> (celá) nebo
-<b class="ui">Střed 100 %</b> (každý bod fotky jeden bod displeje – na tom se nejlépe pozná ostrost),
-<b class="ui">Otevřít v Galerii</b>, <b class="ui">Sdílet</b>.</p>
+<h2 id="postupy">3. Postupy krok za krokem</h2>
 
-<h2 id="displej">14. Displej: lupa, mřížka, noční režim, upozornění</h2>
-<ul>
-  <li><b class="ui">Lupa</b> (ikona lupy nahoře) – zvětší čtyřikrát část obrazu pro ostření. Tažením ji posunete,
-      dvojím klepnutím vrátíte na střed; malý náhled v rohu ukazuje, kde v obraze jste.</li>
-  <li><b class="ui">Celá obrazovka</b> – jen obraz a spoušť; zpět tlačítkem v rohu.</li>
-  <li>Nabídka <b class="ui">⋯</b>: <b class="ui">Mřížka</b>, <b class="ui">Upozornění na expozici</b> (histogram
-      a vyznačení přepálených míst), <b class="ui">Noční režim (červený)</b> (nezničí oči přivyklé tmě),
-      <b class="ui">Displej vypnutý (klepnutím zobrazíte)</b> (šetří baterii při Opakování), <b class="ui">Odeslat
-      diagnostiku</b>, <b class="ui">Návod</b>, <b class="ui">O aplikaci justScope</b>.</li>
-  <li><b>Tečka chvění</b> v obraze: zelená = klid, žlutá/červená = dalekohled se chvěje.</li>
-  <li><b>Upozornění telefonu</b>: horký telefon (vylepšený náhled se vypne kvůli chlazení), slabá baterie, málo místa.</li>
-</ul>
-
-<h2 id="diagnostika">15. Když něco nefunguje: diagnostika</h2>
-<p>Aplikace si průběžně vede záznam o tom, co dělá (bez fotek, bez polohy, bez názvů, které jste napsali).
-Když se něco nepovede, zobrazí chybu s <b>ref.</b> číslem.</p>
+<section id="p-prvni-fotka">
+<h3>3.1 Nasadit telefon a pořídit první ostrou fotku</h3>
 <ol>
-  <li><b class="ui">⋯ → Odeslat diagnostiku</b>.</li>
-  <li>Vyberte e-mail nebo WhatsApp a pošlete. Přiloží se záznam aplikace a zpráva o fotoaparátu telefonu.</li>
-  <li>Do zprávy napište, co jste dělali, a ref. číslo z chyby, pokud nějaké bylo.</li>
+  <li><b>Postavte dalekohled</b> na stativ a pevně utáhněte šrouby stativu.</li>
+  <li><b>Bez telefonu</b> se podívejte okem do okuláru, namiřte dalekohled na cíl (strom, ptáka, střechu) a zaostřete
+      <b>kolečkem na dalekohledu</b>, dokud není obraz ostrý. <span class="why">Proč: telefon pak zaostřuje jen jemně;
+      hlavní ostření dělá dalekohled.</span></li>
+  <li><b>Nasaďte telefon do adaptéru</b> tak, aby <b>hlavní objektiv</b> telefonu (největší čočka vzadu) byl přesně proti
+      středu okuláru a co nejblíž k němu.</li>
+  <li><b>Otevřete justScope.</b> Uvidíte kulatý obraz z okuláru. Když je obraz uříznutý z jedné strany nebo je na kraji
+      tmavý půlměsíc, posuňte telefon v adaptéru, dokud není kruh uprostřed.</li>
+  <li>Klepněte na kartu <span class="ui">Zoom</span> a posuvníkem (<span class="only-iphone">nebo tlačítky 1×–4×</span>)
+      přibližte tak, aby zmizel <b>černý okraj</b> kolem obrazu. Nejlepší bývá <b>3× až 4×</b>.
+      <span class="why">Proč: měření na skutečných fotkách ukázala, že do 3–4× přibývá detailu; víc už jen zvětšuje.</span></li>
+  <li><b>Klepněte prstem na cíl</b> v obraze. Aplikace na něj zaostří, nastaví jas a obojí zamkne (žlutý čtvereček, žluté
+      AF a AE nahoře).</li>
+  <li>Zapněte <span class="ui">Lupu</span> (ikona lupy nahoře). Obraz se zvětší 4×. Tažením prstu posunete lupu na cíl.
+      Je ostrý? Když ne, otočte jemně kolečkem dalekohledu (nebo použijte <a href="#p-ostreni-dalekohledu">Ostření
+      dalekohledu</a>). Lupu pak zase vypněte.</li>
+  <li>Na kartě <span class="ui">Focení</span> nastavte <span class="ui">Časovač</span> na <span class="ui">Klid</span>.
+      <span class="why">Proč: po stisku aplikace počká, až se dalekohled přestane chvět, a teprve pak vyfotí.</span></li>
+  <li><b>Vyfoťte:</b> stiskněte <b>tlačítko hlasitosti</b> nebo klepněte na spoušť.</li>
+  <li><b>Zkontrolujte:</b> klepněte na náhled vpravo od spouště a zvolte <span class="ui">Střed 100 %</span>. Uvidíte
+      střed fotky ve skutečné velikosti, kde se ostrost pozná nejlépe.</li>
 </ol>
-<p>Problém nebo nápad lze nahlásit i na webu: <b class="ui">⋯ → O aplikaci justScope</b>.</p>
+<div class="tip">Když je fotka moc světlá nebo tmavá, posuňte na kartě <span class="ui">Expozice</span> posuvník
+<span class="ui">EV</span> (doprava = světlejší). <span class="ui">EV 0</span> to vrátí.</div>
+</section>
 
-<h2 id="tipy">16. Tipy pro focení dalekohledem</h2>
+<section id="p-sedici-ptak">
+<h3>3.2 Pták, který sedí (nehybný cíl)</h3>
+<ol>
+  <li>Postupujte jako v <a href="#p-prvni-fotka">3.1</a>: zaostřit klepnutím, zkontrolovat lupou.</li>
+  <li>Na kartě <span class="ui">Focení</span> zvolte <span class="ui">Režim</span> → <span class="ui">Série</span>.
+      Aplikace pořídí několik fotek rychle za sebou a ponechá ty nejostřejší.
+      <span class="why">Proč: mezi fotkami se dalekohled trochu chvěje a vzduch se vlní; některé fotky vyjdou ostřejší.</span></li>
+  <li>Časovač <span class="ui">Klid</span>, vyfotit tlačítkem hlasitosti.</li>
+  <li>V dálce, v horku nebo nad vodou zapněte na kartě <span class="ui">Barva</span> → <span class="ui">Obraz</span>
+      <span class="ui">Opar</span> na <b>Nízký</b> (silný opar: <b>Vysoký</b>). Odstraní šedivý závoj.</li>
+</ol>
+</section>
+
+<section id="p-pohyb">
+<h3>3.3 Pták v letu nebo v rychlém pohybu</h3>
+<p>Pohyb na fotce rozmaže, když je <b>čas závěrky</b> (jak dlouho se fotka „exponuje“) dlouhý. Potřebujete krátký čas.</p>
+<ol>
+  <li>Klepněte na <span class="ui">Sestavy</span> a v části <span class="ui">Konfigurace</span> klepněte na <b>Action</b>
+      (připravené nastavení pro pohyb). Zapne sérii 15 fotek (ponechá 3 nejostřejší), krátký čas 1/1000 s, rychlou sérii
+      a <b>předzáznam</b> 1 s.</li>
+  <li>Sledujte ptáka a spoušť stiskněte, jakmile je v obraze. <b>Předzáznam</b> uloží i poslední sekundu <i>před</i>
+      stiskem, takže vzlet nepropásnete.</li>
+  <li>Časovač je v Action vypnutý (při pohybu není na co čekat). Klepnutí do obrazu jen zaostří.</li>
+</ol>
+<div class="note">Krátký čas znamená méně světla; aplikace proto zvýší ISO a fotka bude trochu zrnitější. Za ostrého
+ptáka to stojí.</div>
+</section>
+
+<section id="p-cekani">
+<h3>3.4 Čekat, až pták přiletí (fotí sama aplikace)</h3>
+<p>U krmítka, hnízda nebo oblíbené větve může aplikace fotit sama, jakmile se v obraze něco pohne.</p>
+<ol>
+  <li>Namiřte a zaostřete na místo, kam pták přiletí. Pak na dalekohled nesahejte.</li>
+  <li>Na kartě <span class="ui">Focení</span> klepejte na <span class="ui">Spoušť</span>, až je citlivost
+      <span class="ui">Stř.</span> (střední; <span class="ui">Nízký</span> = jen velký pohyb,
+      <span class="ui">Vysoký</span> = i malý).</li>
+  <li>Zapněte <span class="ui">Aktivní</span>. V obraze se objeví žluté <b>AKTIVNÍ</b>.</li>
+  <li>Když se v obraze něco pohne, aplikace vyfotí v nastaveném režimu (ve <b>Videu</b> natočí 10 sekund), napíše
+      „Zjištěn pohyb“ a 5 sekund počká, než může vyfotit znovu.</li>
+</ol>
+<p class="why">Aplikace pozná rozdíl mezi ptákem a pohybem celého dalekohledu (vítr, náraz): když se hýbe celý obraz,
+čekání se pozastaví (<b>POZASTAVENO</b>) a za vteřinu klidu pokračuje. Mraky a změny světla ji nespustí.</p>
+</section>
+
+<section id="p-sero">
+<h3>3.5 Šero, zatažená obloha, málo světla</h3>
+<p>V šeru jsou fotky <b>zrnité</b> (šum). Pomůže složit více fotek do jedné.</p>
+<ol>
+  <li>Cíl musí být <b>nehybný</b> (sedící pták, krajina).</li>
+  <li><span class="ui">Focení</span> → <span class="ui">Režim</span> → <span class="ui">Skládání</span>. Aplikace pořídí
+      12 fotek se stejným nastavením, vyřadí 3 nejrozmazanější, zbytek srovná přes sebe a složí. Výsledek má asi čtvrtinu
+      zrnitosti jedné fotky.</li>
+  <li>Časovač <span class="ui">Klid</span>, vyfotit. Na spoušti uvidíte počet snímků a potom „Skládá se…“. Uloží se jen
+      výsledná fotka.</li>
+</ol>
+</section>
+
+<section id="p-serie">
+<h3>3.6 Série fotek v čase a časosběrné video</h3>
+<p>Na hnízdo, měnící se světlo nebo vycházející Měsíc: aplikace fotí sama v pravidelném intervalu.</p>
+<ol>
+  <li>Namiřte, zaostřete, zamkněte barvy (<span class="ui">Barva</span> → <span class="ui">Vyvážení bílé</span> →
+      <span class="ui">Zamknout</span>), aby fotky měly stejné barvy.</li>
+  <li><span class="ui">Focení</span> → <span class="ui">Opakovat …</span>. Zapněte <span class="ui">Opakovat</span>,
+      zvolte <span class="ui">Každých</span> (např. 10 s), kdy skončit (<span class="ui">Po určitém počtu fotek</span>,
+      <span class="ui">Po určité době</span>, <span class="ui">Zastavit při baterii</span>) a zda
+      <span class="ui">Vytvořit časosběrné video</span> (zapnuto). <span class="ui">Hotovo</span>.</li>
+  <li>Časovač <span class="ui">Klid</span>: aplikace před každou fotkou počká na klid.</li>
+  <li>Stiskněte spoušť jednou. Nahoře uvidíte modrý řádek, např. „Opakování 3 z 30 · další 0:07 · 82 %“ (baterie).
+      Spoušť je teď červený čtvereček: klepnutím sérii ukončíte. Časosběrné video se vytvoří i tak.</li>
+</ol>
+<p>Volba <span class="ui">Stopy hvězd</span> v Opakování složí noční fotky do jedné se stopami hvězd (viz
+<a href="#p-hvezdy">3.8</a>).</p>
+<div class="tip">Dlouhá série vybíjí baterii, protože displej svítí. Zapněte <span class="ui">⋯</span> →
+<span class="ui">Displej vypnutý (klepnutím zobrazíte)</span> a vezměte si powerbanku.</div>
+</section>
+
+<section id="p-mesic">
+<h3>3.7 Měsíc a planety</h3>
+<p>Vzduch nad námi se neustále vlní, takže Měsíc a planety „plavou“ a rozmazávají se. Režim <b>Lucky</b> („štěstí“)
+pořídí stovky krátkých snímků z živého obrazu, vybere ty, kdy byl vzduch zrovna klidný, srovná je a složí do jedné
+ostré fotky.</p>
+<ol>
+  <li>Namiřte dalekohled na Měsíc nebo planetu a dejte ji doprostřed obrazu. Zaostřete
+      (<a href="#p-ostreni-dalekohledu">Ostření dalekohledu</a> pomáhá).</li>
+  <li><span class="ui">Sestavy</span> → <span class="ui">Konfigurace</span> → <b>Měsíc</b> (Moon) nebo <b>Planety</b>
+      (Planets). Nastaví režim <span class="ui">Lucky</span>, krátký čas a vhodné ISO.</li>
+  <li>Zapněte <span class="ui">⋯</span> → <span class="ui">Upozornění na expozici</span>. Když je Měsíc v obraze
+      <b>červeně</b> vyznačený (přepálený, bez detailu), posuňte na kartě <span class="ui">Expozice</span> čas závěrky
+      kratší nebo ISO nižší.</li>
+  <li>Stiskněte spoušť. Na spoušti běží „Lucky 120 z 200“. Telefon se nesmí hýbat (časovač <span class="ui">Klid</span>).</li>
+  <li>Výsledná fotka má v popisu, kolik nejlepších snímků z kolika použila.</li>
+</ol>
+<p>Cíl Lucky (<span class="ui">Měsíc</span> / <span class="ui">Planeta</span>) změníte v <span class="ui">Focení</span> →
+<span class="ui">Více…</span>. Měsíc: 200 snímků, použije se 10 % nejlepších; planeta: 400 snímků, 5 %.</p>
+<div class="note">Lucky funguje jen s krátkým časem (1/100 s nebo kratším); aplikace upozorní, když je delší.
+Nejlepší je noc, kdy hvězdy málo blikají (klidný vzduch).</div>
+</section>
+
+<section id="p-hvezdy">
+<h3>3.8 Hvězdy a noční krajina</h3>
+<p>Telefon může mít závěrku otevřenou nejvýš asi 1 sekundu. Na slabé hvězdy proto aplikace složí mnoho snímků
+(<b>dlouhé skládání</b>) a srovná je podle hvězd, které se mezitím po obloze posunou.</p>
+<ol>
+  <li>Zapněte <span class="ui">⋯</span> → <span class="ui">Noční režim (červený)</span>: displej zčervená a vaše oči
+      zůstanou přivyklé tmě.</li>
+  <li><span class="ui">Sestavy</span> → <span class="ui">Konfigurace</span> → <b>Hvězdy</b> (Stars: 100 snímků po 1 s) nebo
+      <b>Noční scéna</b> (Night scene: 50 snímků po 1/4 s).</li>
+  <li><b>Temné snímky</b> (doporučeno): <b>zakryjte dalekohled</b> krytkou, v <span class="ui">Focení</span> →
+      <span class="ui">Více…</span> klepněte na <span class="ui">Pořídit temné snímky (nejdřív zakryjte dalekohled)</span>.
+      Aplikace nafotí, co přidává sám snímač (teplé body, záře), a pak to od každé fotky odečte. Krytku sundejte.</li>
+  <li>Stiskněte spoušť a nechte dalekohled v klidu. Skládání se samo zastaví, když hvězdy odejdou ze záběru.</li>
+</ol>
+<p><b>Stopy hvězd:</b> v <span class="ui">Opakovat …</span> zapněte <span class="ui">Stopy hvězd</span>: ze série fotek
+vznikne jedna fotka, na které hvězdy kreslí oblouky.</p>
+<p><b>Jasný náhled</b> (<span class="ui">⋯</span>): zesvětlí jen obraz na displeji (+1 až +4), abyste ve tmě viděli,
+kam míříte. Fotky neovlivní.</p>
+</section>
+
+<section id="p-ostreni-dalekohledu">
+<h3>3.9 Přesně zaostřit kolečkem dalekohledu</h3>
+<p>Zaostřit kolečkem dalekohledu je nejpřesnější, ale na malém displeji se těžko pozná, kdy je to nejlepší.
+<span class="ui">Ostření dalekohledu</span> vás navede.</p>
+<ol>
+  <li>Na kartě <span class="ui">Ostření</span> klepněte na <span class="ui">Start</span> u <span class="ui">Ostření
+      dalekohledu</span>. Aplikace podrží ostření telefonu, aby se samo neměnilo.</li>
+  <li>Pomalu otáčejte kolečkem dalekohledu. Pruh ukazuje ostrost, značka nejlepší dosavadní hodnotu a nápověda říká:
+      <b>„Ostřejší – otáčejte dál“</b>, <b>„Za nejlepším bodem – otočte zpět“</b>, <b>„Nejostřejší – zde zastavte“</b>.</li>
+  <li>Se zapnutým <span class="ui">Zvuk</span> se ozývá tón, který stoupá s ostrostí, s <span class="ui">Vibrace</span>
+      telefon ťukne v nejlepším bodě; nemusíte se dívat na displej.</li>
+  <li>Hotovo: klepněte na <span class="ui">Hotovo</span>.</li>
+</ol>
+<p>V <b>lupě</b> je navíc číslo ostrosti (a velikost hvězdy, když míříte na hvězdu); klepnutím na číslo začne „nejlepší“
+znovu.</p>
+</section>
+
+<section id="p-sestavy">
+<h3>3.10 Uložit své vybavení a nastavení</h3>
+<p>Aby se nemuselo pokaždé všechno nastavovat znovu.</p>
 <ul>
-  <li>Objektiv telefonu přiložte co nejblíž ke středu okuláru, kolmo; adaptér pomáhá. Kruh obrazu bez černých okrajů
-      = správná poloha.</li>
-  <li>Ostřete dalekohledem s <b class="ui">Lupou</b> a <b class="ui">Peakingem</b>; telefon na ∞ nebo AF střed.</li>
-  <li>Proti chvění: časovač <b class="ui">Klid</b>, spoušť tlačítky hlasitosti nebo režim <b class="ui">Série</b>.</li>
-  <li>Krátký čas (<b class="ui">Nejdelší</b> 1/250 s nebo kratší) je za dalekohledem důležitější než nízké ISO.</li>
-  <li>V šeru <b class="ui">Skládání</b>; zapnutý <b class="ui">Opar</b> zlepší kontrast na velké vzdálenosti.</li>
-  <li>Při delší práci si zapněte <b class="ui">Displej vypnutý</b> a hlídejte teplotu telefonu na slunci.</li>
+  <li><b>Konfigurace</b> = uložené nastavení fotoaparátu pod vaším jménem (např. „Ptáci ráno“): zoom, ostření, jas, barvy,
+      režim, úpravy obrazu…</li>
+  <li><b>Sestava</b> = vaše vybavení: dalekohled, okulár, zvětšení, adaptér, poznámky, a k němu konfigurace.</li>
 </ul>
+<ol>
+  <li>Nastavte vše, jak to chcete.</li>
+  <li>Klepněte na <span class="ui">Sestavy</span> → <span class="ui">Uložit aktuální nastavení jako nové…</span>, napište
+      jméno, <span class="ui">Uložit</span>.</li>
+  <li>Pro vybavení: <span class="ui">Nová sestava…</span>, vyplňte dalekohled, okulár, zvětšení, adaptér a vyberte
+      konfiguraci.</li>
+  <li>Příště stačí v Sestavách klepnout na sestavu nebo konfiguraci (<span class="ui">Načíst</span>).</li>
+</ol>
+<p>Připravené konfigurace <b>Action</b>, <b>Měsíc</b>, <b>Planety</b>, <b>Hvězdy</b> a <b>Noční scéna</b> se přidají
+samy jednou. Můžete je upravit a uložit pod svým jménem; když je smažete, už se znovu nepřidají.</p>
+<p><span class="ui">Zaznamenat sestavu do fotek</span> (zapnuto): každá fotka dostane popisek se sestavou a nastavením
+(v galerii v podrobnostech fotky). Při sdílení jde popisek s fotkou; pokud názvy sestav prozrazují, kde jste byli, před
+sdílením ho vypněte.</p>
+</section>
+
+<section id="p-poloha">
+<h3>3.11 Zaznamenat, kde a kterým směrem jste fotili</h3>
+<p>Do každé fotky lze zapsat <b>místo</b> (souřadnice GPS a nadmořskou výšku), <b>směr</b>, kam dalekohled míří (jako
+na kompasu: 0° = sever, 90° = východ), a <b>úhel</b> nad obzorem.</p>
+<ol>
+  <li><span class="ui">Sestavy</span> → <span class="ui">Poloha</span> → <span class="ui">Zaznamenat polohu a směr</span>.</li>
+  <li>Telefon se zeptá na polohu: zvolte <span class="ui">Při používání aplikace</span> a ponechte <b>Přesná</b>
+      poloha.</li>
+  <li>Počkejte, až pod přepínačem zeleně svítí <b>Zaznamenává se poloha, směr a výška nad obzorem</b> (venku to trvá
+      chvíli).</li>
+</ol>
+<p class="only-android"><span class="badge a">Android</span> <b>Po každém nasazení telefonu na dalekohled zkalibrujte
+míření.</b> Telefon totiž nemusí mířit tam co dalekohled: u <b>šikmého okuláru</b> (zahnutého o 45°) se fotoaparát dívá
+šikmo dolů, i když dalekohled míří vodorovně.</p>
+<ol class="only-android">
+  <li>Namiřte dalekohled na vzdálený bod, jehož směr znáte z mapy (věž, stožár, vrchol). Směr (azimut) zjistíte např.
+      v Mapy.cz.</li>
+  <li><span class="ui">Sestavy</span> → <span class="ui">Poloha</span> → <span class="ui">Kalibrovat míření…</span></li>
+  <li>Zadejte <span class="ui">Azimut</span> bodu (0–360°) a <span class="ui">Úhel nad obzorem</span> (pro vzdálený bod
+      ve vaší výšce 0).</li>
+  <li>Držte dalekohled na bodu v klidu a klepněte na <span class="ui">Kalibrovat</span>.</li>
+</ol>
+<p class="only-android">Bez známého azimutu nechte pole prázdné a dalekohled namiřte <b>vodorovně</b>: zkalibruje se aspoň
+úhel.</p>
+<div class="note">Každý, komu fotku pošlete, uvidí, kde byla pořízena. Kompas ruší kov (stativ, adaptér); kalibrace
+na bodu chybu z velké části odstraní. Bez povolení polohy se dál zaznamenává směr (od magnetického severu) a úhel.</div>
+</section>
+
+<section id="p-kontrola">
+<h3>3.12 Zkontrolovat ostrost a vybrat nejlepší fotky</h3>
+<ol>
+  <li>Klepněte na náhled poslední fotky vpravo od spouště.</li>
+  <li><span class="ui">Celá fotka</span> / <span class="ui">Přizpůsobit</span> ukáže celou fotku, <span class="ui">Střed
+      100 %</span> střed ve skutečné velikosti (tažením se posouváte). Tam poznáte, jestli je opravdu ostrá.</li>
+  <li><b>Kontrola</b> (prohlížení všech fotek): procházejte fotky, dobré <span class="ui">Označit</span>, špatné
+      <span class="ui">Odmítnout</span> a nakonec <span class="ui">Smazat odmítnuté</span>. <span class="ui">Porovnat</span>
+      ukáže dvě fotky vedle sebe. <span class="ui">Upravit</span>: oříznout, narovnat, zesvětlit, barvy, opar,
+      doostřit… Úpravu lze kdykoli vrátit.</li>
+</ol>
+</section>
+
+<section id="p-ovladac">
+<h3>3.13 Ovládat fotoaparát z druhého telefonu <span class="badge i">iPhone</span></h3>
+<div class="only-iphone">
+<p>Druhý iPhone (nebo iPad) ukazuje živý obraz a ovládá telefon na dalekohledu, takže na něj vůbec nesáhnete.</p>
+<ol>
+  <li>Nainstalujte justScope na oba iPhony.</li>
+  <li>Na iPhonu na dalekohledu otevřete justScope a nechte ho na obrazovce fotoaparátu.</li>
+  <li>Na druhém iPhonu otevřete justScope, klepněte na <span class="ui">⋯</span> → <span class="ui">Použít tento iPhone
+      jako ovladač</span>.</li>
+  <li>Na obou povolte <b>Místní síť</b>. Na obou mějte zapnutou Wi-Fi a Bluetooth (síť ani internet nejsou potřeba).</li>
+  <li>Za pár sekund uvidíte na ovladači živý obraz. Vše ovládáte stejně jako na fotoaparátu.</li>
+</ol>
+<p><span class="ui">⋯</span> → <span class="ui">Ukládat fotky na</span>: fotky se mohou ukládat i na ovladač.</p>
+</div>
+<p class="only-android"><span class="badge a">Android</span> Na Androidu zatím není. Spojení Android ↔ iPhone vyžaduje nový
+způsob propojení v obou aplikacích; je v plánu.</p>
+</section>
+
+<section id="p-problem">
+<h3>3.14 Něco nefunguje: poslat diagnostiku</h3>
+<p>Aplikace si vede záznam o tom, co dělá (bez fotek, bez polohy, bez názvů, které jste napsali). Podle něj se dá zjistit,
+co se pokazilo. Když se objeví chyba, má číslo <b>ref.</b>; to si poznamenejte.</p>
+<ol>
+  <li><span class="ui">⋯</span> → <span class="ui">Odeslat diagnostiku</span>.</li>
+  <li>Vyberte e-mail nebo WhatsApp a pošlete. Do zprávy napište, co jste dělali, přibližně kdy, a číslo ref.</li>
+</ol>
+<p>Co přesně se odesílá, uvidíte předem v <span class="ui">⋯</span> → <span class="ui">Zobrazit protokol</span>.</p>
+</section>
+
+<h2 id="prehled">4. Přehled všech ovládacích prvků</h2>
+
+<section id="ref-ostreni">
+<h3>Karta Ostření</h3>
+<table>
+  <tr><td><span class="ui">Vzdálenost</span> (posuvník)</td><td>Ruční ostření: vlevo blízko, vpravo daleko.</td></tr>
+  <tr><td><b>−</b> / <b>+</b> / <b>∞</b></td><td>Malý krok bližší / vzdálenější; ∞ = nekonečno (daleko).</td></tr>
+  <tr><td><span class="ui">AF střed</span></td><td>Jednou automaticky zaostří na střed a zamkne.</td></tr>
+  <tr><td><span class="ui">Vše auto</span> <span class="only-iphone">(iPhone: <span class="ui">Auto</span>)</span></td><td>Vrátí ostření i jas na automatiku, zruší zámky.</td></tr>
+  <tr><td><span class="ui">Klepnutí</span></td><td>Co nastaví klepnutí do obrazu: <span class="ui">Ostření + expoz.</span>,
+      jen <span class="ui">Ostření</span>, nebo jen <span class="ui">Expoz.</span></td></tr>
+  <tr><td><span class="ui">Peaking</span></td><td>Obarví ostré hrany červeně; jen na displeji, nikdy ve fotce.</td></tr>
+  <tr><td><span class="ui">Ostření dalekohledu</span></td><td>Navede vás při ostření kolečkem dalekohledu
+      (<a href="#p-ostreni-dalekohledu">3.9</a>).</td></tr>
+</table>
+</section>
+
+<section id="ref-expozice">
+<h3>Karta Expozice</h3>
+<table>
+  <tr><td><span class="ui">Auto</span> + <span class="ui">EV</span></td><td>Jas určuje aplikace; EV ho posune
+      světlejší (+) nebo tmavší (−). <span class="ui">EV 0</span> vrátí. <span class="ui">Zamknout AE</span> zmrazí
+      současný jas.</td></tr>
+  <tr><td><span class="ui">Nejdelší</span></td><td>Nejdelší čas, který automatika smí použít:
+      <span class="ui">Libovolná</span>, 1/250, 1/500, 1/1000 s. Kratší čas = méně rozmazání, víc zrna.</td></tr>
+  <tr><td><span class="ui">Ručně</span>: <span class="ui">ISO</span>, <span class="ui">Závěrka</span></td><td>Nastavíte
+      citlivost a čas sami. Tip: nechte nejdřív Auto najít dobrý jas, pak přepněte na Ručně.</td></tr>
+</table>
+</section>
+
+<section id="ref-barva">
+<h3>Karta Barva</h3>
+<table>
+  <tr><td><span class="ui">Vyvážení bílé</span>: <span class="ui">Auto</span> / <span class="ui">Zamknout</span> /
+      <span class="ui">Ručně</span></td><td>Barvy automaticky, zamčené (stejné na všech fotkách), nebo ručně:
+      <span class="ui">Tepl.</span> (nižší = modřejší, vyšší = žlutější) a <span class="ui">Odstín</span> (zelená ↔
+      purpurová).</td></tr>
+  <tr><td><span class="ui">Obraz</span>: <span class="ui">Opar</span></td><td>Vyp. / Nízký / Vysoký: odstraní šedý
+      závoj vzduchu.</td></tr>
+  <tr><td><span class="ui">Více…</span></td><td><span class="ui">Detaily</span> (doostření), <span class="ui">Kontrast</span>,
+      <span class="ui">Stíny</span> (zesvětlí tmavé), <span class="ui">Světla</span> (ztlumí světlé),
+      <span class="ui">Ochrana hran</span> (zabrání světlým lemům kolem obrysů).</td></tr>
+  <tr><td><span class="ui">Vylepšený</span> / <span class="ui">Původní</span></td><td>Zda živý obraz ukazuje úpravy.
+      Fotky se upraví vždy.</td></tr>
+</table>
+</section>
+
+<section id="ref-zoom">
+<h3>Karta Zoom</h3>
+<p>Posuvník a tlačítka 1×, 1,5×, 2×, 3×, 4×. Zůstává na hlavním objektivu. Přibližte, dokud nezmizí černý okraj; ideál 3–4×.</p>
+</section>
+
+<section id="ref-foceni">
+<h3>Karta Focení</h3>
+<table>
+  <tr><td><span class="ui">Režim</span></td><td><span class="ui">Jeden</span> (jedna fotka), <span class="ui">Série</span>
+      (několik, ponechá nejostřejší), <span class="ui">Skládání</span> (složí více fotek do jedné čistší),
+      <span class="ui">Video</span>, <span class="ui">Lucky</span> (Měsíc a planety).</td></tr>
+  <tr><td><span class="ui">Více…</span></td><td>Počet fotek série a kolik ponechat; počet snímků skládání (12, 50, 100,
+      200, 300) a temné snímky; cíl Lucky; <span class="ui">I RAW (DNG)</span> (navíc nezpracovaný soubor pro úpravy na
+      počítači; jen režim Jeden a zoom 1×); <span class="ui">Stabilizovat video</span>; <span class="ui">Rychlá
+      závěrka</span>; <span class="ui">Rychlá série</span> (z živého obrazu, asi 30 za sekundu); <span class="ui">Předzáznam</span>
+      (uloží až 2 s před stiskem). Žlutá tečka u Více… = něco uvnitř není na obvyklé hodnotě.</td></tr>
+  <tr><td><span class="ui">Časovač</span></td><td>Vyp., 2 s, 5 s, <span class="ui">Klid</span> (počká na klid; když klid
+      nenastane do 15 s, vyfotí i tak).</td></tr>
+  <tr><td><span class="ui">Opakovat …</span></td><td>Série v čase a časosběr (<a href="#p-serie">3.6</a>).</td></tr>
+  <tr><td><span class="ui">Spoušť</span> + <span class="ui">Aktivní</span></td><td>Fotí sama při pohybu
+      (<a href="#p-cekani">3.4</a>).</td></tr>
+</table>
+</section>
+
+<section id="ref-nabidka">
+<h3>Nabídka ⋯ a horní lišta</h3>
+<ul>
+  <li><span class="ui">Lupa</span>: 4× zvětšení části obrazu; táhnout = posunout, dvakrát klepnout = na střed, klepnout =
+      zaostřit tam. Malý rámeček vlevo dole ukazuje, kde v obraze lupa je.</li>
+  <li><span class="ui">Celá obrazovka</span>: jen obraz a spoušť.</li>
+  <li><span class="ui">Mřížka</span>: čáry pro míření, křížek uprostřed.</li>
+  <li><span class="ui">Upozornění na expozici</span>: graf jasu (histogram) a červeně přepálená místa.</li>
+  <li><span class="ui">Noční režim (červený)</span>, <span class="ui">Jasný náhled</span>, <span class="ui">Displej vypnutý
+      (klepnutím zobrazíte)</span>.</li>
+  <li><span class="ui">Odeslat diagnostiku</span>, <span class="ui">Zobrazit protokol</span>, <span class="ui">Návod</span>,
+      <span class="ui">O aplikaci justScope</span>.</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> <span class="ui">Použít tento iPhone jako ovladač</span>,
+      <span class="ui">Ukládat fotky na</span>.</li>
+</ul>
+</section>
+
+<section id="ref-upozorneni">
+<h3>Upozornění telefonu a poznámky k obrazu</h3>
+<table>
+  <tr><td><b>Telefon je horký</b> (oranžově) / <b>příliš horký</b> (červeně)</td><td>Vylepšený náhled se vypne, aby se
+      telefon chladil; fotky se dál upravují. Dejte telefon do stínu, vyndejte z obalu, přestaňte nabíjet.</td></tr>
+  <tr><td><b>Baterie n %</b></td><td>Pod 30 % oranžově, pod 10 % červeně.</td></tr>
+  <tr><td><b>Málo úložiště</b></td><td>Uvolněte místo v telefonu.</td></tr>
+  <tr><td><b>„… spustit i tak?“</b></td><td>Před videem, skládáním nebo opakováním při červeném upozornění se aplikace
+      zeptá.</td></tr>
+  <tr><td><b>Obraz velmi tmavý</b>, <b>Dlouhý čas – živý obraz se zpomaluje</b>, <b>Ruční expozice o n EV tmavší než
+      měření</b></td><td>Poznámky k nastavení, které dělá obraz tmavý nebo trhaný. Nejjednodušší řešení: karta
+      <span class="ui">Expozice</span> → <span class="ui">Auto</span>.</td></tr>
+</table>
+</section>
+
+<h2 id="problemy">5. Řešení problémů</h2>
+<section id="problemy-tabulka">
+<table>
+  <tr><th>Problém</th><th>Co udělat</th></tr>
+  <tr><td>Černý okraj nebo půlměsíc kolem obrazu</td><td>Vystřeďte telefon v adaptéru; přibližte zoom.</td></tr>
+  <tr><td>Fotky jsou rozmazané</td><td>Zaostřete dalekohledem s lupou; zoom 3–4×; kratší čas
+      (<span class="ui">Nejdelší</span> 1/250 s); časovač <span class="ui">Klid</span> nebo <span class="ui">Série</span>;
+      trochu <span class="ui">Detaily</span>.</td></tr>
+  <tr><td>Fotky jsou zrnité</td><td>U nehybných cílů <span class="ui">Skládání</span>; nižší ISO; stabilnější stativ.</td></tr>
+  <tr><td>Fotky jsou šedivé, mdlé</td><td><span class="ui">Opar</span> Nízký nebo Vysoký; otřete čočky (sůl a vlhkost
+      vypadají jako opar).</td></tr>
+  <tr><td>Bílý pták nebo Měsíc bez detailu</td><td>Zapněte Upozornění na expozici a stáhněte <span class="ui">EV</span>,
+      dokud zmizí červená.</td></tr>
+  <tr><td>Tlačítka hlasitosti nefotí</td><td>Fungují jen s otevřenou aplikací na obrazovce fotoaparátu.</td></tr>
+  <tr><td>Aplikace píše „Kamera pozastavena“</td><td>Kameru používá jiná aplikace nebo je telefon horký. Zmizí samo.</td></tr>
+  <tr><td>Nezaznamenává se poloha</td><td>Stav pod přepínačem řekne proč; <span class="ui">Otevřít nastavení</span>
+      vede přímo k povolení.</td></tr>
+  <tr class="only-android"><td><span class="badge a">Android</span> Instalace hlásí „Aplikace nebyla nainstalována“</td>
+      <td>Je-li nainstalovaná starší verze z jiného zdroje, odinstalujte ji (podržte prst na ikoně → Odinstalovat) a
+      nainstalujte znovu.</td></tr>
+  <tr class="only-iphone"><td><span class="badge i">iPhone</span> Ovladač se nepřipojí</td><td>Na obou zapněte Wi-Fi
+      a Bluetooth, povolte Místní síť, oba musí mít stejnou verzi.</td></tr>
+  <tr><td>Cokoli jiného</td><td><a href="#p-problem">Pošlete diagnostiku</a> s popisem, co se stalo.</td></tr>
+</table>
+</section>
+
+<h2 id="tipy">6. Tipy pro focení dalekohledem</h2>
+<section id="tipy-seznam">
+<ul>
+  <li><b>Nejdřív vystředit:</b> většina černých okrajů a rozmazaných krajů je z telefonu mimo střed okuláru.</li>
+  <li><b>Nejdřív zaostřit okem</b> dalekohledem, pak jemně v aplikaci.</li>
+  <li><b>Nechat uklidnit:</b> po každém dotyku dalekohledu chvíli počkat; časovač <span class="ui">Klid</span>.</li>
+  <li><b>Krátký čas</b> (1/250 s a kratší) na ptáky a ve větru.</li>
+  <li><b>Tetelení vzduchu</b> nad teplou zemí nebo vodou: foťte ráno; pomáhá <span class="ui">Skládání</span>.</li>
+  <li><b>Zamknout barvy</b> na začátku, aby série ladila.</li>
+  <li><b>Displej svítí</b>, dokud je aplikace otevřená: na delší výpravu powerbanka.</li>
+  <li><b>U moře a v tropech:</b> opar je nejsilnější odpoledne; čočky otírejte mikrovláknem; po vynesení z klimatizace
+      nechte vybavení pár minut ohřát, jinak se orosí.</li>
+</ul>
+</section>
+
+<h2 id="slovnicek">7. Slovníček pojmů</h2>
+<section id="slovnicek-seznam">
+<table>
+  <tr><td><b>Okulár</b></td><td>Čočka dalekohledu, do které se díváte okem.</td></tr>
+  <tr><td><b>Šikmý okulár</b></td><td>Okulár zahnutý o 45°, abyste se nemuseli sklánět; telefon pak míří šikmo.</td></tr>
+  <tr><td><b>Adaptér</b></td><td>Držák, který drží telefon na okuláru.</td></tr>
+  <tr><td><b>Stativ</b></td><td>Třínohý stojan pod dalekohled.</td></tr>
+  <tr><td><b>Zaostřit</b></td><td>Nastavit, aby byl cíl ostrý, ne rozmazaný.</td></tr>
+  <tr><td><b>Expozice, jas</b></td><td>Kolik světla se do fotky dostane: světlá nebo tmavá fotka.</td></tr>
+  <tr><td><b>Čas závěrky</b></td><td>Jak dlouho fotoaparát „sbírá světlo“, např. 1/500 s. Kratší čas = ostřejší pohyb,
+      ale tmavší.</td></tr>
+  <tr><td><b>ISO</b></td><td>Citlivost: vyšší ISO = světlejší fotka, ale zrnitější.</td></tr>
+  <tr><td><b>EV</b></td><td>Posun jasu oproti automatice: +1 = dvakrát světlejší, −1 = dvakrát tmavší.</td></tr>
+  <tr><td><b>Vyvážení bílé</b></td><td>Barevný tón fotky, aby bílá byla bílá (ne žlutá nebo modrá).</td></tr>
+  <tr><td><b>Zoom</b></td><td>Přiblížení obrazu v telefonu.</td></tr>
+  <tr><td><b>Šum, zrno</b></td><td>Zrnitost v tmavých fotkách.</td></tr>
+  <tr><td><b>Přepálené</b></td><td>Tak světlé, že zbyla jen bílá bez detailu.</td></tr>
+  <tr><td><b>Histogram</b></td><td>Graf jasu: vlevo tmavé, vpravo světlé části fotky.</td></tr>
+  <tr><td><b>RAW (DNG)</b></td><td>Nezpracovaný soubor přímo ze snímače, pro pokročilé úpravy na počítači.</td></tr>
+  <tr><td><b>Peaking</b></td><td>Zvýraznění ostrých hran barvou.</td></tr>
+  <tr><td><b>Azimut</b></td><td>Směr jako na kompasu ve stupních: 0° sever, 90° východ, 180° jih, 270° západ.</td></tr>
+  <tr><td><b>Temné snímky</b></td><td>Snímky se zakrytým dalekohledem; zachytí vady snímače, které se pak od fotek odečtou.</td></tr>
+  <tr><td><b>Časosběr</b></td><td>Video poskládané z fotek pořízených po delších intervalech; čas v něm běží rychle.</td></tr>
+  <tr><td><b>Konfigurace / Sestava</b></td><td>Uložené nastavení / uložené vybavení (<a href="#p-sestavy">3.10</a>).</td></tr>
+  <tr><td><b>Oprávnění</b></td><td>Svolení, které dáváte aplikaci (fotoaparát, poloha…).</td></tr>
+</table>
+</section>
+
+<p class="small">justScope · SearchingFool Publishing. Problém nebo nápad: <span class="ui">⋯</span> →
+<span class="ui">O aplikaci justScope</span>.</p>
+
+<script>
+(function () {
+  // Platform: from the app (?p=android / ?p=iphone), else the reader's last choice, else both.
+  var params = new URLSearchParams(location.search);
+  var saved = null;
+  try { saved = localStorage.getItem("justscope-manual-platform"); } catch (e) {}
+  function setPlatform(p) {
+    document.body.classList.remove("p-android", "p-iphone", "p-both");
+    document.body.classList.add("p-" + p);
+    document.querySelectorAll(".platform button").forEach(function (b) { b.classList.toggle("on", b.dataset.p === p); });
+    try { localStorage.setItem("justscope-manual-platform", p); } catch (e) {}
+    runSearch();
+  }
+  document.querySelectorAll(".platform button").forEach(function (b) { b.onclick = function () { setPlatform(b.dataset.p); }; });
+
+  // Search: letters without accents, case ignored (ostreni finds Ostření); sections without a match are hidden.
+  var input = document.getElementById("search"), found = document.getElementById("found");
+  var sections = Array.prototype.slice.call(document.querySelectorAll("section"));
+  var originals = sections.map(function (s) { return s.innerHTML; });
+  function plain(t) { return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function highlight(node, q) {
+    if (node.nodeType === 3) {
+      var p = plain(node.nodeValue), i = p.indexOf(q);
+      if (i < 0) return;
+      var mark = document.createElement("mark");
+      var after = node.splitText(i); after.splitText(q.length);
+      mark.appendChild(after.cloneNode(true)); after.parentNode.replaceChild(mark, after);
+      return;
+    }
+    if (node.nodeType === 1 && node.tagName !== "SCRIPT" && node.tagName !== "MARK") {
+      Array.prototype.slice.call(node.childNodes).forEach(function (c) { highlight(c, q); });
+    }
+  }
+  function visible(el) { return el.offsetParent !== null || getComputedStyle(el).display !== "none"; }
+  function runSearch() {
+    var q = plain(input.value.trim());
+    var hits = 0;
+    sections.forEach(function (s, i) {
+      s.innerHTML = originals[i];
+      if (!q) { s.classList.remove("hidden"); return; }
+      var match = plain(s.textContent).indexOf(q) >= 0;
+      s.classList.toggle("hidden", !match);
+      if (match) { hits++; highlight(s, q); }
+    });
+    document.querySelectorAll("h2").forEach(function (h) { h.classList.toggle("hidden", !!q); });
+    found.textContent = q ? (hits ? "Nalezeno v " + hits + " částech" : "Nic nenalezeno") : "";
+  }
+  input.addEventListener("input", runSearch);
+  var p = params.get("p");
+  setPlatform(p === "android" || p === "iphone" ? p : (saved || "both"));
+  if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
 </body>
 </html>
