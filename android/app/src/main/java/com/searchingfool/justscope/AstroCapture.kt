@@ -83,6 +83,21 @@ class DarkAccumulator(val w: Int, val h: Int) {
     }
 }
 
+/** The master dark subtracted from a band of rows (the 12-frame Stack averages photos a band at a time). */
+object DarkBands {
+    /** [band]: [rows] full rows of ARGB starting at row [y0], width = the master's; changed in place, never below black. */
+    fun subtract(master: DarkFrames.Master, band: IntArray, y0: Int, rows: Int) {
+        val w = master.info.width
+        for (r in 0 until rows) for (x in 0 until w) {
+            val i = r * w + x
+            val p = (y0 + r) * w + x
+            val v = band[i]
+            fun ch(level: Int, c: Int) = ((level * 257 - master.sample(p * 3 + c)) / 257.0).roundToInt().coerceIn(0, 255)
+            band[i] = (v and (0xFF shl 24)) or (ch((v shr 16) and 255, 0) shl 16) or (ch((v shr 8) and 255, 1) shl 8) or ch(v and 255, 2)
+        }
+    }
+}
+
 /** Why a long stack stops before its next frame (iPhone: LongStackCapture.runLongStack's checks, in that order). */
 object LongStackRules {
     enum class Stop { SHUTTER, HOT, BATTERY, STARS_LEFT, SCENE_LOST, ALL_TAKEN }

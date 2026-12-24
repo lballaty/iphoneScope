@@ -314,7 +314,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             if (moreCard && caps != null) {
                 when (CameraSettings.TABS[s.tab]) {
                     "Colour" -> AdjustCard(s, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
-                    "Shoot" -> ShootCard(s, caps, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
+                    "Shoot" -> ShootCard(s, caps, ui.darkInfo, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
                 }
             }
             if (s.exposureWarnings) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
@@ -568,7 +568,8 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
 
 /** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
 @Composable
-private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, onClose: () -> Unit, modifier: Modifier) {
+private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.Info?, c: CameraController, onClose: () -> Unit,
+                      modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
         .testTag("shoot-card")) {
         // The chosen mode's own settings first, as on the iPhone: Lucky's target.
@@ -583,17 +584,41 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, 
             Note(stringResource(if (t == LuckyImaging.Target.MOON) R.string.lucky_note_moon else R.string.lucky_note_planet,
                 t.frameCount, LuckyImaging.keepCount(t.frameCount, t.keepFraction)), lines = 5)
         }
-        Text(stringResource(R.string.mode_burst), color = Dim, fontSize = 12.sp)
-        val b = s.burst
-        LabeledSlider(stringResource(R.string.taken), "${b.shots}", b.shots.toFloat(),
-            BurstSettings.SHOTS.first.toFloat()..BurstSettings.SHOTS.last.toFloat(), "burst-shots",
-            steps = BurstSettings.SHOTS.last - BurstSettings.SHOTS.first - 1) { v -> c.updateSettings { it.copy(burstShots = v.roundToInt()) } }
-        // Keep: 1..10, and the far right end means "Keep all".
-        val keepPos = if (b.keepsAll) 11f else b.keep.toFloat()
-        LabeledSlider(stringResource(R.string.keep), if (b.keepsAll) stringResource(R.string.keep_all) else "${b.keep}", keepPos, 1f..11f,
-            "burst-keep", steps = 9) { v ->
-            val k = v.roundToInt()
-            c.updateSettings { it.copy(burstKeep = if (k >= 11) BurstSettings.KEEP_ALL else k) }
+        // Stack: its frame count (12 = the normal Stack, more = a long astro stack) and its dark frames.
+        if (s.shootMode == ShootMode.STACK) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.frames), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
+                Choice(LongStack.FRAME_CHOICES.map { "$it" }, LongStack.FRAME_CHOICES.indexOf(s.stackFrames).coerceAtLeast(0), "stack-frames") { i ->
+                    c.updateSettings { it.copy(stackFrames = LongStack.FRAME_CHOICES[i]) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.dark), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
+                Text(darkInfo?.let { c.darkSummary(it) } ?: stringResource(R.string.dark_none_kept), color = Color.White, fontSize = 12.sp,
+                    maxLines = 2, modifier = Modifier.weight(1f).testTag("dark-summary"))
+                if (darkInfo != null) SmallButton(stringResource(R.string.remove_dark), "remove-dark") { c.removeDarkFrames() }
+            }
+            SmallButton(stringResource(R.string.take_dark), "take-dark") { c.takeDarkFrames() }
+            Note(when {
+                s.stackFrames <= Stacker.FRAMES -> stringResource(R.string.stack_note)
+                darkInfo != null -> stringResource(R.string.long_stack_note, s.stackFrames, c.darkSummary(darkInfo))
+                else -> stringResource(R.string.long_stack_note_no_dark, s.stackFrames)
+            }, lines = 5)
+        }
+        // Burst: shots taken and the sharpest kept (only in Burst, as on the iPhone).
+        if (s.shootMode == ShootMode.BURST) {
+            Text(stringResource(R.string.mode_burst), color = Dim, fontSize = 12.sp)
+            val b = s.burst
+            LabeledSlider(stringResource(R.string.taken), "${b.shots}", b.shots.toFloat(),
+                BurstSettings.SHOTS.first.toFloat()..BurstSettings.SHOTS.last.toFloat(), "burst-shots",
+                steps = BurstSettings.SHOTS.last - BurstSettings.SHOTS.first - 1) { v -> c.updateSettings { it.copy(burstShots = v.roundToInt()) } }
+            // Keep: 1..10, and the far right end means "Keep all".
+            val keepPos = if (b.keepsAll) 11f else b.keep.toFloat()
+            LabeledSlider(stringResource(R.string.keep), if (b.keepsAll) stringResource(R.string.keep_all) else "${b.keep}", keepPos, 1f..11f,
+                "burst-keep", steps = 9) { v ->
+                val k = v.roundToInt()
+                c.updateSettings { it.copy(burstKeep = if (k >= 11) BurstSettings.KEEP_ALL else k) }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             if (caps.raw) Toggle(stringResource(R.string.raw_too), s.raw, "raw") { c.updateSettings { it.copy(raw = !it.raw) } }

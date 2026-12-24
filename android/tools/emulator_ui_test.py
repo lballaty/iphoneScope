@@ -201,6 +201,7 @@ def run(d):
     st = d.wait_event("stack.saved", 60, after_seq=s)
     d.check("Stack combines 9 of 12", st and st["details"].get("used") == 9 and a, json.dumps(st.get("details")) if st else "")
     lucky_checks(d)
+    long_stack_checks(d)
     # Video: start, REC shows, stop, saved, camera back to photos.
     d.tap("mode-3")
     s = d.last_seq(); d.tap("shutter")
@@ -518,6 +519,76 @@ def lucky_checks(d):
     sv = d.wait_event("lucky.saved", 40, after_seq=s)
     d.check("Lucky stopped early still saves", sv, json.dumps(sv.get("details")) if sv else "")
     d.screenshot("10-lucky-saved")
+
+
+def long_stack_checks(d):
+    """Long stack (50 frames): photos combined as they arrive, the shutter stops it and keeps what was combined.
+    Dark frames: refused with auto exposure (the emulator's camera has no manual exposure, so taking a master is
+    covered by unit tests and the real phone)."""
+    d.tap("timer-0"); d.tap("mode-2"); time.sleep(0.3); d.tap("shoot-more"); time.sleep(0.5)
+    d.check("Stack: frame counts 12/50/100/200/300 and dark frames in More…",
+            all(d.find(f"stack-frames-{i}") for i in range(5)) and d.find("take-dark") and d.find("dark-summary"))
+    s = d.last_seq(); d.tap("stack-frames-1")
+    d.check("Stack frames 50", d.wait_event("settings.change", 5, lambda x: x.get("stackFrames") == 50, s))
+    d.screenshot("11-stack-more")
+    s = d.last_seq(); d.tap("take-dark")
+    nt = d.wait_event("dark.not_taken", 5, after_seq=s)
+    d.check("Dark frames refused without manual exposure, with the reason",
+            nt and "manual" in nt["details"].get("why", "") and d.has_text("manual shutter and ISO"), json.dumps(nt.get("details")) if nt else "")
+    d.tap("shoot-done")
+    s = d.last_seq(); d.tap("shutter")
+    st = d.wait_event("longstack.start", 5, lambda x: x.get("frames") == 50, s)
+    d.check("Long stack starts with 50 frames", st, json.dumps(st.get("details")) if st else "")
+    fr = d.wait_event("longstack.frame", 20, lambda x: "first frame" in x.get("line", ""), s)
+    d.check("Long stack: first frame decides the alignment", fr, json.dumps(fr.get("details")) if fr else "")
+    time.sleep(3.0)
+    d.check("Long stack: shutter shows Stop", d.find("shutter-recording"))
+    d.tap("shutter")
+    stop = d.wait_event("longstack.stopped", 30, after_seq=s)
+    d.check("Long stack: the shutter stops it", stop and stop["details"].get("reason") == "stopped with the shutter"
+            and stop["details"].get("combined", 0) >= 2, json.dumps(stop.get("details")) if stop else "")
+    cnt = d.wait_event("longstack.self_check_count", 5, after_seq=s)
+    d.check("Long stack self-check: combined + skipped = taken", cnt and cnt["details"].get("result") == "PASS",
+            json.dumps(cnt.get("details")) if cnt else "")
+    br = d.wait_event("longstack.self_check_brightness", 30, after_seq=s)
+    d.check("Long stack self-check: brightness kept", br and br["details"].get("result") == "PASS", json.dumps(br.get("details")) if br else "")
+    sv = d.wait_event("longstack.saved", 60, after_seq=s)
+    d.check("Long stack saved", sv, json.dumps(sv.get("details")) if sv else "")
+    time.sleep(1.0)
+    path = pull_newest(d, "_longstack.jpg", "longstack.jpg")
+    x = exif_of(path, "ImageDescription") if path else {}
+    d.check("Long stack photo carries its record", str(x.get("ImageDescription", "")).startswith("justScope Long stack"),
+            str(x.get("ImageDescription")))
+    d.tap("shoot-more"); time.sleep(0.4); d.tap("stack-frames-0"); d.tap("shoot-done")
+    dark_checks(d)
+
+
+PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "profiles", "pixel-8-pro-estimate.json")
+LOADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "load_camera_profile.sh")
+
+
+def dark_checks(d):
+    """Dark frames taken: with a camera profile the screen offers manual exposure (the emulator's camera itself
+    stays automatic), so the 8 frames are taken and averaged; the virtual room is bright, so the master must be
+    refused with the reason (the "scope not capped" case). The profile is removed afterwards."""
+    d.adb("logcat", "-c")   # the loader restarts the app: wait for the new session's camera, not the old one's
+    subprocess.run(["bash", LOADER, PROFILE], capture_output=True)
+    d.check("camera starts with the profile", d.wait_event("camera.ready", 15)); time.sleep(1.5)
+    d.tap("tab-Exposure"); d.tap("exposure-1"); d.tap("tab-Shoot"); d.tap("shoot-more"); time.sleep(0.5)
+    s = d.last_seq(); d.tap("take-dark")
+    st = d.wait_event("dark.start", 5, after_seq=s)
+    d.check("Dark frames start: 8 frames at the manual shutter and ISO", st and st["details"].get("frames") == 8,
+            json.dumps(st.get("details")) if st else "")
+    sc = d.wait_event("dark.self_check", 30, after_seq=s)
+    d.check("Dark frames: a bright master is refused with the reason",
+            sc and sc["details"].get("result") == "FAIL" and "too bright" in sc["details"].get("why", ""),
+            json.dumps(sc.get("details")) if sc else "")
+    time.sleep(0.5)
+    d.check("Dark frames: none kept after the refusal", d.has_text("None kept"))
+    d.screenshot("11b-dark-refused")
+    d.tap("shoot-done"); d.tap("tab-Exposure"); d.tap("exposure-0"); d.tap("tab-Shoot")
+    subprocess.run(["bash", LOADER, "--clear"], capture_output=True)
+    d.launch(clear=False); time.sleep(1.5); d.tap("tab-Shoot")
 
 
 def set_field(d, tag, text):

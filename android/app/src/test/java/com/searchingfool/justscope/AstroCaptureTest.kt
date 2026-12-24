@@ -81,6 +81,17 @@ class AstroCaptureTest {
         assertNull(DarkAccumulator(2, 2).master(1.0, 100f, 0L))
     }
 
+    @Test fun darkBandsMatchWholeFrameSubtraction() {
+        val r = Random(9)
+        val master = DarkAccumulator(5, 6).also { a -> repeat(3) { a.add(IntArray(30) { (0xFF shl 24) or (r.nextInt(30) * 0x010101) }) } }
+            .master(0.5, 400f, 0L)!!
+        val frame = IntArray(30) { (0xFF shl 24) or (r.nextInt(256) shl 16) or (r.nextInt(256) shl 8) or r.nextInt(256) }
+        val whole = DarkFrames.subtract(master, frame)
+        val band = frame.copyOfRange(2 * 5, 5 * 5)   // rows 2..4
+        DarkBands.subtract(master, band, 2, 3)
+        assertTrue(band.contentEquals(whole.copyOfRange(10, 25)))
+    }
+
     @Test fun longStackStopsInTheIphonesOrder() {
         fun next(stop: Boolean = false, hot: Boolean = false, battery: Int = 80, batteryStop: Int = 20, row: Int = 0, stars: Boolean = true,
                  taken: Int = 5, total: Int = 50) = LongStackRules.next(stop, hot, battery, batteryStop, row, stars, taken, total)

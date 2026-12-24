@@ -117,6 +117,8 @@ data class CameraUiState(
     val triggerState: TriggerState? = null,
     /** A Lucky run or a long stack is taking frames: the shutter shows Stop and ends it with the frames so far. */
     val astroRunning: Boolean = false,
+    /** The kept master dark's description (app storage), or null when none is kept. */
+    val darkInfo: DarkFrames.Info? = null,
 )
 
 class CameraController(private val context: Context) {
@@ -410,6 +412,8 @@ class CameraController(private val context: Context) {
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
         // A Lucky run ends with the frames it has (they are copies, the camera is not needed to combine them).
         if (lucky != null) finishLucky("camera interrupted")
+        longRun?.let { finishLongStack(it, "camera interrupted", str(R.string.repeat_reason_interrupted)) }
+        if (darkCollect != null) { darkCollect = null; releaseCameraSettings(); _state.update { it.copy(capturing = false, progress = null) } }
         try { session?.close() } catch (_: Exception) {}
         rawReader?.close(); rawReader = null
         pendingRawImage?.close(); pendingRawImage = null; pendingRawResult = null
@@ -695,6 +699,12 @@ class CameraController(private val context: Context) {
         if (lucky != null) {
             DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop lucky"))
             handler?.post { finishLucky("stopped") }
+            return
+        }
+        // A press during a long stack stops it (no question first), keeping what was combined.
+        longRun?.let {
+            DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop long stack"))
+            it.stopAsked = true
             return
         }
         if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) {
@@ -1002,6 +1012,7 @@ class CameraController(private val context: Context) {
         // Where and which way at the press: every photo of this shot (and its RAW, pre-capture frames) carries it.
         shotGeo = snapshotGeo("photo")
         if (mode == ShootMode.LUCKY) { startLucky(); return }
+        if (mode == ShootMode.STACK && st.stackFrames > Stacker.FRAMES) { startLongStack(); return }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
         val raw = rawReader
@@ -1166,7 +1177,11 @@ class CameraController(private val context: Context) {
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
             try {
-                val saved = if (mode == ShootMode.STACK) listOf(ShotProcessing.saveStack(context, list, swZoom, adjust, dark))
+                val manual = ui.settings.exposureMode == ExposureMode.MANUAL
+                val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
+                val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
+                val saved = if (mode == ShootMode.STACK) listOf(ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()))
                     else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
                 saved.forEach { recordSetup(it, mode, g) }
                 val last = saved.firstOrNull()
@@ -1189,6 +1204,8 @@ class CameraController(private val context: Context) {
         } finally {
             image.close()
         }
+        if (darkCollect != null) { darkFrame(bytes); return }
+        longRun?.let { if (it.awaiting) { longFrame(it, bytes); return } }
         if (collector != null) { collect(bytes); return }
         synchronized(startRotations) { startRotations.pollFirst() }
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
@@ -1422,6 +1439,325 @@ class CameraController(private val context: Context) {
                 fail("LUCKY_NOT_SAVED", str(R.string.lucky_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
             }
         }
+    }
+
+    // ---- Long stack (50–300 frames) and dark frames --------------------------------------------------
+
+    /** Long-stack frames are combined here, one at a time, while the next is taken (never more than 2 waiting). */
+    private val stackExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-longstack") }
+    private val darkDir get() = java.io.File(context.filesDir, "dark")
+
+    private class LongRun(val total: Int, val startMs: Long, val exposureNs: Long?, val iso: Int?, val zoom: Float) {
+        @Volatile var stopAsked = false
+        @Volatile var awaiting = false
+        @Volatile var taken = 0
+        @Volatile var skippedInARow = 0
+        @Volatile var onStars = true
+        @Volatile var firstJpeg: ByteArray? = null
+        val waiting = java.util.concurrent.atomic.AtomicInteger(0)
+        /** Created on the stack thread (it loads the dark master there). */
+        var stack: LongStack? = null
+        var hotLogged = false
+    }
+    @Volatile private var longRun: LongRun? = null
+
+    /**
+     * One press in Stack with more than 12 frames (iPhone: LongStackCapture.runLongStack): photos taken one after
+     * another with focus, exposure and white balance held, each combined as it arrives; stops at the shutter, the
+     * frame count, a critically hot phone, Repeat's battery-stop level, or 10 frames in a row not lined up.
+     */
+    private fun startLongStack() {
+        val st = _state.value
+        val s = st.settings
+        val exposureNs = if (s.exposureMode == ExposureMode.MANUAL) s.exposureNs else st.readout.exposureNs
+        val iso = if (s.exposureMode == ExposureMode.MANUAL) s.iso else st.readout.iso
+        val run = LongRun(s.stackFrames, SystemClock.elapsedRealtime(), exposureNs, iso, s.zoom)
+        DiagnosticsLog.info("longstack.start", mapOf("frames" to run.total, "exposureNs" to exposureNs, "iso" to iso,
+            "exposure" to if (s.exposureMode == ExposureMode.MANUAL) "manual" else "auto (held)",
+            "dark" to (st.darkInfo?.summary ?: "none kept"), "thermal" to thermalStatus(), "battery" to warnings.batteryPercent,
+            "batteryStop" to s.repeatBattery))
+        warnings.checkStorage()
+        holdCameraSettings()
+        longRun = run
+        _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.total}") }
+        stackExec.execute {
+            val master = if (_state.value.darkInfo != null) DarkFrames.load(darkDir) else null
+            run.stack = LongStack(master, (exposureNs ?: 0L) / 1e9, (iso ?: 0).toFloat())
+        }
+        handler?.post { longNext(run) }
+    }
+
+    private fun thermalStatus(): Int = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus
+
+    /** Camera thread: stop, wait for the combining to catch up, or take the next frame. */
+    private fun longNext(run: LongRun) {
+        if (longRun !== run || run.awaiting) return
+        val thermal = thermalStatus()
+        if (thermal >= android.os.PowerManager.THERMAL_STATUS_SEVERE && !run.hotLogged) {
+            run.hotLogged = true
+            DiagnosticsLog.warn("longstack.hot", mapOf("frame" to run.taken + 1, "thermal" to thermal))
+        }
+        val batteryStop = _state.value.settings.repeatBattery
+        val battery = warnings.batteryPercent
+        when (LongStackRules.next(run.stopAsked, thermal >= android.os.PowerManager.THERMAL_STATUS_CRITICAL, battery, batteryStop,
+            run.skippedInARow, run.onStars, run.taken, run.total)) {
+            LongStackRules.Stop.SHUTTER -> return finishLongStack(run, "stopped with the shutter", str(R.string.stop_shutter))
+            LongStackRules.Stop.HOT -> return finishLongStack(run, "phone too hot (thermal critical)", str(R.string.stop_hot))
+            LongStackRules.Stop.BATTERY -> return finishLongStack(run, "battery at $battery% (stop at $batteryStop%)",
+                str(R.string.stop_battery, battery, batteryStop))
+            LongStackRules.Stop.STARS_LEFT -> return finishLongStack(run, "stars left the view", str(R.string.stop_stars_left, LongStack.MAX_SKIPPED_IN_A_ROW))
+            LongStackRules.Stop.SCENE_LOST -> return finishLongStack(run, "the scene could not be lined up", str(R.string.stop_scene_lost, LongStack.MAX_SKIPPED_IN_A_ROW))
+            LongStackRules.Stop.ALL_TAKEN -> return finishLongStack(run, "all frames taken", null)
+            null -> {}
+        }
+        // One frame combined while the next is taken; never more (memory).
+        if (run.waiting.get() >= 2) { handler?.postDelayed({ longNext(run) }, 50); return }
+        val s = session; val reader = jpegReader; val caps = hwCaps ?: _state.value.caps
+        val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
+        if (s == null || reader == null || caps == null || b == null) return finishLongStack(run, "camera not ready", str(R.string.err_capture))
+        try {
+            b.addTarget(reader.surface)
+            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+            b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+            b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+            b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+            run.awaiting = true
+            s.capture(b.build(), object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                    run.awaiting = false
+                    DiagnosticsLog.warn("longstack.frame_failed", mapOf("frame" to run.taken + 1, "reason" to failure.reason))
+                    finishLongStack(run, "frame ${run.taken + 1} failed (camera reason ${failure.reason})", str(R.string.err_capture_reason, failure.reason))
+                }
+            }, handler)
+        } catch (e: Exception) {
+            run.awaiting = false
+            DiagnosticsLog.warn("longstack.frame_failed", mapOf("frame" to run.taken + 1, "exception" to e.javaClass.simpleName, "message" to e.message))
+            finishLongStack(run, "frame ${run.taken + 1} failed: ${e.message}", str(R.string.err_capture))
+        }
+    }
+
+    /** Camera thread: a long-stack photo arrived; it is combined on the stack thread. */
+    private fun longFrame(run: LongRun, jpeg: ByteArray) {
+        run.awaiting = false
+        val n = ++run.taken
+        if (run.firstJpeg == null) run.firstJpeg = jpeg
+        _state.update { it.copy(progress = "$n/${run.total}") }
+        run.waiting.incrementAndGet()
+        stackExec.execute {
+            try {
+                val stack = run.stack ?: return@execute
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+                val line = if (bmp == null) "long stack frame $n: skipped (could not be read)" else {
+                    val px = IntArray(bmp.width * bmp.height)
+                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                    val w = bmp.width; val h = bmp.height
+                    bmp.recycle()
+                    val l = stack.add(px, w, h, n)
+                    if (n == 1 && stack.darkUsed != null) DiagnosticsLog.info("longstack.dark", mapOf("used" to stack.darkUsed,
+                        "master" to (_state.value.darkInfo?.summary ?: "none")))
+                    l
+                }
+                run.skippedInARow = stack.skippedInARow
+                run.onStars = stack.alignment == LongStack.Alignment.STARS
+                DiagnosticsLog.info("longstack.frame", mapOf("line" to line))
+            } catch (e: Throwable) {
+                DiagnosticsLog.warn("longstack.frame_failed", mapOf("frame" to n, "exception" to e.javaClass.simpleName, "message" to e.message))
+            } finally {
+                run.waiting.decrementAndGet()
+            }
+        }
+        longNext(run)
+    }
+
+    /** Camera thread: ends the long stack; the frames still waiting are combined, then the result is saved. */
+    private fun finishLongStack(run: LongRun, reason: String, shown: String?) {
+        if (longRun !== run) return
+        longRun = null
+        releaseCameraSettings()
+        _state.update { it.copy(capturing = false, astroRunning = false, progress = str(R.string.combining), pendingSaves = it.pendingSaves + 1) }
+        val ui = _state.value
+        val caps = ui.caps
+        val swZoom = if (caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val repeat = repeatRun
+        stackExec.execute {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                val stack = run.stack
+                val skipped = stack?.skipped?.values?.sum() ?: 0
+                val combined = stack?.combined ?: 0
+                DiagnosticsLog.info("longstack.stopped", mapOf("reason" to reason, "taken" to run.taken, "combined" to combined,
+                    "skipped" to skipped, "why" to stack?.skipped?.toString(), "alignment" to stack?.alignment?.name,
+                    "seconds" to (SystemClock.elapsedRealtime() - run.startMs) / 1000))
+                val counted = combined + skipped == run.taken
+                DiagnosticsLog.info("longstack.self_check_count", mapOf("result" to if (counted) "PASS" else "FAIL",
+                    "combined" to combined, "skipped" to skipped, "taken" to run.taken))
+                val result = stack?.result()
+                val first = run.firstJpeg
+                if (result == null || first == null) {
+                    _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1,
+                        message = str(R.string.stack_nothing, shown ?: str(R.string.stop_all_taken))) }
+                    DiagnosticsLog.warn("longstack.nothing", mapOf("reason" to reason))
+                    return@execute
+                }
+                val (argb, mean) = result
+                stack!!
+                val kept = LongStackRules.brightnessKept(mean, stack.frameMeans)
+                val details = mapOf("result" to if (kept) "PASS" else "FAIL", "stack" to "%.4f".format(java.util.Locale.US, mean),
+                    "frames" to "%.4f".format(java.util.Locale.US, stack.frameMeans.average()))
+                if (kept) DiagnosticsLog.info("longstack.self_check_brightness", details) else DiagnosticsLog.warn("longstack.self_check_brightness", details)
+                _state.update { it.copy(message = str(R.string.stack_combining_n, combined)) }
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
+                val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
+                val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark)
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoSaver.fileName().removeSuffix(".jpg") + "_longstack.jpg")
+                val record = "justScope Long stack $combined of ${run.taken} frames" +
+                    (run.exposureNs?.let { ", " + CameraMath.shutterText(it) } ?: "") + (run.iso?.let { ", ISO $it" } ?: "") +
+                    ", aligned ${stack.alignment?.text ?: "?"}" + if (stack.darkUsed == true) ", dark frames subtracted" else ""
+                recordSetup(uri, ShootMode.STACK, g, record, mapOf("framesTaken" to run.taken, "framesUsed" to combined,
+                    "alignment" to stack.alignment?.name, "darkUsed" to stack.darkUsed))
+                repeat?.uris?.add(uri)
+                DiagnosticsLog.info("longstack.saved", mapOf("uri" to uri.toString(), "combined" to combined, "taken" to run.taken,
+                    "bytes" to jpeg.size, "ms" to SystemClock.elapsedRealtime() - t0))
+                _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1, photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                    message = if (shown == null) str(R.string.stack_saved_of, combined) else str(R.string.stack_saved_stopped, combined, shown)) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1) }
+                fail("LONG_STACK_NOT_SAVED", str(R.string.stack_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
+        }
+    }
+
+    // Dark frames: DarkFrames.FRAME_COUNT photos at the stack's manual shutter and ISO, averaged as they arrive.
+    @Volatile private var darkCollect: DarkRun? = null
+    private class DarkRun(val exposureNs: Long, val iso: Int) {
+        var received = 0
+        var acc: DarkAccumulator? = null
+        val waiting = java.util.concurrent.atomic.AtomicInteger(0)
+    }
+
+    /** "Take dark frames (cap the scope first)" (iPhone: DarkFrameCapture.takeDarkFrames). */
+    fun takeDarkFrames() {
+        val h = handler ?: return
+        h.post {
+            val ui = _state.value
+            val s = ui.settings
+            if (!ui.ready || ui.capturing || ui.progress != null || recording || repeatRun != null || lucky != null || longRun != null) {
+                DiagnosticsLog.info("dark.not_taken", mapOf("why" to "camera busy or not running"))
+                _state.update { it.copy(message = str(R.string.dark_busy)) }
+                return@post
+            }
+            if (s.exposureMode != ExposureMode.MANUAL) {
+                DiagnosticsLog.warn("dark.not_taken", mapOf("why" to "exposure is automatic (manual shutter and ISO needed)"))
+                _state.update { it.copy(message = str(R.string.dark_need_manual)) }
+                return@post
+            }
+            val sess = session; val reader = jpegReader; val caps = hwCaps ?: ui.caps
+            if (sess == null || reader == null || caps == null) return@post
+            DiagnosticsLog.info("dark.start", mapOf("frames" to DarkFrames.FRAME_COUNT, "exposureNs" to s.exposureNs, "iso" to s.iso))
+            holdCameraSettings()
+            val run = DarkRun(s.exposureNs, s.iso)
+            try {
+                val requests = (0 until DarkFrames.FRAME_COUNT).map {
+                    val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: throw IllegalStateException("camera closed")
+                    b.addTarget(reader.surface)
+                    b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+                    b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                    b.build()
+                }
+                darkCollect = run
+                _state.update { it.copy(capturing = true, progress = str(R.string.dark_progress, 0, DarkFrames.FRAME_COUNT)) }
+                sess.captureBurst(requests, object : CameraCaptureSession.CaptureCallback() {
+                    override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
+                        if (darkCollect !== run) return
+                        darkCollect = null
+                        releaseCameraSettings()
+                        _state.update { it.copy(capturing = false, progress = null) }
+                        fail("DARK_FAILED", str(R.string.dark_failed, str(R.string.err_capture_reason, failure.reason)), fatal = false)
+                    }
+                }, handler)
+            } catch (e: Exception) {
+                darkCollect = null
+                releaseCameraSettings()
+                _state.update { it.copy(capturing = false, progress = null) }
+                fail("DARK_FAILED", str(R.string.dark_failed, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
+        }
+    }
+
+    /** Camera thread: one dark frame arrived; averaged on the stack thread; the last one makes the master. */
+    private fun darkFrame(jpeg: ByteArray) {
+        val run = darkCollect ?: return
+        val n = ++run.received
+        _state.update { it.copy(progress = str(R.string.dark_progress, n, DarkFrames.FRAME_COUNT)) }
+        val last = n >= DarkFrames.FRAME_COUNT
+        if (last) {
+            darkCollect = null
+            releaseCameraSettings()
+            _state.update { it.copy(capturing = false, progress = null) }
+        }
+        stackExec.execute {
+            try {
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+                if (bmp != null) {
+                    val px = IntArray(bmp.width * bmp.height)
+                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                    val acc = run.acc ?: DarkAccumulator(bmp.width, bmp.height).also { run.acc = it }
+                    if (!acc.add(px)) DiagnosticsLog.warn("dark.frame_skipped", mapOf("frame" to n, "why" to "size differs"))
+                    bmp.recycle()
+                } else DiagnosticsLog.warn("dark.frame_skipped", mapOf("frame" to n, "why" to "could not be read"))
+                if (last) keepDarkMaster(run)
+            } catch (e: Throwable) {
+                if (last) fail("DARK_FAILED", str(R.string.dark_failed, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                else DiagnosticsLog.warn("dark.frame_failed", mapOf("frame" to n, "exception" to e.javaClass.simpleName))
+            }
+        }
+    }
+
+    /** Stack thread: the master from the averaged frames; refused (with the reason) when too bright. */
+    private fun keepDarkMaster(run: DarkRun) {
+        val master = run.acc?.master(run.exposureNs / 1e9, run.iso.toFloat(), System.currentTimeMillis())
+        if (master == null) {
+            DiagnosticsLog.warn("dark.failed", mapOf("why" to "no frame could be read"))
+            fail("DARK_FAILED", str(R.string.dark_failed, "0/${DarkFrames.FRAME_COUNT}"), fatal = false)
+            return
+        }
+        val info = master.info
+        val problem = DarkFrames.problem(info.mean)
+        if (problem != null) {
+            DiagnosticsLog.warn("dark.self_check", mapOf("result" to "FAIL", "mean" to "%.4f".format(java.util.Locale.US, info.mean), "why" to problem))
+            _state.update { it.copy(message = str(R.string.dark_too_bright, "%.3f".format(info.mean), "%.2f".format(DarkFrames.MAX_MEAN))) }
+            return
+        }
+        DiagnosticsLog.info("dark.self_check", mapOf("result" to "PASS", "mean" to "%.4f".format(java.util.Locale.US, info.mean)))
+        try {
+            DarkFrames.save(master, darkDir)
+            DiagnosticsLog.info("dark.kept", mapOf("summary" to info.summary, "size" to "${info.width}x${info.height}",
+                "mean" to "%.4f".format(java.util.Locale.US, info.mean)))
+            _state.update { it.copy(darkInfo = info, message = str(R.string.dark_kept, darkSummary(info))) }
+        } catch (e: Exception) {
+            fail("DARK_NOT_KEPT", str(R.string.dark_not_kept, e.message ?: e.javaClass.simpleName), e, fatal = false)
+        }
+    }
+
+    fun removeDarkFrames() {
+        stackExec.execute {
+            DarkFrames.remove(darkDir)
+            DiagnosticsLog.info("dark.removed")
+            _state.update { it.copy(darkInfo = null, message = str(R.string.dark_removed)) }
+        }
+    }
+
+    /** "1/4 s ISO 800, 8 frames, 37 hot pixels" in the app's language. */
+    fun darkSummary(info: DarkFrames.Info): String = str(R.string.dark_summary,
+        CameraMath.shutterText((info.exposureSeconds * 1e9).toLong()), info.iso.toInt(), info.frames, info.hotPixels)
+
+    init {
+        // The kept master's description, so the Stack card shows it from the start.
+        stackExec.execute { DarkFrames.loadInfo(darkDir)?.let { info -> _state.update { it.copy(darkInfo = info) } } }
     }
 
     // ---- Setups (framings and configurations) ----------------------------------------------------

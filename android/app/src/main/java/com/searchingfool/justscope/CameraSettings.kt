@@ -87,6 +87,8 @@ data class CameraSettings(
     val screenOff: Boolean = false,
     /** Lucky mode's target (Shoot → More…): Moon by default, as on the iPhone. */
     val luckyTarget: LuckyImaging.Target = LuckyImaging.Target.MOON,
+    /** Stack's frame count (Shoot → More…): 12 is the normal Stack, 50–300 a long astro stack (LongStack.FRAME_CHOICES). */
+    val stackFrames: Int = 12,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -143,6 +145,7 @@ data class CameraSettings(
         "aeLocked" to aeLocked,
         "screenOff" to screenOff,
         "luckyTarget" to luckyTarget.name,
+        "stackFrames" to stackFrames,
     )
 
     companion object {
@@ -214,6 +217,8 @@ data class CameraSettings(
                 aeLocked = get("aeLocked", d.aeLocked) { it as Boolean },
                 screenOff = get("screenOff", d.screenOff) { it as Boolean },
                 luckyTarget = get("luckyTarget", d.luckyTarget) { LuckyImaging.Target.valueOf(it as String) },
+                stackFrames = get("stackFrames", d.stackFrames) { (it as Number).toInt() }
+                    .let { if (it in LongStack.FRAME_CHOICES) it else d.stackFrames },
             )
         }
     }

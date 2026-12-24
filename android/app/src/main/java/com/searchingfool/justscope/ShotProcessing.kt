@@ -44,7 +44,12 @@ object ShotProcessing {
         return uris
     }
 
-    fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float): Uri {
+    /**
+     * [master]: the kept dark frames with the shutter and ISO the frames were taken at; subtracted from every frame
+     * when they match (same size, shutter within 5 %, ISO within 10 %), as the iPhone's Stack does. Logged either way.
+     */
+    fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float,
+                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f): Uri {
         val t0 = SystemClock.elapsedRealtime()
         // Sharpness on small grey copies; drop the blurriest.
         val small = frames.map { PhotoSaver.decodeGrey(it.jpeg, 8) }
@@ -78,14 +83,22 @@ object ShotProcessing {
             "movedTooFar" to skipped.joinToString()))
         // Average at full resolution, a band of rows at a time.
         var acc: StackAccumulator? = null
+        var useDark: Boolean? = null
         for ((i, s) in shifts.entries.sortedBy { it.key }) {
             val b = BitmapFactory.decodeByteArray(frames[i].jpeg, 0, frames[i].jpeg.size) ?: throw IOException("could not read a frame")
             val a = acc ?: StackAccumulator(b.width, b.height).also { acc = it }
+            if (useDark == null) {
+                useDark = master != null && DarkFrames.matches(master.info, exposureS, iso, a.w, a.h)
+                DiagnosticsLog.info("stack.dark", mapOf("used" to useDark, "master" to master?.info?.summary,
+                    "masterSize" to master?.info?.let { "${it.width}x${it.height}" }, "frames" to "${a.w}x${a.h}",
+                    "exposureS" to exposureS, "iso" to iso))
+            }
             val band = IntArray(a.w * BAND)
             var y = 0
             while (y < a.h) {
                 val rows = minOf(BAND, a.h - y)
                 b.getPixels(band, 0, a.w, 0, y, a.w, rows)
+                if (useDark == true) DarkBands.subtract(master!!, band, y, rows)
                 a.addBand(band, y, rows, s.first, s.second)
                 y += rows
             }

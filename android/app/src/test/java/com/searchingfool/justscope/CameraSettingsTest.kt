@@ -22,7 +22,7 @@ class CameraSettingsTest {
             repeatOn = true, repeatEvery = 300, repeatShots = 0, repeatMinutes = 90, repeatBattery = 20, repeatTimelapse = true, repeatFps = 30,
             trigger = TriggerSensitivity.HIGH, armed = true, slowestNs = 1_000_000L, fastShutter = true,
             highSpeedBurst = true, preCaptureS = 1.5f, aeLocked = true, screenOff = true,
-            luckyTarget = LuckyImaging.Target.PLANET)
+            luckyTarget = LuckyImaging.Target.PLANET, stackFrames = 200)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
     }
 
@@ -33,6 +33,14 @@ class CameraSettingsTest {
         val s = CameraSettings.fromMap(mapOf("shootMode" to "LUCKY", "luckyTarget" to "PLANET"))
         assertEquals(ShootMode.LUCKY, s.shootMode); assertEquals(LuckyImaging.Target.PLANET, s.luckyTarget)
         assertEquals(LuckyImaging.Target.MOON, CameraSettings.fromMap(mapOf("luckyTarget" to "COMET")).luckyTarget)
+    }
+
+    /** Stack frames: 12 (today's Stack) by default, the iPhone's choices only. */
+    @Test fun stackFrameChoices() {
+        assertEquals(12, CameraSettings().stackFrames)
+        assertEquals(listOf(12, 50, 100, 200, 300), LongStack.FRAME_CHOICES)
+        assertEquals(300, CameraSettings.fromMap(mapOf("stackFrames" to 300)).stackFrames)
+        assertEquals(12, CameraSettings.fromMap(mapOf("stackFrames" to 75)).stackFrames)
     }
 
     /** The iPhone app's defaults (release/build6; operator 2026-12-24: the Android app starts from the same). */
