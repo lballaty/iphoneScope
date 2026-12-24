@@ -956,6 +956,24 @@ class CameraController(private val context: Context) {
                 if (withRaw) b.addTarget(raw!!.surface)
                 b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
                 b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                // Slowest: auto exposure slower than the limit is taken at the limit with ISO raised (same
+                // brightness); the live picture keeps normal auto exposure, which keeps metering.
+                val r = _state.value.readout
+                if (st.exposureMode == ExposureMode.AUTO && st.slowestNs > 0 && caps.manualExposure && r.exposureNs != null && r.iso != null) {
+                    CameraMath.slowestLimit(r.exposureNs, r.iso, st.slowestNs, caps.isoMin, caps.isoMax)?.let { (e, iso) ->
+                        b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                        b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, e)
+                        b.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
+                        b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(e, 33_333_333L))
+                        if (it == 0) DiagnosticsLog.info("slowest.applied", mapOf("autoExposureNs" to r.exposureNs, "autoIso" to r.iso,
+                            "exposureNs" to e, "iso" to iso))
+                    }
+                }
+                // Fast shutter (Single): less noise reduction and sharpening per photo, so the next follows sooner.
+                if (st.fastShutter && mode == ShootMode.SINGLE) {
+                    b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+                    b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+                }
                 if (mode == ShootMode.STACK) {
                     // Stack: exposure and colour held for every frame, so they can be averaged.
                     if (caps.aeLock && st.exposureMode == ExposureMode.AUTO) b.set(CaptureRequest.CONTROL_AE_LOCK, true)

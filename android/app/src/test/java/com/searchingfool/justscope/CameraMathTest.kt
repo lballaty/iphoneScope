@@ -61,6 +61,15 @@ class CameraMathTest {
         assertTrue(kotlin.math.abs(back - ns) < ns / 100)
     }
 
+    @Test fun slowestShutterRaisesIso() {
+        // Auto chose 1/60 s at ISO 100; limit 1/1000 s → ISO ~1667, same brightness.
+        assertEquals(Pair(1_000_000L, 1667), CameraMath.slowestLimit(16_666_667L, 100, 1_000_000L, 50, 6400))
+        // Capped at the maximum ISO (photo darker), as on the iPhone.
+        assertEquals(Pair(1_000_000L, 3200), CameraMath.slowestLimit(33_333_333L, 400, 1_000_000L, 50, 3200))
+        assertEquals(null, CameraMath.slowestLimit(500_000L, 100, 1_000_000L, 50, 6400))   // already faster
+        assertEquals(null, CameraMath.slowestLimit(16_666_667L, 100, 0L, 50, 6400))        // Any
+    }
+
     @Test fun readableText() {
         assertEquals("1/125 s", CameraMath.shutterText(8_000_000L))
         assertEquals("1.0 s", CameraMath.shutterText(1_000_000_000L))

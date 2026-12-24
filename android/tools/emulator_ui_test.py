@@ -309,6 +309,15 @@ def run(d):
     d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
     d.check("typed names never in the log", "TestConfigA" not in json.dumps(d.events()))
 
+    # About, and Fast shutter.
+    d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
+    d.check("About shows the version", d.find("about") and d.find("about-version"))
+    d.tap("about-done")
+    d.tap("tab-Shoot"); d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done")
+    s = d.last_seq(); d.tap("timer-0"); d.tap("shutter")
+    d.check("photo with Fast shutter", d.wait_event("photo.saved", 15, after_seq=s))
+    d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done"); d.tap("timer-4")
+
     # Restart: settings kept.
     ready = d.launch(clear=False)
     time.sleep(1.5)

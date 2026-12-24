@@ -81,6 +81,17 @@ object CameraMath {
         return ((ln(ns.coerceIn(minNs, maxNs).toDouble()) - lo) / (hi - lo)).toFloat()
     }
 
+    /**
+     * Slowest-shutter rule for auto exposure: if auto chose [exposureNs] longer than [slowestNs], shoot at the
+     * limit with ISO raised in proportion (same brightness), capped at [isoMax] (then the photo is darker).
+     * Returns (exposureNs, iso) to use, or null when no change is needed.
+     */
+    fun slowestLimit(exposureNs: Long, iso: Int, slowestNs: Long, isoMin: Int, isoMax: Int): Pair<Long, Int>? {
+        if (slowestNs <= 0 || exposureNs <= slowestNs) return null
+        val newIso = (iso.toDouble() * exposureNs / slowestNs).roundToInt().coerceIn(isoMin, isoMax)
+        return slowestNs to newIso
+    }
+
     fun shutterText(ns: Long): String {
         val s = ns / 1e9
         return if (s >= 0.5) String.format(java.util.Locale.US, "%.1f s", s)

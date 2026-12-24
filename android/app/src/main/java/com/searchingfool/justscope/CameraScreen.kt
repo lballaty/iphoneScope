@@ -107,6 +107,7 @@ fun CameraScreen(controller: CameraController) {
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
     var setupsOpen by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
     val warnings by controller.warnings.warnings.collectAsStateWithLifecycle()
     val hot = warnings.any { it.kind == WarnKind.HEAT }
 
@@ -125,7 +126,8 @@ fun CameraScreen(controller: CameraController) {
         }
     }) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true }, onSetups = { setupsOpen = true })
+            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true }, onSetups = { setupsOpen = true },
+                onAbout = { aboutOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
                 moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false })
@@ -141,6 +143,7 @@ fun CameraScreen(controller: CameraController) {
         }
         review?.let { uri -> ReviewScreen(uri) { review = null } }
         if (setupsOpen) SetupsScreen(controller) { setupsOpen = false }
+        if (aboutOpen) AboutScreen { aboutOpen = false }
         if (screenOff) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { screenOff = false }.testTag("screen-off"))
         }
@@ -148,7 +151,7 @@ fun CameraScreen(controller: CameraController) {
 }
 
 @Composable
-private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit) {
+private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit, onAbout: () -> Unit) {
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,6 +190,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         menu = false
                         DiagnosticsSend.intent(context)?.let { runCatching { context.startActivity(it) } }
                     })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.about)) }, modifier = Modifier.testTag("menu-about"),
+                    onClick = { menu = false; onAbout() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.menu_screen_off)) },
                     onClick = { menu = false; onScreenOff() }, modifier = Modifier.testTag("menu-screen-off"))
             }
@@ -574,6 +579,9 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, 
                 c.updateSettings { it.copy(videoStabilization = !it.videoStabilization) }
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Note(stringResource(R.string.volume_note))
             Spacer(Modifier.weight(1f))
@@ -710,6 +718,15 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
         if (caps.evMax > caps.evMin) {
             LabeledSlider(stringResource(R.string.ev), String.format(java.util.Locale.US, "%+.1f", s.evIndex * caps.evStep), s.evIndex.toFloat(),
                 caps.evMin.toFloat()..caps.evMax.toFloat(), "ev") { v -> c.updateSettings { it.copy(evIndex = v.roundToInt()) } }
+        }
+        if (caps.manualExposure) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.slowest), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                Choice(CameraSettings.SLOWEST_CHOICES.map { if (it == 0L) stringResource(R.string.any) else CameraMath.shutterText(it).removeSuffix(" s") },
+                    CameraSettings.SLOWEST_CHOICES.indexOf(s.slowestNs).coerceAtLeast(0), "slowest") { i ->
+                    c.updateSettings { it.copy(slowestNs = CameraSettings.SLOWEST_CHOICES[i]) }
+                }
+            }
         }
         val r = ui.readout
         if (r.exposureNs != null && r.iso != null) Note(stringResource(R.string.exposure_now, CameraMath.shutterText(r.exposureNs), r.iso))

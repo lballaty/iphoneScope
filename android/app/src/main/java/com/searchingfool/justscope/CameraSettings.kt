@@ -71,6 +71,10 @@ data class CameraSettings(
     // as soon as the app opens (as on the iPhone).
     val trigger: TriggerSensitivity = TriggerSensitivity.MED,
     val armed: Boolean = false,
+    /** Auto exposure: slowest shutter allowed for photos (0 = any), ISO rises instead (as on the iPhone). */
+    val slowestNs: Long = 0,
+    /** Single photos with less processing, so the next can follow sooner (a little more grain). */
+    val fastShutter: Boolean = false,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -120,10 +124,14 @@ data class CameraSettings(
         "repeatFps" to repeatFps,
         "trigger" to trigger.name,
         "armed" to armed,
+        "slowestNs" to slowestNs,
+        "fastShutter" to fastShutter,
     )
 
     companion object {
         const val STEADY = -1
+        /** Slowest choices: any, 1/250, 1/500, 1/1000 s. */
+        val SLOWEST_CHOICES = listOf(0L, 4_000_000L, 2_000_000L, 1_000_000L)
         const val LOUPE_SCALE = 4f
         val TIMER_CHOICES = listOf(0, 2, 5, 10, STEADY)
         val TABS = listOf("Zoom", "Focus", "Exposure", "Colour", "Shoot")
@@ -178,6 +186,8 @@ data class CameraSettings(
                 repeatFps = get("repeatFps", d.repeatFps) { (it as Number).toInt() }.let { if (it in RepeatPlan.FPS_CHOICES) it else d.repeatFps },
                 trigger = get("trigger", d.trigger) { TriggerSensitivity.valueOf(it as String) },
                 armed = get("armed", d.armed) { it as Boolean },
+                slowestNs = get("slowestNs", d.slowestNs) { (it as Number).toLong() }.let { if (it in SLOWEST_CHOICES) it else d.slowestNs },
+                fastShutter = get("fastShutter", d.fastShutter) { it as Boolean },
             )
         }
     }
