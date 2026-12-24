@@ -106,6 +106,7 @@ fun CameraScreen(controller: CameraController) {
     var moreCard by remember { mutableStateOf(false) }
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
+    var setupsOpen by remember { mutableStateOf(false) }
     val warnings by controller.warnings.warnings.collectAsStateWithLifecycle()
     val hot = warnings.any { it.kind == WarnKind.HEAT }
 
@@ -124,7 +125,7 @@ fun CameraScreen(controller: CameraController) {
         }
     }) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true })
+            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true }, onSetups = { setupsOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
                 moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false })
@@ -139,6 +140,7 @@ fun CameraScreen(controller: CameraController) {
             ShutterRow(ui, controller, onReview = { review = it })
         }
         review?.let { uri -> ReviewScreen(uri) { review = null } }
+        if (setupsOpen) SetupsScreen(controller) { setupsOpen = false }
         if (screenOff) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { screenOff = false }.testTag("screen-off"))
         }
@@ -146,14 +148,22 @@ fun CameraScreen(controller: CameraController) {
 }
 
 @Composable
-private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit) {
+private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit) {
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Indicator("AF", ui.afLocked || s.focusMode == FocusMode.MANUAL)
         Indicator(if (s.exposureMode == ExposureMode.MANUAL) "M" else "AE", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
         Indicator("WB", s.wbLocked)
-        Spacer(Modifier.weight(1f))
+        // Setups: the framing in use (or "Setups"), with an orange dot when a setting changed since loading.
+        val setups by c.setups.collectAsStateWithLifecycle()
+        val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onSetups).padding(horizontal = 6.dp, vertical = 6.dp)
+            .testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
+            Text(setups.framingInUse ?: stringResource(R.string.setups), color = Color.White, fontSize = 13.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(Color(0xFFFF9F0A), CircleShape).testTag("setups-dot"))
+        }
         FullScreenIcon(enter = true, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = true) } }
             .padding(8.dp).testTag("fullscreen"))
         Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (s.loupe) Yellow else Color.White,

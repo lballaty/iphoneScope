@@ -1018,8 +1018,10 @@ class CameraController(private val context: Context) {
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
             try {
-                val last = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark)
-                    else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark).firstOrNull()
+                val saved = if (mode == ShootMode.STACK) listOf(ShotProcessing.saveStack(context, list, swZoom, adjust, dark))
+                    else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
+                saved.forEach { recordSetup(it, mode) }
+                val last = saved.firstOrNull()
                 last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
                 _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
                     photosSaved = it.photosSaved + 1, lastPhoto = last ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1, progress = null) }
@@ -1057,6 +1059,7 @@ class CameraController(private val context: Context) {
                 val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
                 val uri = PhotoSaver.saveJpeg(context, out, name)
                 run?.uris?.add(uri)
+                recordSetup(uri, ShootMode.SINGLE)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
@@ -1119,6 +1122,84 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.warn("analysis.frame_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         } finally {
             image.close()
+        }
+    }
+
+    // ---- Setups (framings and configurations) ----------------------------------------------------
+
+    private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(CameraSettings()).also { SetupsStore.save(context, it) })
+    val setups: StateFlow<SetupsModel> = _setups
+
+    private fun changeSetups(event: String, details: Map<String, Any?> = emptyMap(), f: (SetupsModel) -> SetupsModel) {
+        val next = f(_setups.value)
+        _setups.value = next
+        SetupsStore.save(context, next)
+        // Names the user typed are never logged: only counts and positions.
+        DiagnosticsLog.info(event, details + mapOf("configs" to next.configs.size, "framings" to next.framings.size))
+    }
+
+    /** What differs from the configuration in use (setting keys), or null when none is in use / it is missing. */
+    fun setupChanges(): List<String>? {
+        val m = _setups.value
+        val c = m.configInUse?.let { m.configs[it] } ?: return null
+        return SetupsModel.changes(_state.value.settings, c)
+    }
+
+    private fun busyForLoad(): Boolean {
+        val ui = _state.value
+        return ui.capturing || ui.progress != null || recording || repeatRun != null || ui.countdown != null || ui.waitingSteady
+    }
+
+    /** Loads a configuration (waits for nothing: refused while shooting, as loading mid-shot would change it). */
+    fun loadConfig(name: String): Boolean {
+        val c = _setups.value.configs[name] ?: return false
+        if (busyForLoad()) { _state.update { it.copy(message = str(R.string.load_waits)) }; return false }
+        updateSettings { SetupsModel.apply(c, it) }
+        changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name))) { it.copy(configInUse = name) }
+        // Tap locks belong to the old picture.
+        unlockTap()
+        return true
+    }
+
+    fun useFraming(name: String) {
+        val f = _setups.value.framings.firstOrNull { it.name == name } ?: return
+        changeSetups("setups.use_framing", mapOf("index" to _setups.value.framings.indexOf(f))) { it.copy(framingInUse = name) }
+        if (_setups.value.configs.containsKey(f.config)) loadConfig(f.config)
+        else _state.update { it.copy(message = str(R.string.config_not_found)) }
+    }
+
+    fun saveConfigNew(name: String) = changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings) }
+    fun saveConfigHere(name: String) = changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings) }
+    fun renameConfig(old: String, new: String) = changeSetups("setups.rename_config") { it.renameConfig(old, new) }
+    fun deleteConfig(name: String) = changeSetups("setups.delete_config") { it.deleteConfig(name) }
+    fun saveFraming(oldName: String?, f: Framing) = changeSetups("setups.save_framing", mapOf("new" to (oldName == null))) {
+        if (oldName == null) it.addFraming(f) else it.replaceFraming(oldName, f)
+    }
+    fun deleteFraming(name: String) = changeSetups("setups.delete_framing") { it.deleteFraming(name) }
+    fun renameField(i: Int, name: String) = changeSetups("setups.rename_field", mapOf("field" to i)) {
+        it.copy(fieldNames = it.fieldNames.mapIndexed { j, n -> if (j == i) name else n })
+    }
+    fun setRecordInPhotos(on: Boolean) = changeSetups("setups.record_in_photos", mapOf("on" to on)) { it.copy(recordInPhotos = on) }
+
+    /** Writes the setup caption into a saved photo when "Record setup in photos" is on. */
+    private fun recordSetup(uri: android.net.Uri, mode: ShootMode) {
+        val m = _setups.value
+        if (!m.recordInPhotos) return
+        val r = _state.value.readout
+        val framing = m.framings.firstOrNull { it.name == m.framingInUse }
+        val changes = setupChanges()
+        val caption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom)
+        val full = org.json.JSONObject().apply {
+            put("app", "justScope Android ${BuildConfig.VERSION_NAME}")
+            framing?.let { f -> put("framing", f.name); put("details", org.json.JSONObject(m.fieldNames.zip(f.details).toMap())) }
+            m.configInUse?.let { put("configuration", it) }
+            changes?.let { put("changed", org.json.JSONArray(it)) }
+            put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
+        }
+        try {
+            PhotoSaver.writeCaption(context, uri, caption, full.toString())
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("setups.caption_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         }
     }
 

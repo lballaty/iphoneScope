@@ -1,0 +1,217 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/Setups.kt
+// Description: Framings and configurations (Setups), as on the iPhone (Setups.swift):
+//              - a configuration is a named copy of every camera setting except per-phone choices (grid, exposure
+//                warnings, loupe and its position, full screen, the open tab and Colour view);
+//              - a framing is a physical setup: a name, five details (field names renameable, by default Scope,
+//                Eyepiece, Magnification, Adapter, Notes) and the configuration it uses;
+//              - "in use" remembers the framing and configuration loaded; "changed" lists what differs since;
+//              - "Action" is added once as a ready-made configuration for moving subjects (Burst 15 keep 3,
+//                continuous AF, tap sets focus only, timer off) and never replaces or re-adds a user's;
+//              - "Record setup in photos" (on by default) writes a caption into each photo.
+//              SetupsModel is pure (unit-tested); SetupsStore keeps it in a JSON file. Names the user typed never
+//              go into the diagnostics log.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class Framing(val name: String, val details: List<String>, val config: String)
+
+data class SetupsModel(
+    val configs: Map<String, Map<String, Any>> = emptyMap(),
+    val framings: List<Framing> = emptyList(),
+    val fieldNames: List<String> = DEFAULT_FIELDS,
+    val framingInUse: String? = null,
+    val configInUse: String? = null,
+    val recordInPhotos: Boolean = true,
+    val actionAdded: Boolean = false,
+) {
+    companion object {
+        val DEFAULT_FIELDS = listOf("Scope", "Eyepiece", "Magnification", "Adapter", "Notes")
+        const val ACTION = "Action"
+
+        /** Settings kept per phone, never in a configuration. */
+        val PER_PHONE = setOf("grid", "exposureWarnings", "loupe", "loupeX", "loupeY", "fullScreen", "tab", "colourView")
+
+        fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
+
+        /** Loads a configuration onto the current settings (per-phone choices stay as they are). */
+        fun apply(config: Map<String, Any>, current: CameraSettings): CameraSettings =
+            CameraSettings.fromMap(current.toMap() + config.filterKeys { it !in PER_PHONE })
+
+        /** Keys whose values differ between the current settings and a configuration. */
+        fun changes(current: CameraSettings, config: Map<String, Any>): List<String> {
+            val now = configOf(current)
+            // Numbers compare as numbers: a saved 0 (read back from JSON) equals the live 0.0f.
+            fun same(a: Any?, b: Any?) = if (a is Number && b is Number) kotlin.math.abs(a.toDouble() - b.toDouble()) < 1e-6
+                else a?.toString() == b?.toString()
+            return config.keys.filter { k -> !same(now[k], config[k]) }.sorted()
+        }
+
+        /** The ready-made configuration for moving subjects. */
+        fun actionConfig(base: CameraSettings): Map<String, Any> = configOf(base.copy(
+            shootMode = ShootMode.BURST, burstShots = 15, burstKeep = 3, focusMode = FocusMode.AUTO,
+            exposureMode = ExposureMode.AUTO, tapMode = TapMode.FOCUS, timerSeconds = 0, repeatOn = false, armed = false))
+    }
+
+    fun withActionOnce(base: CameraSettings): SetupsModel =
+        if (actionAdded || configs.containsKey(ACTION)) copy(actionAdded = true)
+        else copy(configs = configs + (ACTION to actionConfig(base)), actionAdded = true)
+
+    fun saveNew(name: String, s: CameraSettings) = copy(configs = configs + (name to configOf(s)), configInUse = name)
+    fun saveHere(name: String, s: CameraSettings) = copy(configs = configs + (name to configOf(s)), configInUse = name)
+
+    fun renameConfig(old: String, new: String): SetupsModel {
+        val c = configs[old] ?: return this
+        return copy(configs = configs - old + (new to c),
+            framings = framings.map { if (it.config == old) it.copy(config = new) else it },
+            configInUse = if (configInUse == old) new else configInUse)
+    }
+
+    /** Deleting a configuration keeps its framings: they show it as not found. */
+    fun deleteConfig(name: String) = copy(configs = configs - name, configInUse = if (configInUse == name) null else configInUse)
+
+    fun addFraming(f: Framing) = copy(framings = framings.filter { it.name != f.name } + f)
+    fun replaceFraming(oldName: String, f: Framing) = copy(framings = framings.map { if (it.name == oldName) f else it },
+        framingInUse = if (framingInUse == oldName) f.name else framingInUse)
+    fun deleteFraming(name: String) = copy(framings = framings.filter { it.name != name },
+        framingInUse = if (framingInUse == name) null else framingInUse)
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("configs", JSONObject().also { o -> configs.forEach { (k, v) -> o.put(k, JSONObject(v)) } })
+        put("framings", JSONArray(framings.map { f ->
+            JSONObject().put("name", f.name).put("details", JSONArray(f.details)).put("config", f.config) }))
+        put("fieldNames", JSONArray(fieldNames))
+        put("framingInUse", framingInUse ?: JSONObject.NULL)
+        put("configInUse", configInUse ?: JSONObject.NULL)
+        put("recordInPhotos", recordInPhotos)
+        put("actionAdded", actionAdded)
+    }
+}
+
+object SetupsStore {
+    private fun file(context: Context) = File(context.filesDir, "setups.json")
+
+    fun load(context: Context): SetupsModel = try {
+        val f = file(context)
+        if (!f.isFile) SetupsModel() else parse(JSONObject(f.readText()))
+    } catch (e: Exception) {
+        DiagnosticsLog.error("setups.unreadable", mapOf("code" to "SETUPS_UNREADABLE"), e)
+        SetupsModel()
+    }
+
+    fun save(context: Context, m: SetupsModel) {
+        try {
+            val tmp = File(context.filesDir, "setups.json.tmp")
+            tmp.writeText(m.toJson().toString())
+            tmp.renameTo(file(context))   // replace in one step, so a crash never leaves half a file
+        } catch (e: Exception) {
+            DiagnosticsLog.error("setups.not_saved", mapOf("code" to "SETUPS_NOT_SAVED"), e)
+        }
+    }
+
+    fun parse(o: JSONObject): SetupsModel {
+        val configs = LinkedHashMap<String, Map<String, Any>>()
+        o.optJSONObject("configs")?.let { c -> c.keys().forEach { k -> configs[k] = c.getJSONObject(k).toMap() } }
+        val framings = o.optJSONArray("framings")?.let { a ->
+            (0 until a.length()).map { i ->
+                val f = a.getJSONObject(i)
+                val d = f.optJSONArray("details")
+                Framing(f.getString("name"), (0 until (d?.length() ?: 0)).map { d!!.getString(it) }, f.optString("config"))
+            }
+        } ?: emptyList()
+        val fields = o.optJSONArray("fieldNames")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: SetupsModel.DEFAULT_FIELDS
+        return SetupsModel(configs, framings, fields,
+            o.optString("framingInUse").takeIf { !o.isNull("framingInUse") && it.isNotEmpty() },
+            o.optString("configInUse").takeIf { !o.isNull("configInUse") && it.isNotEmpty() },
+            o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false))
+    }
+
+    private fun JSONObject.toMap(): Map<String, Any> = keys().asSequence().associateWith { k ->
+        // Any number type (some JSON readers give BigDecimal for 2.5): whole numbers stay Int/Long, others Double.
+        when (val v = get(k)) {
+            is Int, is Long, is Double, is Boolean, is String -> v
+            is Number -> if (v.toDouble() == Math.floor(v.toDouble()) && v.toString().none { it == '.' || it == 'E' || it == 'e' })
+                v.toLong().let { l -> if (l in Int.MIN_VALUE..Int.MAX_VALUE) l.toInt() else l } else v.toDouble()
+            else -> v.toString()
+        }
+    }
+}
+
+/** Caption encodings for photo metadata: ASCII for EXIF text fields, UTF-8 XMP for the exact text. Pure, tested. */
+object Captions {
+    /** Plain-letter version: accents dropped (Zábradlí → Zabradli), · → |, × → x, anything else non-ASCII → ?. */
+    fun ascii(s: String): String {
+        val replaced = s.replace("·", "|").replace("×", "x").replace("–", "-").replace("“", "\"").replace("”", "\"").replace("„", "\"")
+        val decomposed = java.text.Normalizer.normalize(replaced, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        return decomposed.map { if (it.code in 32..126) it else '?' }.joinToString("")
+    }
+
+    /** JSON with every non-ASCII character written as a \\uXXXX escape (still valid JSON, readable everywhere). */
+    fun asciiJson(json: String): String = buildString {
+        json.forEach { ch -> if (ch.code in 32..126) append(ch) else append("\\u%04x".format(ch.code)) }
+    }
+
+    private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    private val XMP_NS = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.ISO_8859_1)
+
+    /**
+     * Puts [xmp] (UTF-8) into a JPEG as its XMP segment (APP1 with the Adobe XMP namespace), after the JFIF/EXIF
+     * segments, replacing any XMP segment already there. Android's ExifInterface stores XMP as ASCII, which
+     * loses accented names, so the segment is written here directly.
+     */
+    fun insertXmp(jpeg: ByteArray, xmp: String): ByteArray {
+        require(jpeg.size > 4 && jpeg[0] == 0xFF.toByte() && jpeg[1] == 0xD8.toByte()) { "not a JPEG" }
+        val payload = XMP_NS + xmp.toByteArray(Charsets.UTF_8)
+        require(payload.size + 2 <= 0xFFFF) { "XMP too large for one segment" }
+        val out = java.io.ByteArrayOutputStream(jpeg.size + payload.size + 4)
+        out.write(jpeg, 0, 2)
+        var p = 2
+        var inserted = false
+        fun writeXmp() {
+            val len = payload.size + 2
+            out.write(0xFF); out.write(0xE1); out.write(len shr 8); out.write(len and 0xFF); out.write(payload)
+            inserted = true
+        }
+        while (p + 4 <= jpeg.size && jpeg[p] == 0xFF.toByte()) {
+            val marker = jpeg[p + 1].toInt() and 0xFF
+            if (marker !in 0xE0..0xEF) break   // past the APPn segments
+            val len = ((jpeg[p + 2].toInt() and 0xFF) shl 8) or (jpeg[p + 3].toInt() and 0xFF)
+            val isXmp = marker == 0xE1 && len - 2 >= XMP_NS.size &&
+                jpeg.copyOfRange(p + 4, p + 4 + XMP_NS.size).contentEquals(XMP_NS)
+            if (!isXmp) out.write(jpeg, p, 2 + len)   // an old XMP segment is dropped
+            p += 2 + len
+        }
+        writeXmp()
+        out.write(jpeg, p, jpeg.size - p)
+        check(inserted)
+        return out.toByteArray()
+    }
+
+    /** XMP packet with dc:description (the caption, as gallery apps show it) and every setting as JSON. */
+    fun xmp(caption: String, json: String): String =
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+            "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:justscope=\"https://github.com/lballaty/iphoneScope/ns/1.0/\">" +
+            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">${xml(caption)}</rdf:li></rdf:Alt></dc:description>" +
+            "<justscope:setup>${xml(json)}</justscope:setup>" +
+            "</rdf:Description></rdf:RDF></x:xmpmeta>"
+}
+
+/** The caption written into each photo when "Record setup in photos" is on. */
+object SetupCaption {
+    fun caption(mode: ShootMode, framing: String?, config: String?, changed: Boolean, exposureNs: Long?, iso: Int?, zoom: Float): String =
+        listOfNotNull(
+            "justScope",
+            mode.name.lowercase().replaceFirstChar { it.uppercase() },
+            framing?.let { "Framing \"$it\"" },
+            config?.let { "Config \"$it\"" + if (changed) " (changed)" else "" },
+            if (exposureNs != null && iso != null) "${CameraMath.shutterText(exposureNs)} ISO $iso" else null,
+            "zoom ${"%.1f".format(java.util.Locale.US, zoom)}×",
+        ).joinToString(" · ")
+}

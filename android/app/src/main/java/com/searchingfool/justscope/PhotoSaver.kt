@@ -120,6 +120,24 @@ object PhotoSaver {
         }
     }
 
+    /**
+     * Writes the setup caption (ImageDescription, shown by gallery apps) and every setting in full (UserComment)
+     * into a saved photo, in place.
+     */
+    fun writeCaption(context: Context, uri: Uri, caption: String, fullJson: String) {
+        context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+            val exif = ExifInterface(pfd.fileDescriptor)
+            // EXIF text fields are ASCII: plain-letter versions there; the exact (UTF-8) text goes into XMP.
+            exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, Captions.ascii(caption))
+            exif.setAttribute(ExifInterface.TAG_USER_COMMENT, Captions.asciiJson(fullJson))
+            exif.saveAttributes()
+        } ?: throw IOException("could not open the photo to add its caption")
+        // Then the exact text as UTF-8 XMP, written into the file directly.
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("could not read the photo back")
+        val withXmp = Captions.insertXmp(bytes, Captions.xmp(caption, fullJson))
+        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withXmp) } ?: throw IOException("could not write the caption")
+    }
+
     fun saveJpeg(context: Context, bytes: ByteArray, name: String = fileName()): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {

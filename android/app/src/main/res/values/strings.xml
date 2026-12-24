@@ -160,6 +160,40 @@
 
     <string name="profile_in_use">Camera profile: %1$s</string>
 
+    <string name="setups">Setups</string>
+    <string name="in_use">In use</string>
+    <string name="framings">Framings</string>
+    <string name="configurations">Configurations</string>
+    <string name="framing_fields">Framing fields</string>
+    <string name="new_framing">New framing…</string>
+    <string name="save_as_new">Save current settings as new…</string>
+    <string name="save_here">Save current settings here…</string>
+    <string name="rename">Rename…</string>
+    <string name="delete">Delete…</string>
+    <string name="edit">Edit…</string>
+    <string name="record_in_photos">Record setup in photos</string>
+    <string name="photos_section">Photos</string>
+    <string name="record_note">Every photo gets a short caption with the framing, configuration and settings. It travels with the photo when you share it.</string>
+    <string name="changed">changed: %1$s</string>
+    <string name="name">Name</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="configuration">Configuration</string>
+    <string name="framing">Framing</string>
+    <string name="field_scope">Scope</string>
+    <string name="field_eyepiece">Eyepiece</string>
+    <string name="field_magnification">Magnification</string>
+    <string name="field_adapter">Adapter</string>
+    <string name="field_notes">Notes</string>
+    <string name="no_framing">No framing</string>
+    <string name="no_configuration">No configuration</string>
+    <string name="load">Load</string>
+    <string name="not_found">%1$s not found</string>
+    <string name="config_not_found">This framing\'s configuration no longer exists</string>
+    <string name="load_waits">Loading waits until the photo, video or Repeat run is over</string>
+    <string name="save_here_confirm">Replace “%1$s” with the current settings?</string>
+    <string name="delete_confirm">Delete “%1$s”?</string>
+
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
     <string name="err_no_camera">No usable back camera</string>

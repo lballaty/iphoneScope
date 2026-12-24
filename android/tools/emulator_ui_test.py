@@ -296,6 +296,19 @@ def run(d):
     time.sleep(1.5); d.screenshot("15-share-sheet")
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(1.0)
 
+    # Setups: save a configuration, change a setting (dot), load it back (cleared), photo caption, no names in the log.
+    d.tap("setups-open"); time.sleep(0.8)
+    d.check("Setups opens with the Action preset", d.find("setups") and d.has_text("Action"))
+    d.tap("config-new"); time.sleep(0.6); d.tap("name-field"); d.shell("input text TestConfigA"); d.tap("name-ok"); time.sleep(0.5)
+    d.tap("setups-done"); time.sleep(0.4)
+    d.tap("menu"); d.tap("menu-night"); time.sleep(0.6)
+    d.check("changed setting shows the orange dot", d.find("setups-dot"))
+    d.tap("menu"); d.tap("menu-night"); time.sleep(0.6)
+    d.check("dot clears when back to the configuration", not d.find("setups-dot"))
+    s = d.last_seq(); d.tap("shutter")
+    d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
+    d.check("typed names never in the log", "TestConfigA" not in json.dumps(d.events()))
+
     # Restart: settings kept.
     ready = d.launch(clear=False)
     time.sleep(1.5)

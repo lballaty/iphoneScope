@@ -158,6 +158,40 @@
 
     <string name="profile_in_use">Profil kamery: %1$s</string>
 
+    <string name="setups">Sestavy</string>
+    <string name="in_use">Používá se</string>
+    <string name="framings">Sestavy</string>
+    <string name="configurations">Konfigurace</string>
+    <string name="framing_fields">Pole sestavy</string>
+    <string name="new_framing">Nová sestava…</string>
+    <string name="save_as_new">Uložit aktuální nastavení jako nové…</string>
+    <string name="save_here">Uložit aktuální nastavení sem…</string>
+    <string name="rename">Přejmenovat…</string>
+    <string name="delete">Smazat…</string>
+    <string name="edit">Upravit…</string>
+    <string name="record_in_photos">Zaznamenat sestavu do fotek</string>
+    <string name="photos_section">Fotky</string>
+    <string name="record_note">Každá fotka dostane krátký popisek se sestavou, konfigurací a nastavením. Při sdílení fotky jde s ní.</string>
+    <string name="changed">změněno: %1$s</string>
+    <string name="name">Název</string>
+    <string name="cancel">Zrušit</string>
+    <string name="save">Uložit</string>
+    <string name="configuration">Konfigurace</string>
+    <string name="framing">Sestava</string>
+    <string name="field_scope">Dalekohled</string>
+    <string name="field_eyepiece">Okulár</string>
+    <string name="field_magnification">Zvětšení</string>
+    <string name="field_adapter">Adaptér</string>
+    <string name="field_notes">Poznámky</string>
+    <string name="no_framing">Žádná sestava</string>
+    <string name="no_configuration">Žádná konfigurace</string>
+    <string name="load">Načíst</string>
+    <string name="not_found">%1$s nenalezeno</string>
+    <string name="config_not_found">Konfigurace této sestavy už neexistuje</string>
+    <string name="load_waits">Načtení počká, až skončí fotka, video nebo Opakování</string>
+    <string name="save_here_confirm">Nahradit „%1$s“ aktuálním nastavením?</string>
+    <string name="delete_confirm">Smazat „%1$s“?</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>
