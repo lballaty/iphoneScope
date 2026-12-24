@@ -75,6 +75,10 @@ data class CameraSettings(
     val slowestNs: Long = 0,
     /** Single photos with less processing, so the next can follow sooner (a little more grain). */
     val fastShutter: Boolean = false,
+    /** Burst from the live frames (~30 a second, live resolution) instead of full-size photos. */
+    val highSpeedBurst: Boolean = false,
+    /** Seconds of live frames kept and saved with a Single or Burst shot (0 = off). */
+    val preCaptureS: Float = 0f,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -126,12 +130,15 @@ data class CameraSettings(
         "armed" to armed,
         "slowestNs" to slowestNs,
         "fastShutter" to fastShutter,
+        "highSpeedBurst" to highSpeedBurst,
+        "preCaptureS" to preCaptureS,
     )
 
     companion object {
         const val STEADY = -1
         /** Slowest choices: any, 1/250, 1/500, 1/1000 s. */
         val SLOWEST_CHOICES = listOf(0L, 4_000_000L, 2_000_000L, 1_000_000L)
+        val PRE_CAPTURE_CHOICES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
         const val LOUPE_SCALE = 4f
         val TIMER_CHOICES = listOf(0, 2, 5, 10, STEADY)
         val TABS = listOf("Zoom", "Focus", "Exposure", "Colour", "Shoot")
@@ -188,6 +195,9 @@ data class CameraSettings(
                 armed = get("armed", d.armed) { it as Boolean },
                 slowestNs = get("slowestNs", d.slowestNs) { (it as Number).toLong() }.let { if (it in SLOWEST_CHOICES) it else d.slowestNs },
                 fastShutter = get("fastShutter", d.fastShutter) { it as Boolean },
+                highSpeedBurst = get("highSpeedBurst", d.highSpeedBurst) { it as Boolean },
+                preCaptureS = get("preCaptureS", d.preCaptureS) { (it as Number).toFloat() }
+                    .let { v -> PRE_CAPTURE_CHOICES.minBy { kotlin.math.abs(it - v) } },
             )
         }
     }

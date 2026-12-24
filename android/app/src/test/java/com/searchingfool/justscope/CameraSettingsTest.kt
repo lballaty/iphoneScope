@@ -20,7 +20,8 @@ class CameraSettingsTest {
             shadows = 6, highlights = 7, enhancedView = false,
             shootMode = ShootMode.STACK, burstShots = 20, burstKeep = 0, raw = true, videoStabilization = false,
             repeatOn = true, repeatEvery = 300, repeatShots = 0, repeatMinutes = 90, repeatBattery = 20, repeatTimelapse = true, repeatFps = 30,
-            trigger = TriggerSensitivity.HIGH, armed = true)
+            trigger = TriggerSensitivity.HIGH, armed = true, slowestNs = 1_000_000L, fastShutter = true,
+            highSpeedBurst = true, preCaptureS = 1.5f)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
     }
 

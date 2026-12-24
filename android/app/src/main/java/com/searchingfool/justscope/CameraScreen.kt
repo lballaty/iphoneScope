@@ -581,6 +581,16 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, 
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
+            Spacer(Modifier.width(8.dp))
+            Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Text(stringResource(R.string.pre_capture), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            val off = stringResource(R.string.off)
+            Choice(CameraSettings.PRE_CAPTURE_CHOICES.map { if (it == 0f) off else "${if (it % 1f == 0f) it.toInt().toString() else it.toString()} s" },
+                CameraSettings.PRE_CAPTURE_CHOICES.indexOf(s.preCaptureS).coerceAtLeast(0), "pre") { i ->
+                c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Note(stringResource(R.string.volume_note))

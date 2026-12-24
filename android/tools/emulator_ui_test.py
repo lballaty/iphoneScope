@@ -309,6 +309,27 @@ def run(d):
     d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
     d.check("typed names never in the log", "TestConfigA" not in json.dumps(d.events()))
 
+    # High-speed burst and pre-capture (1 s): live frames saved, and they are real pictures (not blank).
+    d.tap("tab-Shoot"); d.tap("timer-0"); d.tap("shoot-more"); time.sleep(0.4); d.tap("high-speed"); d.tap("pre-2"); d.tap("shoot-done")
+    d.tap("mode-1"); time.sleep(2.0)
+    s = d.last_seq(); d.tap("shutter")
+    p = d.wait_event("precapture.saved", 20, after_seq=s)
+    h = d.wait_event("burst.high_speed_saved", 30, after_seq=s)
+    d.check("pre-capture saves the second before the press", p and p["details"]["frames"] >= 8, json.dumps(p.get("details")) if p else "")
+    d.check("high-speed burst takes live frames fast", h and h["details"]["spanMs"] < 1000, json.dumps(h.get("details")) if h else "")
+    time.sleep(1)
+    name = [l for l in d.shell("ls /sdcard/Pictures/justScope/").split() if "_burst1" in l][-1]
+    local = os.path.join(d.out, "hs-burst1.jpg")
+    with open(local, "wb") as fh:
+        fh.write(d.adb("exec-out", f"cat /sdcard/Pictures/justScope/{name}", binary=True))
+    try:
+        from PIL import Image, ImageStat
+        st = ImageStat.Stat(Image.open(local).convert("L"))
+        d.check("live-frame photo is a real picture", st.mean[0] > 40 and st.stddev[0] > 15, f"mean {st.mean[0]:.0f} stddev {st.stddev[0]:.0f}")
+    except ImportError:
+        d.check("live-frame photo is a real picture (Pillow missing: not checked)", False)
+    d.tap("shoot-more"); time.sleep(0.4); d.tap("high-speed"); d.tap("pre-0"); d.tap("shoot-done"); d.tap("mode-0")
+
     # About, and Fast shutter.
     d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
     d.check("About shows the version", d.find("about") and d.find("about-version"))

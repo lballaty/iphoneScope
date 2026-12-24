@@ -948,6 +948,16 @@ class CameraController(private val context: Context) {
         val withRaw = wantRaw && st.zoom <= 1.01f
         rawSkippedForZoom = wantRaw && !withRaw
         if (withRaw) pendingRawName = PhotoSaver.fileName().removeSuffix(".jpg")
+        // Pre-capture: the live frames from just before the press are saved with the shot.
+        if (st.preCaptureS > 0f && (mode == ShootMode.SINGLE || mode == ShootMode.BURST)) savePreCapture(caps)
+        // High-speed burst: the frames come from the live stream (collected on the analysis thread).
+        if (mode == ShootMode.BURST && st.highSpeedBurst) {
+            hsTarget = count
+            _state.update { it.copy(capturing = true, progress = "0/$count") }
+            hsFrames = java.util.Collections.synchronizedList(ArrayList())
+            DiagnosticsLog.info("shot.start", mapOf("mode" to "HIGH_SPEED_BURST", "frames" to count))
+            return
+        }
         _state.update { it.copy(capturing = true, progress = if (count > 1) "0/$count" else null) }
         try {
             val requests = (0 until count).map {
@@ -1014,6 +1024,62 @@ class CameraController(private val context: Context) {
             collector = null
             _state.update { it.copy(capturing = false, progress = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+        }
+    }
+
+    // ---- live-frame shooting (high-speed burst, pre-capture) --------------------------------------
+
+    private val preRing = PreCaptureRing()
+    @Volatile private var hsFrames: MutableList<LiveFrame>? = null
+    @Volatile private var hsTarget = 0
+
+    private fun finishHighSpeed(frames: List<LiveFrame>, caps: CameraCaps) {
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val burst = ui.settings.burst
+        val run = repeatRun
+        _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
+        saver.execute {
+            try {
+                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation) }
+                val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark)
+                saved.forEach { recordSetup(it, ShootMode.BURST) }
+                saved.firstOrNull()?.let { run?.uris?.add(it) }
+                DiagnosticsLog.info("burst.high_speed_saved", mapOf("frames" to frames.size, "size" to "${frames[0].w}x${frames[0].h}",
+                    "spanMs" to frames.last().atMs - frames.first().atMs))
+                _state.update { it.copy(message = str(R.string.burst_saved), photosSaved = it.photosSaved + 1,
+                    lastPhoto = saved.firstOrNull() ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("BURST_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
+        }
+    }
+
+    private fun savePreCapture(caps: CameraCaps) {
+        val frames = preRing.take(SystemClock.elapsedRealtime())
+        if (frames.isEmpty()) return
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                val stamp = PhotoSaver.fileName().removeSuffix(".jpg")
+                frames.forEachIndexed { i, f ->
+                    val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
+                    val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_pre${i + 1}.jpg")
+                    recordSetup(uri, ShootMode.SINGLE)
+                }
+                DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
+                _state.update { it.copy(message = str(R.string.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
         }
     }
 
@@ -1117,6 +1183,16 @@ class CameraController(private val context: Context) {
                         1000f / (now - prevGridMs)
             }
             prevGrid = grid; prevGridMs = now
+            // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
+            val st0 = _state.value.settings
+            val hs = hsFrames
+            if (hs != null) {
+                hs += LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed)
+                _state.update { it.copy(progress = "${hs.size}/$hsTarget") }
+                if (hs.size >= hsTarget) { hsFrames = null; finishHighSpeed(hs, caps) }
+            } else if ((st0.shootMode == ShootMode.SINGLE || st0.shootMode == ShootMode.BURST) && preRing.wants(now, st0.preCaptureS)) {
+                preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed), st0.preCaptureS)
+            }
             val ui = _state.value
             val exposureS = (ui.readout.exposureNs ?: 10_000_000L) / 1e9f
             val blur = ShakeJudge.blurPx(motion.rotationSpeed, caps.focalPx * ui.settings.zoom, imageShiftPxPerS, exposureS)
