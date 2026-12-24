@@ -83,6 +83,45 @@ class DarkAccumulator(val w: Int, val h: Int) {
     }
 }
 
+/**
+ * One Repeat series' star trail (iPhone StarTrails.swift TrailBuilder): photos lightened together (RunningMax), the
+ * brightest photo remembered for the self-check (a lighten can only brighten). Use from one thread.
+ */
+class TrailBuilder {
+    private var max: RunningMax? = null
+    var w = 0; private set
+    var h = 0; private set
+    var added = 0; private set
+    var brightestPhoto = 0.0; private set
+
+    /** Adds one photo (ARGB); false when its size differs from the first (phone turned?). */
+    fun add(argb: IntArray, width: Int, height: Int): Boolean {
+        val m = max ?: RunningMax(width, height).also { max = it; w = width; h = height }
+        if (width != w || height != h) return false
+        m.add(argb)
+        added++
+        brightestPhoto = maxOf(brightestPhoto, meanLuma(argb))
+        return true
+    }
+
+    /** The trail so far (ARGB), or null before the first photo. */
+    fun trail(): IntArray? = max?.toArgb()
+
+    /** The trail's brightness and the self-check: at least as bright as the brightest photo added. */
+    fun check(trail: IntArray): Pair<Double, Boolean> {
+        val m = meanLuma(trail)
+        return Pair(m, m >= brightestPhoto - 0.002)
+    }
+
+    private fun meanLuma(argb: IntArray): Double {
+        // Every 4th pixel is plenty for a mean.
+        var s = 0.0; var n = 0
+        var i = 0
+        while (i < argb.size) { s += AstroPixels.luma(argb[i]); n++; i += 4 }
+        return if (n == 0) 0.0 else s / n
+    }
+}
+
 /** The master dark subtracted from a band of rows (the 12-frame Stack averages photos a band at a time). */
 object DarkBands {
     /** [band]: [rows] full rows of ARGB starting at row [y0], width = the master's; changed in place, never below black. */

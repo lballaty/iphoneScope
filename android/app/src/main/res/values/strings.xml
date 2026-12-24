@@ -184,6 +184,10 @@
     <string name="repeat_no_video">Repeat isn\'t available in Video mode</string>
     <string name="timelapse_making">Making timelapse from %1$d photos…</string>
     <string name="timelapse_saved">Timelapse saved</string>
+    <string name="star_trails">Star trails (lighten)</string>
+    <string name="star_trails_note">The series is also combined into one photo that keeps each spot\'s brightest moment, so stars draw trails. With a timelapse, the video shows the trails growing.</string>
+    <string name="trails_saved">Star trails saved from %1$d photos</string>
+    <string name="trails_not_saved">Star trails not saved – %1$s</string>
     <string name="minutes">%1$d min</string>
     <string name="hours">%1$d h</string>
 

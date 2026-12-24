@@ -21,6 +21,8 @@ data class RepeatPlan(
     val stopAtBattery: Int = 0,
     val timelapse: Boolean = false,
     val timelapseFps: Int = 15,
+    /** Star trails (iPhone StarTrails.swift): the series is also lightened into one photo; the timelapse shows it grow. */
+    val trails: Boolean = false,
 ) {
     /** At least one stop condition is always on. */
     fun normalised(): RepeatPlan {

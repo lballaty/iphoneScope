@@ -786,10 +786,14 @@ class CameraController(private val context: Context) {
             RepeatStop.INTERRUPTED -> R.string.repeat_reason_interrupted
         }))) }
         DiagnosticsLog.info("repeat.stop", mapOf("reason" to reason.name, "taken" to run.taken))
-        if (!run.plan.timelapse) return
+        if (!run.plan.timelapse && !run.plan.trails) return
+        val trailGeo = if (run.plan.trails) snapshotGeo("star trails") else null
         // Queued behind the series' own saves on the save thread, so every photo is in the list by then.
         saver.execute {
-            val photos = run.uris.toList()
+            // Star trails: the series lightened into one more photo; with a timelapse, its frames are the trail so far.
+            val trailFrames = if (run.plan.trails) makeStarTrails(run.uris.toList(), run.plan.timelapse, run.taken, trailGeo) else null
+            if (!run.plan.timelapse) return@execute
+            val photos = trailFrames ?: run.uris.toList()
             if (photos.size < 2) {
                 DiagnosticsLog.warn("timelapse.skipped", mapOf("photos" to photos.size))
                 return@execute
@@ -800,11 +804,73 @@ class CameraController(private val context: Context) {
                 val name = PhotoSaver.fileName().removeSuffix(".jpg") + "_timelapse.mp4"
                 val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name, snapshotGeo("timelapse")?.position)
                 DiagnosticsLog.info("timelapse.saved", mapOf("uri" to uri.toString(), "photos" to photos.size,
-                    "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0))
+                    "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0, "trail" to (trailFrames != null)))
                 _state.update { it.copy(message = str(R.string.timelapse_saved), lastVideo = uri) }
             } catch (e: Throwable) {
                 fail("TIMELAPSE_NOT_SAVED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            } finally {
+                trailFrames?.forEach { it.path?.let { p -> java.io.File(p).delete() } }
             }
+        }
+    }
+
+    /**
+     * Save thread: lightens the series' photos into the star trail and saves it as one more photo (with the setup
+     * record and location). With [snapshots], also writes the trail so far after each photo (at most 1920 px, upright)
+     * as the timelapse's frames and returns them (temporary files); else returns null.
+     */
+    private fun makeStarTrails(photos: List<android.net.Uri>, snapshots: Boolean, shots: Int, g: CaptureGeo?): List<android.net.Uri>? {
+        val t0 = SystemClock.elapsedRealtime()
+        val trail = TrailBuilder()
+        val frames = ArrayList<android.net.Uri>()
+        var first: ByteArray? = null
+        DiagnosticsLog.info("trails.start", mapOf("photos" to photos.size, "timelapse" to snapshots))
+        try {
+            for ((i, uri) in photos.withIndex()) {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val bmp = bytes?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+                if (bytes == null || bmp == null) { DiagnosticsLog.warn("trails.photo_skipped", mapOf("photo" to i + 1, "why" to "could not be read")); continue }
+                val px = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                val ok = trail.add(px, bmp.width, bmp.height)
+                bmp.recycle()
+                if (!ok) { DiagnosticsLog.warn("trails.photo_skipped", mapOf("photo" to i + 1, "why" to "size differs from the first (phone turned?)")); continue }
+                if (first == null) first = bytes
+                if (trail.added % 10 == 1) DiagnosticsLog.info("trails.added", mapOf("photos" to trail.added))
+                if (snapshots) {
+                    // The trail so far, upright (the first photo's EXIF orientation applied), at most 1920 px.
+                    val s = minOf(1f, 1920f / maxOf(trail.w, trail.h))
+                    val full = android.graphics.Bitmap.createBitmap(trail.trail()!!, trail.w, trail.h, android.graphics.Bitmap.Config.ARGB_8888)
+                    val small = if (s < 1f) android.graphics.Bitmap.createScaledBitmap(full, (trail.w * s).toInt(), (trail.h * s).toInt(), true)
+                        .also { full.recycle() } else full
+                    val jpeg = PhotoSaver.processBitmap(context.cacheDir, small, first!!, 1f, Adjustments(0, 0, 0, 0, 0), 0f)
+                    val f = java.io.File(context.cacheDir, "trail-frame-${frames.size}.jpg").apply { writeBytes(jpeg) }
+                    frames += android.net.Uri.fromFile(f)
+                }
+            }
+            val argb = trail.trail()
+            val firstBytes = first
+            if (argb == null || firstBytes == null) {
+                DiagnosticsLog.warn("trails.nothing", mapOf("photos" to photos.size))
+                return null
+            }
+            val (mean, ok) = trail.check(argb)
+            val details = mapOf("result" to if (ok) "PASS" else "FAIL", "trail" to "%.4f".format(java.util.Locale.US, mean),
+                "brightestPhoto" to "%.4f".format(java.util.Locale.US, trail.brightestPhoto), "photos" to trail.added)
+            if (ok) DiagnosticsLog.info("trails.self_check", details) else DiagnosticsLog.warn("trails.self_check", details)
+            val bmp = android.graphics.Bitmap.createBitmap(argb, trail.w, trail.h, android.graphics.Bitmap.Config.ARGB_8888)
+            val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, firstBytes, 1f, Adjustments(0, 0, 0, 0, 0), 0f)
+            val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoSaver.fileName().removeSuffix(".jpg") + "_trails.jpg")
+            recordSetup(uri, _state.value.settings.shootMode, g, "justScope Star trails of ${trail.added} photos",
+                mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true))
+            DiagnosticsLog.info("trails.saved", mapOf("uri" to uri.toString(), "photos" to trail.added, "bytes" to jpeg.size,
+                "ms" to SystemClock.elapsedRealtime() - t0))
+            _state.update { it.copy(message = str(R.string.trails_saved, trail.added), lastPhoto = uri, photosSaved = it.photosSaved + 1) }
+            return if (snapshots && frames.size >= 2) frames else null
+        } catch (e: Throwable) {
+            frames.forEach { it.path?.let { p -> java.io.File(p).delete() } }
+            fail("TRAILS_NOT_SAVED", str(R.string.trails_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            return null
         }
     }
 

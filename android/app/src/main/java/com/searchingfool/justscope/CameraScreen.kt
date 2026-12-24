@@ -552,6 +552,10 @@ private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Un
                 }
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Toggle(stringResource(R.string.star_trails), s.repeatTrails, "trails") { c.updateSettings { it.copy(repeatTrails = !it.repeatTrails) } }
+        }
+        Note(stringResource(R.string.star_trails_note), lines = 4)
     }
 }
 

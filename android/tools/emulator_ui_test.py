@@ -223,7 +223,26 @@ def run(d):
             json.dumps(st.get("details")) if st else "")
     tl = d.wait_event("timelapse.saved", 60, after_seq=s)
     d.check("timelapse made from the 10 photos", tl and tl["details"].get("photos") == 10, json.dumps(tl.get("details")) if tl else "")
-    d.tap("repeat"); time.sleep(0.4); d.tap("repeat-on"); d.tap("repeat-done")
+    # Star trails: the same series lightened into one more photo; the timelapse shows the trail growing.
+    d.tap("repeat"); time.sleep(0.5); s = d.last_seq(); d.tap("trails")
+    d.check("Star trails on", d.wait_event("settings.change", 5, lambda x: x.get("repeatTrails") is True, s))
+    d.screenshot("23-repeat-trails")
+    d.tap("repeat-done")
+    s = d.last_seq(); d.tap("shutter")
+    d.wait_event("repeat.stop", 40, after_seq=s)
+    tr = d.wait_event("trails.saved", 60, after_seq=s)
+    d.check("Star trails photo saved from the 10 photos", tr and tr["details"].get("photos") == 10, json.dumps(tr.get("details")) if tr else "")
+    sc = d.wait_event("trails.self_check", 5, after_seq=s)
+    d.check("Star trails self-check passes", sc and sc["details"].get("result") == "PASS", json.dumps(sc.get("details")) if sc else "")
+    tl = d.wait_event("timelapse.saved", 60, after_seq=s)
+    d.check("trail timelapse made (the trail growing)", tl and tl["details"].get("trail") is True and tl["details"].get("photos") == 10,
+            json.dumps(tl.get("details")) if tl else "")
+    time.sleep(1.0)
+    path = pull_newest(d, "_trails.jpg", "trails.jpg")
+    x = exif_of(path, "ImageDescription") if path else {}
+    d.check("Star trails photo carries its record", str(x.get("ImageDescription", "")).startswith("justScope Star trails of 10"),
+            str(x.get("ImageDescription")))
+    d.tap("repeat"); time.sleep(0.4); d.tap("trails"); d.tap("repeat-on"); d.tap("repeat-done")
 
     # Motion trigger: armed shows, no false fire on a still scene, pauses while the phone turns.
     # The trigger is Off by default (iPhone): Armed appears once a sensitivity is chosen (Off → Low → Med).

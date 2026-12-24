@@ -22,7 +22,7 @@ class CameraSettingsTest {
             repeatOn = true, repeatEvery = 300, repeatShots = 0, repeatMinutes = 90, repeatBattery = 20, repeatTimelapse = true, repeatFps = 30,
             trigger = TriggerSensitivity.HIGH, armed = true, slowestNs = 1_000_000L, fastShutter = true,
             highSpeedBurst = true, preCaptureS = 1.5f, aeLocked = true, screenOff = true,
-            luckyTarget = LuckyImaging.Target.PLANET, stackFrames = 200)
+            luckyTarget = LuckyImaging.Target.PLANET, stackFrames = 200, repeatTrails = true)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
     }
 
@@ -53,6 +53,7 @@ class CameraSettingsTest {
         assertEquals(TriggerSensitivity.OFF, d.trigger); assertEquals(false, d.armed)
         assertEquals(10, d.repeatEvery); assertEquals(30, d.repeatShots); assertEquals(0, d.repeatMinutes)
         assertEquals(20, d.repeatBattery); assertEquals(true, d.repeatTimelapse); assertEquals(15, d.repeatFps)
+        assertEquals(false, d.repeatTrails); assertEquals(true, d.copy(repeatTrails = true).repeatPlan.trails)
         assertEquals(10, d.burstShots); assertEquals(3, d.burstKeep); assertEquals(true, d.videoStabilization)
         assertEquals(TapMode.FOCUS_EXPOSURE, d.tapMode); assertEquals(true, d.enhancedView)
         assertEquals(false, d.aeLocked); assertEquals(false, d.screenOff)

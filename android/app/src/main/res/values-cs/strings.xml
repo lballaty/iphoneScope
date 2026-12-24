@@ -182,6 +182,10 @@
     <string name="repeat_no_video">Opakování není v režimu Video k dispozici</string>
     <string name="timelapse_making">Vytváří se časosběr z %1$d fotek…</string>
     <string name="timelapse_saved">Časosběr uložen</string>
+    <string name="star_trails">Stopy hvězd (zesvětlení)</string>
+    <string name="star_trails_note">Série se také složí do jedné fotky, která v každém bodě ponechá nejjasnější okamžik, takže hvězdy kreslí stopy. S časosběrem video ukáže, jak stopy rostou.</string>
+    <string name="trails_saved">Stopy hvězd uloženy z %1$d fotek</string>
+    <string name="trails_not_saved">Stopy hvězd neuloženy – %1$s</string>
     <string name="minutes">%1$d min</string>
     <string name="hours">%1$d h</string>
 

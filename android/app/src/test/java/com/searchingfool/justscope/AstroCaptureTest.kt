@@ -81,6 +81,26 @@ class AstroCaptureTest {
         assertNull(DarkAccumulator(2, 2).master(1.0, 100f, 0L))
     }
 
+    /** Star trails: each pixel keeps its brightest moment, so a moving star draws a line; the self-check passes. */
+    @Test fun trailKeepsEachSpotsBrightestMoment() {
+        val w = 8; val h = 3
+        val t = TrailBuilder()
+        val sky = (0xFF shl 24) or 0x101010
+        for (x in 0 until w) {
+            val photo = IntArray(w * h) { sky }
+            photo[w + x] = (0xFF shl 24) or 0xF0F0F0   // the star moves along row 1
+            assertTrue(t.add(photo, w, h))
+        }
+        assertTrue("size differs: refused", !t.add(IntArray(4), 2, 2))
+        assertEquals(w, t.added)
+        val trail = t.trail()!!
+        for (x in 0 until w) assertEquals("trail at $x", 0xF0F0F0, trail[w + x] and 0xFFFFFF)
+        assertEquals(0x101010, trail[0] and 0xFFFFFF)
+        val (mean, ok) = t.check(trail)
+        assertTrue("trail $mean brighter than any photo ${t.brightestPhoto}", ok && mean > t.brightestPhoto)
+        assertNull(TrailBuilder().trail())
+    }
+
     @Test fun darkBandsMatchWholeFrameSubtraction() {
         val r = Random(9)
         val master = DarkAccumulator(5, 6).also { a -> repeat(3) { a.add(IntArray(30) { (0xFF shl 24) or (r.nextInt(30) * 0x010101) }) } }

@@ -69,6 +69,8 @@ data class CameraSettings(
     val repeatBattery: Int = 20,
     val repeatTimelapse: Boolean = true,
     val repeatFps: Int = 15,
+    /** Repeat's "Star trails (lighten)": off by default, as on the iPhone. */
+    val repeatTrails: Boolean = false,
     // Motion trigger: sensitivity (Off by default, as on the iPhone), and whether it is watching. Armed is kept, so
     // an armed phone starts watching as soon as the app opens (as on the iPhone).
     val trigger: TriggerSensitivity = TriggerSensitivity.OFF,
@@ -90,7 +92,7 @@ data class CameraSettings(
     /** Stack's frame count (Shoot → More…): 12 is the normal Stack, 50–300 a long astro stack (LongStack.FRAME_CHOICES). */
     val stackFrames: Int = 12,
 ) {
-    val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
+    val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
     val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights)
 
@@ -136,6 +138,7 @@ data class CameraSettings(
         "repeatBattery" to repeatBattery,
         "repeatTimelapse" to repeatTimelapse,
         "repeatFps" to repeatFps,
+        "repeatTrails" to repeatTrails,
         "trigger" to trigger.name,
         "armed" to armed,
         "slowestNs" to slowestNs,
@@ -207,6 +210,7 @@ data class CameraSettings(
                     .let { if (it in RepeatPlan.BATTERY_CHOICES) it else d.repeatBattery },
                 repeatTimelapse = get("repeatTimelapse", d.repeatTimelapse) { it as Boolean },
                 repeatFps = get("repeatFps", d.repeatFps) { (it as Number).toInt() }.let { if (it in RepeatPlan.FPS_CHOICES) it else d.repeatFps },
+                repeatTrails = get("repeatTrails", d.repeatTrails) { it as Boolean },
                 trigger = get("trigger", d.trigger) { TriggerSensitivity.valueOf(it as String) },
                 armed = get("armed", d.armed) { it as Boolean },
                 slowestNs = get("slowestNs", d.slowestNs) { (it as Number).toLong() }.let { if (it in SLOWEST_CHOICES) it else d.slowestNs },
