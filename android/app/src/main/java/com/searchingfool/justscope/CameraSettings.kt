@@ -59,7 +59,16 @@ data class CameraSettings(
     /** Also save a RAW (DNG) file: Single mode at 1x only, on cameras that offer RAW. */
     val raw: Boolean = false,
     val videoStabilization: Boolean = true,
+    // Repeat (interval shooting).
+    val repeatOn: Boolean = false,
+    val repeatEvery: Int = 10,
+    val repeatShots: Int = 30,
+    val repeatMinutes: Int = 0,
+    val repeatBattery: Int = 0,
+    val repeatTimelapse: Boolean = false,
+    val repeatFps: Int = 15,
 ) {
+    val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
     val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights)
 
@@ -98,6 +107,13 @@ data class CameraSettings(
         "burstKeep" to burstKeep,
         "raw" to raw,
         "videoStabilization" to videoStabilization,
+        "repeatOn" to repeatOn,
+        "repeatEvery" to repeatEvery,
+        "repeatShots" to repeatShots,
+        "repeatMinutes" to repeatMinutes,
+        "repeatBattery" to repeatBattery,
+        "repeatTimelapse" to repeatTimelapse,
+        "repeatFps" to repeatFps,
     )
 
     companion object {
@@ -146,6 +162,14 @@ data class CameraSettings(
                 burstKeep = get("burstKeep", d.burstKeep) { (it as Number).toInt() }.coerceIn(0, BurstSettings.KEEP.last),
                 raw = get("raw", d.raw) { it as Boolean },
                 videoStabilization = get("videoStabilization", d.videoStabilization) { it as Boolean },
+                repeatOn = get("repeatOn", d.repeatOn) { it as Boolean },
+                repeatEvery = get("repeatEvery", d.repeatEvery) { (it as Number).toInt() }.coerceIn(1, 3600),
+                repeatShots = get("repeatShots", d.repeatShots) { (it as Number).toInt() }.coerceIn(0, 9999),
+                repeatMinutes = get("repeatMinutes", d.repeatMinutes) { (it as Number).toInt() }.coerceIn(0, 24 * 60),
+                repeatBattery = get("repeatBattery", d.repeatBattery) { (it as Number).toInt() }
+                    .let { if (it in RepeatPlan.BATTERY_CHOICES) it else d.repeatBattery },
+                repeatTimelapse = get("repeatTimelapse", d.repeatTimelapse) { it as Boolean },
+                repeatFps = get("repeatFps", d.repeatFps) { (it as Number).toInt() }.let { if (it in RepeatPlan.FPS_CHOICES) it else d.repeatFps },
             )
         }
     }

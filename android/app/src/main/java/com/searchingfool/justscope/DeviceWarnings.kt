@@ -113,4 +113,7 @@ class DeviceWarnings(private val context: Context) {
     }
 
     val isHot get() = heat.level != WarnLevel.NONE
+
+    /** Battery percentage (−1 if unknown), for Repeat's "stop at battery" and status line. */
+    val batteryPercent: Int get() = battery.value.toInt()
 }

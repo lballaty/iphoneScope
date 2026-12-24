@@ -127,6 +127,27 @@
     <string name="raw_saved">Saved photo + RAW</string>
     <string name="raw_needs_1x">Saved photo – no RAW: RAW needs 1× zoom</string>
 
+    <string name="repeat">Repeat</string>
+    <string name="every">Every</string>
+    <string name="stop_after_photos">After a number of photos</string>
+    <string name="stop_after_time">After a length of time</string>
+    <string name="stop_at_battery">Stop at battery</string>
+    <string name="make_timelapse">Make a timelapse video</string>
+    <string name="photos_per_second">Photos per second</string>
+    <string name="repeat_status">Repeat %1$d of %2$d · next %3$s · %4$s</string>
+    <string name="repeat_status_open">Repeat %1$d · next %2$s · %3$s</string>
+    <string name="repeat_ended">Repeat ended: %1$s</string>
+    <string name="repeat_reason_shots">all photos taken</string>
+    <string name="repeat_reason_time">time is up</string>
+    <string name="repeat_reason_battery">battery low</string>
+    <string name="repeat_reason_user">stopped</string>
+    <string name="repeat_reason_interrupted">camera interrupted</string>
+    <string name="repeat_no_video">Repeat isn\'t available in Video mode</string>
+    <string name="timelapse_making">Making timelapse from %1$d photos…</string>
+    <string name="timelapse_saved">Timelapse saved</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
     <string name="err_no_camera">No usable back camera</string>

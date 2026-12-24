@@ -104,6 +104,7 @@ fun CameraScreen(controller: CameraController) {
     val caps = ui.caps
     var screenOff by remember { mutableStateOf(false) }
     var moreCard by remember { mutableStateOf(false) }
+    var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
     val warnings by controller.warnings.warnings.collectAsStateWithLifecycle()
     val hot = warnings.any { it.kind == WarnKind.HEAT }
@@ -125,12 +126,14 @@ fun CameraScreen(controller: CameraController) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
             if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
-                moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false })
+                moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
+                repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false })
             if (!s.fullScreen) {
                 Readout(ui)
-                Tabs(s.tab) { t -> moreCard = false; controller.updateSettings { it.copy(tab = t) } }
+                Tabs(s.tab) { t -> moreCard = false; repeatCard = false; controller.updateSettings { it.copy(tab = t) } }
                 Box(Modifier.fillMaxWidth().height(136.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    if (caps != null) ControlPanel(ui, caps, controller, onMore = { moreCard = !moreCard })
+                    if (caps != null) ControlPanel(ui, caps, controller, onMore = { repeatCard = false; moreCard = !moreCard },
+                        onRepeat = { moreCard = false; repeatCard = !repeatCard })
                 }
             }
             ShutterRow(ui, controller, onReview = { review = it })
@@ -211,7 +214,7 @@ private fun Indicator(label: String, on: Boolean) {
 
 @Composable
 private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean,
-                    moreCard: Boolean, onCloseMore: () -> Unit) {
+                    moreCard: Boolean, onCloseMore: () -> Unit, repeatCard: Boolean, onCloseRepeat: () -> Unit) {
     val s = ui.settings
     val caps = ui.caps
     val view = pictureView(ui)
@@ -280,6 +283,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
                 PhoneWarnings(warnings)
             }
+            if (repeatCard) RepeatCard(s, c, onCloseRepeat, Modifier.align(Alignment.BottomCenter))
+            ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
             if (moreCard && caps != null) {
                 when (CameraSettings.TABS[s.tab]) {
                     "Colour" -> AdjustCard(s, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
@@ -350,7 +355,7 @@ private fun Tabs(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
+private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit, onRepeat: () -> Unit) {
     val s = ui.settings
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         when (CameraSettings.TABS[s.tab]) {
@@ -382,7 +387,10 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                 Choice(labels, CameraSettings.TIMER_CHOICES.indexOf(s.timerSeconds), "timer") { i ->
                     c.updateSettings { it.copy(timerSeconds = CameraSettings.TIMER_CHOICES[i]) }
                 }
-                Note(stringResource(R.string.volume_note))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (s.shootMode == ShootMode.VIDEO) Note(stringResource(R.string.repeat_no_video))
+                    else Toggle("${stringResource(R.string.repeat)} …", s.repeatOn, "repeat", onRepeat)
+                }
             }
         }
     }
@@ -443,6 +451,67 @@ private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController
     }
 }
 
+private fun everyText(sec: Int) = when {
+    sec < 60 -> "$sec s"
+    else -> "${sec / 60} min"
+}
+
+/** Repeat settings card: on/off, Every, stop after photos / time, stop at battery, timelapse and its speed. */
+@Composable
+private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
+        .testTag("repeat-card")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Toggle(stringResource(R.string.repeat), s.repeatOn, "repeat-on") { c.updateSettings { it.copy(repeatOn = !it.repeatOn) } }
+            Spacer(Modifier.weight(1f))
+            SmallButton(stringResource(R.string.done), "repeat-done", onClose)
+        }
+        Text(stringResource(R.string.every), color = Dim, fontSize = 12.sp)
+        Choice(RepeatPlan.EVERY_CHOICES.map { everyText(it) }, RepeatPlan.EVERY_CHOICES.indexOf(s.repeatEvery), "every") { i ->
+            c.updateSettings { it.copy(repeatEvery = RepeatPlan.EVERY_CHOICES[i]) }
+        }
+        val off = stringResource(R.string.off)
+        Text(stringResource(R.string.stop_after_photos), color = Dim, fontSize = 12.sp)
+        val shots = listOf(0, 10, 30, 100, 300)
+        Choice(shots.map { if (it == 0) off else "$it" }, shots.indexOf(s.repeatShots).coerceAtLeast(0), "stop-shots") { i ->
+            // At least one limit stays on: turning the count off needs a time limit.
+            c.updateSettings { it.copy(repeatShots = shots[i], repeatMinutes = if (shots[i] == 0 && it.repeatMinutes == 0) 60 else it.repeatMinutes) }
+        }
+        Text(stringResource(R.string.stop_after_time), color = Dim, fontSize = 12.sp)
+        val mins = listOf(0, 10, 30, 60, 120)
+        Choice(mins.map { when { it == 0 -> off; it < 60 -> stringResource(R.string.minutes, it); else -> stringResource(R.string.hours, it / 60) } },
+            mins.indexOf(s.repeatMinutes).coerceAtLeast(0), "stop-time") { i ->
+            c.updateSettings { it.copy(repeatMinutes = mins[i], repeatShots = if (mins[i] == 0 && it.repeatShots == 0) 30 else it.repeatShots) }
+        }
+        Text(stringResource(R.string.stop_at_battery), color = Dim, fontSize = 12.sp)
+        Choice(RepeatPlan.BATTERY_CHOICES.map { if (it == 0) off else "$it %" }, RepeatPlan.BATTERY_CHOICES.indexOf(s.repeatBattery), "stop-battery") { i ->
+            c.updateSettings { it.copy(repeatBattery = RepeatPlan.BATTERY_CHOICES[i]) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Toggle(stringResource(R.string.make_timelapse), s.repeatTimelapse, "timelapse") { c.updateSettings { it.copy(repeatTimelapse = !it.repeatTimelapse) } }
+        }
+        if (s.repeatTimelapse) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.photos_per_second), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                Choice(RepeatPlan.FPS_CHOICES.map { "$it" }, RepeatPlan.FPS_CHOICES.indexOf(s.repeatFps), "fps") { i ->
+                    c.updateSettings { it.copy(repeatFps = RepeatPlan.FPS_CHOICES[i]) }
+                }
+            }
+        }
+    }
+}
+
+/** The blue line while a series runs: "Repeat 3 of 30 · next 0:07 · 82 %". */
+@Composable
+private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
+    val next = "${r.nextSeconds / 60}:${"%02d".format(r.nextSeconds % 60)}"
+    val battery = if (r.battery >= 0) "${r.battery} %" else "–"
+    val text = if (r.total > 0) stringResource(R.string.repeat_status, r.taken, r.total, next, battery)
+        else stringResource(R.string.repeat_status_open, r.taken, next, battery)
+    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.background(Color(0xDD0A84FF), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("repeat-line"))
+}
+
 /** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
 @Composable
 private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, onClose: () -> Unit, modifier: Modifier) {
@@ -468,7 +537,9 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, 
                 c.updateSettings { it.copy(videoStabilization = !it.videoStabilization) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Note(stringResource(R.string.volume_note))
+            Spacer(Modifier.weight(1f))
             SmallButton(stringResource(R.string.done), "shoot-done", onClose)
         }
     }
@@ -677,7 +748,7 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
             .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
             .testTag("shutter"), contentAlignment = Alignment.Center) {
             when {
-                ui.recordingSince != null -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
+                ui.recordingSince != null || ui.repeatStatus != null -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
                 s.shootMode == ShootMode.VIDEO -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (ui.ready) Color.Red else Dim))
                 else -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
             }

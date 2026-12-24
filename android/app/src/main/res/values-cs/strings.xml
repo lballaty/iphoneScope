@@ -125,6 +125,27 @@
     <string name="raw_saved">Uložena fotka + RAW</string>
     <string name="raw_needs_1x">Fotka uložena – bez RAW: RAW potřebuje zoom 1×</string>
 
+    <string name="repeat">Opakovat</string>
+    <string name="every">Každých</string>
+    <string name="stop_after_photos">Po určitém počtu fotek</string>
+    <string name="stop_after_time">Po určité době</string>
+    <string name="stop_at_battery">Zastavit při baterii</string>
+    <string name="make_timelapse">Vytvořit časosběrné video</string>
+    <string name="photos_per_second">Fotek za sekundu</string>
+    <string name="repeat_status">Opakování %1$d z %2$d · další %3$s · %4$s</string>
+    <string name="repeat_status_open">Opakování %1$d · další %2$s · %3$s</string>
+    <string name="repeat_ended">Opakování ukončeno: %1$s</string>
+    <string name="repeat_reason_shots">všechny fotky pořízeny</string>
+    <string name="repeat_reason_time">čas vypršel</string>
+    <string name="repeat_reason_battery">slabá baterie</string>
+    <string name="repeat_reason_user">zastaveno</string>
+    <string name="repeat_reason_interrupted">kamera přerušena</string>
+    <string name="repeat_no_video">Opakování není v režimu Video k dispozici</string>
+    <string name="timelapse_making">Vytváří se časosběr z %1$d fotek…</string>
+    <string name="timelapse_saved">Časosběr uložen</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>

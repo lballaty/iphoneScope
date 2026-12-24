@@ -210,7 +210,19 @@ def run(d):
     v = d.wait_event("video.saved", 15, after_seq=s)
     d.check("video saved", v, json.dumps(v.get("details")) if v else "")
     d.check("camera back to photo outputs", d.wait_event("camera.ready", 8, lambda x: x.get("video") is False, s))
-    d.tap("mode-0"); d.tap("timer-4")
+    # Repeat: every 1 s, stop after 10, timelapse at 10 photos/s.
+    d.tap("mode-0"); d.tap("timer-0"); d.tap("repeat"); time.sleep(0.5)
+    d.tap("repeat-on"); d.tap("every-0"); d.tap("stop-shots-1"); d.tap("timelapse"); time.sleep(0.3); d.tap("fps-0")
+    d.tap("repeat-done")
+    s = d.last_seq(); d.tap("shutter"); time.sleep(2.5)
+    d.check("Repeat status line shows", d.find("repeat-line"))
+    st = d.wait_event("repeat.stop", 40, after_seq=s)
+    d.check("Repeat stops after 10 photos", st and st["details"].get("reason") == "SHOTS" and st["details"].get("taken") == 10,
+            json.dumps(st.get("details")) if st else "")
+    tl = d.wait_event("timelapse.saved", 60, after_seq=s)
+    d.check("timelapse made from the 10 photos", tl and tl["details"].get("photos") == 10, json.dumps(tl.get("details")) if tl else "")
+    d.tap("repeat"); time.sleep(0.4); d.tap("repeat-on"); d.tap("repeat-done")
+    d.tap("timer-4")
 
     # Night mode and screen off.
     d.tap("menu"); s = d.last_seq(); d.tap("menu-night")

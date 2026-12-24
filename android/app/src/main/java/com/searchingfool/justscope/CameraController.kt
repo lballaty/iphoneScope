@@ -76,6 +76,9 @@ data class CameraCaps(
     val rawSize: Size? = null,
 )
 
+/** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
+data class RepeatStatus(val taken: Int, val total: Int, val nextSeconds: Long, val battery: Int)
+
 data class Readout(val iso: Int? = null, val exposureNs: Long? = null, val focusDiopters: Float? = null, val afState: Int? = null,
                    val kelvin: Int? = null)
 
@@ -106,6 +109,8 @@ data class CameraUiState(
     /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
     val recordingSince: Long? = null,
     val lastVideo: android.net.Uri? = null,
+    /** Set while a Repeat series runs, for the blue status line. */
+    val repeatStatus: RepeatStatus? = null,
 )
 
 class CameraController(private val context: Context) {
@@ -377,8 +382,9 @@ class CameraController(private val context: Context) {
     private fun closeCamera(reason: String) {
         if (device == null && thread == null) return
         DiagnosticsLog.info("camera.close", mapOf("reason" to reason))
-        // An interrupted video is stopped and saved, as on the iPhone.
+        // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
+        if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
         try { session?.close() } catch (_: Exception) {}
         rawReader?.close(); rawReader = null
         pendingRawImage?.close(); pendingRawImage = null; pendingRawResult = null
@@ -643,24 +649,109 @@ class CameraController(private val context: Context) {
             handler?.post { stopVideo() }
             return
         }
+        // A press while a Repeat series runs stops it (the shutter shows a Stop square).
+        if (repeatRun != null) {
+            DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop repeat"))
+            handler?.post { stopRepeat(RepeatStop.USER) }
+            return
+        }
         if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) {
             DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready,
                 "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
             return
         }
-        DiagnosticsLog.info("shutter", mapOf("source" to source, "timer" to st.settings.timerSeconds))
+        DiagnosticsLog.info("shutter", mapOf("source" to source, "timer" to st.settings.timerSeconds,
+            "repeat" to (st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO)))
         val h = handler ?: return
         val secs = st.settings.timerSeconds
-        if (secs == CameraSettings.STEADY) { h.post { waitForSteady(h) }; return }
-        if (secs <= 0) { h.post { takePhoto() }; return }
+        if (secs <= 0) { h.post { fire(h) }; return }   // off or Steady (Steady waits inside shootOnce)
         _state.update { it.copy(countdown = secs) }
         fun tick(left: Int) {
             if (handler !== h) return
-            if (left <= 0) { _state.update { it.copy(countdown = null) }; takePhoto(); return }
+            if (left <= 0) { _state.update { it.copy(countdown = null) }; fire(h); return }
             _state.update { it.copy(countdown = left) }
             h.postDelayed({ tick(left - 1) }, 1000)
         }
         h.postDelayed({ tick(secs - 1) }, 1000)
+    }
+
+    /** After the timer: a Repeat series, or one shot. */
+    private fun fire(h: Handler) {
+        val st = _state.value.settings
+        if (st.repeatOn && st.shootMode != ShootMode.VIDEO) startRepeat(h) else shootOnce(h)
+    }
+
+    /** One shot in the current mode; with Steady, after the scope has been still. */
+    private fun shootOnce(h: Handler) {
+        if (_state.value.settings.timerSeconds == CameraSettings.STEADY) waitForSteady(h) else takePhoto()
+    }
+
+    // ---- Repeat ----------------------------------------------------------------------------------
+
+    private class RepeatRunState(val plan: RepeatPlan, val startMs: Long) {
+        var taken = 0
+        val uris: MutableList<android.net.Uri> = java.util.Collections.synchronizedList(ArrayList())
+    }
+    @Volatile private var repeatRun: RepeatRunState? = null
+
+    private fun startRepeat(h: Handler) {
+        val plan = _state.value.settings.repeatPlan
+        warnings.checkStorage()
+        val run = RepeatRunState(plan, SystemClock.elapsedRealtime())
+        repeatRun = run
+        DiagnosticsLog.info("repeat.start", mapOf("plan" to plan.toString()))
+        fun tick() {
+            if (repeatRun !== run || handler !== h) return
+            val ui = _state.value
+            val now = SystemClock.elapsedRealtime()
+            val busy = ui.capturing || ui.progress != null || ui.waitingSteady
+            when (val step = RepeatRules.decide(plan, run.startMs, now, run.taken, warnings.batteryPercent, busy)) {
+                is RepeatStep.Stop -> { stopRepeat(step.reason); return }
+                RepeatStep.ShootNow -> {
+                    run.taken++
+                    DiagnosticsLog.info("repeat.shot", mapOf("n" to run.taken))
+                    shootOnce(h)
+                }
+                is RepeatStep.Wait -> {}
+            }
+            _state.update { it.copy(repeatStatus = RepeatStatus(run.taken, plan.stopAfterShots,
+                RepeatRules.secondsToNext(plan, run.startMs, now, run.taken), warnings.batteryPercent)) }
+            h.postDelayed({ tick() }, 250)
+        }
+        tick()
+    }
+
+    private fun stopRepeat(reason: RepeatStop) {
+        val run = repeatRun ?: return
+        repeatRun = null
+        _state.update { it.copy(repeatStatus = null, message = str(R.string.repeat_ended, str(when (reason) {
+            RepeatStop.SHOTS -> R.string.repeat_reason_shots
+            RepeatStop.TIME -> R.string.repeat_reason_time
+            RepeatStop.BATTERY -> R.string.repeat_reason_battery
+            RepeatStop.USER -> R.string.repeat_reason_user
+            RepeatStop.INTERRUPTED -> R.string.repeat_reason_interrupted
+        }))) }
+        DiagnosticsLog.info("repeat.stop", mapOf("reason" to reason.name, "taken" to run.taken))
+        if (!run.plan.timelapse) return
+        // Queued behind the series' own saves on the save thread, so every photo is in the list by then.
+        saver.execute {
+            val photos = run.uris.toList()
+            if (photos.size < 2) {
+                DiagnosticsLog.warn("timelapse.skipped", mapOf("photos" to photos.size))
+                return@execute
+            }
+            _state.update { it.copy(message = str(R.string.timelapse_making, photos.size)) }
+            try {
+                val t0 = SystemClock.elapsedRealtime()
+                val name = PhotoSaver.fileName().removeSuffix(".jpg") + "_timelapse.mp4"
+                val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name)
+                DiagnosticsLog.info("timelapse.saved", mapOf("uri" to uri.toString(), "photos" to photos.size,
+                    "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0))
+                _state.update { it.copy(message = str(R.string.timelapse_saved), lastVideo = uri) }
+            } catch (e: Throwable) {
+                fail("TIMELAPSE_NOT_SAVED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
+        }
     }
 
     /**
@@ -698,6 +789,12 @@ class CameraController(private val context: Context) {
     }
 
     fun cancelTimer() {
+        if (repeatRun != null) {
+            // During a series the shutter means Stop; the Steady wait ends with it.
+            _state.update { it.copy(waitingSteady = false) }
+            handler?.post { stopRepeat(RepeatStop.USER) }
+            return
+        }
         if (_state.value.countdown == null && !_state.value.waitingSteady) return
         handler?.removeCallbacksAndMessages(null)
         _state.update { it.copy(countdown = null, waitingSteady = false) }
@@ -894,12 +991,14 @@ class CameraController(private val context: Context) {
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val burst = ui.settings.burst
+        val run = repeatRun
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
             try {
                 val last = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark)
                     else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark).firstOrNull()
+                last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
                 _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
                     photosSaved = it.photosSaved + 1, lastPhoto = last ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1, progress = null) }
             } catch (e: Throwable) {
@@ -923,6 +1022,7 @@ class CameraController(private val context: Context) {
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
         val moved = lastShotMoved
+        val run = repeatRun   // the series this photo belongs to (for its timelapse)
         val noRaw = rawSkippedForZoom
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
@@ -934,6 +1034,7 @@ class CameraController(private val context: Context) {
             try {
                 val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
                 val uri = PhotoSaver.saveJpeg(context, out, name)
+                run?.uris?.add(uri)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
