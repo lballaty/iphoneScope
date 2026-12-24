@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings.xml
+  Description: User-visible strings for justScope Android, English (the default). Czech is in values-cs;
+               StringsTest checks both files carry the same names and placeholders. Wording follows the
+               iPhone app (Design/Translation-Glossary.md on release/build6).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+  Created: 2026-12-24
+-->
+<resources>
+    <string name="app_name">justScope</string>
+
+    <string name="permission_needed">justScope needs the camera.\nTap to allow camera access.</string>
+
+    <string name="grid_on">Grid on</string>
+    <string name="grid_off">Grid off</string>
+
+    <string name="tab_zoom">Zoom</string>
+    <string name="tab_focus">Focus</string>
+    <string name="tab_exposure">Exposure</string>
+    <string name="tab_colour">Colour</string>
+    <string name="tab_shoot">Shoot</string>
+
+    <string name="readout_iso">ISO %1$d</string>
+    <string name="readout_focus">Focus %1$s</string>
+    <string name="readout_zoom">Zoom %1$sx</string>
+
+    <string name="auto">Auto</string>
+    <string name="manual">Manual</string>
+    <string name="locked">Locked</string>
+    <string name="off">Off</string>
+    <string name="seconds">%1$d s</string>
+
+    <string name="zoom">Zoom</string>
+    <string name="no_zoom">This camera has no zoom.</string>
+    <string name="distance">Distance</string>
+    <string name="focus_locked_note">Focus locked by tap. Unlock to return to auto.</string>
+    <string name="focus_tap_note">Tap the picture to focus there and lock.</string>
+    <string name="iso">ISO</string>
+    <string name="shutter">Shutter</string>
+    <string name="ev">EV</string>
+    <string name="white_balance">White balance</string>
+    <string name="no_wb_lock">This camera can\'t lock white balance.</string>
+    <string name="timer">Timer</string>
+    <string name="volume_note">Volume buttons also take the photo.</string>
+    <string name="unlock">Unlock</string>
+    <string name="timer_off">Timer off</string>
+    <string name="timer_seconds">%1$d s timer</string>
+    <string name="starting_camera">Starting camera…</string>
+
+    <string name="photo_saved">Photo saved</string>
+    <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
+    <string name="err_no_camera">No usable back camera</string>
+    <string name="err_camera_stopped">Camera stopped (error %1$d)</string>
+    <string name="err_open">Could not open the camera</string>
+    <string name="err_start">The camera could not start</string>
+    <string name="err_focus">Could not focus there</string>
+    <string name="err_preview">The live picture stopped</string>
+    <string name="err_capture_reason">Photo not taken (camera reason %1$d)</string>
+    <string name="err_capture">Photo not taken</string>
+    <string name="err_not_saved">Photo not saved – %1$s</string>
+    <string name="err_suffix">%1$s (%2$s, ref %3$s)</string>
+</resources>

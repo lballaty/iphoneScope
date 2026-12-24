@@ -1,0 +1,33 @@
+// File: android/app/src/test/java/com/searchingfool/justscope/CameraSettingsTest.kt
+// Description: Unit tests for CameraSettings persistence: every setting survives a store/load round trip, and
+//              missing, wrong-typed or out-of-range stored values fall back safely instead of crashing.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CameraSettingsTest {
+    @Test fun roundTripKeepsEverySetting() {
+        val s = CameraSettings(zoom = 3.5f, focusMode = FocusMode.MANUAL, focusDiopters = 0.25f,
+            exposureMode = ExposureMode.MANUAL, evIndex = -2, iso = 400, exposureNs = 4_000_000L,
+            wbLocked = true, timerSeconds = 5, grid = false, tab = 3)
+        assertEquals(s, CameraSettings.fromMap(s.toMap()))
+    }
+
+    @Test fun emptyStoreGivesDefaults() {
+        assertEquals(CameraSettings(), CameraSettings.fromMap(emptyMap<String, Any>()))
+    }
+
+    @Test fun badValuesFallBack() {
+        val m = mapOf("zoom" to "abc", "focusMode" to "SIDEWAYS", "timerSeconds" to 7, "tab" to 99, "iso" to -5, "zoom2" to 1)
+        val s = CameraSettings.fromMap(m)
+        assertEquals(1f, s.zoom, 0f)
+        assertEquals(FocusMode.AUTO, s.focusMode)
+        assertEquals(2, s.timerSeconds)
+        assertEquals(CameraSettings.TABS.size - 1, s.tab)
+        assertEquals(1, s.iso)
+    }
+}

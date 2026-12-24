@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings.xml
+  Description: Czech strings for justScope Android. DRAFT, needs review by a native speaker: terms are taken
+               from the iPhone app's Czech drafts (release/build6, all marked needs_review there) and the rest
+               written to match. Same names and placeholders as values/strings.xml (checked by StringsTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+  Created: 2026-12-24
+-->
+<resources>
+    <string name="permission_needed">justScope potřebuje kameru.\nKlepnutím povolíte přístup ke kameře.</string>
+
+    <string name="grid_on">Mřížka zap.</string>
+    <string name="grid_off">Mřížka vyp.</string>
+
+    <string name="tab_zoom">Zoom</string>
+    <string name="tab_focus">Ostření</string>
+    <string name="tab_exposure">Expozice</string>
+    <string name="tab_colour">Barva</string>
+    <string name="tab_shoot">Focení</string>
+
+    <string name="readout_iso">ISO %1$d</string>
+    <string name="readout_focus">Ostření %1$s</string>
+    <string name="readout_zoom">Zoom %1$sx</string>
+
+    <string name="auto">Auto</string>
+    <string name="manual">Ručně</string>
+    <string name="locked">Zamčeno</string>
+    <string name="off">Vyp.</string>
+    <string name="seconds">%1$d s</string>
+
+    <string name="zoom">Zoom</string>
+    <string name="no_zoom">Tato kamera nemá zoom.</string>
+    <string name="distance">Vzdálenost</string>
+    <string name="focus_locked_note">Ostření zamčeno klepnutím. Odemknutím se vrátíte k automatice.</string>
+    <string name="focus_tap_note">Klepněte do obrazu: zaostří se tam a zamkne.</string>
+    <string name="iso">ISO</string>
+    <string name="shutter">Závěrka</string>
+    <string name="ev">EV</string>
+    <string name="white_balance">Vyvážení bílé</string>
+    <string name="no_wb_lock">Tato kamera neumí zamknout vyvážení bílé.</string>
+    <string name="timer">Časovač</string>
+    <string name="volume_note">Fotku pořídíte i tlačítky hlasitosti.</string>
+    <string name="unlock">Odemknout</string>
+    <string name="timer_off">Časovač vyp.</string>
+    <string name="timer_seconds">Časovač %1$d s</string>
+    <string name="starting_camera">Spouštím kameru…</string>
+
+    <string name="photo_saved">Fotka uložena</string>
+    <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
+    <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>
+    <string name="err_camera_stopped">Kamera se zastavila (chyba %1$d)</string>
+    <string name="err_open">Kameru nelze otevřít</string>
+    <string name="err_start">Kameru nelze spustit</string>
+    <string name="err_focus">Sem nelze zaostřit</string>
+    <string name="err_preview">Živý obraz se zastavil</string>
+    <string name="err_capture_reason">Fotka nepořízena (důvod kamery %1$d)</string>
+    <string name="err_capture">Fotka nepořízena</string>
+    <string name="err_not_saved">Fotka neuložena – %1$s</string>
+    <string name="err_suffix">%1$s (%2$s, ref. %3$s)</string>
+</resources>
