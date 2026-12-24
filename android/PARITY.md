@@ -25,7 +25,7 @@ Status words: **Same** (works as on the iPhone), **Ported, not wired** (the proc
 | "Action" configuration (offered once) | Burst 15 keep 3, Fast shutter, Slowest 1/1000, high-speed burst, 1 s pre-capture, built from current settings | same | **Same** |
 | Night configurations Moon, Planets, Stars, Night scene (offered once) | Lucky / long Stack presets | — | **To do**, after Lucky and long Stack are wired |
 | Repeat: custom interval (1–3600 s) and free photo count / time | yes | preset choices only | **To do** |
-| German language | yes | English and Czech | **To do** (translations come from the iPhone's) |
+| Languages | English, Czech, German | English and Czech (app, Windows remote page, manual) | **Not needed now** (operator 2026-12-24: "the only language i need in android and windows is english and czech right now") |
 
 ## 2. Shooting
 
