@@ -48,6 +48,54 @@ A suggestion from 2 and 3, confirmed by the user (1), avoids surprises.
 - Should no-scope mode allow other lenses, given the app's identity is "stays on one lens"?
 - One app with two modes, or keep justScope scope-only and leave no-scope use to the phone's own camera?
 
+## Operator direction, 2026-12-24 (later the same day)
+
+Operator, verbatim: "I like the idea of adding this to the framings/ profiles - which means if I have noscope/tripod the setup and UI changes appropriately, also other modes such as handheld, portrait, backlit, more camera like functions and features that are normally in digital cameras - with appropriate presets - and a slightly different access since having the phone in your hand either vertical or horizontal will impact how you can reach the controls".
+
+This answers the first design choice: **the mode lives in the framing**. Choosing a framing sets up the camera **and** the screen.
+
+### 1. Mount type in each framing
+
+A framing gets a **Mount** field:
+
+| Mount | Camera set-up | Screen |
+|---|---|---|
+| **Scope** (today) | Main lens only; scope tools (Scope focus, aim calibration, Lucky, long Stack, vignette) | Today's layout |
+| **Tripod, no scope** | Other lenses allowed; normal autofocus; Steady, Repeat and the motion trigger stay | Scope-only tools hidden; same panel layout |
+| **Handheld** | The phone's stabilisation on; shorter Slowest; Burst favoured; shake help retuned for a moving hand | One-hand layout (section 3) |
+
+Existing framings default to **Scope**, so nothing changes for current users. A framing still carries its configuration; the mount decides which tools and which layout are shown.
+
+### 2. Scene presets, as on a digital camera
+
+Ready-made configurations in the style of a camera's scene dial, offered once like Action and the night presets, built from the current settings and saved under the user's own names when changed:
+
+| Preset | Main settings (to be tuned) |
+|---|---|
+| **Portrait** | Telephoto lens where allowed, focus on the face/eyes, a lighter Detail, background-blur only if the phone offers it to apps |
+| **Backlit** | Exposure on the subject (tap meters there), Shadows up, Highlights held, exposure warnings on |
+| **Landscape** | Wide lens where allowed, focus at infinity, Haze Low, grid on |
+| **Sports / action** | Action's settings without the scope tools |
+| **Macro / close-up** | Closest focus, Focus tools, peaking |
+| **Night handheld** | Stack with a short shutter (no tripod), noise reduction |
+
+Plus "camera-like" functions a digital camera has that the app doesn't yet, each to be checked against what Apple and Android let apps do: exposure bracketing, a timer burst, aspect ratio choice (4:3, 3:2, 16:9, 1:1), face/eye focus, a level indicator (horizon), zebra highlights, a flash option for no-scope use.
+
+### 3. Controls you can reach
+
+With a scope the phone is fixed and you reach it from anywhere. In the hand, the thumb decides:
+
+- **Vertical (portrait) one hand:** shutter, zoom and the most-used control within thumb reach at the bottom; everything else one level deeper. Left- or right-handed choice.
+- **Horizontal (landscape) two hands:** the camera turns with the phone; shutter and zoom under the right thumb (like a camera's grip), settings under the left; the picture uses the full width.
+- **Volume buttons** stay the shutter in both; landscape matches a camera's shutter position.
+- Tripod and scope keep today's layout; in landscape it rotates as well.
+
+### Still open
+
+- Other lenses: allowed only in no-scope mounts (keeps the scope mode's "one lens" promise)? Suggested: yes.
+- Which camera-like functions first: suggested level indicator, aspect ratio, bracketing (cheap, useful in all mounts).
+- Both apps together, after the Android tester's first round, so they stay alike.
+
 ## Where it would fit
 
 After the Android tester's first results and the current parity work. Both apps would get it together, so they stay alike.
