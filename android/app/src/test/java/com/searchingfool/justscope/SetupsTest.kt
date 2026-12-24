@@ -55,6 +55,16 @@ class SetupsTest {
         val m = SetupsModel().withActionOnce(base)
         assertEquals(ShootMode.BURST.name, m.configs["Action"]!!["shootMode"])
         assertEquals(15, m.configs["Action"]!!["burstShots"])
+        // The iPhone's Action values (FastShooting.swift): Fast shutter, Slowest 1/1000 s, high-speed burst, 1 s pre-capture.
+        val action = SetupsModel.apply(m.configs["Action"]!!, CameraSettings())
+        assertTrue(action.fastShutter); assertEquals(1_000_000L, action.slowestNs)
+        assertTrue(action.highSpeedBurst); assertEquals(1f, action.preCaptureS, 0f)
+        assertEquals(TapMode.FOCUS, action.tapMode); assertEquals(0, action.timerSeconds); assertFalse(action.aeLocked)
+        // Built from the user's current settings: their zoom stays.
+        assertEquals(2.5f, SetupsModel.apply(SetupsModel().withActionOnce(base.copy(zoom = 2.5f)).configs["Action"]!!, CameraSettings()).zoom, 0f)
+        // Peaking and screen off belong to the phone, not to a configuration (as on the iPhone).
+        assertFalse(SetupsModel.configOf(base.copy(peaking = true)).containsKey("peaking"))
+        assertFalse(SetupsModel.configOf(base).containsKey("screenOff"))
         val mine = SetupsModel().saveNew("Action", base).withActionOnce(base)
         assertEquals(ShootMode.SINGLE.name, mine.configs["Action"]!!["shootMode"])
         val deleted = m.deleteConfig("Action").withActionOnce(base)

@@ -27,9 +27,10 @@ data class CameraSettings(
     val iso: Int = 100,
     val exposureNs: Long = 10_000_000L,
     val wbLocked: Boolean = false,
-    /** 0 = off, 2/5/10 s, or STEADY (wait until the scope is still). */
+    /** 0 = off, 2/5 s, or STEADY (wait until the scope is still); the iPhone's choices. */
     val timerSeconds: Int = 2,
     val grid: Boolean = true,
+    /** Index into TABS; 0 = Focus, the iPhone's first tab. */
     val tab: Int = 0,
     val tapMode: TapMode = TapMode.FOCUS_EXPOSURE,
     val peaking: Boolean = false,
@@ -64,12 +65,13 @@ data class CameraSettings(
     val repeatEvery: Int = 10,
     val repeatShots: Int = 30,
     val repeatMinutes: Int = 0,
-    val repeatBattery: Int = 0,
-    val repeatTimelapse: Boolean = false,
+    // iPhone defaults (RepeatRun.swift): stop at 20 % battery, make a timelapse.
+    val repeatBattery: Int = 20,
+    val repeatTimelapse: Boolean = true,
     val repeatFps: Int = 15,
-    // Motion trigger: sensitivity, and whether it is watching. Armed is kept, so an armed phone starts watching
-    // as soon as the app opens (as on the iPhone).
-    val trigger: TriggerSensitivity = TriggerSensitivity.MED,
+    // Motion trigger: sensitivity (Off by default, as on the iPhone), and whether it is watching. Armed is kept, so
+    // an armed phone starts watching as soon as the app opens (as on the iPhone).
+    val trigger: TriggerSensitivity = TriggerSensitivity.OFF,
     val armed: Boolean = false,
     /** Auto exposure: slowest shutter allowed for photos (0 = any), ISO rises instead (as on the iPhone). */
     val slowestNs: Long = 0,
@@ -79,6 +81,10 @@ data class CameraSettings(
     val highSpeedBurst: Boolean = false,
     /** Seconds of live frames kept and saved with a Single or Burst shot (0 = off). */
     val preCaptureS: Float = 0f,
+    /** Exposure locked (Lock AE), kept between launches as on the iPhone. */
+    val aeLocked: Boolean = false,
+    /** Screen off (tap to show), kept between launches as on the iPhone. */
+    val screenOff: Boolean = false,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -132,6 +138,8 @@ data class CameraSettings(
         "fastShutter" to fastShutter,
         "highSpeedBurst" to highSpeedBurst,
         "preCaptureS" to preCaptureS,
+        "aeLocked" to aeLocked,
+        "screenOff" to screenOff,
     )
 
     companion object {
@@ -140,8 +148,10 @@ data class CameraSettings(
         val SLOWEST_CHOICES = listOf(0L, 4_000_000L, 2_000_000L, 1_000_000L)
         val PRE_CAPTURE_CHOICES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
         const val LOUPE_SCALE = 4f
-        val TIMER_CHOICES = listOf(0, 2, 5, 10, STEADY)
-        val TABS = listOf("Zoom", "Focus", "Exposure", "Colour", "Shoot")
+        /** The iPhone's timer choices: Off, 2 s, 5 s, Steady. */
+        val TIMER_CHOICES = listOf(0, 2, 5, STEADY)
+        /** The iPhone's tab order (ControlPanel.swift), Focus first. */
+        val TABS = listOf("Focus", "Exposure", "Colour", "Zoom", "Shoot")
 
         /** Rebuilds settings from stored values; anything missing or of the wrong type falls back to the default. */
         fun fromMap(m: Map<String, *>): CameraSettings {
@@ -198,6 +208,8 @@ data class CameraSettings(
                 highSpeedBurst = get("highSpeedBurst", d.highSpeedBurst) { it as Boolean },
                 preCaptureS = get("preCaptureS", d.preCaptureS) { (it as Number).toFloat() }
                     .let { v -> PRE_CAPTURE_CHOICES.minBy { kotlin.math.abs(it - v) } },
+                aeLocked = get("aeLocked", d.aeLocked) { it as Boolean },
+                screenOff = get("screenOff", d.screenOff) { it as Boolean },
             )
         }
     }

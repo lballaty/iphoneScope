@@ -38,7 +38,9 @@ data class SetupsModel(
         const val ACTION = "Action"
 
         /** Settings kept per phone, never in a configuration. */
-        val PER_PHONE = setOf("grid", "exposureWarnings", "loupe", "loupeX", "loupeY", "fullScreen", "tab", "colourView")
+        val PER_PHONE = setOf("grid", "exposureWarnings", "loupe", "loupeX", "loupeY", "fullScreen", "tab", "colourView",
+            // As on the iPhone: peaking and screen off belong to the phone, not to a configuration.
+            "peaking", "screenOff")
 
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
 
@@ -55,10 +57,17 @@ data class SetupsModel(
             return config.keys.filter { k -> !same(now[k], config[k]) }.sorted()
         }
 
-        /** The ready-made configuration for moving subjects. */
+        /**
+         * The ready-made configuration for moving subjects, the iPhone's (FastShooting.swift actionConfiguration):
+         * built from the user's current settings (zoom, focus distance, colour and picture stay theirs), with Burst
+         * 15 keep 3, continuous AF and auto exposure (lock cleared, EV 0), tap focuses only, no timer, Repeat off,
+         * not armed, RAW off, Fast shutter on, Slowest 1/1000 s, high-speed burst on, 1 s pre-capture.
+         */
         fun actionConfig(base: CameraSettings): Map<String, Any> = configOf(base.copy(
             shootMode = ShootMode.BURST, burstShots = 15, burstKeep = 3, focusMode = FocusMode.AUTO,
-            exposureMode = ExposureMode.AUTO, tapMode = TapMode.FOCUS, timerSeconds = 0, repeatOn = false, armed = false))
+            exposureMode = ExposureMode.AUTO, aeLocked = false, evIndex = 0, tapMode = TapMode.FOCUS, timerSeconds = 0,
+            repeatOn = false, armed = false, raw = false, fastShutter = true, slowestNs = 1_000_000L, highSpeedBurst = true,
+            preCaptureS = 1f))
     }
 
     fun withActionOnce(base: CameraSettings): SetupsModel =

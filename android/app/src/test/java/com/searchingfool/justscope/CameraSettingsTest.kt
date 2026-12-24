@@ -21,8 +21,28 @@ class CameraSettingsTest {
             shootMode = ShootMode.STACK, burstShots = 20, burstKeep = 0, raw = true, videoStabilization = false,
             repeatOn = true, repeatEvery = 300, repeatShots = 0, repeatMinutes = 90, repeatBattery = 20, repeatTimelapse = true, repeatFps = 30,
             trigger = TriggerSensitivity.HIGH, armed = true, slowestNs = 1_000_000L, fastShutter = true,
-            highSpeedBurst = true, preCaptureS = 1.5f)
+            highSpeedBurst = true, preCaptureS = 1.5f, aeLocked = true, screenOff = true)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
+    }
+
+    /** The iPhone app's defaults (release/build6; operator 2026-12-24: the Android app starts from the same). */
+    @Test fun defaultsAreTheIphones() {
+        val d = CameraSettings()
+        assertEquals("Focus", CameraSettings.TABS[d.tab])
+        assertEquals(listOf("Focus", "Exposure", "Colour", "Zoom", "Shoot"), CameraSettings.TABS)
+        assertEquals(listOf(0, 2, 5, CameraSettings.STEADY), CameraSettings.TIMER_CHOICES)
+        assertEquals(2, d.timerSeconds); assertEquals(true, d.grid); assertEquals(false, d.exposureWarnings); assertEquals(false, d.peaking)
+        assertEquals(TriggerSensitivity.OFF, d.trigger); assertEquals(false, d.armed)
+        assertEquals(10, d.repeatEvery); assertEquals(30, d.repeatShots); assertEquals(0, d.repeatMinutes)
+        assertEquals(20, d.repeatBattery); assertEquals(true, d.repeatTimelapse); assertEquals(15, d.repeatFps)
+        assertEquals(10, d.burstShots); assertEquals(3, d.burstKeep); assertEquals(true, d.videoStabilization)
+        assertEquals(TapMode.FOCUS_EXPOSURE, d.tapMode); assertEquals(true, d.enhancedView)
+        assertEquals(false, d.aeLocked); assertEquals(false, d.screenOff)
+    }
+
+    /** A 10 s timer saved by an earlier build (no longer a choice) falls back to the default. */
+    @Test fun oldTenSecondTimerFallsBack() {
+        assertEquals(2, CameraSettings.fromMap(mapOf("timerSeconds" to 10)).timerSeconds)
     }
 
     @Test fun emptyStoreGivesDefaults() {

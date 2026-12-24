@@ -119,7 +119,8 @@ data class CameraUiState(
 
 class CameraController(private val context: Context) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-    private val _state = MutableStateFlow(CameraUiState(settings = SettingsStore.load(context)))
+    // Lock AE is kept between launches (as on the iPhone): the saved lock is in force from the start.
+    private val _state = MutableStateFlow(SettingsStore.load(context).let { CameraUiState(settings = it, aeLocked = it.aeLocked) })
     val state: StateFlow<CameraUiState> = _state
 
     private var thread: HandlerThread? = null
@@ -547,6 +548,7 @@ class CameraController(private val context: Context) {
         // Choosing manual focus or exposure replaces a tap lock of that kind.
         val dropAf = next.focusMode == FocusMode.MANUAL && before.focusMode != FocusMode.MANUAL
         val dropAe = next.exposureMode == ExposureMode.MANUAL && before.exposureMode != ExposureMode.MANUAL
+        if (dropAe && next.aeLocked) next = next.copy(aeLocked = false)
         _state.update {
             it.copy(settings = next,
                 afLocked = if (dropAf) false else it.afLocked,
@@ -639,6 +641,7 @@ class CameraController(private val context: Context) {
         if (_state.value.caps?.aeLock != true) return
         _state.update { it.copy(aeLocked = locked) }
         if (!locked) aeRegion = null
+        updateSettings { it.copy(aeLocked = locked) }   // kept between launches
         DiagnosticsLog.info("exposure.lock", mapOf("locked" to locked))
         handler?.post { updateRepeating() }
     }
@@ -653,6 +656,7 @@ class CameraController(private val context: Context) {
     fun unlockTap() {
         afRegion = null; aeRegion = null
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false) }
+        if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
         DiagnosticsLog.info("tap.unlock")
         val h = handler ?: return
         h.post {
@@ -1236,7 +1240,8 @@ class CameraController(private val context: Context) {
 
     // ---- Setups (framings and configurations) ----------------------------------------------------
 
-    private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(CameraSettings()).also { SetupsStore.save(context, it) })
+    // Ready-made configurations are built from the user's current settings, as on the iPhone.
+    private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
     val setups: StateFlow<SetupsModel> = _setups
 
     init { geo.setEnabled(_setups.value.recordLocation) }

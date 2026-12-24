@@ -102,12 +102,14 @@ fun CameraScreen(controller: CameraController) {
     val ui by controller.state.collectAsStateWithLifecycle()
     val s = ui.settings
     val caps = ui.caps
-    var screenOff by remember { mutableStateOf(false) }
+    // Screen off is kept between launches (as on the iPhone).
+    val screenOff = s.screenOff
     var moreCard by remember { mutableStateOf(false) }
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
     var setupsOpen by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
+    var manualOpen by remember { mutableStateOf(false) }
     val warnings by controller.warnings.warnings.collectAsStateWithLifecycle()
     val hot = warnings.any { it.kind == WarnKind.HEAT }
 
@@ -126,8 +128,8 @@ fun CameraScreen(controller: CameraController) {
         }
     }) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true }, onSetups = { setupsOpen = true },
-                onAbout = { aboutOpen = true })
+            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
+                onAbout = { aboutOpen = true }, onManual = { manualOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
                 moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false })
@@ -144,14 +146,16 @@ fun CameraScreen(controller: CameraController) {
         review?.let { uri -> ReviewScreen(uri) { review = null } }
         if (setupsOpen) SetupsScreen(controller) { setupsOpen = false }
         if (aboutOpen) AboutScreen { aboutOpen = false }
+        if (manualOpen) ManualScreen { manualOpen = false }
         if (screenOff) {
-            Box(Modifier.fillMaxSize().background(Color.Black).clickable { screenOff = false }.testTag("screen-off"))
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable { controller.updateSettings { it.copy(screenOff = false) } }.testTag("screen-off"))
         }
     }
 }
 
 @Composable
-private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit, onAbout: () -> Unit) {
+private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit, onAbout: () -> Unit,
+                   onManual: () -> Unit) {
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -190,6 +194,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         menu = false
                         DiagnosticsSend.intent(context)?.let { runCatching { context.startActivity(it) } }
                     })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.manual_title)) }, modifier = Modifier.testTag("menu-manual"),
+                    onClick = { menu = false; onManual() })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.about)) }, modifier = Modifier.testTag("menu-about"),
                     onClick = { menu = false; onAbout() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.menu_screen_off)) },

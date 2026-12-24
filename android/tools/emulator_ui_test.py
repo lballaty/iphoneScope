@@ -180,7 +180,7 @@ def run(d):
     else:
         d.check("zoom slider present", False)
     d.tap("tab-Shoot")
-    s = d.last_seq(); d.tap("timer-4")
+    s = d.last_seq(); d.tap(STEADY)
     d.check("Steady selected", d.wait_event("settings.change", 5, lambda x: x.get("timerSeconds") == -1, s))
     s = d.last_seq(); d.tap("shutter")
     d.check("Steady waits for stillness", d.wait_event("steady.wait", 5, after_seq=s))
@@ -212,7 +212,7 @@ def run(d):
     d.check("camera back to photo outputs", d.wait_event("camera.ready", 8, lambda x: x.get("video") is False, s))
     # Repeat: every 1 s, stop after 10, timelapse at 10 photos/s.
     d.tap("mode-0"); d.tap("timer-0"); d.tap("repeat"); time.sleep(0.5)
-    d.tap("repeat-on"); d.tap("every-0"); d.tap("stop-shots-1"); d.tap("timelapse"); time.sleep(0.3); d.tap("fps-0")
+    d.tap("repeat-on"); d.tap("every-0"); d.tap("stop-shots-1"); time.sleep(0.3); d.tap("fps-0")   # timelapse is on by default (iPhone)
     d.tap("repeat-done")
     s = d.last_seq(); d.tap("shutter"); time.sleep(2.5)
     d.check("Repeat status line shows", d.find("repeat-line"))
@@ -224,6 +224,9 @@ def run(d):
     d.tap("repeat"); time.sleep(0.4); d.tap("repeat-on"); d.tap("repeat-done")
 
     # Motion trigger: armed shows, no false fire on a still scene, pauses while the phone turns.
+    # The trigger is Off by default (iPhone): Armed appears once a sensitivity is chosen (Off → Low → Med).
+    d.check("trigger Off by default, no Armed switch", not d.find("armed"))
+    d.tap("trigger"); d.tap("trigger")
     s = d.last_seq(); d.tap("armed"); time.sleep(2)
     d.check("trigger armed shows ARMED", d.has_text("ARMED"))
     time.sleep(6)
@@ -233,7 +236,8 @@ def run(d):
     subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0:0:0"], capture_output=True); time.sleep(2.5)
     d.check("trigger re-arms when still", d.has_text("ARMED"))
     d.tap("armed")
-    d.tap("timer-4")
+    d.tap("trigger"); d.tap("trigger")   # Med → High → Off, as found
+    d.tap(STEADY)
 
     # Night mode and screen off.
     d.tap("menu"); s = d.last_seq(); d.tap("menu-night")
@@ -334,10 +338,22 @@ def run(d):
     d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
     d.check("About shows the version", d.find("about") and d.find("about-version"))
     d.tap("about-done")
+
+    # Manual: opens offline in the app's language, switches language, closes.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-manual"); time.sleep(1.5)
+    opened = d.wait_event("manual.open", 5, after_seq=s)
+    d.check("Manual opens in the app's language", d.find("manual") and opened and opened["details"].get("language") == "en",
+            json.dumps(opened.get("details")) if opened else "")
+    s = d.last_seq(); d.tap("manual-language"); time.sleep(1.0)
+    cs = d.wait_event("manual.open", 5, lambda x: x.get("language") == "cs", s)
+    d.check("Manual switches to Czech", cs and d.has_text("Návod") is not None)
+    d.screenshot("22-manual-cs")
+    d.check("Manual loads without errors", not [e for e in d.events() if e.get("event") == "manual.load_failed"])
+    d.tap("manual-done"); time.sleep(0.4)
     d.tap("tab-Shoot"); d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done")
     s = d.last_seq(); d.tap("timer-0"); d.tap("shutter")
     d.check("photo with Fast shutter", d.wait_event("photo.saved", 15, after_seq=s))
-    d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done"); d.tap("timer-4")
+    d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done"); d.tap(STEADY)
 
     location_checks(d)
 
@@ -360,6 +376,8 @@ def run(d):
     errors = [e for e in d.events() if e.get("level") == "ERROR"]
     d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
 
+
+STEADY = "timer-3"   # timer choices are the iPhone's: Off, 2 s, 5 s, Steady
 
 TEST_LAT, TEST_LON, TEST_ALT = 50.0755, 14.4378, 245   # a test position (Prague), set as the emulator's GPS
 
@@ -442,7 +460,7 @@ def location_checks(d):
     d.screenshot("18-location-denied")
     s = d.last_seq(); d.tap("record-location"); d.wait_event("setups.record_location", 5, after_seq=s)
     d.tap("setups-done"); time.sleep(0.5)
-    d.tap("timer-4")
+    d.tap(STEADY)
 
 
 def set_field(d, tag, text):
