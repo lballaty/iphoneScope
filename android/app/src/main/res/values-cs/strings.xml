@@ -46,6 +46,32 @@
     <string name="timer_seconds">Časovač %1$d s</string>
     <string name="starting_camera">Spouštím kameru…</string>
 
+    <string name="manual_focus_kept">Ruční ostření ponecháno</string>
+    <string name="never_steady">Nikdy úplně v klidu; vyfoceno i tak</string>
+    <string name="never_steady_picture">Obraz nikdy úplně v klidu; vyfoceno i tak</string>
+    <string name="waiting_steady">Čeká se na klid…</string>
+    <string name="steady">Klid</string>
+    <string name="af_centre">AF střed</string>
+    <string name="all_auto">Vše auto</string>
+    <string name="lock_ae">Zamknout AE</string>
+    <string name="unlock_ae">Odemknout AE</string>
+    <string name="ev_zero">EV 0</string>
+    <string name="peaking">Peaking</string>
+    <string name="tap">Klepnutí</string>
+    <string name="tap_focus_expo">Ostření + expoz.</string>
+    <string name="tap_focus">Ostření</string>
+    <string name="tap_expo">Expoz.</string>
+    <string name="menu_grid">Mřížka</string>
+    <string name="menu_warnings">Upozornění na expozici</string>
+    <string name="menu_night">Noční režim (červený)</string>
+    <string name="menu_screen_off">Displej vypnutý (klepnutím zobrazíte)</string>
+    <string name="loupe">Lupa</string>
+    <string name="full_screen">Celá obrazovka</string>
+    <string name="leave_full_screen">Opustit celou obrazovku</string>
+    <string name="more">Další</string>
+    <string name="blown">Přepal %1$s %%</string>
+    <string name="exposure_now">Nyní %1$s · ISO %2$d</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>

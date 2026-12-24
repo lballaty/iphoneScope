@@ -13,6 +13,8 @@ import android.content.Context
 
 enum class FocusMode { AUTO, MANUAL }
 enum class ExposureMode { AUTO, MANUAL }
+/** What a tap on the picture sets at that spot (as on the iPhone): focus and exposure, focus only, or exposure only. */
+enum class TapMode { FOCUS_EXPOSURE, FOCUS, EXPOSURE }
 
 data class CameraSettings(
     val zoom: Float = 1f,
@@ -25,9 +27,19 @@ data class CameraSettings(
     val iso: Int = 100,
     val exposureNs: Long = 10_000_000L,
     val wbLocked: Boolean = false,
+    /** 0 = off, 2/5/10 s, or STEADY (wait until the scope is still). */
     val timerSeconds: Int = 2,
     val grid: Boolean = true,
     val tab: Int = 0,
+    val tapMode: TapMode = TapMode.FOCUS_EXPOSURE,
+    val peaking: Boolean = false,
+    val exposureWarnings: Boolean = false,
+    val nightMode: Boolean = false,
+    val loupe: Boolean = false,
+    /** Centre of the loupe's area in the upright picture, 0..1. */
+    val loupeX: Float = 0.5f,
+    val loupeY: Float = 0.5f,
+    val fullScreen: Boolean = false,
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "zoom" to zoom,
@@ -41,10 +53,20 @@ data class CameraSettings(
         "timerSeconds" to timerSeconds,
         "grid" to grid,
         "tab" to tab,
+        "tapMode" to tapMode.name,
+        "peaking" to peaking,
+        "exposureWarnings" to exposureWarnings,
+        "nightMode" to nightMode,
+        "loupe" to loupe,
+        "loupeX" to loupeX,
+        "loupeY" to loupeY,
+        "fullScreen" to fullScreen,
     )
 
     companion object {
-        val TIMER_CHOICES = listOf(0, 2, 5, 10)
+        const val STEADY = -1
+        const val LOUPE_SCALE = 4f
+        val TIMER_CHOICES = listOf(0, 2, 5, 10, STEADY)
         val TABS = listOf("Zoom", "Focus", "Exposure", "Colour", "Shoot")
 
         /** Rebuilds settings from stored values; anything missing or of the wrong type falls back to the default. */
@@ -64,6 +86,14 @@ data class CameraSettings(
                     .let { if (it in TIMER_CHOICES) it else d.timerSeconds },
                 grid = get("grid", d.grid) { it as Boolean },
                 tab = get("tab", d.tab) { (it as Number).toInt() }.coerceIn(0, TABS.size - 1),
+                tapMode = get("tapMode", d.tapMode) { TapMode.valueOf(it as String) },
+                peaking = get("peaking", d.peaking) { it as Boolean },
+                exposureWarnings = get("exposureWarnings", d.exposureWarnings) { it as Boolean },
+                nightMode = get("nightMode", d.nightMode) { it as Boolean },
+                loupe = get("loupe", d.loupe) { it as Boolean },
+                loupeX = get("loupeX", d.loupeX) { (it as Number).toFloat() }.coerceIn(0f, 1f),
+                loupeY = get("loupeY", d.loupeY) { (it as Number).toFloat() }.coerceIn(0f, 1f),
+                fullScreen = get("fullScreen", d.fullScreen) { it as Boolean },
             )
         }
     }

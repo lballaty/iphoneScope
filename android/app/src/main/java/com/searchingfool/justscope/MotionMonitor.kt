@@ -1,0 +1,44 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/MotionMonitor.kt
+// Description: Reads the phone's gyroscope for the shake dot and Steady (the counterpart of the iPhone app's
+//              MotionMonitor.swift). Keeps a short smoothed rotation speed (rad/s). A phone without a gyroscope
+//              reports 0, so the picture's own movement decides alone; that is logged once.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import kotlin.math.sqrt
+
+class MotionMonitor(context: Context) : SensorEventListener {
+    private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val gyro: Sensor? = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+
+    /** Smoothed rotation speed in rad/s (peak-holding decay, so a bump is not missed between frames). */
+    @Volatile var rotationSpeed = 0f
+        private set
+
+    fun start() {
+        if (gyro == null) {
+            DiagnosticsLog.warn("motion.no_gyroscope")
+            return
+        }
+        sm.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)
+    }
+
+    fun stop() {
+        sm.unregisterListener(this)
+        rotationSpeed = 0f
+    }
+
+    override fun onSensorChanged(e: SensorEvent) {
+        val v = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2])
+        rotationSpeed = maxOf(v, rotationSpeed * 0.85f)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+}

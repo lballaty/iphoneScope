@@ -13,7 +13,9 @@ class CameraSettingsTest {
     @Test fun roundTripKeepsEverySetting() {
         val s = CameraSettings(zoom = 3.5f, focusMode = FocusMode.MANUAL, focusDiopters = 0.25f,
             exposureMode = ExposureMode.MANUAL, evIndex = -2, iso = 400, exposureNs = 4_000_000L,
-            wbLocked = true, timerSeconds = 5, grid = false, tab = 3)
+            wbLocked = true, timerSeconds = CameraSettings.STEADY, grid = false, tab = 3,
+            tapMode = TapMode.EXPOSURE, peaking = true, exposureWarnings = true, nightMode = true,
+            loupe = true, loupeX = 0.2f, loupeY = 0.8f, fullScreen = true)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
     }
 

@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+# File: android/tools/emulator_ui_test.py
+# Description: End-to-end check of justScope Android on a running emulator (or a test phone), driven over adb.
+#              Finds controls by their test names (Compose testTags exposed as resource ids), taps them, and checks
+#              the result in the app's own diagnostics log (Logcat tag "justScope") and on screen. Covers: camera
+#              start, exposure warnings / histogram, peaking, Tap setting, tap to focus, loupe (on, drag, double-tap
+#              re-centre, overview), full screen, Steady shutter with photo saved, zoom, night mode, screen off,
+#              settings kept after a restart, Czech, and no crash. Screenshots go to --out.
+#              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
+#              throwaway test device. Exit code 0 only if every check passed.
+#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+# Created: 2026-12-24
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "com.searchingfool.justscope"
+ADB = os.path.join(os.environ.get("ANDROID_HOME", os.path.expanduser("~/Library/Android/sdk")), "platform-tools", "adb")
+
+
+class Device:
+    def __init__(self, serial, out):
+        self.serial, self.out = serial, out
+        self.results = []
+        os.makedirs(out, exist_ok=True)
+
+    def adb(self, *args, check=True, binary=False):
+        cmd = [ADB] + (["-s", self.serial] if self.serial else []) + list(args)
+        r = subprocess.run(cmd, capture_output=True, timeout=60)
+        if check and r.returncode != 0:
+            raise RuntimeError(f"adb {' '.join(args)} failed: {r.stderr.decode(errors='replace')}")
+        return r.stdout if binary else r.stdout.decode(errors="replace")
+
+    def shell(self, cmd):
+        return self.adb("shell", cmd)
+
+    # ---- screen ----
+    def nodes(self):
+        self.shell("uiautomator dump /sdcard/justscope-ui.xml >/dev/null")
+        xml = self.adb("exec-out", "cat /sdcard/justscope-ui.xml")
+        root = ET.fromstring(xml[xml.index("<"):])
+        out = []
+        for n in root.iter("node"):
+            b = re.findall(r"\d+", n.get("bounds", ""))
+            out.append({"id": n.get("resource-id", ""), "text": n.get("text", ""), "bounds": tuple(map(int, b)) if len(b) == 4 else None})
+        return out
+
+    def find(self, tag):
+        return next((n for n in self.nodes() if n["id"] == tag and n["bounds"]), None)
+
+    def has_text(self, text):
+        return any(text in n["text"] for n in self.nodes())
+
+    def tap(self, tag):
+        n = self.find(tag)
+        if not n:
+            raise RuntimeError(f"control '{tag}' not on screen")
+        x0, y0, x1, y1 = n["bounds"]
+        self.shell(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}")
+        time.sleep(0.6)
+        return n
+
+    def screenshot(self, name):
+        path = os.path.join(self.out, f"{name}.png")
+        with open(path, "wb") as f:
+            f.write(self.adb("exec-out", "screencap -p", binary=True))
+        return path
+
+    # ---- app log ----
+    def events(self):
+        lines = self.adb("logcat", "-d", "-s", "justScope:*").splitlines()
+        evs = []
+        for l in lines:
+            i = l.find("{")
+            if i >= 0:
+                try:
+                    evs.append(json.loads(l[i:]))
+                except json.JSONDecodeError:
+                    pass
+        return evs
+
+    def wait_event(self, name, timeout=10, where=lambda d: True, after_seq=0):
+        end = time.time() + timeout
+        while time.time() < end:
+            for e in self.events():
+                if e.get("event") == name and e.get("seq", 0) > after_seq and where(e.get("details", {})):
+                    return e
+            time.sleep(0.4)
+        return None
+
+    def last_seq(self):
+        evs = self.events()
+        return max((e.get("seq", 0) for e in evs), default=0)
+
+    def check(self, name, ok, detail=""):
+        self.results.append((name, bool(ok), detail))
+        print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""), flush=True)
+
+    def launch(self, clear=False, locale="en-US"):
+        self.shell(f"am force-stop {PKG}")
+        if clear:
+            self.shell(f"pm clear {PKG}")
+            self.shell(f"pm grant {PKG} android.permission.CAMERA")
+        self.shell(f"cmd locale set-app-locales {PKG} --locales {locale}")
+        self.shell(f"am force-stop {PKG}")
+        self.adb("logcat", "-c")
+        self.shell(f"am start -n {PKG}/.MainActivity")
+        return self.wait_event("camera.ready", 15)
+
+
+def run(d):
+    ready = d.launch(clear=True)
+    d.check("camera starts", ready)
+    if not ready:
+        return
+    time.sleep(1.5)
+    d.screenshot("01-start")
+
+    # Exposure warnings: histogram appears.
+    d.tap("menu"); d.tap("menu-warnings"); time.sleep(1.2)
+    d.check("exposure warnings show the histogram", d.find("histogram"))
+    d.screenshot("02-warnings")
+
+    # Focus tab: peaking, Tap setting, tap to focus.
+    d.tap("tab-Focus")
+    s = d.last_seq(); d.tap("peaking")
+    d.check("peaking turns on", d.wait_event("settings.change", 5, lambda x: x.get("peaking") is True, s))
+    s = d.last_seq(); d.tap("tap-1")
+    d.check("Tap setting: Focus only", d.wait_event("settings.change", 5, lambda x: x.get("tapMode") == "FOCUS", s))
+    s = d.last_seq(); d.tap("picture")
+    d.check("tap focuses (focus only)", d.wait_event("tap.focus", 5, lambda x: x.get("mode") == "FOCUS" and x.get("exposure") is False, s))
+    d.check("tap locks focus", d.wait_event("tap.locked", 5, lambda x: x.get("af") is True, s))
+    d.screenshot("03-focus-peaking")
+    d.tap("tap-0")
+    s = d.last_seq(); d.tap("af-centre")
+    d.check("AF centre focuses on the centre", d.wait_event("tap.focus", 5, lambda x: abs(x.get("x", 0) - 0.5) < 0.01, s))
+    s = d.last_seq(); d.tap("all-auto")
+    d.check("Auto clears the locks", d.wait_event("tap.unlock", 5, after_seq=s))
+
+    # Loupe: on, overview box, drag moves the area, double-tap re-centres.
+    s = d.last_seq(); d.tap("loupe")
+    d.check("loupe turns on", d.wait_event("settings.change", 5, lambda x: x.get("loupe") is True, s))
+    time.sleep(1.0)
+    d.check("loupe overview box shows", d.find("loupe-overview"))
+    p = d.find("picture")["bounds"]; cx, cy = (p[0] + p[2]) // 2, (p[1] + p[3]) // 2
+    s = d.last_seq(); d.shell(f"input swipe {cx} {cy} {cx + 300} {cy + 200} 400"); time.sleep(0.8)
+    # The area must really have moved (left and up: the picture follows the finger), not just twitched.
+    # A 300 x 200 px drag at 4x moves it by 300/(width*4) ≈ 0.056 and 200/(height*4) ≈ 0.028 of the frame.
+    exp_x = 0.5 - 300 / ((p[2] - p[0]) * 4); exp_y = 0.5 - 200 / ((p[3] - p[1]) * 4)
+    moved = d.wait_event("settings.change", 5,
+                         lambda x: abs(x.get("loupeX", 9) - exp_x) < 0.02 and abs(x.get("loupeY", 9) - exp_y) < 0.02, s)
+    d.check("dragging moves the loupe area", moved, json.dumps(moved.get("details")) if moved else "")
+    d.screenshot("04-loupe-moved")
+    s = d.last_seq(); d.shell(f"input tap {cx} {cy}"); time.sleep(0.08); d.shell(f"input tap {cx} {cy}")
+    d.check("double-tap re-centres the loupe", d.wait_event("settings.change", 5, lambda x: x.get("loupeX") == 0.5, s))
+    d.tap("loupe")
+
+    # Full screen: panels go, three buttons stay.
+    d.tap("fullscreen"); time.sleep(0.8)
+    d.check("full screen hides the tabs", not d.find("tab-Focus"))
+    d.check("full screen keeps shutter and loupe", d.find("shutter") and d.find("loupe-fs") and d.find("leave-fullscreen"))
+    d.screenshot("05-fullscreen")
+    d.tap("leave-fullscreen"); time.sleep(0.8)
+    d.check("leaving full screen brings the tabs back", d.find("tab-Focus"))
+
+    # Zoom (in-app on the emulator), then Steady shutter, photo saved.
+    d.tap("tab-Zoom")
+    z = d.find("slider-zoom")
+    if z:
+        x0, y0, x1, y1 = z["bounds"]
+        s = d.last_seq(); d.shell(f"input tap {x0 + (x1 - x0) * 2 // 3} {(y0 + y1) // 2}")
+        d.check("zoom slider zooms", d.wait_event("settings.change", 5, lambda x: x.get("zoom", 1) > 1.5, s))
+    else:
+        d.check("zoom slider present", False)
+    d.tap("tab-Shoot")
+    s = d.last_seq(); d.tap("timer-4")
+    d.check("Steady selected", d.wait_event("settings.change", 5, lambda x: x.get("timerSeconds") == -1, s))
+    s = d.last_seq(); d.tap("shutter")
+    d.check("Steady waits for stillness", d.wait_event("steady.wait", 5, after_seq=s))
+    done = d.wait_event("steady.done", 20, after_seq=s)
+    d.check("Steady fires", done, json.dumps(done.get("details")) if done else "")
+    saved = d.wait_event("photo.saved", 10, after_seq=s)
+    d.check("photo saved", saved, json.dumps(saved.get("details")) if saved else "")
+    d.screenshot("06-after-photo")
+
+    # Night mode and screen off.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-night")
+    d.check("night mode on", d.wait_event("settings.change", 5, lambda x: x.get("nightMode") is True, s))
+    time.sleep(0.5)
+    d.screenshot("07-night")
+    d.tap("menu"); d.tap("menu-night")
+    d.tap("menu"); d.tap("menu-screen-off"); time.sleep(0.5)
+    d.check("screen off covers the screen", d.find("screen-off"))
+    d.tap("screen-off")
+    d.check("tap shows the screen again", not d.find("screen-off"))
+
+    # Restart: settings kept.
+    ready = d.launch(clear=False)
+    time.sleep(1.5)
+    d.check("restart: camera starts again", ready)
+    opened = d.wait_event("camera.open", 5)
+    d.check("restart: Steady and warnings kept", d.find("histogram") is not None and d.has_text("Steady"))
+
+    # Czech.
+    d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
+    d.check("Czech labels", d.has_text("Ostření") and d.has_text("Expozice"))
+    d.screenshot("08-czech")
+    d.launch(clear=False, locale="en-US")
+
+    # No crash anywhere in the run.
+    crash = d.adb("logcat", "-d", "-s", "AndroidRuntime:E")
+    d.check("no crash", "FATAL" not in crash)
+    errors = [e for e in d.events() if e.get("level") == "ERROR"]
+    d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
+    p.add_argument("--out", default="/tmp/justscope-ui-test")
+    a = p.parse_args()
+    d = Device(a.serial, a.out)
+    try:
+        run(d)
+    except Exception as e:  # report the failing step instead of a bare traceback
+        d.check("run completed", False, f"{type(e).__name__}: {e}")
+    failed = [r for r in d.results if not r[1]]
+    print(f"\n{len(d.results) - len(failed)}/{len(d.results)} checks passed; screenshots in {a.out}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

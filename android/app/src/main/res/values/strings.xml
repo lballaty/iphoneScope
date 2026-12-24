@@ -48,6 +48,32 @@
     <string name="timer_seconds">%1$d s timer</string>
     <string name="starting_camera">Starting camera…</string>
 
+    <string name="manual_focus_kept">Manual focus kept</string>
+    <string name="never_steady">Never fully steady; shot anyway</string>
+    <string name="never_steady_picture">Picture never fully steady; shot anyway</string>
+    <string name="waiting_steady">Waiting until steady…</string>
+    <string name="steady">Steady</string>
+    <string name="af_centre">AF centre</string>
+    <string name="all_auto">All auto</string>
+    <string name="lock_ae">Lock AE</string>
+    <string name="unlock_ae">Unlock AE</string>
+    <string name="ev_zero">EV 0</string>
+    <string name="peaking">Peaking</string>
+    <string name="tap">Tap</string>
+    <string name="tap_focus_expo">Focus + expo</string>
+    <string name="tap_focus">Focus</string>
+    <string name="tap_expo">Expo</string>
+    <string name="menu_grid">Grid</string>
+    <string name="menu_warnings">Exposure warnings</string>
+    <string name="menu_night">Night mode (red)</string>
+    <string name="menu_screen_off">Screen off (tap to show)</string>
+    <string name="loupe">Loupe</string>
+    <string name="full_screen">Full screen</string>
+    <string name="leave_full_screen">Leave full screen</string>
+    <string name="more">More</string>
+    <string name="blown">Blown %1$s%%</string>
+    <string name="exposure_now">Now %1$s · ISO %2$d</string>
+
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
     <string name="err_no_camera">No usable back camera</string>

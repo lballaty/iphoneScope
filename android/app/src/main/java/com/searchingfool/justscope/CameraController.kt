@@ -66,6 +66,9 @@ data class CameraCaps(
     val awbLock: Boolean,
     val previewSize: Size,
     val jpegSize: Size,
+    val analysisSize: Size,
+    /** Lens focal length in photo pixels at 1x, for the shake estimate. */
+    val focalPx: Float,
 )
 
 data class Readout(val iso: Int? = null, val exposureNs: Long? = null, val focusDiopters: Float? = null, val afState: Int? = null)
@@ -83,6 +86,12 @@ data class CameraUiState(
     val error: String? = null,
     val readout: Readout = Readout(),
     val photosSaved: Int = 0,
+    val frameStats: FrameStats? = null,
+    val peakMask: GridMask? = null,
+    /** The visible area peakMask covers (upright picture, 0..1): x0, y0, x1, y1. */
+    val peakArea: FloatArray? = null,
+    val shake: Shake = Shake.STILL,
+    val waitingSteady: Boolean = false,
 )
 
 class CameraController(private val context: Context) {
@@ -99,8 +108,23 @@ class CameraController(private val context: Context) {
     private var previewSurface: Surface? = null
     private var surfaceTexture: SurfaceTexture? = null
     private var resumed = false
-    private var meteringRegion: Array<MeteringRectangle>? = null
+    // Tapped spot for focus and for exposure (kept apart: the Tap setting can set only one of them).
+    @Volatile private var afRegion: Array<MeteringRectangle>? = null
+    @Volatile private var aeRegion: Array<MeteringRectangle>? = null
     private var lastReadoutMs = 0L
+
+    // Live-picture analysis (histogram, blown highlights, peaking, picture movement), on its own thread.
+    private var analysisReader: ImageReader? = null
+    private var analysisThread: HandlerThread? = null
+    private var analysisHandler: Handler? = null
+    private var lastStatsMs = 0L
+    private var prevGrid: IntArray? = null
+    private var prevGridMs = 0L
+    @Volatile private var imageShiftPxPerS: Float? = null
+    private val motion = MotionMonitor(context)
+
+    /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
+    @Volatile var visibleArea: FloatArray = floatArrayOf(0f, 0f, 1f, 1f)
 
     // ---- lifecycle -------------------------------------------------------------------------------
 
@@ -179,7 +203,14 @@ class CameraController(private val context: Context) {
         val reader = ImageReader.newInstance(caps.jpegSize.width, caps.jpegSize.height, ImageFormat.JPEG, 2)
         reader.setOnImageAvailableListener({ r -> onJpeg(r) }, handler)
         jpegReader = reader
-        val outputs = listOf(OutputConfiguration(preview), OutputConfiguration(reader.surface))
+        val at = HandlerThread("justScope-analysis").also { it.start() }
+        analysisThread = at
+        analysisHandler = Handler(at.looper)
+        val analysis = ImageReader.newInstance(caps.analysisSize.width, caps.analysisSize.height, ImageFormat.YUV_420_888, 3)
+        analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, analysisHandler)
+        analysisReader = analysis
+        motion.start()
+        val outputs = listOf(OutputConfiguration(preview), OutputConfiguration(reader.surface), OutputConfiguration(analysis.surface))
         val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor!!,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
@@ -206,6 +237,10 @@ class CameraController(private val context: Context) {
         try { session?.close() } catch (_: Exception) {}
         try { device?.close() } catch (_: Exception) {}
         jpegReader?.close()
+        motion.stop()
+        analysisReader?.close(); analysisReader = null
+        analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
+        prevGrid = null; imageShiftPxPerS = null
         previewSurface?.release()
         session = null; device = null; jpegReader = null; previewSurface = null
         thread?.quitSafely(); thread = null; handler = null; executor = null
@@ -246,7 +281,15 @@ class CameraController(private val context: Context) {
         val previewSizes = map.getOutputSizes(SurfaceTexture::class.java).toList()
         val jpeg = pickFourByThree(jpegSizes, Int.MAX_VALUE)
         val preview = pickFourByThree(previewSizes, 1440 * 1080)
+        val analysis = pickFourByThree(map.getOutputSizes(ImageFormat.YUV_420_888).toList(), 1280 * 960)
+        val focalMm = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+        val sensorMm = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        // Without lens data, assume a typical phone main camera (~26 mm equivalent: focal = 0.8 x photo width).
+        val focalPx = if (focalMm > 0f && sensorMm != null && sensorMm.width > 0f) focalMm / sensorMm.width * jpeg.width
+            else jpeg.width * 0.8f
         return CameraCaps(
+            analysisSize = analysis,
+            focalPx = focalPx,
             cameraId = id,
             sensorOrientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90,
             activeWidth = active.width(),
@@ -333,24 +376,38 @@ class CameraController(private val context: Context) {
         handler?.post { updateRepeating() }
     }
 
-    /** Tap at (nx, ny) on the upright picture: focus and meter there, then lock both. */
-    fun tapToFocus(nx: Float, ny: Float) {
+    /**
+     * Tap at (nx, ny) on the camera's picture (upright, 0..1; the screen has already undone in-app zoom and the
+     * loupe): focus and/or meter there as the Tap setting says, then lock. Focus set by hand is never moved.
+     */
+    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null) {
         val caps = _state.value.caps ?: return
         val s = session ?: return
+        val st0 = _state.value.settings
+        val mode = forceMode ?: st0.tapMode
+        val wantsFocus = mode != TapMode.EXPOSURE && st0.focusMode == FocusMode.AUTO
+        val wantsExposure = mode != TapMode.FOCUS && st0.exposureMode == ExposureMode.AUTO
+        if (mode != TapMode.EXPOSURE && st0.focusMode == FocusMode.MANUAL) {
+            _state.update { it.copy(message = str(R.string.manual_focus_kept)) }
+        }
+        if (!wantsFocus && !wantsExposure) return
         val (sx, sy) = CameraMath.viewToSensor(nx, ny, caps.sensorOrientation)
         val r = sensorRect(sx, sy, caps)
-        meteringRegion = arrayOf(MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1))
-        _state.update { it.copy(tapPoint = nx to ny, afLocked = false, aeLocked = false) }
-        DiagnosticsLog.info("tap.focus", mapOf("x" to nx, "y" to ny, "sensorRect" to r.flattenToString()))
+        val region = arrayOf(MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1))
+        if (wantsFocus) afRegion = region
+        if (wantsExposure) aeRegion = region
+        _state.update { it.copy(tapPoint = nx to ny,
+            afLocked = if (wantsFocus) false else it.afLocked, aeLocked = if (wantsExposure) false else it.aeLocked) }
+        DiagnosticsLog.info("tap.focus", mapOf("x" to nx, "y" to ny, "mode" to mode.name, "focus" to wantsFocus,
+            "exposure" to wantsExposure, "sensorRect" to r.flattenToString()))
         val h = handler ?: return
         h.post {
             try {
                 updateRepeating()
                 val b = baseRequest(CameraDevice.TEMPLATE_PREVIEW) ?: return@post
                 b.addTarget(previewSurface!!)
-                val st = _state.value.settings
-                if (st.focusMode == FocusMode.AUTO) b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
-                if (st.exposureMode == ExposureMode.AUTO) b.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
+                if (wantsFocus) b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                if (wantsExposure) b.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
                 s.capture(b.build(), null, h)
             } catch (e: Exception) {
                 fail("TAP_FOCUS_FAILED", str(R.string.err_focus), e, fatal = false)
@@ -358,10 +415,9 @@ class CameraController(private val context: Context) {
             }
             // Give focus and exposure time to settle on the spot, then lock them (as on the iPhone).
             h.postDelayed({
-                val st = _state.value.settings
                 _state.update {
-                    it.copy(afLocked = st.focusMode == FocusMode.AUTO,
-                        aeLocked = st.exposureMode == ExposureMode.AUTO && caps.aeLock)
+                    it.copy(afLocked = it.afLocked || wantsFocus,
+                        aeLocked = it.aeLocked || (wantsExposure && caps.aeLock))
                 }
                 DiagnosticsLog.info("tap.locked", mapOf("af" to _state.value.afLocked, "ae" to _state.value.aeLocked,
                     "afState" to _state.value.readout.afState))
@@ -370,9 +426,43 @@ class CameraController(private val context: Context) {
         }
     }
 
+    /** Focus once on the centre, then lock (the Focus tab's "AF centre"). Switches manual focus back to auto. */
+    fun afCentre() {
+        if (_state.value.settings.focusMode == FocusMode.MANUAL) updateSettings { it.copy(focusMode = FocusMode.AUTO) }
+        handler?.post { tapToFocus(0.5f, 0.5f, TapMode.FOCUS) }
+    }
+
+    /** Fine focus step (−/+) or the far end (∞); switches to manual focus starting from where focus is now. */
+    fun nudgeFocus(stepDiopters: Float?, infinity: Boolean = false) {
+        val caps = _state.value.caps ?: return
+        if (!caps.manualFocus) return
+        val current = if (_state.value.settings.focusMode == FocusMode.MANUAL) _state.value.settings.focusDiopters
+            else (_state.value.readout.focusDiopters ?: 0f)
+        val next = if (infinity) 0f else (current + (stepDiopters ?: 0f)).coerceIn(0f, caps.minFocusDiopters)
+        DiagnosticsLog.info("focus.nudge", mapOf("from" to current, "to" to next, "infinity" to infinity))
+        _state.update { it.copy(afLocked = false) }
+        afRegion = null
+        updateSettings { it.copy(focusMode = FocusMode.MANUAL, focusDiopters = next) }
+    }
+
+    /** Lock or unlock the current auto exposure (the Exposure tab's Lock AE). */
+    fun setAeLock(locked: Boolean) {
+        if (_state.value.caps?.aeLock != true) return
+        _state.update { it.copy(aeLocked = locked) }
+        if (!locked) aeRegion = null
+        DiagnosticsLog.info("exposure.lock", mapOf("locked" to locked))
+        handler?.post { updateRepeating() }
+    }
+
+    /** The Focus tab's "Auto": continuous auto focus and auto exposure, every lock cleared. */
+    fun allAuto() {
+        updateSettings { it.copy(focusMode = FocusMode.AUTO, exposureMode = ExposureMode.AUTO) }
+        unlockTap()
+    }
+
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
     fun unlockTap() {
-        meteringRegion = null
+        afRegion = null; aeRegion = null
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false) }
         DiagnosticsLog.info("tap.unlock")
         val h = handler ?: return
@@ -392,13 +482,15 @@ class CameraController(private val context: Context) {
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
     fun shutter(source: String) {
         val st = _state.value
-        if (!st.ready || st.capturing || st.countdown != null) {
-            DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready, "busy" to (st.capturing || st.countdown != null)))
+        if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady) {
+            DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready,
+                "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
             return
         }
         DiagnosticsLog.info("shutter", mapOf("source" to source, "timer" to st.settings.timerSeconds))
         val h = handler ?: return
         val secs = st.settings.timerSeconds
+        if (secs == CameraSettings.STEADY) { h.post { waitForSteady(h) }; return }
         if (secs <= 0) { h.post { takePhoto() }; return }
         _state.update { it.copy(countdown = secs) }
         fun tick(left: Int) {
@@ -410,10 +502,44 @@ class CameraController(private val context: Context) {
         h.postDelayed({ tick(secs - 1) }, 1000)
     }
 
+    /**
+     * Steady: shoot once the scope has been still (shake dot green) for half a second, judged from the motion
+     * sensor and the picture. Shoots anyway after 15 s and says why.
+     */
+    private fun waitForSteady(h: Handler) {
+        val start = SystemClock.elapsedRealtime()
+        var stillSince = -1L
+        var pictureWasMoving = false
+        _state.update { it.copy(waitingSteady = true) }
+        DiagnosticsLog.info("steady.wait")
+        fun check() {
+            if (handler !== h || !_state.value.waitingSteady) return
+            val now = SystemClock.elapsedRealtime()
+            val ui = _state.value
+            if (ui.shake == Shake.STILL) {
+                if (stillSince < 0) stillSince = now
+            } else {
+                stillSince = -1
+                if ((imageShiftPxPerS ?: 0f) > 0f && motion.rotationSpeed < 0.01f) pictureWasMoving = true
+            }
+            val steady = stillSince >= 0 && now - stillSince >= 500
+            val timedOut = now - start >= 15_000
+            if (steady || timedOut) {
+                _state.update { it.copy(waitingSteady = false,
+                    message = if (timedOut) str(if (pictureWasMoving) R.string.never_steady_picture else R.string.never_steady) else it.message) }
+                DiagnosticsLog.info("steady.done", mapOf("waitedMs" to now - start, "timedOut" to timedOut, "pictureMoving" to pictureWasMoving))
+                takePhoto()
+                return
+            }
+            h.postDelayed({ check() }, 50)
+        }
+        check()
+    }
+
     fun cancelTimer() {
-        if (_state.value.countdown == null) return
+        if (_state.value.countdown == null && !_state.value.waitingSteady) return
         handler?.removeCallbacksAndMessages(null)
-        _state.update { it.copy(countdown = null) }
+        _state.update { it.copy(countdown = null, waitingSteady = false) }
         DiagnosticsLog.info("timer.cancel")
         handler?.post { updateRepeating() }
     }
@@ -443,9 +569,9 @@ class CameraController(private val context: Context) {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, s.focusDiopters)
             }
-            meteringRegion != null -> {
+            afRegion != null -> {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
-                b.set(CaptureRequest.CONTROL_AF_REGIONS, meteringRegion)
+                b.set(CaptureRequest.CONTROL_AF_REGIONS, afRegion)
             }
             else -> b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         }
@@ -458,7 +584,7 @@ class CameraController(private val context: Context) {
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, s.evIndex)
-            meteringRegion?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
+            aeRegion?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
             if (caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, st.aeLocked)
         }
         // White balance.
@@ -488,6 +614,7 @@ class CameraController(private val context: Context) {
         try {
             val b = baseRequest(CameraDevice.TEMPLATE_PREVIEW) ?: return
             b.addTarget(surface)
+            analysisReader?.surface?.let { b.addTarget(it) }
             s.setRepeatingRequest(b.build(), readoutCallback, handler)
         } catch (e: CameraAccessException) {
             fail("PREVIEW_FAILED", str(R.string.err_preview), e, fatal = false)
@@ -551,13 +678,55 @@ class CameraController(private val context: Context) {
         }
     }
 
+    // ---- live-picture analysis -------------------------------------------------------------------
+
+    private fun onAnalysisFrame(r: ImageReader, caps: CameraCaps) {
+        val image = try { r.acquireLatestImage() } catch (e: IllegalStateException) { null } ?: return
+        try {
+            val plane = image.planes[0]
+            val now = SystemClock.elapsedRealtime()
+            val buf = plane.buffer
+            val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
+            val frame = LumaFrame(bytes, image.width, image.height, plane.rowStride)
+            // Picture movement, every frame (up to ~30 a second).
+            val grid = FrameAnalyzer.motionGrid(frame)
+            val prev = prevGrid
+            if (prev != null && now > prevGridMs) {
+                val cells = FrameAnalyzer.shift(prev, grid)
+                val photoPxPerCell = caps.jpegSize.width.toFloat() / FrameAnalyzer.MOTION_GRID_W
+                imageShiftPxPerS = if (FrameAnalyzer.detail(grid) < 6f) null
+                    // Camera zoom (ratio or crop) is already in the analysis frames; in-app zoom is not.
+                    else cells * photoPxPerCell * (if (caps.zoomKind == ZoomKind.SOFTWARE) _state.value.settings.zoom else 1f) *
+                        1000f / (now - prevGridMs)
+            }
+            prevGrid = grid; prevGridMs = now
+            val ui = _state.value
+            val exposureS = (ui.readout.exposureNs ?: 10_000_000L) / 1e9f
+            val blur = ShakeJudge.blurPx(motion.rotationSpeed, caps.focalPx * ui.settings.zoom, imageShiftPxPerS, exposureS)
+            val shake = ShakeJudge.level(blur)
+            if (shake != ui.shake) _state.update { it.copy(shake = shake) }
+            // Histogram, blown areas, overview and peaking: about 6 times a second is enough to look live.
+            if (now - lastStatsMs >= 160) {
+                lastStatsMs = now
+                val stats = if (ui.settings.exposureWarnings || ui.settings.loupe) FrameAnalyzer.stats(frame, caps.sensorOrientation) else null
+                val area = visibleArea
+                val peaks = if (ui.settings.peaking) FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3]) else null
+                _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = if (peaks != null) area.copyOf() else null) }
+            }
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("analysis.frame_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+        } finally {
+            image.close()
+        }
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------
 
     private fun sensorRect(sx: Float, sy: Float, caps: CameraCaps): Rect {
         // With CONTROL_ZOOM_RATIO the region coordinates cover the zoomed picture across the whole active
         // array. With the crop-region fallback they are full-sensor coordinates inside the crop.
-        // SOFTWARE zoom: the picture on screen is the centre of the full frame, so the same crop applies.
-        val zoom = if (caps.zoomKind == ZoomKind.RATIO) 1f else _state.value.settings.zoom
+        // In-app (SOFTWARE) zoom is undone by the screen before the tap arrives here.
+        val zoom = if (caps.zoomKind == ZoomKind.CROP) _state.value.settings.zoom else 1f
         val w = caps.activeWidth; val h = caps.activeHeight
         val cw = w / zoom; val ch = h / zoom
         val fx = ((w - cw) / 2 + sx * cw) / w
