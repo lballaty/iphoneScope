@@ -22,6 +22,8 @@ data class Adjustments(
     val contrast: Int = 0,    // -5..5
     val shadows: Int = 0,     // 0..10
     val highlights: Int = 0,  // 0..10
+    /** Edge protection 0..10 (0 = off): keeps the adjustments from drawing halos at strong edges (EdgeProtection). */
+    val edge: Int = 0,
 ) {
     val isNeutral get() = haze == 0 && detail == 0 && contrast == 0 && shadows == 0 && highlights == 0
 }
@@ -98,7 +100,11 @@ object PictureAdjust {
         }
         toneRow(0, ring[0])
         if (h > 1) toneRow(1, ring[1])
+        // Edge protection: the original rows are fed to the limiter before they are overwritten (rows below y are
+        // still original while row y is written), and each adjusted row is limited right after it is written.
+        val limiter = if (a.edge > 0) EdgeProtection.RowLimiter(w, h, a.edge) else null
         for (y in 0 until h) {
+            if (limiter != null) while (limiter.pushed <= minOf(h - 1, y + limiter.radius)) limiter.pushReference(px, limiter.pushed * w)
             val prev = ring[(y + 2) % 3]; val cur = ring[y % 3]; val next = ring[(y + 1) % 3]
             // Row y+1 must be toned before row y is written (it reads px row y+1, still original).
             if (y + 1 < h && y >= 1) toneRow(y + 1, next)
@@ -121,6 +127,7 @@ object PictureAdjust {
                 }
                 px[base + x] = (px[base + x] and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
             }
+            limiter?.limitRow(y, px, base)
         }
     }
 }

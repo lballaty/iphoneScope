@@ -16,6 +16,20 @@ class PictureAdjustTest {
     private fun grey(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
     private fun lum(p: Int) = (p shr 8) and 255
 
+    /** Edge protection applied while adjusting (row by row) = adjusting, then limiting against the original. */
+    @Test fun edgeProtectionWhileAdjustingMatchesWholePhoto() {
+        val w = 40; val h = 23
+        val r = java.util.Random(4)
+        val src = IntArray(w * h) { i -> val v = if ((i % w) in 15..24) 230 else 30 + r.nextInt(20); (0xFF shl 24) or (v * 0x010101) }
+        val a = Adjustments(detail = 10, contrast = 4, edge = 10)
+        val streamed = src.copyOf().also { PictureAdjust.applyInPlace(it, w, h, a, 0f) }
+        val plain = src.copyOf().also { PictureAdjust.applyInPlace(it, w, h, a.copy(edge = 0), 0f) }
+        EdgeProtection.limitInPlace(plain, src, w, h, 10)
+        assertArrayEquals(plain, streamed)
+        val unprotected = src.copyOf().also { PictureAdjust.applyInPlace(it, w, h, a.copy(edge = 0), 0f) }
+        assertTrue("protection changed something", !unprotected.contentEquals(streamed))
+    }
+
     @Test fun neutralIsUntouched() {
         val src = IntArray(16) { grey(it * 15) }
         assertArrayEquals(src, PictureAdjust.apply(src, 4, 4, Adjustments(), 0.2f))
