@@ -62,9 +62,9 @@ Status words: **Same** (works as on the iPhone), **Ported, not wired** (the proc
 | Setup record in photos (EXIF + UTF-8 XMP), location and direction in photos | **Same** |
 | Scope-aim calibration after mounting (angled eyepiece) | **Android has it, the iPhone does not yet** (operator request 2026-12-24) |
 | Last-photo review (Fit, Centre 100 %, open in Gallery, share) | **Same** |
-| **Review module**: browser (recent, justScope album, whole library), previous/next, flag, reject, delete, delete rejected, Compare side by side, setup record and location shown | **To do** |
-| **Edit** (crop, straighten, exposure, temperature, tint, vignette, colour fringe, sharpening, noise reduction, haze; revert) | **Ported, not wired** (`PhotoEdit.kt`); screens to do. Differs: Android keeps the edit in a small file beside the photo (Android has no Photos-style editable adjustments); revert restores the original |
-| **"Just-taken" check** (the saved photo is really in the gallery) | **To do** |
+| **Review module**: browser (recent, justScope album, whole library), previous/next, flag, reject, delete, delete rejected, Compare side by side, setup record and location shown | **Built, being wired** (`ReviewRoot.kt`, `ReviewLibrary.kt`, `ReviewModel.kt`, 22 tests; commits 91e753d, 4e9555b). Differs: "Recent" = since the app was opened (iPhone: last 24 h); the "justScope album" is the Pictures/justScope folder (Android has no albums like Photos); the location is shown as text with **Show on map** (the iPhone embeds a map; no map library in the app); Flag = the gallery's Favourite, Delete and changes to other apps' photos go through the system's confirmation (Android rule) |
+| **Edit** (crop, straighten, exposure, temperature, tint, vignette, colour fringe, sharpening, noise reduction, haze; revert) | **Built, being wired** (`ReviewEdit.kt` on `PhotoEdit.kt`; self-check after saving as on the iPhone). Differs: Android has no Photos-style editable adjustments, so the untouched original and the settings are kept in the app's storage and Save writes the edited photo over the gallery item; **Revert to original** restores the original (only edits made in justScope) |
+| **"Just-taken" check** (the saved photo is really in the gallery) | **Built, being wired** (`JustTaken.kt`, same 10 s limit and log lines) |
 | Send diagnostics, About | **Same** |
 | **View the log** menu item | **To do** |
 | Manual inside the app, Czech and English | Android has it (first draft); the iPhone has none yet |
