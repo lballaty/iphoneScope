@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_review.xml
+  Description: English texts of the review module (browser, photo view, info, compare, edit, just-taken check).
+               Wording follows the iPhone app's Review screens (release/build6); Czech in values-cs/strings_review.xml.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
+  Created: 2026-12-24
+-->
+<resources>
+    <!-- Browser -->
+    <string name="review_title">Review</string>
+    <string name="review_source_recent">Recent</string>
+    <string name="review_source_album">justScope album</string>
+    <string name="review_source_library">All photos</string>
+    <string name="review_compare">Compare</string>
+    <string name="review_delete_rejected">Delete rejected (%1$d)</string>
+    <string name="review_reload">Reload</string>
+    <string name="review_more">More</string>
+    <string name="review_pick_one_more">Pick one more photo</string>
+    <string name="review_pick_two">Pick two photos to compare</string>
+    <string name="review_no_photos">No photos</string>
+    <string name="review_empty_recent">No photos taken since justScope was opened.</string>
+    <string name="review_empty_album">The justScope folder (Pictures/justScope) has no photos.</string>
+    <string name="review_empty_library">The gallery has no photos.</string>
+    <string name="review_no_access">No access to photos</string>
+    <string name="review_no_access_text">To review all photos here, allow justScope access to photos.</string>
+    <string name="review_allow_access">Allow access</string>
+    <string name="review_open_settings">Open Settings</string>
+    <string name="review_limited_access">justScope sees only the photos you chose.</string>
+    <string name="review_choose_photos">Choose photos</string>
+    <string name="review_cell">Photo %1$d</string>
+    <string name="review_state_flagged">flagged</string>
+    <string name="review_state_rejected">rejected</string>
+    <string name="review_state_picked">picked</string>
+    <string name="review_list_failed">The photos couldn\'t be listed (ref %1$s).</string>
+
+    <!-- Photo view -->
+    <string name="review_back">Back</string>
+    <string name="review_position_of">%1$d of %2$d</string>
+    <string name="review_zoom_100" formatted="false">100%</string>
+    <string name="review_previous">Previous</string>
+    <string name="review_next">Next</string>
+    <string name="review_flag">Flag</string>
+    <string name="review_unflag">Unflag</string>
+    <string name="review_reject">Reject</string>
+    <string name="review_keep">Keep</string>
+    <string name="review_info">Info</string>
+    <string name="review_delete">Delete</string>
+    <string name="review_edit">Edit</string>
+    <string name="review_compare_next">Compare with next</string>
+    <string name="review_photo_not_available">Photo not available</string>
+    <string name="review_revert_question">Revert to the original? This removes every edit made in justScope.</string>
+    <string name="review_revert">Revert to Original</string>
+    <string name="review_flag_failed">The photo couldn\'t be flagged (ref %1$s).</string>
+    <string name="review_delete_failed">The photos couldn\'t be deleted (ref %1$s).</string>
+    <string name="review_open_failed">No app could open the photo (ref %1$s).</string>
+
+    <!-- Info -->
+    <string name="review_info_photo">Photo</string>
+    <string name="review_taken">Taken</string>
+    <string name="review_size">Size</string>
+    <string name="review_size_px">%1$d × %2$d px</string>
+    <string name="review_edited">Edited</string>
+    <string name="review_yes">Yes</string>
+    <string name="review_no">No</string>
+    <string name="review_setup_record">Setup record</string>
+    <string name="review_no_setup">This photo carries no setup record.</string>
+    <string name="review_location">Location</string>
+    <string name="review_position">Position</string>
+    <string name="review_altitude">GPS altitude</string>
+    <string name="review_altitude_m">%1$s m</string>
+    <string name="review_direction">Direction</string>
+    <string name="review_direction_true">%1$s° from true north</string>
+    <string name="review_direction_magnetic">%1$s° from magnetic north</string>
+    <string name="review_elevation">Elevation</string>
+    <string name="review_elevation_up">%1$s° up</string>
+    <string name="review_elevation_down">%1$s° down</string>
+    <string name="review_show_map">Show on map</string>
+    <string name="review_no_location">This photo carries no location.</string>
+    <string name="review_info_failed">The photo\'s details couldn\'t be read (ref %1$s).</string>
+
+    <!-- Edit -->
+    <string name="review_light_colour">Light and colour</string>
+    <string name="review_exposure">Exposure</string>
+    <string name="review_temperature">Temperature</string>
+    <string name="review_tint">Tint</string>
+    <string name="review_haze">Haze</string>
+    <string name="review_haze_off">Off</string>
+    <string name="review_haze_low">Low</string>
+    <string name="review_haze_high">High</string>
+    <string name="review_scope_corrections">Scope corrections</string>
+    <string name="review_vignette">Vignette</string>
+    <string name="review_fringe">Colour fringe</string>
+    <string name="review_detail">Detail</string>
+    <string name="review_sharpening">Sharpening</string>
+    <string name="review_noise">Noise reduction</string>
+    <string name="review_crop_straighten">Crop and straighten</string>
+    <string name="review_straighten">Straighten</string>
+    <string name="review_crop_left">Left</string>
+    <string name="review_crop_right">Right</string>
+    <string name="review_crop_top">Top</string>
+    <string name="review_crop_bottom">Bottom</string>
+    <string name="review_reset_all">Reset all</string>
+    <string name="review_saving">Saving…</string>
+    <string name="review_save_failed">Save failed: %1$s (ref %2$s)</string>
+    <string name="review_revert_failed">Revert failed: %1$s (ref %2$s)</string>
+    <string name="review_edit_open_failed">The photo couldn\'t be opened for editing (ref %1$s).</string>
+    <string name="review_out_of_memory">Not enough memory for this photo.</string>
+    <string name="review_write_refused">The gallery did not allow changing this photo.</string>
+    <string name="review_changed_elsewhere">This photo was changed in another app after it was edited here. Editing starts from the photo as it is now.</string>
+
+    <!-- Just-taken check -->
+    <string name="review_just_taken_missing">A photo just taken isn\'t in the gallery. Review would not show it (ref %1$s).</string>
+</resources>

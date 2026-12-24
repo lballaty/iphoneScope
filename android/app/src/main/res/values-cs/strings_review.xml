@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_review.xml
+  Description: Czech texts of the review module; wording from the iPhone app's Czech (Localizable.xcstrings,
+               release/build6) where the English is the same, new Czech for texts that are Android-only.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
+  Created: 2026-12-24
+-->
+<resources>
+    <!-- Browser -->
+    <string name="review_title">Kontrola</string>
+    <string name="review_source_recent">Nedávné</string>
+    <string name="review_source_album">Album justScope</string>
+    <string name="review_source_library">Všechny fotky</string>
+    <string name="review_compare">Porovnat</string>
+    <string name="review_delete_rejected">Smazat odmítnuté (%1$d)</string>
+    <string name="review_reload">Znovu načíst</string>
+    <string name="review_more">Více</string>
+    <string name="review_pick_one_more">Vyberte ještě jednu fotku</string>
+    <string name="review_pick_two">Vyberte dvě fotky k porovnání</string>
+    <string name="review_no_photos">Žádné fotky</string>
+    <string name="review_empty_recent">Od otevření justScope žádné fotky.</string>
+    <string name="review_empty_album">Složka justScope (Pictures/justScope) neobsahuje žádné fotky.</string>
+    <string name="review_empty_library">Galerie neobsahuje žádné fotky.</string>
+    <string name="review_no_access">Bez přístupu k fotkám</string>
+    <string name="review_no_access_text">Pro kontrolu všech fotek zde povolte justScope přístup k fotkám.</string>
+    <string name="review_allow_access">Povolit přístup</string>
+    <string name="review_open_settings">Otevřít Nastavení</string>
+    <string name="review_limited_access">justScope vidí jen fotky, které jste vybrali.</string>
+    <string name="review_choose_photos">Vybrat fotky</string>
+    <string name="review_cell">Fotka %1$d</string>
+    <string name="review_state_flagged">označená</string>
+    <string name="review_state_rejected">odmítnutá</string>
+    <string name="review_state_picked">vybraná</string>
+    <string name="review_list_failed">Fotky se nepodařilo načíst (ref %1$s).</string>
+
+    <!-- Photo view -->
+    <string name="review_back">Zpět</string>
+    <string name="review_position_of">%1$d z %2$d</string>
+    <string name="review_zoom_100" formatted="false">100%</string>
+    <string name="review_previous">Předchozí</string>
+    <string name="review_next">Další</string>
+    <string name="review_flag">Označit</string>
+    <string name="review_unflag">Zrušit označení</string>
+    <string name="review_reject">Odmítnout</string>
+    <string name="review_keep">Ponechat</string>
+    <string name="review_info">Informace</string>
+    <string name="review_delete">Smazat</string>
+    <string name="review_edit">Upravit</string>
+    <string name="review_compare_next">Porovnat s další</string>
+    <string name="review_photo_not_available">Fotka není k dispozici</string>
+    <string name="review_revert_question">Vrátit originál? Odstraní se všechny úpravy z justScope.</string>
+    <string name="review_revert">Vrátit originál</string>
+    <string name="review_flag_failed">Fotku se nepodařilo označit (ref %1$s).</string>
+    <string name="review_delete_failed">Fotky se nepodařilo smazat (ref %1$s).</string>
+    <string name="review_open_failed">Fotku nešlo otevřít v žádné aplikaci (ref %1$s).</string>
+
+    <!-- Info -->
+    <string name="review_info_photo">Fotka</string>
+    <string name="review_taken">Pořízeno</string>
+    <string name="review_size">Velikost</string>
+    <string name="review_size_px">%1$d × %2$d px</string>
+    <string name="review_edited">Upraveno</string>
+    <string name="review_yes">Ano</string>
+    <string name="review_no">Ne</string>
+    <string name="review_setup_record">Záznam sestavy</string>
+    <string name="review_no_setup">Tato fotka nemá záznam sestavy.</string>
+    <string name="review_location">Poloha</string>
+    <string name="review_position">Poloha</string>
+    <string name="review_altitude">Nadmořská výška (GPS)</string>
+    <string name="review_altitude_m">%1$s m</string>
+    <string name="review_direction">Směr</string>
+    <string name="review_direction_true">%1$s° od zeměpisného severu</string>
+    <string name="review_direction_magnetic">%1$s° od magnetického severu</string>
+    <string name="review_elevation">Výška nad obzorem</string>
+    <string name="review_elevation_up">%1$s° nahoru</string>
+    <string name="review_elevation_down">%1$s° dolů</string>
+    <string name="review_show_map">Ukázat na mapě</string>
+    <string name="review_no_location">Tato fotka nemá polohu.</string>
+    <string name="review_info_failed">Údaje fotky se nepodařilo přečíst (ref %1$s).</string>
+
+    <!-- Edit -->
+    <string name="review_light_colour">Světlo a barva</string>
+    <string name="review_exposure">Expozice</string>
+    <string name="review_temperature">Teplota</string>
+    <string name="review_tint">Odstín</string>
+    <string name="review_haze">Opar</string>
+    <string name="review_haze_off">Vyp.</string>
+    <string name="review_haze_low">Nízký</string>
+    <string name="review_haze_high">Vysoký</string>
+    <string name="review_scope_corrections">Korekce dalekohledu</string>
+    <string name="review_vignette">Vinětace</string>
+    <string name="review_fringe">Barevný lem</string>
+    <string name="review_detail">Detaily</string>
+    <string name="review_sharpening">Doostření</string>
+    <string name="review_noise">Potlačení šumu</string>
+    <string name="review_crop_straighten">Oříznout a narovnat</string>
+    <string name="review_straighten">Narovnat</string>
+    <string name="review_crop_left">Vlevo</string>
+    <string name="review_crop_right">Vpravo</string>
+    <string name="review_crop_top">Nahoře</string>
+    <string name="review_crop_bottom">Dole</string>
+    <string name="review_reset_all">Obnovit vše</string>
+    <string name="review_saving">Ukládá se…</string>
+    <string name="review_save_failed">Uložení selhalo: %1$s (ref %2$s)</string>
+    <string name="review_revert_failed">Vrácení originálu selhalo: %1$s (ref %2$s)</string>
+    <string name="review_edit_open_failed">Fotku se nepodařilo otevřít k úpravám (ref %1$s).</string>
+    <string name="review_out_of_memory">Na tuto fotku nestačí paměť.</string>
+    <string name="review_write_refused">Galerie nedovolila tuto fotku změnit.</string>
+    <string name="review_changed_elsewhere">Tato fotka byla po úpravě zde změněna v jiné aplikaci. Úpravy začínají od fotky v její současné podobě.</string>
+
+    <!-- Just-taken check -->
+    <string name="review_just_taken_missing">Právě pořízená fotka není v galerii. Kontrola by ji neukázala (ref %1$s).</string>
+</resources>

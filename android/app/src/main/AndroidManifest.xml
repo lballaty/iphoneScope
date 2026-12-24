@@ -3,7 +3,7 @@
   File: android/app/src/main/AndroidManifest.xml
   Description: justScope Android manifest. Camera permission at launch; location only when the user turns on
                "Record location and direction". Photos go to the gallery through MediaStore, which needs no
-               storage permission on Android 10 and later.
+               storage permission on Android 10 and later. Photo read access only for Review's "All photos".
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
 -->
@@ -15,6 +15,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- Review, "All photos" only (asked when chosen): the app reads its own photos without any permission.
+         Android 14+ lets the user allow only some photos (READ_MEDIA_VISUAL_USER_SELECTED). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
         android:allowBackup="false"
