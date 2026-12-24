@@ -1,6 +1,7 @@
 // File: android/app/src/test/java/com/searchingfool/justscope/ReviewModelTest.kt
-// Description: Unit tests of the review module's pure logic (ReviewModel.kt): Recent, sorting and the index after
-//              a delete; reject marks; Compare picking; reading the setup record and location detail back from a
+// Description: Unit tests of the review module's pure logic (ReviewModel.kt): Recent (the iPhone's last-24-hours
+//              rule plus photos JustTaken reported), sorting and the index after a delete; the Info map's zoom,
+//              direction line and offline reason; reject marks; Compare picking; reading the setup record and location detail back from a
 //              photo's XMP (as PhotoSaver/Captions write it, and as the iPhone writes its fields); info formatting;
 //              the 100 % view's regions, including EXIF-rotated photos; the kept original and edit settings
 //              (in a throwaway folder); where an edit starts; the just-taken verdict and log lines.
@@ -28,12 +29,83 @@ class ReviewModelTest {
 
     // ---- Recent, sorting, delete -------------------------------------------------------------------------------
 
-    @Test fun recentIsThisRunPlusReportedPhotos() {
-        val start = 1_000_000L
-        val album = listOf(photo(1, start - 60_000), photo(2, start + 5_000), photo(3, start - 1_000), photo(4, start + 9_000), photo(5, start - 90_000))
-        val r = ReviewRules.recent(album, start, capturedIds = setOf(5L))
-        // 3 was added 1 s before the start (clock slack 2 s); 1 is older and not reported; 5 was reported by JustTaken.
-        assertEquals(listOf(4L, 2L, 3L, 5L), r.map { it.id })
+    @Test fun recentIsLast24HoursAsOnTheIphone() {
+        val now = 10L * 24 * 3600 * 1000
+        val day = ReviewRules.RECENT_WINDOW_MS
+        assertEquals(24 * 3600 * 1000L, day)
+        val other = photo(6, now - 3_600_000).copy(owned = false, relativePath = "DCIM/Camera/")   // another app's photo
+        val list = listOf(
+            photo(1, now - day - 1),             // taken just over 24 h ago: out
+            photo(2, now - day + 1),             // just inside: in
+            photo(3, now - 60_000),              // a minute ago: in
+            photo(4, now - 2 * day, added = now - 1_000),  // imported now but taken two days ago: out (time taken decides)
+            photo(5, now - day),                 // exactly 24 h: out (the iPhone's "creationDate > now - 24 h")
+            other,
+        )
+        val r = ReviewRules.recent(list, now, capturedIds = emptySet())
+        assertEquals(listOf(3L, 6L, 2L), r.map { it.id })
+    }
+
+    @Test fun recentKeepsPhotosJustTakenReportedAndListsEachOnce() {
+        val now = 10L * 24 * 3600 * 1000
+        // 7's recorded time is off by days (wrong clock), but JustTaken reported it after saving; it is also in the
+        // query twice (window match and the reported-id lookup).
+        val reported = photo(7, now - 5 * ReviewRules.RECENT_WINDOW_MS)
+        val r = ReviewRules.recent(listOf(photo(8, now - 1_000), reported, reported), now, capturedIds = setOf(7L))
+        assertEquals(listOf(8L, 7L), r.map { it.id })
+        assertTrue(ReviewRules.recent(emptyList(), now, setOf(7L)).isEmpty())
+    }
+
+    @Test fun recentAndAllPhotosAskForAccessTheAlbumDoesNot() {
+        assertTrue(ReviewSource.RECENT.needsPermission)
+        assertTrue(ReviewSource.LIBRARY.needsPermission)
+        assertFalse(ReviewSource.ALBUM.needsPermission)
+    }
+
+    // ---- Info map ----------------------------------------------------------------------------------------------
+
+    @Test fun mapZoomShowsAbout2KmAcross() {
+        // At the equator, 296 dp wide: 2^z = 156543 * 296 / 2000 -> z about 14.5; at 50 N one step less wide.
+        assertEquals(14.5, ReviewMapRule.zoomFor(0.0, 296.0), 0.05)
+        val z50 = ReviewMapRule.zoomFor(50.0, 296.0)
+        val metres = 156_543.03392 * Math.cos(Math.toRadians(50.0)) / Math.pow(2.0, z50) * 296
+        assertEquals(2000.0, metres, 1.0)
+        assertEquals(19.0, ReviewMapRule.zoomFor(0.0, 1e9), 0.0)    // clamped to what OSM serves
+        assertEquals(2.0, ReviewMapRule.zoomFor(0.0, 1.0, spanM = 1e7), 0.0)
+    }
+
+    @Test fun directionLineGoesTheRecordedWayWithAnArrowHead() {
+        val lat = 50.087; val lon = 14.421
+        val east = ReviewMapRule.destination(lat, lon, 90.0, 1000.0)
+        assertEquals(lat, east.first, 0.001)
+        assertTrue(east.second > lon)
+        val north = ReviewMapRule.destination(lat, lon, 0.0, 1000.0)
+        assertEquals(1000.0 / 111_195.0, north.first - lat, 1e-5)
+        assertEquals(lon, north.second, 1e-9)
+
+        val lines = ReviewMapRule.direction(lat, lon, 0.0)!!
+        assertEquals(3, lines.size)                               // the line and two barbs
+        assertEquals(lat to lon, lines[0][0])
+        val end = lines[0][1]
+        lines.drop(1).forEach { barb ->
+            assertEquals(end, barb[0])
+            assertTrue(barb[1].first < end.first)                // barbs point back towards the position
+        }
+        assertTrue((lines[1][1].second - lon) * (lines[2][1].second - lon) < 0)   // one barb each side of the line
+        assertNull(ReviewMapRule.direction(lat, lon, null))
+        assertNull(ReviewMapRule.direction(lat, lon, Double.NaN))
+    }
+
+    @Test fun mapHeadingFieldsAndOfflineReason() {
+        assertEquals(10.0, ReviewMapRule.heading(mapOf("aimHeadingDeg" to "370"))!!, 1e-9)
+        assertEquals(350.0, ReviewMapRule.heading(mapOf("aimHeadingDeg" to "-10"))!!, 1e-9)
+        assertNull(ReviewMapRule.heading(mapOf("aimHeadingDeg" to "north")))
+        assertNull(ReviewMapRule.heading(emptyMap()))
+        assertTrue(ReviewMapRule.headingIsTrue(mapOf("aimHeadingReference" to "true")))
+        assertFalse(ReviewMapRule.headingIsTrue(mapOf("aimHeadingReference" to "magnetic")))
+        assertEquals(ReviewMapRule.Offline.NO_PERMISSION, ReviewMapRule.offlineReason(false, true))
+        assertEquals(ReviewMapRule.Offline.NO_NETWORK, ReviewMapRule.offlineReason(true, false))
+        assertNull(ReviewMapRule.offlineReason(true, true))
     }
 
     @Test fun sortedNewestFirstThenNewerEntry() {

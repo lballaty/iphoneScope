@@ -1,14 +1,14 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/ReviewRoot.kt
 // Description: The review module's screens (counterpart of the iPhone app's Review/ReviewRootView.swift and
 //              ReviewPhotoView.swift, branch release/build6), fitting a 320 dp wide phone in Czech:
-//              - ReviewRoot: the entry point. A grid of thumbnails from Recent (photos taken since the app was
-//                opened), the justScope album (Pictures/justScope) or All photos (asks for photo access only when
-//                chosen). Tap a photo to open it; "Compare" picks two; rejected photos are marked and
+//              - ReviewRoot: the entry point. A grid of thumbnails from Recent (as the iPhone: photos taken in the
+//                last 24 hours; asks once for photo access, without it only the app's own), the justScope album
+//                (Pictures/justScope) or All photos. Tap a photo to open it; "Compare" picks two; rejected photos are marked and
 //                "Delete rejected (n)" deletes them together (the system asks to confirm). Done closes it.
 //              - The photo view: whole or 100 % (one photo pixel per screen pixel, scrollable, opening on the
 //                centre, decoded region by region so any photo size fits in memory), previous/next by swipe or
 //                buttons, Flag (the gallery's Favourite), Reject (kept by the app), Info (setup record, location
-//                and direction), Delete, Edit, Share, Open in Gallery, Compare with next, Revert to Original.
+//                and direction, with a small OpenStreetMap map, ReviewMap.kt), Delete, Edit, Share, Open in Gallery, Compare with next, Revert to Original.
 //              - Compare: two photos side by side (stacked on a tall screen), each fitted or at 100 %.
 //              Every step logs a "review.*" line (DiagnosticsLog); failures are shown with their log reference.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
@@ -188,14 +188,19 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
 
     LaunchedEffect(source, reload, arrivals) {
         problem = null
-        if (source == ReviewSource.LIBRARY) {
+        if (source.needsPermission) {
             access = lib.libraryAccess()
             if (access == ReviewAccess.NOT_ALLOWED) {
+                // Asked once, as the iPhone asks when Review first opens; the answer reloads the list.
                 val prefs = context.getSharedPreferences("review", android.content.Context.MODE_PRIVATE)
                 if (!prefs.getBoolean("askedLibrary", false)) {
                     prefs.edit().putBoolean("askedLibrary", true).apply()
                     askAccess.launch(ReviewLibrary.libraryPermissions())
                 }
+            }
+        }
+        if (source == ReviewSource.LIBRARY) {
+            if (access == ReviewAccess.NOT_ALLOWED) {
                 photos = emptyList(); loaded = true
                 DiagnosticsLog.warn("review.open", mapOf("source" to source.logName, "photos" to 0, "access" to access.name))
                 return@LaunchedEffect
@@ -439,6 +444,13 @@ private fun BrowserScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.review_limited_access), color = ReviewGrey, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 BarTextButton(stringResource(R.string.review_choose_photos), "review-choose-photos", onClick = onAllowAccess)
+            }
+        }
+        // Recent without the photo permission: only the app's own photos (the iPhone would show the whole library's).
+        if (source == ReviewSource.RECENT && access == ReviewAccess.NOT_ALLOWED) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("review-recent-own-only"), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.review_recent_own_only), color = ReviewGrey, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                BarTextButton(stringResource(R.string.review_allow_access), "review-recent-allow", onClick = onAllowAccess)
             }
         }
         if (problem != null) {
@@ -818,6 +830,8 @@ private fun InfoSheet(lib: ReviewLibrary, p: ReviewPhoto, onDone: () -> Unit) {
                 i.position?.let { pos ->
                     InfoRow(stringResource(R.string.review_position), ReviewFormat.position(pos, locale), "review-info-position")
                     pos.altitudeM?.let { InfoRow(stringResource(R.string.review_altitude), stringResource(R.string.review_altitude_m, ReviewFormat.fixed(it, 0, locale))) }
+                    // The small map, as the iPhone's (tiles load only now, while Info is open).
+                    ReviewInfoMap(p.id, pos, p.takenMs, geo)
                 }
                 heading?.let {
                     InfoRow(stringResource(R.string.review_direction), stringResource(

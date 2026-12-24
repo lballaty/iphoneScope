@@ -19,7 +19,8 @@
     <string name="review_pick_one_more">Pick one more photo</string>
     <string name="review_pick_two">Pick two photos to compare</string>
     <string name="review_no_photos">No photos</string>
-    <string name="review_empty_recent">No photos taken since justScope was opened.</string>
+    <string name="review_empty_recent">No photos taken in the last 24 hours.</string>
+    <string name="review_recent_own_only">Only justScope\'s photos. Allow access to see all recent photos.</string>
     <string name="review_empty_album">The justScope folder (Pictures/justScope) has no photos.</string>
     <string name="review_empty_library">The gallery has no photos.</string>
     <string name="review_no_access">No access to photos</string>
@@ -77,6 +78,9 @@
     <string name="review_elevation_down">%1$s° down</string>
     <string name="review_show_map">Show on map</string>
     <string name="review_no_location">This photo carries no location.</string>
+    <string name="review_map_offline">No map without an internet connection.</string>
+    <string name="review_map_attribution">© OpenStreetMap contributors</string>
+    <string name="review_map_direction">Line: where the camera pointed</string>
     <string name="review_info_failed">The photo\'s details couldn\'t be read (ref %1$s).</string>
 
     <!-- Edit -->

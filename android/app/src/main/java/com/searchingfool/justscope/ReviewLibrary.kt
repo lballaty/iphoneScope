@@ -1,9 +1,11 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/ReviewLibrary.kt
 // Description: The review module's gallery layer (counterpart of the iPhone app's Review/ReviewPhotoLibrary.swift,
 //              branch release/build6), on MediaStore:
-//              - the three sources: Recent (photos taken since the app was opened), the app's own folder
-//                Pictures/justScope (readable without any permission: the app's own items) and the whole library
-//                (READ_MEDIA_IMAGES, or the photos the user picked on Android 14+; READ_EXTERNAL_STORAGE on 11-12);
+//              - the three sources: Recent (as the iPhone: every gallery photo taken in the last 24 hours, plus
+//                the photos JustTaken reported; only the app's own without the photo permission), the app's own
+//                folder Pictures/justScope (readable without any permission: the app's own items) and the whole
+//                library (READ_MEDIA_IMAGES, or the photos the user picked on Android 14+; READ_EXTERNAL_STORAGE
+//                on 11-12);
 //              - thumbnails, the photo fitted to the screen, and a region decoder for the 100 % view;
 //              - flag (MediaStore IS_FAVORITE; the system asks for photos of other apps), reject (kept by the app in
 //                SharedPreferences), delete (always through the system's confirmation);
@@ -13,6 +15,8 @@
 //              timings, never coordinates or user-typed names.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
 // Created: 2026-12-24
+// Last Updated: 2026-12-24 by Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review): Recent = the
+//               iPhone's last-24-hours rule over the whole gallery
 
 package com.searchingfool.justscope
 
@@ -40,11 +44,8 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.IOException
 import java.util.Collections
 
-/** This app run: when it started, and the photos the camera reported after saving (JustTaken). */
+/** This app run: the photos the camera reported after saving (JustTaken), always part of Recent. */
 object ReviewSession {
-    /** Wall-clock time the app process started (epoch ms). */
-    val startMs: Long = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
-
     val capturedIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
 
     private val _arrivals = MutableStateFlow(0)
@@ -106,8 +107,15 @@ class ReviewLibrary(private val context: Context) {
         val list = when (source) {
             ReviewSource.LIBRARY -> ReviewRules.sorted(query(null, null))
             ReviewSource.ALBUM -> ReviewRules.sorted(queryAlbum())
-            ReviewSource.RECENT -> ReviewRules.recent(queryAlbum() + queryIds(ReviewSession.capturedIds), ReviewSession.startMs,
-                ReviewSession.capturedIds.toSet()).distinctBy { it.id }
+            ReviewSource.RECENT -> {
+                // The whole gallery (only the app's own photos without the photo permission), last 24 hours. The
+                // query is wide (taken or added in the window) and the rule decides by the time taken.
+                val now = System.currentTimeMillis()
+                val since = now - ReviewRules.RECENT_WINDOW_MS
+                val captured = ReviewSession.capturedIds.toSet()
+                ReviewRules.recent(query("${MediaStore.Images.Media.DATE_TAKEN} > ? OR ${MediaStore.Images.Media.DATE_ADDED} > ?",
+                    arrayOf(since.toString(), (since / 1000).toString())) + queryIds(captured), now, captured)
+            }
         }
         val newest = list.firstOrNull()?.let { "${(System.currentTimeMillis() - it.takenMs) / 1000} s ago" } ?: "none"
         DiagnosticsLog.info("review.open", mapOf("source" to source.logName, "photos" to list.size, "newest_taken" to newest,

@@ -2,8 +2,10 @@
 // Description: Pure logic of the review module (counterpart of the iPhone app's Review/ReviewRouting.swift and
 //              the non-PhotoKit parts of ReviewPhotoLibrary.swift, branch release/build6), unit-tested on the JVM
 //              (ReviewModelTest):
-//              - ReviewSource and the "Recent" rule (photos taken since the app was opened, plus any photo the
-//                camera reported after saving);
+//              - ReviewSource and the "Recent" rule (as the iPhone: every photo taken in the last 24 hours, plus
+//                any photo the camera reported after saving);
+//              - ReviewMapRule: the Info map's zoom (2 km across, as the iPhone), the direction line and arrow
+//                from the recorded heading, and when the map cannot load tiles;
 //              - RejectStore (reject marks, kept by the app) and ComparePick (Compare picks two photos);
 //              - ReviewMetadata: the setup record and location detail a photo carries (XMP dc:description and the
 //                justscope: fields, the setup JSON as rows), read from the JPEG's APP segments;
@@ -14,6 +16,8 @@
 //              - JustTakenRule: the "a photo just taken must already be there" verdict and log lines.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
 // Created: 2026-12-24
+// Last Updated: 2026-12-24 by Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review): Recent = the
+//               iPhone's last-24-hours rule; ReviewMapRule for the Info map
 
 package com.searchingfool.justscope
 
@@ -27,8 +31,12 @@ import java.util.Locale
 enum class ReviewSource(val logName: String) {
     RECENT("Recent"), ALBUM("justScope album"), LIBRARY("All photos");
 
-    /** Whether this source needs the photo permission (the app sees its own photos without it). */
-    val needsPermission get() = this == LIBRARY
+    /**
+     * Whether this source shows other apps' photos, so the photo permission is asked for when it opens (as the
+     * iPhone asks on opening any source). Without it the app still sees its own photos: Recent then shows only
+     * those, All photos shows the "no access" message.
+     */
+    val needsPermission get() = this != ALBUM
 
     companion object {
         /** The app's own folder in the gallery (MediaStore RELATIVE_PATH, as PhotoSaver writes it). */
@@ -64,12 +72,17 @@ data class ReviewPhoto(
 }
 
 object ReviewRules {
+    /** "Recent" covers photos taken in the last 24 hours (the iPhone's ReviewSource.recentWindow). */
+    const val RECENT_WINDOW_MS = 24 * 3600 * 1000L
+
     /**
-     * "Recent": photos in the app's folder added since the app was opened ([sessionStartMs], with 2 s slack for
-     * the clock), plus photos the camera reported after saving ([capturedIds]), newest first.
+     * "Recent", as on the iPhone (ReviewPhotoLibrary.open(.recent): every photo of the library whose creation date
+     * is later than 24 hours ago, whichever app or device took it, newest first): [candidates] taken after
+     * [nowMs] - 24 h, plus any photo the camera reported after saving ([capturedIds], JustTaken), so a just-taken
+     * photo is there even when its recorded time is off. Each photo once, newest first.
      */
-    fun recent(album: List<ReviewPhoto>, sessionStartMs: Long, capturedIds: Set<Long>): List<ReviewPhoto> =
-        album.filter { it.addedMs >= sessionStartMs - 2_000 || it.id in capturedIds }.sortedByDescending { it.takenMs }
+    fun recent(candidates: List<ReviewPhoto>, nowMs: Long, capturedIds: Set<Long>): List<ReviewPhoto> =
+        sorted(candidates.filter { it.takenMs > nowMs - RECENT_WINDOW_MS || it.id in capturedIds }.distinctBy { it.id })
 
     /** Newest first; equal times by the newer gallery entry. */
     fun sorted(list: List<ReviewPhoto>): List<ReviewPhoto> =
@@ -264,6 +277,76 @@ object ReviewFormat {
     /** A recorded number field ("123.4") shown with [decimals] decimals in the phone's format; the text itself if not a number. */
     fun field(v: String?, decimals: Int, locale: Locale = Locale.getDefault()): String? =
         v?.let { s -> s.toDoubleOrNull()?.let { fixed(it, decimals, locale) } ?: s }
+}
+
+/**
+ * The small map in Info (the iPhone shows a 2 km x 2 km MapKit region around the photo with a marker): its zoom,
+ * the direction line drawn from the position when the photo recorded where it pointed, and whether tiles are
+ * loaded. Pure, so it is unit-tested; ReviewMap.kt draws it with osmdroid.
+ */
+object ReviewMapRule {
+    /** The span shown across the map, as on the iPhone (latitudinalMeters/longitudinalMeters 2000). */
+    const val SPAN_M = 2000.0
+    /** The direction line's length: well inside the half span, so its arrow head is on the map. */
+    const val DIRECTION_M = 700.0
+    private const val EARTH_R = 6_371_008.8
+    /** Metres per 256-px tile pixel at zoom 0 on the equator (Web Mercator). */
+    private const val M_PER_PX_Z0 = 156_543.033_92
+
+    /**
+     * The zoom at which [spanM] fills [widthDp] at [latitude] (osmdroid scales tiles to dp, so a tile is 256 dp),
+     * kept within the zooms OpenStreetMap serves (2..19).
+     */
+    fun zoomFor(latitude: Double, widthDp: Double, spanM: Double = SPAN_M): Double {
+        val cos = kotlin.math.cos(Math.toRadians(latitude.coerceIn(-85.0, 85.0)))
+        val z = kotlin.math.ln(M_PER_PX_Z0 * cos * widthDp.coerceAtLeast(1.0) / spanM) / kotlin.math.ln(2.0)
+        return z.coerceIn(2.0, 19.0)
+    }
+
+    /** The point [distanceM] from ([lat], [lon]) along the true bearing [bearingDeg] (great circle). */
+    fun destination(lat: Double, lon: Double, bearingDeg: Double, distanceM: Double): Pair<Double, Double> {
+        val d = distanceM / EARTH_R
+        val b = Math.toRadians(bearingDeg)
+        val p1 = Math.toRadians(lat); val l1 = Math.toRadians(lon)
+        val p2 = kotlin.math.asin(kotlin.math.sin(p1) * kotlin.math.cos(d) + kotlin.math.cos(p1) * kotlin.math.sin(d) * kotlin.math.cos(b))
+        val l2 = l1 + kotlin.math.atan2(kotlin.math.sin(b) * kotlin.math.sin(d) * kotlin.math.cos(p1),
+            kotlin.math.cos(d) - kotlin.math.sin(p1) * kotlin.math.sin(p2))
+        val lonDeg = (Math.toDegrees(l2) + 540.0) % 360.0 - 180.0
+        return Math.toDegrees(p2) to lonDeg
+    }
+
+    /**
+     * The direction drawn on the map: the line from the position to its end, then the arrow head's two barbs
+     * (each a line from the end back towards the position, 25 degrees off the line). Null without a heading.
+     * [headingDeg] must already be true north (ReviewMap turns a magnetic heading into true with the declination).
+     */
+    fun direction(lat: Double, lon: Double, headingDeg: Double?, lengthM: Double = DIRECTION_M): List<List<Pair<Double, Double>>>? {
+        if (headingDeg == null || !headingDeg.isFinite()) return null
+        val end = destination(lat, lon, headingDeg, lengthM)
+        val back = (headingDeg + 180.0) % 360.0
+        val barb = lengthM * 0.22
+        return listOf(
+            listOf(lat to lon, end),
+            listOf(end, destination(end.first, end.second, back - 25.0, barb)),
+            listOf(end, destination(end.first, end.second, back + 25.0, barb)),
+        )
+    }
+
+    /** The recorded heading (justscope:aimHeadingDeg), null when absent or not a number. */
+    fun heading(geoFields: Map<String, String>): Double? =
+        geoFields["aimHeadingDeg"]?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { ((it % 360.0) + 360.0) % 360.0 }
+
+    /** Whether the heading was recorded against true north (else magnetic: the map then needs the declination). */
+    fun headingIsTrue(geoFields: Map<String, String>) = geoFields["aimHeadingReference"] == "true"
+
+    /** Why the map is not shown, or null when it is (tiles need the internet permission and a network). */
+    enum class Offline { NO_PERMISSION, NO_NETWORK }
+
+    fun offlineReason(internetAllowed: Boolean, networkUp: Boolean): Offline? = when {
+        !internetAllowed -> Offline.NO_PERMISSION
+        !networkUp -> Offline.NO_NETWORK
+        else -> null
+    }
 }
 
 /** A pixel rectangle [l, t, r, b) (own class: android.graphics.Rect is a stub in JVM tests). */

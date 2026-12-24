@@ -77,6 +77,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Review's Info map (the iPhone uses MapKit): OpenStreetMap tiles, Apache 2.0, no API key (ReviewMap.kt).
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (Android's copy is a stub off-device): camera profiles are parsed with it.
