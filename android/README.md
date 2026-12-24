@@ -19,7 +19,7 @@ The same features as the iPhone app's camera, described in the main [README](../
 - **Shoot:** Single, Burst (5–30, keep 1–10 or all, high-speed burst from live frames), Stack (12 frames, 9 combined), Video (up to 1920 px, stabilization), RAW (DNG) too, Fast shutter, Pre-capture, Repeat with timelapse, motion trigger (Low / Med / High, Armed), timer 2/5/10 s and Steady.
 - **Screen:** loupe 4× (drag, double-tap, overview), full screen, grid, exposure warnings (histogram, blown areas), shake dot, night mode, screen off, phone warnings (heat, battery, storage), last-photo review (Fit / Centre 100%).
 - **Setups:** framings and configurations, the Action preset, setup caption in each photo (EXIF and UTF-8 XMP).
-- **Location and direction** (Setups › Location, off by default; asks for location once): GPS position and altitude, the compass direction the scope points (true north, or magnetic without location access) and its angle above the horizon, in each photo (EXIF GPS and XMP), RAW (DNG position) and video (MP4 location). Coordinates are never written to the log.
+- **Location and direction** (Setups › Location, off by default; asks for location once): GPS position and altitude, the compass direction the scope points (true north, or magnetic without location access) and its angle above the horizon, in each photo (EXIF GPS and XMP), RAW (DNG position) and video (MP4 location). Coordinates are never written to the log. **Calibrate aim…** (after each mounting): aim the scope at a landmark and enter its bearing from a map (or leave it empty and aim the scope level, tilt only); from then on the **scope's** direction and angle are recorded instead of the phone camera's, which matters when the phone sits at an angle to the scope (angled eyepiece). Each photo records whose aim it is and how it was calibrated.
 - **Diagnostics:** always-on log; Send diagnostics shares the log and a camera report (every camera characteristic of the phone).
 
 Not yet: the **remote** (another phone or tablet controlling this one: it needs a new Wi-Fi link that the iPhone app must speak too), the **Review** module (browse, flag, compare, edit), and **Siri/Shortcuts** (iPhone only). Videos carry their position but not the scope's direction (Android's video recorder has no field for it).
@@ -61,7 +61,7 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. It is signed with the de
 
 | Tool | What it does |
 |---|---|
-| `tools/emulator_ui_test.py` | End-to-end emulator test (76 checks) |
+| `tools/emulator_ui_test.py` | End-to-end emulator test (83 checks) |
 | `tools/load_camera_profile.sh` | Load or clear a camera profile |
 | `tools/make-scope-scene.py` | Outdoor through-the-scope test picture |
 | `tools/emulator_scene.py` | Turn the emulator's camera (gRPC); posters do not show on emulator 37.3 |

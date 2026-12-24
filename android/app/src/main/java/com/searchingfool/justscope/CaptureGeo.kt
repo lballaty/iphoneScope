@@ -45,6 +45,8 @@ data class GeoAim(
     /** Compass calibration: high, medium, low, uncalibrated. */
     val headingCalibration: String? = null,
     val timeMs: Long,
+    /** Whose axis: the scope's (aim calibrated after mounting, see ScopeAim) or, uncalibrated, the phone camera's. */
+    val scopeCalibration: AimCalibration? = null,
 )
 
 data class CaptureGeo(
@@ -171,7 +173,8 @@ data class CaptureGeo(
                 if (p.altitudeM != null) fmt(", GPS altitude ±%.0f m", p.verticalAccuracyM ?: 0.0) else ", no GPS altitude")
         }
         aim?.let { a ->
-            parts += fmt("aim %.1f° %s", abs(a.elevationDeg), if (a.elevationDeg >= 0) "up" else "down")
+            parts += fmt("%s %.1f° %s", a.scopeCalibration?.let { "scope aim (calibrated, ${it.method})" } ?: "aim (phone camera, not calibrated)",
+                abs(a.elevationDeg), if (a.elevationDeg >= 0) "up" else "down")
             a.headingDeg?.let { h ->
                 parts += fmt("direction %.0f° %s (%s calibration)", h, if (a.headingReference == "T") "true" else "magnetic",
                     a.headingCalibration ?: "?")
@@ -223,6 +226,17 @@ data class CaptureGeo(
                 a.headingCalibration?.let { f += "aimHeadingCalibration" to it }
             }
             f += "aimTime" to iso(a.timeMs)
+            // Whose axis the aim is: the scope's after a calibration on this mounting, else the phone camera's.
+            val c = a.scopeCalibration
+            f += "aimSource" to if (c != null) "scope" else "phone camera"
+            if (c != null) {
+                f += "aimCalibrationMethod" to c.method
+                f += "aimCalibrationTime" to iso(c.timeMs)
+                c.bearingDeg?.let { f += "aimCalibrationBearingDeg" to number(it) }
+                f += "aimCalibrationElevationDeg" to number(c.elevationDeg)
+                f += "aimCalibrationNorth" to if (c.trueNorth) "true" else "magnetic"
+                f += "aimCameraToScopeDeg" to number(Math.round(c.offsetDeg * 10) / 10.0)
+            }
         }
         return f
     }

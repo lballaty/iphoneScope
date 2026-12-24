@@ -1,0 +1,107 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/ScopeAim.kt
+// Description: Scope-aim calibration for "Record location and direction" (operator 2026-12-24: the phone must be
+//              calibrated after each mounting, because the phone can sit at an angle to the scope's main lens,
+//              e.g. on a scope with an angled eyepiece). Once clamped, the scope's axis is a fixed direction in
+//              the phone's own frame, so one sighting finds it:
+//              - landmark: the scope aimed at a landmark of known bearing (from a map) and angle above the horizon;
+//              - level: the scope aimed level, tilt only (its compass direction taken as the phone camera's).
+//              The axis (unit vector in the phone's frame) is averaged over the last second of orientation
+//              readings, kept until recalibrated or cleared, and turned back into the scope's direction for each
+//              photo. Pure Kotlin (unit-tested in ScopeAimTest). Rotation matrices are Android's
+//              (SensorManager.getRotationMatrix*, row-major, phone frame → world frame east/north/up).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import org.json.JSONObject
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** The scope's axis in the phone's frame, and how and when it was found. */
+data class AimCalibration(
+    val x: Double, val y: Double, val z: Double,
+    val timeMs: Long,
+    /** "landmark" or "level". */
+    val method: String,
+    /** The landmark's bearing as entered (true north), null for "level". */
+    val bearingDeg: Double?,
+    val elevationDeg: Double,
+    /** Angle between the phone camera's axis and the scope's axis (degrees). */
+    val offsetDeg: Double,
+    /** False when the bearing had to be taken as magnetic (no position for the declination). */
+    val trueNorth: Boolean = true,
+) {
+    fun toJson(): String = JSONObject().put("x", x).put("y", y).put("z", z).put("timeMs", timeMs).put("method", method)
+        .put("bearingDeg", bearingDeg ?: JSONObject.NULL).put("elevationDeg", elevationDeg).put("offsetDeg", offsetDeg)
+        .put("trueNorth", trueNorth).toString()
+
+    companion object {
+        fun fromJson(s: String?): AimCalibration? = try {
+            s?.let { JSONObject(it) }?.let { o ->
+                AimCalibration(o.getDouble("x"), o.getDouble("y"), o.getDouble("z"), o.getLong("timeMs"), o.getString("method"),
+                    if (o.isNull("bearingDeg")) null else o.getDouble("bearingDeg"), o.getDouble("elevationDeg"),
+                    o.getDouble("offsetDeg"), o.optBoolean("trueNorth", true))
+            }
+        } catch (_: Exception) { null }
+    }
+}
+
+object ScopeAim {
+    /** Unit direction (east, north, up) for a compass bearing and an angle above the horizon. */
+    fun worldDirection(bearingDeg: Double, elevationDeg: Double): DoubleArray {
+        val b = Math.toRadians(bearingDeg); val e = Math.toRadians(elevationDeg)
+        return doubleArrayOf(sin(b) * cos(e), cos(b) * cos(e), sin(e))
+    }
+
+    /** Elevation and bearing (0–360) of a world direction. */
+    fun angles(w: DoubleArray): Pair<Double, Double> {
+        val n = norm(w)
+        return Math.toDegrees(asin((w[2] / n).coerceIn(-1.0, 1.0))) to
+            CaptureGeo.normalisedDegrees(Math.toDegrees(atan2(w[0], w[1])))
+    }
+
+    /** World → phone frame (Rᵀ·w). */
+    fun toPhone(r: DoubleArray, w: DoubleArray) = DoubleArray(3) { i -> r[i] * w[0] + r[3 + i] * w[1] + r[6 + i] * w[2] }
+
+    /** Phone frame → world (R·v). */
+    fun toWorld(r: DoubleArray, v: DoubleArray) = DoubleArray(3) { i -> r[3 * i] * v[0] + r[3 * i + 1] * v[1] + r[3 * i + 2] * v[2] }
+
+    private fun norm(v: DoubleArray) = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+
+    /** The phone camera looks along the phone's −z. */
+    val CAMERA = doubleArrayOf(0.0, 0.0, -1.0)
+
+    /**
+     * The scope's axis in the phone's frame, averaged over [samples] (rotation matrices taken while the scope was
+     * held on the target). [magneticBearingDeg] is the target's bearing against magnetic north (the sensor's
+     * north); null calibrates the tilt only, taking each sample's camera bearing as the scope's.
+     * Null when there are no samples or they disagree too much (the scope moved).
+     */
+    fun calibrate(samples: List<DoubleArray>, magneticBearingDeg: Double?, elevationDeg: Double): DoubleArray? {
+        if (samples.isEmpty()) return null
+        val sum = DoubleArray(3)
+        val each = samples.map { r ->
+            val bearing = magneticBearingDeg ?: angles(toWorld(r, CAMERA)).second
+            toPhone(r, worldDirection(bearing, elevationDeg))
+        }
+        each.forEach { v -> for (i in 0..2) sum[i] += v[i] }
+        val n = norm(sum)
+        if (n < 1e-9) return null
+        val mean = DoubleArray(3) { sum[it] / n }
+        // Held still: every sample within 3° of the mean.
+        if (each.any { angleBetween(it, mean) > 3.0 }) return null
+        return mean
+    }
+
+    fun angleBetween(a: DoubleArray, b: DoubleArray): Double =
+        Math.toDegrees(acos(((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (norm(a) * norm(b))).coerceIn(-1.0, 1.0)))
+
+    /** The scope's elevation and magnetic bearing now, from the phone's rotation matrix [r]. */
+    fun scopeAngles(r: DoubleArray, c: AimCalibration): Pair<Double, Double> =
+        angles(toWorld(r, doubleArrayOf(c.x, c.y, c.z)))
+}

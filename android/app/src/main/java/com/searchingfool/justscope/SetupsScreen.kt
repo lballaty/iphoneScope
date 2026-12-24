@@ -98,6 +98,9 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
     val m by c.setups.collectAsStateWithLifecycle()
     val ui by c.state.collectAsStateWithLifecycle()
     val geoStatus by c.geo.status.collectAsStateWithLifecycle()
+    val aimCal by c.geo.aimCalibration.collectAsStateWithLifecycle()
+    var calibrating by remember { mutableStateOf(false) }
+    var aimMessage by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -209,8 +212,37 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
                         android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
+            // Scope aim: calibrated after each mounting (the phone can sit at an angle to the scope, e.g. on an
+            // angled eyepiece); until then the phone camera's direction is recorded.
+            val cal = aimCal
+            Text(if (cal == null) stringResource(R.string.aim_not_calibrated)
+                else stringResource(R.string.aim_calibrated,
+                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(cal.timeMs)),
+                    if (cal.method == "level") stringResource(R.string.aim_method_level)
+                    else stringResource(R.string.aim_method_landmark, CaptureGeo.number(cal.bearingDeg ?: 0.0)),
+                    "%.0f".format(cal.offsetDeg)),
+                color = if (cal == null) Color(0xFFFFB74D) else Color(0xFF7CD67C), fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp).testTag("aim-status"))
+            aimMessage?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.testTag("aim-message")) }
+            Row {
+                SheetButton(stringResource(R.string.calibrate_aim), "aim-calibrate") { aimMessage = null; calibrating = true }
+                if (cal != null) SheetButton(stringResource(R.string.clear_calibration), "aim-clear") { c.geo.clearAimCalibration() }
+            }
         }
         Text(stringResource(R.string.location_note), color = SheetDim, fontSize = 12.sp)
+    }
+
+    if (calibrating) {
+        val failedNoReadings = stringResource(R.string.aim_calibrate_failed)
+        val failedMoved = stringResource(R.string.aim_calibrate_moved)
+        AimDialog(onDismiss = { calibrating = false }) { bearing, elevation ->
+            calibrating = false
+            aimMessage = when (c.geo.calibrateAim(bearing, elevation)) {
+                GeoSource.CalibrateResult.OK -> null
+                GeoSource.CalibrateResult.NO_READINGS -> failedNoReadings
+                GeoSource.CalibrateResult.MOVED -> failedMoved
+            }
+        }
     }
 
     when (val d = dialog) {
@@ -253,6 +285,38 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit = {
             modifier = Modifier.testTag("name-field")) },
         confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onOk(text.trim()) }, modifier = Modifier.testTag("name-ok")) {
             Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** Number as typed, with a comma or a point (Czech uses a comma); null if empty or not a number. */
+internal fun parseDegrees(s: String): Double? = s.trim().replace(',', '.').takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+
+/**
+ * Scope-aim calibration: the steps, the landmark's bearing (empty: tilt only, scope level) and its angle above the
+ * horizon. The readings of the second before "Calibrate" are used, so the scope is held on the target meanwhile.
+ */
+@Composable
+private fun AimDialog(onDismiss: () -> Unit, onCalibrate: (Double?, Double) -> Unit) {
+    var bearing by remember { mutableStateOf("") }
+    var elevation by remember { mutableStateOf("0") }
+    val b = parseDegrees(bearing)
+    val e = parseDegrees(elevation)
+    val valid = (bearing.isBlank() || (b != null && b >= 0 && b <= 360)) && e != null && e >= -90 && e <= 90
+    AlertDialog(onDismissRequest = onDismiss, modifier = dialogTags, title = { Text(stringResource(R.string.calibrate_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.calibrate_steps), fontSize = 13.sp)
+                OutlinedTextField(bearing, { bearing = it }, label = { Text(stringResource(R.string.bearing_field)) }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    modifier = Modifier.padding(top = 8.dp).testTag("aim-bearing"))
+                OutlinedTextField(elevation, { elevation = it }, label = { Text(stringResource(R.string.elevation_field)) }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    modifier = Modifier.padding(top = 4.dp).testTag("aim-elevation"))
+                if (!valid) Text(stringResource(R.string.aim_invalid), color = Color(0xFFD32F2F), fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (valid) onCalibrate(b, e!!) }, enabled = valid, modifier = Modifier.testTag("aim-ok")) {
+            Text(stringResource(R.string.calibrate)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
 

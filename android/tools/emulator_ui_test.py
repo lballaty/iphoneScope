@@ -423,6 +423,8 @@ def location_checks(d):
     d.check("photo's XMP has the location detail", "GpsHorizontalAccuracyM" in exif or "GpsFixTime" in exif,
             ", ".join(k for k in exif if k[:3] in ("Gps", "Aim")))
     print("   aim recorded:", "aim" in text, "| direction:", exif.get("GPSImgDirection"), exif.get("GPSImgDirectionRef"), flush=True)
+    d.check("uncalibrated: the phone camera's aim is recorded", exif.get("AimSource") == "phone camera", str(exif.get("AimSource")))
+    aim_checks(d, camera_bearing=exif.get("GPSImgDirection"), camera_elevation=exif.get("AimElevationDeg"))
 
     # Revoked (the system restarts the app): no position, the photo is still saved, the status says why.
     d.shell(f"pm revoke {PKG} android.permission.ACCESS_FINE_LOCATION")
@@ -441,6 +443,64 @@ def location_checks(d):
     s = d.last_seq(); d.tap("record-location"); d.wait_event("setups.record_location", 5, after_seq=s)
     d.tap("setups-done"); time.sleep(0.5)
     d.tap("timer-4")
+
+
+def set_field(d, tag, text):
+    """Replaces the text of a dialog field."""
+    d.tap(tag); d.shell("input keyevent KEYCODE_MOVE_END")
+    for _ in range(6):
+        d.shell("input keyevent KEYCODE_DEL")
+    if text:
+        d.shell(f"input text {text}")
+
+
+def angle_diff(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def aim_checks(d, camera_bearing, camera_elevation):
+    """Scope-aim calibration, phone held still: on a landmark (bearing 120°, 5° up), then level (tilt only), then cleared."""
+    def calibrate(bearing, elevation):
+        d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "aim-calibrate")
+        s = d.last_seq(); d.tap("aim-calibrate"); time.sleep(0.6)
+        set_field(d, "aim-bearing", bearing); set_field(d, "aim-elevation", elevation)
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.3)   # keyboard away
+        if not d.find("aim-ok"):
+            d.check("calibration dialog still open", False)
+        d.tap("aim-ok")
+        ev = d.wait_event("aim.calibrated", 5, after_seq=s)
+        time.sleep(0.5); scroll_to(d, "aim-status")
+        return ev
+
+    def photo():
+        s = d.last_seq(); d.tap("shutter")
+        d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
+        return latest_photo_exif(d, "aim-photo.jpg")
+
+    ev = calibrate("120", "5")
+    d.check("calibrating on a landmark", ev and ev["details"].get("method") == "landmark", json.dumps(ev.get("details")) if ev else "")
+    d.check("status says the aim is calibrated", d.has_text("Scope aim calibrated"))
+    d.screenshot("21-aim-calibrated")
+    d.tap("setups-done"); time.sleep(0.4)
+    x = photo()
+    d.check("calibrated: the scope's direction and angle are recorded",
+            x.get("AimSource") == "scope" and x.get("GPSImgDirection") is not None and angle_diff(x["GPSImgDirection"], 120) < 1.0
+            and abs(x.get("AimElevationDeg", 99) - 5) < 1.0,
+            f"source {x.get('AimSource')} direction {x.get('GPSImgDirection')} elevation {x.get('AimElevationDeg')} "
+            f"camera→scope {x.get('AimCameraToScopeDeg')}°")
+
+    ev = calibrate("", "0")
+    d.check("calibrating level (tilt only)", ev and ev["details"].get("method") == "level", json.dumps(ev.get("details")) if ev else "")
+    d.tap("setups-done"); time.sleep(0.4)
+    x = photo()
+    d.check("level: scope level, direction from the phone camera",
+            x.get("AimSource") == "scope" and abs(x.get("AimElevationDeg", 99)) < 1.0
+            and camera_bearing is not None and angle_diff(x.get("GPSImgDirection", 999), camera_bearing) < 2.0,
+            f"elevation {x.get('AimElevationDeg')} (camera {camera_elevation}) direction {x.get('GPSImgDirection')} (camera {camera_bearing})")
+
+    d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "aim-clear"); d.tap("aim-clear"); time.sleep(0.4)
+    d.check("cleared: back to the phone camera", d.has_text("Scope aim not calibrated"))
+    d.tap("setups-done"); time.sleep(0.4)
 
 
 def main():

@@ -48,9 +48,15 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     private var loggedFirstFix = false
     private var loggedClockGap = false
 
-    // Latest attitude: the rotation matrix's third column (camera axis), its time and the compass calibration.
+    // Latest attitude: the phone's rotation matrix (phone → world), its time and the compass calibration; and the
+    // last second of them, for calibrating the scope's aim.
     @Volatile private var axis: DoubleArray? = null
     @Volatile private var axisMs = 0L
+    private val recent = ArrayDeque<Pair<Long, DoubleArray>>()
+
+    /** The scope's axis in the phone's frame, found after mounting (ScopeAim); null: the phone camera's is recorded. */
+    private val _aimCalibration = MutableStateFlow(AimCalibration.fromJson(prefs.getString("aimCalibration", null)))
+    val aimCalibration: StateFlow<AimCalibration?> = _aimCalibration
     @Volatile private var calibration = "uncalibrated"
     private val gravity = FloatArray(3); private val geomag = FloatArray(3)
     private var haveGravity = false; private var haveGeomag = false
@@ -211,9 +217,66 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             }
             else -> return
         }
-        axis = doubleArrayOf(r[2].toDouble(), r[5].toDouble(), r[8].toDouble())
-        axisMs = System.currentTimeMillis()
+        val m = DoubleArray(9) { r[it].toDouble() }
+        val now = System.currentTimeMillis()
+        axis = m
+        axisMs = now
+        synchronized(recent) {
+            recent.addLast(now to m)
+            while (recent.isNotEmpty() && now - recent.first().first > 1000) recent.removeFirst()
+        }
     }
+
+    enum class CalibrateResult { OK, NO_READINGS, MOVED }
+
+    /**
+     * Calibrates the scope's aim from the last second of readings: the scope held on a landmark at [bearingTrueDeg]
+     * (from a map, true north) and [elevationDeg] above the horizon, or level when [bearingTrueDeg] is null
+     * (tilt only). The map bearing is turned into the sensor's magnetic one with the declination at the current
+     * (or last known) position; without one it is taken as magnetic, and that is recorded.
+     */
+    fun calibrateAim(bearingTrueDeg: Double?, elevationDeg: Double): CalibrateResult {
+        val samples = synchronized(recent) {
+            val now = System.currentTimeMillis()
+            recent.filter { now - it.first <= 1000 }.map { it.second }
+        }
+        if (samples.isEmpty()) {
+            DiagnosticsLog.warn("aim.calibrate_failed", mapOf("reason" to "no orientation readings", "running" to running))
+            return CalibrateResult.NO_READINGS
+        }
+        var trueNorth = true
+        val magnetic = bearingTrueDeg?.let { b ->
+            val p = cache.current().first ?: lastKnown()
+            if (p == null) { trueNorth = false; b }
+            else b - GeomagneticField(p.latitude.toFloat(), p.longitude.toFloat(), (p.altitudeM ?: 0.0).toFloat(), System.currentTimeMillis()).declination
+        }
+        val v = ScopeAim.calibrate(samples, magnetic, elevationDeg)
+        if (v == null) {
+            DiagnosticsLog.warn("aim.calibrate_failed", mapOf("reason" to "scope moved during the second of readings", "samples" to samples.size))
+            return CalibrateResult.MOVED
+        }
+        val c = AimCalibration(v[0], v[1], v[2], System.currentTimeMillis(), if (bearingTrueDeg == null) "level" else "landmark",
+            bearingTrueDeg, elevationDeg, ScopeAim.angleBetween(v, ScopeAim.CAMERA), trueNorth)
+        prefs.edit().putString("aimCalibration", c.toJson()).apply()
+        _aimCalibration.value = c
+        DiagnosticsLog.info("aim.calibrated", mapOf("method" to c.method, "bearingDeg" to bearingTrueDeg, "elevationDeg" to elevationDeg,
+            "cameraToScopeDeg" to Math.round(c.offsetDeg * 10) / 10.0, "northReference" to if (trueNorth) "true" else "magnetic (no position)",
+            "samples" to samples.size, "compass" to calibration))
+        return CalibrateResult.OK
+    }
+
+    fun clearAimCalibration() {
+        prefs.edit().remove("aimCalibration").apply()
+        _aimCalibration.value = null
+        DiagnosticsLog.info("aim.calibration_cleared")
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun lastKnown(): GeoPosition? = try {
+        if (!cache.currentPermission.allowsPrecise) null
+        else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, "fused")
+            .filter { lm.allProviders.contains(it) }.mapNotNull { lm.getLastKnownLocation(it) }.firstOrNull()?.let { toPosition(it) }
+    } catch (_: Exception) { null }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
         if (sensor?.type == Sensor.TYPE_ROTATION_VECTOR || sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) calibration = calibrationName(accuracy)
@@ -236,15 +299,17 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         why?.let { omitted += it }
         var aim: GeoAim? = null
         val a = axis
+        val cal = _aimCalibration.value
         if (a == null) omitted += "aim: no orientation sample"
         else {
-            val (elev, magHeading) = CaptureGeo.cameraAxis(a[0], a[1], a[2])
+            // The scope's axis when calibrated on this mounting, else the phone camera's.
+            val (elev, magHeading) = if (cal != null) ScopeAim.scopeAngles(a, cal) else CaptureGeo.cameraAxis(a[2], a[5], a[8])
             // True north with a position (the magnetic declination there), magnetic north without.
             val (heading, ref) = if (pos != null) {
                 val decl = GeomagneticField(pos.latitude.toFloat(), pos.longitude.toFloat(), (pos.altitudeM ?: 0.0).toFloat(), pos.timeMs).declination
                 (magHeading + decl) to "T"
             } else magHeading to "M"
-            aim = GeoAim(elev, heading, ref, calibration, axisMs)
+            aim = GeoAim(elev, heading, ref, calibration, axisMs, cal)
         }
         return CaptureGeo(pos, aim, omitted).validated(nowMs)
     }
