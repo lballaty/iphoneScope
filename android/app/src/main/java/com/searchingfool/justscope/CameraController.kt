@@ -119,6 +119,13 @@ data class CameraUiState(
     val astroRunning: Boolean = false,
     /** The kept master dark's description (app storage), or null when none is kept. */
     val darkInfo: DarkFrames.Info? = null,
+    /** The loupe's focus number (5 a second while the loupe is open), or null. */
+    val focusReading: FocusReading? = null,
+    /** The scope focus helper is running (lens held, loupe on), its latest reading, and its Sound and Haptic switches. */
+    val scopeFocusOn: Boolean = false,
+    val helperReading: FocusHelperReading? = null,
+    val focusSound: Boolean = false,
+    val focusHaptic: Boolean = false,
 )
 
 class CameraController(private val context: Context) {
@@ -412,6 +419,7 @@ class CameraController(private val context: Context) {
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
         // A Lucky run ends with the frames it has (they are copies, the camera is not needed to combine them).
         if (lucky != null) finishLucky("camera interrupted")
+        if (_state.value.scopeFocusOn) stopScopeFocus("camera closed")
         longRun?.let { finishLongStack(it, "camera interrupted", str(R.string.repeat_reason_interrupted)) }
         if (darkCollect != null) { darkCollect = null; releaseCameraSettings(); _state.update { it.copy(capturing = false, progress = null) } }
         try { session?.close() } catch (_: Exception) {}
@@ -693,6 +701,12 @@ class CameraController(private val context: Context) {
         if (repeatRun != null) {
             DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop repeat"))
             handler?.post { stopRepeat(RepeatStop.USER) }
+            return
+        }
+        // The scope focus helper holds the lens for the scope's knob: finish it first (as the iPhone).
+        if (st.scopeFocusOn) {
+            DiagnosticsLog.info("shutter.refused", mapOf("source" to source, "why" to "scope focus running"))
+            _state.update { it.copy(message = str(R.string.finish_scope_focus)) }
             return
         }
         // A press during a Lucky run ends it early; the frames so far are combined.
@@ -981,8 +995,8 @@ class CameraController(private val context: Context) {
         // Lucky / long stack: focus, exposure and white balance held for the run (as the iPhone's
         // holdCameraSettings): only what was automatic is held; manual settings stay as they are.
         hold?.let { held ->
-            if (s.exposureMode == ExposureMode.AUTO && caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, true)
-            if (!s.wbManual && caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+            if (held.aeAwb && s.exposureMode == ExposureMode.AUTO && caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, true)
+            if (held.aeAwb && !s.wbManual && caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
             if (s.focusMode == FocusMode.AUTO && afRegion == null) {
                 if (held.focusDiopters != null && caps.manualFocus) {
                     b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
@@ -997,11 +1011,12 @@ class CameraController(private val context: Context) {
     }
 
     /** Settings held for a Lucky run or long stack: the focus distance at the start (null = unknown). */
-    private class Hold(val focusDiopters: Float?)
+    private class Hold(val focusDiopters: Float?, val aeAwb: Boolean = true)
     @Volatile private var hold: Hold? = null
 
-    private fun holdCameraSettings(): Hold {
-        val h = Hold(_state.value.readout.focusDiopters)
+    /** [focusOnly]: the scope focus helper holds the lens only (as the iPhone); exposure and colour stay automatic. */
+    private fun holdCameraSettings(focusOnly: Boolean = false): Hold {
+        val h = Hold(_state.value.readout.focusDiopters, aeAwb = !focusOnly)
         hold = h
         updateRepeating()
         DiagnosticsLog.info("camera.hold", mapOf("focusDiopters" to h.focusDiopters, "exposure" to _state.value.settings.exposureMode.name,
@@ -1362,11 +1377,123 @@ class CameraController(private val context: Context) {
                 val peaks = if (ui.settings.peaking) FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3]) else null
                 _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = if (peaks != null) area.copyOf() else null) }
             }
+            focusAid(frame, caps, now)
         } catch (e: Exception) {
             DiagnosticsLog.warn("analysis.frame_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         } finally {
             image.close()
         }
+    }
+
+    // ---- Focus number (loupe) and scope focus helper ---------------------------------------------------
+
+    private val focusTracker = FocusTracker()
+    private val focusGate = FocusRateGate()
+    private val helperTracker = FocusHelperTracker()
+    private val helperFeedback = FocusFeedback()
+    private val feedbackPlayer = FocusFeedbackPlayer(context)
+    @Volatile private var focusResetAsked: String? = null
+    private var focusAidOn = false
+    private var lastFocusLogMs = 0L
+    /** The loupe's state before the helper turned it on (put back at Done). */
+    private var loupeBeforeHelper = false
+
+    /**
+     * Analysis thread: while the loupe is open (or the helper runs), the loupe's area is measured 5 times a second
+     * (iPhone FocusAid.swift); the helper's tracker, sound and vibration are fed from the same readings.
+     */
+    private fun focusAid(frame: LumaFrame, caps: CameraCaps, now: Long) {
+        val ui = _state.value
+        val on = ui.settings.loupe || ui.scopeFocusOn
+        if (!on) {
+            if (focusAidOn) {
+                focusAidOn = false; focusGate.closed(); focusTracker.reset()
+                _state.update { it.copy(focusReading = null) }
+                DiagnosticsLog.info("focus.aid_off")
+            }
+            return
+        }
+        if (!focusAidOn) {
+            focusAidOn = true; focusGate.opened(now); focusTracker.reset()
+            DiagnosticsLog.info("focus.aid_on", mapOf("area" to visibleArea.joinToString { "%.3f".format(java.util.Locale.US, it) }))
+        }
+        if (focusGate.firstReadingOverdue(now)) DiagnosticsLog.warn("focus.aid_self_check", mapOf("result" to "FAIL",
+            "why" to "no reading within ${FocusRateGate.FIRST_READING_LIMIT_MS} ms of the loupe opening"))
+        if (!focusGate.due(now)) return
+        val area = visibleArea
+        val r = FocusArea.sensorRect(area, caps.sensorOrientation, frame.w, frame.h)
+        val m = FocusMeter.measure(frame, r[0], r[1], r[2], r[3]) ?: return
+        focusGate.measured(now)?.let { ms -> DiagnosticsLog.info("focus.aid_self_check", mapOf("result" to "PASS", "firstReadingMs" to ms)) }
+        focusResetAsked?.let { source ->
+            focusResetAsked = null
+            focusTracker.reset()
+            if (ui.scopeFocusOn) helperTracker.reset()
+            DiagnosticsLog.info("focus.best_reset", mapOf("source" to source))
+        }
+        val (reading, reason) = focusTracker.update(m.score, m.starSize, (area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0, ui.settings.zoom.toDouble())
+        reason?.let { DiagnosticsLog.info("focus.best_reset", mapOf("source" to it)) }
+        var helper: FocusHelperReading? = null
+        if (ui.scopeFocusOn) {
+            helper = helperTracker.add(m.score.toDouble(), m.starSize?.toDouble(), m.brightness.toDouble())
+            val cue = helperFeedback.update(helper, ui.focusSound, ui.focusHaptic)
+            if (cue.toneHz != null || cue.haptic) feedbackPlayer.play(cue)
+            if (cue.click || cue.haptic) DiagnosticsLog.info("focus.helper_at_best", mapOf("score" to "%.2f".format(java.util.Locale.US, helper.score),
+                "best" to "%.2f".format(java.util.Locale.US, helper.best), "sound" to ui.focusSound, "haptic" to ui.focusHaptic))
+        }
+        _state.update { it.copy(focusReading = reading, helperReading = helper ?: it.helperReading) }
+        if (now - lastFocusLogMs >= 5000) {
+            lastFocusLogMs = now
+            DiagnosticsLog.info("focus.reading", mapOf("text" to reading.text, "rect" to r.joinToString(), "helper" to helper?.numbers,
+                "hint" to helper?.hint?.name))
+        }
+    }
+
+    /** Tapping the loupe's focus number starts the best again (as the iPhone). */
+    fun resetFocusBest() { focusResetAsked = "tap"; }
+
+    /**
+     * Scope focus helper (iPhone FocusHelperUI.swift / CameraModel.startScopeFocus): holds the phone's lens, opens
+     * the loupe, and guides the user while they turn the scope's focus knob. Refused while shooting.
+     */
+    fun startScopeFocus() {
+        handler?.post {
+            val ui = _state.value
+            if (ui.scopeFocusOn) return@post
+            if (!ui.ready || ui.capturing || ui.progress != null || recording || repeatRun != null || lucky != null || longRun != null ||
+                ui.countdown != null || ui.waitingSteady) {
+                DiagnosticsLog.info("focus.helper_refused", mapOf("why" to "camera not running or busy"))
+                _state.update { it.copy(message = str(R.string.scope_focus_needs_idle)) }
+                return@post
+            }
+            loupeBeforeHelper = ui.settings.loupe
+            helperTracker.reset(); helperFeedback.stop()
+            val held = holdCameraSettings(focusOnly = true)
+            _state.update { it.copy(scopeFocusOn = true, helperReading = null) }
+            if (!loupeBeforeHelper) updateSettings { it.copy(loupe = true) }
+            DiagnosticsLog.info("focus.helper_start", mapOf("lensDiopters" to held.focusDiopters, "manualLens" to (hwCaps?.manualFocus == true),
+                "sound" to ui.focusSound, "haptic" to ui.focusHaptic))
+        }
+    }
+
+    fun stopScopeFocus(source: String) {
+        val ui = _state.value
+        if (!ui.scopeFocusOn) return
+        releaseCameraSettings()
+        helperFeedback.stop(); feedbackPlayer.stop()
+        _state.update { it.copy(scopeFocusOn = false, helperReading = null) }
+        if (!loupeBeforeHelper && _state.value.settings.loupe) updateSettings { it.copy(loupe = false) }
+        DiagnosticsLog.info("focus.helper_stop", mapOf("source" to source, "best" to ui.helperReading?.best, "hint" to ui.helperReading?.hint?.name))
+    }
+
+    fun setFocusSound(on: Boolean) {
+        _state.update { it.copy(focusSound = on) }
+        if (!on && !_state.value.focusHaptic) helperFeedback.stop()
+        DiagnosticsLog.info("focus.helper_sound", mapOf("on" to on))
+    }
+
+    fun setFocusHaptic(on: Boolean) {
+        _state.update { it.copy(focusHaptic = on) }
+        DiagnosticsLog.info("focus.helper_haptic", mapOf("on" to on))
     }
 
     // ---- Lucky (Moon and planets) ------------------------------------------------------------------

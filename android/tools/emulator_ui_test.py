@@ -147,6 +147,7 @@ def run(d):
     d.check("AF centre focuses on the centre", d.wait_event("tap.focus", 5, lambda x: abs(x.get("x", 0) - 0.5) < 0.01, s))
     s = d.last_seq(); d.tap("all-auto")
     d.check("Auto clears the locks", d.wait_event("tap.unlock", 5, after_seq=s))
+    focus_helper_checks(d)
 
     # Loupe: on, overview box, drag moves the area, double-tap re-centres.
     s = d.last_seq(); d.tap("loupe")
@@ -518,6 +519,44 @@ def pull_newest(d, suffix, name):
 def exif_of(path, *tags):
     r = subprocess.run(["exiftool", "-j", "-n"] + [f"-{t}" for t in tags] + [path], capture_output=True, text=True)
     return json.loads(r.stdout)[0] if r.returncode == 0 else {}
+
+
+def focus_helper_checks(d):
+    """Scope focus helper (Focus tab): lens held, loupe on, strip with bar and hint, Sound/Haptic, shutter refused,
+    Done puts the loupe back; then the loupe's focus number and tap-to-reset. The emulator's scene does not change
+    focus, so the hint text itself cannot be steered; readings arriving and the controls working are checked."""
+    # Regression (2026-12-24): the tab labels were in the old order (the Focus tab read "Zoom").
+    labels = {t: (d.find(f"tab-{t}") or {}).get("text") for t in ("Focus", "Exposure", "Colour", "Zoom", "Shoot")}
+    d.check("each tab shows its own name", all(labels[t] == t for t in labels), json.dumps(labels))
+    d.tap("tab-Focus")
+    s = d.last_seq(); d.tap("scope-focus")
+    st = d.wait_event("focus.helper_start", 5, after_seq=s)
+    d.check("Scope focus starts and holds the lens", st, json.dumps(st.get("details")) if st else "")
+    d.check("Scope focus opens the loupe", d.wait_event("settings.change", 5, lambda x: x.get("loupe") is True, s))
+    sc = d.wait_event("focus.aid_self_check", 5, after_seq=s)
+    d.check("first focus reading within 3 s", sc and sc["details"].get("result") == "PASS", json.dumps(sc.get("details")) if sc else "")
+    time.sleep(1.5)
+    d.check("helper strip with bar and hint shows", d.find("scope-focus-strip") and d.find("scope-focus-bar") and d.find("scope-focus-hint"))
+    s2 = d.last_seq(); d.tap("focus-sound"); d.tap("focus-haptic")
+    d.check("Sound and Haptic switch on", d.wait_event("focus.helper_sound", 3, lambda x: x.get("on") is True, s2)
+            and d.wait_event("focus.helper_haptic", 3, lambda x: x.get("on") is True, s2))
+    rd = d.wait_event("focus.reading", 7, lambda x: x.get("helper") is not None, s)
+    d.check("helper readings arrive (focus number and hint)", rd, json.dumps(rd.get("details")) if rd else "")
+    d.screenshot("03b-scope-focus")
+    s2 = d.last_seq(); d.tap("shutter")
+    d.check("shutter refused while Scope focus runs", d.wait_event("shutter.refused", 3, after_seq=s2))
+    d.tap("focus-sound"); d.tap("focus-haptic")
+    s2 = d.last_seq(); d.tap("scope-focus-done")
+    d.check("Done ends the helper", d.wait_event("focus.helper_stop", 3, after_seq=s2))
+    d.check("Done puts the loupe back off", d.wait_event("settings.change", 5, lambda x: x.get("loupe") is False, s2))
+    time.sleep(0.6)
+    d.check("strip gone after Done", not d.find("scope-focus-strip"))
+    # The loupe's focus number: shows with the loupe, a tap starts the best again.
+    s2 = d.last_seq(); d.tap("loupe"); time.sleep(1.5)
+    d.check("focus number in the loupe", d.find("focus-number"))
+    d.tap("focus-number")
+    d.check("tapping the number resets the best", d.wait_event("focus.best_reset", 3, lambda x: x.get("source") == "tap", s2))
+    d.tap("loupe"); time.sleep(0.5)
 
 
 def lucky_checks(d):

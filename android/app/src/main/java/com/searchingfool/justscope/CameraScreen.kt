@@ -21,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +89,9 @@ private val Panel = Color(0xFF1C1C1E)
 private val Dim = Color(0xFF8E8E93)
 
 /** Visible tab names, in the order of CameraSettings.TABS (which stay English: they are stored and used as test tags). */
-private val TAB_LABELS = listOf(R.string.tab_zoom, R.string.tab_focus, R.string.tab_exposure, R.string.tab_colour, R.string.tab_shoot)
+// Same order as TABS (Focus, Exposure, Colour, Zoom, Shoot): found 2026-12-24 still in the old Zoom-first order,
+// so the Focus panel sat under a "Zoom" label.
+private val TAB_LABELS = listOf(R.string.tab_focus, R.string.tab_exposure, R.string.tab_colour, R.string.tab_zoom, R.string.tab_shoot)
 
 /** The current view onto the camera picture: in-app zoom (cameras without their own) times the loupe. */
 private fun pictureView(ui: CameraUiState): PictureView {
@@ -323,6 +326,16 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 Text("4×", color = Yellow, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp))
             }
+            // Scope focus helper strip (bar, best mark, hint) over the bottom of the picture; else the loupe's focus
+            // number (tap starts the best again).
+            if (ui.scopeFocusOn) ScopeFocusStrip(ui, onDone = if (s.fullScreen || CameraSettings.TABS[s.tab] != "Focus") ({ c.stopScopeFocus("strip Done") }) else null,
+                modifier = Modifier.align(Alignment.BottomCenter))
+            else if (s.loupe) ui.focusReading?.let { r ->
+                Text(focusNumberText(r.score, r.best, r.starSize), color = Color.White, fontSize = 12.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp)
+                        .background(if (r.atBest) Color(0xCC1E7A35) else Color(0xAA000000), RoundedCornerShape(6.dp))
+                        .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
+            }
             ui.countdown?.let {
                 Text("$it", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))
@@ -342,6 +355,45 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .testTag("banner"))
             }
         }
+    }
+}
+
+/** "Focus 42 · best 45 · star 3.1 px" in the app's language (one decimal under 10, as the iPhone). */
+@Composable
+private fun focusNumberText(score: Double, best: Double, star: Double?): String {
+    fun n(v: Double) = if (v < 10) String.format("%.1f", v) else String.format("%.0f", v)
+    return when {
+        star != null -> stringResource(R.string.focus_number_star, n(score), n(best), String.format("%.1f", star))
+        best > 0 -> stringResource(R.string.focus_number_best, n(score), n(best))
+        else -> stringResource(R.string.focus_number, n(score))
+    }
+}
+
+/** The scope focus helper's strip: bar with the best mark, the hint, and Done when the Focus tab is not showing. */
+@Composable
+private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: Modifier) {
+    val r = ui.helperReading
+    Row(modifier.fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 8.dp).height(34.dp).testTag("scope-focus-strip"),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (r != null) {
+            val bar = FocusFeedback.bar(r)
+            Canvas(Modifier.width(60.dp).height(7.dp).testTag("scope-focus-bar")) {
+                drawRoundRect(Color(0x55FFFFFF), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                drawRoundRect(Yellow, size = size.copy(width = size.width * bar.fill.toFloat().coerceIn(0f, 1f)),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                bar.bestMark?.let { m -> val x = (size.width - 2f) * m.toFloat().coerceIn(0f, 1f); drawRect(Color.White, Offset(x, 0f), size.copy(width = 2f)) }
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(if (r == null) stringResource(R.string.focus_waiting) else stringResource(when (r.hint) {
+                FocusHint.STARTING -> R.string.hint_starting
+                FocusHint.SHARPER -> R.string.hint_sharper
+                FocusHint.WORSE -> R.string.hint_worse
+                FocusHint.PAST_BEST -> R.string.hint_past_best
+                FocusHint.AT_BEST -> R.string.hint_at_best
+            }), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag("scope-focus-hint"))
+        onDone?.let { SmallButton(stringResource(R.string.done), "scope-focus-strip-done", it) }
     }
 }
 
@@ -714,6 +766,18 @@ private fun PhoneWarnings(warnings: List<PhoneWarning>) {
 @Composable
 private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
     val s = ui.settings
+    // Scope focus helper running: the phone's own focus controls give way to Done, Sound and Haptic (as the iPhone).
+    if (ui.scopeFocusOn) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SmallButton(stringResource(R.string.done), "scope-focus-done") { c.stopScopeFocus("Done") }
+            Spacer(Modifier.width(6.dp))
+            Toggle(stringResource(R.string.sound), ui.focusSound, "focus-sound") { c.setFocusSound(!ui.focusSound) }
+            Spacer(Modifier.width(6.dp))
+            Toggle(stringResource(R.string.haptic), ui.focusHaptic, "focus-haptic") { c.setFocusHaptic(!ui.focusHaptic) }
+        }
+        Note(stringResource(R.string.hint_starting))
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Choice(autoManual(caps.manualFocus), if (s.focusMode == FocusMode.AUTO) 0 else 1, "focus") { i ->
             c.updateSettings { it.copy(focusMode = if (i == 0) FocusMode.AUTO else FocusMode.MANUAL,
@@ -732,7 +796,8 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
     } else {
         Note(stringResource(if (ui.afLocked) R.string.focus_locked_note else R.string.focus_tap_note))
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Scrolls sideways when a narrow phone in Czech cannot fit every button.
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
         if (caps.manualFocus) {
             // A very small step: 1/400 of the focus range, about the depth of field through a scope.
             val step = caps.minFocusDiopters / 400f
@@ -742,6 +807,8 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
             Spacer(Modifier.width(6.dp))
         }
         Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
+        Spacer(Modifier.width(6.dp))
+        SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.tap), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
