@@ -6,6 +6,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -24,8 +26,25 @@ android {
         versionName = "0.1.0-android"
     }
 
+    // Tester builds are signed with one permanent key, so every new version installs over the previous one.
+    // The key and its passwords live outside the repo (~/.android/justscope-signing.properties); without that file
+    // the release build is left unsigned and cannot be installed.
+    val signingFile = File(System.getProperty("user.home"), ".android/justscope-signing.properties")
+    signingConfigs {
+        if (signingFile.exists()) {
+            create("release") {
+                val p = Properties().apply { signingFile.inputStream().use { load(it) } }
+                storeFile = File(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (signingFile.exists()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
