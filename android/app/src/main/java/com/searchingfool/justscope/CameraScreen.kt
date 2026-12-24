@@ -276,6 +276,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             }
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
+                ui.recordingSince?.let { RecBadge(it) }
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
                 PhoneWarnings(warnings)
             }
@@ -305,6 +306,17 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             }
         }
     }
+}
+
+/** REC with the running time, updated every second. */
+@Composable
+private fun RecBadge(since: Long) {
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(since) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(500) } }
+    val secs = ((now - since) / 1000).coerceAtLeast(0)
+    Text("REC ${secs / 60}:${"%02d".format(secs % 60)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp).background(Color(0xDDFF3B30), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp).testTag("rec"))
 }
 
 @Composable
@@ -664,7 +676,11 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
         Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
             .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
             .testTag("shutter"), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
+            when {
+                ui.recordingSince != null -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
+                s.shootMode == ShootMode.VIDEO -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (ui.ready) Color.Red else Dim))
+                else -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
+            }
             if (ui.waitingSteady) Text("✋", fontSize = 26.sp)
             ui.progress?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.testTag("shot-progress")) }

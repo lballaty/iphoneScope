@@ -200,6 +200,16 @@ def run(d):
     a = d.wait_event("stack.aligned", 60, after_seq=s)
     st = d.wait_event("stack.saved", 60, after_seq=s)
     d.check("Stack combines 9 of 12", st and st["details"].get("used") == 9 and a, json.dumps(st.get("details")) if st else "")
+    # Video: start, REC shows, stop, saved, camera back to photos.
+    d.tap("mode-3")
+    s = d.last_seq(); d.tap("shutter")
+    d.check("video starts", d.wait_event("video.start", 10, after_seq=s))
+    time.sleep(2)
+    d.check("REC and the stop square show", d.find("rec") and d.find("shutter-recording"))
+    d.tap("shutter")
+    v = d.wait_event("video.saved", 15, after_seq=s)
+    d.check("video saved", v, json.dumps(v.get("details")) if v else "")
+    d.check("camera back to photo outputs", d.wait_event("camera.ready", 8, lambda x: x.get("video") is False, s))
     d.tap("mode-0"); d.tap("timer-4")
 
     # Night mode and screen off.

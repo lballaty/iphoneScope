@@ -103,6 +103,9 @@ data class CameraUiState(
     val lastPhoto: android.net.Uri? = null,
     /** Burst/Stack progress on the shutter ("3/10", "Combining…"). */
     val progress: String? = null,
+    /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
+    val recordingSince: Long? = null,
+    val lastVideo: android.net.Uri? = null,
 )
 
 class CameraController(private val context: Context) {
@@ -138,6 +141,9 @@ class CameraController(private val context: Context) {
     // Adjusting and saving run one after another on their own thread, so the camera is free for the next shot.
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
     @Volatile private var lastCcm: android.hardware.camera2.params.ColorSpaceTransform? = null
+    private var rawReader: ImageReader? = null
+    private val video = VideoRecorder(context)
+    @Volatile private var recording = false
     private var reportWritten = false
 
     /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
@@ -227,33 +233,155 @@ class CameraController(private val context: Context) {
         val analysis = ImageReader.newInstance(caps.analysisSize.width, caps.analysisSize.height, ImageFormat.YUV_420_888, 3)
         analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, analysisHandler)
         analysisReader = analysis
+        if (caps.raw && caps.rawSize != null) {
+            rawReader = ImageReader.newInstance(caps.rawSize.width, caps.rawSize.height, ImageFormat.RAW_SENSOR, 2).also {
+                it.setOnImageAvailableListener({ r -> onRaw(r) }, handler)
+            }
+        }
         motion.start()
         warnings.start()
-        val outputs = listOf(OutputConfiguration(preview), OutputConfiguration(reader.surface), OutputConfiguration(analysis.surface))
-        val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor!!,
-            object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(s: CameraCaptureSession) {
-                    session = s
-                    _state.update { it.copy(ready = true, message = null) }
-                    DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString()))
-                    updateRepeating()
-                }
+        configureSession(camera, caps, null)
+    }
 
-                override fun onConfigureFailed(s: CameraCaptureSession) {
-                    fail("SESSION_CONFIG_FAILED", str(R.string.err_start))
-                }
-            })
+    /**
+     * (Re)builds the capture session: preview + analysis, plus either the photo outputs (JPEG, and RAW where the
+     * camera supports that combination) or, while recording, the video surface. [onReady] runs once configured.
+     */
+    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, onReady: (() -> Unit)? = null) {
+        val preview = previewSurface ?: return
+        val analysis = analysisReader ?: return
+        fun build(withRaw: Boolean): SessionConfiguration {
+            val outs = mutableListOf(OutputConfiguration(preview), OutputConfiguration(analysis.surface))
+            if (videoSurface != null) outs += OutputConfiguration(videoSurface)
+            else {
+                jpegReader?.let { outs += OutputConfiguration(it.surface) }
+                if (withRaw) rawReader?.let { outs += OutputConfiguration(it.surface) }
+            }
+            return SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, executor!!,
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(s: CameraCaptureSession) {
+                        session = s
+                        _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
+                        DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
+                            "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
+                        updateRepeating()
+                        onReady?.invoke()
+                    }
+
+                    override fun onConfigureFailed(s: CameraCaptureSession) {
+                        fail("SESSION_CONFIG_FAILED", str(R.string.err_start))
+                    }
+                })
+        }
         try {
+            var config = build(withRaw = true)
+            // RAW only where the camera confirms this combination of streams works; otherwise photos go without it.
+            if (videoSurface == null && rawReader != null && !runCatching { camera.isSessionConfigurationSupported(config) }.getOrDefault(false)) {
+                DiagnosticsLog.warn("raw.combination_unsupported", mapOf("raw" to caps.rawSize.toString(), "analysis" to caps.analysisSize.toString()))
+                rawReader?.close(); rawReader = null
+                _state.update { it.copy(caps = it.caps?.copy(raw = false)) }
+                config = build(withRaw = false)
+            }
             camera.createCaptureSession(config)
         } catch (e: Exception) {
             fail("SESSION_CREATE_FAILED", str(R.string.err_start), e)
         }
     }
 
+    // ---- video -----------------------------------------------------------------------------------
+
+    private fun startVideo() {
+        val camera = device ?: return
+        val caps = _state.value.caps ?: return
+        warnings.checkStorage()
+        try {
+            val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
+            val sizes = map.getOutputSizes(android.media.MediaRecorder::class.java).map { it.width to it.height }
+            val (w, h) = VideoSize.choose(sizes) ?: throw java.io.IOException("no video size")
+            val surface = video.prepare(Size(w, h), caps.sensorOrientation)
+            _state.update { it.copy(capturing = true) }
+            configureSession(camera, caps, surface) {
+                try {
+                    video.start()
+                    recording = true
+                    updateRepeating()   // now with the video surface as a target
+                    _state.update { it.copy(capturing = false, recordingSince = SystemClock.elapsedRealtime()) }
+                    DiagnosticsLog.info("video.start", mapOf("size" to "${w}x$h", "stabilization" to _state.value.settings.videoStabilization))
+                } catch (e: Exception) {
+                    video.cancel()
+                    _state.update { it.copy(capturing = false, recordingSince = null) }
+                    fail("VIDEO_START_FAILED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                    configureSession(camera, caps, null)
+                }
+            }
+        } catch (e: Exception) {
+            video.cancel()
+            _state.update { it.copy(capturing = false, recordingSince = null) }
+            fail("VIDEO_START_FAILED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+        }
+    }
+
+    /** Stops and saves the video; [reconfigure] = false when the camera is closing anyway. */
+    private fun stopVideo(reconfigure: Boolean = true) {
+        if (!recording) return
+        recording = false
+        val since = _state.value.recordingSince
+        try { session?.stopRepeating() } catch (_: Exception) {}
+        try {
+            val uri = video.stop()
+            DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(),
+                "seconds" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }))
+            _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved), lastVideo = uri) }
+        } catch (e: Exception) {
+            _state.update { it.copy(recordingSince = null) }
+            fail("VIDEO_NOT_SAVED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+        }
+        val camera = device; val caps = _state.value.caps
+        if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
+    }
+
+    // ---- RAW -------------------------------------------------------------------------------------
+
+    private var pendingRawImage: android.media.Image? = null
+    private var pendingRawResult: TotalCaptureResult? = null
+    private var pendingRawName: String? = null
+
+    private fun onRaw(r: ImageReader) {
+        val img = r.acquireNextImage() ?: return
+        pendingRawImage?.close()
+        pendingRawImage = img
+        maybeSaveRaw()
+    }
+
+    /** Saves the RAW once both its image and the capture result of the same exposure are in. */
+    private fun maybeSaveRaw() {
+        val img = pendingRawImage ?: return
+        val res = pendingRawResult ?: return
+        val name = pendingRawName ?: PhotoSaver.fileName().removeSuffix(".jpg")
+        val caps = _state.value.caps ?: return
+        pendingRawImage = null; pendingRawResult = null; pendingRawName = null
+        val chars = manager.getCameraCharacteristics(caps.cameraId)
+        saver.execute {
+            try {
+                val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name)
+                DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
+                _state.update { it.copy(message = str(R.string.raw_saved)) }
+            } catch (e: Throwable) {
+                fail("RAW_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            } finally {
+                img.close()
+            }
+        }
+    }
+
     private fun closeCamera(reason: String) {
         if (device == null && thread == null) return
         DiagnosticsLog.info("camera.close", mapOf("reason" to reason))
+        // An interrupted video is stopped and saved, as on the iPhone.
+        if (recording) stopVideo(reconfigure = false)
         try { session?.close() } catch (_: Exception) {}
+        rawReader?.close(); rawReader = null
+        pendingRawImage?.close(); pendingRawImage = null; pendingRawResult = null
         try { device?.close() } catch (_: Exception) {}
         jpegReader?.close()
         motion.stop()
@@ -509,6 +637,12 @@ class CameraController(private val context: Context) {
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
     fun shutter(source: String) {
         val st = _state.value
+        // In Video mode a press while recording stops and saves at once (no timer).
+        if (recording) {
+            DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop video"))
+            handler?.post { stopVideo() }
+            return
+        }
         if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) {
             DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready,
                 "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
@@ -652,9 +786,16 @@ class CameraController(private val context: Context) {
         val s = session ?: return
         val surface = previewSurface ?: return
         try {
-            val b = baseRequest(CameraDevice.TEMPLATE_PREVIEW) ?: return
+            val videoSurface = if (recording) video.surface else null
+            val b = baseRequest(if (videoSurface != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW) ?: return
             b.addTarget(surface)
             analysisReader?.surface?.let { b.addTarget(it) }
+            if (videoSurface != null) {
+                b.addTarget(videoSurface)
+                val stab = _state.value.settings.videoStabilization
+                b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    if (stab) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+            }
             s.setRepeatingRequest(b.build(), readoutCallback, handler)
         } catch (e: CameraAccessException) {
             fail("PREVIEW_FAILED", str(R.string.err_preview), e, fatal = false)
@@ -672,19 +813,28 @@ class CameraController(private val context: Context) {
     // Phone rotation at the start of each exposure, in capture order (paired with the JPEGs as they arrive).
     private val startRotations = java.util.ArrayDeque<Float>()
     @Volatile private var lastShotMoved = false
+    @Volatile private var rawSkippedForZoom = false
 
     private fun takePhoto() {
         val s = session ?: return
         val reader = jpegReader ?: return
         val caps = _state.value.caps ?: return
         val st = _state.value.settings
-        val mode = if (st.shootMode == ShootMode.VIDEO) ShootMode.SINGLE else st.shootMode
+        if (st.shootMode == ShootMode.VIDEO) { startVideo(); return }
+        val mode = st.shootMode
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
+        // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
+        val raw = rawReader
+        val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
+        val withRaw = wantRaw && st.zoom <= 1.01f
+        rawSkippedForZoom = wantRaw && !withRaw
+        if (withRaw) pendingRawName = PhotoSaver.fileName().removeSuffix(".jpg")
         _state.update { it.copy(capturing = true, progress = if (count > 1) "0/$count" else null) }
         try {
             val requests = (0 until count).map {
                 val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return
                 b.addTarget(reader.surface)
+                if (withRaw) b.addTarget(raw!!.surface)
                 b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
                 b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 if (mode == ShootMode.STACK) {
@@ -703,6 +853,7 @@ class CameraController(private val context: Context) {
 
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     val expNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L
+                    if (withRaw) { pendingRawResult = result; maybeSaveRaw() }
                     if (count == 1) {
                         // Single: warn when the phone turned enough during the exposure to blur it.
                         val rot = maxOf(motion.rotationSpeed, synchronized(startRotations) { startRotations.peekLast() ?: 0f })
@@ -772,6 +923,7 @@ class CameraController(private val context: Context) {
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
         val moved = lastShotMoved
+        val noRaw = rawSkippedForZoom
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
@@ -785,7 +937,11 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
-                _state.update { it.copy(message = str(if (moved) R.string.moved_during_shot else R.string.photo_saved),
+                _state.update { it.copy(message = str(when {
+                        moved -> R.string.moved_during_shot
+                        noRaw -> R.string.raw_needs_1x
+                        else -> R.string.photo_saved
+                    }),
                     photosSaved = it.photosSaved + 1, lastPhoto = uri,
                     pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently

@@ -39,6 +39,18 @@ class ShootModesTest {
         assertEquals(4, BurstRanking.keep(frames, BurstSettings(4, BurstSettings.KEEP_ALL)).size)
     }
 
+    @Test fun videoSizePrefersFourByThreeUpTo1920() {
+        val sizes = listOf(3840 to 2160, 1920 to 1440, 1920 to 1080, 1280 to 960, 640 to 480)
+        assertEquals(1920 to 1440, VideoSize.choose(sizes))
+        assertEquals(1920 to 1080, VideoSize.choose(listOf(3840 to 2160, 1920 to 1080, 1280 to 720)))
+        assertEquals(1280 to 960, VideoSize.choose(listOf(1280 to 960, 640 to 480)))
+    }
+
+    @Test fun rawOrientation() {
+        assertEquals(android.media.ExifInterface.ORIENTATION_ROTATE_90, RawSaver.exifOrientation(90))
+        assertEquals(android.media.ExifInterface.ORIENTATION_NORMAL, RawSaver.exifOrientation(0))
+    }
+
     @Test fun movedDuringShot() {
         assertFalse(MovedDuringShot.moved(0.002f, 4000f, 1 / 500f))
         assertTrue(MovedDuringShot.moved(0.1f, 4000f, 1 / 30f))
