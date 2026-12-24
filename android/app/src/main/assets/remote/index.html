@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<!--
+  File: android/app/src/main/assets/remote/index.html
+  Description: The justScope browser remote ("Remote from a computer"), served by the phone itself
+               (RemoteControl.kt). One self-contained page for Edge or Chrome on Windows 11, or a tablet: pairing
+               with the 6-digit code shown on the phone, live picture (~10 frames a second), click to focus, 4x loupe
+               (sent from the phone, drag to move, double-click to centre), grid, shutter with timer, mode, zoom,
+               focus, exposure, white-balance lock, Repeat, motion trigger, status line and the last photo.
+               English and Czech, following the browser's language, with a switch. Space = shutter.
+               All text from the phone is shown with textContent (never as HTML).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
+  Created: 2026-12-24
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>justScope remote</title>
+<style>
+  :root { --bg:#000; --panel:#1c1c1e; --panel2:#2c2c2e; --dim:#8e8e93; --yellow:#ffcc00; --red:#ff3b30; --orange:#ff9f0a; --green:#30d158; --blue:#0a84ff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:#fff; font:14px/1.35 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  button, select, input { font:inherit; color:inherit; }
+  button { background:transparent; border:1px solid var(--dim); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button:hover { border-color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.on { background:var(--yellow); color:#000; border-color:var(--yellow); }
+  select { background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
+  .seg { display:inline-flex; border:1px solid var(--dim); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
+  .seg button { border:0; border-radius:0; padding:6px 10px; }
+  .seg button.on { background:var(--yellow); color:#000; }
+  header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
+  header .title { font-weight:700; font-size:16px; }
+  header .spacer { flex:1; }
+  .ind { font-weight:700; color:var(--dim); }
+  .ind.on { color:var(--yellow); }
+  #conn { width:10px; height:10px; border-radius:5px; background:var(--dim); display:inline-block; }
+  #conn.ok { background:var(--green); }
+  main { display:flex; gap:12px; padding:12px; height:calc(100% - 46px); }
+  #left { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  #right { flex:0 0 380px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+  @media (max-width: 900px) { main { flex-direction:column; height:auto; } #right { flex:none; } #picwrap { height:70vh; } }
+  #picwrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#0b0b0c; border-radius:10px; position:relative; }
+  #picbox { position:relative; height:100%; max-width:100%; aspect-ratio:3/4; cursor:crosshair; touch-action:none; user-select:none; }
+  #pic { width:100%; height:100%; display:block; object-fit:fill; background:#111; }
+  #overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .badges { position:absolute; left:8px; top:8px; display:flex; flex-direction:column; gap:4px; align-items:flex-start; pointer-events:none; }
+  .badge { font-weight:700; font-size:12px; padding:2px 6px; border-radius:4px; background:rgba(0,0,0,.6); }
+  #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:110px; font-weight:700; text-shadow:0 0 12px #000; pointer-events:none; }
+  #loupetag { position:absolute; right:8px; bottom:8px; color:var(--yellow); font-weight:700; display:none; pointer-events:none; }
+  #overview { position:absolute; left:8px; bottom:8px; width:54px; height:72px; border:1px solid rgba(255,255,255,.7); display:none; pointer-events:none; }
+  #overview div { position:absolute; border:1.5px solid var(--yellow); }
+  #banner { position:absolute; top:10px; left:50%; transform:translateX(-50%); max-width:90%; padding:6px 12px; border-radius:8px; background:rgba(0,0,0,.75); display:none; }
+  #banner.err { background:rgba(176,0,32,.85); }
+  #nopic { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); pointer-events:none; }
+  #status { padding:6px 2px; color:#fff; font-size:13px; min-height:24px; }
+  #status span { margin-right:12px; white-space:nowrap; }
+  #status .warn { color:var(--orange); font-weight:700; } #status .bad { color:var(--red); font-weight:700; }
+  #repeatline { display:none; margin:4px 0; padding:4px 10px; border-radius:6px; background:var(--blue); font-weight:700; align-self:flex-start; }
+  .card { background:var(--panel); border-radius:12px; padding:10px 12px; }
+  .card h3 { margin:0 0 8px; font-size:13px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; }
+  .row label { color:var(--dim); min-width:72px; }
+  input[type=range] { flex:1; accent-color:var(--yellow); min-width:120px; }
+  .val { min-width:64px; text-align:right; font-variant-numeric:tabular-nums; }
+  #shutter { width:84px; height:84px; border-radius:42px; border:4px solid #fff; padding:0; display:flex; align-items:center; justify-content:center; background:transparent; }
+  #shutter .dot { width:66px; height:66px; border-radius:33px; background:#fff; display:flex; align-items:center; justify-content:center; color:#000; font-weight:700; }
+  #shutter.video .dot { background:var(--red); }
+  #shutter.busy .dot { background:var(--red); }
+  #shutter.running .dot { width:32px; height:32px; border-radius:6px; background:var(--red); }
+  #thumb { width:64px; height:64px; border-radius:8px; border:1.5px solid #fff; object-fit:cover; display:none; cursor:pointer; }
+  .note { color:var(--dim); font-size:12px; }
+  #pair { max-width:440px; margin:8vh auto; background:var(--panel); border-radius:14px; padding:22px; }
+  #pair h1 { margin:0 0 8px; font-size:22px; }
+  #code { font-size:34px; letter-spacing:.3em; width:100%; text-align:center; background:#000; border:1px solid var(--dim); border-radius:10px; padding:8px; font-variant-numeric:tabular-nums; }
+  #pairmsg { min-height:22px; margin-top:10px; color:var(--orange); }
+  #pairbtn { margin-top:12px; width:100%; padding:10px; background:var(--yellow); color:#000; border-color:var(--yellow); font-weight:700; }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#333; padding:8px 14px; border-radius:8px; display:none; z-index:9; }
+  #photoview { position:fixed; inset:0; background:rgba(0,0,0,.94); display:none; z-index:8; flex-direction:column; }
+  #photoview .bar { display:flex; gap:8px; padding:10px; }
+  #photoview .scroll { flex:1; overflow:auto; text-align:center; }
+  #photoview img { max-width:100%; max-height:100%; }
+  #photoview img.full { max-width:none; max-height:none; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div id="pair" class="hidden">
+  <h1 data-t="pairTitle"></h1>
+  <p data-t="pairIntro"></p>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="code">
+  <button id="pairbtn" data-t="connect"></button>
+  <div id="pairmsg" role="status"></div>
+  <p class="note" data-t="pairNote"></p>
+  <div class="row"><button class="lang"></button></div>
+</div>
+
+<div id="app" class="hidden" style="height:100%">
+  <header>
+    <span id="conn" title=""></span>
+    <span class="title">justScope</span>
+    <span class="ind" id="indAF">AF</span><span class="ind" id="indAE">AE</span><span class="ind" id="indWB">WB</span>
+    <span class="spacer"></span>
+    <button id="gridBtn" data-t="grid"></button>
+    <button id="loupeBtn" data-t="loupe"></button>
+    <button class="lang"></button>
+    <button id="logoutBtn" data-t="disconnect"></button>
+  </header>
+  <main>
+    <section id="left">
+      <div id="picwrap">
+        <div id="picbox">
+          <img id="pic" alt="" draggable="false">
+          <canvas id="overlay"></canvas>
+          <div id="nopic" data-t="waitingPicture"></div>
+          <div class="badges" id="badges"></div>
+          <div id="countdown"></div>
+          <div id="overview"><div></div></div>
+          <div id="loupetag">4×</div>
+          <div id="banner"></div>
+        </div>
+      </div>
+      <div id="repeatline"></div>
+      <div id="status"></div>
+    </section>
+    <section id="right">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <button id="unlockBtn" data-t="unlock" class="hidden"></button>
+          <span id="timerNote" class="note"></span>
+          <button id="shutter" aria-label="shutter" title="Space"><span class="dot"></span></button>
+          <img id="thumb" alt="">
+        </div>
+        <div class="row"><span class="seg" id="modeSeg"></span></div>
+        <div class="row"><label data-t="timer"></label><span class="seg" id="timerSeg"></span></div>
+        <div class="row" id="photoRow" style="display:none">
+          <label data-t="lastPhoto"></label>
+          <button id="openPhoto" data-t="open"></button>
+          <a id="dlPhoto" download><button data-t="download"></button></a>
+        </div>
+      </div>
+      <div class="card">
+        <h3 data-t="zoom"></h3>
+        <div class="row">
+          <button id="zoomOut">−</button>
+          <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
+          <button id="zoomIn">+</button>
+          <button id="zoom1">1×</button>
+          <span class="val" id="zoomVal"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3 data-t="focus"></h3>
+        <div class="row">
+          <button id="fMinus" title="−">−</button><button id="fPlus" title="+">+</button><button id="fInf">∞</button>
+          <button id="afCentre" data-t="afCentre"></button><button id="allAuto" data-t="allAuto"></button>
+        </div>
+        <div class="row" id="focusRow"><label data-t="distance"></label><input type="range" id="focusPos" min="0" max="1" step="0.001"><span class="val" id="focusVal"></span></div>
+        <div class="note" data-t="tapNote"></div>
+      </div>
+      <div class="card">
+        <h3 data-t="exposure"></h3>
+        <div class="row"><label>EV</label><input type="range" id="ev" min="0" max="0" step="1"><span class="val" id="evVal"></span></div>
+        <div class="row"><button id="aeLock" data-t="lockAe"></button><button id="evZero">EV 0</button></div>
+      </div>
+      <div class="card">
+        <h3 data-t="whiteBalance"></h3>
+        <div class="row"><span class="seg" id="wbSeg"></span><span class="note" id="kelvin"></span></div>
+      </div>
+      <div class="card">
+        <h3 data-t="repeat"></h3>
+        <div class="row"><label data-t="every"></label><select id="rEvery"></select></div>
+        <div class="row"><label data-t="stopShots"></label><select id="rShots"></select></div>
+        <div class="row"><label data-t="stopTime"></label><select id="rMinutes"></select></div>
+        <div class="row"><label data-t="stopBattery"></label><select id="rBattery"></select></div>
+        <div class="row"><button id="rTimelapse" data-t="timelapse"></button><button id="rTrails" data-t="trails"></button></div>
+        <div class="row"><button id="rStart" data-t="repeatStart"></button><button id="rStop" data-t="repeatStop"></button></div>
+      </div>
+      <div class="card">
+        <h3 data-t="trigger"></h3>
+        <div class="row"><span class="seg" id="trigSeg"></span><button id="armed" data-t="armed"></button></div>
+      </div>
+      <div class="note" data-t="keys"></div>
+    </section>
+  </main>
+</div>
+
+<div id="photoview">
+  <div class="bar">
+    <button id="pvClose" data-t="close"></button>
+    <button id="pvWhole" data-t="whole"></button>
+    <button id="pvFull" data-t="full100"></button>
+    <a id="pvDl" download><button data-t="download"></button></a>
+  </div>
+  <div class="scroll"><img id="pvImg" alt=""></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const T = {
+  en: {
+    pairTitle: "justScope remote", pairIntro: "Type the 6-digit code shown on the phone (⋯ → Remote from a computer).",
+    connect: "Connect", pairNote: "The computer and the phone must be on the same Wi-Fi network. The page is plain http on your own network; nothing is sent to the internet.",
+    wrongCode: n => `Wrong code. ${n} ${n === 1 ? "try" : "tries"} left before a pause.`, locked: s => `Too many wrong codes. Try again in ${s} s.`,
+    busy: n => `The phone is connected to another computer (${n}). Disconnect it on the phone first.`,
+    disconnected: "Disconnected. Type the code shown on the phone to connect again.", noPhone: "Cannot reach the phone. Is the remote still on and the camera screen open?",
+    grid: "Grid", loupe: "Loupe 4×", disconnect: "Disconnect", waitingPicture: "Waiting for the picture…",
+    unlock: "Unlock", timer: "Timer", lastPhoto: "Last photo", open: "Open", download: "Download", zoom: "Zoom", focus: "Focus",
+    afCentre: "AF centre", allAuto: "All auto", distance: "Distance", tapNote: "Click the picture to focus and meter there (in the loupe too). With the loupe: drag to move it, double-click to centre it.",
+    exposure: "Exposure", lockAe: "Lock AE", unlockAe: "Unlock AE", whiteBalance: "White balance", auto: "Auto", lock: "Lock",
+    repeat: "Repeat", every: "Every", stopShots: "Stop after", stopTime: "Stop after time", stopBattery: "Stop at battery",
+    timelapse: "Timelapse video", trails: "Star trails", repeatStart: "Start Repeat", repeatStop: "Stop Repeat",
+    trigger: "Motion trigger", armed: "Armed", keys: "Keyboard: Space = shutter.", close: "Close", whole: "Whole photo", full100: "100 %",
+    off: "Off", steady: "✋ Steady", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} photos`,
+    modes: { SINGLE: "Single", BURST: "Burst", STACK: "Stack", VIDEO: "Video", LUCKY: "Lucky" },
+    sens: { OFF: "Off", LOW: "Low", MED: "Med", HIGH: "High" },
+    timerOff: "Timer off", timerN: n => `Timer ${n} s`, timerSteady: "✋ Steady: waits until the scope is still",
+    battery: n => `Battery ${n} %`, hot: "Phone hot", tooHot: "Phone too hot", storageLow: "Storage low", storageFull: "Storage almost full",
+    rec: "REC", armedBadge: "ARMED", pausedBadge: "PAUSED", waitingSteady: "Waiting until still", saving: n => `Saving ${n}`,
+    repeatLine: (t, n, nx, b) => n > 0 ? `Repeat ${t} of ${n} · next ${nx} · ${b}` : `Repeat ${t} · next ${nx} · ${b}`,
+    focusLocked: "focus locked", noCamera: "The camera is not open on the phone.",
+    errors: { NOT_AVAILABLE: "This phone's camera does not have that control.", NOT_IN_VIDEO: "Repeat is not available in Video mode.",
+      BUSY: "The camera is busy.", TRIGGER_OFF: "Choose a trigger sensitivity first.", NO_CAMERA: "The camera is not open on the phone.",
+      TIMEOUT: "The phone did not answer in time.", FAILED: "That did not work on the phone." },
+    connected: "Connected to the phone", notConnected: "No connection to the phone",
+  },
+  cs: {
+    pairTitle: "Ovládání justScope", pairIntro: "Zadejte šestimístný kód zobrazený v telefonu (⋯ → Ovládání z počítače).",
+    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti Wi-Fi. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá do internetu.",
+    wrongCode: n => `Chybný kód. Zbývá ${n} ${n === 1 ? "pokus" : n < 5 ? "pokusy" : "pokusů"} do pauzy.`, locked: s => `Příliš mnoho chybných kódů. Zkuste to znovu za ${s} s.`,
+    busy: n => `Telefon je připojen k jinému počítači (${n}). Nejdřív ho v telefonu odpojte.`,
+    disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka fotoaparátu otevřená?",
+    grid: "Mřížka", loupe: "Lupa 4×", disconnect: "Odpojit", waitingPicture: "Čekám na obraz…",
+    unlock: "Odemknout", timer: "Časovač", lastPhoto: "Poslední fotka", open: "Otevřít", download: "Stáhnout", zoom: "Zoom", focus: "Ostření",
+    afCentre: "AF střed", allAuto: "Vše auto", distance: "Vzdálenost", tapNote: "Klepnutím do obrazu zaostříte a změříte expozici v tom místě (i v lupě). S lupou: tažením ji posunete, dvojklikem vrátíte na střed.",
+    exposure: "Expozice", lockAe: "Zamknout AE", unlockAe: "Odemknout AE", whiteBalance: "Vyvážení bílé", auto: "Auto", lock: "Zamknout",
+    repeat: "Opakovat", every: "Každých", stopShots: "Zastavit po", stopTime: "Zastavit po době", stopBattery: "Zastavit při baterii",
+    timelapse: "Časosběrné video", trails: "Stopy hvězd", repeatStart: "Spustit opakování", repeatStop: "Zastavit opakování",
+    trigger: "Spoušť pohybem", armed: "Aktivní", keys: "Klávesnice: mezerník = spoušť.", close: "Zavřít", whole: "Celá fotka", full100: "100 %",
+    off: "Vyp.", steady: "✋ Klid", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} fotek`,
+    modes: { SINGLE: "Jeden", BURST: "Série", STACK: "Skládání", VIDEO: "Video", LUCKY: "Lucky" },
+    sens: { OFF: "Vyp.", LOW: "Nízký", MED: "Stř.", HIGH: "Vysoký" },
+    timerOff: "Časovač vyp.", timerN: n => `Časovač ${n} s`, timerSteady: "✋ Klid: čeká, až se dalekohled ustálí",
+    battery: n => `Baterie ${n} %`, hot: "Telefon je horký", tooHot: "Telefon je příliš horký", storageLow: "Málo místa", storageFull: "Úložiště téměř plné",
+    rec: "REC", armedBadge: "AKTIVNÍ", pausedBadge: "POZASTAVENO", waitingSteady: "Čekám na klid", saving: n => `Ukládám ${n}`,
+    repeatLine: (t, n, nx, b) => n > 0 ? `Opakování ${t} z ${n} · další ${nx} · ${b}` : `Opakování ${t} · další ${nx} · ${b}`,
+    focusLocked: "ostření zamčeno", noCamera: "Fotoaparát v telefonu není otevřený.",
+    errors: { NOT_AVAILABLE: "Fotoaparát tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
+      BUSY: "Fotoaparát je zaneprázdněný.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Fotoaparát v telefonu není otevřený.",
+      TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo." },
+    connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
+  },
+};
+let lang = localStorage.getItem("js-lang") || ((navigator.language || "en").toLowerCase().startsWith("cs") ? "cs" : "en");
+const t = () => T[lang];
+const $ = id => document.getElementById(id);
+
+let state = null, paired = false, frameSeq = 0, shownRegion = [0, 0, 1, 1], tapMark = null, picUrl = null;
+let grid = localStorage.getItem("js-grid") !== "0";
+let lastOk = Date.now(), connOk = false, photoN = 0;
+const dragging = new Set();   // sliders being dragged: state updates leave them alone
+
+// ---- texts ----
+function applyTexts() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(e => { const v = t()[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
+  document.querySelectorAll(".lang").forEach(b => b.textContent = lang === "cs" ? "English" : "Česky");
+  buildChoices();
+  if (state) render(state);
+}
+document.querySelectorAll(".lang").forEach(b => b.addEventListener("click", () => {
+  lang = lang === "cs" ? "en" : "cs"; localStorage.setItem("js-lang", lang); applyTexts();
+}));
+
+function toast(msg) {
+  const e = $("toast"); e.textContent = msg; e.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 3000);
+}
+
+// ---- requests ----
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ cache: "no-store", credentials: "same-origin" }, opts || {}));
+  lastOk = Date.now();
+  if (r.status === 401 && path !== "/api/pair") { unpaired(t().disconnected); throw new Error("unpaired"); }
+  return r;
+}
+async function cmd(body) {
+  try {
+    const r = await api("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const s = await r.json();
+    if (r.status === 409 && s.error) toast((t().errors[s.error]) || s.error);
+    else if (r.status !== 200) toast(t().errors.FAILED);
+    if (s && s.mode) render(s);
+  } catch (e) { if (e.message !== "unpaired") toast(t().noPhone); }
+}
+/** Slider-like commands: only the newest value matters; at most ~12 a second, the last one always sent. */
+function throttled(fn, ms) {
+  let last = 0, timer = null, pending = null;
+  return v => {
+    pending = v; const now = Date.now();
+    if (now - last >= ms) { last = now; fn(pending); pending = null; }
+    else if (!timer) timer = setTimeout(() => { timer = null; last = Date.now(); if (pending !== null) { fn(pending); pending = null; } }, ms - (now - last));
+  };
+}
+
+// ---- pairing ----
+function unpaired(msg) {
+  paired = false;
+  $("app").classList.add("hidden"); $("pair").classList.remove("hidden");
+  $("pairmsg").textContent = msg || "";
+  $("code").focus();
+}
+async function doPair() {
+  const code = $("code").value.replace(/\D/g, "");
+  if (code.length !== 6) { $("pairmsg").textContent = t().pairIntro; return; }
+  $("pairbtn").disabled = true;
+  try {
+    const r = await api("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { $("code").value = ""; start(); }
+    else if (j.error === "WRONG_CODE") $("pairmsg").textContent = t().wrongCode(j.triesLeft);
+    else if (j.error === "LOCKED") $("pairmsg").textContent = t().locked(j.seconds);
+    else if (j.error === "BUSY") $("pairmsg").textContent = t().busy(j.other || "?");
+    else $("pairmsg").textContent = t().noPhone;
+  } catch (e) { $("pairmsg").textContent = t().noPhone; }
+  $("pairbtn").disabled = false;
+}
+$("pairbtn").addEventListener("click", doPair);
+$("code").addEventListener("keydown", e => { if (e.key === "Enter") doPair(); });
+
+function start() {
+  paired = true;
+  $("pair").classList.add("hidden"); $("app").classList.remove("hidden");
+  stateLoop(); frameLoop();
+}
+$("logoutBtn").addEventListener("click", async () => {
+  try { await api("/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (e) {}
+  unpaired(t().disconnected);
+});
+
+// ---- loops ----
+async function stateLoop() {
+  while (paired) {
+    try {
+      const r = await api("/api/state");
+      if (r.ok) render(await r.json());
+    } catch (e) { if (e.message === "unpaired") return; }
+    setConn(Date.now() - lastOk < 3000);
+    await new Promise(res => setTimeout(res, 500));
+  }
+}
+async function frameLoop() {
+  while (paired) {
+    try {
+      const r = await api("/api/frame?after=" + frameSeq);
+      if (r.status === 200) {
+        const seq = Number(r.headers.get("X-Frame-Seq")) || 0;
+        const region = (r.headers.get("X-Region") || "0,0,1,1").split(",").map(Number);
+        const blob = await r.blob();
+        await showFrame(blob, region);
+        frameSeq = seq;
+      } else if (r.status !== 204) await new Promise(res => setTimeout(res, 500));
+    } catch (e) {
+      if (e.message === "unpaired") return;
+      setConn(false);
+      await new Promise(res => setTimeout(res, 1000));
+    }
+  }
+}
+function showFrame(blob, region) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(blob), img = $("pic");
+    img.onload = () => {
+      if (picUrl) URL.revokeObjectURL(picUrl);
+      picUrl = url; shownRegion = region;
+      $("nopic").style.display = "none";
+      // The box keeps the frame's shape (3:4 upright normally; the loupe area has the same shape).
+      if (img.naturalWidth && img.naturalHeight) $("picbox").style.aspectRatio = img.naturalWidth + "/" + img.naturalHeight;
+      drawOverlay(); resolve();
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(); };
+    img.src = url;
+  });
+}
+function setConn(ok) {
+  if (ok === connOk) return; connOk = ok;
+  $("conn").classList.toggle("ok", ok); $("conn").title = ok ? t().connected : t().notConnected;
+}
+
+// ---- picture: click to focus, loupe drag / double-click ----
+const box = $("picbox");
+let down = null, clickTimer = null;
+const sendLoupe = throttled(p => cmd({ cmd: "loupe", on: true, x: p[0], y: p[1] }), 70);
+function rel(e) { const r = box.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; }
+box.addEventListener("pointerdown", e => { const [u, v, r] = rel(e); down = { x: e.clientX, y: e.clientY, u, v, r, moved: false, cx: state ? state.loupe.x : .5, cy: state ? state.loupe.y : .5 }; box.setPointerCapture(e.pointerId); });
+box.addEventListener("pointermove", e => {
+  if (!down || !state || !state.loupe.on) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (!down.moved && Math.hypot(dx, dy) < 8) return;
+  down.moved = true;
+  // The picture follows the pointer, so the loupe area moves the other way.
+  const w = shownRegion[2] - shownRegion[0], h = shownRegion[3] - shownRegion[1];
+  const x = Math.min(1, Math.max(0, down.cx - dx / down.r.width * w)), y = Math.min(1, Math.max(0, down.cy - dy / down.r.height * h));
+  state.loupe.x = x; state.loupe.y = y; drawOverview();
+  sendLoupe([x, y]);
+});
+box.addEventListener("pointerup", e => {
+  const d = down; down = null;
+  if (!d || d.moved) return;
+  const u = d.u, v = d.v;
+  if (state && state.loupe.on) {   // wait: a second click makes it a double-click (centre the loupe)
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(() => tap(u, v), 260);
+  } else tap(u, v);
+});
+box.addEventListener("dblclick", () => {
+  clearTimeout(clickTimer);
+  if (state && state.loupe.on) cmd({ cmd: "loupe", on: true, x: .5, y: .5 });
+});
+function tap(u, v) {
+  tapMark = { u, v, region: shownRegion.slice(), at: Date.now() };
+  drawOverlay();
+  cmd({ cmd: "tap", x: clamp01(u), y: clamp01(v), region: shownRegion });
+}
+const clamp01 = x => Math.min(1, Math.max(0, x));
+
+function drawOverlay() {
+  const c = $("overlay"), r = box.getBoundingClientRect();
+  c.width = Math.round(r.width * devicePixelRatio); c.height = Math.round(r.height * devicePixelRatio);
+  const g = c.getContext("2d"); g.scale(devicePixelRatio, devicePixelRatio);
+  g.clearRect(0, 0, r.width, r.height);
+  if (grid) {
+    g.strokeStyle = "rgba(255,255,255,.45)"; g.lineWidth = 1; g.beginPath();
+    for (let i = 1; i < 3; i++) { g.moveTo(r.width * i / 3, 0); g.lineTo(r.width * i / 3, r.height); g.moveTo(0, r.height * i / 3); g.lineTo(r.width, r.height * i / 3); }
+    g.stroke();
+  }
+  if (tapMark && Date.now() - tapMark.at < 2500) {
+    // Where the click was in the whole picture, drawn in the frame now shown.
+    const R = tapMark.region, px = R[0] + tapMark.u * (R[2] - R[0]), py = R[1] + tapMark.v * (R[3] - R[1]);
+    const S = shownRegion, x = (px - S[0]) / (S[2] - S[0]) * r.width, y = (py - S[1]) / (S[3] - S[1]) * r.height;
+    g.strokeStyle = "#ffcc00"; g.lineWidth = 2; g.strokeRect(x - 30, y - 30, 60, 60);
+  }
+  drawOverview();
+}
+function drawOverview() {
+  const on = state && state.loupe.on;
+  $("overview").style.display = on ? "block" : "none"; $("loupetag").style.display = on ? "block" : "none";
+  if (!on) return;
+  const q = .125, x = clamp01(state.loupe.x), y = clamp01(state.loupe.y);
+  const cx = Math.min(1 - q, Math.max(q, x)), cy = Math.min(1 - q, Math.max(q, y));
+  const d = $("overview").firstElementChild;
+  d.style.left = (cx - q) * 100 + "%"; d.style.top = (cy - q) * 100 + "%"; d.style.width = "25%"; d.style.height = "25%";
+}
+window.addEventListener("resize", drawOverlay);
+setInterval(() => { if (tapMark && Date.now() - tapMark.at < 3000) drawOverlay(); }, 500);
+
+$("gridBtn").addEventListener("click", () => { grid = !grid; localStorage.setItem("js-grid", grid ? "1" : "0"); $("gridBtn").classList.toggle("on", grid); drawOverlay(); });
+$("loupeBtn").addEventListener("click", () => { if (!state) return; cmd({ cmd: "loupe", on: !state.loupe.on, x: state.loupe.x, y: state.loupe.y }); });
+
+// ---- choices ----
+const MODES = ["SINGLE", "BURST", "STACK", "VIDEO", "LUCKY"], TIMERS = [0, 2, 5, -1], SENS = ["OFF", "LOW", "MED", "HIGH"];
+const EVERY = [1, 2, 5, 10, 30, 60, 300, 900], SHOTS = [0, 10, 30, 100, 300], MINUTES = [0, 10, 30, 60, 120], BATTERY = [0, 10, 20, 30, 50];
+function seg(id, values, label, onPick) {
+  const e = $(id); e.textContent = "";
+  values.forEach(v => { const b = document.createElement("button"); b.textContent = label(v); b.dataset.v = String(v); b.addEventListener("click", () => onPick(v)); e.appendChild(b); });
+}
+function select(id, values, label) {
+  const e = $(id), keep = e.value; e.textContent = "";
+  values.forEach(v => { const o = document.createElement("option"); o.value = String(v); o.textContent = label(v); e.appendChild(o); });
+  if (keep) e.value = keep;
+}
+function buildChoices() {
+  seg("modeSeg", MODES, m => t().modes[m], m => cmd({ cmd: "mode", value: m }));
+  seg("timerSeg", TIMERS, s => s === 0 ? t().off : s < 0 ? t().steady : t().sec(s), s => cmd({ cmd: "timer", value: s }));
+  seg("trigSeg", SENS, s => t().sens[s], s => cmd({ cmd: "trigger", value: s }));
+  seg("wbSeg", ["auto", "lock"], v => v === "auto" ? t().auto : t().lock, v => cmd({ cmd: "wbLock", value: v === "lock" }));
+  const dur = s => s < 60 ? t().sec(s) : t().min(s / 60);
+  select("rEvery", EVERY, dur);
+  select("rShots", SHOTS, n => n === 0 ? t().off : t().photos(n));
+  select("rMinutes", MINUTES, m => m === 0 ? t().off : m < 60 ? t().min(m) : t().hours(m / 60));
+  select("rBattery", BATTERY, b => b === 0 ? t().off : b + " %");
+}
+function mark(id, value) { $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === String(value))); }
+
+// ---- controls ----
+function shutter() {
+  if (!state) return;
+  cmd({ cmd: "shutter", expectRunning: !!state.running });
+}
+$("shutter").addEventListener("click", shutter);
+$("unlockBtn").addEventListener("click", () => cmd({ cmd: "unlock" }));
+document.addEventListener("keydown", e => {
+  if (!paired || e.code !== "Space" || e.repeat) return;
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" && e.target.type !== "range" || tag === "select" || tag === "textarea") return;
+  e.preventDefault(); shutter();
+});
+// Space must not also "click" the focused button.
+document.addEventListener("keyup", e => { if (paired && e.code === "Space") e.preventDefault(); });
+
+const sendZoom = throttled(v => cmd({ cmd: "zoom", value: v }), 80);
+const zoomEl = $("zoom");
+zoomEl.addEventListener("input", () => { $("zoomVal").textContent = Number(zoomEl.value).toFixed(1) + "×"; sendZoom(Number(zoomEl.value)); });
+function zoomBy(f) { if (!state) return; const z = Math.min(state.zoomMax, Math.max(1, Math.round(state.zoom * f * 10) / 10)); cmd({ cmd: "zoom", value: z }); }
+$("zoomIn").addEventListener("click", () => zoomBy(1.25));
+$("zoomOut").addEventListener("click", () => zoomBy(0.8));
+$("zoom1").addEventListener("click", () => cmd({ cmd: "zoom", value: 1 }));
+
+$("fMinus").addEventListener("click", () => cmd({ cmd: "focusStep", value: -1 }));
+$("fPlus").addEventListener("click", () => cmd({ cmd: "focusStep", value: 1 }));
+$("fInf").addEventListener("click", () => cmd({ cmd: "focusInfinity" }));
+$("afCentre").addEventListener("click", () => cmd({ cmd: "afCentre" }));
+$("allAuto").addEventListener("click", () => cmd({ cmd: "allAuto" }));
+const sendFocus = throttled(v => cmd({ cmd: "focusPosition", value: v }), 80);
+$("focusPos").addEventListener("input", () => sendFocus(Number($("focusPos").value)));
+
+const evEl = $("ev"), sendEv = throttled(v => cmd({ cmd: "ev", value: v }), 80);
+evEl.addEventListener("input", () => { showEv(Number(evEl.value)); sendEv(Number(evEl.value)); });
+function showEv(i) { const st = state ? state.exposure.evStep : 0; const v = i * st; $("evVal").textContent = (v >= 0 ? "+" : "") + v.toFixed(1); }
+$("aeLock").addEventListener("click", () => { if (state) cmd({ cmd: "aeLock", value: !state.exposure.aeLocked }); });
+$("evZero").addEventListener("click", () => cmd({ cmd: "ev", value: 0 }));
+
+$("rEvery").addEventListener("change", e => cmd({ cmd: "repeatSettings", every: Number(e.target.value) }));
+$("rShots").addEventListener("change", e => cmd({ cmd: "repeatSettings", shots: Number(e.target.value) }));
+$("rMinutes").addEventListener("change", e => cmd({ cmd: "repeatSettings", minutes: Number(e.target.value) }));
+$("rBattery").addEventListener("change", e => cmd({ cmd: "repeatSettings", battery: Number(e.target.value) }));
+$("rTimelapse").addEventListener("click", () => { if (state) cmd({ cmd: "repeatSettings", timelapse: !state.repeat.timelapse }); });
+$("rTrails").addEventListener("click", () => { if (state) cmd({ cmd: "repeatSettings", trails: !state.repeat.trails }); });
+$("rStart").addEventListener("click", () => cmd({ cmd: "repeat", start: true }));
+$("rStop").addEventListener("click", () => cmd({ cmd: "repeat", start: false }));
+$("armed").addEventListener("click", () => { if (state) cmd({ cmd: "armed", value: !state.trigger.armed }); });
+
+["zoom", "focusPos", "ev"].forEach(id => {
+  const e = $(id);
+  e.addEventListener("pointerdown", () => dragging.add(id));
+  e.addEventListener("pointerup", () => setTimeout(() => dragging.delete(id), 400));
+  e.addEventListener("change", () => setTimeout(() => dragging.delete(id), 400));
+});
+
+// ---- last photo ----
+function photoUrl(n, q) { return "/api/photo?n=" + n + (q || ""); }
+$("thumb").addEventListener("click", openPhoto);
+$("openPhoto").addEventListener("click", openPhoto);
+function openPhoto() {
+  if (!photoN) return;
+  $("pvImg").className = ""; $("pvImg").src = photoUrl(photoN); $("pvDl").href = photoUrl(photoN, "&download=1");
+  $("photoview").style.display = "flex";
+}
+$("pvClose").addEventListener("click", () => { $("photoview").style.display = "none"; $("pvImg").removeAttribute("src"); });
+$("pvWhole").addEventListener("click", () => $("pvImg").className = "");
+$("pvFull").addEventListener("click", () => {
+  const img = $("pvImg"); img.className = "full";
+  const sc = img.parentElement; requestAnimationFrame(() => { sc.scrollLeft = (img.naturalWidth - sc.clientWidth) / 2; sc.scrollTop = (img.naturalHeight - sc.clientHeight) / 2; });
+});
+
+// ---- render the phone's state ----
+const pad2 = n => String(n).padStart(2, "0");
+function badge(text, color) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; b.style.color = color || "#fff"; return b; }
+function span(text, cls) { const s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls; return s; }
+function setSlider(id, min, max, value) { const e = $(id); if (dragging.has(id)) return; e.min = min; e.max = max; e.value = value; }
+
+function render(s) {
+  state = s;
+  // header indicators
+  $("indAF").classList.toggle("on", s.focus.locked); $("indAE").classList.toggle("on", s.exposure.locked); $("indWB").classList.toggle("on", s.wb.locked);
+  $("gridBtn").classList.toggle("on", grid); $("loupeBtn").classList.toggle("on", s.loupe.on);
+  // shutter
+  const sh = $("shutter"), dot = sh.firstElementChild;
+  sh.className = s.running ? "running" : s.mode === "VIDEO" ? "video" : (s.capturing || s.countdown != null || s.waitingSteady || s.progress) ? "busy" : "";
+  dot.textContent = s.waitingSteady ? "✋" : (s.progress || "");
+  sh.disabled = !s.camera;
+  $("unlockBtn").classList.toggle("hidden", !(s.focus.locked && s.focus.mode === "AUTO") && !s.exposure.aeLocked);
+  $("timerNote").textContent = s.timer === 0 ? t().timerOff : s.timer < 0 ? t().timerSteady : t().timerN(s.timer);
+  mark("modeSeg", s.mode); mark("timerSeg", s.timer); mark("trigSeg", s.trigger.sensitivity); mark("wbSeg", s.wb.locked ? "lock" : "auto");
+  // countdown
+  const cd = $("countdown"); cd.style.display = s.countdown != null ? "flex" : "none"; cd.textContent = s.countdown != null ? s.countdown : "";
+  // zoom
+  setSlider("zoom", 1, Math.max(1, s.zoomMax), s.zoom);
+  if (!dragging.has("zoom")) $("zoomVal").textContent = s.zoom.toFixed(1) + "×";
+  ["zoom", "zoomIn", "zoomOut", "zoom1"].forEach(id => $(id).disabled = s.zoomMax <= 1.01);
+  // focus
+  const mf = s.focus.manualAvailable;
+  ["fMinus", "fPlus", "fInf"].forEach(id => $(id).disabled = !mf);
+  $("focusRow").style.display = mf ? "flex" : "none";
+  setSlider("focusPos", 0, 1, s.focus.position);
+  $("focusVal").textContent = s.focus.text;
+  // exposure
+  const hasEv = s.exposure.evMax > s.exposure.evMin;
+  setSlider("ev", s.exposure.evMin, s.exposure.evMax, s.exposure.ev);
+  evEl.disabled = !hasEv || s.exposure.mode !== "AUTO"; $("evZero").disabled = evEl.disabled;
+  if (!dragging.has("ev")) showEv(s.exposure.ev);
+  $("aeLock").textContent = s.exposure.aeLocked ? t().unlockAe : t().lockAe;
+  $("aeLock").classList.toggle("on", s.exposure.aeLocked); $("aeLock").disabled = !s.exposure.lockAvailable;
+  $("wbSeg").querySelectorAll("button")[1].disabled = !s.wb.lockAvailable;
+  $("kelvin").textContent = s.wb.kelvin ? s.wb.kelvin + " K" : "";
+  // repeat
+  const rp = s.repeat;
+  ["rEvery", "rShots", "rMinutes", "rBattery"].forEach(id => { if (document.activeElement !== $(id)) $(id).value = String({ rEvery: rp.every, rShots: rp.shots, rMinutes: rp.minutes, rBattery: rp.battery }[id]); });
+  $("rTimelapse").classList.toggle("on", rp.timelapse); $("rTrails").classList.toggle("on", rp.trails);
+  $("rStart").disabled = !!rp.status || s.mode === "VIDEO"; $("rStop").disabled = !rp.status && !(rp.on && s.countdown != null);
+  const rl = $("repeatline");
+  if (rp.status) {
+    const st = rp.status, nx = Math.floor(st.next / 60) + ":" + pad2(st.next % 60), b = st.battery >= 0 ? st.battery + " %" : "–";
+    rl.textContent = t().repeatLine(st.taken, st.total, nx, b); rl.style.display = "block";
+  } else rl.style.display = "none";
+  // trigger
+  $("armed").classList.toggle("on", s.trigger.armed); $("armed").disabled = s.trigger.sensitivity === "OFF";
+  // badges on the picture
+  const bd = $("badges"); bd.textContent = "";
+  const shake = { STILL: "#30d158", SETTLING: "#ffcc00", SHAKING: "#ff3b30" }[s.shake];
+  if (shake) { const d = document.createElement("span"); d.style.cssText = "width:12px;height:12px;border-radius:6px;display:inline-block;background:" + shake; bd.appendChild(d); }
+  if (s.recordingSeconds != null) { const r = badge(t().rec + " " + Math.floor(s.recordingSeconds / 60) + ":" + pad2(s.recordingSeconds % 60)); r.style.background = "rgba(255,59,48,.9)"; bd.appendChild(r); }
+  if (s.trigger.state === "ARMED") bd.appendChild(badge(t().armedBadge, "#ffcc00"));
+  if (s.trigger.state === "PAUSED") bd.appendChild(badge(t().pausedBadge, "#ff9f0a"));
+  if (s.waitingSteady) bd.appendChild(badge(t().waitingSteady, "#ffcc00"));
+  // phone message / error
+  const bn = $("banner"), msg = s.error || s.message || (!s.camera ? t().noCamera : null);
+  bn.style.display = msg ? "block" : "none"; bn.textContent = msg || ""; bn.classList.toggle("err", !!s.error);
+  // status line
+  const st = $("status"); st.textContent = "";
+  st.appendChild(span("AF " + (s.focus.locked ? "🔒" : "auto") + " · " + s.focus.text));
+  st.appendChild(span("AE " + (s.exposure.locked ? "🔒" : "auto")));
+  st.appendChild(span("WB " + (s.wb.locked ? "🔒" : "auto")));
+  if (s.readout.shutter) st.appendChild(span(s.readout.shutter));
+  if (s.readout.iso) st.appendChild(span("ISO " + s.readout.iso));
+  if (s.battery >= 0) st.appendChild(span(t().battery(s.battery)));
+  (s.warnings || []).forEach(w => {
+    const red = w.level === "RED", cls = red ? "bad" : "warn";
+    if (w.kind === "HEAT") st.appendChild(span(red ? t().tooHot : t().hot, cls));
+    if (w.kind === "STORAGE") st.appendChild(span(red ? t().storageFull : t().storageLow, cls));
+    if (w.kind === "BATTERY") st.appendChild(span(t().battery(w.value), cls));
+  });
+  if (s.recordingSeconds != null) st.appendChild(span(t().rec, "bad"));
+  if (s.trigger.armed) st.appendChild(span(t().armedBadge, "warn"));
+  if (s.pendingSaves > 0) st.appendChild(span(t().saving(s.pendingSaves)));
+  // last photo (only one taken while the remote is on)
+  if (s.photo && s.photo !== photoN) {
+    photoN = s.photo;
+    $("thumb").src = photoUrl(photoN, "&size=thumb"); $("thumb").style.display = "block";
+    $("dlPhoto").href = photoUrl(photoN, "&download=1"); $("photoRow").style.display = "flex";
+  }
+  drawOverview();
+}
+
+// ---- start: already paired (cookie) or show the code form ----
+applyTexts();
+(async () => {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
+    if (r.ok) { render(await r.json()); start(); } else unpaired("");
+  } catch (e) { unpaired(t().noPhone); }
+})();
+</script>
+</body>
+</html>

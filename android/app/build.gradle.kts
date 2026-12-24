@@ -77,6 +77,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // QR code of the address on the "Remote from a computer" sheet (encoder only; Apache 2.0, no Android parts).
+    implementation("com.google.zxing:core:3.5.3")
     // Review's Info map (the iPhone uses MapKit): OpenStreetMap tiles, Apache 2.0, no API key (ReviewMap.kt).
     implementation("org.osmdroid:osmdroid-android:6.1.20")
 
