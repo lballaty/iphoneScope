@@ -104,6 +104,22 @@
     <string name="close">Zavřít</string>
     <string name="photo_not_loaded">Fotku nebylo možné načíst.</string>
 
+    <string name="mode">Režim</string>
+    <string name="mode_single">Jeden</string>
+    <string name="mode_burst">Série</string>
+    <string name="mode_stack">Skládání</string>
+    <string name="mode_video">Video</string>
+    <string name="combining">Skládá se…</string>
+    <string name="burst_saved">Série uložena</string>
+    <string name="stack_saved">Skládání uloženo</string>
+    <string name="moved_during_shot">Pohyb během snímku – může být rozmazaný</string>
+    <string name="taken">Pořízeno</string>
+    <string name="keep">Ponechat</string>
+    <string name="keep_all">Ponechat vše</string>
+    <string name="raw_too">I RAW (DNG)</string>
+    <string name="raw_unavailable">Tato kamera nenabízí RAW.</string>
+    <string name="stabilize_video">Stabilizovat video</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>

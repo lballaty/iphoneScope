@@ -17,7 +17,8 @@ class CameraSettingsTest {
             tapMode = TapMode.EXPOSURE, peaking = true, exposureWarnings = true, nightMode = true,
             loupe = true, loupeX = 0.2f, loupeY = 0.8f, fullScreen = true,
             wbManual = true, wbKelvin = 4200, wbTint = -12, colourView = 1, haze = 2, detail = 4, contrast = -3,
-            shadows = 6, highlights = 7, enhancedView = false)
+            shadows = 6, highlights = 7, enhancedView = false,
+            shootMode = ShootMode.STACK, burstShots = 20, burstKeep = 0, raw = true, videoStabilization = false)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
     }
 

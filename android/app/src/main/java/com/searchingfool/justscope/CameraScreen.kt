@@ -128,7 +128,7 @@ fun CameraScreen(controller: CameraController) {
                 moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false })
             if (!s.fullScreen) {
                 Readout(ui)
-                Tabs(s.tab) { t -> controller.updateSettings { it.copy(tab = t) } }
+                Tabs(s.tab) { t -> moreCard = false; controller.updateSettings { it.copy(tab = t) } }
                 Box(Modifier.fillMaxWidth().height(136.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
                     if (caps != null) ControlPanel(ui, caps, controller, onMore = { moreCard = !moreCard })
                 }
@@ -279,7 +279,12 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
                 PhoneWarnings(warnings)
             }
-            if (moreCard && caps != null) AdjustCard(s, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
+            if (moreCard && caps != null) {
+                when (CameraSettings.TABS[s.tab]) {
+                    "Colour" -> AdjustCard(s, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
+                    "Shoot" -> ShootCard(s, caps, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
+                }
+            }
             if (s.exposureWarnings) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
             if (s.loupe) {
                 LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
@@ -347,6 +352,15 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
             "Exposure" -> ExposurePanel(ui, caps, c)
             "Colour" -> ColourPanel(ui, caps, c, onMore)
             "Shoot" -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val modes = ShootMode.entries
+                    Choice(listOf(stringResource(R.string.mode_single), stringResource(R.string.mode_burst),
+                        stringResource(R.string.mode_stack), stringResource(R.string.mode_video)), modes.indexOf(s.shootMode), "mode") { i ->
+                        c.updateSettings { it.copy(shootMode = modes[i]) }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    SmallButton(stringResource(R.string.more_card), "shoot-more", onMore)
+                }
                 Text(stringResource(R.string.timer), color = Dim, fontSize = 12.sp)
                 val off = stringResource(R.string.off)
                 val steady = "✋ " + stringResource(R.string.steady)
@@ -414,6 +428,37 @@ private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController
         }
         Note(listOf("${stringResource(R.string.detail)} ${s.detail}", "${stringResource(R.string.contrast)} ${String.format(java.util.Locale.US, "%+d", s.contrast)}",
             "${stringResource(R.string.shadows)} ${s.shadows}", "${stringResource(R.string.highlights)} ${s.highlights}").joinToString(" · "))
+    }
+}
+
+/** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
+@Composable
+private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
+        .testTag("shoot-card")) {
+        Text(stringResource(R.string.mode_burst), color = Dim, fontSize = 12.sp)
+        val b = s.burst
+        LabeledSlider(stringResource(R.string.taken), "${b.shots}", b.shots.toFloat(),
+            BurstSettings.SHOTS.first.toFloat()..BurstSettings.SHOTS.last.toFloat(), "burst-shots",
+            steps = BurstSettings.SHOTS.last - BurstSettings.SHOTS.first - 1) { v -> c.updateSettings { it.copy(burstShots = v.roundToInt()) } }
+        // Keep: 1..10, and the far right end means "Keep all".
+        val keepPos = if (b.keepsAll) 11f else b.keep.toFloat()
+        LabeledSlider(stringResource(R.string.keep), if (b.keepsAll) stringResource(R.string.keep_all) else "${b.keep}", keepPos, 1f..11f,
+            "burst-keep", steps = 9) { v ->
+            val k = v.roundToInt()
+            c.updateSettings { it.copy(burstKeep = if (k >= 11) BurstSettings.KEEP_ALL else k) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            if (caps.raw) Toggle(stringResource(R.string.raw_too), s.raw, "raw") { c.updateSettings { it.copy(raw = !it.raw) } }
+            else Note(stringResource(R.string.raw_unavailable))
+            Spacer(Modifier.width(8.dp))
+            Toggle(stringResource(R.string.stabilize_video), s.videoStabilization, "stabilize") {
+                c.updateSettings { it.copy(videoStabilization = !it.videoStabilization) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+            SmallButton(stringResource(R.string.done), "shoot-done", onClose)
+        }
     }
 }
 
@@ -615,12 +660,14 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
             }
         }
-        val busy = ui.capturing || ui.countdown != null || ui.waitingSteady
+        val busy = ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null
         Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
             .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
             .testTag("shutter"), contentAlignment = Alignment.Center) {
             Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
             if (ui.waitingSteady) Text("✋", fontSize = 26.sp)
+            ui.progress?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.testTag("shot-progress")) }
             // Photos still being adjusted and saved (the shutter is already free for the next one).
             if (ui.pendingSaves > 0) {
                 Text("${ui.pendingSaves}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,

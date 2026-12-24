@@ -52,7 +52,15 @@ data class CameraSettings(
     val highlights: Int = 0,
     /** Live picture shows the adjustments (Enhanced) or not (Original). Photos are always adjusted. */
     val enhancedView: Boolean = true,
+    // Shoot tab.
+    val shootMode: ShootMode = ShootMode.SINGLE,
+    val burstShots: Int = 10,
+    val burstKeep: Int = 3,
+    /** Also save a RAW (DNG) file: Single mode at 1x only, on cameras that offer RAW. */
+    val raw: Boolean = false,
+    val videoStabilization: Boolean = true,
 ) {
+    val burst get() = BurstSettings(burstShots, burstKeep).clamped()
     val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights)
 
     fun toMap(): Map<String, Any> = mapOf(
@@ -85,6 +93,11 @@ data class CameraSettings(
         "shadows" to shadows,
         "highlights" to highlights,
         "enhancedView" to enhancedView,
+        "shootMode" to shootMode.name,
+        "burstShots" to burstShots,
+        "burstKeep" to burstKeep,
+        "raw" to raw,
+        "videoStabilization" to videoStabilization,
     )
 
     companion object {
@@ -128,6 +141,11 @@ data class CameraSettings(
                 shadows = get("shadows", d.shadows) { (it as Number).toInt() }.coerceIn(0, 10),
                 highlights = get("highlights", d.highlights) { (it as Number).toInt() }.coerceIn(0, 10),
                 enhancedView = get("enhancedView", d.enhancedView) { it as Boolean },
+                shootMode = get("shootMode", d.shootMode) { ShootMode.valueOf(it as String) },
+                burstShots = get("burstShots", d.burstShots) { (it as Number).toInt() }.coerceIn(BurstSettings.SHOTS.first, BurstSettings.SHOTS.last),
+                burstKeep = get("burstKeep", d.burstKeep) { (it as Number).toInt() }.coerceIn(0, BurstSettings.KEEP.last),
+                raw = get("raw", d.raw) { it as Boolean },
+                videoStabilization = get("videoStabilization", d.videoStabilization) { it as Boolean },
             )
         }
     }

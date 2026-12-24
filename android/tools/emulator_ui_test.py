@@ -190,6 +190,18 @@ def run(d):
     d.check("photo saved", saved, json.dumps(saved.get("details")) if saved else "")
     d.screenshot("06-after-photo")
 
+    # Burst (10 taken, 3 kept) and Stack (12 taken, 9 combined).
+    d.tap("timer-0"); d.tap("mode-1")
+    s = d.last_seq(); d.tap("shutter")
+    r = d.wait_event("burst.saved", 40, after_seq=s)
+    d.check("Burst saves the 3 sharpest of 10", r and r["details"].get("saved") == 3, json.dumps(r.get("details")) if r else "")
+    d.tap("mode-2")
+    s = d.last_seq(); d.tap("shutter")
+    a = d.wait_event("stack.aligned", 60, after_seq=s)
+    st = d.wait_event("stack.saved", 60, after_seq=s)
+    d.check("Stack combines 9 of 12", st and st["details"].get("used") == 9 and a, json.dumps(st.get("details")) if st else "")
+    d.tap("mode-0"); d.tap("timer-4")
+
     # Night mode and screen off.
     d.tap("menu"); s = d.last_seq(); d.tap("menu-night")
     d.check("night mode on", d.wait_event("settings.change", 5, lambda x: x.get("nightMode") is True, s))

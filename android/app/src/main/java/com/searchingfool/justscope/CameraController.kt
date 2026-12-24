@@ -71,6 +71,9 @@ data class CameraCaps(
     val focalPx: Float,
     /** White balance can be set by hand (Camera2 MANUAL_POST_PROCESSING). */
     val manualWb: Boolean = false,
+    /** RAW (DNG) can be saved alongside: RAW capability and full four-stream support (hardware level 3). */
+    val raw: Boolean = false,
+    val rawSize: Size? = null,
 )
 
 data class Readout(val iso: Int? = null, val exposureNs: Long? = null, val focusDiopters: Float? = null, val afState: Int? = null,
@@ -98,6 +101,8 @@ data class CameraUiState(
     /** Photos taken but still being adjusted and saved (shown on the shutter). */
     val pendingSaves: Int = 0,
     val lastPhoto: android.net.Uri? = null,
+    /** Burst/Stack progress on the shutter ("3/10", "Combining…"). */
+    val progress: String? = null,
 )
 
 class CameraController(private val context: Context) {
@@ -305,6 +310,10 @@ class CameraController(private val context: Context) {
         return CameraCaps(
             analysisSize = analysis,
             focalPx = focalPx,
+            raw = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) &&
+                c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 &&
+                !map.getOutputSizes(ImageFormat.RAW_SENSOR).isNullOrEmpty(),
+            rawSize = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height },
             manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
                 c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             cameraId = id,
@@ -500,7 +509,7 @@ class CameraController(private val context: Context) {
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
     fun shutter(source: String) {
         val st = _state.value
-        if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady) {
+        if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) {
             DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready,
                 "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
             return
@@ -656,33 +665,97 @@ class CameraController(private val context: Context) {
 
     // ---- photo -----------------------------------------------------------------------------------
 
+    // Burst / Stack: frames collected as they arrive, then processed together on the save thread.
+    private var collector: MutableList<CapturedFrame>? = null
+    private var collectTarget = 0
+    private var collectMode = ShootMode.SINGLE
+    // Phone rotation at the start of each exposure, in capture order (paired with the JPEGs as they arrive).
+    private val startRotations = java.util.ArrayDeque<Float>()
+    @Volatile private var lastShotMoved = false
+
     private fun takePhoto() {
         val s = session ?: return
         val reader = jpegReader ?: return
         val caps = _state.value.caps ?: return
-        _state.update { it.copy(capturing = true) }
+        val st = _state.value.settings
+        val mode = if (st.shootMode == ShootMode.VIDEO) ShootMode.SINGLE else st.shootMode
+        val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
+        _state.update { it.copy(capturing = true, progress = if (count > 1) "0/$count" else null) }
         try {
-            val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return
-            b.addTarget(reader.surface)
-            b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
-            b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
-            s.capture(b.build(), object : CameraCaptureSession.CaptureCallback() {
+            val requests = (0 until count).map {
+                val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return
+                b.addTarget(reader.surface)
+                b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
+                b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
+                if (mode == ShootMode.STACK) {
+                    // Stack: exposure and colour held for every frame, so they can be averaged.
+                    if (caps.aeLock && st.exposureMode == ExposureMode.AUTO) b.set(CaptureRequest.CONTROL_AE_LOCK, true)
+                    if (caps.awbLock && !st.wbManual) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+                }
+                b.build()
+            }
+            synchronized(startRotations) { startRotations.clear() }
+            if (count > 1) { collector = ArrayList(); collectTarget = count; collectMode = mode }
+            val callback = object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
+                    synchronized(startRotations) { startRotations.add(motion.rotationSpeed) }
+                }
+
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
-                    DiagnosticsLog.info("photo.captured", mapOf(
-                        "iso" to result.get(CaptureResult.SENSOR_SENSITIVITY),
-                        "exposureNs" to result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
-                        "focusDiopters" to result.get(CaptureResult.LENS_FOCUS_DISTANCE),
-                        "zoom" to _state.value.settings.zoom))
+                    val expNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L
+                    if (count == 1) {
+                        // Single: warn when the phone turned enough during the exposure to blur it.
+                        val rot = maxOf(motion.rotationSpeed, synchronized(startRotations) { startRotations.peekLast() ?: 0f })
+                        lastShotMoved = MovedDuringShot.moved(rot, caps.focalPx * st.zoom, expNs / 1e9f)
+                        DiagnosticsLog.info("photo.captured", mapOf(
+                            "iso" to result.get(CaptureResult.SENSOR_SENSITIVITY), "exposureNs" to expNs,
+                            "focusDiopters" to result.get(CaptureResult.LENS_FOCUS_DISTANCE), "zoom" to st.zoom,
+                            "rotation" to rot, "moved" to lastShotMoved))
+                    }
                 }
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
-                    _state.update { it.copy(capturing = false) }
+                    collector = null
+                    _state.update { it.copy(capturing = false, progress = null) }
                     fail("CAPTURE_FAILED", str(R.string.err_capture_reason, failure.reason), fatal = false)
                 }
-            }, handler)
+            }
+            if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
+            DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count))
         } catch (e: Exception) {
-            _state.update { it.copy(capturing = false) }
+            collector = null
+            _state.update { it.copy(capturing = false, progress = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
+        }
+    }
+
+    /** A Burst or Stack frame arrived; when all are in, hand them to the save thread. */
+    private fun collect(bytes: ByteArray) {
+        val list = collector ?: return
+        val rot = synchronized(startRotations) { startRotations.pollFirst() ?: motion.rotationSpeed }
+        list += CapturedFrame(bytes, rot)
+        _state.update { it.copy(progress = "${list.size}/$collectTarget") }
+        if (list.size < collectTarget) return
+        collector = null
+        val mode = collectMode
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val burst = ui.settings.burst
+        _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
+            progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
+        saver.execute {
+            try {
+                val last = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark)
+                    else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark).firstOrNull()
+                _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
+                    photosSaved = it.photosSaved + 1, lastPhoto = last ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1, progress = null) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1, progress = null) }
+                fail(if (mode == ShootMode.STACK) "STACK_NOT_SAVED" else "BURST_NOT_SAVED",
+                    str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
         }
     }
 
@@ -694,8 +767,11 @@ class CameraController(private val context: Context) {
         } finally {
             image.close()
         }
+        if (collector != null) { collect(bytes); return }
+        synchronized(startRotations) { startRotations.pollFirst() }
         // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
         val ui = _state.value
+        val moved = lastShotMoved
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
@@ -709,7 +785,8 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
-                _state.update { it.copy(message = str(R.string.photo_saved), photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                _state.update { it.copy(message = str(if (moved) R.string.moved_during_shot else R.string.photo_saved),
+                    photosSaved = it.photosSaved + 1, lastPhoto = uri,
                     pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }

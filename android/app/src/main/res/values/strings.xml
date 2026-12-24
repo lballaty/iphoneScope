@@ -106,6 +106,22 @@
     <string name="close">Close</string>
     <string name="photo_not_loaded">The photo couldn\'t be loaded.</string>
 
+    <string name="mode">Mode</string>
+    <string name="mode_single">Single</string>
+    <string name="mode_burst">Burst</string>
+    <string name="mode_stack">Stack</string>
+    <string name="mode_video">Video</string>
+    <string name="combining">Combining…</string>
+    <string name="burst_saved">Burst saved</string>
+    <string name="stack_saved">Stack saved</string>
+    <string name="moved_during_shot">Moved during the shot – may be blurred</string>
+    <string name="taken">Taken</string>
+    <string name="keep">Keep</string>
+    <string name="keep_all">Keep all</string>
+    <string name="raw_too">RAW (DNG) too</string>
+    <string name="raw_unavailable">This camera doesn\'t offer RAW.</string>
+    <string name="stabilize_video">Stabilize video</string>
+
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
     <string name="err_no_camera">No usable back camera</string>

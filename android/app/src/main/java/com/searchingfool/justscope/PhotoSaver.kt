@@ -44,10 +44,17 @@ object PhotoSaver {
      */
     fun process(cacheDir: File, jpeg: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
         if (softwareZoom <= 1.01f && adjust.isNeutral) return jpeg
-        val exif = ExifInterface(ByteArrayInputStream(jpeg))
+        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IOException("could not read the photo")
+        return processBitmap(cacheDir, src, jpeg, softwareZoom, adjust, darkLevel)
+    }
+
+    /**
+     * Same as [process] for a picture already decoded or built (a stack): [src] in the camera's layout, [exifFrom]
+     * the JPEG whose orientation and camera details apply. [src] is recycled.
+     */
+    fun processBitmap(cacheDir: File, src: Bitmap, exifFrom: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
+        val exif = ExifInterface(ByteArrayInputStream(exifFrom))
         val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        val opts = BitmapFactory.Options().apply { inMutable = false }
-        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, opts) ?: throw IOException("could not read the photo")
         val z = softwareZoom.coerceAtLeast(1f)
         val w = (src.width / z).toInt().coerceAtLeast(1); val h = (src.height / z).toInt().coerceAtLeast(1)
         val m = Matrix().apply {
@@ -82,6 +89,34 @@ object PhotoSaver {
             return tmp.readBytes()
         } finally {
             tmp.delete()
+        }
+    }
+
+    /** Grey copy of a JPEG decoded at 1/[sample] size (camera layout), for sharpness and alignment. */
+    fun decodeGrey(jpeg: ByteArray, sample: Int): Triple<IntArray, Int, Int> {
+        val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IOException("could not read a frame")
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        val out = Triple(IntArray(px.size) { Stacker.grey(px[it]) }, b.width, b.height)
+        b.recycle()
+        return out
+    }
+
+    /** Grey copy of the centre [size] x [size] region at 1/[sample], for fine alignment. */
+    fun decodeGreyCentre(jpeg: ByteArray, sample: Int, size: Int): Triple<IntArray, Int, Int> {
+        val dec = android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size) ?: throw IOException("could not read a frame")
+        try {
+            val s = minOf(size * sample, dec.width, dec.height)
+            val l = (dec.width - s) / 2; val t = (dec.height - s) / 2
+            val b = dec.decodeRegion(android.graphics.Rect(l, t, l + s, t + s), BitmapFactory.Options().apply { inSampleSize = sample })
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            val out = Triple(IntArray(px.size) { Stacker.grey(px[it]) }, b.width, b.height)
+            b.recycle()
+            return out
+        } finally {
+            dec.recycle()
         }
     }
 
