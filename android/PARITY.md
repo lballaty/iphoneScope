@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
 **Last Updated:** 2026-12-24
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, android-video)
 
 Operator rule (2026-12-24): *as much parity as we can with the current iPhone build; if a feature is missing it must be added, and if it cannot be, the reason must be understood and documented.*
 
@@ -37,9 +37,9 @@ Status words: **Same** (works as on the iPhone), **Ported, not wired** (the proc
 | **Long Stack** 50/100/200/300 frames, aligned on the stars or the picture | **Ported, not wired** (`StarStack.kt`, 8 tests) |
 | **Dark frames** for Stack | **Ported, not wired** (`DarkFrames.kt`, 6 tests). Differs: kept as a raw 16-bit file plus JSON instead of a TIFF (no TIFF writer on Android; same content) |
 | **Star trails** (Repeat option) | **Ported, not wired** (`RunningMax` in `StarStack.kt`) |
-| Picture adjustments applied to **video** frames | **To do**. Android's video recorder takes the camera's frames directly; applying adjustments needs a GPU step between camera and recorder (OpenGL), which is planned. |
-| Setup record written into **videos** | **To do**: written after recording as an XMP box in the MP4 (Android's recorder has no metadata field for it). Videos already carry their position. |
-| Video carries the scope's **direction** | **Not possible with Android's video recorder** (it only takes a position). The direction is in each photo and in the log. Could be added with the same after-recording MP4 box as the setup record. |
+| Picture adjustments applied to **video** frames | **Ported, not wired** (VideoGl.kt, VideoRecorder.kt; the controller passes the adjustments to `prepare`). With adjustments on, the camera draws into an OpenGL ES step that applies the same maths as photos and the live Enhanced view to every frame, then into the recorder. As on the iPhone, 15 too-slow frames in a row switch the rest of the recording to unadjusted frames rather than dropping frames; frame rate, frames missed, slow and unadjusted frames are logged (`video.gpu_frames`, `video.file`). If the GPU step cannot be set up, the video is recorded directly and the reason logged. **Differs**: Edge protection is not applied to video frames (the live Enhanced view has none either), and Detail sharpens at the video's scale (one video pixel), not the photo's. Stabilization stays on the camera; on some phones the camera only stabilizes streams it sees going to a video encoder, which the GPU step's input is not (not checkable on the emulator). |
+| Setup record written into **videos** | **Ported, not wired** (Mp4Xmp.kt; the controller writes it through `CaptureMetadata.write`). Written after recording, before the video appears in the gallery, as XMP in a top-level `uuid` box (Adobe's XMP UUID), the same packet as in photos: caption as `dc:description`, the full record as `justscope:setup`. Timelapses get the same, with the series details. **Differs**: the iPhone writes QuickTime metadata items instead (Android's recorders cannot write those); exiftool shows both, the iPhone's Photos app shows the iPhone's caption, Android gallery apps generally show neither. The caption's exposure and ISO are those at the end of the recording (the iPhone takes them at the start). |
+| Video carries the scope's **direction** | **Ported, not wired**: the location and direction detail (`justscope:aimHeadingDeg`, elevation, accuracy, calibration, same fields as photos) goes into the same XMP box; the position stays in the standard `©xyz` atom. **Differs**: the iPhone also writes the direction as the QuickTime `direction.facing` key; there is no MP4/XMP standard field that Android tools read for it. |
 
 ## 3. Focus and screen
 
@@ -79,5 +79,7 @@ Status words: **Same** (works as on the iPhone), **Ported, not wired** (the proc
 | Mac app and the AI-assistant connector | Mac only. |
 
 ## 6. Change log
+
+- 2026-12-24 23:18 UTC (android-video): video adjustments on the GPU (VideoGl), setup record and location/direction as XMP in videos and timelapses (Mp4Xmp, CaptureMetadata); built and unit-tested, waiting for the controller lines.
 
 - 2026-12-24 22:07 UTC: created from the parity audit of `release/build6` (defaults, presets, 18 feature gaps); defaults and Action fixed; Lucky, long Stack, dark frames, star trails, focus helper, focus meter, edge protection and photo edits ported and tested.

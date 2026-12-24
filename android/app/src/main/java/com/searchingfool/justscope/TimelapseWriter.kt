@@ -28,8 +28,13 @@ object TimelapseWriter {
         return Pair(((w * s).toInt() / 2) * 2, ((h * s).toInt() / 2) * 2)
     }
 
-    /** [position]: "Record location and direction" when the timelapse is made (written as the MP4's location). */
-    fun write(context: Context, photos: List<Uri>, fps: Int, name: String, position: GeoPosition? = null): Uri {
+    /**
+     * [position]: "Record location and direction" when the timelapse is made (written as the MP4's ©xyz location).
+     * [beforePublish] runs once the file is complete and before it appears in the gallery (the setup record and
+     * location detail, CaptureMetadata → Mp4Xmp); a failure there is logged and the timelapse is still saved.
+     */
+    fun write(context: Context, photos: List<Uri>, fps: Int, name: String, position: GeoPosition? = null,
+              beforePublish: ((Uri) -> Unit)? = null): Uri {
         require(photos.size >= 2) { "a timelapse needs at least 2 photos" }
         val first = ReviewLoader.fit(context, photos[0], 1920) ?: throw IOException("could not read the first photo")
         val (w, h) = outputSize(first.width, first.height)
@@ -110,6 +115,13 @@ object TimelapseWriter {
             values.clear(); values.put(MediaStore.Video.Media.IS_PENDING, 0)
             muxer.stop()
             pfd.close()
+            DiagnosticsLog.info("timelapse.file", mapOf("size" to "${w}x$h", "frames" to written, "fps" to fps,
+                "bytes" to runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()))
+            if (beforePublish != null) try {
+                beforePublish(uri)
+            } catch (e: Exception) {
+                DiagnosticsLog.error("timelapse.record_failed", emptyMap(), e)
+            }
             resolver.update(uri, values, null, null)
             return uri
         } catch (e: Exception) {
