@@ -21,8 +21,18 @@ class CameraSettingsTest {
             shootMode = ShootMode.STACK, burstShots = 20, burstKeep = 0, raw = true, videoStabilization = false,
             repeatOn = true, repeatEvery = 300, repeatShots = 0, repeatMinutes = 90, repeatBattery = 20, repeatTimelapse = true, repeatFps = 30,
             trigger = TriggerSensitivity.HIGH, armed = true, slowestNs = 1_000_000L, fastShutter = true,
-            highSpeedBurst = true, preCaptureS = 1.5f, aeLocked = true, screenOff = true)
+            highSpeedBurst = true, preCaptureS = 1.5f, aeLocked = true, screenOff = true,
+            luckyTarget = LuckyImaging.Target.PLANET)
         assertEquals(s, CameraSettings.fromMap(s.toMap()))
+    }
+
+    /** Lucky (build 5 on the iPhone): the fifth mode; its target is Moon unless chosen, and survives a restart. */
+    @Test fun luckyModeAndTarget() {
+        assertEquals(listOf(ShootMode.SINGLE, ShootMode.BURST, ShootMode.STACK, ShootMode.VIDEO, ShootMode.LUCKY), ShootMode.entries)
+        assertEquals(LuckyImaging.Target.MOON, CameraSettings().luckyTarget)
+        val s = CameraSettings.fromMap(mapOf("shootMode" to "LUCKY", "luckyTarget" to "PLANET"))
+        assertEquals(ShootMode.LUCKY, s.shootMode); assertEquals(LuckyImaging.Target.PLANET, s.luckyTarget)
+        assertEquals(LuckyImaging.Target.MOON, CameraSettings.fromMap(mapOf("luckyTarget" to "COMET")).luckyTarget)
     }
 
     /** The iPhone app's defaults (release/build6; operator 2026-12-24: the Android app starts from the same). */

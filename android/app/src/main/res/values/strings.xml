@@ -111,6 +111,17 @@
     <string name="mode_burst">Burst</string>
     <string name="mode_stack">Stack</string>
     <string name="mode_video">Video</string>
+    <string name="mode_lucky">Lucky</string>
+    <string name="target">Target</string>
+    <string name="lucky_moon">Moon</string>
+    <string name="lucky_planet">Planet</string>
+    <string name="lucky_note_moon">Lucky takes %1$d frames from the live picture, lines up the %2$d sharpest and combines them. Use 1/100 s or faster; centre the Moon.</string>
+    <string name="lucky_note_planet">Lucky takes %1$d frames from the live picture, lines up the %2$d sharpest and combines them. Use 1/100 s or faster; centre the planet.</string>
+    <string name="lucky_long_shutter">Lucky works best at 1/100 s or faster (now %1$s)</string>
+    <string name="lucky_nothing">Lucky: nothing to stack – centre the Moon or planet and check exposure</string>
+    <string name="lucky_lining_up">Lining up %1$d sharpest of %2$d…</string>
+    <string name="lucky_saved">Saved Lucky %1$s: best %2$d of %3$d</string>
+    <string name="lucky_not_saved">Lucky photo not saved – %1$s</string>
     <string name="combining">Combining…</string>
     <string name="burst_saved">Burst saved</string>
     <string name="stack_saved">Stack saved</string>

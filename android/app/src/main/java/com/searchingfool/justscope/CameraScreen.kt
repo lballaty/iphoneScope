@@ -401,14 +401,20 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
             "Exposure" -> ExposurePanel(ui, caps, c)
             "Colour" -> ColourPanel(ui, caps, c, onMore)
             "Shoot" -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val modes = ShootMode.entries
-                    Choice(listOf(stringResource(R.string.mode_single), stringResource(R.string.mode_burst),
-                        stringResource(R.string.mode_stack), stringResource(R.string.mode_video)), modes.indexOf(s.shootMode), "mode") { i ->
-                        c.updateSettings { it.copy(shootMode = modes[i]) }
+                // Five modes and More… on one row: on a narrow phone (320 dp, Czech) the modes get tighter and More…
+                // becomes "⋯", as the iPhone does when the labels need the room.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val narrow = maxWidth < 360.dp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val modes = ShootMode.entries
+                        Choice(listOf(stringResource(R.string.mode_single), stringResource(R.string.mode_burst),
+                            stringResource(R.string.mode_stack), stringResource(R.string.mode_video), stringResource(R.string.mode_lucky)),
+                            modes.indexOf(s.shootMode), "mode", compact = narrow) { i ->
+                            c.updateSettings { it.copy(shootMode = modes[i]) }
+                        }
+                        Spacer(Modifier.width(if (narrow) 4.dp else 6.dp))
+                        SmallButton(if (narrow) "⋯" else stringResource(R.string.more_card), "shoot-more", onMore)
                     }
-                    Spacer(Modifier.width(6.dp))
-                    SmallButton(stringResource(R.string.more_card), "shoot-more", onMore)
                 }
                 Text(stringResource(R.string.timer), color = Dim, fontSize = 12.sp)
                 val off = stringResource(R.string.off)
@@ -565,6 +571,18 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
 private fun ShootCard(s: CameraSettings, caps: CameraCaps, c: CameraController, onClose: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
         .testTag("shoot-card")) {
+        // The chosen mode's own settings first, as on the iPhone: Lucky's target.
+        if (s.shootMode == ShootMode.LUCKY) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.target), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
+                val targets = LuckyImaging.Target.entries
+                Choice(listOf(stringResource(R.string.lucky_moon), stringResource(R.string.lucky_planet)), targets.indexOf(s.luckyTarget),
+                    "lucky-target") { i -> c.updateSettings { it.copy(luckyTarget = targets[i]) } }
+            }
+            val t = s.luckyTarget
+            Note(stringResource(if (t == LuckyImaging.Target.MOON) R.string.lucky_note_moon else R.string.lucky_note_planet,
+                t.frameCount, LuckyImaging.keepCount(t.frameCount, t.keepFraction)), lines = 5)
+        }
         Text(stringResource(R.string.mode_burst), color = Dim, fontSize = 12.sp)
         val b = s.burst
         LabeledSlider(stringResource(R.string.taken), "${b.shots}", b.shots.toFloat(),
@@ -758,7 +776,7 @@ private fun logPos(v: Float, lo: Float, hi: Float) = if (hi <= lo) 0f else ((ln(
 private fun logVal(p: Float, lo: Float, hi: Float) = exp(ln(lo) + (ln(hi) - ln(lo)) * p)
 
 @Composable
-private fun Note(text: String) = Text(text, color = Dim, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(vertical = 2.dp))
+private fun Note(text: String, lines: Int = 2) = Text(text, color = Dim, fontSize = 12.sp, maxLines = lines, modifier = Modifier.padding(vertical = 2.dp))
 
 @Composable
 private fun SmallButton(label: String, tag: String, onClick: () -> Unit) {
@@ -788,12 +806,13 @@ private fun LabeledSlider(label: String, value: String, pos: Float, range: Close
 }
 
 @Composable
-private fun Choice(options: List<String>, selected: Int, tag: String, onSelect: (Int) -> Unit) {
+private fun Choice(options: List<String>, selected: Int, tag: String, compact: Boolean = false, onSelect: (Int) -> Unit) {
     Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))) {
         options.forEachIndexed { i, o ->
-            Text(o, color = if (i == selected) Color.Black else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1,
+            Text(o, color = if (i == selected) Color.Black else Color.White, fontSize = if (compact) 12.sp else 13.sp,
+                textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.background(if (i == selected) Yellow else Color.Transparent)
-                    .clickable { onSelect(i) }.padding(horizontal = 10.dp, vertical = 5.dp).testTag("$tag-$i"))
+                    .clickable { onSelect(i) }.padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 5.dp).testTag("$tag-$i"))
         }
     }
 }
@@ -818,7 +837,7 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
             .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
             .testTag("shutter"), contentAlignment = Alignment.Center) {
             when {
-                ui.recordingSince != null || ui.repeatStatus != null -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
+                ui.recordingSince != null || ui.repeatStatus != null || ui.astroRunning -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
                 s.shootMode == ShootMode.VIDEO -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (ui.ready) Color.Red else Dim))
                 else -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
             }

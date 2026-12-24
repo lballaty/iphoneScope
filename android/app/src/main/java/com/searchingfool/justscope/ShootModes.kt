@@ -10,7 +10,8 @@
 
 package com.searchingfool.justscope
 
-enum class ShootMode { SINGLE, BURST, STACK, VIDEO }
+/** In the iPhone's order (CaptureMode): Lucky (Moon and planets, from the live frames) is the fifth. */
+enum class ShootMode { SINGLE, BURST, STACK, VIDEO, LUCKY }
 
 data class BurstSettings(val shots: Int = 10, val keep: Int = 3) {
     val keepsAll get() = keep == KEEP_ALL || keep >= shots

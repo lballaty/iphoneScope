@@ -115,6 +115,8 @@ data class CameraUiState(
     val repeatStatus: RepeatStatus? = null,
     /** Motion trigger while armed: ARMED (watching) or PAUSED (phone or picture moving); null when not armed. */
     val triggerState: TriggerState? = null,
+    /** A Lucky run or a long stack is taking frames: the shutter shows Stop and ends it with the frames so far. */
+    val astroRunning: Boolean = false,
 )
 
 class CameraController(private val context: Context) {
@@ -406,6 +408,8 @@ class CameraController(private val context: Context) {
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
+        // A Lucky run ends with the frames it has (they are copies, the camera is not needed to combine them).
+        if (lucky != null) finishLucky("camera interrupted")
         try { session?.close() } catch (_: Exception) {}
         rawReader?.close(); rawReader = null
         pendingRawImage?.close(); pendingRawImage = null; pendingRawResult = null
@@ -687,6 +691,12 @@ class CameraController(private val context: Context) {
             handler?.post { stopRepeat(RepeatStop.USER) }
             return
         }
+        // A press during a Lucky run ends it early; the frames so far are combined.
+        if (lucky != null) {
+            DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop lucky"))
+            handler?.post { finishLucky("stopped") }
+            return
+        }
         if (!st.ready || st.capturing || st.countdown != null || st.waitingSteady || st.progress != null) {
             DiagnosticsLog.info("shutter.ignored", mapOf("source" to source, "ready" to st.ready,
                 "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
@@ -892,7 +902,42 @@ class CameraController(private val context: Context) {
             b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             if (caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, s.wbLocked)
         }
+        // Lucky / long stack: focus, exposure and white balance held for the run (as the iPhone's
+        // holdCameraSettings): only what was automatic is held; manual settings stay as they are.
+        hold?.let { held ->
+            if (s.exposureMode == ExposureMode.AUTO && caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, true)
+            if (!s.wbManual && caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+            if (s.focusMode == FocusMode.AUTO && afRegion == null) {
+                if (held.focusDiopters != null && caps.manualFocus) {
+                    b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                    b.set(CaptureRequest.LENS_FOCUS_DISTANCE, held.focusDiopters)
+                } else {
+                    // AUTO without a trigger leaves the lens where it is.
+                    b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                }
+            }
+        }
         return b
+    }
+
+    /** Settings held for a Lucky run or long stack: the focus distance at the start (null = unknown). */
+    private class Hold(val focusDiopters: Float?)
+    @Volatile private var hold: Hold? = null
+
+    private fun holdCameraSettings(): Hold {
+        val h = Hold(_state.value.readout.focusDiopters)
+        hold = h
+        updateRepeating()
+        DiagnosticsLog.info("camera.hold", mapOf("focusDiopters" to h.focusDiopters, "exposure" to _state.value.settings.exposureMode.name,
+            "wbManual" to _state.value.settings.wbManual))
+        return h
+    }
+
+    private fun releaseCameraSettings() {
+        if (hold == null) return
+        hold = null
+        updateRepeating()
+        DiagnosticsLog.info("camera.hold_released")
     }
 
     private val readoutCallback = object : CameraCaptureSession.CaptureCallback() {
@@ -956,6 +1001,7 @@ class CameraController(private val context: Context) {
         val mode = st.shootMode
         // Where and which way at the press: every photo of this shot (and its RAW, pre-capture frames) carries it.
         shotGeo = snapshotGeo("photo")
+        if (mode == ShootMode.LUCKY) { startLucky(); return }
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
         val raw = rawReader
@@ -1202,6 +1248,8 @@ class CameraController(private val context: Context) {
                         1000f / (now - prevGridMs)
             }
             prevGrid = grid; prevGridMs = now
+            // Lucky: every live frame is scored; only frames that will be kept are copied.
+            lucky?.let { luckyFrame(it, image, bytes, plane.rowStride) }
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             val hs = hsFrames
@@ -1235,6 +1283,144 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.warn("analysis.frame_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         } finally {
             image.close()
+        }
+    }
+
+    // ---- Lucky (Moon and planets) ------------------------------------------------------------------
+
+    /** One Lucky run: its frame bookkeeping, and what the photo records about the camera at the start. */
+    private class LuckyRunState(val run: LuckyImaging.Run<LiveFrame>, val startMs: Long, val takenMillis: Long,
+                                val exposureNs: Long?, val iso: Int?, val zoom: Float, val held: Hold) {
+        val gaps = FrameGaps()
+        @Volatile var lastShownHandled = -1
+    }
+    @Volatile private var lucky: LuckyRunState? = null
+
+    /**
+     * One press in Lucky mode (iPhone: LuckyCapture.runLucky): hold focus, exposure and white balance, then score
+     * the target's number of live frames, keeping the sharpest; ends at its frame count, its time limit or a press.
+     */
+    private fun startLucky() {
+        val st = _state.value
+        val s = st.settings
+        val target = s.luckyTarget
+        val run = LuckyImaging.Run<LiveFrame>(target)
+        val exposureNs = if (s.exposureMode == ExposureMode.MANUAL) s.exposureNs else st.readout.exposureNs
+        val iso = if (s.exposureMode == ExposureMode.MANUAL) s.iso else st.readout.iso
+        val shutterText = exposureNs?.let { CameraMath.shutterText(it) } ?: "?"
+        DiagnosticsLog.info("lucky.start", mapOf("target" to target.name, "frames" to run.frames, "keep" to run.keep,
+            "exposureNs" to exposureNs, "iso" to iso, "zoom" to s.zoom, "focus" to s.focusMode.name,
+            "timeLimitS" to run.timeLimitSeconds))
+        // Air moves in hundredths of a second: longer shutters blur every frame the same way.
+        if (exposureNs != null && exposureNs / 1e9 > LuckyImaging.LONGEST_USEFUL_SHUTTER) {
+            DiagnosticsLog.warn("lucky.long_shutter", mapOf("exposureNs" to exposureNs))
+            _state.update { it.copy(message = str(R.string.lucky_long_shutter, shutterText)) }
+        }
+        warnings.checkStorage()
+        val held = holdCameraSettings()
+        val state = LuckyRunState(run, SystemClock.elapsedRealtime(), System.currentTimeMillis(), exposureNs, iso, s.zoom, held)
+        lucky = state
+        _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.frames}") }
+        val h = handler ?: return
+        h.postDelayed({
+            if (lucky === state) finishLucky(String.format(java.util.Locale.US, "time limit %.0f s", run.timeLimitSeconds))
+        }, (run.timeLimitSeconds * 1000).toLong())
+    }
+
+    /** Analysis thread: offers one live frame to the run. [y] is the brightness plane with its row stride. */
+    private fun luckyFrame(state: LuckyRunState, image: android.media.Image, y: ByteArray, rowStride: Int) {
+        val run = state.run
+        val w = image.width; val h = image.height
+        // The run is ended on the camera thread: every use of it is under its lock.
+        val done = synchronized(run) {
+            if (run.done) return
+            repeat(state.gaps.arrived(image.timestamp)) { run.skipBusy() }
+            try {
+                run.offer(AstroPixels.fromNv21(y, w, h, rowStride)) {
+                    LiveFrame(Yuv.fromImage(image), w, h, SystemClock.elapsedRealtime(), motion.rotationSpeed)
+                }
+            } catch (e: Exception) {
+                run.unusable("frame could not be read")
+                DiagnosticsLog.warn("lucky.frame_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+                false
+            }
+        }
+        val handled = synchronized(run) { run.handled }
+        if (handled - state.lastShownHandled >= 5 || done) {
+            state.lastShownHandled = handled
+            _state.update { it.copy(progress = "${minOf(handled, run.frames)}/${run.frames}") }
+        }
+        if (done || SystemClock.elapsedRealtime() - state.startMs > run.timeLimitSeconds * 1000) {
+            val reason = run.stopReason ?: String.format(java.util.Locale.US, "time limit %.0f s", run.timeLimitSeconds)
+            handler?.post { if (lucky === state) finishLucky(reason) }
+        }
+    }
+
+    /** Ends the Lucky run (camera thread): logs the frames, then lines up, combines and saves on the save thread. */
+    private fun finishLucky(reason: String) {
+        val state = lucky ?: return
+        lucky = null
+        val run = state.run
+        val (q, kept) = synchronized(run) { run.finish(reason); Pair(run.qualities.sorted(), run.kept) }
+        releaseCameraSettings()
+        val seconds = maxOf(0.001, (SystemClock.elapsedRealtime() - state.startMs) / 1000.0)
+        DiagnosticsLog.info("lucky.frames", mapOf("stop" to run.stopReason, "seconds" to "%.1f".format(java.util.Locale.US, seconds),
+            "received" to run.received, "receivedPerS" to "%.1f".format(java.util.Locale.US, run.received / seconds),
+            "scored" to run.measured, "usablePerS" to "%.1f".format(java.util.Locale.US, run.measured / seconds),
+            "skippedBusy" to run.skippedBusy, "unusable" to run.unmeasured.toString(),
+            "scores" to if (q.isEmpty()) "none" else "best %.2f, median %.2f, worst %.2f, kept down to %.2f".format(java.util.Locale.US,
+                q.last(), q[q.size / 2], q.first(), kept.lastOrNull()?.second?.quality ?: 0f),
+            "objectPx" to (kept.firstOrNull()?.second?.objectSide?.toInt() ?: 0), "fills" to (kept.firstOrNull()?.second?.filled == true),
+            "size" to kept.firstOrNull()?.first?.let { "${it.w}x${it.h}" }))
+        val reached = run.stopReason == "all frames taken"
+        DiagnosticsLog.info("lucky.self_check_frames", mapOf("result" to if (reached) "PASS" else "FAIL",
+            "frames" to run.frames, "stop" to run.stopReason))
+        _state.update { it.copy(capturing = false, astroRunning = false, progress = null) }
+        if (kept.isEmpty()) {
+            val why = run.unmeasured.maxByOrNull { it.value }?.key ?: "no frames arrived"
+            DiagnosticsLog.warn("lucky.self_check_usable", mapOf("result" to "FAIL", "why" to why))
+            fail("LUCKY_NOTHING", str(R.string.lucky_nothing), fatal = false)
+            return
+        }
+        val caps = _state.value.caps ?: return
+        val ui = _state.value
+        val swZoom = if (caps.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
+        val repeat = repeatRun
+        val configuration = _setups.value.configInUse
+        _state.update { it.copy(pendingSaves = it.pendingSaves + 1, message = str(R.string.lucky_lining_up, kept.size, run.measured)) }
+        saver.execute {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                val out = LuckyCombine.run(kept) ?: throw java.io.IOException("the frames could not be combined")
+                DiagnosticsLog.info("lucky.combined", mapOf("used" to out.result.used.size, "rejected" to out.result.rejected.size,
+                    "largestShiftPx" to "%.1f".format(java.util.Locale.US, out.largestShift), "ms" to SystemClock.elapsedRealtime() - t0))
+                val level = if (out.brightnessOk) "PASS" else "FAIL"
+                val details = mapOf("result" to level, "stack" to "%.4f".format(java.util.Locale.US, out.stackBrightness),
+                    "frames" to "%.4f".format(java.util.Locale.US, out.framesBrightness))
+                if (out.brightnessOk) DiagnosticsLog.info("lucky.self_check_brightness", details)
+                else DiagnosticsLog.warn("lucky.self_check_brightness", details)
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.argbToJpeg(out.argb, out.w, out.h, caps.sensorOrientation, context.cacheDir),
+                    swZoom, adjust, dark)
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoSaver.fileName().removeSuffix(".jpg") + "_lucky.jpg")
+                val record = LuckyImaging.Record(run.target, out.result.used.size, run.measured, (state.exposureNs ?: 0L) / 1e9,
+                    (state.iso ?: 0).toFloat(), state.zoom.toDouble(),
+                    lensPosition = if (ui.settings.focusMode == FocusMode.MANUAL) ui.settings.focusDiopters else state.held.focusDiopters,
+                    configuration = configuration, takenMillis = state.takenMillis)
+                recordSetup(uri, ShootMode.LUCKY, g, record.text, mapOf("target" to run.target.label,
+                    "framesTaken" to run.measured, "framesUsed" to out.result.used.size))
+                repeat?.uris?.add(uri)
+                DiagnosticsLog.info("lucky.saved", mapOf("uri" to uri.toString(), "bytes" to jpeg.size, "size" to "${out.w}x${out.h}",
+                    "used" to out.result.used.size, "of" to run.measured, "ms" to SystemClock.elapsedRealtime() - t0))
+                _state.update { it.copy(message = str(R.string.lucky_saved, str(if (run.target == LuckyImaging.Target.MOON) R.string.lucky_moon
+                        else R.string.lucky_planet), out.result.used.size, run.measured),
+                    photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("LUCKY_NOT_SAVED", str(R.string.lucky_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
         }
     }
 
@@ -1315,13 +1501,16 @@ class CameraController(private val context: Context) {
     /**
      * Writes into a saved photo: the setup caption when "Record setup in photos" is on, and [g] (where and which
      * way at the press) when "Record location and direction" is on. Either can be on alone.
+     * [record]: how a combined photo was made (Lucky, long stack, star trails), always written into the photo's
+     * description (as the iPhone does), ahead of the setup caption; [extra] goes into the full setup record.
      */
-    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, g: CaptureGeo? = null) {
+    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, g: CaptureGeo? = null, record: String? = null,
+                            extra: Map<String, Any?> = emptyMap()) {
         val m = _setups.value
         val geoPart = g?.takeIf { !it.isEmpty }
         if (!m.recordInPhotos) {
-            if (geoPart != null) try {
-                PhotoSaver.writeMetadata(context, uri, null, null, geoPart)
+            if (geoPart != null || record != null) try {
+                PhotoSaver.writeMetadata(context, uri, record, null, geoPart)
             } catch (e: Exception) {
                 DiagnosticsLog.warn("location.write_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
             }
@@ -1330,9 +1519,12 @@ class CameraController(private val context: Context) {
         val r = _state.value.readout
         val framing = m.framings.firstOrNull { it.name == m.framingInUse }
         val changes = setupChanges()
-        val caption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom)
+        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom)
+        val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
             put("app", "justScope Android ${BuildConfig.VERSION_NAME}")
+            record?.let { put("record", it) }
+            extra.forEach { (k, v) -> if (v != null) put(k, v) }
             framing?.let { f -> put("framing", f.name); put("details", org.json.JSONObject(m.fieldNames.zip(f.details).toMap())) }
             m.configInUse?.let { put("configuration", it) }
             changes?.let { put("changed", org.json.JSONArray(it)) }

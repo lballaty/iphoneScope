@@ -51,13 +51,47 @@ object Yuv {
             p[0].rowStride, p[1].rowStride, p[1].pixelStride)
     }
 
-    /** An upright-tagged JPEG of a live frame (EXIF orientation from the sensor), for the normal save path. */
-    fun toJpeg(f: LiveFrame, orientation: Int, cacheDir: File): ByteArray {
+    /**
+     * NV21 (Y plane [w] x [h], then V/U interleaved at half resolution) → ARGB, full-range BT.601 (the JPEG/JFIF
+     * conversion the camera's YUV and YuvImage use). Rows top first, opaque.
+     */
+    fun nv21ToArgb(nv21: ByteArray, w: Int, h: Int): IntArray {
+        require(w > 0 && h > 0 && nv21.size >= w * h + (w / 2) * (h / 2) * 2) { "NV21 buffer too small for $w x $h" }
+        val out = IntArray(w * h)
+        val uvStart = w * h
+        val uvRow = (w / 2) * 2
+        for (y in 0 until h) {
+            val uvLine = uvStart + minOf(y / 2, h / 2 - 1).coerceAtLeast(0) * uvRow
+            for (x in 0 until w) {
+                val yy = nv21[y * w + x].toInt() and 0xFF
+                val c = minOf(x / 2, w / 2 - 1).coerceAtLeast(0) * 2
+                val v = (nv21[uvLine + c].toInt() and 0xFF) - 128
+                val u = (nv21[uvLine + c + 1].toInt() and 0xFF) - 128
+                val r = (yy + 1.402f * v).toInt().coerceIn(0, 255)
+                val g = (yy - 0.344136f * u - 0.714136f * v).toInt().coerceIn(0, 255)
+                val b = (yy + 1.772f * u).toInt().coerceIn(0, 255)
+                out[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        return out
+    }
+
+    /**
+     * A JPEG of an ARGB picture in the camera's layout, tagged with the EXIF orientation from the sensor (as the
+     * other live-frame photos), for the normal save path (PhotoSaver.process turns it upright).
+     */
+    fun argbToJpeg(argb: IntArray, w: Int, h: Int, orientation: Int, cacheDir: File): ByteArray {
+        val bmp = android.graphics.Bitmap.createBitmap(argb, w, h, android.graphics.Bitmap.Config.ARGB_8888)
         val out = ByteArrayOutputStream()
-        YuvImage(f.nv21, ImageFormat.NV21, f.w, f.h, null).compressToJpeg(Rect(0, 0, f.w, f.h), 92, out)
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+        bmp.recycle()
+        return tagOrientation(out.toByteArray(), orientation, cacheDir)
+    }
+
+    private fun tagOrientation(jpeg: ByteArray, orientation: Int, cacheDir: File): ByteArray {
         val tmp = File.createTempFile("justscope-live-", ".jpg", cacheDir)
         try {
-            tmp.writeBytes(out.toByteArray())
+            tmp.writeBytes(jpeg)
             ExifInterface(tmp.absolutePath).apply {
                 setAttribute(ExifInterface.TAG_ORIENTATION, RawSaver.exifOrientation(orientation).toString())
                 saveAttributes()
@@ -66,6 +100,13 @@ object Yuv {
         } finally {
             tmp.delete()
         }
+    }
+
+    /** An upright-tagged JPEG of a live frame (EXIF orientation from the sensor), for the normal save path. */
+    fun toJpeg(f: LiveFrame, orientation: Int, cacheDir: File): ByteArray {
+        val out = ByteArrayOutputStream()
+        YuvImage(f.nv21, ImageFormat.NV21, f.w, f.h, null).compressToJpeg(Rect(0, 0, f.w, f.h), 92, out)
+        return tagOrientation(out.toByteArray(), orientation, cacheDir)
     }
 }
 

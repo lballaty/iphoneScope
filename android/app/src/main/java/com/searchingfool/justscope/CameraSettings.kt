@@ -85,6 +85,8 @@ data class CameraSettings(
     val aeLocked: Boolean = false,
     /** Screen off (tap to show), kept between launches as on the iPhone. */
     val screenOff: Boolean = false,
+    /** Lucky mode's target (Shoot → More…): Moon by default, as on the iPhone. */
+    val luckyTarget: LuckyImaging.Target = LuckyImaging.Target.MOON,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -140,6 +142,7 @@ data class CameraSettings(
         "preCaptureS" to preCaptureS,
         "aeLocked" to aeLocked,
         "screenOff" to screenOff,
+        "luckyTarget" to luckyTarget.name,
     )
 
     companion object {
@@ -210,6 +213,7 @@ data class CameraSettings(
                     .let { v -> PRE_CAPTURE_CHOICES.minBy { kotlin.math.abs(it - v) } },
                 aeLocked = get("aeLocked", d.aeLocked) { it as Boolean },
                 screenOff = get("screenOff", d.screenOff) { it as Boolean },
+                luckyTarget = get("luckyTarget", d.luckyTarget) { LuckyImaging.Target.valueOf(it as String) },
             )
         }
     }

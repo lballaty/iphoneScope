@@ -109,6 +109,17 @@
     <string name="mode_burst">Série</string>
     <string name="mode_stack">Skládání</string>
     <string name="mode_video">Video</string>
+    <string name="mode_lucky">Lucky</string>
+    <string name="target">Cíl</string>
+    <string name="lucky_moon">Měsíc</string>
+    <string name="lucky_planet">Planeta</string>
+    <string name="lucky_note_moon">Lucky pořídí %1$d snímků ze živého obrazu, zarovná %2$d nejostřejších a složí je. Použijte 1/100 s nebo kratší; vystřeďte Měsíc.</string>
+    <string name="lucky_note_planet">Lucky pořídí %1$d snímků ze živého obrazu, zarovná %2$d nejostřejších a složí je. Použijte 1/100 s nebo kratší; vystřeďte planetu.</string>
+    <string name="lucky_long_shutter">Lucky funguje nejlépe s 1/100 s nebo kratší (teď %1$s)</string>
+    <string name="lucky_nothing">Lucky: nic ke skládání – vystřeďte Měsíc nebo planetu a zkontrolujte expozici</string>
+    <string name="lucky_lining_up">Zarovnává se %1$d nejostřejších z %2$d…</string>
+    <string name="lucky_saved">Lucky %1$s uloženo: nejlepších %2$d z %3$d</string>
+    <string name="lucky_not_saved">Fotka Lucky neuložena – %1$s</string>
     <string name="combining">Skládá se…</string>
     <string name="burst_saved">Série uložena</string>
     <string name="stack_saved">Skládání uloženo</string>

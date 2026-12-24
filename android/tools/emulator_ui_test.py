@@ -200,6 +200,7 @@ def run(d):
     a = d.wait_event("stack.aligned", 60, after_seq=s)
     st = d.wait_event("stack.saved", 60, after_seq=s)
     d.check("Stack combines 9 of 12", st and st["details"].get("used") == 9 and a, json.dumps(st.get("details")) if st else "")
+    lucky_checks(d)
     # Video: start, REC shows, stop, saved, camera back to photos.
     d.tap("mode-3")
     s = d.last_seq(); d.tap("shutter")
@@ -461,6 +462,62 @@ def location_checks(d):
     s = d.last_seq(); d.tap("record-location"); d.wait_event("setups.record_location", 5, after_seq=s)
     d.tap("setups-done"); time.sleep(0.5)
     d.tap(STEADY)
+
+
+def pull_newest(d, suffix, name):
+    """Pulls the newest photo whose name ends in [suffix]; returns the local path or None."""
+    photos = sorted(l for l in d.shell("ls /sdcard/Pictures/justScope/").split() if l.endswith(suffix))
+    if not photos:
+        return None
+    local = os.path.join(d.out, name)
+    with open(local, "wb") as fh:
+        fh.write(d.adb("exec-out", f"cat /sdcard/Pictures/justScope/{photos[-1]}", binary=True))
+    return local
+
+
+def exif_of(path, *tags):
+    r = subprocess.run(["exiftool", "-j", "-n"] + [f"-{t}" for t in tags] + [path], capture_output=True, text=True)
+    return json.loads(r.stdout)[0] if r.returncode == 0 else {}
+
+
+def lucky_checks(d):
+    """Lucky (Moon): live frames scored, the sharpest kept, lined up, averaged, saved with the record; Stop ends early.
+    The emulator's camera is a virtual room, so only "runs, saves, logs sensibly" can be checked, not sharpness."""
+    d.tap("timer-0"); d.tap("mode-4"); time.sleep(0.3)
+    s = d.last_seq(); d.tap("shoot-more"); time.sleep(0.5)
+    d.check("Lucky: target Moon / Planet in More…", d.find("lucky-target-0") and d.find("lucky-target-1"))
+    d.tap("lucky-target-1")
+    d.check("Lucky target Planet", d.wait_event("settings.change", 5, lambda x: x.get("luckyTarget") == "PLANET", s))
+    d.screenshot("09-lucky-more")
+    s = d.last_seq(); d.tap("lucky-target-0")
+    d.check("Lucky target back to Moon", d.wait_event("settings.change", 5, lambda x: x.get("luckyTarget") == "MOON", s))
+    d.tap("shoot-done")
+    s = d.last_seq(); d.tap("shutter")
+    st = d.wait_event("lucky.start", 5, lambda x: x.get("target") == "MOON" and x.get("frames") == 200, s)
+    d.check("Lucky starts: Moon, 200 frames", st, json.dumps(st.get("details")) if st else "")
+    time.sleep(1.0)
+    d.check("Lucky: shutter shows Stop and n/N", d.find("shutter-recording") and d.find("shot-progress"))
+    d.check("Lucky holds the camera settings", d.wait_event("camera.hold", 3, after_seq=s))
+    fr = d.wait_event("lucky.frames", 40, after_seq=s)
+    d.check("Lucky scores the live frames", fr and fr["details"].get("scored", 0) >= 20, json.dumps(fr.get("details")) if fr else "")
+    sv = d.wait_event("lucky.saved", 60, after_seq=s)
+    d.check("Lucky saves the combined photo", sv and sv["details"].get("used", 0) >= 3, json.dumps(sv.get("details")) if sv else "")
+    bc = d.wait_event("lucky.self_check_brightness", 5, after_seq=s)
+    d.check("Lucky brightness self-check passes", bc and bc["details"].get("result") == "PASS", json.dumps(bc.get("details")) if bc else "")
+    d.check("Lucky releases the camera settings", d.wait_event("camera.hold_released", 3, after_seq=s))
+    time.sleep(1.0)
+    path = pull_newest(d, "_lucky.jpg", "lucky.jpg")
+    x = exif_of(path, "ImageDescription", "Orientation") if path else {}
+    d.check("Lucky photo carries its record and is upright",
+            str(x.get("ImageDescription", "")).startswith("justScope Lucky Moon: best") and x.get("Orientation") in (1, 3, 6, 8),
+            f"{x.get('ImageDescription')} orientation {x.get('Orientation')}")
+    # A press during the run stops it; the frames so far are combined.
+    s = d.last_seq(); d.tap("shutter"); time.sleep(2.0); d.tap("shutter")
+    fr = d.wait_event("lucky.frames", 10, after_seq=s)
+    d.check("Lucky: a press stops the run early", fr and fr["details"].get("stop") == "stopped", json.dumps(fr.get("details")) if fr else "")
+    sv = d.wait_event("lucky.saved", 40, after_seq=s)
+    d.check("Lucky stopped early still saves", sv, json.dumps(sv.get("details")) if sv else "")
+    d.screenshot("10-lucky-saved")
 
 
 def set_field(d, tag, text):

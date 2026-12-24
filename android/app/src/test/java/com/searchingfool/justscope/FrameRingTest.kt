@@ -24,6 +24,26 @@ class FrameRingTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 20, 10, 21, 11), nv21)
     }
 
+    /** Lucky's kept frames are turned into colour with this (full-range BT.601, as YuvImage and the camera use). */
+    @Test fun nv21ToArgbColours() {
+        val w = 4; val h = 2
+        // Left 2x2 block: grey (U = V = 128); right block: Y 76, V 255, U 85 = pure red in full-range BT.601.
+        val nv21 = byteArrayOf(100, 100, 76, 76, 100, 100, 76, 76, 128.toByte(), 128.toByte(), 255.toByte(), 85)
+        val argb = Yuv.nv21ToArgb(nv21, w, h)
+        fun rgb(p: Int) = Triple((p shr 16) and 255, (p shr 8) and 255, p and 255)
+        assertEquals(Triple(100, 100, 100), rgb(argb[0]))
+        assertEquals(Triple(100, 100, 100), rgb(argb[5]))
+        val (r, g, b) = rgb(argb[3])
+        assertTrue("red: $r $g $b", r >= 250 && g <= 5 && b <= 5)
+        assertEquals(0xFF, (argb[7] ushr 24))
+        // The luma the stacker measures equals the Y plane (within rounding) for any colour.
+        assertEquals(76 / 255f, AstroPixels.luma(argb[2]), 0.01f)
+    }
+
+    @Test fun nv21ToArgbRefusesShortBuffer() {
+        assertTrue(runCatching { Yuv.nv21ToArgb(ByteArray(10), 4, 4) }.isFailure)
+    }
+
     @Test fun ringKeepsLastSecondsAndOnlyBeforePress() {
         val ring = PreCaptureRing()
         for (t in 0L..3000L step 100) {
