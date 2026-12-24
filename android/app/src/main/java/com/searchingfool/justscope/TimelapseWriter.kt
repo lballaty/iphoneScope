@@ -28,7 +28,8 @@ object TimelapseWriter {
         return Pair(((w * s).toInt() / 2) * 2, ((h * s).toInt() / 2) * 2)
     }
 
-    fun write(context: Context, photos: List<Uri>, fps: Int, name: String): Uri {
+    /** [position]: "Record location and direction" when the timelapse is made (written as the MP4's location). */
+    fun write(context: Context, photos: List<Uri>, fps: Int, name: String, position: GeoPosition? = null): Uri {
         require(photos.size >= 2) { "a timelapse needs at least 2 photos" }
         val first = ReviewLoader.fit(context, photos[0], 1920) ?: throw IOException("could not read the first photo")
         val (w, h) = outputSize(first.width, first.height)
@@ -51,6 +52,7 @@ object TimelapseWriter {
         }
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        position?.let { muxer.setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val input = codec.createInputSurface()

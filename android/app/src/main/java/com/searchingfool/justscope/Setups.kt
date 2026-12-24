@@ -30,6 +30,8 @@ data class SetupsModel(
     val configInUse: String? = null,
     val recordInPhotos: Boolean = true,
     val actionAdded: Boolean = false,
+    /** "Record location and direction": off unless turned on (it needs location permission). */
+    val recordLocation: Boolean = false,
 ) {
     companion object {
         val DEFAULT_FIELDS = listOf("Scope", "Eyepiece", "Magnification", "Adapter", "Notes")
@@ -91,6 +93,7 @@ data class SetupsModel(
         put("configInUse", configInUse ?: JSONObject.NULL)
         put("recordInPhotos", recordInPhotos)
         put("actionAdded", actionAdded)
+        put("recordLocation", recordLocation)
     }
 }
 
@@ -129,7 +132,7 @@ object SetupsStore {
         return SetupsModel(configs, framings, fields,
             o.optString("framingInUse").takeIf { !o.isNull("framingInUse") && it.isNotEmpty() },
             o.optString("configInUse").takeIf { !o.isNull("configInUse") && it.isNotEmpty() },
-            o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false))
+            o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false), o.optBoolean("recordLocation", false))
     }
 
     private fun JSONObject.toMap(): Map<String, Any> = keys().asSequence().associateWith { k ->
@@ -194,12 +197,16 @@ object Captions {
         return out.toByteArray()
     }
 
-    /** XMP packet with dc:description (the caption, as gallery apps show it) and every setting as JSON. */
-    fun xmp(caption: String, json: String): String =
+    /**
+     * XMP packet with dc:description (the caption, as gallery apps show it) and every setting as JSON (when the
+     * setup is recorded), plus the location and direction detail [geo] as justscope: fields (when recorded).
+     */
+    fun xmp(caption: String?, json: String?, geo: List<Pair<String, String>> = emptyList()): String =
         "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
             "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:justscope=\"https://github.com/lballaty/iphoneScope/ns/1.0/\">" +
-            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">${xml(caption)}</rdf:li></rdf:Alt></dc:description>" +
-            "<justscope:setup>${xml(json)}</justscope:setup>" +
+            (caption?.let { "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">${xml(it)}</rdf:li></rdf:Alt></dc:description>" } ?: "") +
+            (json?.let { "<justscope:setup>${xml(it)}</justscope:setup>" } ?: "") +
+            geo.joinToString("") { (k, v) -> "<justscope:$k>${xml(v)}</justscope:$k>" } +
             "</rdf:Description></rdf:RDF></x:xmpmeta>"
 }
 

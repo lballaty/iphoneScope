@@ -12,7 +12,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+// AndroidX's ExifInterface: the platform one on older Android drops newer GPS tags (GPSHPositioningError).
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -121,20 +122,25 @@ object PhotoSaver {
     }
 
     /**
-     * Writes the setup caption (ImageDescription, shown by gallery apps) and every setting in full (UserComment)
-     * into a saved photo, in place.
+     * Writes into a saved photo, in place: the setup caption (ImageDescription, shown by gallery apps) and every
+     * setting in full (UserComment) when [caption] is given, and the location and direction ([geo]: standard EXIF
+     * GPS tags plus the detail in XMP) when given. The pixels are not re-encoded.
      */
-    fun writeCaption(context: Context, uri: Uri, caption: String, fullJson: String) {
+    fun writeMetadata(context: Context, uri: Uri, caption: String?, fullJson: String?, geo: CaptureGeo?) {
+        val gps = geo?.exifTags().orEmpty()
         context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
             val exif = ExifInterface(pfd.fileDescriptor)
             // EXIF text fields are ASCII: plain-letter versions there; the exact (UTF-8) text goes into XMP.
-            exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, Captions.ascii(caption))
-            exif.setAttribute(ExifInterface.TAG_USER_COMMENT, Captions.asciiJson(fullJson))
+            if (caption != null) exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, Captions.ascii(caption))
+            if (fullJson != null) exif.setAttribute(ExifInterface.TAG_USER_COMMENT, Captions.asciiJson(fullJson))
+            gps.forEach { (tag, value) -> exif.setAttribute(tag, value) }
             exif.saveAttributes()
         } ?: throw IOException("could not open the photo to add its caption")
         // Then the exact text as UTF-8 XMP, written into the file directly.
+        val geoFields = geo?.fields().orEmpty()
+        if (caption == null && fullJson == null && geoFields.isEmpty()) return
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("could not read the photo back")
-        val withXmp = Captions.insertXmp(bytes, Captions.xmp(caption, fullJson))
+        val withXmp = Captions.insertXmp(bytes, Captions.xmp(caption, fullJson, geoFields))
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withXmp) } ?: throw IOException("could not write the caption")
     }
 

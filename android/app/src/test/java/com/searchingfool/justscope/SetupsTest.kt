@@ -64,10 +64,13 @@ class SetupsTest {
     @Test fun jsonRoundTrip() {
         val m = SetupsModel(fieldNames = listOf("Scope", "Eyepiece", "Power", "Adapter", "Notes")).saveNew("Day", base)
             .addFraming(Framing("Railing", listOf("Swaro", "25-60", "40x", "PhoneSkope", "windy"), "Day"))
-            .copy(framingInUse = "Railing", recordInPhotos = false)
+            .copy(framingInUse = "Railing", recordInPhotos = false, recordLocation = true)
         val back = SetupsStore.parse(m.toJson())
         assertEquals(m.framings, back.framings); assertEquals(m.fieldNames, back.fieldNames)
         assertEquals("Railing", back.framingInUse); assertFalse(back.recordInPhotos)
+        // "Record location and direction" is kept, and is off for a store written before it existed.
+        assertTrue(back.recordLocation)
+        assertFalse(SetupsStore.parse(org.json.JSONObject(m.toJson().toString()).apply { remove("recordLocation") }).recordLocation)
         assertEquals(SetupsModel.apply(m.configs["Day"]!!, CameraSettings()), SetupsModel.apply(back.configs["Day"]!!, CameraSettings()))
     }
 

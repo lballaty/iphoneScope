@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   File: android/app/src/main/AndroidManifest.xml
-  Description: justScope Android manifest. Camera permission only: photos go to the gallery through
-               MediaStore, which needs no storage permission on Android 10 and later.
+  Description: justScope Android manifest. Camera permission at launch; location only when the user turns on
+               "Record location and direction". Photos go to the gallery through MediaStore, which needs no
+               storage permission on Android 10 and later.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
 -->
@@ -10,6 +11,10 @@
 
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- "Record location and direction" (off by default): asked for only when the user turns it on. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
         android:allowBackup="false"

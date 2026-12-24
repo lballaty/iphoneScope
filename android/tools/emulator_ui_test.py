@@ -339,6 +339,8 @@ def run(d):
     d.check("photo with Fast shutter", d.wait_event("photo.saved", 15, after_seq=s))
     d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done"); d.tap("timer-4")
 
+    location_checks(d)
+
     # Restart: settings kept.
     ready = d.launch(clear=False)
     time.sleep(1.5)
@@ -357,6 +359,88 @@ def run(d):
     d.check("no crash", "FATAL" not in crash)
     errors = [e for e in d.events() if e.get("level") == "ERROR"]
     d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
+
+
+TEST_LAT, TEST_LON, TEST_ALT = 50.0755, 14.4378, 245   # a test position (Prague), set as the emulator's GPS
+
+
+def scroll_to(d, tag, tries=6):
+    """Swipes the open sheet up until [tag] is on screen."""
+    for _ in range(tries):
+        if d.find(tag):
+            return True
+        d.shell("input swipe 540 1700 540 700 300"); time.sleep(0.5)
+    return bool(d.find(tag))
+
+
+def latest_photo_exif(d, name):
+    """Pulls the newest photo and reads its GPS and justScope XMP fields with exiftool (numbers, not text)."""
+    photos = sorted(l for l in d.shell("ls /sdcard/Pictures/justScope/").split() if l.endswith(".jpg"))
+    local = os.path.join(d.out, name)
+    with open(local, "wb") as fh:
+        fh.write(d.adb("exec-out", f"cat /sdcard/Pictures/justScope/{photos[-1]}", binary=True))
+    r = subprocess.run(["exiftool", "-j", "-n", "-GPS:all", "-XMP-justscope:all", local], capture_output=True, text=True)
+    return json.loads(r.stdout)[0] if r.returncode == 0 else {}
+
+
+def location_checks(d):
+    """Record location and direction: the real permission question, a fix, GPS in the photo, then revoked."""
+    d.adb("emu", "geo", "fix", str(TEST_LON), str(TEST_LAT), str(TEST_ALT))
+    d.tap("setups-open"); time.sleep(0.8)
+    d.check("Location switch in Setups", scroll_to(d, "record-location"))
+    d.screenshot("16-location-off")
+    s = d.last_seq(); d.tap("record-location"); time.sleep(1.5)
+    allow = next((n for n in d.nodes() if n["id"].endswith("permission_allow_foreground_only_button")), None)
+    d.check("turning it on asks for location", allow is not None)
+    if allow:
+        x0, y0, x1, y1 = allow["bounds"]; d.shell(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}")
+    perm = d.wait_event("permission.location", 10, after_seq=s)
+    d.check("location permission given (precise)", perm and perm["details"].get("ACCESS_FINE_LOCATION") is True,
+            json.dumps(perm.get("details")) if perm else "")
+    d.adb("emu", "geo", "fix", str(TEST_LON), str(TEST_LAT), str(TEST_ALT))
+    fix = d.wait_event("location.first_fix", 20, after_seq=s)
+    d.check("a position fix arrives", fix, json.dumps(fix.get("details")) if fix else "")
+    time.sleep(1.0); scroll_to(d, "location-status")
+    d.check("status says recording", d.has_text("Recording location, direction and elevation"))
+    d.screenshot("17-location-recording")
+    d.tap("setups-done"); time.sleep(0.5)
+
+    s = d.last_seq(); d.tap("timer-0"); d.tap("shutter")
+    snap = d.wait_event("location.snapshot", 15, after_seq=s)
+    saved = d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
+    text = snap["details"].get("recorded", "") if snap else ""
+    d.check("photo records the location", "location recorded" in text, text)
+    d.check("coordinates never in the log", str(TEST_LAT)[:5] not in json.dumps(d.events()) and str(TEST_LON)[:5] not in json.dumps(d.events()))
+    exif = latest_photo_exif(d, "location-photo.jpg") if saved else {}
+    lat, lon = exif.get("GPSLatitude"), exif.get("GPSLongitude")
+    d.check("photo's EXIF GPS is the emulator's position",
+            lat is not None and lon is not None and abs(lat - TEST_LAT) < 1e-4 and abs(lon - TEST_LON) < 1e-4,
+            f"lat {lat} lon {lon} accuracy {exif.get('GPSHPositioningError')}")
+    # Regression (2026-12-24): the fix time and accuracy were silently dropped by the EXIF writer.
+    d.check("photo's EXIF has the fix time, accuracy and direction",
+            all(exif.get(k) is not None for k in ("GPSTimeStamp", "GPSDateStamp", "GPSHPositioningError", "GPSImgDirection")),
+            ", ".join(f"{k}={exif.get(k)}" for k in ("GPSTimeStamp", "GPSHPositioningError", "GPSImgDirection", "GPSImgDirectionRef")))
+    d.check("photo's XMP has the location detail", "GpsHorizontalAccuracyM" in exif or "GpsFixTime" in exif,
+            ", ".join(k for k in exif if k[:3] in ("Gps", "Aim")))
+    print("   aim recorded:", "aim" in text, "| direction:", exif.get("GPSImgDirection"), exif.get("GPSImgDirectionRef"), flush=True)
+
+    # Revoked (the system restarts the app): no position, the photo is still saved, the status says why.
+    d.shell(f"pm revoke {PKG} android.permission.ACCESS_FINE_LOCATION")
+    d.shell(f"pm revoke {PKG} android.permission.ACCESS_COARSE_LOCATION")
+    d.launch(clear=False); time.sleep(1.0)
+    s = d.last_seq(); d.tap("shutter")
+    snap = d.wait_event("location.snapshot", 15, after_seq=s)
+    saved = d.wait_event("photo.saved", 20, after_seq=s); time.sleep(1.0)
+    text = snap["details"].get("recorded", "") if snap else ""
+    d.check("revoked: photo saved without position", saved and "location: not allowed" in text, text)
+    exif = latest_photo_exif(d, "location-revoked.jpg") if saved else {}
+    d.check("revoked: no GPS position in the file", saved and exif.get("GPSLatitude") is None)
+    d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "location-status")
+    d.check("revoked: status says not allowed, with a settings button", d.has_text("Location not allowed") and d.find("location-settings"))
+    d.screenshot("18-location-denied")
+    s = d.last_seq(); d.tap("record-location"); d.wait_event("setups.record_location", 5, after_seq=s)
+    d.tap("setups-done"); time.sleep(0.5)
+    d.tap("timer-4")
 
 
 def main():

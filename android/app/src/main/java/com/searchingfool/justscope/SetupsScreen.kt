@@ -97,6 +97,14 @@ private sealed class SetupDialog {
 fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
     val m by c.setups.collectAsStateWithLifecycle()
     val ui by c.state.collectAsStateWithLifecycle()
+    val geoStatus by c.geo.status.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        DiagnosticsLog.info("permission.location", result.mapKeys { it.key.substringAfterLast('.') })
+        c.geo.markAsked()
+        c.geo.refreshPermission()
+    }
     var dialog by remember { mutableStateOf<SetupDialog?>(null) }
     val changes = remember(m, ui.settings) { c.setupChanges() }
 
@@ -167,6 +175,42 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
             SheetButton(if (m.recordInPhotos) "✓" else "–", "record-in-photos") { c.setRecordInPhotos(!m.recordInPhotos) }
         }
         Text(stringResource(R.string.record_note), color = SheetDim, fontSize = 12.sp)
+
+        // "Record location and direction" (off by default): turning it on asks for location once.
+        Section(stringResource(R.string.location))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.record_location), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            SheetButton(if (m.recordLocation) "✓" else "–", "record-location") {
+                val on = !m.recordLocation
+                c.setRecordLocation(on)
+                if (on && !c.geo.hasFinePermission()) {
+                    DiagnosticsLog.info("location.ask")
+                    askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
+            }
+        }
+        if (m.recordLocation) {
+            val statusText = when (geoStatus) {
+                GeoStatus.OFF -> null
+                GeoStatus.WAITING_PERMISSION -> stringResource(R.string.loc_waiting_permission)
+                GeoStatus.DENIED -> stringResource(R.string.loc_denied)
+                GeoStatus.APPROXIMATE -> stringResource(R.string.loc_approximate)
+                GeoStatus.WAITING_FIX -> stringResource(R.string.loc_waiting_fix)
+                GeoStatus.RECORDING -> stringResource(R.string.loc_recording)
+            }
+            statusText?.let {
+                Text(it, color = if (geoStatus == GeoStatus.RECORDING) Color(0xFF7CD67C) else Color(0xFFFFB74D), fontSize = 12.sp,
+                    modifier = Modifier.testTag("location-status"))
+            }
+            if (geoStatus == GeoStatus.DENIED || geoStatus == GeoStatus.APPROXIMATE) {
+                SheetButton(stringResource(R.string.open_settings), "location-settings") {
+                    DiagnosticsLog.info("location.open_settings")
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+        Text(stringResource(R.string.location_note), color = SheetDim, fontSize = 12.sp)
     }
 
     when (val d = dialog) {

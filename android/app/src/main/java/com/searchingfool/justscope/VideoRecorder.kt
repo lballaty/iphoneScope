@@ -43,7 +43,8 @@ class VideoRecorder(private val context: Context) {
         private set
 
     /** Prepares a recording; the returned surface must be added to the camera session before [start]. */
-    fun prepare(size: Size, orientation: Int): Surface {
+    /** [position]: "Record location and direction" at the start of recording (written as the MP4's location). */
+    fun prepare(size: Size, orientation: Int, position: GeoPosition? = null): Surface {
         val name = "justScope_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
@@ -65,6 +66,7 @@ class VideoRecorder(private val context: Context) {
         r.setVideoFrameRate(30)
         r.setVideoEncodingBitRate((size.width * size.height * 30 * 0.2).toInt().coerceIn(4_000_000, 20_000_000))
         r.setOrientationHint(orientation)
+        position?.let { r.setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
         r.prepare()
         recorder = r
         return r.surface.also { surface = it }

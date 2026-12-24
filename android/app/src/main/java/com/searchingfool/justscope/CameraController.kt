@@ -146,6 +146,10 @@ class CameraController(private val context: Context) {
     @Volatile private var imageShiftPxPerS: Float? = null
     private val motion = MotionMonitor(context)
     val warnings = DeviceWarnings(context)
+    /** "Record location and direction": position fixes and the camera's aim, while the switch is on. */
+    val geo = GeoSource(context)
+    /** Where and which way at the last press (each photo of that shot carries it). */
+    @Volatile private var shotGeo: CaptureGeo? = null
 
     // Adjusting and saving run one after another on their own thread, so the camera is free for the next shot.
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
@@ -174,6 +178,7 @@ class CameraController(private val context: Context) {
 
     fun onResume() {
         resumed = true
+        geo.refreshPermission()   // the user may have changed it in the phone's settings meanwhile
         maybeOpen()
     }
 
@@ -257,6 +262,7 @@ class CameraController(private val context: Context) {
         }
         motion.start()
         warnings.start()
+        geo.setCameraRunning(true)
         configureSession(camera, caps, null)
     }
 
@@ -315,7 +321,8 @@ class CameraController(private val context: Context) {
             val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
             val sizes = map.getOutputSizes(android.media.MediaRecorder::class.java).map { it.width to it.height }
             val (w, h) = VideoSize.choose(sizes) ?: throw java.io.IOException("no video size")
-            val surface = video.prepare(Size(w, h), caps.sensorOrientation)
+            val g = snapshotGeo("video")
+            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position)
             _state.update { it.copy(capturing = true) }
             configureSession(camera, caps, surface) {
                 try {
@@ -377,10 +384,11 @@ class CameraController(private val context: Context) {
         val name = pendingRawName ?: PhotoSaver.fileName().removeSuffix(".jpg")
         val caps = _state.value.caps ?: return
         pendingRawImage = null; pendingRawResult = null; pendingRawName = null
+        val rawGeo = shotGeo
         val chars = manager.getCameraCharacteristics(caps.cameraId)
         saver.execute {
             try {
-                val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name)
+                val uri = RawSaver.save(context, chars, res, img, caps.sensorOrientation, name, rawGeo?.position)
                 DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
                 _state.update { it.copy(message = str(R.string.raw_saved)) }
             } catch (e: Throwable) {
@@ -404,6 +412,7 @@ class CameraController(private val context: Context) {
         jpegReader?.close()
         motion.stop()
         warnings.stop()
+        geo.setCameraRunning(false)
         analysisReader?.close(); analysisReader = null
         analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
         prevGrid = null; imageShiftPxPerS = null
@@ -765,7 +774,7 @@ class CameraController(private val context: Context) {
             try {
                 val t0 = SystemClock.elapsedRealtime()
                 val name = PhotoSaver.fileName().removeSuffix(".jpg") + "_timelapse.mp4"
-                val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name)
+                val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name, snapshotGeo("timelapse")?.position)
                 DiagnosticsLog.info("timelapse.saved", mapOf("uri" to uri.toString(), "photos" to photos.size,
                     "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0))
                 _state.update { it.copy(message = str(R.string.timelapse_saved), lastVideo = uri) }
@@ -941,6 +950,8 @@ class CameraController(private val context: Context) {
         val st = _state.value.settings
         if (st.shootMode == ShootMode.VIDEO) { startVideo(); return }
         val mode = st.shootMode
+        // Where and which way at the press: every photo of this shot (and its RAW, pre-capture frames) carries it.
+        shotGeo = snapshotGeo("photo")
         val count = when (mode) { ShootMode.BURST -> st.burst.shots; ShootMode.STACK -> Stacker.FRAMES; else -> 1 }
         // RAW too: Single only, and only at 1x (RAW is the full, unzoomed frame), as on the iPhone.
         val raw = rawReader
@@ -1040,12 +1051,13 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val burst = ui.settings.burst
         val run = repeatRun
+        val g = shotGeo
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
                 val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation) }
                 val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark)
-                saved.forEach { recordSetup(it, ShootMode.BURST) }
+                saved.forEach { recordSetup(it, ShootMode.BURST, g) }
                 saved.firstOrNull()?.let { run?.uris?.add(it) }
                 DiagnosticsLog.info("burst.high_speed_saved", mapOf("frames" to frames.size, "size" to "${frames[0].w}x${frames[0].h}",
                     "spanMs" to frames.last().atMs - frames.first().atMs))
@@ -1065,6 +1077,7 @@ class CameraController(private val context: Context) {
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = shotGeo
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
@@ -1072,7 +1085,7 @@ class CameraController(private val context: Context) {
                 frames.forEachIndexed { i, f ->
                     val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
                     val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_pre${i + 1}.jpg")
-                    recordSetup(uri, ShootMode.SINGLE)
+                    recordSetup(uri, ShootMode.SINGLE, g)
                 }
                 DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
                 _state.update { it.copy(message = str(R.string.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
@@ -1098,13 +1111,14 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val burst = ui.settings.burst
         val run = repeatRun
+        val g = shotGeo
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1,
             progress = if (mode == ShootMode.STACK) str(R.string.combining) else null) }
         saver.execute {
             try {
                 val saved = if (mode == ShootMode.STACK) listOf(ShotProcessing.saveStack(context, list, swZoom, adjust, dark))
                     else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
-                saved.forEach { recordSetup(it, mode) }
+                saved.forEach { recordSetup(it, mode, g) }
                 val last = saved.firstOrNull()
                 last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
                 _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
@@ -1136,6 +1150,7 @@ class CameraController(private val context: Context) {
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val name = PhotoSaver.fileName()
+        val g = shotGeo
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
@@ -1143,7 +1158,7 @@ class CameraController(private val context: Context) {
                 val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
                 val uri = PhotoSaver.saveJpeg(context, out, name)
                 run?.uris?.add(uri)
-                recordSetup(uri, ShootMode.SINGLE)
+                recordSetup(uri, ShootMode.SINGLE, g)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
@@ -1224,6 +1239,8 @@ class CameraController(private val context: Context) {
     private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(CameraSettings()).also { SetupsStore.save(context, it) })
     val setups: StateFlow<SetupsModel> = _setups
 
+    init { geo.setEnabled(_setups.value.recordLocation) }
+
     private fun changeSetups(event: String, details: Map<String, Any?> = emptyMap(), f: (SetupsModel) -> SetupsModel) {
         val next = f(_setups.value)
         _setups.value = next
@@ -1275,10 +1292,36 @@ class CameraController(private val context: Context) {
     }
     fun setRecordInPhotos(on: Boolean) = changeSetups("setups.record_in_photos", mapOf("on" to on)) { it.copy(recordInPhotos = on) }
 
-    /** Writes the setup caption into a saved photo when "Record setup in photos" is on. */
-    private fun recordSetup(uri: android.net.Uri, mode: ShootMode) {
+    fun setRecordLocation(on: Boolean) {
+        changeSetups("setups.record_location", mapOf("on" to on)) { it.copy(recordLocation = on) }
+        geo.setEnabled(on)
+    }
+
+    /**
+     * Where and which way now, for one photo or video ("Record location and direction"), logged without the
+     * coordinates. Null when the switch is off.
+     */
+    private fun snapshotGeo(what: String): CaptureGeo? {
+        val g = geo.snapshot() ?: return null
+        DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "recorded" to g.logText))
+        return g
+    }
+
+    /**
+     * Writes into a saved photo: the setup caption when "Record setup in photos" is on, and [g] (where and which
+     * way at the press) when "Record location and direction" is on. Either can be on alone.
+     */
+    private fun recordSetup(uri: android.net.Uri, mode: ShootMode, g: CaptureGeo? = null) {
         val m = _setups.value
-        if (!m.recordInPhotos) return
+        val geoPart = g?.takeIf { !it.isEmpty }
+        if (!m.recordInPhotos) {
+            if (geoPart != null) try {
+                PhotoSaver.writeMetadata(context, uri, null, null, geoPart)
+            } catch (e: Exception) {
+                DiagnosticsLog.warn("location.write_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
+            }
+            return
+        }
         val r = _state.value.readout
         val framing = m.framings.firstOrNull { it.name == m.framingInUse }
         val changes = setupChanges()
@@ -1291,7 +1334,7 @@ class CameraController(private val context: Context) {
             put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
         }
         try {
-            PhotoSaver.writeCaption(context, uri, caption, full.toString())
+            PhotoSaver.writeMetadata(context, uri, caption, full.toString(), geoPart)
         } catch (e: Exception) {
             DiagnosticsLog.warn("setups.caption_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         }
