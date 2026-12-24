@@ -222,6 +222,17 @@ def run(d):
     tl = d.wait_event("timelapse.saved", 60, after_seq=s)
     d.check("timelapse made from the 10 photos", tl and tl["details"].get("photos") == 10, json.dumps(tl.get("details")) if tl else "")
     d.tap("repeat"); time.sleep(0.4); d.tap("repeat-on"); d.tap("repeat-done")
+
+    # Motion trigger: armed shows, no false fire on a still scene, pauses while the phone turns.
+    s = d.last_seq(); d.tap("armed"); time.sleep(2)
+    d.check("trigger armed shows ARMED", d.has_text("ARMED"))
+    time.sleep(6)
+    d.check("no false fire on a still scene", not [e for e in d.events() if e.get("event") == "trigger.fire" and e["seq"] > s])
+    subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0.6:0:0"], capture_output=True); time.sleep(1.0)
+    d.check("trigger pauses while the phone turns", d.has_text("PAUSED"))
+    subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0:0:0"], capture_output=True); time.sleep(2.5)
+    d.check("trigger re-arms when still", d.has_text("ARMED"))
+    d.tap("armed")
     d.tap("timer-4")
 
     # Night mode and screen off.

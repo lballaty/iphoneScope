@@ -148,6 +148,16 @@
     <string name="minutes">%1$d min</string>
     <string name="hours">%1$d h</string>
 
+    <string name="trigger">Trigger</string>
+    <string name="trigger_low">Low</string>
+    <string name="trigger_med">Med</string>
+    <string name="trigger_high">High</string>
+    <string name="armed">Armed</string>
+    <string name="armed_badge">ARMED</string>
+    <string name="paused_badge">PAUSED</string>
+    <string name="motion_detected">Motion detected</string>
+    <string name="repeat_stopped_trigger">Repeat stopped: motion trigger armed</string>
+
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
     <string name="err_no_camera">No usable back camera</string>

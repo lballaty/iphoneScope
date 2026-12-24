@@ -67,6 +67,10 @@ data class CameraSettings(
     val repeatBattery: Int = 0,
     val repeatTimelapse: Boolean = false,
     val repeatFps: Int = 15,
+    // Motion trigger: sensitivity, and whether it is watching. Armed is kept, so an armed phone starts watching
+    // as soon as the app opens (as on the iPhone).
+    val trigger: TriggerSensitivity = TriggerSensitivity.MED,
+    val armed: Boolean = false,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
@@ -114,6 +118,8 @@ data class CameraSettings(
         "repeatBattery" to repeatBattery,
         "repeatTimelapse" to repeatTimelapse,
         "repeatFps" to repeatFps,
+        "trigger" to trigger.name,
+        "armed" to armed,
     )
 
     companion object {
@@ -170,6 +176,8 @@ data class CameraSettings(
                     .let { if (it in RepeatPlan.BATTERY_CHOICES) it else d.repeatBattery },
                 repeatTimelapse = get("repeatTimelapse", d.repeatTimelapse) { it as Boolean },
                 repeatFps = get("repeatFps", d.repeatFps) { (it as Number).toInt() }.let { if (it in RepeatPlan.FPS_CHOICES) it else d.repeatFps },
+                trigger = get("trigger", d.trigger) { TriggerSensitivity.valueOf(it as String) },
+                armed = get("armed", d.armed) { it as Boolean },
             )
         }
     }

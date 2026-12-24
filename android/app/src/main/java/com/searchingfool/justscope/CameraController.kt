@@ -111,6 +111,8 @@ data class CameraUiState(
     val lastVideo: android.net.Uri? = null,
     /** Set while a Repeat series runs, for the blue status line. */
     val repeatStatus: RepeatStatus? = null,
+    /** Motion trigger while armed: ARMED (watching) or PAUSED (phone or picture moving); null when not armed. */
+    val triggerState: TriggerState? = null,
 )
 
 class CameraController(private val context: Context) {
@@ -532,6 +534,13 @@ class CameraController(private val context: Context) {
                 aeLocked = if (dropAe) false else it.aeLocked)
         }
         SettingsStore.save(context, next)
+        // Repeat and the motion trigger exclude each other: arming ends a running series.
+        if (next.armed && !before.armed && repeatRun != null) {
+            handler?.post {
+                stopRepeat(RepeatStop.USER)
+                _state.update { it.copy(message = str(R.string.repeat_stopped_trigger)) }
+            }
+        }
         val changed = next.toMap().filter { (k, v) -> before.toMap()[k] != v }
         DiagnosticsLog.info("settings.change", changed)
         handler?.post { updateRepeating() }
@@ -697,6 +706,8 @@ class CameraController(private val context: Context) {
     private fun startRepeat(h: Handler) {
         val plan = _state.value.settings.repeatPlan
         warnings.checkStorage()
+        // Starting a series switches the motion trigger off.
+        if (_state.value.settings.armed) updateSettings { it.copy(armed = false) }
         val run = RepeatRunState(plan, SystemClock.elapsedRealtime())
         repeatRun = run
         DiagnosticsLog.info("repeat.start", mapOf("plan" to plan.toString()))
@@ -1079,6 +1090,11 @@ class CameraController(private val context: Context) {
             val blur = ShakeJudge.blurPx(motion.rotationSpeed, caps.focalPx * ui.settings.zoom, imageShiftPxPerS, exposureS)
             val shake = ShakeJudge.level(blur)
             if (shake != ui.shake) _state.update { it.copy(shake = shake) }
+            // Motion trigger, about 5 checks a second while armed and nothing else is shooting.
+            if (now - lastTriggerMs >= 200) {
+                lastTriggerMs = now
+                checkTrigger(frame, caps, now)
+            }
             // Histogram, blown areas, overview and peaking: about 6 times a second is enough to look live.
             if (now - lastStatsMs >= 160) {
                 lastStatsMs = now
@@ -1092,6 +1108,39 @@ class CameraController(private val context: Context) {
             DiagnosticsLog.warn("analysis.frame_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         } finally {
             image.close()
+        }
+    }
+
+    // ---- motion trigger --------------------------------------------------------------------------
+
+    private val triggerGate = TriggerGate()
+    private var lastTriggerMs = 0L
+
+    /** Runs on the analysis thread. */
+    private fun checkTrigger(frame: LumaFrame, caps: CameraCaps, now: Long) {
+        val ui = _state.value
+        val s = ui.settings
+        if (!s.armed || s.trigger == TriggerSensitivity.OFF) {
+            if (ui.triggerState != null) { triggerGate.reset(); _state.update { it.copy(triggerState = null) } }
+            return
+        }
+        val busy = !ui.ready || ui.capturing || ui.progress != null || ui.countdown != null || ui.waitingSteady || recording
+        if (busy) return
+        val st = triggerGate.update(SceneMotionDetector.grid(frame, caps.sensorOrientation), s.trigger, motion.rotationSpeed, now)
+        val shown = if (st == TriggerState.PAUSED) TriggerState.PAUSED else TriggerState.ARMED
+        if (shown != ui.triggerState) _state.update { it.copy(triggerState = shown) }
+        if (st == TriggerState.FIRE) {
+            DiagnosticsLog.info("trigger.fire", mapOf("sensitivity" to s.trigger.name, "mode" to s.shootMode.name))
+            _state.update { it.copy(message = str(R.string.motion_detected)) }
+            val video = s.shootMode == ShootMode.VIDEO
+            // The 5 s wait starts when the shot (or the 10 s video) is over.
+            triggerGate.shotTaken(now + if (video) 10_000 else 0)
+            handler?.post {
+                if (video) {
+                    startVideo()
+                    handler?.postDelayed({ if (recording) stopVideo() }, 10_000)
+                } else takePhoto()
+            }
         }
     }
 

@@ -146,6 +146,16 @@
     <string name="minutes">%1$d min</string>
     <string name="hours">%1$d h</string>
 
+    <string name="trigger">Spoušť</string>
+    <string name="trigger_low">Nízký</string>
+    <string name="trigger_med">Stř.</string>
+    <string name="trigger_high">Vysoký</string>
+    <string name="armed">Aktivní</string>
+    <string name="armed_badge">AKTIVNÍ</string>
+    <string name="paused_badge">POZASTAVENO</string>
+    <string name="motion_detected">Zjištěn pohyb</string>
+    <string name="repeat_stopped_trigger">Opakování zastaveno: spoušť pohybem aktivní</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>

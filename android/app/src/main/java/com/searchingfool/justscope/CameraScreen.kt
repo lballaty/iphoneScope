@@ -280,6 +280,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it) }
+                when (ui.triggerState) {
+                    TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow)
+                    TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), Color(0xFFFF9F0A))
+                    else -> {}
+                }
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
                 PhoneWarnings(warnings)
             }
@@ -388,8 +393,24 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                     c.updateSettings { it.copy(timerSeconds = CameraSettings.TIMER_CHOICES[i]) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (s.shootMode == ShootMode.VIDEO) Note(stringResource(R.string.repeat_no_video))
-                    else Toggle("${stringResource(R.string.repeat)} …", s.repeatOn, "repeat", onRepeat)
+                    if (s.shootMode != ShootMode.VIDEO) {
+                        Toggle("${stringResource(R.string.repeat)} …", s.repeatOn, "repeat", onRepeat)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    // Trigger sensitivity: a tap steps Off → Low → Med → High → Off.
+                    val sens = TriggerSensitivity.entries
+                    val sensLabel = when (s.trigger) {
+                        TriggerSensitivity.OFF -> stringResource(R.string.off)
+                        TriggerSensitivity.LOW -> stringResource(R.string.trigger_low)
+                        TriggerSensitivity.MED -> stringResource(R.string.trigger_med)
+                        TriggerSensitivity.HIGH -> stringResource(R.string.trigger_high)
+                    }
+                    SmallButton("${stringResource(R.string.trigger)}: $sensLabel", "trigger") {
+                        c.updateSettings { it.copy(trigger = sens[(sens.indexOf(it.trigger) + 1) % sens.size]) }
+                    }
+                    if (s.trigger != TriggerSensitivity.OFF) {
+                        Toggle(stringResource(R.string.armed), s.armed, "armed") { c.updateSettings { it.copy(armed = !it.armed) } }
+                    }
                 }
             }
         }
