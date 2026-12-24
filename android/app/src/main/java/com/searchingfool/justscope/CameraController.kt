@@ -109,6 +109,8 @@ data class CameraUiState(
     /** Set while a video records (elapsedRealtime at start), for REC and the running time. */
     val recordingSince: Long? = null,
     val lastVideo: android.net.Uri? = null,
+    /** Set when a camera profile is in use (emulator testing), shown on screen. */
+    val profileName: String? = null,
     /** Set while a Repeat series runs, for the blue status line. */
     val repeatStatus: RepeatStatus? = null,
     /** Motion trigger while armed: ARMED (watching) or PAUSED (phone or picture moving); null when not armed. */
@@ -149,6 +151,8 @@ class CameraController(private val context: Context) {
     private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
     @Volatile private var lastCcm: android.hardware.camera2.params.ColorSpaceTransform? = null
     private var rawReader: ImageReader? = null
+    /** This camera's real limits (requests never exceed them, even when a profile shows more). */
+    @Volatile private var hwCaps: CameraCaps? = null
     private val video = VideoRecorder(context)
     @Volatile private var recording = false
     private var reportWritten = false
@@ -197,9 +201,15 @@ class CameraController(private val context: Context) {
             fail("CAMERA_NOT_FOUND", str(R.string.err_no_camera), e)
             return
         }
-        val clamped = clampSettings(_state.value.settings, caps)
-        _state.update { it.copy(caps = caps, settings = clamped, error = null) }
+        // A camera profile (debug builds, emulator testing) changes what the screen offers; what is sent to the
+        // camera stays within this camera's own limits (hwCaps).
+        hwCaps = caps
+        val profile = CameraProfile.load(context)
+        val shown = profile?.applyTo(caps) ?: caps
+        val clamped = clampSettings(_state.value.settings, shown)
+        _state.update { it.copy(caps = shown, settings = clamped, error = null, profileName = profile?.let { p -> "${p.name} – ${p.source}" }) }
         DiagnosticsLog.info("camera.open", capsDetails(caps))
+        if (profile != null) DiagnosticsLog.info("camera.profile_applied", capsDetails(shown) + mapOf("profile" to profile.name))
         if (!reportWritten) { reportWritten = true; saver.execute { CameraReport.write(context) } }
         try {
             manager.openCamera(caps.cameraId, executor!!, object : CameraDevice.StateCallback() {
@@ -819,7 +829,8 @@ class CameraController(private val context: Context) {
 
     private fun baseRequest(template: Int): CaptureRequest.Builder? {
         val d = device ?: return null
-        val caps = _state.value.caps ?: return null
+        // What this camera really supports decides what is sent (a profile may show more on screen).
+        val caps = hwCaps ?: _state.value.caps ?: return null
         val st = _state.value
         val s = st.settings
         val b = d.createCaptureRequest(template)
@@ -834,7 +845,7 @@ class CameraController(private val context: Context) {
         }
         // Focus.
         when {
-            s.focusMode == FocusMode.MANUAL -> {
+            s.focusMode == FocusMode.MANUAL && caps.manualFocus -> {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, s.focusDiopters)
             }
@@ -845,7 +856,7 @@ class CameraController(private val context: Context) {
             else -> b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         }
         // Exposure.
-        if (s.exposureMode == ExposureMode.MANUAL) {
+        if (s.exposureMode == ExposureMode.MANUAL && caps.manualExposure) {
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
             b.set(CaptureRequest.SENSOR_SENSITIVITY, s.iso)
             b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, s.exposureNs)
@@ -926,7 +937,7 @@ class CameraController(private val context: Context) {
     private fun takePhoto() {
         val s = session ?: return
         val reader = jpegReader ?: return
-        val caps = _state.value.caps ?: return
+        val caps = hwCaps ?: _state.value.caps ?: return
         val st = _state.value.settings
         if (st.shootMode == ShootMode.VIDEO) { startVideo(); return }
         val mode = st.shootMode

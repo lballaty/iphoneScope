@@ -80,6 +80,10 @@ object CameraReport {
 
     /** Readable text for any characteristic value, including primitive and object arrays. */
     fun valueText(v: Any): Any = when (v) {
+        // Rational is a Number whose text ("1/2") is not valid JSON: write its value instead.
+        is android.util.Rational -> v.toDouble()
+        is Float -> if (v.isFinite()) v.toDouble() else v.toString()
+        is Double -> if (v.isFinite()) v else v.toString()
         is Boolean, is Number, is String -> v
         is IntArray -> JSONArray(v.toList())
         is FloatArray -> JSONArray(v.map { it.toDouble() })

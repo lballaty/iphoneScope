@@ -156,6 +156,8 @@
     <string name="motion_detected">Zjištěn pohyb</string>
     <string name="repeat_stopped_trigger">Opakování zastaveno: spoušť pohybem aktivní</string>
 
+    <string name="profile_in_use">Profil kamery: %1$s</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>

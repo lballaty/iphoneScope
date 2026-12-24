@@ -306,6 +306,12 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 Text("$it", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))
             }
+            // A camera profile in use (emulator testing) is always visible, so screenshots can't be mistaken for a phone.
+            ui.profileName?.let {
+                Text(stringResource(R.string.profile_in_use, it), color = Color.Black, fontSize = 10.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
+                        .background(Color(0xCCFF9F0A), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp).testTag("profile"))
+            }
             val banner = ui.error ?: ui.message ?: if (caps != null && !ui.ready) stringResource(R.string.starting_camera) else null
             if (banner != null) {
                 Text(banner, color = Color.White, fontSize = 13.sp,
