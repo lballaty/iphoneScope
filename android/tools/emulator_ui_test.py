@@ -201,6 +201,56 @@ def run(d):
     d.tap("screen-off")
     d.check("tap shows the screen again", not d.find("screen-off"))
 
+    # Camera report written for diagnostics.
+    d.check("camera report written", d.wait_event("camera.report_written", 2) or any(
+        e.get("event") == "camera.report_written" for e in d.events()))
+
+    # Colour tab: picture adjustments (Haze, More… card), then a photo is saved adjusted.
+    d.tap("tab-Colour"); d.tap("colour-view-1")
+    s = d.last_seq(); d.tap("haze-2")
+    d.check("Haze High", d.wait_event("settings.change", 5, lambda x: x.get("haze") == 2, s))
+    d.tap("adjust-more"); time.sleep(0.5)
+    d.check("More… card opens", d.find("adjust-card"))
+    sl = d.find("slider-detail")
+    if sl:
+        x0, y0, x1, y1 = sl["bounds"]
+        s = d.last_seq(); d.shell(f"input tap {x0 + (x1 - x0) * 6 // 10} {(y0 + y1) // 2}")
+        d.check("Detail slider sets a value", d.wait_event("settings.change", 5, lambda x: x.get("detail", 0) >= 4, s))
+    d.screenshot("12-adjust-card")
+    d.tap("adjust-done")
+    d.check("More… card closes", not d.find("adjust-card"))
+    d.tap("tab-Shoot"); d.tap("timer-0")
+    s = d.last_seq(); d.tap("shutter")
+    saved = d.wait_event("photo.saved", 20, lambda x: x.get("adjusted") is True, s)
+    d.check("photo saved with adjustments", saved, json.dumps(saved.get("details")) if saved else "")
+    time.sleep(1.0)
+
+    # Last-photo review: thumbnail, Fit / Centre 100%, close.
+    d.tap("last-photo"); time.sleep(1.5)
+    d.check("review opens with the photo", d.find("review-image"))
+    s = d.last_seq(); d.tap("review-zoom")
+    d.check("Centre 100% loads", d.wait_event("review.show", 5, lambda x: x.get("centre") is True and x.get("loaded") is True, s))
+    d.screenshot("13-review-centre")
+    d.tap("review-close")
+    d.check("review closes", not d.find("review"))
+
+    # Phone warnings: forced low battery and heat, then restored.
+    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 8"); time.sleep(1.5)
+    d.check("battery warning (red under 10 %)", d.find("warn-BATTERY"))
+    d.shell("cmd thermalservice override-status 2"); time.sleep(1.5)
+    d.check("heat warning", d.find("warn-HEAT"))
+    d.screenshot("14-warnings")
+    d.shell("dumpsys battery reset"); d.shell("cmd thermalservice reset"); time.sleep(1.5)
+    d.check("warnings clear when restored", not d.find("warn-BATTERY") and not d.find("warn-HEAT"))
+
+    # Send diagnostics: share sheet opens with the files.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-diagnostics")
+    sent = d.wait_event("diagnostics.send", 5, after_seq=s)
+    d.check("Send diagnostics offers the log and camera report", sent and "camera-report.json" in sent["details"].get("files", ""),
+            json.dumps(sent.get("details")) if sent else "")
+    time.sleep(1.5); d.screenshot("15-share-sheet")
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(1.0)
+
     # Restart: settings kept.
     ready = d.launch(clear=False)
     time.sleep(1.5)

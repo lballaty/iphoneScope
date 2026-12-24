@@ -40,7 +40,21 @@ data class CameraSettings(
     val loupeX: Float = 0.5f,
     val loupeY: Float = 0.5f,
     val fullScreen: Boolean = false,
+    // Colour tab: white balance (Auto / Lock = wbLocked / Manual) and picture adjustments.
+    val wbManual: Boolean = false,
+    val wbKelvin: Int = 5500,
+    val wbTint: Int = 0,
+    val colourView: Int = 0,          // 0 = White balance, 1 = Picture
+    val haze: Int = 0,
+    val detail: Int = 0,
+    val contrast: Int = 0,
+    val shadows: Int = 0,
+    val highlights: Int = 0,
+    /** Live picture shows the adjustments (Enhanced) or not (Original). Photos are always adjusted. */
+    val enhancedView: Boolean = true,
 ) {
+    val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights)
+
     fun toMap(): Map<String, Any> = mapOf(
         "zoom" to zoom,
         "focusMode" to focusMode.name,
@@ -61,6 +75,16 @@ data class CameraSettings(
         "loupeX" to loupeX,
         "loupeY" to loupeY,
         "fullScreen" to fullScreen,
+        "wbManual" to wbManual,
+        "wbKelvin" to wbKelvin,
+        "wbTint" to wbTint,
+        "colourView" to colourView,
+        "haze" to haze,
+        "detail" to detail,
+        "contrast" to contrast,
+        "shadows" to shadows,
+        "highlights" to highlights,
+        "enhancedView" to enhancedView,
     )
 
     companion object {
@@ -94,6 +118,16 @@ data class CameraSettings(
                 loupeX = get("loupeX", d.loupeX) { (it as Number).toFloat() }.coerceIn(0f, 1f),
                 loupeY = get("loupeY", d.loupeY) { (it as Number).toFloat() }.coerceIn(0f, 1f),
                 fullScreen = get("fullScreen", d.fullScreen) { it as Boolean },
+                wbManual = get("wbManual", d.wbManual) { it as Boolean },
+                wbKelvin = get("wbKelvin", d.wbKelvin) { (it as Number).toInt() }.coerceIn(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX),
+                wbTint = get("wbTint", d.wbTint) { (it as Number).toInt() }.coerceIn(-WhiteBalance.TINT_RANGE, WhiteBalance.TINT_RANGE),
+                colourView = get("colourView", d.colourView) { (it as Number).toInt() }.coerceIn(0, 1),
+                haze = get("haze", d.haze) { (it as Number).toInt() }.coerceIn(0, 2),
+                detail = get("detail", d.detail) { (it as Number).toInt() }.coerceIn(0, 10),
+                contrast = get("contrast", d.contrast) { (it as Number).toInt() }.coerceIn(-5, 5),
+                shadows = get("shadows", d.shadows) { (it as Number).toInt() }.coerceIn(0, 10),
+                highlights = get("highlights", d.highlights) { (it as Number).toInt() }.coerceIn(0, 10),
+                enhancedView = get("enhancedView", d.enhancedView) { it as Boolean },
             )
         }
     }

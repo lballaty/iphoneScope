@@ -74,6 +74,38 @@
     <string name="blown">Blown %1$s%%</string>
     <string name="exposure_now">Now %1$s · ISO %2$d</string>
 
+    <string name="send_diagnostics">Send diagnostics</string>
+    <string name="warn_hot">Phone hot – Enhanced view off to cool it; photos still enhanced</string>
+    <string name="warn_too_hot">Phone too hot – camera may stop. Enhanced view off</string>
+    <string name="warn_battery">Battery %1$d%%</string>
+    <string name="warn_storage_low">Storage low (%1$s free)</string>
+    <string name="warn_storage_full">Storage almost full (%1$s free)</string>
+    <string name="picture">Picture</string>
+    <string name="wb_lock">Lock</string>
+    <string name="temp">Temp</string>
+    <string name="tint">Tint</string>
+    <string name="measured_k">Measured: %1$dK</string>
+    <string name="no_manual_wb">This camera can\'t set white balance by hand.</string>
+    <string name="haze">Haze</string>
+    <string name="haze_low">Low</string>
+    <string name="haze_high">High</string>
+    <string name="detail">Detail</string>
+    <string name="contrast">Contrast</string>
+    <string name="shadows">Shadows</string>
+    <string name="highlights">Highlights</string>
+    <string name="enhanced">Enhanced</string>
+    <string name="original">Original</string>
+    <string name="more_card">More…</string>
+    <string name="done">Done</string>
+    <string name="adjust_note">Applied to every saved photo.</string>
+    <string name="last_photo">Last photo</string>
+    <string name="fit">Fit</string>
+    <string name="centre_100" formatted="false">Centre 100%</string>
+    <string name="open_gallery">Open in Gallery</string>
+    <string name="share">Share</string>
+    <string name="close">Close</string>
+    <string name="photo_not_loaded">The photo couldn\'t be loaded.</string>
+
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
     <string name="err_no_camera">No usable back camera</string>

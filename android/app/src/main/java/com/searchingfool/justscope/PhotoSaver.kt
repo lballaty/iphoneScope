@@ -15,7 +15,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
+import java.io.File
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.IOException
@@ -27,15 +27,29 @@ object PhotoSaver {
     fun fileName(now: Date = Date()): String =
         "justScope_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(now) + ".jpg"
 
+    /** EXIF details kept when a photo is re-encoded (camera, time, exposure, lens). Orientation is applied instead. */
+    private val KEPT_TAGS = listOf(
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+        ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER,
+        ExifInterface.TAG_ISO_SPEED_RATINGS,ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+        ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_FLASH,
+        ExifInterface.TAG_APERTURE_VALUE, ExifInterface.TAG_SHUTTER_SPEED_VALUE, ExifInterface.TAG_DIGITAL_ZOOM_RATIO,
+    )
+
     /**
-     * Software zoom for cameras with no zoom of their own: keeps the centre 1/zoom of the photo, turned upright
-     * (the JPEG's orientation tag is applied to the pixels, since re-encoding drops the tag).
+     * Turns the camera's JPEG into the saved photo: upright, cropped to the centre 1/[softwareZoom] (cameras with no
+     * zoom of their own), with the picture adjustments applied; camera details kept. Returns [jpeg] unchanged when
+     * there is nothing to do.
      */
-    fun centreCrop(jpeg: ByteArray, zoom: Float): ByteArray {
-        val orientation = ExifInterface(ByteArrayInputStream(jpeg))
-            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IOException("could not read the photo to zoom it")
-        val w = (src.width / zoom).toInt().coerceAtLeast(1); val h = (src.height / zoom).toInt().coerceAtLeast(1)
+    fun process(cacheDir: File, jpeg: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
+        if (softwareZoom <= 1.01f && adjust.isNeutral) return jpeg
+        val exif = ExifInterface(ByteArrayInputStream(jpeg))
+        val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        val opts = BitmapFactory.Options().apply { inMutable = false }
+        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, opts) ?: throw IOException("could not read the photo")
+        val z = softwareZoom.coerceAtLeast(1f)
+        val w = (src.width / z).toInt().coerceAtLeast(1); val h = (src.height / z).toInt().coerceAtLeast(1)
         val m = Matrix().apply {
             when (orientation) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
@@ -43,8 +57,32 @@ object PhotoSaver {
                 ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
             }
         }
-        val cropped = Bitmap.createBitmap(src, (src.width - w) / 2, (src.height - h) / 2, w, h, m, true)
-        return ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
+        var bmp = Bitmap.createBitmap(src, (src.width - w) / 2, (src.height - h) / 2, w, h, m, true)
+        if (bmp !== src) src.recycle()
+        if (!adjust.isNeutral) {
+            // At most one photo-sized pixel array plus one bitmap at a time (12 MP ≈ 50 MB each).
+            val bw = bmp.width; val bh = bmp.height
+            val px = IntArray(bw * bh)
+            bmp.getPixels(px, 0, bw, 0, 0, bw, bh)
+            bmp.recycle()
+            PictureAdjust.applyInPlace(px, bw, bh, adjust, darkLevel)
+            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            bmp.setPixels(px, 0, bw, 0, 0, bw, bh)
+        }
+        // Encode, then copy the camera details onto the new file.
+        val tmp = File.createTempFile("justscope-", ".jpg", cacheDir)
+        try {
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            bmp.recycle()
+            val outExif = ExifInterface(tmp.absolutePath)
+            KEPT_TAGS.forEach { t -> exif.getAttribute(t)?.let { outExif.setAttribute(t, it) } }
+            outExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            outExif.setAttribute(ExifInterface.TAG_SOFTWARE, "justScope Android ${BuildConfig.VERSION_NAME}")
+            outExif.saveAttributes()
+            return tmp.readBytes()
+        } finally {
+            tmp.delete()
+        }
     }
 
     fun saveJpeg(context: Context, bytes: ByteArray, name: String = fileName()): Uri {

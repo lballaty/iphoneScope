@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -102,6 +103,10 @@ fun CameraScreen(controller: CameraController) {
     val s = ui.settings
     val caps = ui.caps
     var screenOff by remember { mutableStateOf(false) }
+    var moreCard by remember { mutableStateOf(false) }
+    var review by remember { mutableStateOf<android.net.Uri?>(null) }
+    val warnings by controller.warnings.warnings.collectAsStateWithLifecycle()
+    val hot = warnings.any { it.kind == WarnKind.HEAT }
 
     LaunchedEffect(ui.message) {
         if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
@@ -119,16 +124,18 @@ fun CameraScreen(controller: CameraController) {
     }) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
             if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { screenOff = true })
-            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth())
+            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
+                moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false })
             if (!s.fullScreen) {
                 Readout(ui)
                 Tabs(s.tab) { t -> controller.updateSettings { it.copy(tab = t) } }
                 Box(Modifier.fillMaxWidth().height(136.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    if (caps != null) ControlPanel(ui, caps, controller)
+                    if (caps != null) ControlPanel(ui, caps, controller, onMore = { moreCard = !moreCard })
                 }
             }
-            ShutterRow(ui, controller)
+            ShutterRow(ui, controller, onReview = { review = it })
         }
+        review?.let { uri -> ReviewScreen(uri) { review = null } }
         if (screenOff) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { screenOff = false }.testTag("screen-off"))
         }
@@ -161,6 +168,12 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                 MenuToggle(stringResource(R.string.menu_night), s.nightMode, "menu-night") {
                     menu = false; c.updateSettings { it.copy(nightMode = !it.nightMode) }
                 }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.send_diagnostics)) }, modifier = Modifier.testTag("menu-diagnostics"),
+                    onClick = {
+                        menu = false
+                        DiagnosticsSend.intent(context)?.let { runCatching { context.startActivity(it) } }
+                    })
                 DropdownMenuItem(text = { Text(stringResource(R.string.menu_screen_off)) },
                     onClick = { menu = false; onScreenOff() }, modifier = Modifier.testTag("menu-screen-off"))
             }
@@ -197,10 +210,14 @@ private fun Indicator(label: String, on: Boolean) {
 }
 
 @Composable
-private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier) {
+private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean,
+                    moreCard: Boolean, onCloseMore: () -> Unit) {
     val s = ui.settings
     val caps = ui.caps
     val view = pictureView(ui)
+    // Enhanced live view: the picture adjustments on the GPU; off while the phone is hot (it heats the phone most).
+    val enhanced = s.enhancedView && !hot && !s.adjustments.isNeutral
+    val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
     val currentView by rememberUpdatedState(view)
     val currentUi by rememberUpdatedState(ui)
     LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
@@ -222,6 +239,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier) 
                             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
                         }
                     }
+                },
+                update = { tv ->
+                    val camW = caps?.previewSize?.height ?: 1080  // portrait: the camera's short side runs across
+                    // The effect runs in the view's own pixels, before the zoom/loupe scaling of graphicsLayer.
+                    AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW)
                 },
             )
             Canvas(Modifier.fillMaxSize()
@@ -255,7 +277,9 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier) 
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
+                PhoneWarnings(warnings)
             }
+            if (moreCard && caps != null) AdjustCard(s, c, onCloseMore, Modifier.align(Alignment.BottomCenter))
             if (s.exposureWarnings) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
             if (s.loupe) {
                 LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
@@ -309,7 +333,7 @@ private fun Tabs(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
+private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
     val s = ui.settings
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         when (CameraSettings.TABS[s.tab]) {
@@ -321,13 +345,7 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
             }
             "Focus" -> FocusPanel(ui, caps, c)
             "Exposure" -> ExposurePanel(ui, caps, c)
-            "Colour" -> {
-                Text(stringResource(R.string.white_balance), color = Dim, fontSize = 12.sp)
-                if (!caps.awbLock) Note(stringResource(R.string.no_wb_lock))
-                else Choice(listOf(stringResource(R.string.auto), stringResource(R.string.locked)), if (s.wbLocked) 1 else 0, "wb") { i ->
-                    c.updateSettings { it.copy(wbLocked = i == 1) }
-                }
-            }
+            "Colour" -> ColourPanel(ui, caps, c, onMore)
             "Shoot" -> {
                 Text(stringResource(R.string.timer), color = Dim, fontSize = 12.sp)
                 val off = stringResource(R.string.off)
@@ -339,6 +357,119 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                     c.updateSettings { it.copy(timerSeconds = CameraSettings.TIMER_CHOICES[i]) }
                 }
                 Note(stringResource(R.string.volume_note))
+            }
+        }
+    }
+}
+
+/** Colour tab: White balance (Auto / Lock / Manual with Temp and Tint) or Picture (Haze, Enhanced/Original, More…). */
+@Composable
+private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
+    val s = ui.settings
+    Choice(listOf(stringResource(R.string.white_balance), stringResource(R.string.picture)), s.colourView, "colour-view") { i ->
+        c.updateSettings { it.copy(colourView = i) }
+    }
+    if (s.colourView == 0) {
+        val options = buildList {
+            add(stringResource(R.string.auto))
+            if (caps.awbLock) add(stringResource(R.string.wb_lock))
+            if (caps.manualWb) add(stringResource(R.string.manual))
+        }
+        val modes = buildList { add("auto"); if (caps.awbLock) add("lock"); if (caps.manualWb) add("manual") }
+        val current = when { s.wbManual -> "manual"; s.wbLocked -> "lock"; else -> "auto" }
+        Choice(options, modes.indexOf(current).coerceAtLeast(0), "wb") { i ->
+            val m = modes[i]
+            c.updateSettings {
+                // Manual starts from the temperature Auto measured, so the picture does not jump.
+                it.copy(wbLocked = m == "lock", wbManual = m == "manual",
+                    wbKelvin = if (m == "manual" && !it.wbManual) (ui.readout.kelvin ?: it.wbKelvin) else it.wbKelvin)
+            }
+        }
+        if (s.wbManual) {
+            LabeledSlider(stringResource(R.string.temp), "${s.wbKelvin}K", s.wbKelvin.toFloat(),
+                WhiteBalance.KELVIN_MIN.toFloat()..WhiteBalance.KELVIN_MAX.toFloat(), "temp") { v ->
+                c.updateSettings { it.copy(wbKelvin = (v / 50).roundToInt() * 50) }
+            }
+            LabeledSlider(stringResource(R.string.tint), String.format(java.util.Locale.US, "%+d", s.wbTint), s.wbTint.toFloat(),
+                -WhiteBalance.TINT_RANGE.toFloat()..WhiteBalance.TINT_RANGE.toFloat(), "tint") { v ->
+                c.updateSettings { it.copy(wbTint = v.roundToInt()) }
+            }
+        } else {
+            ui.readout.kelvin?.let { Note(stringResource(R.string.measured_k, it)) }
+            if (!caps.manualWb) Note(stringResource(R.string.no_manual_wb))
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.haze), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            Choice(listOf(stringResource(R.string.off), stringResource(R.string.haze_low), stringResource(R.string.haze_high)), s.haze, "haze") { i ->
+                c.updateSettings { it.copy(haze = i) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Choice(listOf(stringResource(R.string.enhanced), stringResource(R.string.original)), if (s.enhancedView) 0 else 1, "view") { i ->
+                c.updateSettings { it.copy(enhancedView = i == 0) }
+            }
+            Spacer(Modifier.width(8.dp))
+            SmallButton(stringResource(R.string.more_card), "adjust-more", onMore)
+        }
+        Note(listOf("${stringResource(R.string.detail)} ${s.detail}", "${stringResource(R.string.contrast)} ${String.format(java.util.Locale.US, "%+d", s.contrast)}",
+            "${stringResource(R.string.shadows)} ${s.shadows}", "${stringResource(R.string.highlights)} ${s.highlights}").joinToString(" · "))
+    }
+}
+
+/** The More… card for the picture adjustments, over the bottom of the picture. */
+@Composable
+private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
+        .testTag("adjust-card")) {
+        LabeledSlider(stringResource(R.string.detail), "${s.detail}", s.detail.toFloat(), 0f..10f, "detail", steps = 9) { v ->
+            c.updateSettings { it.copy(detail = v.roundToInt()) } }
+        LabeledSlider(stringResource(R.string.contrast), String.format(java.util.Locale.US, "%+d", s.contrast), s.contrast.toFloat(), -5f..5f, "contrast", steps = 9) { v ->
+            c.updateSettings { it.copy(contrast = v.roundToInt()) } }
+        LabeledSlider(stringResource(R.string.shadows), "${s.shadows}", s.shadows.toFloat(), 0f..10f, "shadows", steps = 9) { v ->
+            c.updateSettings { it.copy(shadows = v.roundToInt()) } }
+        LabeledSlider(stringResource(R.string.highlights), "${s.highlights}", s.highlights.toFloat(), 0f..10f, "highlights", steps = 9) { v ->
+            c.updateSettings { it.copy(highlights = v.roundToInt()) } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Note(stringResource(R.string.adjust_note))
+            Spacer(Modifier.weight(1f))
+            SmallButton(stringResource(R.string.done), "adjust-done", onClose)
+        }
+    }
+}
+
+/** Phone warnings (heat, battery, storage): the text shows for 6 s, then shrinks to a coloured dot; tap to read again. */
+@Composable
+private fun PhoneWarnings(warnings: List<PhoneWarning>) {
+    val expanded = remember { mutableStateOf(emptyMap<WarnKind, Boolean>()) }
+    val seen = remember { mutableStateOf(emptyMap<WarnKind, WarnLevel>()) }
+    LaunchedEffect(warnings) {
+        // A new or worse warning shows its text again.
+        val grow = warnings.filter { (seen.value[it.kind]?.ordinal ?: 0) < it.level.ordinal }.map { it.kind }
+        seen.value = warnings.associate { it.kind to it.level }
+        if (grow.isNotEmpty()) {
+            expanded.value = expanded.value + grow.associateWith { true }
+            delay(6000)
+            expanded.value = expanded.value - grow.toSet()
+        }
+    }
+    warnings.forEach { w ->
+        val colour = if (w.level == WarnLevel.RED) Color(0xFFFF3B30) else Color(0xFFFF9F0A)
+        val text = when (w.kind) {
+            WarnKind.HEAT -> stringResource(if (w.level == WarnLevel.RED) R.string.warn_too_hot else R.string.warn_hot)
+            WarnKind.BATTERY -> stringResource(R.string.warn_battery, w.value.toInt())
+            WarnKind.STORAGE -> stringResource(if (w.level == WarnLevel.RED) R.string.warn_storage_full else R.string.warn_storage_low,
+                String.format(java.util.Locale.US, "%.1f GB", w.value / 1e9))
+        }
+        val open = expanded.value[w.kind] == true
+        val toggle = Modifier.clickable { expanded.value = expanded.value + (w.kind to !open) }.testTag("warn-${w.kind.name}")
+        if (open) {
+            Text(text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                modifier = Modifier.padding(top = 4.dp).background(colour.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                    .then(toggle).padding(horizontal = 6.dp, vertical = 3.dp))
+        } else {
+            Box(Modifier.padding(top = 4.dp).size(18.dp).background(colour, CircleShape).then(toggle), contentAlignment = Alignment.Center) {
+                Text("!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -447,10 +578,11 @@ private fun Toggle(label: String, on: Boolean, tag: String, onClick: () -> Unit)
 }
 
 @Composable
-private fun LabeledSlider(label: String, value: String, pos: Float, range: ClosedFloatingPointRange<Float>, tag: String, onChange: (Float) -> Unit) {
+private fun LabeledSlider(label: String, value: String, pos: Float, range: ClosedFloatingPointRange<Float>, tag: String,
+                          steps: Int = 0, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp)) {
         Text(label, color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(62.dp))
-        Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range,
+        Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, steps = steps,
             colors = SliderDefaults.colors(thumbColor = Yellow, activeTrackColor = Yellow),
             modifier = Modifier.weight(1f).testTag("slider-$tag"))
         Text(value, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(58.dp))
@@ -469,7 +601,7 @@ private fun Choice(options: List<String>, selected: Int, tag: String, onSelect: 
 }
 
 @Composable
-private fun ShutterRow(ui: CameraUiState, c: CameraController) {
+private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (android.net.Uri) -> Unit) {
     val s = ui.settings
     Row(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -489,15 +621,38 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController) {
             .testTag("shutter"), contentAlignment = Alignment.Center) {
             Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
             if (ui.waitingSteady) Text("✋", fontSize = 26.sp)
+            // Photos still being adjusted and saved (the shutter is already free for the next one).
+            if (ui.pendingSaves > 0) {
+                Text("${ui.pendingSaves}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd).background(Yellow, CircleShape).padding(horizontal = 5.dp)
+                        .testTag("pending-saves"))
+            }
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (!s.fullScreen) {
                 Text(when (s.timerSeconds) {
                     0 -> stringResource(R.string.timer_off)
                     CameraSettings.STEADY -> "✋ " + stringResource(R.string.steady)
                     else -> stringResource(R.string.timer_seconds, s.timerSeconds)
-                }, color = Dim, fontSize = 12.sp)
+                }, color = Dim, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
             }
+            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri) { onReview(uri) } }
         }
+    }
+}
+
+@Composable
+private fun LastPhotoThumb(uri: android.net.Uri, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var thumb by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(uri) {
+        thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { ReviewLoader.fit(context, uri, 160)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
+        .background(Color.DarkGray).clickable(onClick = onClick).testTag("last-photo")) {
+        thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
 }

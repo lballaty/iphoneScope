@@ -72,6 +72,38 @@
     <string name="blown">Přepal %1$s %%</string>
     <string name="exposure_now">Nyní %1$s · ISO %2$d</string>
 
+    <string name="send_diagnostics">Odeslat diagnostiku</string>
+    <string name="warn_hot">Telefon je horký – vylepšený náhled vypnut kvůli chlazení; fotky se dál upravují</string>
+    <string name="warn_too_hot">Telefon je příliš horký – kamera se může zastavit. Vylepšený náhled vypnut</string>
+    <string name="warn_battery">Baterie %1$d %%</string>
+    <string name="warn_storage_low">Málo úložiště (volné %1$s)</string>
+    <string name="warn_storage_full">Úložiště skoro plné (volné %1$s)</string>
+    <string name="picture">Obraz</string>
+    <string name="wb_lock">Zamknout</string>
+    <string name="temp">Tepl.</string>
+    <string name="tint">Odstín</string>
+    <string name="measured_k">Změřeno: %1$dK</string>
+    <string name="no_manual_wb">Tato kamera neumí nastavit vyvážení bílé ručně.</string>
+    <string name="haze">Opar</string>
+    <string name="haze_low">Nízký</string>
+    <string name="haze_high">Vysoký</string>
+    <string name="detail">Detaily</string>
+    <string name="contrast">Kontrast</string>
+    <string name="shadows">Stíny</string>
+    <string name="highlights">Světla</string>
+    <string name="enhanced">Vylepšený</string>
+    <string name="original">Původní</string>
+    <string name="more_card">Více…</string>
+    <string name="done">Hotovo</string>
+    <string name="adjust_note">Použije se na každou uloženou fotku.</string>
+    <string name="last_photo">Poslední fotka</string>
+    <string name="fit">Přizpůsobit</string>
+    <string name="centre_100" formatted="false">Střed 100 %</string>
+    <string name="open_gallery">Otevřít v Galerii</string>
+    <string name="share">Sdílet</string>
+    <string name="close">Zavřít</string>
+    <string name="photo_not_loaded">Fotku nebylo možné načíst.</string>
+
     <string name="photo_saved">Fotka uložena</string>
     <string name="camera_paused_other_app">Kamera pozastavena: kameru používá jiná aplikace</string>
     <string name="err_no_camera">Nenalezena použitelná zadní kamera</string>

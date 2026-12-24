@@ -69,9 +69,12 @@ data class CameraCaps(
     val analysisSize: Size,
     /** Lens focal length in photo pixels at 1x, for the shake estimate. */
     val focalPx: Float,
+    /** White balance can be set by hand (Camera2 MANUAL_POST_PROCESSING). */
+    val manualWb: Boolean = false,
 )
 
-data class Readout(val iso: Int? = null, val exposureNs: Long? = null, val focusDiopters: Float? = null, val afState: Int? = null)
+data class Readout(val iso: Int? = null, val exposureNs: Long? = null, val focusDiopters: Float? = null, val afState: Int? = null,
+                   val kelvin: Int? = null)
 
 data class CameraUiState(
     val settings: CameraSettings = CameraSettings(),
@@ -92,6 +95,9 @@ data class CameraUiState(
     val peakArea: FloatArray? = null,
     val shake: Shake = Shake.STILL,
     val waitingSteady: Boolean = false,
+    /** Photos taken but still being adjusted and saved (shown on the shutter). */
+    val pendingSaves: Int = 0,
+    val lastPhoto: android.net.Uri? = null,
 )
 
 class CameraController(private val context: Context) {
@@ -122,6 +128,12 @@ class CameraController(private val context: Context) {
     private var prevGridMs = 0L
     @Volatile private var imageShiftPxPerS: Float? = null
     private val motion = MotionMonitor(context)
+    val warnings = DeviceWarnings(context)
+
+    // Adjusting and saving run one after another on their own thread, so the camera is free for the next shot.
+    private val saver = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-save") }
+    @Volatile private var lastCcm: android.hardware.camera2.params.ColorSpaceTransform? = null
+    private var reportWritten = false
 
     /** The visible area of the upright picture (0..1), set by the screen (zoom in the app, loupe). */
     @Volatile var visibleArea: FloatArray = floatArrayOf(0f, 0f, 1f, 1f)
@@ -170,6 +182,7 @@ class CameraController(private val context: Context) {
         val clamped = clampSettings(_state.value.settings, caps)
         _state.update { it.copy(caps = caps, settings = clamped, error = null) }
         DiagnosticsLog.info("camera.open", capsDetails(caps))
+        if (!reportWritten) { reportWritten = true; saver.execute { CameraReport.write(context) } }
         try {
             manager.openCamera(caps.cameraId, executor!!, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
@@ -210,6 +223,7 @@ class CameraController(private val context: Context) {
         analysis.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, analysisHandler)
         analysisReader = analysis
         motion.start()
+        warnings.start()
         val outputs = listOf(OutputConfiguration(preview), OutputConfiguration(reader.surface), OutputConfiguration(analysis.surface))
         val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor!!,
             object : CameraCaptureSession.StateCallback() {
@@ -238,6 +252,7 @@ class CameraController(private val context: Context) {
         try { device?.close() } catch (_: Exception) {}
         jpegReader?.close()
         motion.stop()
+        warnings.stop()
         analysisReader?.close(); analysisReader = null
         analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
         prevGrid = null; imageShiftPxPerS = null
@@ -290,6 +305,8 @@ class CameraController(private val context: Context) {
         return CameraCaps(
             analysisSize = analysis,
             focalPx = focalPx,
+            manualWb = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING) &&
+                c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.contains(CameraCharacteristics.CONTROL_AWB_MODE_OFF) == true,
             cameraId = id,
             sensorOrientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90,
             activeWidth = active.width(),
@@ -345,6 +362,7 @@ class CameraController(private val context: Context) {
         iso = s.iso.coerceIn(c.isoMin, c.isoMax),
         exposureNs = s.exposureNs.coerceIn(c.exposureMinNs, c.exposureMaxNs),
         wbLocked = s.wbLocked && c.awbLock,
+        wbManual = s.wbManual && c.manualWb,
     )
 
     private fun capsDetails(c: CameraCaps): Map<String, Any?> = mapOf(
@@ -587,9 +605,18 @@ class CameraController(private val context: Context) {
             aeRegion?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
             if (caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, st.aeLocked)
         }
-        // White balance.
-        b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-        if (caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, s.wbLocked)
+        // White balance: Manual sets the gains from Temp/Tint and keeps the camera's own colour matrix (the last
+        // one auto white balance used), so only the balance changes, not the colour rendering.
+        if (s.wbManual && caps.manualWb) {
+            val g = WhiteBalance.gains(s.wbKelvin.toFloat(), s.wbTint.toFloat())
+            b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
+            b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
+            b.set(CaptureRequest.COLOR_CORRECTION_GAINS, android.hardware.camera2.params.RggbChannelVector(g[0], g[1], g[1], g[2]))
+            lastCcm?.let { b.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, it) }
+        } else {
+            b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            if (caps.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, s.wbLocked)
+        }
         return b
     }
 
@@ -598,11 +625,15 @@ class CameraController(private val context: Context) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastReadoutMs < 200) return
             lastReadoutMs = now
+            val manualWb = _state.value.settings.wbManual
+            if (!manualWb) result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM)?.let { lastCcm = it }
+            val gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS)
             val r = Readout(
                 iso = result.get(CaptureResult.SENSOR_SENSITIVITY),
                 exposureNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
                 focusDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE),
                 afState = result.get(CaptureResult.CONTROL_AF_STATE),
+                kelvin = gains?.let { if (it.red > 0f && it.blue > 0f) WhiteBalance.kelvinFromGains(it.red, it.blue) else null },
             )
             if (r != _state.value.readout) _state.update { it.copy(readout = r) }
         }
@@ -663,18 +694,27 @@ class CameraController(private val context: Context) {
         } finally {
             image.close()
         }
-        try {
-            val caps = _state.value.caps
-            val zoom = _state.value.settings.zoom
-            val out = if (caps?.zoomKind == ZoomKind.SOFTWARE && zoom > 1.01f) PhotoSaver.centreCrop(bytes, zoom) else bytes
-            val name = PhotoSaver.fileName()
-            val uri = PhotoSaver.saveJpeg(context, out, name)
-            DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
-                "softwareZoom" to (out !== bytes)))
-            _state.update { it.copy(capturing = false, message = str(R.string.photo_saved), photosSaved = it.photosSaved + 1) }
-        } catch (e: Exception) {
-            _state.update { it.copy(capturing = false) }
-            fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+        // The camera is free again now; adjusting and saving continue on the save thread, in the order taken.
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val name = PhotoSaver.fileName()
+        _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
+                val uri = PhotoSaver.saveJpeg(context, out, name)
+                DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
+                    "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
+                    "processMs" to SystemClock.elapsedRealtime() - t0))
+                _state.update { it.copy(message = str(R.string.photo_saved), photosSaved = it.photosSaved + 1, lastPhoto = uri,
+                    pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            }
         }
     }
 
@@ -708,7 +748,8 @@ class CameraController(private val context: Context) {
             // Histogram, blown areas, overview and peaking: about 6 times a second is enough to look live.
             if (now - lastStatsMs >= 160) {
                 lastStatsMs = now
-                val stats = if (ui.settings.exposureWarnings || ui.settings.loupe) FrameAnalyzer.stats(frame, caps.sensorOrientation) else null
+                // Always measured: Haze needs the picture's dark level, for the live view and the photo.
+                val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation)
                 val area = visibleArea
                 val peaks = if (ui.settings.peaking) FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3]) else null
                 _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = if (peaks != null) area.copyOf() else null) }
