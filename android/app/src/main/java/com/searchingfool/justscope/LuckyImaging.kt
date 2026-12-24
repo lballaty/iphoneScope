@@ -17,8 +17,13 @@
 //              Coordinates: pixels from the top-left corner, y down (the iPhone works y up in Core Image; every
 //              y sign has been converted). A shift (dx, dy) moves a frame onto the reference: the frame's pixel
 //              at q lands at q + shift.
-//              Brightness: luma 0..1 = (0.299 R + 0.587 G + 0.114 B) / 255 of the 8-bit values as delivered
-//              (the iPhone reads Core Image's working values; the difference does not change rankings or shifts).
+//              Brightness: in linear light, as on the iPhone (its grey() renders Core Image's working space, which
+//              is linear, so MIN_CONTRAST 0.03, the 0.3 object threshold and the brightness self-check are on
+//              linear values there). Colour frames: 0.299 R + 0.587 G + 0.114 B of the linear channels (the iPhone's
+//              exact formula; LinearLight). Live NV21 frames: the Y plane's value made linear, which is the same for
+//              grey and differs a little for strongly coloured objects (Y is luma of the encoded channels; the
+//              iPhone has RGB); the time to convert every live frame's colour at 30 a second is not spent for it.
+//              The averaging (RunningMean) is in linear light too, as the iPhone's PhotoStacker.average.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -31,7 +36,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** A brightness image: [w] x [h] values 0..1, top row first, no padding. */
+/** A brightness image: [w] x [h] values 0..1 in linear light, top row first, no padding. */
 class LumaImage(val w: Int, val h: Int, val v: FloatArray) {
     init { require(w > 0 && h > 0 && v.size >= w * h) { "luma image $w x $h needs ${w * h} values, has ${v.size}" } }
     operator fun get(x: Int, y: Int) = v[y * w + x]
@@ -48,20 +53,23 @@ data class Shift(val dx: Double, val dy: Double) {
 
 /** Pixel helpers shared by Lucky, long Stack and dark frames. */
 object AstroPixels {
-    /** Luma of an ARGB pixel, 0..1. */
+    /** Luma of an ARGB pixel's 8-bit sRGB values, 0..1 (what the Y plane holds; not for astro measuring). */
     fun luma(p: Int): Float =
         (0.299f * ((p shr 16) and 255) + 0.587f * ((p shr 8) and 255) + 0.114f * (p and 255)) / 255f
 
-    /** Luma image of an ARGB frame ([w] x [h], top row first). */
-    fun fromArgb(argb: IntArray, w: Int, h: Int): LumaImage = LumaImage(w, h, FloatArray(w * h) { luma(argb[it]) })
+    /** Linear-light luma of an ARGB pixel, 0..1: what the astro code measures (the iPhone's grey()). */
+    fun linearLuma(p: Int): Float = LinearLight.luma(p)
 
-    /** Luma image straight from an NV21 frame's Y plane (no colour conversion needed for measuring/aligning). */
+    /** Linear luma image of an ARGB frame ([w] x [h], top row first). */
+    fun fromArgb(argb: IntArray, w: Int, h: Int): LumaImage = LumaImage(w, h, FloatArray(w * h) { linearLuma(argb[it]) })
+
+    /** Linear luma image straight from an NV21 frame's Y plane (each Y made linear; no colour conversion). */
     fun fromNv21(nv21: ByteArray, w: Int, h: Int, rowStride: Int = w): LumaImage {
         require(nv21.size >= rowStride * (h - 1) + w) { "NV21 buffer too small for $w x $h (stride $rowStride)" }
         val out = FloatArray(w * h)
         for (y in 0 until h) {
             val r = y * rowStride
-            for (x in 0 until w) out[y * w + x] = (nv21[r + x].toInt() and 0xFF) / 255f
+            for (x in 0 until w) out[y * w + x] = LinearLight.fromLevel(nv21[r + x].toInt() and 0xFF)
         }
         return LumaImage(w, h, out)
     }
@@ -125,22 +133,25 @@ object AstroPixels {
         return FloatArray(g.size) { ((g[it] - m) / sd).toFloat() }
     }
 
-    /** Bilinear sample of one 8-bit channel ([shift] 16, 8 or 0) of an ARGB image at (fx, fy), edges clamped. */
-    internal fun bilinear(argb: IntArray, w: Int, h: Int, fx: Double, fy: Double, shift: Int): Float {
+    /**
+     * Bilinear sample, in linear light (0..1), of one channel ([shift] 16, 8 or 0) of an ARGB image at (fx, fy),
+     * edges clamped: the four neighbours are made linear first, as Core Image samples in its linear working space.
+     */
+    internal fun bilinearLinear(argb: IntArray, w: Int, h: Int, fx: Double, fy: Double, shift: Int): Float {
         val cx = fx.coerceIn(0.0, (w - 1).toDouble()); val cy = fy.coerceIn(0.0, (h - 1).toDouble())
         val x0 = cx.toInt(); val y0 = cy.toInt()
         val x1 = min(x0 + 1, w - 1); val y1 = min(y0 + 1, h - 1)
         val ax = (cx - x0).toFloat(); val ay = (cy - y0).toFloat()
-        fun c(x: Int, y: Int) = ((argb[y * w + x] shr shift) and 255).toFloat()
+        fun c(x: Int, y: Int) = LinearLight.fromLevel((argb[y * w + x] shr shift) and 255)
         val top = c(x0, y0) * (1 - ax) + c(x1, y0) * ax
         val bottom = c(x0, y1) * (1 - ax) + c(x1, y1) * ax
         return top * (1 - ay) + bottom * ay
     }
 
-    /** Mean luma (0..1) of an ARGB image inside [r]. */
+    /** Mean linear luma (0..1) of an ARGB image inside [r]. */
     fun meanLuma(argb: IntArray, w: Int, r: PixelRect): Double {
         var s = 0.0
-        for (y in r.y until r.y + r.h) for (x in r.x until r.x + r.w) s += luma(argb[y * w + x])
+        for (y in r.y until r.y + r.h) for (x in r.x until r.x + r.w) s += linearLuma(argb[y * w + x])
         return if (r.w * r.h == 0) 0.0 else s / (r.w * r.h)
     }
 }
@@ -422,8 +433,8 @@ object LuckyImaging {
             var sum = 0.0
             for (y in r.y until r.y + r.h) for (x in r.x until r.x + r.w) {
                 val fx = x - s.dx; val fy = y - s.dy
-                sum += (0.299 * AstroPixels.bilinear(f, w, h, fx, fy, 16) + 0.587 * AstroPixels.bilinear(f, w, h, fx, fy, 8) +
-                    0.114 * AstroPixels.bilinear(f, w, h, fx, fy, 0)) / 255
+                sum += 0.299 * AstroPixels.bilinearLinear(f, w, h, fx, fy, 16) + 0.587 * AstroPixels.bilinearLinear(f, w, h, fx, fy, 8) +
+                    0.114 * AstroPixels.bilinearLinear(f, w, h, fx, fy, 0)
             }
             total += sum / (r.w * r.h)
         }

@@ -1,8 +1,11 @@
 // File: android/app/src/test/java/com/searchingfool/justscope/DarkFramesTest.kt
 // Description: Unit tests for dark frames: the master averages its frames and counts hot pixels, a master
-//              brighter than 0.08 is refused, the shutter (5 %) and ISO (10 %) tolerances at their edges, the
-//              subtraction stops at black, and the master survives the raw16 + JSON files (in a throwaway
-//              temporary folder that the test removes).
+//              brighter than 0.08 in linear light is refused (and a dim one that reads brighter as 8-bit values is
+//              not), the shutter (5 %) and ISO (10 %) tolerances at their edges, the subtraction stops at black,
+//              the master survives master.tiff (II, linear samples) + master.json with the iPhone's keys, a damaged
+//              or mis-sized TIFF is refused and logged, and an old master.raw16 migrates once (TIFF written, mean
+//              measured again, raw removed, "dark.migrated" logged). Files live in a throwaway temporary folder
+//              that the test removes.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -39,11 +42,16 @@ class DarkFramesTest {
     }
 
     @Test fun tooBrightMasterIsRefused() {
-        val m = DarkFrames.make(darkFrames(40), w, h, 0.25, 800f, 0)!!
+        // Measured in linear light, as the iPhone: level 90 is about 0.10 of the light, over the 0.08 limit.
+        val m = DarkFrames.make(darkFrames(90), w, h, 0.25, 800f, 0)!!
         val why = DarkFrames.problem(m.info.mean)
         assertNotNull(why)
-        assertTrue(why!!, why.startsWith("too bright for a dark frame (average 0.1"))
+        assertTrue(why!!, why.startsWith("too bright for a dark frame (average 0.10"))
         assertNull(DarkFrames.problem(0.08)); assertNotNull(DarkFrames.problem(0.0801))
+        // Level 40 reads 0.157 as an 8-bit fraction but is only about 0.021 of the light: a usable dark frame.
+        val dim = DarkFrames.make(darkFrames(40), w, h, 0.25, 800f, 0)!!
+        assertEquals(0.0241, dim.info.mean, 0.0005)   // 199 pixels at 0.0214, the hot one at 0.578
+        assertNull(DarkFrames.problem(dim.info.mean))
     }
 
     @Test fun matchingToleranceEdges() {
@@ -86,25 +94,109 @@ class DarkFramesTest {
         assertNull(DarkFrames.infoFromJson(JSONObject("{\"iso\": 800}")))
     }
 
-    @Test fun saveAndLoadRoundTrip() {
+    private class Events : DarkFrames.Log {
+        val list = ArrayList<Pair<String, Map<String, Any?>>>()
+        override fun event(warning: Boolean, event: String, details: Map<String, Any?>) { list.add(Pair(event, details)) }
+    }
+
+    private fun withDir(block: (File) -> Unit) {
         val dir = Files.createTempDirectory("test-dark-frames").toFile()
-        try {
-            val m = DarkFrames.make(darkFrames(6), w, h, 0.25, 800f, 1_766_570_400_000)!!
-            DarkFrames.save(m, dir)
-            assertEquals(w * h * 6L, File(dir, DarkFrames.RAW_FILE).length())
-            val back = DarkFrames.load(dir)!!
-            assertEquals(m.info, back.info)
-            assertArrayEquals(m.rgb16, back.rgb16)
-            assertEquals(m.info, DarkFrames.loadInfo(dir))
-            // A raw file of the wrong length is refused.
-            File(dir, DarkFrames.RAW_FILE).writeBytes(ByteArray(10))
-            assertNull(DarkFrames.load(dir))
-            DarkFrames.remove(dir)
-            assertNull(DarkFrames.loadInfo(dir))
-            // Little-endian 16-bit samples.
-            assertArrayEquals(byteArrayOf(0x34, 0x12, 0xFF.toByte(), 0xFF.toByte()), DarkFrames.encodeRaw(shortArrayOf(0x1234, -1)))
-        } finally {
-            File(dir, DarkFrames.RAW_FILE).delete(); File(dir, DarkFrames.JSON_FILE).delete(); dir.delete()
+        try { block(dir) } finally {
+            for (name in listOf(DarkFrames.TIFF_FILE, DarkFrames.JSON_FILE, DarkFrames.OLD_RAW_FILE,
+                DarkFrames.TIFF_FILE + ".tmp", DarkFrames.JSON_FILE + ".tmp")) File(dir, name).delete()
+            dir.delete()
         }
+    }
+
+    /** Within 7 of 65535 (a 40th of an 8-bit level): 16-bit linear storage rounds the darkest values a little. */
+    private fun assertClose(a: ShortArray, b: ShortArray) {
+        assertEquals(a.size, b.size)
+        for (i in a.indices) assertTrue("sample $i: ${a[i].toInt() and 0xFFFF} vs ${b[i].toInt() and 0xFFFF}",
+            kotlin.math.abs((a[i].toInt() and 0xFFFF) - (b[i].toInt() and 0xFFFF)) <= 7)
+    }
+
+    @Test fun saveAndLoadRoundTrip() = withDir { dir ->
+        val m = DarkFrames.make(darkFrames(6), w, h, 0.25, 800f, 1_766_570_400_000)!!
+        DarkFrames.save(m, dir)
+        val tiff = File(dir, DarkFrames.TIFF_FILE).readBytes()
+        assertArrayEquals(byteArrayOf(0x49, 0x49, 0x2A, 0x00), tiff.copyOfRange(0, 4))
+        // The file holds linear light, as the iPhone's: pixel 0's red (6.5 / 255 encoded) as a linear sample.
+        val stored = Tiff16.read(tiff)
+        assertEquals(w, stored.w); assertEquals(h, stored.h)
+        assertEquals(LinearLight.encoded16ToLinear16(1671), stored.rgb16[0].toInt() and 0xFFFF)
+        assertEquals(Math.round(LinearLight.toLinear(6.5 / 255) * 65535).toInt(), stored.rgb16[0].toInt() and 0xFFFF)
+        // The JSON has the iPhone's keys.
+        val json = JSONObject(File(dir, DarkFrames.JSON_FILE).readText())
+        assertEquals(setOf("exposureSeconds", "iso", "width", "height", "frames", "mean", "hotPixels", "taken"), json.keySet())
+        val events = Events()
+        val back = DarkFrames.load(dir, events)!!
+        assertEquals(m.info, back.info)
+        assertClose(m.rgb16, back.rgb16)
+        assertEquals(m.info, DarkFrames.loadInfo(dir))
+        assertTrue("nothing to log: ${events.list}", events.list.isEmpty())
+        // The subtraction from the loaded master gives the same 8-bit frame, within one level (rounding at .5).
+        val frame = IntArray(w * h) { px(100, 3, 6) }
+        val a = DarkFrames.subtract(m, frame); val b = DarkFrames.subtract(back, frame)
+        for (i in a.indices) for (s in listOf(16, 8, 0))
+            assertTrue("pixel $i", kotlin.math.abs(((a[i] shr s) and 255) - ((b[i] shr s) and 255)) <= 1)
+        // A damaged TIFF is refused and logged with its reason.
+        File(dir, DarkFrames.TIFF_FILE).writeBytes(ByteArray(10))
+        assertNull(DarkFrames.load(dir, events))
+        assertEquals("dark.unreadable", events.list.single().first)
+        assertEquals("DARK_TIFF_UNREADABLE", events.list.single().second["code"])
+        DarkFrames.remove(dir)
+        assertNull(DarkFrames.loadInfo(dir))
+        assertFalse(File(dir, DarkFrames.TIFF_FILE).exists())
+        // Little-endian 16-bit samples in the old raw format.
+        assertArrayEquals(byteArrayOf(0x34, 0x12, 0xFF.toByte(), 0xFF.toByte()), DarkFrames.encodeRaw(shortArrayOf(0x1234, -1)))
+    }
+
+    /** A master kept by an older build (master.raw16 + master.json with the mean of the 8-bit values) migrates. */
+    @Test fun oldRawMasterMigratesOnLoad() = withDir { dir ->
+        val m = DarkFrames.make(darkFrames(30), w, h, 0.5, 400f, 1_766_570_400_000)!!
+        val oldMean = 0.1185   // what an older build measured on the 8-bit values
+        val oldInfo = m.info.copy(mean = oldMean, hotPixels = 3)
+        File(dir, DarkFrames.OLD_RAW_FILE).writeBytes(DarkFrames.encodeRaw(m.rgb16))
+        File(dir, DarkFrames.JSON_FILE).writeText(DarkFrames.infoToJson(oldInfo).toString(2))
+        assertEquals(oldInfo, DarkFrames.loadInfo(dir))
+
+        val events = Events()
+        val migrated = DarkFrames.load(dir, events)!!
+        assertArrayEquals("the samples are the old file's", m.rgb16, migrated.rgb16)
+        assertEquals("mean measured again in linear light", m.info.mean, migrated.info.mean, 1e-12)
+        assertEquals(m.info.hotPixels, migrated.info.hotPixels)
+        assertNull(DarkFrames.problem(migrated.info.mean))
+        assertFalse("raw file removed", File(dir, DarkFrames.OLD_RAW_FILE).exists())
+        assertTrue(File(dir, DarkFrames.TIFF_FILE).isFile)
+        assertEquals(migrated.info, DarkFrames.loadInfo(dir))
+        val (event, details) = events.list.single()
+        assertEquals("dark.migrated", event)
+        assertEquals(oldMean, details["meanBefore"])
+        assertEquals(m.info.mean, details["meanLinear"])
+
+        // Next time it is an ordinary TIFF master: nothing migrated or logged again.
+        val again = DarkFrames.load(dir, events)!!
+        assertEquals(1, events.list.size)
+        assertEquals(migrated.info, again.info)
+        assertClose(m.rgb16, again.rgb16)
+    }
+
+    @Test fun oldRawMasterOfTheWrongLengthIsRefused() = withDir { dir ->
+        val m = DarkFrames.make(darkFrames(6), w, h, 0.25, 800f, 0)!!
+        File(dir, DarkFrames.OLD_RAW_FILE).writeBytes(ByteArray(10))
+        File(dir, DarkFrames.JSON_FILE).writeText(DarkFrames.infoToJson(m.info).toString())
+        val events = Events()
+        assertNull(DarkFrames.load(dir, events))
+        assertEquals("DARK_RAW_WRONG_SIZE", events.list.single().second["code"])
+        assertTrue("the raw file is left for a later look", File(dir, DarkFrames.OLD_RAW_FILE).exists())
+    }
+
+    @Test fun tiffOfAnotherSizeIsRefused() = withDir { dir ->
+        val m = DarkFrames.make(darkFrames(6), w, h, 0.25, 800f, 0)!!
+        DarkFrames.save(m, dir)
+        File(dir, DarkFrames.JSON_FILE).writeText(DarkFrames.infoToJson(m.info.copy(width = w + 1)).toString())
+        val events = Events()
+        assertNull(DarkFrames.load(dir, events))
+        assertEquals("DARK_SIZE_MISMATCH", events.list.single().second["code"])
     }
 }

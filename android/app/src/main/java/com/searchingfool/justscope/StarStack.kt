@@ -13,6 +13,12 @@
 //                for 3 or 300 frames). RunningMax: the brightest value each pixel has had (lighten), for trails.
 //              - LongStack: the whole per-frame flow (dark subtraction, alignment chosen by the first frame,
 //                skip counting, stop after 10 unmatched frames in a row, frame means for the self-check).
+//              Brightness: in linear light, as on the iPhone (it measures with LuckyImaging.grey, which renders
+//              Core Image's linear working space, and averages into an extended-linear-sRGB buffer): star detection
+//              (sky, noise floor 0.002, SIGMAS 6, the compactness ring), detail (MIN_DETAIL 0.01), the running mean
+//              and the frame means of the self-check all work on linear values (LinearLight), with the iPhone's
+//              constants unchanged. RunningMax (lighten) is the same either way (the transfer curve keeps order).
+//              Remaining difference: the dark master is subtracted on sRGB-encoded values (DarkFrames.subtract).
 //              Coordinates: pixel (i, j) covers [i, i+1] x [j, j+1] from the top-left, y down; a transform maps a
 //              frame's coordinates onto the first frame's. Rotation angles are therefore clockwise on screen.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
@@ -27,7 +33,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -218,7 +223,10 @@ object StarField {
     }
 }
 
-/** Frames averaged as they arrive, in one float buffer (RGB, 0..255). Use from one thread. */
+/**
+ * Frames averaged as they arrive, in one float buffer (RGB in linear light, 0..1), as the iPhone's RunningMean
+ * (a 32-bit extended-linear-sRGB accumulator): averaging linear values is averaging light. Use from one thread.
+ */
 class RunningMean(val w: Int, val h: Int) {
     private val mean = FloatArray(w * h * 3)
     var count = 0
@@ -226,8 +234,8 @@ class RunningMean(val w: Int, val h: Int) {
 
     /**
      * Adds an ARGB frame ([w] x [h]) placed by [transform] (frame coordinates -> stack coordinates), bilinear
-     * sampling with edges clamped. Mean so far = old + (new - old) / n. Returns the placed frame's mean luma
-     * (0..1, every 4th pixel each way) for the self-check.
+     * sampling in linear light with edges clamped. Mean so far = old + (new - old) / n. Returns the placed frame's
+     * mean linear luma (0..1, every 4th pixel each way) for the self-check.
      */
     fun add(argb: IntArray, transform: Affine = Affine.IDENTITY): Double {
         require(argb.size >= w * h) { "frame has ${argb.size} pixels, stack is $w x $h" }
@@ -240,33 +248,34 @@ class RunningMean(val w: Int, val h: Int) {
             val r: Float; val g: Float; val b: Float
             if (plain) {
                 val p = argb[y * w + x]
-                r = ((p shr 16) and 255).toFloat(); g = ((p shr 8) and 255).toFloat(); b = (p and 255).toFloat()
+                r = LinearLight.fromLevel((p shr 16) and 255); g = LinearLight.fromLevel((p shr 8) and 255)
+                b = LinearLight.fromLevel(p and 255)
             } else {
                 val px = x + 0.5; val py = y + 0.5
                 val fx = inv.applyX(px, py) - 0.5; val fy = inv.applyY(px, py) - 0.5
-                r = AstroPixels.bilinear(argb, w, h, fx, fy, 16)
-                g = AstroPixels.bilinear(argb, w, h, fx, fy, 8)
-                b = AstroPixels.bilinear(argb, w, h, fx, fy, 0)
+                r = AstroPixels.bilinearLinear(argb, w, h, fx, fy, 16)
+                g = AstroPixels.bilinearLinear(argb, w, h, fx, fy, 8)
+                b = AstroPixels.bilinearLinear(argb, w, h, fx, fy, 0)
             }
             val i = (y * w + x) * 3
             mean[i] += (r - mean[i]) * k; mean[i + 1] += (g - mean[i + 1]) * k; mean[i + 2] += (b - mean[i + 2]) * k
-            if (x % 4 == 0 && y % 4 == 0) { lumaSum += (0.299 * r + 0.587 * g + 0.114 * b) / 255; lumaN++ }
+            if (x % 4 == 0 && y % 4 == 0) { lumaSum += 0.299 * r + 0.587 * g + 0.114 * b; lumaN++ }
         }
         return if (lumaN == 0) 0.0 else lumaSum / lumaN
     }
 
-    /** The mean so far as ARGB (rounded to 8 bits). */
+    /** The mean so far as ARGB (each channel encoded back to the nearest 8-bit sRGB level). */
     fun toArgb(): IntArray = IntArray(w * h) {
         val i = it * 3
-        (0xFF shl 24) or (mean[i].roundToInt().coerceIn(0, 255) shl 16) or
-            (mean[i + 1].roundToInt().coerceIn(0, 255) shl 8) or mean[i + 2].roundToInt().coerceIn(0, 255)
+        (0xFF shl 24) or (LinearLight.toLevel(mean[i]) shl 16) or (LinearLight.toLevel(mean[i + 1]) shl 8) or
+            LinearLight.toLevel(mean[i + 2])
     }
 
-    /** Mean luma (0..1) of the whole stack. */
+    /** Mean linear luma (0..1) of the whole stack. */
     fun meanLuma(): Double {
         var s = 0.0
         for (p in 0 until w * h) s += 0.299 * mean[p * 3] + 0.587 * mean[p * 3 + 1] + 0.114 * mean[p * 3 + 2]
-        return s / (w * h) / 255
+        return s / (w * h)
     }
 }
 

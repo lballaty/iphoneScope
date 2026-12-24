@@ -3,7 +3,9 @@
 //              the matcher pair the wrong stars) found to a fraction of a pixel; a turned and shifted starfield
 //              lined up within 0.1 degree and 0.5 px, also chained over several frames; fewer than 8 stars
 //              falls back to picture alignment (or "as taken" on a flat frame); a black noisy frame is refused
-//              by the correlation check; 10 unmatched frames in a row stop the stack; running mean and lighten.
+//              by the correlation check; 10 unmatched frames in a row stop the stack; running mean (in linear
+//              light, as the iPhone) and lighten. Skies are built as linear light, then encoded to 8-bit sRGB as a
+//              camera delivers them (LumaImage inputs are linear values directly).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -17,7 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
 import kotlin.math.exp
-import kotlin.math.roundToInt
 
 class StarStackTest {
     private val w = 360; private val h = 280
@@ -44,8 +45,9 @@ class StarStackTest {
         return FloatArray(w * h) { (g[it] + noise * r.nextGaussian()).toFloat().coerceIn(0f, 1f) }
     }
 
+    /** Grey ARGB of a linear-light picture: each value encoded to its 8-bit sRGB level, as a camera delivers it. */
     private fun argb(g: FloatArray) = IntArray(g.size) {
-        val v = (g[it] * 255).roundToInt().coerceIn(0, 255)
+        val v = LinearLight.toLevel(g[it])
         (0xFF shl 24) or (v shl 16) or (v shl 8) or v
     }
 
@@ -171,9 +173,19 @@ class StarStackTest {
     @Test fun runningMeanAndMax() {
         val mean = RunningMean(3, 1)
         fun px(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
-        for (v in listOf(10, 20, 60)) mean.add(intArrayOf(px(v), px(v * 2), px(0)))
-        assertEquals(3, mean.count)
-        assertEquals(listOf(px(30), px(60), px(0)), mean.toArgb().toList())
+        // Averaged in linear light, as the iPhone: black and white make half the light, level 188 (not 128).
+        for (v in listOf(0, 255)) mean.add(intArrayOf(px(v), px(255 - v), px(77)))
+        assertEquals(2, mean.count)
+        assertEquals(listOf(px(188), px(188), px(77)), mean.toArgb().toList())
+        assertEquals(188, LinearLight.toLevel(0.5f))
+        assertEquals((1.0 + LinearLight.fromLevel(77)) / 3, mean.meanLuma(), 1e-6)
+        // Three frames: the mean of their linear values, encoded back.
+        val three = RunningMean(1, 1)
+        val frameMeans = listOf(10, 20, 60).map { three.add(intArrayOf(px(it))) }
+        assertEquals(LinearLight.fromLevel(20).toDouble(), frameMeans[1], 1e-6)
+        val expected = (LinearLight.fromLevel(10) + LinearLight.fromLevel(20) + LinearLight.fromLevel(60)) / 3
+        assertEquals(listOf(px(LinearLight.toLevel(expected))), three.toArgb().toList())
+        assertEquals(37, LinearLight.toLevel(expected))   // 30 if averaged as 8-bit values
         // A shifted frame lands where its transform says (whole-pixel shift, edges clamped).
         val m2 = RunningMean(4, 1)
         m2.add(intArrayOf(px(0), px(100), px(200), px(250)), Affine.translation(1.0, 0.0))

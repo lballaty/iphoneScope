@@ -3,19 +3,30 @@
 //              DarkFrameCapture.swift): with the scope capped, 8 frames at the stack's shutter and ISO record what
 //              the sensor adds on its own (hot pixels, glow). Their average (the "master dark") is kept with its
 //              shutter, ISO and size, and subtracted from each Stack frame taken at the same settings.
+//              - measure(): mean brightness and hot pixels in linear light, as the iPhone (its grey() reads Core
+//                Image's linear working values), so MAX_MEAN 0.08 and HOT_ABOVE 0.15 mean the same on both phones.
 //              - problem(): a master brighter than 0.08 on average was not taken with the scope capped: refused.
 //              - matches(): same size, shutter within 5 %, ISO within 10 %.
 //              - subtract(): frame minus master, never below black.
-//              - save()/load(): one master kept as two files in a folder the caller chooses:
-//                  master.raw16  width x height x 3 unsigned 16-bit samples, little-endian, R G B per pixel,
-//                                rows top first, no header; value = 8-bit level x 257 averaged (0..65535);
-//                  master.json   the description (same keys as the iPhone's master.json: exposureSeconds, iso,
-//                                width, height, frames, mean, hotPixels, taken as ISO-8601 UTC).
-//                The size in the JSON is what makes the raw file readable; a raw file of the wrong length is
-//                refused on load.
+//              - save()/load(): one master kept as two files in a folder the caller chooses, with the iPhone's
+//                names and content:
+//                  master.tiff   16-bit RGB TIFF (Tiff16.kt: uncompressed, one strip), samples in LINEAR light
+//                                (the iPhone writes Core Image's RGBA16 in linear sRGB; an opaque image comes out
+//                                as 3 samples of 16 bits);
+//                  master.json   the description (the iPhone's keys: exposureSeconds, iso, width, height, frames,
+//                                mean, hotPixels, taken as ISO-8601 UTC). Written after the TIFF.
+//                In memory the master stays sRGB-encoded (Master.rgb16 = 8-bit level x 257, averaged), as
+//                AstroCapture's DarkAccumulator and DarkBands build and use it; save/load convert.
+//                Older builds kept master.raw16 (the in-memory samples, little-endian, no header): load() reads it
+//                once, writes master.tiff and a master.json with the mean and hot pixels measured again in linear
+//                light, removes the raw file and logs "dark.migrated" (to be dropped after one version).
+//              Differences from the iPhone: the frames are averaged and the master subtracted on 8-bit sRGB
+//              values (the iPhone does both in linear light; see average()/subtract()); no ICC profile in the TIFF;
+//              byte order 'II' where Core Image writes 'MM' (both baseline TIFF, read either way).
 //              Note: the phone's frames are already processed (noise reduction, tone curve), so the subtraction
 //              removes hot pixels and glow well but is not the exact raw-sensor correction of astronomy cameras.
-//              Pure Kotlin (org.json, java.io; no android.*), unit-tested.
+//              Pure Kotlin (org.json, java.io; no android.*; the migration log goes through a function given to
+//              load(), DiagnosticsLog by default), unit-tested.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -42,8 +53,10 @@ object DarkFrames {
     const val SHUTTER_TOLERANCE = 0.05
     const val ISO_TOLERANCE = 0.10
 
-    const val RAW_FILE = "master.raw16"
+    const val TIFF_FILE = "master.tiff"
     const val JSON_FILE = "master.json"
+    /** The format before master.tiff (read once and migrated by load()). */
+    const val OLD_RAW_FILE = "master.raw16"
 
     /** The kept master's description, as both phones show it. */
     data class Info(
@@ -71,7 +84,11 @@ object DarkFrames {
         fun sample(i: Int) = rgb16[i].toInt() and 0xFFFF
     }
 
-    /** Average of the dark frames (ARGB, all [w] x [h]) as 16-bit RGB; null if none or a size differs. */
+    /**
+     * Average of the dark frames (ARGB, all [w] x [h]) as 16-bit sRGB-encoded RGB; null if none or a size differs.
+     * Averaged on the 8-bit values (the iPhone averages in linear light): kept so because AstroCapture's
+     * DarkAccumulator must give the same master: the two change together.
+     */
     fun average(frames: List<IntArray>, w: Int, h: Int): ShortArray? {
         if (frames.isEmpty() || frames.any { it.size != w * h }) return null
         val n = frames.size
@@ -86,12 +103,15 @@ object DarkFrames {
         return out
     }
 
-    /** Mean brightness (0..1) and hot-pixel count of 16-bit RGB samples. */
+    /**
+     * Mean brightness (0..1, linear light) and hot-pixel count of 16-bit sRGB-encoded RGB samples (the in-memory
+     * master). Linear as the iPhone's measure (Core Image's working space), so MAX_MEAN and HOT_ABOVE match.
+     */
     fun measure(rgb16: ShortArray, w: Int, h: Int): Pair<Double, Int> {
         if (w * h == 0 || rgb16.size < w * h * 3) return Pair(1.0, 0)
         val luma = FloatArray(w * h) {
-            (0.299f * (rgb16[it * 3].toInt() and 0xFFFF) + 0.587f * (rgb16[it * 3 + 1].toInt() and 0xFFFF) +
-                0.114f * (rgb16[it * 3 + 2].toInt() and 0xFFFF)) / 65535f
+            0.299f * LinearLight.fromEncoded16(rgb16[it * 3].toInt()) + 0.587f * LinearLight.fromEncoded16(rgb16[it * 3 + 1].toInt()) +
+                0.114f * LinearLight.fromEncoded16(rgb16[it * 3 + 2].toInt())
         }
         var s = 0.0; for (v in luma) s += v
         val mean = s / luma.size
@@ -117,7 +137,10 @@ object DarkFrames {
             abs(info.exposureSeconds / max(exposureSeconds, 1e-6) - 1) <= SHUTTER_TOLERANCE + 1e-9 &&
             abs((info.iso / max(iso, 1f)).toDouble() - 1) <= ISO_TOLERANCE + 1e-6
 
-    /** Frame (ARGB, the master's size) minus master, never below black. Returns a new ARGB frame. */
+    /**
+     * Frame (ARGB, the master's size) minus master, never below black. Returns a new ARGB frame. On the
+     * sRGB-encoded values, the same as AstroCapture's DarkBands (the iPhone subtracts in linear light).
+     */
     fun subtract(master: Master, frame: IntArray): IntArray {
         val n = master.info.width * master.info.height
         require(frame.size >= n) { "frame has ${frame.size} pixels, master ${master.info.width} x ${master.info.height}" }
@@ -154,7 +177,7 @@ object DarkFrames {
         )
     } catch (e: Exception) { null }
 
-    /** Samples as unsigned 16-bit little-endian bytes. */
+    /** Samples as unsigned 16-bit little-endian bytes (the old master.raw16 format). */
     fun encodeRaw(rgb16: ShortArray): ByteArray {
         val out = ByteArray(rgb16.size * 2)
         for (i in rgb16.indices) {
@@ -164,25 +187,78 @@ object DarkFrames {
         return out
     }
 
-    /** Null if the byte count is not width x height x 3 x 2. */
+    /** The old master.raw16 format; null if the byte count is not width x height x 3 x 2. */
     fun decodeRaw(bytes: ByteArray, w: Int, h: Int): ShortArray? {
         if (bytes.size != w * h * 6) return null
         return ShortArray(w * h * 3) { ((bytes[it * 2].toInt() and 0xFF) or ((bytes[it * 2 + 1].toInt() and 0xFF) shl 8)).toShort() }
     }
 
-    /** Writes master.raw16 and master.json into [dir] (created if needed); the JSON is written last. */
+    /** How load() reports (event, details); DiagnosticsLog in the app, a list in tests. */
+    fun interface Log { fun event(warning: Boolean, event: String, details: Map<String, Any?>) }
+
+    val diagnosticsLog = Log { warning, event, details ->
+        if (warning) DiagnosticsLog.warn(event, details) else DiagnosticsLog.info(event, details)
+    }
+
+    /** Writes master.tiff (linear light, as the iPhone) and then master.json into [dir] (created if needed). */
     fun save(master: Master, dir: File) {
         dir.mkdirs()
-        writeAtomically(File(dir, RAW_FILE), encodeRaw(master.rgb16))
+        val target = File(dir, TIFF_FILE)
+        val tmp = File(dir, "$TIFF_FILE.tmp")
+        tmp.outputStream().buffered(1 shl 16).use { out ->
+            Tiff16.write(out, master.info.width, master.info.height) { LinearLight.encoded16ToLinear16(master.sample(it)) }
+        }
+        moveInto(tmp, target)
         writeAtomically(File(dir, JSON_FILE), infoToJson(master.info).toString(2).toByteArray(Charsets.UTF_8))
     }
 
-    /** The kept master, or null if there is none or its files do not agree. */
-    fun load(dir: File): Master? {
+    /**
+     * The kept master, or null if there is none or its files do not agree (logged through [log]). A master in
+     * the old master.raw16 format is migrated: master.tiff written, the mean and hot pixels measured again in
+     * linear light into master.json, the raw file removed.
+     */
+    fun load(dir: File, log: Log = diagnosticsLog): Master? {
         val info = loadInfo(dir) ?: return null
-        val raw = File(dir, RAW_FILE).takeIf { it.isFile }?.readBytes() ?: return null
-        val rgb = decodeRaw(raw, info.width, info.height) ?: return null
-        return Master(info, rgb)
+        val tiff = File(dir, TIFF_FILE)
+        val raw = File(dir, OLD_RAW_FILE)
+        if (tiff.isFile) {
+            if (raw.isFile) raw.delete()          // left over from a migration cut short
+            val image = try { Tiff16.read(tiff.readBytes()) } catch (e: Exception) {
+                log.event(true, "dark.unreadable", mapOf("code" to "DARK_TIFF_UNREADABLE", "file" to TIFF_FILE,
+                    "reason" to (e.message ?: e.javaClass.simpleName)))
+                return null
+            }
+            if (image.w != info.width || image.h != info.height) {
+                log.event(true, "dark.unreadable", mapOf("code" to "DARK_SIZE_MISMATCH", "file" to TIFF_FILE,
+                    "tiff" to "${image.w}x${image.h}", "json" to "${info.width}x${info.height}"))
+                return null
+            }
+            val s = image.rgb16
+            for (i in s.indices) s[i] = LinearLight.linear16ToEncoded16(s[i].toInt()).toShort()
+            return Master(info, s)
+        }
+        if (!raw.isFile) return null
+        val rgb = decodeRaw(raw.readBytes(), info.width, info.height)
+        if (rgb == null) {
+            log.event(true, "dark.unreadable", mapOf("code" to "DARK_RAW_WRONG_SIZE", "file" to OLD_RAW_FILE,
+                "bytes" to raw.length(), "json" to "${info.width}x${info.height}"))
+            return null
+        }
+        val (mean, hot) = measure(rgb, info.width, info.height)
+        val master = Master(info.copy(mean = mean, hotPixels = hot), rgb)
+        return try {
+            save(master, dir)
+            raw.delete()
+            log.event(false, "dark.migrated", mapOf("from" to OLD_RAW_FILE, "to" to TIFF_FILE,
+                "size" to "${info.width}x${info.height}", "meanBefore" to info.mean, "meanLinear" to mean,
+                "hotBefore" to info.hotPixels, "hotLinear" to hot))
+            master
+        } catch (e: Exception) {
+            // The raw master still works for this stack; the migration is tried again next time.
+            log.event(true, "dark.migrate_failed", mapOf("code" to "DARK_MIGRATE_FAILED",
+                "exception" to e.javaClass.simpleName, "message" to e.message))
+            master
+        }
     }
 
     /** The kept master's description only (cheap; for the state at launch). */
@@ -193,13 +269,18 @@ object DarkFrames {
     }
 
     fun remove(dir: File) {
-        File(dir, RAW_FILE).delete()
+        File(dir, TIFF_FILE).delete()
+        File(dir, OLD_RAW_FILE).delete()
         File(dir, JSON_FILE).delete()
     }
 
     private fun writeAtomically(target: File, bytes: ByteArray) {
         val tmp = File(target.parentFile, target.name + ".tmp")
         tmp.writeBytes(bytes)
+        moveInto(tmp, target)
+    }
+
+    private fun moveInto(tmp: File, target: File) {
         if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "could not write ${target.name}" } }
     }
 }

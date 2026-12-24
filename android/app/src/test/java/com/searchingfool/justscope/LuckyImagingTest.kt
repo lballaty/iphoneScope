@@ -5,6 +5,8 @@
 //              blurred, that combining recovers each frame's shift within 0.5 px (centroid path and the
 //              Moon-close-up search path), that the average has less noise than one frame and keeps the
 //              brightness, plus the selector, keep counts, run bookkeeping, time limit and record text.
+//              Brightness is linear light (as the iPhone measures): the luma frames are built as linear values,
+//              their colour copies encoded to 8-bit sRGB as a camera delivers them, and compared after decoding.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -79,8 +81,9 @@ class LuckyImagingTest {
         return FloatArray(g.size) { (g[it] + sigma * r.nextGaussian()).toFloat().coerceIn(0f, 1f) }
     }
 
+    /** Grey ARGB of a linear-light picture: each value encoded to its 8-bit sRGB level, as a camera delivers it. */
     private fun argb(g: FloatArray) = IntArray(g.size) {
-        val v = (g[it] * 255).roundToInt().coerceIn(0, 255)
+        val v = LinearLight.toLevel(g[it])
         (0xFF shl 24) or (v shl 16) or (v shl 8) or v
     }
 
@@ -125,7 +128,7 @@ class LuckyImagingTest {
         val clean = boxBlur(planet(0.0, 0.0), size, size, 1)
         fun rms(img: IntArray): Double {
             var s = 0.0; var c = 0
-            for (y in 70 until 170) for (x in 70 until 170) { val d = (img[y * size + x] and 255) / 255.0 - clean[y * size + x]; s += d * d; c++ }
+            for (y in 70 until 170) for (x in 70 until 170) { val d = LinearLight.fromLevel(img[y * size + x] and 255) - clean[y * size + x]; s += d * d; c++ }
             return sqrt(s / c)
         }
         val single = rms(colour[1].let { f -> IntArray(f.size) { i -> val x = i % size; val y = i / size
@@ -210,7 +213,9 @@ class LuckyImagingTest {
         val w = 4; val h = 2; val stride = 6
         val nv = ByteArray(stride * h + w * h / 2) { (it * 40).toByte() }
         val l = AstroPixels.fromNv21(nv, w, h, stride)
-        assertEquals(0f, l[0, 0], 0f); assertEquals(((6 * 40) and 0xFF) / 255f, l[0, 1], 1e-6f)
+        // Each Y value made linear (row 1 starts at the stride: 6 x 40 = 240).
+        assertEquals(0f, l[0, 0], 0f); assertEquals(LinearLight.fromLevel(240), l[0, 1], 1e-6f)
+        assertEquals(LinearLight.toLinear(80 / 255.0).toFloat(), l[2, 0], 1e-6f)
         val r = LuckyImaging.windowRect(10.0, 990.0, 1000, 1000)
         assertEquals(PixelRect(0, 1000 - 256, 256, 256), r)
         assertEquals(PixelRect(372, 372, 256, 256), LuckyImaging.windowRect(500.0, 500.0, 1000, 1000, margin = 5))
