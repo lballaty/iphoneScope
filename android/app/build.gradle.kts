@@ -24,6 +24,8 @@ android {
         targetSdk = 36
         versionCode = 3
         versionName = "0.2.1-android"
+        // Exact source revision for About and the log (as the iPhone's stamp-build.sh); "unknown" without git.
+        buildConfigField("String", "GIT_REVISION", "\"${gitRevision()}\"")
     }
 
     // Tester builds are signed with one permanent key, so every new version installs over the previous one.
@@ -85,4 +87,23 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (Android's copy is a stub off-device): camera profiles are parsed with it.
     testImplementation("org.json:json:20240303")
+}
+
+/**
+ * `git rev-parse --short=12 HEAD`, with "-dirty" when the source has uncommitted changes (as the iPhone's About).
+ * Never fails the build: without git or outside a checkout it returns "unknown" and says so in the build output.
+ */
+fun gitRevision(): String = try {
+    fun git(vararg args: String): Pair<Int, String> {
+        val p = ProcessBuilder(listOf("git", "-C", rootDir.path) + args).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText().trim()
+        return p.waitFor() to out
+    }
+    val (code, head) = git("rev-parse", "--short=12", "HEAD")
+    if (code != 0 || head.isEmpty()) throw IllegalStateException(head.ifEmpty { "git exit $code" })
+    val (statusCode, status) = git("status", "--porcelain", "--untracked-files=normal")
+    if (statusCode == 0 && status.isNotEmpty()) "$head-dirty" else head
+} catch (e: Exception) {
+    logger.warn("justScope: build revision unknown (${e.message}); About will show \"unknown\"")
+    "unknown"
 }

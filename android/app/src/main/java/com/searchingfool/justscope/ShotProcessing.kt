@@ -35,10 +35,10 @@ object ShotProcessing {
         val keep = BurstRanking.keep(scored, settings)
         DiagnosticsLog.info("burst.ranked", mapOf("shots" to frames.size, "keep" to keep.joinToString(),
             "scores" to scored.joinToString { "%.0f/%.3f".format(it.sharpness, it.rotation) }))
-        val stamp = PhotoSaver.fileName().removeSuffix(".jpg")
-        val uris = keep.mapIndexed { rank, i ->
+        // Each kept photo gets its own number, sharpest first (as the iPhone names each burst photo).
+        val uris = keep.map { i ->
             val out = PhotoSaver.process(context.cacheDir, frames[i].jpeg, swZoom, adjust, dark)
-            PhotoSaver.saveJpeg(context, out, "${stamp}_burst${rank + 1}.jpg")
+            PhotoSaver.saveJpeg(context, out, PhotoNaming.next(context, ShootMode.BURST) + ".jpg")
         }
         DiagnosticsLog.info("burst.saved", mapOf("saved" to uris.size, "ms" to SystemClock.elapsedRealtime() - t0))
         return uris
@@ -115,7 +115,7 @@ object ShotProcessing {
             y += rows
         }
         val bytes = PhotoSaver.processBitmap(context.cacheDir, out, frames[ref].jpeg, swZoom, adjust, dark)
-        val uri = PhotoSaver.saveJpeg(context, bytes, PhotoSaver.fileName().removeSuffix(".jpg") + "_stack.jpg")
+        val uri = PhotoSaver.saveJpeg(context, bytes, PhotoNaming.next(context, ShootMode.STACK) + ".jpg")
         DiagnosticsLog.info("stack.saved", mapOf("used" to a.frames, "of" to frames.size, "ms" to SystemClock.elapsedRealtime() - t0))
         return uri
     }

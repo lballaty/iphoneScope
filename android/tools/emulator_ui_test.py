@@ -15,7 +15,11 @@
 #              and MF badge, Scope focus assistant, AE lock beside EV 0, loupe frame and label).
 #              Also (android-play) Bluetooth shutter clicker keys (Camera, Enter, D-pad centre, Play/pause, headset
 #              hook → a photo; nothing with Setups open), Back closing Setups / About / full screen (API 36), and the
-#              remote's "picture seen in the browser" photo. Screenshots go to --out.
+#              remote's "picture seen in the browser" photo.
+#              Also (android-photos) photo names, session and album folder, caption, Review's every-album source,
+#              the note before Send diagnostics, About's revision and release notes, and the field power saver
+#              (menu, chip, Bright view hidden, battery switch, remote). Photos are found newest-first by time.
+#              Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
@@ -267,7 +271,7 @@ def run(d):
     d.check("trail timelapse made (the trail growing)", tl and tl["details"].get("trail") is True and tl["details"].get("photos") == 10,
             json.dumps(tl.get("details")) if tl else "")
     time.sleep(1.0)
-    path = pull_newest(d, "_trails.jpg", "trails.jpg")
+    path = pull_newest(d, "", "trails.jpg")   # saved after the run's photos, so the newest photo
     x = exif_of(path, "ImageDescription") if path else {}
     d.check("Star trails photo carries its record", str(x.get("ImageDescription", "")).startswith("justScope Star trails of 10"),
             str(x.get("ImageDescription")))
@@ -344,8 +348,10 @@ def run(d):
     d.shell("dumpsys battery reset"); d.shell("cmd thermalservice reset"); time.sleep(1.5)
     d.check("warnings clear when restored", not d.find("warn-BATTERY") and not d.find("warn-HEAT"))
 
-    # Send diagnostics: share sheet opens with the files.
-    d.tap("menu"); s = d.last_seq(); d.tap("menu-diagnostics")
+    # Send diagnostics: the note screen first (2026-12-25), then the share sheet opens with the files.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-diagnostics"); time.sleep(0.6)
+    d.check("Send diagnostics asks for a note first", d.find("diagnostics-note") and d.find("diagnostics-send"))
+    d.tap("diagnostics-send")
     sent = d.wait_event("diagnostics.send", 5, after_seq=s)
     d.check("Send diagnostics offers the log and camera report", sent and "camera-report.json" in sent["details"].get("files", ""),
             json.dumps(sent.get("details")) if sent else "")
@@ -375,10 +381,7 @@ def run(d):
     d.check("pre-capture saves the second before the press", p and p["details"]["frames"] >= 8, json.dumps(p.get("details")) if p else "")
     d.check("high-speed burst takes live frames fast", h and h["details"]["spanMs"] < 1000, json.dumps(h.get("details")) if h else "")
     time.sleep(1)
-    name = [l for l in d.shell("ls /sdcard/Pictures/justScope/").split() if "_burst1" in l][-1]
-    local = os.path.join(d.out, "hs-burst1.jpg")
-    with open(local, "wb") as fh:
-        fh.write(d.adb("exec-out", f"cat /sdcard/Pictures/justScope/{name}", binary=True))
+    local = pull_newest(d, "_Burst_", "hs-burst1.jpg")
     try:
         from PIL import Image, ImageStat
         st = ImageStat.Stat(Image.open(local).convert("L"))
@@ -425,6 +428,7 @@ def run(d):
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
+    photos_power_checks(d)
 
     # Czech.
     d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
@@ -699,11 +703,11 @@ def video_xmp_checks(d):
     time.sleep(1.0)
     path = None
     if v:   # videos are in Movies/justScope
-        vids = sorted(l for l in d.shell("ls /sdcard/Movies/justScope/").split() if l.endswith(".mp4") and "timelapse" not in l)
+        vids = newest_files(d, "Movies/justScope", "_Video_", ".mp4")   # the recording just made is the newest
         if vids:
             path = os.path.join(d.out, "video.mp4")
             with open(path, "wb") as fh:
-                fh.write(d.adb("exec-out", f"cat /sdcard/Movies/justScope/{vids[-1]}", binary=True))
+                fh.write(d.adb("exec-out", f"cat /sdcard/Movies/justScope/{vids[0]}", binary=True))
     xmp = ""
     if path:
         r = subprocess.run(["exiftool", "-XMP:all", "-s", path], capture_output=True, text=True, timeout=30)
@@ -800,6 +804,7 @@ def remote_checks(d):
     wh = [int(x) for x in r.stdout.split()] if st == 200 else []
     d.check("remote photo thumbnail is upright (portrait)", len(wh) == 2 and wh[1] > wh[0], f"{st} {wh}")
     seen_frame_checks(d, op, base, post)
+    remote_power_saver_checks(d, post, get)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
@@ -897,6 +902,133 @@ REMOTE_ROUND2_COMMANDS = [
     {"cmd": "config", "name": "Action"},
     {"cmd": "exposureMode", "value": "AUTO"},
 ]
+
+
+def remote_power_saver_checks(d, post, get):
+    """Field power saver from the browser (iPhone 3d966a3): on → the phone's screen goes dark while the browser is
+    connected, the state says so, the live picture slows to at most 6 frames a second; off again → screen back."""
+    s = d.last_seq()
+    st, body = post("/api/cmd", {"cmd": "options", "powerSaver": True})
+    d.check("remote: field power saver on", st == 200 and d.wait_event("power_saver.change", 5, lambda x: x.get("on") is True, s),
+            f"{st} {body[:120]}")
+    time.sleep(1.5)   # the phone notices the connected browser within a second
+    st, body = get("/api/state")
+    try:
+        op = json.loads(body).get("options", {})
+    except (ValueError, TypeError):
+        op = {}
+    d.check("remote state: power saver on, phone screen dark", op.get("powerSaver") is True and op.get("screenDark") is True, json.dumps(op))
+    d.check("phone screen dark while the remote is connected", d.find("screen-off"))
+    d.screenshot("52-power-saver-remote-dark")
+    # The frame cap itself (at most 6 a second) is covered by FieldPowerSaverTest; here: frames still arrive.
+    st, _ = get("/api/frame?after=0")
+    d.check("remote still gets live frames while saving power", st == 200, str(st))
+    st, body = post("/api/cmd", {"cmd": "options", "powerThreshold": 20})
+    d.check("remote: Auto power saver at 20 %", st == 200 and d.wait_event("power_saver.threshold", 5, lambda x: x.get("percent") == 20, s))
+    st, body = post("/api/cmd", {"cmd": "options", "powerSaver": False})
+    d.check("remote: field power saver off", st == 200 and d.wait_event("power_saver.change", 5, lambda x: x.get("on") is False, s))
+    time.sleep(0.8)
+    d.check("phone screen back on", not d.find("screen-off"))
+    post("/api/cmd", {"cmd": "options", "powerThreshold": 0})
+
+
+def photos_power_checks(d):
+    """iPhone feat/photonaming ports (2026-12-25): photo names, session name and albums, Review's album; the optional
+    note before Send diagnostics; About's revision and release notes; the field power saver on the phone and its
+    battery switch. Leaves the session empty and the saver off."""
+    import re as _re
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0")
+    # A photo without a session: justScope_<date>_<time>_Single_<nnn>.jpg in Pictures/justScope.
+    s = d.last_seq(); d.tap("shutter")
+    saved = d.wait_event("photo.saved", 15, after_seq=s)
+    name = saved["details"].get("name", "") if saved else ""
+    d.check("photo named justScope_<date>_<time>_Single_<nnn>", _re.fullmatch(r"justScope_\d{4}-\d\d-\d\d_\d{4}_Single_\d{3}\.jpg", name), name)
+    d.check("photo.name logged with the album", d.wait_event("photo.name", 3, lambda x: x.get("album") == "justScope", s))
+    time.sleep(1.0)
+    d.check("photo in Pictures/justScope under that name", name in newest_files(d, "Pictures/justScope")[:3])
+    # Session name and its album.
+    d.tap("menu"); d.tap("menu-names"); time.sleep(0.6)
+    d.check("Names and albums opens", d.find("names-dialog") and d.find("names-session") and d.find("names-albums"))
+    d.tap("names-session"); d.shell("input text TestSession"); time.sleep(0.5)
+    d.check("the example name shows the session", d.has_text("_TestSession_"))
+    d.screenshot("50-names-dialog")
+    s = d.last_seq(); d.tap("names-done")
+    d.check("session saved, only its length logged",
+            d.wait_event("photo_names.settings", 3, lambda x: "11 characters" in x.get("summary", ""), s))
+    s = d.last_seq(); d.tap("shutter")
+    saved = d.wait_event("photo.saved", 15, after_seq=s); time.sleep(1.5)
+    logged = saved["details"].get("name", "") if saved else ""
+    d.check("photo.saved shows the session as ‹session›", "_‹session›_Single_" in logged, logged)
+    files = newest_files(d, "Pictures/justScope – TestSession")
+    d.check("photo saved in the session's album folder with the session in its name",
+            files and "_TestSession_Single_" in files[0], str(files[:1]))
+    local = pull_newest(d, "_TestSession_", "session-photo.jpg", "Pictures/justScope – TestSession")
+    cap = str(exif_of(local, "ImageDescription").get("ImageDescription", "")) if local else ""
+    d.check("caption carries the session and the photo name", 'Session "TestSession"' in cap and "_TestSession_Single_" in cap, cap)
+    d.check("typed session never in the log", "TestSession" not in json.dumps(d.events()))
+    # Review's justScope album: Pictures/justScope and the session folder together.
+    s = d.last_seq(); d.tap("last-photo"); time.sleep(2.0)
+    d.tap("review-back"); time.sleep(0.8); d.tap("review-source-album"); time.sleep(1.5)
+    al = d.wait_event("review.albums", 5, after_seq=s)
+    d.check("Review's justScope album shows every justScope album", al and al["details"].get("folders", 0) >= 2,
+            json.dumps(al.get("details")) if al else "")
+    d.screenshot("51-review-albums")
+    d.tap("review-close"); time.sleep(0.8)
+    # Clear the session again (the next tests expect Pictures/justScope).
+    d.tap("menu"); d.tap("menu-names"); time.sleep(0.6)
+    set_field(d, "names-session", "")
+    for _ in range(12):
+        d.shell("input keyevent KEYCODE_DEL")
+    d.tap("names-done")
+    # Send diagnostics with a note: note.txt attached, only the note's length logged.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-diagnostics"); time.sleep(0.6)
+    d.tap("diagnostics-note"); d.shell("input text FocusJumpedNote"); time.sleep(0.3)
+    d.screenshot("53-diagnostics-note")
+    d.tap("diagnostics-send")
+    sent = d.wait_event("diagnostics.send", 5, after_seq=s)
+    det = sent["details"] if sent else {}
+    d.check("diagnostics attach note.txt, log only its length", "note.txt" in det.get("files", "") and det.get("noteCharacters") == 15,
+            json.dumps(det))
+    d.check("the note's words never in the log", "FocusJumpedNote" not in json.dumps(d.events()))
+    time.sleep(1.2); d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-diagnostics"); time.sleep(0.6); d.tap("diagnostics-cancel")
+    d.check("Cancel sends nothing", d.wait_event("diagnostics.note_screen", 3, lambda x: x.get("action") == "cancelled", s)
+            and not d.wait_event("diagnostics.send", 1, after_seq=s))
+    # About: revision and release notes.
+    d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
+    rev = d.find("about-revision")
+    d.check("About shows the build revision", rev and _re.search(r"[0-9a-f]{7,}", rev["text"]), rev["text"] if rev else "")
+    d.tap("about-release-notes"); time.sleep(0.6)
+    d.check("Release notes list 0.2.1, 0.2.0 and 0.1.0", d.find("release-0.2.1") and d.find("release-0.2.0") and d.find("release-0.1.0")
+            or d.has_text("0.2.1"))
+    d.screenshot("54-about-release-notes")
+    d.tap("about-done")
+    # Field power saver on the phone: chip, Bright view hidden, log; then the battery switch.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-power-saver"); time.sleep(0.6)
+    d.check("power saver on: chip shown, logged", d.find("power-saver-chip") and d.wait_event("power_saver.change", 3, lambda x: x.get("on") is True, s))
+    d.check("power saver on: screen stays on in direct use", not d.find("screen-off"))
+    d.tap("menu"); time.sleep(0.4)
+    d.check("power saver on: Bright view hidden in the menu", d.find("menu-power-saver") and not d.find("menu-bright"))
+    d.screenshot("55-power-saver-menu")
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
+    s = d.last_seq(); d.tap("power-saver-chip"); time.sleep(0.5)
+    d.check("tap on the chip switches it off", not d.find("power-saver-chip") and d.wait_event("power_saver.change", 3, lambda x: x.get("on") is False, s))
+    d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-auto-20"); time.sleep(0.4)
+    s = d.last_seq()
+    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 15"); time.sleep(2.0)
+    d.check("battery 15 % unplugged with Auto at 20 %: power saver switches on",
+            d.wait_event("power_saver.change", 5, lambda x: x.get("on") is True, s) and d.find("power-saver-chip"))
+    s = d.last_seq(); d.shell("dumpsys battery set level 60"); d.shell("dumpsys battery set ac 1"); time.sleep(2.0)
+    d.check("charged above the level: power saver off again", d.wait_event("power_saver.change", 5, lambda x: x.get("on") is False, s))
+    d.shell("dumpsys battery reset")
+    d.tap("menu"); d.tap("menu-power-auto"); time.sleep(0.4); d.tap("power-auto-0")
+    # Czech labels fit (320 dp is checked by the lead's narrow-screen run).
+    d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
+    d.tap("menu"); time.sleep(0.4)
+    d.check("Czech: Úspora energie v terénu and Názvy a alba in the menu", d.has_text("Úspora energie v terénu") and d.has_text("Názvy a alba"))
+    d.screenshot("56-menu-czech")
+    d.shell("input keyevent KEYCODE_BACK")
+    d.launch(clear=False, locale="en-US"); time.sleep(1.0)
 
 
 STEADY = "timer-3"   # timer choices are the iPhone's: Off, 2 s, 5 s, Steady
@@ -1041,10 +1173,9 @@ def close_setups(d, tries=8):
 
 def latest_photo_exif(d, name):
     """Pulls the newest photo and reads its GPS and justScope XMP fields with exiftool (numbers, not text)."""
-    photos = sorted(l for l in d.shell("ls /sdcard/Pictures/justScope/").split() if l.endswith(".jpg"))
-    local = os.path.join(d.out, name)
-    with open(local, "wb") as fh:
-        fh.write(d.adb("exec-out", f"cat /sdcard/Pictures/justScope/{photos[-1]}", binary=True))
+    local = pull_newest(d, "", name)
+    if not local:
+        return {}
     r = subprocess.run(["exiftool", "-j", "-n", "-GPS:all", "-XMP-justscope:all", local], capture_output=True, text=True)
     return json.loads(r.stdout)[0] if r.returncode == 0 else {}
 
@@ -1111,14 +1242,20 @@ def location_checks(d):
     d.tap(STEADY)
 
 
-def pull_newest(d, suffix, name):
-    """Pulls the newest photo whose name ends in [suffix]; returns the local path or None."""
-    photos = sorted(l for l in d.shell("ls /sdcard/Pictures/justScope/").split() if l.endswith(suffix))
+def newest_files(d, folder, marker="", ext=".jpg"):
+    """Names in /sdcard/<folder>/ containing [marker] and ending in [ext], newest first (by time: since 2026-12-25 names
+    are justScope_<date>_<time>_<session>_<mode>_<number>, so sorting by name no longer gives the newest)."""
+    return [l for l in d.shell(f"ls -t '/sdcard/{folder}/'").split() if marker in l and l.endswith(ext)]
+
+
+def pull_newest(d, marker, name, folder="Pictures/justScope"):
+    """Pulls the newest photo whose name contains [marker] (e.g. "_Lucky_"); returns the local path or None."""
+    photos = newest_files(d, folder, marker)
     if not photos:
         return None
     local = os.path.join(d.out, name)
     with open(local, "wb") as fh:
-        fh.write(d.adb("exec-out", f"cat /sdcard/Pictures/justScope/{photos[-1]}", binary=True))
+        fh.write(d.adb("exec-out", f"cat '/sdcard/{folder}/{photos[0]}'", binary=True))
     return local
 
 
@@ -1191,7 +1328,7 @@ def lucky_checks(d):
     d.check("Lucky brightness self-check passes", bc and bc["details"].get("result") == "PASS", json.dumps(bc.get("details")) if bc else "")
     d.check("Lucky releases the camera settings", d.wait_event("camera.hold_released", 3, after_seq=s))
     time.sleep(1.0)
-    path = pull_newest(d, "_lucky.jpg", "lucky.jpg")
+    path = pull_newest(d, "_Lucky_", "lucky.jpg")
     x = exif_of(path, "ImageDescription", "Orientation") if path else {}
     d.check("Lucky photo carries its record and is upright",
             str(x.get("ImageDescription", "")).startswith("justScope Lucky Moon: best") and x.get("Orientation") in (1, 3, 6, 8),
@@ -1239,7 +1376,7 @@ def long_stack_checks(d):
     sv = d.wait_event("longstack.saved", 60, after_seq=s)
     d.check("Long stack saved", sv, json.dumps(sv.get("details")) if sv else "")
     time.sleep(1.0)
-    path = pull_newest(d, "_longstack.jpg", "longstack.jpg")
+    path = pull_newest(d, "_Stack_", "longstack.jpg")
     x = exif_of(path, "ImageDescription") if path else {}
     d.check("Long stack photo carries its record", str(x.get("ImageDescription", "")).startswith("justScope Long stack"),
             str(x.get("ImageDescription")))

@@ -21,7 +21,7 @@
     <string name="review_no_photos">Žádné fotky</string>
     <string name="review_empty_recent">Za posledních 24 hodin žádné fotky.</string>
     <string name="review_recent_own_only">Jen fotky justScope. Pro všechny nedávné povolte přístup.</string>
-    <string name="review_empty_album">Složka justScope (Pictures/justScope) neobsahuje žádné fotky.</string>
+    <string name="review_empty_album">Alba justScope (Pictures/justScope a jedna složka pro každou relaci) zatím neobsahují žádné fotky.</string>
     <string name="review_empty_library">Galerie neobsahuje žádné fotky.</string>
     <string name="review_no_access">Bez přístupu k fotkám</string>
     <string name="review_no_access_text">Pro kontrolu všech fotek zde povolte justScope přístup k fotkám.</string>

@@ -123,7 +123,16 @@ class ReviewLibrary(private val context: Context) {
         return list
     }
 
-    private fun queryAlbum() = query("${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf(ReviewSource.ALBUM_PATH + "%"))
+    /**
+     * Every justScope album (2026-12-25, as the iPhone's 28f26fc): Pictures/justScope and each session's
+     * Pictures/justScope – … folder. The query is wide ("Pictures/justScope…"); PhotoNamePattern.isAppFolder decides.
+     */
+    private fun queryAlbum(): List<ReviewPhoto> {
+        val all = query("${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf(ReviewSource.ALBUM_PATH.trimEnd('/') + "%"))
+        val mine = all.filter { PhotoNamePattern.isAppFolder(it.relativePath) }
+        DiagnosticsLog.info("review.albums", mapOf("folders" to mine.mapNotNull { it.relativePath }.distinct().size, "photos" to mine.size))
+        return mine
+    }
 
     private fun queryIds(ids: Set<Long>): List<ReviewPhoto> {
         if (ids.isEmpty()) return emptyList()

@@ -77,11 +77,11 @@ class VideoRecorder(private val context: Context) {
                 darkLevel: () -> Float = { 0f }, geo: CaptureGeo? = null): Surface {
         this.geo = geo
         this.size = size
-        val name = "justScope_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+        val name = PhotoNaming.next(context, ShootMode.VIDEO) + ".mp4"
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/justScope")
+            put(MediaStore.Video.Media.RELATIVE_PATH, PhotoNaming.relativePath(context, Environment.DIRECTORY_MOVIES))
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         val u = context.contentResolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)

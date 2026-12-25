@@ -39,7 +39,10 @@ enum class ReviewSource(val logName: String) {
     val needsPermission get() = this != ALBUM
 
     companion object {
-        /** The app's own folder in the gallery (MediaStore RELATIVE_PATH, as PhotoSaver writes it). */
+        /**
+         * The app's own folder in the gallery (MediaStore RELATIVE_PATH). Session albums sit beside it as
+         * "Pictures/justScope – <session>/" (PhotoNamePattern.isAppFolder); Review's album shows them all.
+         */
         const val ALBUM_PATH = "Pictures/justScope/"
     }
 }

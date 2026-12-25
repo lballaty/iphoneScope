@@ -1,7 +1,8 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/AboutScreen.kt
-// Description: "About justScope" (⋯ menu): what the app is, its version, the phone and Android version, where to
-//              report a problem or ask for a feature (GitHub Issues), and Send diagnostics. Counterpart of the
-//              iPhone app's About screen.
+// Description: "About justScope" (⋯ menu): what the app is, its version and exact build revision, the release
+//              history (Release notes), the phone and Android version, where to report a problem or ask for a feature
+//              (GitHub Issues), and Send diagnostics (with its optional note first). Counterpart of the iPhone app's
+//              About screen (feat/photonaming d2f184a, 97876a4).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -24,6 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +45,8 @@ private const val ISSUES_URL = "https://github.com/lballaty/iphoneScope/issues"
 @Composable
 fun AboutScreen(onClose: () -> Unit) {
     val context = LocalContext.current
+    var notesOpen by remember { mutableStateOf(false) }
+    var noteOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Color(0xFF111113)).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(16.dp).testTag("about")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -51,14 +58,37 @@ fun AboutScreen(onClose: () -> Unit) {
         Text("justScope · SearchingFool Publishing", color = Color(0xFF8E8E93), fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         Text(stringResource(R.string.version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = Color.White, fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp).testTag("about-version"))
+        // The exact build (iPhone d2f184a): Git revision baked in at build time; "-dirty" = built with local changes.
+        Text(stringResource(R.string.about_revision, ReleaseNotes.revision() ?: stringResource(R.string.about_revision_unknown)),
+            color = Color.White, fontSize = 14.sp, modifier = Modifier.testTag("about-revision"))
         Text("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", color = Color(0xFF8E8E93), fontSize = 13.sp)
+        Text(stringResource(R.string.about_quote), color = Color(0xFF8E8E93), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        AboutButton(stringResource(R.string.release_notes) + if (notesOpen) "  ▾" else "  ▸", "about-release-notes") {
+            notesOpen = !notesOpen
+            DiagnosticsLog.info("about.release_notes", mapOf("open" to notesOpen))
+        }
+        if (notesOpen) ReleaseNotesList()
         Text(stringResource(R.string.report_problem), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
         AboutButton(ISSUES_URL.removePrefix("https://"), "about-issues") {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ISSUES_URL))) }
                 .onFailure { DiagnosticsLog.warn("about.open_issues_failed", mapOf("message" to it.message)) }
         }
-        AboutButton(stringResource(R.string.send_diagnostics), "about-diagnostics") {
-            DiagnosticsSend.intent(context)?.let { runCatching { context.startActivity(it) } }
+        AboutButton(stringResource(R.string.send_diagnostics), "about-diagnostics") { noteOpen = true }
+    }
+    if (noteOpen) DiagnosticsNoteDialog(from = "about") { noteOpen = false }
+}
+
+/** Every release up to the installed one, newest first, in the app's language (as the iPhone's Release Notes list). */
+@Composable
+private fun ReleaseNotesList() {
+    val context = LocalContext.current
+    val releases = remember { ReleaseNotes.load(context) }
+    Column(Modifier.padding(top = 8.dp).testTag("release-notes")) {
+        if (releases.isEmpty()) Text(stringResource(R.string.release_notes_none), color = Color(0xFF8E8E93), fontSize = 13.sp)
+        releases.forEach { r ->
+            Text(r.version, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp).testTag("release-${r.version}"))
+            r.notes.forEach { n -> Text("• $n", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
     }
 }

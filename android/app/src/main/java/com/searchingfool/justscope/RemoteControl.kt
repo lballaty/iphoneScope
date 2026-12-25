@@ -82,7 +82,11 @@ class RemoteControl(private val context: Context, private val controller: Camera
     fun openSheet() { _sheetOpen.value = true }
     fun closeSheet() { _sheetOpen.value = false }
 
-    val frames = RemoteFrames()
+    val frames = RemoteFrames().also { f ->
+        // Field power saver: a slower, Original live picture for the browser while it is on.
+        f.powerSaver = controller.powerSaver.state.value.on
+        controller.powerSaver.onChange = { on -> f.powerSaver = on }
+    }
 
     /**
      * "Also save the frame seen on the remote" (sheet switch, off by default, kept between launches): a shutter click
@@ -147,6 +151,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         main.removeCallbacks(tick)
         _ui.value = Ui()
         lastConnected = null
+        controller.powerSaver.setRemoteWatching(false)
         DiagnosticsLog.info("remote.off", mapOf("reason" to reason))
     }
 
@@ -159,6 +164,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         frames.stop()
         DiagnosticsLog.info("remote.disconnect", mapOf("by" to "phone", "client" to s?.name))
         lastConnected = null
+        controller.powerSaver.setRemoteWatching(false)
         _ui.update { it.copy(client = null, clientIp = null, code = pairing.code) }
     }
 
@@ -230,6 +236,8 @@ class RemoteControl(private val context: Context, private val controller: Camera
                 lastConnected = name
             }
             _ui.update { it.copy(client = c?.name, clientIp = c?.ip, lockedSeconds = pairing.lockedSeconds()) }
+            // With a browser connected, the field power saver also darkens the phone's screen (as the iPhone's remote).
+            controller.powerSaver.setRemoteWatching(c != null)
             if (pairing.idleMs() >= IDLE_OFF_MS) {
                 switchOff("no browser connected for 10 minutes")
                 return

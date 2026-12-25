@@ -99,7 +99,12 @@ class DeviceWarnings(private val context: Context) {
         val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         update(PhoneWarning(WarnKind.BATTERY, WarningRules.battery(pct, charging), pct.toLong()))
+        // The field power saver's "Auto power saver at" (as the iPhone's DeviceWarningMonitor.onUnpluggedBattery).
+        onUnpluggedBattery?.invoke(if (pct >= 0 && !charging) pct else null)
     }
+
+    /** Called with the battery percentage while unplugged, null while charging or unknown (field power saver). */
+    @Volatile var onUnpluggedBattery: ((Int?) -> Unit)? = null
 
     private fun onHeat(status: Int) = update(PhoneWarning(WarnKind.HEAT, WarningRules.heat(status), status.toLong()))
 

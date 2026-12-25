@@ -40,7 +40,10 @@ object DiagnosticsLog {
 
     fun start(context: Context) {
         dir = File(context.filesDir, "diagnostics").apply { mkdirs() }
-        info("app.start", mapOf("sdk" to Build.VERSION.SDK_INT, "manufacturer" to Build.MANUFACTURER))
+        info("app.start", mapOf("sdk" to Build.VERSION.SDK_INT, "manufacturer" to Build.MANUFACTURER,
+            "revision" to BuildConfig.GIT_REVISION))
+        // A build without its revision (built outside Git) says so once, so a report is never matched to a guess.
+        if (ReleaseNotes.revision() == null) warn("app.revision_unknown", mapOf("code" to "BUILD_REVISION_UNKNOWN"))
     }
 
     fun info(event: String, details: Map<String, Any?> = emptyMap()) = write("INFO", event, details)

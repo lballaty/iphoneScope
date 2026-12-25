@@ -1,5 +1,6 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/PhotoSaver.kt
-// Description: Saves a JPEG to the phone's gallery (Pictures/justScope) through MediaStore. The entry is
+// Description: Saves a JPEG to the phone's gallery through MediaStore, in the album folder PhotoNaming chooses
+//              (Pictures/justScope, or Pictures/justScope – <session>), under the name PhotoNaming gives. The entry is
 //              written as pending and only published once all bytes are in, so a failed save never leaves a
 //              broken photo behind. Returns the saved item's URI or throws; the caller logs and shows errors.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
@@ -20,14 +21,8 @@ import java.io.File
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 object PhotoSaver {
-    fun fileName(now: Date = Date()): String =
-        "justScope_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(now) + ".jpg"
-
     /** EXIF details kept when a photo is re-encoded (camera, time, exposure, lens). Orientation is applied instead. */
     private val KEPT_TAGS = listOf(
         ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL,
@@ -144,12 +139,13 @@ object PhotoSaver {
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withXmp) } ?: throw IOException("could not write the caption")
     }
 
-    fun saveJpeg(context: Context, bytes: ByteArray, name: String = fileName()): Uri {
+    /** Saves [bytes] as [name] (PhotoNaming.next(…) + ".jpg") in the current album folder. */
+    fun saveJpeg(context: Context, bytes: ByteArray, name: String): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/justScope")
+            put(MediaStore.Images.Media.RELATIVE_PATH, PhotoNaming.relativePath(context, Environment.DIRECTORY_PICTURES))
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)

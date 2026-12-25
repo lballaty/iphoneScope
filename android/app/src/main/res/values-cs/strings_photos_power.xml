@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_photos_power.xml
+  Description: Czech strings for photo names and albums, the diagnostics note, About's revision and release notes,
+               and the field power saver (see values/strings_photos_power.xml). Wording from the iPhone app's Czech
+               drafts (Localizable.xcstrings, feat/photonaming), "Fotky" as "galerie".
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
+  Created: 2026-12-25
+-->
+<resources>
+    <string name="names_menu">Názvy a alba…</string>
+    <string name="names_title">Názvy a alba</string>
+    <string name="names_session_hint">Název relace, např. Jupiter 25. 12.</string>
+    <string name="names_use_albums">Ukládat fotky do alb</string>
+    <string name="names_footer">Fotky a videa dostanou názvy jako %1$s, s režimem snímání před číslem. Název relace je také v popisku každé fotky, takže je hledání v galerii najde. Album: %2$s (složka v Pictures; aplikace galerie ji ukazují jako album).</string>
+    <string name="caption_session">Relace</string>
+
+    <string name="diag_note_label">Co se stalo a přibližně kdy? (nepovinné)</string>
+    <string name="diag_note_footer">Vaše poznámka a záznam aplikace půjdou podpoře justScope (%1$s). Fotky se nepřikládají. Potom vyberte aplikaci, kterou je odešlete.</string>
+    <string name="diag_note_send">Odeslat</string>
+    <string name="diag_mail_note_header">Co se stalo a přibližně kdy:</string>
+    <string name="diag_mail_no_note">(bez poznámky)</string>
+
+    <string name="about_revision">Revize %1$s</string>
+    <string name="about_revision_unknown">neznámá</string>
+    <string name="about_quote">Při hlášení problému uveďte verzi a revizi. Odeslání diagnostiky je obsahuje.</string>
+    <string name="release_notes">Poznámky k verzím</string>
+    <string name="release_notes_none">Poznámky k verzím nejsou k dispozici.</string>
+
+    <string name="power_saver">Úspora energie v terénu</string>
+    <string name="power_auto">Automatická úspora energie od</string>
+    <string name="power_percent">%1$d %%</string>
+    <string name="power_chip">Úspora energie</string>
+</resources>

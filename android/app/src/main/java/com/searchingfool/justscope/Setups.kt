@@ -292,12 +292,17 @@ object Captions {
  */
 object SetupCaption {
     /** The caption's words; [EN] for tests and as the reference. */
-    data class Words(val mode: String, val framing: String, val config: String, val changed: String, val zoom: String) {
+    data class Words(val mode: String, val framing: String, val config: String, val changed: String, val zoom: String,
+                     val session: String = "Session") {
         companion object { val EN = Words("", "Framing", "Config", "changed", "zoom") }
     }
 
+    /**
+     * [session]: the session name typed by the person and [photoName]: this item's name (PhotoNaming), both at the end
+     * as on the iPhone (2026-12-17), so searching the gallery for either finds the photo.
+     */
     fun caption(mode: ShootMode, framing: String?, config: String?, changed: Boolean, exposureNs: Long?, iso: Int?, zoom: Float,
-                w: Words = Words.EN): String =
+                w: Words = Words.EN, session: String? = null, photoName: String? = null): String =
         listOfNotNull(
             "justScope",
             w.mode.ifEmpty { mode.name.lowercase().replaceFirstChar { it.uppercase() } },
@@ -305,6 +310,8 @@ object SetupCaption {
             config?.let { "${w.config} \"$it\"" + if (changed) " (${w.changed})" else "" },
             if (exposureNs != null && iso != null) "${CameraMath.shutterText(exposureNs)} ISO $iso" else null,
             "${w.zoom} ${"%.1f".format(java.util.Locale.US, zoom)}×",
+            session?.takeIf { it.isNotBlank() }?.let { "${w.session} \"${it.trim()}\"" },
+            photoName?.takeIf { it.isNotEmpty() },
         ).joinToString(" · ")
 
     /** The words in the app's language now. */
@@ -317,5 +324,5 @@ object SetupCaption {
             ShootMode.LUCKY -> R.string.mode_lucky
         }),
         context.getString(R.string.caption_framing), context.getString(R.string.caption_config),
-        context.getString(R.string.caption_changed), context.getString(R.string.caption_zoom))
+        context.getString(R.string.caption_changed), context.getString(R.string.caption_zoom), context.getString(R.string.caption_session))
 }

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/release_notes.xml
+  Description: Release history shown in About → Release notes (counterpart of the iPhone's DigiScope/ReleaseNotes.plist,
+               d2f184a). release_versions lists the versions newest first; release_notes_ids holds each version's
+               notes in the same order. Each distributed update adds its entry at the top in the same commit as the
+               version change (ReleaseNotesTest checks the current version has notes, in English and Czech).
+               Versions newer than the installed app are not shown, so the next entry can be written ahead.
+               Czech in values-cs/release_notes.xml.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
+  Created: 2026-12-25
+-->
+<resources>
+    <string-array name="release_versions" translatable="false">
+        <item>0.3.0</item>
+        <item>0.2.1</item>
+        <item>0.2.0</item>
+        <item>0.1.0</item>
+    </string-array>
+    <array name="release_notes_ids" translatable="false">
+        <item>@array/release_0_3_0</item>
+        <item>@array/release_0_2_1</item>
+        <item>@array/release_0_2_0</item>
+        <item>@array/release_0_1_0</item>
+    </array>
+
+    <string-array name="release_0_3_0">
+        <item>Photos and videos get names you can tell apart, like justScope_2026-12-25_0922_Single_001. A session name keeps an outing together: it goes into each name, each caption and its own album. Review\'s justScope album shows every album.</item>
+        <item>Send diagnostics first asks what happened (optional) and sends your note with the log.</item>
+        <item>About shows this release history and the exact build revision.</item>
+        <item>Field power saver (⋯ menu): Original live picture without Bright view. With the computer remote connected it also darkens the phone\'s screen and sends a slower live picture. It can switch on by itself at a battery level while the phone is unplugged. Photos and videos keep their settings.</item>
+        <item>Fit to eyepiece zooms to the eyepiece\'s round image; metering and exposure warnings use only the picture inside the ring.</item>
+        <item>One language choice for everything (⋯ → Language): the app, the computer page and the manual.</item>
+        <item>The delay from pressing the shutter to the photo is measured on every photo, and Single uses the camera\'s zero shutter lag where it has one.</item>
+    </string-array>
+    <string-array name="release_0_2_1">
+        <item>The computer remote works without Wi-Fi: through the phone\'s hotspot, a USB cable or Bluetooth tethering.</item>
+        <item>The computer page links to the manual.</item>
+    </string-array>
+    <string-array name="release_0_2_0">
+        <item>First tester build with control from a computer: a browser on the same network sees the live picture and works the camera.</item>
+        <item>Review: browse, flag, compare and edit photos from the last-photo thumbnail.</item>
+        <item>Night sky: Lucky mode for the Moon and planets, long stacks, dark frames and star trails.</item>
+        <item>Picture adjustments on video, Bright view, zoom buttons, edge protection and the scope focus helper.</item>
+    </string-array>
+    <string-array name="release_0_1_0">
+        <item>First Android build of justScope: manual focus, exposure and white balance on one lens, with Single, Burst, Stack and Video.</item>
+        <item>RAW, Repeat with timelapse, the motion trigger, saved framings and configurations, location in photos, English and Czech.</item>
+    </string-array>
+</resources>
