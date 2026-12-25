@@ -160,6 +160,8 @@ class CameraController(private val context: Context) {
     val warnings = DeviceWarnings(context)
     /** "Record location and direction": position fixes and the camera's aim, while the switch is on. */
     val geo = GeoSource(context)
+    /** "Remote from a computer": a browser on the same Wi-Fi controls the camera (RemoteControl.kt). */
+    val remote = RemoteControl(context, this)
     /** Where and which way at the last press (each photo of that shot carries it). */
     @Volatile private var shotGeo: CaptureGeo? = null
 
@@ -331,10 +333,11 @@ class CameraController(private val context: Context) {
         warnings.checkStorage()
         try {
             val map = manager.getCameraCharacteristics(caps.cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
-            val sizes = map.getOutputSizes(android.media.MediaRecorder::class.java).map { it.width to it.height }
+            val sizes = VideoSize.recordable(map)
             val (w, h) = VideoSize.choose(sizes) ?: throw java.io.IOException("no video size")
             val g = snapshotGeo("video")
-            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position)
+            val surface = video.prepare(Size(w, h), caps.sensorOrientation, g?.position, _state.value.settings.adjustments,
+                { _state.value.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f }, g)
             _state.update { it.copy(capturing = true) }
             configureSession(camera, caps, surface) {
                 try {
@@ -364,7 +367,7 @@ class CameraController(private val context: Context) {
         val since = _state.value.recordingSince
         try { session?.stopRepeating() } catch (_: Exception) {}
         try {
-            val uri = video.stop()
+            val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo) }
             DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(),
                 "seconds" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }))
             _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved), lastVideo = uri) }
@@ -816,7 +819,13 @@ class CameraController(private val context: Context) {
             try {
                 val t0 = SystemClock.elapsedRealtime()
                 val name = PhotoSaver.fileName().removeSuffix(".jpg") + "_timelapse.mp4"
-                val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name, snapshotGeo("timelapse")?.position)
+                val tg = snapshotGeo("timelapse")
+                val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name, tg?.position) {
+                    recordSetup(it, _state.value.settings.shootMode, tg,
+                        "justScope Timelapse of ${photos.size} photos at ${run.plan.timelapseFps} fps",
+                        mapOf("timelapseFrames" to photos.size, "timelapseFps" to run.plan.timelapseFps,
+                            "repeatEverySeconds" to run.plan.everySeconds, "repeatTaken" to run.taken))
+                }
                 DiagnosticsLog.info("timelapse.saved", mapOf("uri" to uri.toString(), "photos" to photos.size,
                     "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0, "trail" to (trailFrames != null)))
                 _state.update { it.copy(message = str(R.string.timelapse_saved), lastVideo = uri) }
@@ -1348,6 +1357,8 @@ class CameraController(private val context: Context) {
             prevGrid = grid; prevGridMs = now
             // Lucky: every live frame is scored; only frames that will be kept are copied.
             lucky?.let { luckyFrame(it, image, bytes, plane.rowStride) }
+            // Browser remote: ~10 frames a second, copied only while a paired browser is watching.
+            remote.offerFrame(image, caps)
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             val hs = hsFrames
@@ -2066,7 +2077,7 @@ class CameraController(private val context: Context) {
         val geoPart = g?.takeIf { !it.isEmpty }
         if (!m.recordInPhotos) {
             if (geoPart != null || record != null) try {
-                PhotoSaver.writeMetadata(context, uri, record, null, geoPart)
+                CaptureMetadata.write(context, uri, record, null, geoPart)
             } catch (e: Exception) {
                 DiagnosticsLog.warn("location.write_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
             }
@@ -2087,7 +2098,7 @@ class CameraController(private val context: Context) {
             put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
         }
         try {
-            PhotoSaver.writeMetadata(context, uri, caption, full.toString(), geoPart)
+            CaptureMetadata.write(context, uri, caption, full.toString(), geoPart)
         } catch (e: Exception) {
             DiagnosticsLog.warn("setups.caption_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
         }

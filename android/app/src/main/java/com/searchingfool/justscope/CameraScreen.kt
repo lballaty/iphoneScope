@@ -150,6 +150,7 @@ fun CameraScreen(controller: CameraController) {
         if (setupsOpen) SetupsScreen(controller) { setupsOpen = false }
         if (aboutOpen) AboutScreen { aboutOpen = false }
         if (manualOpen) ManualScreen { manualOpen = false }
+        RemoteHost(controller.remote)
         if (screenOff) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { controller.updateSettings { it.copy(screenOff = false) } }.testTag("screen-off"))
         }
@@ -197,6 +198,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         menu = false
                         DiagnosticsSend.intent(context)?.let { runCatching { context.startActivity(it) } }
                     })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.remote_menu)) }, modifier = Modifier.testTag("menu-remote"),
+                    onClick = { menu = false; c.remote.openSheet() })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.manual_title)) }, modifier = Modifier.testTag("menu-manual"),
                     onClick = { menu = false; onManual() })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.about)) }, modifier = Modifier.testTag("menu-about"),
