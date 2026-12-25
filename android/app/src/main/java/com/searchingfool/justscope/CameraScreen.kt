@@ -20,6 +20,8 @@
 //               Colour and Shoot More… cards take the control panel's place instead of covering the picture, and grow
 //               to fit their content up to 45 % of the screen (55 % on a tablet; MoreCardSizing), with a log line and
 //               a self-check on each opening
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): the
+//               Settings button and its quick choice show ready-made configurations in the chosen language
 
 package com.searchingfool.justscope
 
@@ -372,6 +374,8 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
     val setups by c.setups.collectAsStateWithLifecycle()
     val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
     val quick = setups.quickList
+    // Ready-made configurations by their name in the chosen language; the stored name is what is loaded and pinned.
+    val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         val hint = if (quick.isEmpty()) null else stringResource(R.string.quick_hint)
@@ -383,7 +387,8 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
             }.clickable(onClickLabel = hint) {
                 if (quick.isEmpty()) onSetups() else open = true
             }.padding(horizontal = 6.dp, vertical = 6.dp).testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
-            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) } ?: stringResource(R.string.setups),
+            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) }?.let { setups.shownName(it, label) }
+                    ?: stringResource(R.string.setups),
                 color = Color.White, fontSize = 13.sp, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(Color(0xFFFF9F0A), CircleShape).testTag("setups-dot"))
@@ -399,7 +404,7 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
                 }
                 // Hold an item: pin or unpin it (five at most, as the Settings screen's pins).
                 val pinned = item.name in setups.pinned
-                DropdownMenuItem(text = { Text("$mark  ${item.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                DropdownMenuItem(text = { Text("$mark  ${setups.shownName(item.name, label)}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     modifier = Modifier.pressAndHold(stringResource(if (pinned) R.string.hold_action_unpin else R.string.hold_action_pin)) {
                         c.togglePin(item.name, "screen")
                     }.testTag("quick-$i"),

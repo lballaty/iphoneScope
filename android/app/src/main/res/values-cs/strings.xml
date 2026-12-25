@@ -280,6 +280,13 @@
     <string name="load_waits">Načtení počká, až skončí fotka, video nebo Opakování</string>
     <string name="save_here_confirm">Nahradit „%1$s“ aktuálním nastavením?</string>
     <string name="delete_confirm">Smazat „%1$s“?</string>
+    <!-- Názvy připravených konfigurací (Setups.kt ReadyMade); uložené zůstávají anglicky. -->
+    <string name="ready_made_action">Akce</string>
+    <string name="ready_made_moon">Měsíc</string>
+    <string name="ready_made_planets">Planety</string>
+    <string name="ready_made_stars">Hvězdy</string>
+    <string name="ready_made_night_scene">Noční scéna</string>
+    <string name="config_name_taken">Konfigurace „%1$s“ už existuje</string>
 
     <string name="slowest">Nejdelší</string>
     <string name="any">Libovolná</string>

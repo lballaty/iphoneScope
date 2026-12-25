@@ -282,6 +282,14 @@
     <string name="load_waits">Loading waits until the photo, video or Repeat run is over</string>
     <string name="save_here_confirm">Replace “%1$s” with the current settings?</string>
     <string name="delete_confirm">Delete “%1$s”?</string>
+    <!-- Names of the ready-made configurations (Setups.kt ReadyMade), shown in the chosen language; stored in English. -->
+    <string name="ready_made_action">Action</string>
+    <string name="ready_made_moon">Moon</string>
+    <string name="ready_made_planets">Planets</string>
+    <string name="ready_made_stars">Stars</string>
+    <string name="ready_made_night_scene">Night scene</string>
+    <!-- A new or renamed configuration's name is a ready-made configuration's name (in any language). -->
+    <string name="config_name_taken">A configuration called “%1$s” already exists</string>
 
     <string name="slowest">Slowest</string>
     <string name="any">Any</string>

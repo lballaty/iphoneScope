@@ -31,6 +31,9 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
                 opens in its own full-height side panel with Close (#moreSide), never squeezed below the controls
                 (checked by android/tools/remote_morecard_check.py)
+  Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+                ready-made configurations shown by their name in the page's language (T.readyMade, setups.readyMade),
+                configurations listed in the order of their shown names; the stored name is still what is sent
 -->
 <html lang="en">
 <head>
@@ -490,6 +493,7 @@ const T = {
     powerSaver: "Field power saver", powerAuto: "Auto power saver at",
     powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Auto: switches on by itself at that battery level while the phone is unplugged.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
+    readyMade: { action: "Action", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene" },
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
     quickChoice: "Quick choice", quickNote: "The phone's Settings button offers these five: pinned ones first (📌, pinned in Settings on the phone), then the most recently used.",
   },
@@ -550,6 +554,7 @@ const T = {
     powerSaver: "Úspora energie v terénu", powerAuto: "Automatická úspora energie při",
     powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
     framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
+    readyMade: { action: "Akce", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna" },
     changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
     quickChoice: "Rychlá volba", quickNote: "Tlačítko Nastavení v telefonu nabízí těchto pět: nejdřív připnuté (📌, připínají se v Nastavení v telefonu), pak naposledy použité.",
   },
@@ -1290,12 +1295,15 @@ function renderSetups(su) {
   const key = lang + JSON.stringify(su);
   if (key === setupsKey) return;
   setupsKey = key;
-  const list = (id, names, inUse, send) => {
+  // Ready-made configurations (su.readyMade: stored name → id) in this page's language; the stored name is what is sent.
+  const ready = su.readyMade || {};
+  const shown = n => (ready[n] && t().readyMade[ready[n]]) || n;
+  const list = (id, names, inUse, send, label = n => n) => {
     const e = $(id); e.textContent = "";
     if (!names.length) { e.appendChild(span(t().noneSaved, "note")); return; }
     names.forEach(n => {
       const b = document.createElement("button");
-      b.textContent = n === inUse ? n + "  ·  " + t().inUse : n;
+      b.textContent = n === inUse ? label(n) + "  ·  " + t().inUse : label(n);
       b.title = n;
       b.classList.toggle("on", n === inUse);
       b.addEventListener("click", () => send(n));
@@ -1303,10 +1311,11 @@ function renderSetups(su) {
     });
   };
   // The phone's quick choice (pinned first, then recent); older phones send none.
-  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }));
+  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
   (su.pinned || []).forEach(n => { $("quickList").querySelectorAll("button").forEach(b => { if (b.title === n) b.textContent = "📌 " + b.textContent; }); });
   list("framingList", su.framings, su.framingInUse, n => cmd({ cmd: "framing", name: n }));
-  list("configList", su.configs, su.configInUse, n => cmd({ cmd: "config", name: n }));
+  const byShown = [...su.configs].sort((a, b) => shown(a).localeCompare(shown(b), lang, { sensitivity: "accent" }));
+  list("configList", byShown, su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
   $("setupNote").textContent = (su.configInUse && su.changed ? t().changedSince + " " : "") + t().setupsNote;
 }
 
