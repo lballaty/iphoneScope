@@ -18,6 +18,11 @@
 //               "hit.small=" (HitCheck's tap-area size check)
 // Last Updated: 2026-12-17 by Claude Opus 5.5 (iphonescope-worker-stabilize session): the strip has its own small window
 //               above sheets and the screen-off cover (UITestBridgeModel), so steps after the Repeat sheet can run
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): fieldPowerThreshold put back as found
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): cameraScreenDark can be put back (UI tests start with the screen on); on iPad the
+//               strip sits at the bottom left, placed again after a rotation
 //
 
 import SwiftUI
@@ -32,7 +37,14 @@ enum UITestSupport {
                              "cameraLoupeArea", "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid",
                              "exposureWarnings", "nightMode",
                              // The remote's last camera (LinkAttempts.swift LastCamera), written on connecting.
-                             "linkLastCamera"]
+                             "linkLastCamera",
+                             // Field power saver's battery level (More… card): UI tests choose it like a user; the
+                             // build 7 device run (2026-12-25) left the camera's 30 at 15 (found-state FAIL).
+                             "fieldPowerThreshold",
+                             // Camera phone's screen off: the user-simulation tests start with it on (UserSimulation
+                             // launch), and overlays.sh puts it back after its sweeps; build 7 device run (2026-12-25):
+                             // saved on by the overlays part, the first UI test's tab tap hit the dark cover.
+                             "cameraScreenDark"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.
@@ -176,23 +188,49 @@ final class UITestBridgeModel: ObservableObject {
         if window == nil { install() }
     }
 
-    /// A window just big enough for the strip, at the top left, above sheets, alerts and covers.
+    /// A window just big enough for the strip, above sheets, alerts and covers: at the top left on iPhone, at the bottom
+    /// left on iPad (see place()).
     private func install() {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
             CaptureDiagnostics.mark("ui test bridge: no window scene to show the strip in", level: .error)
             return
         }
-        let inset = scene.keyWindow?.safeAreaInsets ?? .zero
         let w = UIWindow(windowScene: scene)
         w.windowLevel = .alert + 1
-        w.frame = CGRect(x: inset.left, y: inset.top, width: 112, height: 60)
         let host = UIHostingController(rootView: UITestBridgeStrip(model: self))
         host.view.backgroundColor = .clear
         w.rootViewController = host
-        w.isHidden = false
         window = w
-        CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(w.frame.minX)),\(Int(w.frame.minY))")
+        place()
+        w.isHidden = false
+        // A bottom-left strip must follow the screen's new height after a rotation.
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                MainActor.assumeIsolated { UITestBridgeModel.shared.place() }
+            }
+        }
+    }
+
+    /// iPhone: the top left, inside the safe area. iPad: the bottom left, just above the home indicator. Build 7 device
+    /// run 2026-12-25: at the iPad's top-left corner (0,32) the strip was never hittable (the iPadOS window controls and
+    /// an AssistiveTouch button sat over it), so no tap reached it and every remote test ran 0 steps.
+    fileprivate func place() {
+        guard let w = window, let scene = w.windowScene else { return }
+        // The app's own window (the largest other one) gives the screen size and safe area; not this one.
+        let main = scene.windows.filter { $0 !== w }.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+        let bounds = main?.frame ?? scene.coordinateSpace.bounds
+        let inset = main?.safeAreaInsets ?? .zero
+        let size = CGSize(width: 112, height: 60)
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let origin = pad ? CGPoint(x: bounds.minX + inset.left, y: bounds.maxY - inset.bottom - size.height)
+                         : CGPoint(x: bounds.minX + inset.left, y: bounds.minY + inset.top)
+        let frame = CGRect(origin: origin, size: size)
+        guard frame != w.frame else { return }
+        w.frame = frame
+        CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(frame.minX)),\(Int(frame.minY))"
+                                + " (\(pad ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)))")
     }
 }
 

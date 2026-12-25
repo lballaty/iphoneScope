@@ -8,6 +8,12 @@
 //              script (Tools/DeviceTests) can summarise it, and the app logs the same step ID.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): screen on and English at launch, strip taps reported, main-window coordinates, tabs
+//               waited for, slider drags corrected and scrolled into view, Settings via the quick choice, guarded touches
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): slider drags start on the thumb, slow with a hold, adjust() corrected too; ⋯ menu
+//               scrolled to its lower items; loupe touches on the loupe view
 //
 
 import XCTest
@@ -31,8 +37,16 @@ final class UserSimulation {
         // camera phone; the device readback then says "no camera"), for checking the tests themselves.
         let fake = ProcessInfo.processInfo.environment["UISIM_FAKE_CAMERA"] == "1" && role == .remote
         // Numbers on screen follow the phone's region since Build 7 (1.5× or 1,5×); the tests read them as en_US.
-        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLocale", "en_US",
-                               "-isRemoteMode", role == .remote ? "YES" : "NO"] + (fake ? ["-diagFakeRemote", "YES"] : []) + extra
+        // Labels follow the phone's language: the tests find controls by their English names (build 7 device run
+        // 2026-12-25: the iPad ran in Czech, and "Settings:" never appeared).
+        // The camera phone starts with its screen on: a screen-off left saved by an earlier part (build 7 device run
+        // 2026-12-25: the overlays part's put-back saved it on) put the dark cover over the panel, and the first tab tap
+        // pressed "Screen on". Written once as the app's own saved setting (-diagPutBackKeys, before any screen reads
+        // it), not as "-cameraScreenDark NO", which would outrank the test's own screen-off step for the whole run.
+        let screenOn = role == .camera && !extra.contains("-diagPutBackKeys")
+            ? ["-diagPutBackKeys", #"{"present":{"cameraScreenDark":false}}"#] : []
+        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-isRemoteMode", role == .remote ? "YES" : "NO"] + screenOn + (fake ? ["-diagFakeRemote", "YES"] : []) + extra
         app.launch()
         if role == .remote {
             // The remote shows its controls once the camera phone is connected and has sent its state.
@@ -43,6 +57,11 @@ final class UserSimulation {
             _ = waitFor(app.buttons["Shutter"], 20)
         }
         sleep(2)
+        // A strip that cannot be tapped means no step can run: say why, in the line the runner summarises (build 7
+        // device run 2026-12-25: every remote test ended with "0 steps", the strip covered at the iPad's top-left corner).
+        if let why = stripProblem() {
+            report("bridge", ok: false, "strip tap not delivered: \(why)")
+        }
         let id = try XCTUnwrap(markStep(), "The UI-test bridge did not advance to its first step")
         print("UISIM \(role.rawValue) \(id) bridge baseline begin")
         _ = try XCTUnwrap(checkStep(id)["step"], "The camera did not acknowledge the initial bridge step \(id)")
@@ -76,6 +95,17 @@ final class UserSimulation {
         guard e.waitForExistence(timeout: 3), e.isHittable else { return false }
         e.tap()
         return true
+    }
+
+    /// Why a tap on the strip would not reach it (nil: it can be tapped).
+    private func stripProblem() -> String? {
+        let mark = app.buttons["diag.mark"].firstMatch
+        guard mark.waitForExistence(timeout: 3) else { return "the strip's diag.mark button is not on screen" }
+        guard mark.isHittable else {
+            return "diag.mark at \(mark.frame) is covered (not hittable; e.g. iPadOS window controls or an AssistiveTouch button over it)"
+        }
+        guard state()["current"] != nil else { return "the strip's diag.state is not readable" }
+        return nil
     }
 
     private func markStep() -> String? {
@@ -219,6 +249,34 @@ final class UserSimulation {
         if waitFor(b, 3) { b.tap() } else { report(stepName, ok: false, "button “\(label)” not on screen") }
     }
 
+    /// A double tap on a button; FAIL (the test goes on) when it is not on screen. XCUITest's own doubleTap on a
+    /// missing button aborts the whole test (build 7 device run 2026-12-25: HumanMistakes stopped at "AF centre").
+    func doubleTap(_ label: String) {
+        let b = button(label)
+        if waitFor(b, 3) { b.doubleTap() } else { report(stepName, ok: false, "button “\(label)” not on screen (double tap)") }
+    }
+
+    /// A long press on a button; FAIL (the test goes on) when it is not on screen.
+    func press(_ label: String, for seconds: Double) {
+        let b = button(label)
+        if waitFor(b, 3) { b.press(forDuration: seconds) } else { report(stepName, ok: false, "button “\(label)” not on screen (hold \(seconds) s)") }
+    }
+
+    /// The Focus tab's Auto | Manual switch (commits 470a70e, 5bee8c0): "AF centre" is shown only in Auto, and
+    /// "−", "+" and "∞" only in Manual, so a person chooses the mode first.
+    func focusMode(_ mode: String) {
+        let row = app.segmentRow("focusModePicker")
+        guard waitFor(row, 3) else { return report("focus mode \(mode)", ok: false, "Focus mode switch (focusModePicker) not on screen") }
+        let b = row.buttons[mode]
+        guard b.exists else { return report("focus mode \(mode)", ok: false, "Focus mode switch has no “\(mode)”") }
+        if b.isSelected { return }
+        b.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: b)
+        if XCTWaiter.wait(for: [selected], timeout: 3) != .completed {
+            report("focus mode \(mode)", ok: false, "Focus mode “\(mode)” not selected 3 s after the tap")
+        }
+    }
+
     /// The segmented control that has a segment called `member`.
     func segmented(containing member: String) -> XCUIElement? {
         for c in app.allSegmentRows where c.buttons[member].exists { return c }
@@ -230,29 +288,141 @@ final class UserSimulation {
         c.buttons[label].tap()
     }
 
-    func showTab(_ name: String) {
-        guard let c = segmented(containing: "Focus"), c.buttons["Shoot"].exists else {
-            return report("tab \(name)", ok: false, "tab bar not on screen")
+    /// Shows a panel tab and waits until it is selected; FAIL with the reason when it is not (build 7 device run
+    /// 2026-12-25: the tap went to the screen-off cover and every later step ran on the wrong tab, unreported).
+    @discardableResult
+    func showTab(_ name: String) -> Bool {
+        let row = app.segmentRow("panelTabs")
+        guard waitFor(row, 3), row.buttons["Shoot"].exists else {
+            report("tab \(name)", ok: false, "tab bar not on screen\(app.buttons["Screen on"].exists ? " (the screen-off cover is up)" : "")")
+            return false
         }
-        if !c.buttons[name].isSelected { c.buttons[name].tap(); pause(0.5) }
+        let b = row.buttons[name]
+        guard b.exists else {
+            report("tab \(name)", ok: false, "tab bar has no “\(name)”")
+            return false
+        }
+        if b.isSelected { return true }
+        b.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: b)
+        guard XCTWaiter.wait(for: [selected], timeout: 3) == .completed else {
+            let cover = app.buttons["Screen on"].exists ? "; the screen-off cover is up" : ""
+            report("tab \(name)", ok: false, "tab \(name) not selected 3 s after the tap (hittable \(b.isHittable)\(cover))")
+            return false
+        }
+        pause(0.3)
+        return true
     }
 
     func slider(_ title: String) -> XCUIElement { app.sliders["slider.\(title)"].firstMatch }
 
-    /// Drag the slider's thumb with a finger from where it is to a position (0...1 of its width).
+    /// How close (0...1 of the slider) a drag must bring the thumb before the step's own checks judge the camera.
+    static let sliderTolerance = 0.015
+
+    /// Drag the slider's thumb with a finger from where it is to a position (0...1 of its travel). iOS 26 sliders moved
+    /// about twice as far as the finger (build 7 device run 2026-12-25: EV wanted 1 got 1.97, Tint wanted 20 got 47.4,
+    /// Shutter wanted 0.35 got 0.188). The finger is put on the thumb, moves slowly and rests before lifting, so the
+    /// Liquid Glass thumb is not thrown on; the value is then read and corrected with further real drags toward the
+    /// target, as a person does, using the gain the last drag showed. The step's checks keep their tolerances.
     func dragSlider(_ title: String, to position: Double, releaseOutside: Bool = false) {
         let s = slider(title)
         guard waitFor(s, 3) else { return report(stepName, ok: false, "slider \(title) not on screen") }
-        let current = Double(s.normalizedSliderPosition)
-        let from = s.coordinate(withNormalizedOffset: CGVector(dx: current, dy: 0.5))
-        let to = s.coordinate(withNormalizedOffset: CGVector(dx: position, dy: releaseOutside ? 4.0 : 0.5))
-        from.press(forDuration: 0.15, thenDragTo: to)
+        // A slider in the More… card can sit below the fold, under the panel's shutter (UC31 "Detail" drag landed on
+        // the shutter): scroll it fully into view first.
+        guard reveal(s, in: app.scrollViews.containing(.slider, identifier: "slider.\(title)").firstMatch, what: "slider \(title)") else { return }
+        let from = Double(s.normalizedSliderPosition)
+        dragThumb(s, from: from, to: position, releaseOutside: releaseOutside)
+        // Released off the slider on purpose (a human mistake): what that leaves is the point of the step.
+        if releaseOutside { return }
+        correct(s, title, to: position, from: from, aim: position)
+    }
+
+    /// After a first move from `from` toward `aim`: up to 3 further drags until the slider is within sliderTolerance of
+    /// `position`. Each correction uses the gain the previous drag showed; every one is logged.
+    private func correct(_ s: XCUIElement, _ title: String, to position: Double, from start: Double, aim first: Double) {
+        var from = start
+        var aim = first
+        for attempt in 1...3 {
+            // The slider holds the finger's value up to 0.6 s, then shows the camera's.
+            pause(0.8)
+            let now = Double(s.normalizedSliderPosition)
+            let off = position - now
+            if abs(off) <= Self.sliderTolerance { return }
+            let moved = now - from, asked = aim - from
+            let gain = abs(asked) > 0.02 && moved * asked > 0 ? min(max(moved / asked, 0.5), 4) : 1
+            aim = min(max(now + off / gain, 0), 1)
+            print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after drag %d (gain %.2f); dragging again to %.3f",
+                         role.rawValue, title, position, now, attempt, gain, aim))
+            from = now
+            dragThumb(s, from: now, to: aim, releaseOutside: false)
+        }
+        pause(0.8)
+        print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after 3 corrections", role.rawValue, title, position,
+                     Double(s.normalizedSliderPosition)))
+    }
+
+    /// Where the thumb's centre is for a slider position: the thumb travels inside the slider's frame, inset by about
+    /// its half width. Build 7 device run 2026-12-25 13:48 (FocusExposureColour UC2): with the lens at ∞ the finger went
+    /// down at the frame's right edge, 232,471, outside the slider (the touch trace names the camera's capture view), so
+    /// four drags moved nothing.
+    private func thumbOffset(_ s: XCUIElement, _ position: Double) -> Double {
+        let w = Double(s.frame.width)
+        guard w > 0 else { return position }
+        let inset = min(14, w / 4)
+        return (inset + min(max(position, 0), 1) * (w - 2 * inset)) / w
+    }
+
+    private func dragThumb(_ s: XCUIElement, from: Double, to: Double, releaseOutside: Bool) {
+        let start = s.coordinate(withNormalizedOffset: CGVector(dx: thumbOffset(s, from), dy: 0.5))
+        if releaseOutside {
+            // The human mistake as before: dragged and lifted well below the slider.
+            start.press(forDuration: 0.15, thenDragTo: s.coordinate(withNormalizedOffset: CGVector(dx: thumbOffset(s, to), dy: 4.0)))
+            return
+        }
+        // Slowly, and held still before lifting: a quick lift threw the thumb on (gains 0.8 to 3.2 for similar drags,
+        // build 7 device run 2026-12-25 13:48, UC10 and UC17).
+        let end = s.coordinate(withNormalizedOffset: CGVector(dx: thumbOffset(s, to), dy: 0.5))
+        start.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
+    /// Scrolls `container` (a scroll view or a sheet's list) until `e` is wholly inside it and hittable, with slow
+    /// finger drags near its left edge (on row titles, never on a slider or switch). FAIL with the reason if not.
+    @discardableResult
+    func reveal(_ e: XCUIElement, in container: XCUIElement, what: String, swipes: Int = 6) -> Bool {
+        func shown() -> Bool {
+            guard e.exists, e.isHittable else { return false }
+            guard container.exists else { return true }
+            return container.frame.insetBy(dx: -1, dy: -1).contains(e.frame)
+        }
+        if shown() { return true }
+        guard container.exists else {
+            report(stepName, ok: false, "\(what) not reachable: \(e.exists ? "at \(e.frame), not hittable" : "not on screen"), and no scroll view to bring it into view")
+            return false
+        }
+        // Toward the element when its place is known; otherwise content up first (usually below the fold), then back
+        // down past where it started.
+        for i in 0..<(swipes * 3) {
+            let up: Bool
+            if e.exists, e.frame.minY < container.frame.minY { up = false } else if e.exists, e.frame.maxY > container.frame.maxY { up = true } else { up = i < swipes }
+            let low = container.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.78))
+            let high = container.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.38))
+            (up ? low : high).press(forDuration: 0.05, thenDragTo: up ? high : low, withVelocity: .slow, thenHoldForDuration: 0.1)
+            pause(0.3)
+            if shown() { return true }
+        }
+        report(stepName, ok: false, "\(what) could not be scrolled fully into view (\(e.exists ? "at \(e.frame)" : "not on screen"), container \(container.frame))")
+        return false
     }
 
     func adjustSlider(_ title: String, to position: Double) {
         let s = slider(title)
         guard waitFor(s, 3) else { return report(stepName, ok: false, "slider \(title) not on screen") }
+        guard reveal(s, in: app.scrollViews.containing(.slider, identifier: "slider.\(title)").firstMatch, what: "slider \(title)") else { return }
+        let from = Double(s.normalizedSliderPosition)
         s.adjust(toNormalizedSliderPosition: CGFloat(position))
+        // XCUITest's own adjust lands off on iOS 26 too (build 7 device run 2026-12-25 13:48: Focus to 0.7 gave 0.506,
+        // the "back" steps of Contrast, Shadows and Highlights one step high): corrected with real drags.
+        correct(s, title, to: position, from: from, aim: position)
     }
 
     func tapSliderTrack(_ title: String, at position: Double) {
@@ -298,11 +468,36 @@ final class UserSimulation {
     func menu(_ item: String) {
         tap("menu")
         let i = app.buttons[item].firstMatch
-        if waitFor(i, 3) { i.tap() } else {
+        // The ⋯ menu is taller than the iPhone 12's screen since the field power saver rows (commit 3d966a3); its lower
+        // items exist only once scrolled into view (build 7 device run 2026-12-25 14:00: "Screen off (tap to show)" not
+        // found). Scrolled with a swipe on the menu's own list, as a person does.
+        var found = waitFor(i, 2) && i.isHittable
+        var swipes = 0
+        while !found, swipes < 4 {
+            let list = app.menuList
+            guard list.exists else { break }
+            list.swipeUp()
+            swipes += 1
+            pause(0.4)
+            found = i.exists && i.isHittable
+        }
+        if found || waitFor(i, 1) { i.tap() } else {
             report(stepName, ok: false, "menu item “\(item)” not found")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+            // Closed by a touch at the top of the main window, never by app.coordinate: that is relative to the
+            // test-step strip's window and pressed the strip (build 7 device run 2026-12-25).
+            app.closeMenuTap()
         }
         pause(0.5)
+    }
+
+    /// Opens the Settings sheet as a person does now; FAIL with the reason if it does not open.
+    @discardableResult
+    func openSettingsSheet() -> Bool {
+        if let why = app.openSettingsSheet() {
+            report(stepName, ok: false, why)
+            return false
+        }
+        return true
     }
 
     /// The visible picture's frame on screen (from the app's marker).
@@ -311,8 +506,57 @@ final class UserSimulation {
         return e.exists ? e.frame : .zero
     }
 
+    // MARK: Screen geometry
+
+    /// The screen: the app's main window. Not app.frame: since the test-step strip has its own window (2026-12-17),
+    /// XCUITest reports that small window as the app's frame (build 7 device run 2026-12-25: 0,39 112×60), so every
+    /// screen-relative touch landed on the strip.
+    var screenFrame: CGRect { app.mainWindow.frame }
+
+    /// The test-step strip's window: no user-simulation touch may land there.
+    var stripFrame: CGRect { app.testStripFrame }
+
+    /// A point on screen, in the same coordinates as element frames.
     func point(_ p: CGPoint) -> XCUICoordinate {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y))
+        let w = app.mainWindow
+        let origin = w.frame.origin
+        return w.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x - origin.x, dy: p.y - origin.y))
+    }
+
+    /// A point on screen as fractions of its width and height.
+    func screenPoint(_ x: Double, _ y: Double) -> XCUICoordinate {
+        app.mainWindow.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    /// Frames of everything a touch could operate (buttons, sliders, switches, rows of choices…) grown by `margin`,
+    /// plus the strip's window: an "empty" touch must be outside all of them. One accessibility snapshot.
+    func controlFrames(margin: CGFloat = 10) -> [CGRect] {
+        let types: Set<XCUIElement.ElementType> = [.button, .slider, .switch, .toggle, .segmentedControl, .textField,
+                                                   .secureTextField, .stepper, .picker, .pickerWheel, .link, .popUpButton,
+                                                   .menuButton, .menuItem, .tab, .radioButton, .checkBox, .cell]
+        let rows = Set(XCUIApplication.segmentRowIDs + ["focusModePicker"])
+        var out: [CGRect] = []
+        func walk(_ s: XCUIElementSnapshot) {
+            if (types.contains(s.elementType) || rows.contains(s.identifier)), s.frame.width > 0, s.frame.height > 0 {
+                out.append(s.frame.insetBy(dx: -margin, dy: -margin))
+            }
+            s.children.forEach(walk)
+        }
+        if let root = try? app.snapshot() { walk(root) }
+        let strip = stripFrame
+        if strip.width > 0 { out.append(strip.insetBy(dx: -margin, dy: -margin)) }
+        return out
+    }
+
+    /// With the loupe on: the on-screen loupe view ("Loupe picture"), where a person touches to move or centre the
+    /// loupe. Not picture.visible, which is then the whole enlarged picture, mostly off screen: after the loupe was
+    /// moved, its middle was at 0,59, on the test-step strip (build 7 device run 2026-12-25 14:01, UC41: the double
+    /// tap pressed the strip twice). Falls back to the picture without a loupe view.
+    func loupeViewPoint(_ x: Double, _ y: Double) -> XCUICoordinate {
+        let view = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Loupe picture")).firstMatch
+        guard view.exists, view.frame.width > 0 else { return picturePoint(x, y) }
+        let r = view.frame
+        return point(CGPoint(x: r.minX + r.width * x, y: r.minY + r.height * y))
     }
 
     /// A point of the visible picture (0...1 each way).
@@ -352,5 +596,65 @@ extension XCUIApplication {
     /// review module).
     var allSegmentRows: [XCUIElement] {
         Self.segmentRowIDs.map(segmentRow).filter(\.exists) + segmentedControls.allElementsBoundByIndex
+    }
+
+    /// The app's main window: the largest. XCUIApplication.frame (and coordinate(withNormalizedOffset:)) is the
+    /// test-step strip's own small window in a UI-test launch (build 7 device run 2026-12-25: 0,39 112×60).
+    var mainWindow: XCUIElement {
+        let all = windows.allElementsBoundByIndex
+        return all.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) ?? windows.firstMatch
+    }
+
+    /// The test-step strip's window (zero when there is no strip): the smallest window holding its buttons, or the
+    /// buttons themselves with the capsule's padding when no such window is reported.
+    var testStripFrame: CGRect {
+        let mark = buttons["diag.mark"].firstMatch
+        guard mark.exists else { return .zero }
+        let check = buttons["diag.check"].firstMatch
+        let strip = check.exists ? mark.frame.union(check.frame) : mark.frame
+        let centre = CGPoint(x: strip.midX, y: strip.midY)
+        let main = mainWindow.frame
+        let holding = windows.allElementsBoundByIndex.map(\.frame)
+            .filter { $0.contains(centre) && $0.width * $0.height < main.width * main.height / 2 }
+        return holding.min(by: { $0.width * $0.height < $1.width * $1.height }) ?? strip.insetBy(dx: -8, dy: -8)
+    }
+
+    /// The open ⋯ menu's scrolling list: the list holding any of its items (top or bottom ones, whichever exist).
+    var menuList: XCUIElement {
+        let items = ["About justScope", "Grid", "Exposure warnings", "Night mode (red)", "Field power saver",
+                     "Send diagnostics", "View the log", "Use this phone as remote"]
+        let has = NSPredicate(format: "label IN %@", items)
+        let lists = collectionViews.containing(has)
+        return lists.firstMatch.exists ? lists.firstMatch : scrollViews.containing(has).firstMatch
+    }
+
+    /// Closes an open menu with a touch at the top middle of the main window (above the menus, clear of the strip).
+    func closeMenuTap() {
+        mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+    }
+
+    /// Taps the top bar's "Settings: …" button and opens the Settings sheet; nil when it opened, else why not.
+    func openSettingsSheet() -> String? {
+        let b = buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
+        guard b.waitForExistence(timeout: 3) else { return "Settings button (“Settings: …”) not on screen" }
+        b.tap()
+        return settingsSheetAfterTap()
+    }
+
+    /// After a tap on the Settings button: since the quick choice (SetupsView.swift SetupsButton, operator 2026-12-19)
+    /// the button opens a menu of saved settings whenever there are any, and the sheet is its "All settings…" item.
+    func settingsSheetAfterTap(timeout: TimeInterval = 4) -> String? {
+        let sheet = navigationBars["Settings"]
+        let all = buttons["All settings…"].firstMatch
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if sheet.exists { return nil }
+            if all.exists {
+                all.tap()
+                return sheet.waitForExistence(timeout: timeout) ? nil : "“All settings…” chosen, but the Settings sheet did not open"
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return "neither the Settings sheet nor the quick choice's “All settings…” appeared after the Settings tap"
     }
 }

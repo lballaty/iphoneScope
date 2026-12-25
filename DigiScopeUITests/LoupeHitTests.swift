@@ -15,6 +15,9 @@
 //              Prints "UISIM LoupeHit <step> PASS|FAIL – …" lines for the device suite's summary.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-11)
 // Created: 2026-12-15
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): ⋯ menu proved open by its first item and always closed (in main-window coordinates),
+//               Settings sheet reached through the quick choice's "All settings…", English launch
 //
 import XCTest
 
@@ -46,8 +49,9 @@ final class LoupeHitTests: XCTestCase {
         let keys = ["present": ["cameraLoupe": true, "cameraLoupeArea": area, "cameraFullScreen": false,
                                 "panelTab": "Focus", "timerSeconds": timer] as [String: Any]]
         let json = String(data: try! JSONSerialization.data(withJSONObject: keys), encoding: .utf8)!
-        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLocale", "en_US", "-isRemoteMode", "NO",
-                               "-diagPutBackKeys", json]
+        // English labels whatever the phone's language: the test finds controls by name.
+        app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-isRemoteMode", "NO", "-diagPutBackKeys", json]
         app.launch()
         XCTAssertTrue(app.buttons["Shutter"].waitForExistence(timeout: 20), "camera screen")
     }
@@ -98,9 +102,17 @@ final class LoupeHitTests: XCTestCase {
             // The others, with the loupe on again.
             launch(area: area)
             tapLogged(app.buttons["menu"].firstMatch, "\(name) menu")
-            let menuItem = app.buttons["Send diagnostics"].firstMatch
-            report("\(name) menu", menuItem.waitForExistence(timeout: 4), "menu opens")
-            if menuItem.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap() }
+            // The menu's first item proves it opened: the menu grew (field power saver rows, commit 3d966a3) and
+            // "Send diagnostics" fell below the fold (build 7 device run 2026-12-25).
+            let menuItem = app.buttons["About justScope"].firstMatch
+            report("\(name) menu", menuItem.waitForExistence(timeout: 4), "menu opens (first item About justScope)")
+            // Always closed, at the top of the main window: an open menu made the next tap (on the Expo tab) choose
+            // 15 % in the field power saver rows, and app.coordinate is the test-step strip's window, so the old close
+            // tap pressed the strip (build 7 device run 2026-12-25).
+            app.closeMenuTap()
+            let closed = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: menuItem)],
+                                        timeout: 3) == .completed
+            report("\(name) menu closed", closed, "menu closes on a touch outside it")
 
             for tab in ["Expo", "Colour", "Zoom", "Shoot", "Focus"] {
                 // Build 7: the panel tabs are a FitSegments row ("panelTabs"), its segments buttons named by label.
@@ -114,14 +126,19 @@ final class LoupeHitTests: XCTestCase {
             let setups = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
             if setups.exists {
                 tapLogged(setups, "\(name) setups")
-                let open = app.navigationBars["Settings"].waitForExistence(timeout: 4)
-                report("\(name) setups", open, "Setups sheet opens")
-                if open { app.buttons["Done"].firstMatch.tap() }
+                // With saved settings the button opens the quick choice; the sheet is its "All settings…".
+                let why = app.settingsSheetAfterTap()
+                report("\(name) setups", why == nil, "Settings sheet opens\(why.map { ": \($0)" } ?? "")")
+                let done = app.navigationBars["Settings"].buttons["Done"].exists ? app.navigationBars["Settings"].buttons["Done"] : app.buttons["Done"].firstMatch
+                if why == nil, done.exists { done.tap() }
+                if app.buttons["All settings…"].exists { app.closeMenuTap() }
             }
 
             tapLogged(app.buttons["Full screen"].firstMatch, "\(name) full screen")
             report("\(name) full screen", waitState("screen.fullScreen", "true"), "full screen on")
-            app.buttons["Leave full screen"].firstMatch.tap()
+            // Only when it is there: a missing button aborted the whole test (build 7 device run 2026-12-25).
+            let leave = app.buttons["Leave full screen"].firstMatch
+            if leave.waitForExistence(timeout: 2) { leave.tap() }
             _ = waitState("screen.fullScreen", "false")
 
             // Shutter: with a 5 s timer a press starts the countdown (a real reaction, no photo needed). Read from the

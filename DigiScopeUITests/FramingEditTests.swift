@@ -1,3 +1,12 @@
+//
+// File: DigiScopeUITests/FramingEditTests.swift
+// Description: The remote's Settings sheet: editing, cancelling, adding and deleting a saved framing, against the
+//              in-app sample camera (simulator) or the connected camera phone (device suite, ui-tests.sh).
+// Author: Libor Ballaty <liborballaty@gmail.com>
+// Created: 2026-12-12
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): English launch (the iPad runs Czech), Settings sheet through the quick choice
+//
 import XCTest
 
 final class FramingEditTests: XCTestCase {
@@ -68,7 +77,7 @@ final class FramingEditTests: XCTestCase {
 
     private func launchSampleRemote() {
         app.launchArguments = ["-diagCapture", "YES", "-diagFakeRemote", "YES",
-                               "-isRemoteMode", "YES", "-diagSetupsTest", "sample"]
+                               "-isRemoteMode", "YES", "-diagSetupsTest", "sample"] + Self.english
         launchAndOpenSetups()
     }
     #else
@@ -76,7 +85,7 @@ final class FramingEditTests: XCTestCase {
         let name = "UI framing \(UUID().uuidString)"
         // Stay within the app's name limit before any test data is sent to the camera.
         let fixture = String(name.prefix(40))
-        app.launchArguments = ["-diagCapture", "YES", "-isRemoteMode", "YES"]
+        app.launchArguments = ["-diagCapture", "YES", "-isRemoteMode", "YES"] + Self.english
         launchAndOpenSetups()
         let new = app.buttons["New framing…"].firstMatch
         XCTAssertTrue(reveal(new))
@@ -123,13 +132,19 @@ final class FramingEditTests: XCTestCase {
         return XCTWaiter.wait(for: [removed], timeout: 8) == .completed
     }
 
+    /// English labels and numbers whatever the device's language: the test finds "Settings:", "Edit framing …" by name
+    /// (build 7 device run 2026-12-25: the iPad ran in Czech and the Settings button was never found).
+    private static let english = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+
     private func launchAndOpenSetups() {
         app.launch()
         let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
         let connected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: button)
         XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: 30), .completed, "Setups requires a connected camera")
         button.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        // With saved settings the button opens the quick choice; the sheet is its "All settings…" (SetupsView.swift).
+        let why = app.settingsSheetAfterTap(timeout: 5)
+        XCTAssertNil(why, why ?? "")
     }
 
     private func reveal(_ element: XCUIElement) -> Bool {

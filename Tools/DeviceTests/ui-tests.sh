@@ -9,6 +9,9 @@
 #              Env: UISIM_SEED (default 20261211), UISIM_MINUTES (default 5).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               "strip tap not delivered" when a user-simulation test's steps never reached the app; the camera phone opened
+#               for the remote's tests with its screen on; a log that was not copied is reported, not a checker crash
 
 if [[ ${1:-} == --framing-simulator ]]; then
   # A separate, disposable simulator runs against the in-app sample camera.
@@ -113,14 +116,37 @@ uitest() {
   # Steps where nothing should be carried out (empty-area touches, baselines, the session's final check).
   local quiet
   quiet=$(tr -d '\r' < "$OUT/ui-$name.txt" | grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" | awk '{print $3}' | paste -sd, -)
-  python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
-    --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt"
-  local logrc=$?
-  # Tests without bridge steps (LoupeHit checks the screen only) have nothing to line up in the logs: their own
-  # UISIM lines decide (2026-12-17: LoupeHit passed 105 of 105 and was reported FAIL for "0 steps seen").
+  local logrc=0 missing=""
+  [[ -f $OUT/ui-$name-camera.jsonl ]] || missing="camera phone"
+  [[ -f $OUT/ui-$name-remote.jsonl ]] || missing="${missing:+$missing and }remote"
   if ! tr -d '\r' < "$OUT/ui-$name.txt" | grep -qE "^UISIM [^ ]+ U[CR][0-9]+ "; then
-    logrc=0
+    # Tests without bridge steps (LoupeHit checks the screen only) have nothing to line up in the logs: their own
+    # UISIM lines decide (2026-12-17: LoupeHit passed 105 of 105 and was reported FAIL for "0 steps seen").
     echo "log cross-check not applicable: the test has no bridge steps" > "$OUT/ui-$name-check.txt"
+  elif [[ -n $missing ]]; then
+    # A log that could not be copied cannot be cross-checked: say so, as a FAIL, instead of the checker's crash
+    # (build 7 device run 2026-12-25 14:09: the iPad was not reachable, FileNotFoundError, empty check file).
+    logrc=1
+    echo "log cross-check not run: the $missing log was not copied (see the copy-… FAIL line and run.log)" > "$OUT/ui-$name-check.txt"
+  else
+    python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
+      --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt" 2>&1
+    logrc=$?
+  fi
+  # A user-simulation test marks every step with a tap on the app's test-step strip, and the operated phone logs
+  # "ui test step U… begin". None in its log: no tap reached the strip, so nothing was tested (build 7 device run
+  # 2026-12-25: every remote test reported only "0 steps", the strip covered at the iPad's top-left corner).
+  if [[ $test == *UserTests/* ]]; then
+    local operated="$OUT/ui-$name-camera.jsonl"
+    [[ $dev == "$R" ]] && operated="$OUT/ui-$name-remote.jsonl"
+    # (A log that was not copied has its own "copy-… FAIL" line and is not judged here.)
+    if [[ -f $operated ]] && ! log_since "$operated" "$since" | grep -qE '"event":"ui test step U[CR][0-9]+ begin'; then
+      local why
+      why=$(tr -d '\r' < "$OUT/ui-$name.txt" | grep -m1 -o "strip tap not delivered: .*" | cut -c1-200)
+      result "ui-$name" FAIL "strip tap not delivered: no test step reached the app's log${why:+ (${why#strip tap not delivered: })}; $OUT/ui-$name.txt"
+      launch "$dev" "$name" -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO)
+      return 1
+    fi
   fi
   if [[ $rc -eq 0 && -z $fails && $logrc -eq 0 && $steps -gt 0 ]]; then
     result "ui-$name" PASS "$steps steps; ${summary#*SUMMARY }; $(head -1 "$OUT/ui-$name-check.txt")"
@@ -144,7 +170,9 @@ done
 uitest "$C" "camera-LoupeHit" "LoupeHitTests/testControlsReactWithLoupeOnEverywhere"
 
 # 2. Operated on the remote; the camera phone runs normally. Sideways first (the operator's usual), then upright.
-cam camera_running 5
+# Screen on, as the remote's "camera screen off" step turns it off and on again (a saved screen-off from an earlier part
+# would make that step's first tap turn it on instead).
+cam camera_running 5 -diagPutBackKeys '{"present":{"cameraScreenDark":false}}'
 framing_rc=0
 uitest "$R" remote-sideways-FramingEdit "FramingEditTests/testConnectedRemoteFramingEdit" || framing_rc=1
 for o in sideways upright; do
