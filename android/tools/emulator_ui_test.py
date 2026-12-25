@@ -430,6 +430,7 @@ def run(d):
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
+    remote_photos_checks(d)
     photos_power_checks(d)
 
     # Czech.
@@ -976,6 +977,119 @@ def remote_checks(d):
 
 CLICKER_KEYS = [("KEYCODE_CAMERA", "camera"), ("KEYCODE_ENTER", "enter"), ("KEYCODE_DPAD_CENTER", "dpad_center"),
                 ("KEYCODE_MEDIA_PLAY_PAUSE", "media_play_pause"), ("KEYCODE_HEADSETHOOK", "headsethook")]
+
+
+def remote_photos_checks(d):
+    """The browser remote's Photos view, phone side (RemotePhotos.kt; operator 2026-12-25, controller safeguards):
+    paired session only (no cookie, a made-up cookie and the cookie after Disconnect are refused and logged with the
+    reason); only justScope photos (a foreign gallery item the test adds and a path-like id are refused); list,
+    thumbnail, download; delete of one photo the test itself took, as a trash request confirmed on the phone."""
+    import http.cookiejar
+    import urllib.request
+    # A photo of the test's own, and a foreign gallery item (not justScope) the test adds and removes again.
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.3)
+    s = d.last_seq(); d.tap("shutter"); ev = d.wait_event("photo.saved", 10, after_seq=s)
+    mine = ev["details"].get("uri", "").rstrip("/").split("/")[-1] if ev else None
+    d.check("remote photos: test photo taken", mine and mine.isdigit(), str(mine))
+    foreign = "/sdcard/DCIM/test-repo-remote-photos-foreign.png"
+    d.shell(f"screencap -p {foreign}")   # a real picture outside the justScope folders
+    d.shell(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{foreign} >/dev/null"); time.sleep(2.0)
+    out = d.shell("content query --uri content://media/external/images/media --projection _id:_display_name "
+                  "--where \"_display_name='test-repo-remote-photos-foreign.png'\"")
+    m = re.search(r"_id=(\d+)", out)
+    foreign_id = m.group(1) if m else "999999999"
+
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-remote"); time.sleep(0.8)
+    d.tap("remote-switch"); time.sleep(2.0)
+    code_node = d.find("remote-code")
+    if not code_node:
+        d.check("remote photos: remote listening", False); return
+    code = code_node["text"].replace(" ", "")
+    d.adb("forward", "tcp:8766", "tcp:8766")
+    base = "http://127.0.0.1:8766"
+
+    def opener(cookie=None):
+        jar = http.cookiejar.CookieJar()
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        if cookie:
+            op.addheaders = [("Cookie", f"js_session={cookie}")]
+        return op, jar
+
+    def call(op, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"} if data else {})
+        try:
+            with op.open(req, timeout=15) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    def refused(name, op, path, reason, body=None):
+        s2 = d.last_seq()
+        st, _, _ = call(op, path, body)
+        ev = d.wait_event("remote.photos_refused", 4, lambda x: reason in str(x.get("reason", "")), s2)
+        d.check(f"refused: {name}", st in (401, 404) and ev, f"{st} {json.dumps(ev.get('details')) if ev else 'no log line'}")
+
+    anon, _ = opener()
+    st, page, _ = call(anon, "/")
+    d.check("page has the Photos view and the not-encrypted note", st == 200 and b'id="photos"' in page and b"not encrypted" in page
+            and "není šifrované".encode() in page, str(st))
+    refused("direct URL with no session", anon, "/api/photos", "no session cookie")
+    refused("thumbnail with no session", anon, f"/api/photos/thumb?id={mine}", "no session cookie")
+    refused("a cookie that was never paired (no browser paired yet)", opener("made-up-token")[0], "/api/photos", "not paired")
+    op, jar = opener()
+    st, _, _ = call(op, "/api/pair", {"code": "000000" if code != "000000" else "111111"})
+    d.check("wrong code does not pair", st == 401, str(st))
+    refused("after a wrong code", op, "/api/photos", "no session cookie")
+    st, _, _ = call(op, "/api/pair", {"code": code})
+    d.check("browser pairs for Photos", st == 200, str(st))
+    refused("a second browser's made-up cookie", opener("another-browser-token")[0], "/api/photos", "not the paired browser")
+
+    s2 = d.last_seq()
+    st, body, _ = call(op, "/api/photos")
+    lst = json.loads(body) if st == 200 else {}
+    ids = [str(p["id"]) for p in lst.get("photos", [])]
+    d.check("list of justScope photos", st == 200 and mine in ids and d.wait_event("remote.photos_list", 4, after_seq=s2),
+            f"{st} {len(ids)} photos")
+    d.check("the foreign gallery item is not listed", foreign_id not in ids, foreign_id)
+    d.check("the list carries no coordinates", b"latitude" not in body and b'"lat"' not in body)
+    st, body, _ = call(op, f"/api/photos/thumb?id={mine}")
+    d.check("thumbnail is a JPEG", st == 200 and body[:2] == b"\xff\xd8", str(st))
+    s2 = d.last_seq()
+    st, body, hdr = call(op, f"/api/photos/file?id={mine}&download=1")
+    disp = hdr.get("Content-Disposition", "")
+    d.check("download one: the photo as a justScope file", st == 200 and body[:2] == b"\xff\xd8" and "justScope" in disp
+            and d.wait_event("remote.photos_file", 4, lambda x: x.get("download") is True, s2), disp)
+    refused("an id of another app's gallery item", op, f"/api/photos/file?id={foreign_id}", "not a justScope photo")
+    refused("a path instead of an id", op, "/api/photos/file?id=../../sdcard/DCIM/x.jpg", "not a justScope photo")
+    refused("delete of another app's item", op, "/api/photos/delete", "not a justScope photo", {"ids": [int(foreign_id)]})
+    refused("delete with a path", op, "/api/photos/delete", "not plain numbers", {"ids": ["/sdcard/DCIM/x.jpg"]})
+
+    # Delete the test's own photo: one trash request on the phone, accepted there.
+    s2 = d.last_seq()
+    st, body, _ = call(op, "/api/photos/delete", {"ids": [int(mine)]})
+    d.check("delete asks on the phone", st == 202 and d.wait_event("remote.photos_delete", 4,
+            lambda x: x.get("step") == "asked on the phone" and x.get("ids") == f"#{mine}", s2), f"{st} {body[:80]}")
+    time.sleep(1.5)
+    d.screenshot("58-remote-photos-trash-dialog")
+    d.check("phone's trash confirmation accepted", accept_system_dialog(d))
+    done = d.wait_event("remote.photos_delete", 8, lambda x: x.get("step") == "confirmed on the phone", s2)
+    d.check("one photo moved to the trash, logged with id and browser", done and done["details"].get("moved") == 1
+            and done["details"].get("ip"), json.dumps(done.get("details")) if done else "")
+    st, body, _ = call(op, "/api/photos")
+    d.check("deleted photo no longer listed", st == 200 and mine not in [str(p["id"]) for p in json.loads(body).get("photos", [])])
+
+    # After Disconnect (the browser's own here) the old cookie no longer works.
+    cookie = next((c.value for c in jar if c.name == "js_session"), None)
+    call(op, "/api/logout", {})
+    refused("the old cookie after Disconnect", opener(cookie)[0], "/api/photos", "not paired")
+    d.adb("forward", "--remove", "tcp:8766", check=False)
+    if d.find("remote-switch"):
+        d.tap("remote-switch"); time.sleep(0.6)
+    if d.find("remote-done"):
+        d.tap("remote-done")
+    d.shell(f"rm -f {foreign}")
+    d.shell(f"content delete --uri content://media/external/images/media/{foreign_id} 2>/dev/null; true")
 
 
 def clicker_and_back_checks(d):

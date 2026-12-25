@@ -45,9 +45,20 @@ class MainActivity : ComponentActivity() {
         if (granted) controller.onResume()
     }
 
+    /** System confirmations the browser remote's Photos view asks for (trash, favourite), shown here (PhoneRequests). */
+    private val systemRequest = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        PhoneRequests.finished(r.resultCode == RESULT_OK)
+    }
+
+    override fun onDestroy() {
+        PhoneRequests.detach()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DiagnosticsLog.start(applicationContext)
+        PhoneRequests.attach { sender -> systemRequest.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build()) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         controller = CameraController(applicationContext)
         hasPermission.value = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED

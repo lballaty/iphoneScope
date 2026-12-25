@@ -16,6 +16,9 @@
                Controls the phone's camera lacks are disabled. Choice lists come from the phone's state.
                English and Czech, following the browser's language, with a switch. Space = shutter.
                All text from the phone is shown with textContent (never as HTML).
+               Photos (2026-12-25, android-review-filter, script "photos-js"): the phone's justScope photos and the
+               copies in a folder on this computer, choose several, Download/Delete/Flag/Reject/Compare, search and
+               filter (Design/Review-Select-And-Filter.md 2b).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
   Created: 2026-12-24
 -->
@@ -105,6 +108,45 @@
   .manualLink { color:#ffd60a; text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
   @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
 </style>
+<style id="photos-css">
+  /* Photos view (2026-12-25, android-review-filter): the phone's justScope photos and this computer's copies. */
+  #photos { position:fixed; inset:0; background:#000; z-index:7; display:flex; flex-direction:column; }
+  #photos .phbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--panel); }
+  #photos .phbar .title { font-weight:700; font-size:16px; margin-right:auto; }
+  #phNote { color:var(--dim); font-size:12px; padding:4px 12px; }
+  #phFiltered { display:flex; align-items:center; gap:8px; padding:4px 12px; color:var(--yellow); cursor:pointer; }
+  #phFiltered button { border:0; padding:2px 8px; font-size:16px; }
+  #phGrid { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:4px; padding:4px; align-content:start; }
+  .phTile { position:relative; aspect-ratio:1; background:#1a1a1a; cursor:pointer; user-select:none; -webkit-touch-callout:none; }
+  .phTile img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+  .phTile.rej img { opacity:.55; }
+  .phTile.sel img { opacity:.45; }
+  .phTile.sel { outline:3px solid var(--yellow); outline-offset:-3px; }
+  .phTile .tick { position:absolute; top:4px; right:4px; width:22px; height:22px; border-radius:11px; border:2px solid #fff; background:rgba(0,0,0,.4); }
+  .phTile.sel .tick { background:var(--yellow); border-color:var(--yellow); }
+  .phTile.sel .tick::after { content:"✓"; color:#000; font-weight:700; display:block; text-align:center; line-height:18px; }
+  .phTile .marks { position:absolute; left:4px; bottom:4px; display:flex; gap:3px; }
+  .phTile .marks span { font-size:11px; font-weight:700; padding:1px 4px; border-radius:4px; background:rgba(0,0,0,.7); }
+  #phSel { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px; background:var(--panel); }
+  #phSelCount { margin-right:auto; }
+  #phPanel { position:fixed; top:0; right:0; bottom:0; width:min(380px, 85vw); background:var(--panel); transform:translateX(105%); transition:transform .2s; z-index:8; display:flex; flex-direction:column; }
+  #phPanel.open { transform:none; }
+  #phScrim { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:8; display:none; }
+  #phPanel .phbar { justify-content:space-between; }
+  #phPanelBody { flex:1; overflow-y:auto; padding:6px 12px 20px; }
+  .phSec h4 { margin:12px 0 6px; font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; cursor:pointer; }
+  .phSec h4.on { color:var(--yellow); }
+  .phChips { display:flex; flex-wrap:wrap; gap:6px; }
+  .phChips button { border-radius:16px; padding:4px 10px; font-size:13px; }
+  .phRange { display:flex; flex-direction:column; gap:2px; margin:6px 0; }
+  .phRange .lbl { display:flex; justify-content:space-between; font-size:13px; }
+  #phSearch { width:100%; background:#000; border:1px solid var(--dim); border-radius:8px; padding:6px 8px; }
+  #phView, #phCmp { position:fixed; inset:0; z-index:9; background:rgba(0,0,0,.95); display:none; flex-direction:column; }
+  #phView .scroll { flex:1; overflow:auto; text-align:center; }
+  #phView img { max-width:100%; max-height:100%; }
+  #phCmpGrid { flex:1; display:grid; gap:4px; padding:4px; min-height:0; }
+  #phCmpGrid img { width:100%; height:100%; object-fit:contain; min-height:0; }
+</style>
 </head>
 <body>
 <div id="pair" class="hidden">
@@ -125,6 +167,7 @@
     <span class="spacer"></span>
     <button id="gridBtn" data-t="grid"></button>
     <button id="loupeBtn" data-t="loupe"></button>
+    <button id="photosBtn" data-t="photosOpen"></button>
     <a class="manualLink" target="_blank" rel="noopener"></a>
     <button id="logoutBtn" data-t="disconnect"></button>
   </header>
@@ -300,6 +343,45 @@
     <a id="pvDl" download><button data-t="download"></button></a>
   </div>
   <div class="scroll"><img id="pvImg" alt=""></div>
+</div>
+<!-- Photos view (2026-12-25, android-review-filter; script "photos" below). -->
+<div id="photos" class="hidden">
+  <div class="phbar">
+    <span class="title" data-t="phTitle"></span>
+    <button id="phFilterBtn" data-t="phFilterBtn"></button>
+    <button id="phReload" data-t="phReload"></button>
+    <button id="phClose" data-t="close"></button>
+  </div>
+  <div class="phbar" id="phPcRow">
+    <label><input type="checkbox" id="phSaveOn"> <span data-t="phSaveOnPc"></span></label>
+    <button id="phPickFolder" data-t="phPickFolder"></button>
+    <button id="phAllowAgain" class="hidden" data-t="phAllowAgain"></button>
+    <span class="note" id="phFolderNote"></span>
+  </div>
+  <div id="phNote"><span data-t="phNotEncrypted"></span> <span data-t="phHint"></span> <span id="phIndexing"></span></div>
+  <div id="phFiltered" class="hidden"><span id="phFilteredText"></span><button id="phFilteredClear" title="">✕</button></div>
+  <div id="phGrid"></div>
+  <div id="phSel" class="hidden">
+    <span id="phSelCount"></span>
+    <button id="phSelAll" data-t="phSelectAll"></button><button id="phSelNone" data-t="phSelectNone"></button>
+    <button id="phDl" data-t="download"></button><button id="phDel" data-t="phDelete"></button>
+    <button id="phFlag" data-t="phFlag"></button><button id="phRej" data-t="phReject"></button>
+    <button id="phCmpBtn" data-t="phCompare"></button><button id="phSelDone" data-t="phDone"></button>
+  </div>
+</div>
+<div id="phScrim"></div>
+<aside id="phPanel" aria-hidden="true">
+  <div class="phbar"><span class="title" data-t="phFilterTitle"></span><button id="phPanelDone" data-t="phDone"></button></div>
+  <div class="phbar"><span id="phShowing"></span><button id="phClearAll" data-t="phClearAll"></button></div>
+  <div id="phPanelBody"></div>
+</aside>
+<div id="phView">
+  <div class="bar" style="display:flex;gap:8px;padding:10px"><button id="phViewClose" data-t="close"></button><span id="phViewName" class="note"></span><a id="phViewDl" download><button data-t="download"></button></a></div>
+  <div class="scroll"><img id="phViewImg" alt=""></div>
+</div>
+<div id="phCmp">
+  <div class="bar" style="display:flex;gap:8px;padding:10px"><button id="phCmpClose" data-t="close"></button></div>
+  <div id="phCmpGrid"></div>
 </div>
 <div id="toast" role="status"></div>
 
@@ -1056,6 +1138,515 @@ applyTexts();
     if (r.ok) { render(await r.json()); start(); } else unpaired("");
   } catch (e) { unpaired(t().noPhone); }
 })();
+</script>
+<script id="photos-js">
+"use strict";
+// ---- Photos view (Design/Review-Select-And-Filter.md 2b; operator 2026-12-25) -------------------------------------
+// The phone's justScope photos (/api/photos…, paired session only) and, with "Also save each photo on this computer"
+// (File System Access API, Edge/Chrome), the copies in a folder on this computer. Right-click or touch-and-hold
+// chooses several; Download, Delete (phone: its trash, confirmed on the phone; computer: the copy only), Flag,
+// Reject, Compare 2–4; the same search-and-filter panel as the phone's Review. Text from the phone or files is
+// shown with textContent only. Uses the main script's T, t(), lang, $, api(), toast().
+Object.assign(T.en, {
+  photosOpen: "Photos", phTitle: "justScope photos", phFilterBtn: "Search and filter…", phReload: "Reload", phDone: "Done",
+  phFilterTitle: "Search and filter", phClearAll: "Clear all", phSelectAll: "Select all", phSelectNone: "Select none",
+  phDelete: "Delete", phFlag: "Flag", phReject: "Reject", phCompare: "Compare",
+  phNotEncrypted: "This connection is not encrypted (plain http): use it on your own Wi-Fi or the phone's hotspot.",
+  phHint: "Right-click a photo, or touch and hold it, to choose several.",
+  phSaveOnPc: "Also save each photo on this computer", phPickFolder: "Choose folder…", phAllowAgain: "Allow the folder again",
+  phNoFsApi: "This browser cannot save into a folder; use Download instead (Edge or Chrome can).",
+  phFolder: n => `Folder: ${n}`, phSavedPc: n => `Saved on this computer: ${n}`, phOnPc: "on this computer",
+  phFiltered: (x, y) => `Filtered: ${x} of ${y}`, phShowing: (x, y) => `Showing ${x} of ${y}`,
+  phIndexing: (d, n) => `Reading photo details: ${d} of ${n}…`,
+  phSelected: n => `${n} selected`, phSelectedHidden: (n, m) => `${n} selected, ${m} hidden by the filter`,
+  phConfirmPhone: n => `Move ${n} ${n === 1 ? "photo" : "photos"} on the phone to its trash? The phone asks once more: tap Allow there. The phone keeps them in its trash for about 30 days.`,
+  phConfirmPc: n => `Delete ${n} ${n === 1 ? "copy" : "copies"} on this computer? Only the computer's copies are deleted; the phone keeps its photos.`,
+  phAskedPhone: "Confirm on the phone: tap Allow.", phPcDeleted: n => `Deleted on this computer: ${n}`,
+  phPhoneOnly: "Flag and Reject apply to the phone's photos only.", phCompareN: "Choose 2 to 4 photos to compare.",
+  phEmpty: "No justScope photos.", phTooMany: n => `At most ${n} at once.`, phFailed: "That did not work. Try again.",
+  phF: { search: "Search", searchHint: "Name, session, framing, scope, notes…", date: "Date", today: "Today", week: "This week",
+    month: "This month", custom: "From – to", kind: "Kind", marked: "Marked", flagged: "Flagged", rejected: "Rejected",
+    unmarked: "Unmarked", setup: "Setup", session: "Session", framing: "Framing", config: "Configuration", exposure: "Exposure",
+    shutter: "Shutter", iso: "ISO", zoom: "Zoom", location: "Location", withLoc: "With location", withoutLoc: "Without location",
+    near1: "Near the phone, 1 km", near10: "Near the phone, 10 km", hereUnknown: "The phone's position isn't known now, so Near finds nothing.",
+    direction: "Direction", compass: { N: "N", NE: "NE", E: "E", SE: "SE", S: "S", SW: "SW", W: "W", NW: "NW" },
+    up: "Up", level: "Level", down: "Down", aim: (s, p) => `Photos with the scope's direction (calibrated): ${s}. With the phone camera's: ${p}.`,
+    other: "Other", edited: "Edited", hasRaw: "Has RAW", sort: "Sort", newest: "Newest first", oldest: "Oldest first",
+    where: "Where", onPhone: "On the phone", onPc: "On this computer", noneYet: "No photo here has this yet.",
+    kinds: { Single: "Single", Burst: "Burst", Stack: "Stack", Lucky: "Lucky", StarTrails: "Star trails", Video: "Video", Timelapse: "Timelapse" } },
+});
+Object.assign(T.cs, {
+  photosOpen: "Fotky", phTitle: "Fotky justScope", phFilterBtn: "Hledat a filtrovat…", phReload: "Znovu načíst", phDone: "Hotovo",
+  phFilterTitle: "Hledat a filtrovat", phClearAll: "Zrušit vše", phSelectAll: "Vybrat vše", phSelectNone: "Zrušit výběr",
+  phDelete: "Smazat", phFlag: "Označit", phReject: "Odmítnout", phCompare: "Porovnat",
+  phNotEncrypted: "Toto spojení není šifrované (prosté http): používejte ho ve vlastní Wi-Fi nebo na hotspotu telefonu.",
+  phHint: "Více fotek vyberete pravým tlačítkem myši nebo podržením prstu na fotce.",
+  phSaveOnPc: "Ukládat každou fotku i do tohoto počítače", phPickFolder: "Vybrat složku…", phAllowAgain: "Znovu povolit složku",
+  phNoFsApi: "Tento prohlížeč neumí ukládat do složky; použijte Stáhnout (Edge nebo Chrome to umí).",
+  phFolder: n => `Složka: ${n}`, phSavedPc: n => `Uloženo do počítače: ${n}`, phOnPc: "v počítači",
+  phFiltered: (x, y) => `Filtr: ${x} z ${y}`, phShowing: (x, y) => `Zobrazeno ${x} z ${y}`,
+  phIndexing: (d, n) => `Načítám údaje fotek: ${d} z ${n}…`,
+  phSelected: n => `Vybráno: ${n}`, phSelectedHidden: (n, m) => `Vybráno: ${n}, z toho filtr skrývá ${m}`,
+  phConfirmPhone: n => `Přesunout fotky v telefonu do jeho koše (počet: ${n})? Telefon se zeptá ještě jednou: tam klepněte na Povolit. V koši telefonu zůstanou asi 30 dní.`,
+  phConfirmPc: n => `Smazat kopie v tomto počítači (počet: ${n})? Smažou se jen kopie v počítači; fotky v telefonu zůstanou.`,
+  phAskedPhone: "Potvrďte v telefonu: klepněte na Povolit.", phPcDeleted: n => `Smazáno v počítači: ${n}`,
+  phPhoneOnly: "Označit a Odmítnout platí jen pro fotky v telefonu.", phCompareN: "K porovnání vyberte 2 až 4 fotky.",
+  phEmpty: "Žádné fotky justScope.", phTooMany: n => `Najednou nejvýše ${n}.`, phFailed: "Nepovedlo se. Zkuste to znovu.",
+  phF: { search: "Hledat", searchHint: "Název, relace, sestava, dalekohled, poznámky…", date: "Datum", today: "Dnes", week: "Tento týden",
+    month: "Tento měsíc", custom: "Od – do", kind: "Druh", marked: "Značky", flagged: "Označené", rejected: "Odmítnuté",
+    unmarked: "Bez značky", setup: "Nastavení", session: "Relace", framing: "Sestava", config: "Konfigurace", exposure: "Expozice",
+    shutter: "Čas závěrky", iso: "ISO", zoom: "Zoom", location: "Poloha", withLoc: "S polohou", withoutLoc: "Bez polohy",
+    near1: "Poblíž telefonu, do 1 km", near10: "Poblíž telefonu, do 10 km", hereUnknown: "Poloha telefonu teď není známá, takže Poblíž nic nenajde.",
+    direction: "Směr", compass: { N: "S", NE: "SV", E: "V", SE: "JV", S: "J", SW: "JZ", W: "Z", NW: "SZ" },
+    up: "Nahoru", level: "Vodorovně", down: "Dolů", aim: (s, p) => `Fotky se směrem dalekohledu (zkalibrováno): ${s}. Se směrem fotoaparátu telefonu: ${p}.`,
+    other: "Další", edited: "Upravené", hasRaw: "S RAW", sort: "Řazení", newest: "Od nejnovějších", oldest: "Od nejstarších",
+    where: "Kde", onPhone: "V telefonu", onPc: "V tomto počítači", noneYet: "Tohle zde zatím žádná fotka nemá.",
+    kinds: { Single: "Jeden", Burst: "Série", Stack: "Skládání", Lucky: "Lucky", StarTrails: "Stopy hvězd", Video: "Video", Timelapse: "Časosběr" } },
+});
+
+const PH = { items: [], selecting: false, sel: new Set(), open: false, panel: false, total: 0, hereKnown: false, indexing: null,
+  dir: null, pcItems: [], urls: [], openSec: {} };
+const PH_MAX = 300;
+const phEmptyFilter = () => ({ search: "", date: null, from: null, to: null, kinds: [], marks: [], sessions: [], framings: [], configs: [],
+  shutter: null, iso: null, zoom: null, location: [], nearKm: null, compass: [], tilt: [], other: [], where: [], sort: "NEWEST" });
+let phFilter = (() => { try { return Object.assign(phEmptyFilter(), JSON.parse(localStorage.getItem("js-photos-filter") || "{}")); } catch (e) { return phEmptyFilter(); } })();
+function phSaveFilter() { localStorage.setItem("js-photos-filter", JSON.stringify(phFilter)); }
+
+// ---- the same rules as ReviewFilter.kt ----
+const phNorm = s => String(s || "").normalize("NFD").replace(/\p{Mn}+/gu, "").toLowerCase();
+const phCompass = h => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.floor((((h % 360) + 360) % 360 + 22.5) / 45) % 8];
+const phTilt = e => e > 5 ? "UP" : e < -5 ? "DOWN" : "LEVEL";
+function phActive(f) {
+  return [f.search.trim() !== "", f.date, f.kinds.length, f.marks.length, f.sessions.length, f.framings.length, f.configs.length, f.shutter,
+    f.iso, f.zoom, f.location.length, f.nearKm, f.compass.length, f.tilt.length, f.other.length, f.where.length].filter(Boolean).length;
+}
+function phWeekStart(d) {
+  let first = lang === "cs" ? 1 : 0;
+  try { const wi = new Intl.Locale(navigator.language).weekInfo || new Intl.Locale(navigator.language).getWeekInfo(); if (wi) first = wi.firstDay % 7; } catch (e) {}
+  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  while (s.getDay() !== first) s.setDate(s.getDate() - 1);
+  return s.getTime();
+}
+function phDateOk(f, taken) {
+  const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (f.date === "TODAY") return taken >= day;
+  if (f.date === "WEEK") return taken >= phWeekStart(now);
+  if (f.date === "MONTH") return taken >= new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  if (f.date === "CUSTOM") {
+    const from = f.from ? new Date(f.from + "T00:00:00").getTime() : -Infinity, to = f.to ? new Date(f.to + "T23:59:59.999").getTime() : Infinity;
+    return taken >= from && taken <= to;
+  }
+  return true;
+}
+function phMatch(p, f) {
+  if (f.search.trim()) {
+    const hay = phNorm([p.name, p.session, p.framing, p.config, p.text].filter(Boolean).join(" \n "));
+    if (!phNorm(f.search).split(/\s+/).filter(Boolean).every(w => hay.includes(w))) return false;
+  }
+  if (f.date && !phDateOk(f, p.taken)) return false;
+  if (f.kinds.length && !f.kinds.includes(p.kind)) return false;
+  if (f.marks.length && !((p.flagged && f.marks.includes("FLAGGED")) || (p.rejected && f.marks.includes("REJECTED")) ||
+      (!p.flagged && !p.rejected && f.marks.includes("UNMARKED")))) return false;
+  if (f.sessions.length && !f.sessions.includes(p.session)) return false;
+  if (f.framings.length && !f.framings.includes(p.framing)) return false;
+  if (f.configs.length && !f.configs.includes(p.config)) return false;
+  const inR = (v, r) => v != null && v >= r[0] - 1e-9 * Math.max(1, Math.abs(r[0])) && v <= r[1] + 1e-9 * Math.max(1, Math.abs(r[1]));
+  if (f.shutter && !inR(p.exposureNs, f.shutter)) return false;
+  if (f.iso && !inR(p.iso, f.iso)) return false;
+  if (f.zoom && !inR(p.zoom, f.zoom)) return false;
+  if (f.location.length && !((p.hasLocation && f.location.includes("WITH")) || (!p.hasLocation && f.location.includes("WITHOUT")))) return false;
+  if (f.nearKm && !(p.km != null && p.km <= f.nearKm)) return false;
+  if (f.compass.length && !(p.heading != null && f.compass.includes(phCompass(p.heading)))) return false;
+  if (f.tilt.length && !(p.elevation != null && f.tilt.includes(phTilt(p.elevation)))) return false;
+  if (f.other.length && !((p.edited && f.other.includes("EDITED")) || (p.hasRaw && f.other.includes("HAS_RAW")))) return false;
+  if (f.where.length && !f.where.includes(p.src)) return false;
+  return true;
+}
+function phShown() {
+  const f = phFilter, on = phActive(f) > 0;
+  const list = PH.items.filter(p => !on || phMatch(p, f));
+  list.sort((a, b) => f.sort === "OLDEST" ? a.taken - b.taken : b.taken - a.taken);
+  return list;
+}
+
+// ---- loading: the phone's list, then this computer's folder ----
+async function phLoad() {
+  try {
+    const r = await api("/api/photos");
+    if (!r.ok) { toast(t().phFailed); return; }
+    const j = await r.json();
+    PH.total = j.total; PH.hereKnown = j.hereKnown; PH.indexing = j.indexing;
+    const phone = j.photos.map(p => Object.assign({ key: "p:" + p.id, src: "PHONE", thumb: "/api/photos/thumb?id=" + p.id,
+      full: "/api/photos/file?id=" + p.id }, p));
+    PH.items = phone.concat(PH.pcItems);
+    phRender();
+    if (j.indexing && j.indexing.total > 0) { clearTimeout(phLoad.t); phLoad.t = setTimeout(() => { if (PH.open) phLoad(); }, 2000); }
+    phAutoSave(phone);
+  } catch (e) { if (e.message !== "unpaired") toast(t().noPhone); }
+}
+
+// ---- rendering ----
+function phRender() {
+  if (!PH.open) return;
+  const shown = phShown(), on = phActive(phFilter) > 0;
+  $("phFiltered").classList.toggle("hidden", !on);
+  $("phFilteredText").textContent = t().phFiltered(shown.length, PH.items.length);
+  $("phFilteredClear").title = t().phClearAll;
+  $("phIndexing").textContent = PH.indexing && PH.indexing.total > 0 ? t().phIndexing(PH.indexing.done, PH.indexing.total) : "";
+  PH.urls.forEach(u => URL.revokeObjectURL(u)); PH.urls = [];
+  const g = $("phGrid"); g.textContent = "";
+  if (!PH.items.length) { const d = document.createElement("div"); d.className = "note"; d.textContent = t().phEmpty; g.appendChild(d); }
+  shown.forEach(p => {
+    const tile = document.createElement("div");
+    tile.className = "phTile" + (p.rejected ? " rej" : "") + (PH.sel.has(p.key) ? " sel" : "");
+    tile.title = p.name;
+    const img = document.createElement("img"); img.loading = "lazy"; img.alt = "";
+    if (p.file) { const u = URL.createObjectURL(p.file); PH.urls.push(u); img.src = u; } else img.src = p.thumb;
+    tile.appendChild(img);
+    if (PH.selecting) { const tk = document.createElement("span"); tk.className = "tick"; tile.appendChild(tk); }
+    const m = document.createElement("div"); m.className = "marks";
+    const add = (txt, c) => { const s = document.createElement("span"); s.textContent = txt; if (c) s.style.color = c; m.appendChild(s); };
+    if (p.flagged) add("★", "var(--yellow)");
+    if (p.rejected) add("✕", "var(--red)");
+    if (p.src === "PC") add(t().phOnPc);
+    tile.appendChild(m);
+    phTileInput(tile, p);
+    g.appendChild(tile);
+  });
+  const hidden = [...PH.sel].filter(k => !shown.some(p => p.key === k)).length;
+  $("phSel").classList.toggle("hidden", !PH.selecting);
+  $("phSelCount").textContent = hidden ? t().phSelectedHidden(PH.sel.size, hidden) : t().phSelected(PH.sel.size);
+  ["phDl", "phDel", "phFlag", "phRej"].forEach(id => $(id).disabled = PH.sel.size === 0);
+  $("phCmpBtn").disabled = PH.sel.size < 2 || PH.sel.size > 4;
+  if (PH.panel) phPanel();
+}
+
+// Right-click or touch-and-hold starts choosing; then a click ticks. Otherwise a click opens the photo.
+function phTileInput(tile, p) {
+  let hold = null, held = false;
+  const startSel = () => { held = true; if (!PH.selecting) { PH.selecting = true; PH.sel = new Set([p.key]); } else phToggle(p.key); phRender(); };
+  tile.addEventListener("contextmenu", e => { e.preventDefault(); if (!held) startSel(); held = false; });
+  tile.addEventListener("pointerdown", e => { if (e.pointerType === "mouse") return; held = false; hold = setTimeout(startSel, 600); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => tile.addEventListener(ev, () => clearTimeout(hold)));
+  tile.addEventListener("click", () => {
+    if (held) { held = false; return; }
+    if (PH.selecting) { phToggle(p.key); phRender(); } else phOpenOne(p);
+  });
+}
+function phToggle(k) { if (PH.sel.has(k)) PH.sel.delete(k); else PH.sel.add(k); }
+function phOpenOne(p) {
+  const img = $("phViewImg");
+  if (p.file) { const u = URL.createObjectURL(p.file); PH.urls.push(u); img.src = u; $("phViewDl").removeAttribute("href"); }
+  else { img.src = p.full; $("phViewDl").href = p.full + "&download=1"; }
+  $("phViewName").textContent = p.name;
+  $("phView").style.display = "flex";
+}
+$("phViewClose").addEventListener("click", () => { $("phView").style.display = "none"; $("phViewImg").removeAttribute("src"); });
+$("phCmpClose").addEventListener("click", () => { $("phCmp").style.display = "none"; $("phCmpGrid").textContent = ""; });
+
+// ---- opening and closing ----
+function phOpen() { PH.open = true; $("photos").classList.remove("hidden"); phSetupPc().then(phLoad); }
+function phClose() { PH.open = false; PH.selecting = false; PH.sel.clear(); phShowPanel(false); $("photos").classList.add("hidden"); }
+$("photosBtn").addEventListener("click", phOpen);
+$("phClose").addEventListener("click", phClose);
+$("phReload").addEventListener("click", () => phSetupPc().then(phLoad));
+document.addEventListener("keydown", e => {
+  if (!PH.open || e.key !== "Escape") return;
+  if (PH.panel) phShowPanel(false); else if (PH.selecting) { PH.selecting = false; PH.sel.clear(); phRender(); } else phClose();
+});
+
+// ---- choosing several ----
+const phChosen = () => PH.items.filter(p => PH.sel.has(p.key));
+$("phSelAll").addEventListener("click", () => { phShown().forEach(p => PH.sel.add(p.key)); phRender(); });
+$("phSelNone").addEventListener("click", () => { PH.sel.clear(); phRender(); });
+$("phSelDone").addEventListener("click", () => { PH.selecting = false; PH.sel.clear(); phRender(); });
+$("phDl").addEventListener("click", async () => {
+  for (const p of phChosen().filter(p => p.src === "PHONE")) {
+    const a = document.createElement("a"); a.href = p.full + "&download=1"; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
+    await new Promise(r => setTimeout(r, 400));
+  }
+});
+async function phPost(path, body) {
+  const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => ({})) };
+}
+$("phDel").addEventListener("click", async () => {
+  const list = phChosen(), phone = list.filter(p => p.src === "PHONE"), pc = list.filter(p => p.src === "PC");
+  if (phone.length > PH_MAX) { toast(t().phTooMany(PH_MAX)); return; }
+  try {
+    if (phone.length && confirm(t().phConfirmPhone(phone.length))) {
+      const r = await phPost("/api/photos/delete", { ids: phone.map(p => p.id) });
+      if (r.status === 202) { toast(t().phAskedPhone); phone.forEach(p => PH.sel.delete(p.key)); setTimeout(phLoad, 4000); setTimeout(phLoad, 10000); }
+      else toast(t().phFailed);
+    }
+    if (pc.length && PH.dir && confirm(t().phConfirmPc(pc.length))) {
+      let n = 0;
+      for (const p of pc) { try { await PH.dir.removeEntry(p.fileName); n++; PH.sel.delete(p.key); } catch (e) {} }
+      toast(t().phPcDeleted(n)); await phSetupPc(); await phLoad();
+    }
+  } catch (e) { if (e.message !== "unpaired") toast(t().phFailed); }
+});
+async function phMark(field) {
+  const phone = phChosen().filter(p => p.src === "PHONE");
+  if (phone.length < phChosen().length) toast(t().phPhoneOnly);
+  if (!phone.length) return;
+  const all = phone.every(p => field === "flag" ? p.flagged : p.rejected);
+  try {
+    const r = await phPost("/api/photos/mark", { ids: phone.map(p => p.id), [field]: !all });
+    if (r.status === 202) toast(t().phAskedPhone); else if (r.status !== 200) toast(t().phFailed);
+    setTimeout(phLoad, r.status === 202 ? 4000 : 300);
+  } catch (e) { if (e.message !== "unpaired") toast(t().phFailed); }
+}
+$("phFlag").addEventListener("click", () => phMark("flag"));
+$("phRej").addEventListener("click", () => phMark("reject"));
+$("phCmpBtn").addEventListener("click", () => {
+  const list = phChosen();
+  if (list.length < 2 || list.length > 4) { toast(t().phCompareN); return; }
+  const g = $("phCmpGrid"); g.textContent = "";
+  const wide = innerWidth >= innerHeight;
+  g.style.gridTemplateColumns = list.length === 4 ? "1fr 1fr" : wide ? `repeat(${list.length}, 1fr)` : "1fr";
+  list.forEach(p => {
+    const img = document.createElement("img"); img.alt = "";
+    if (p.file) { const u = URL.createObjectURL(p.file); PH.urls.push(u); img.src = u; } else img.src = p.full;
+    g.appendChild(img);
+  });
+  $("phCmp").style.display = "flex";
+});
+
+// ---- the filter panel ----
+function phShowPanel(on) {
+  PH.panel = on;
+  $("phPanel").classList.toggle("open", on); $("phPanel").setAttribute("aria-hidden", on ? "false" : "true");
+  $("phScrim").style.display = on ? "block" : "none";
+  if (on) phPanel();
+}
+$("phFilterBtn").addEventListener("click", () => phShowPanel(true));
+$("phFiltered").addEventListener("click", e => { if (e.target.id !== "phFilteredClear") phShowPanel(true); });
+$("phFilteredClear").addEventListener("click", () => { phFilter = Object.assign(phEmptyFilter(), { sort: phFilter.sort }); phSaveFilter(); phRender(); });
+$("phPanelDone").addEventListener("click", () => phShowPanel(false));
+$("phScrim").addEventListener("click", () => phShowPanel(false));
+$("phClearAll").addEventListener("click", () => { phFilter = Object.assign(phEmptyFilter(), { sort: phFilter.sort }); phSaveFilter(); phRender(); });
+function phSet(change) { Object.assign(phFilter, change); phSaveFilter(); phRender(); }
+function phCounts(values) { const m = new Map(); values.forEach(v => { if (v != null) m.set(v, (m.get(v) || 0) + 1); }); return m; }
+function phPanel() {
+  const F = t().phF, f = phFilter, items = PH.items, body = $("phPanelBody");
+  $("phShowing").textContent = t().phShowing(phShown().length, items.length);
+  $("phClearAll").disabled = phActive(f) === 0;
+  const keepFocus = document.activeElement && document.activeElement.id === "phSearch";
+  body.textContent = "";
+  const sec = (key, title, active, fill, defOpen) => {
+    const d = document.createElement("div"); d.className = "phSec";
+    const h = document.createElement("h4"); h.textContent = title + (PH.openSec[key] ?? (defOpen || active) ? " ▾" : " ▸");
+    h.classList.toggle("on", !!active);
+    h.addEventListener("click", () => { PH.openSec[key] = !(PH.openSec[key] ?? (defOpen || active)); phPanel(); });
+    d.appendChild(h);
+    if (PH.openSec[key] ?? (defOpen || active)) fill(d);
+    body.appendChild(d);
+  };
+  const chips = (d, list, chosen, label, onPick, counts) => {
+    const c = document.createElement("div"); c.className = "phChips";
+    if (!list.length) { const n = document.createElement("span"); n.className = "note"; n.textContent = F.noneYet; c.appendChild(n); }
+    list.forEach(v => {
+      const b = document.createElement("button");
+      b.textContent = label(v) + (counts && counts.get(v) != null ? ` (${counts.get(v)})` : "");
+      b.classList.toggle("on", chosen(v)); b.addEventListener("click", () => onPick(v)); c.appendChild(b);
+    });
+    d.appendChild(c);
+  };
+  const multi = (key, v) => phSet({ [key]: f[key].includes(v) ? f[key].filter(x => x !== v) : f[key].concat([v]) });
+  const present = (counts, chosen, order) => { const s = new Set([...counts.keys(), ...chosen]); return order ? order.filter(v => s.has(v)) : [...s].sort((a, b) => String(a).localeCompare(String(b))); };
+  // 1. Search
+  sec("search", F.search, f.search.trim(), d => {
+    const i = document.createElement("input"); i.id = "phSearch"; i.placeholder = F.searchHint; i.value = f.search;
+    i.addEventListener("input", () => { f.search = i.value; phSaveFilter(); phRender(); });
+    d.appendChild(i);
+  }, true);
+  // 2. Date
+  sec("date", F.date, f.date, d => {
+    chips(d, ["TODAY", "WEEK", "MONTH", "CUSTOM"], v => f.date === v, v => ({ TODAY: F.today, WEEK: F.week, MONTH: F.month, CUSTOM: F.custom })[v],
+      v => phSet({ date: f.date === v ? null : v }));
+    if (f.date === "CUSTOM") {
+      const row = document.createElement("div"); row.className = "row";
+      [["from", F.custom.split("–")[0].trim()], ["to", F.custom.split("–")[1].trim()]].forEach(([k, l]) => {
+        const lab = document.createElement("label"); lab.textContent = l; const inp = document.createElement("input"); inp.type = "date";
+        inp.value = f[k] || ""; inp.addEventListener("change", () => phSet({ [k]: inp.value || null })); row.append(lab, inp);
+      });
+      d.appendChild(row);
+    }
+  });
+  // 3. Kind, 4. Marked
+  const KINDS = ["Single", "Burst", "Stack", "Lucky", "StarTrails", "Video", "Timelapse"];
+  const kc = phCounts(items.map(p => p.kind));
+  sec("kind", F.kind, f.kinds.length, d => chips(d, present(kc, f.kinds, KINDS), v => f.kinds.includes(v), v => F.kinds[v] || v, v => multi("kinds", v), kc), true);
+  const mc = phCounts(items.map(p => p.flagged ? "FLAGGED" : null).concat(items.map(p => p.rejected ? "REJECTED" : null),
+    items.map(p => !p.flagged && !p.rejected ? "UNMARKED" : null)));
+  sec("marked", F.marked, f.marks.length, d => chips(d, present(mc, f.marks, ["FLAGGED", "REJECTED", "UNMARKED"]), v => f.marks.includes(v),
+    v => ({ FLAGGED: F.flagged, REJECTED: F.rejected, UNMARKED: F.unmarked })[v], v => multi("marks", v), mc), true);
+  // 5. Setup
+  sec("setup", F.setup, f.sessions.length + f.framings.length + f.configs.length, d => {
+    [["sessions", "session", F.session], ["framings", "framing", F.framing], ["configs", "config", F.config]].forEach(([k, field, title]) => {
+      const c = phCounts(items.map(p => p[field])); const list = present(c, f[k]);
+      if (!list.length) return;
+      const s = document.createElement("div"); s.className = "note"; s.textContent = title; d.appendChild(s);
+      chips(d, list, v => f[k].includes(v), v => v, v => multi(k, v), c);
+    });
+  });
+  // 6. Exposure: two handles snapped to the values present
+  sec("exposure", F.exposure, f.shutter || f.iso || f.zoom, d => {
+    const rng = (k, title, values, text) => {
+      values = [...new Set(values.filter(v => v != null && isFinite(v)))].sort((a, b) => a - b);
+      if (values.length < 2) return;
+      const near = v => values.reduce((bi, x, i) => Math.abs(x - v) < Math.abs(values[bi] - v) ? i : bi, 0);
+      let lo = f[k] ? near(f[k][0]) : 0, hi = f[k] ? near(f[k][1]) : values.length - 1;
+      const box = document.createElement("div"); box.className = "phRange";
+      const lbl = document.createElement("div"); lbl.className = "lbl";
+      const a = document.createElement("span"); a.textContent = title; const b = document.createElement("span"); lbl.append(a, b);
+      const mk = v => { const i = document.createElement("input"); i.type = "range"; i.min = 0; i.max = values.length - 1; i.step = 1; i.value = v; return i; };
+      const r1 = mk(lo), r2 = mk(hi);
+      const show = () => b.textContent = `${text(values[Math.min(+r1.value, +r2.value)])} – ${text(values[Math.max(+r1.value, +r2.value)])}`;
+      const commit = () => { const x = Math.min(+r1.value, +r2.value), y = Math.max(+r1.value, +r2.value);
+        phSet({ [k]: x === 0 && y === values.length - 1 ? null : [values[x], values[y]] }); };
+      [r1, r2].forEach(r => { r.addEventListener("input", show); r.addEventListener("change", commit); });
+      show(); box.append(lbl, r1, r2); d.appendChild(box);
+    };
+    rng("shutter", F.shutter, items.map(p => p.exposureNs), shutterText);
+    rng("iso", F.iso, items.map(p => p.iso), v => String(Math.round(v)));
+    rng("zoom", F.zoom, items.map(p => p.zoom == null ? null : Math.round(p.zoom * 10) / 10), v => v.toFixed(1) + "×");
+  });
+  // 7. Location
+  const lc = phCounts(items.map(p => p.hasLocation ? "WITH" : "WITHOUT"));
+  sec("location", F.location, f.location.length || f.nearKm, d => {
+    chips(d, present(lc, f.location, ["WITH", "WITHOUT"]), v => f.location.includes(v), v => v === "WITH" ? F.withLoc : F.withoutLoc, v => multi("location", v), lc);
+    if (lc.get("WITH") || f.nearKm) chips(d, [1, 10], v => f.nearKm === v, v => v === 1 ? F.near1 : F.near10, v => phSet({ nearKm: f.nearKm === v ? null : v }));
+    if (!PH.hereKnown && f.nearKm) { const n = document.createElement("div"); n.className = "note"; n.textContent = F.hereUnknown; d.appendChild(n); }
+  });
+  // 8. Direction
+  const cc = phCounts(items.map(p => p.heading == null ? null : phCompass(p.heading))), tc = phCounts(items.map(p => p.elevation == null ? null : phTilt(p.elevation)));
+  sec("direction", F.direction, f.compass.length + f.tilt.length, d => {
+    chips(d, present(cc, f.compass, ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]), v => f.compass.includes(v), v => F.compass[v], v => multi("compass", v), cc);
+    if (tc.size || f.tilt.length) chips(d, present(tc, f.tilt, ["UP", "LEVEL", "DOWN"]), v => f.tilt.includes(v), v => ({ UP: F.up, LEVEL: F.level, DOWN: F.down })[v], v => multi("tilt", v), tc);
+    const s = items.filter(p => p.aimScope === true).length, ph = items.filter(p => p.aimScope === false).length;
+    if (s + ph) { const n = document.createElement("div"); n.className = "note"; n.textContent = F.aim(s, ph); d.appendChild(n); }
+  });
+  // 9. Other, Where, 10. Sort
+  const oc = phCounts(items.map(p => p.edited ? "EDITED" : null).concat(items.map(p => p.hasRaw ? "HAS_RAW" : null)));
+  sec("other", F.other, f.other.length, d => chips(d, present(oc, f.other, ["EDITED", "HAS_RAW"]), v => f.other.includes(v), v => v === "EDITED" ? F.edited : F.hasRaw, v => multi("other", v), oc));
+  const wc = phCounts(items.map(p => p.src));
+  if (wc.has("PC") || f.where.length) sec("where", F.where, f.where.length, d => chips(d, present(wc, f.where, ["PHONE", "PC"]), v => f.where.includes(v), v => v === "PC" ? F.onPc : F.onPhone, v => multi("where", v), wc), true);
+  sec("sort", F.sort, false, d => chips(d, ["NEWEST", "OLDEST"], v => f.sort === v, v => v === "NEWEST" ? F.newest : F.oldest, v => phSet({ sort: v })));
+  if (keepFocus && $("phSearch")) { const i = $("phSearch"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+
+// ---- this computer: "Also save each photo on this computer" (File System Access API) ----
+const phFsOk = typeof window.showDirectoryPicker === "function";
+function phDb() {
+  return new Promise((res, rej) => { const r = indexedDB.open("justscope-remote", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function phKv(key, value) {
+  const db = await phDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("kv", value === undefined ? "readonly" : "readwrite"), st = tx.objectStore("kv");
+    const r = value === undefined ? st.get(key) : st.put(value, key);
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function phSetupPc() {
+  $("phSaveOn").disabled = !phFsOk; $("phPickFolder").disabled = !phFsOk;
+  if (!phFsOk) { $("phFolderNote").textContent = t().phNoFsApi; PH.pcItems = []; return; }
+  $("phSaveOn").checked = localStorage.getItem("js-save-pc") === "1";
+  try { PH.dir = PH.dir || await phKv("folder"); } catch (e) { PH.dir = null; }
+  if (!PH.dir) { $("phFolderNote").textContent = ""; PH.pcItems = []; return; }
+  const perm = await PH.dir.queryPermission({ mode: "readwrite" });
+  $("phAllowAgain").classList.toggle("hidden", perm === "granted");
+  $("phFolderNote").textContent = t().phFolder(PH.dir.name);
+  PH.pcItems = perm === "granted" ? await phReadPc() : [];
+}
+$("phPickFolder").addEventListener("click", async () => {
+  try { PH.dir = await window.showDirectoryPicker({ id: "justscope", mode: "readwrite" }); await phKv("folder", PH.dir); await phSetupPc(); phLoad(); }
+  catch (e) { /* cancelled */ }
+});
+$("phAllowAgain").addEventListener("click", async () => {
+  if (PH.dir && await PH.dir.requestPermission({ mode: "readwrite" }) === "granted") { await phSetupPc(); phLoad(); }
+});
+$("phSaveOn").addEventListener("change", async () => {
+  const on = $("phSaveOn").checked;
+  localStorage.setItem("js-save-pc", on ? "1" : "0");
+  if (on) { localStorage.setItem("js-save-pc-since", String(Date.now())); if (!PH.dir) $("phPickFolder").click(); }
+});
+const phPcName = s => String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+// This folder's justScope photos: name, time from the name (else the file's), and the setup from the file's XMP.
+async function phReadPc() {
+  const out = [];
+  for await (const [name, h] of PH.dir.entries()) {
+    if (h.kind !== "file" || !/^justScope.*\.(jpe?g|dng)$/i.test(name)) continue;
+    const file = await h.getFile();
+    const base = name.replace(/\.[^.]+$/, ""), m = base.match(/^justScope_(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_(.*?)_?(\d{3,})$/);
+    const parts = m ? m[6].split("_").filter(Boolean) : [];
+    const mode = parts.length && /^(Single|Burst|Stack|Lucky|Video)$/.test(parts[parts.length - 1]) ? parts.pop() : null;
+    const p = { key: "c:" + name, src: "PC", file, fileName: name, name: base, raw: /\.dng$/i.test(name),
+      taken: m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : file.lastModified, kind: mode,
+      session: parts.length ? parts.join("_").replace(/-/g, " ") : null, flagged: false, rejected: false, edited: false, hasRaw: false };
+    if (!p.raw) Object.assign(p, await phXmp(file, p));
+    out.push(p);
+  }
+  return out;
+}
+async function phXmp(file, p) {
+  try {
+    const text = new TextDecoder("utf-8").decode(await file.slice(0, 512 * 1024).arrayBuffer());
+    const x = text.slice(text.indexOf("<x:xmpmeta"), text.indexOf("</x:xmpmeta>") + 12);
+    if (x.length < 20) return {};
+    const un = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+    const field = k => { const r = x.match(new RegExp(`<justscope:${k}>([\\s\\S]*?)</justscope:${k}>`)); return r ? un(r[1]) : null; };
+    const cap = x.match(/<dc:description>[\s\S]*?<rdf:li[^>]*>([\s\S]*?)<\/rdf:li>/);
+    const out = { text: cap ? un(cap[1]) : "" };
+    const setup = field("setup");
+    if (setup) {
+      const j = JSON.parse(setup);
+      out.framing = j.framing || null; out.config = j.configuration || null; if (j.sessionName) out.session = j.sessionName;
+      if (j.details) out.text += " \n " + Object.entries(j.details).map(([k, v]) => `${k}: ${v}`).join(" \n ");
+      if (j.record) out.text += " \n " + j.record;
+      if (j.settings && isFinite(j.settings.zoom)) out.zoom = j.settings.zoom;
+      if (j.starTrails) out.kind = "StarTrails";
+    }
+    const h = parseFloat(field("aimHeadingDeg")), e = parseFloat(field("aimElevationDeg")), src = field("aimSource");
+    if (isFinite(h)) out.heading = h; if (isFinite(e)) out.elevation = e; if (src) out.aimScope = src === "scope";
+    out.hasLocation = field("gpsHorizontalAccuracyM") != null;
+    return out;
+  } catch (e) { return {}; }
+}
+// New phone photos since the option was switched on are copied into the folder (once each).
+let phSaving = false;
+async function phAutoSave(phone) {
+  if (phSaving || !phFsOk || !PH.dir || localStorage.getItem("js-save-pc") !== "1") return;
+  if (await PH.dir.queryPermission({ mode: "readwrite" }) !== "granted") { $("phAllowAgain").classList.remove("hidden"); return; }
+  const since = +(localStorage.getItem("js-save-pc-since") || Date.now());
+  phSaving = true; let n = 0;
+  try {
+    const have = new Set();
+    for await (const [name, h] of PH.dir.entries()) if (h.kind === "file") have.add(name);
+    for (const p of phone.filter(p => p.taken >= since - 60000)) {
+      const name = phPcName(p.name) + (p.raw ? ".dng" : ".jpg");
+      if (have.has(name)) continue;
+      const r = await api(p.full); if (!r.ok) continue;
+      const w = await (await PH.dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(await r.blob()); await w.close(); n++;
+    }
+  } catch (e) { if (e.message !== "unpaired") toast(t().phFailed); }
+  phSaving = false;
+  if (n) { toast(t().phSavedPc(n)); PH.pcItems = await phReadPc(); PH.items = PH.items.filter(p => p.src === "PHONE").concat(PH.pcItems); phRender(); }
+}
+// While the option is on, the folder keeps up with the phone even when the Photos view is closed.
+setInterval(async () => {
+  if (!paired || PH.open || localStorage.getItem("js-save-pc") !== "1" || !PH.dir) return;
+  try { const r = await api("/api/photos"); if (r.ok) phAutoSave((await r.json()).photos.map(p => Object.assign({ full: "/api/photos/file?id=" + p.id }, p))); } catch (e) {}
+}, 15000);
+
+// Texts follow the phone's language like the rest of the page.
+const phBaseApplyTexts = applyTexts;
+applyTexts = function () { phBaseApplyTexts(); phRender(); };
+applyTexts();
+(async () => { if (phFsOk) { try { PH.dir = await phKv("folder"); } catch (e) {} } })();
 </script>
 </body>
 </html>
