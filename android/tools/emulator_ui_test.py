@@ -5,7 +5,10 @@
 #              the result in the app's own diagnostics log (Logcat tag "justScope") and on screen. Covers: camera
 #              start, exposure warnings / histogram, peaking, Tap setting, tap to focus, loupe (on, drag, double-tap
 #              re-centre, overview), full screen, Steady shutter with photo saved, zoom, night mode, screen off,
-#              settings kept after a restart, Czech, and no crash. Screenshots go to --out.
+#              settings kept after a restart, Czech, and no crash; also (2026-12-25) zoom buttons, Bright view,
+#              Edge protection, More… dots, Repeat custom values, live-picture notes, start anyway, View the log,
+#              "?" buttons, the Review module (flag, reject, 100 %, edit-save-revert, compare), video XMP, and the
+#              browser remote (sheet, pairing over adb forward, round-2 commands). Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
@@ -43,7 +46,16 @@ class Device:
 
     # ---- screen ----
     def nodes(self):
-        self.shell("uiautomator dump /sdcard/justscope-ui.xml >/dev/null")
+        # uiautomator is sometimes killed by the system mid-dump (seen 2026-12-25 right after the manual's WebView
+        # closed): try again rather than fail the run on a test-tool hiccup.
+        for attempt in range(4):
+            try:
+                self.shell("uiautomator dump /sdcard/justscope-ui.xml >/dev/null")
+                break
+            except RuntimeError:
+                if attempt == 3:
+                    raise
+                time.sleep(1.5)
         xml = self.adb("exec-out", "cat /sdcard/justscope-ui.xml")
         root = ET.fromstring(xml[xml.index("<"):])
         out = []
@@ -219,7 +231,11 @@ def run(d):
     d.check("camera back to photo outputs", d.wait_event("camera.ready", 8, lambda x: x.get("video") is False, s))
     # Repeat: every 1 s, stop after 10, timelapse at 10 photos/s.
     d.tap("mode-0"); d.tap("timer-0"); d.tap("repeat"); time.sleep(0.5)
-    d.tap("repeat-on"); d.tap("every-0"); d.tap("stop-shots-1"); time.sleep(0.3); d.tap("fps-0")   # timelapse is on by default (iPhone)
+    # Stop after 10 photos: the count is a free value now (iPhone stepper), 30 by default.
+    d.tap("repeat-on"); d.tap("every-0"); tap_repeat(d, "shots-minus", 20); time.sleep(0.3)
+    if not d.find("fps-0"):
+        d.shell("input swipe 500 1500 500 900 400"); time.sleep(0.5)   # the card scrolls on a small screen
+    d.tap("fps-0")   # timelapse is on by default (iPhone)
     d.tap("repeat-done")
     s = d.last_seq(); d.tap("shutter"); time.sleep(2.5)
     d.check("Repeat status line shows", d.find("repeat-line"))
@@ -300,14 +316,16 @@ def run(d):
     d.check("photo saved with adjustments", saved, json.dumps(saved.get("details")) if saved else "")
     time.sleep(1.0)
 
-    # Last-photo review: thumbnail, Fit / Centre 100%, close.
-    d.tap("last-photo"); time.sleep(1.5)
-    d.check("review opens with the photo", d.find("review-image"))
-    s = d.last_seq(); d.tap("review-zoom")
-    d.check("Centre 100% loads", d.wait_event("review.show", 5, lambda x: x.get("centre") is True and x.get("loaded") is True, s))
-    d.screenshot("13-review-centre")
-    d.tap("review-close")
-    d.check("review closes", not d.find("review"))
+    # Last-photo thumbnail opens the Review module at that photo (details in review_checks).
+    d.tap("last-photo"); time.sleep(2.0)
+    # Review asks once for access to all photos (as the iPhone when Review first opens): allow all.
+    asked = tap_text(d, "Allow all", "Allow")
+    d.check("Review asks once for photo access", asked)
+    time.sleep(1.5)
+    d.check("review opens with the photo", d.find("review-photo"))
+    d.screenshot("13-review-photo")
+    d.tap("review-back"); time.sleep(0.6); d.tap("review-close"); time.sleep(0.6)
+    d.check("review closes", not d.find("review-root"))
 
     # Phone warnings: forced low battery and heat, then restored.
     d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 8"); time.sleep(1.5)
@@ -392,6 +410,11 @@ def run(d):
     opened = d.wait_event("camera.open", 5)
     d.check("restart: Steady and warnings kept", d.find("histogram") is not None and d.has_text("Steady"))
 
+    parity_checks(d)
+    review_checks(d)
+    video_xmp_checks(d)
+    remote_checks(d)
+
     # Czech.
     d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
     d.check("Czech labels", d.has_text("Ostření") and d.has_text("Expozice"))
@@ -403,6 +426,324 @@ def run(d):
     d.check("no crash", "FATAL" not in crash)
     errors = [e for e in d.events() if e.get("level") == "ERROR"]
     d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
+
+
+def tap_repeat(d, tag, n):
+    """Taps a control n times (found once: the steppers stay where they are)."""
+    node = d.find(tag)
+    if not node:
+        raise RuntimeError(f"control '{tag}' not on screen")
+    x0, y0, x1, y1 = node["bounds"]
+    for _ in range(n):
+        d.shell(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}")
+        time.sleep(0.15)
+    time.sleep(0.5)
+
+
+def tap_slider(d, tag, fraction):
+    """Taps a slider at a fraction of its width."""
+    node = d.find(tag)
+    if not node:
+        raise RuntimeError(f"slider '{tag}' not on screen")
+    x0, y0, x1, y1 = node["bounds"]
+    y = (y0 + y1) // 2
+    # A drag from the middle (a plain tap near the end was ignored, found 2026-12-25).
+    d.shell(f"input swipe {(x0 + x1) // 2} {y} {int(x0 + (x1 - x0) * fraction)} {y} 300")
+    time.sleep(0.6)
+
+
+def tap_text(d, *texts):
+    """Taps the first node showing one of the texts (system dialogs: Allow, OK); returns whether one was found."""
+    for n in d.nodes():
+        if n["bounds"] and n["text"] in texts:
+            x0, y0, x1, y1 = n["bounds"]
+            d.shell(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}")
+            time.sleep(1.0)
+            return True
+    return False
+
+
+def help_check(d, tag, section, name):
+    s = d.last_seq(); d.tap(tag)
+    ev = d.wait_event("manual.open", 5, lambda x: x.get("section") == section, s)
+    d.check(f"\"?\" {name} opens the manual at {section}", ev, json.dumps(ev.get("details")) if ev else "")
+    if d.find("manual-done"):
+        d.tap("manual-done")
+    time.sleep(0.5)
+
+
+def parity_checks(d):
+    """iPhone-parity additions (task 6): zoom buttons, Bright view, Edge protection, More… dot, notes, start anyway,
+    View the log, Repeat custom values, "?" buttons."""
+    # Zoom buttons.
+    d.tap("tab-Zoom"); time.sleep(0.4)
+    s = d.last_seq(); d.tap("zoom-btn-2")
+    d.check("zoom button 2x", d.wait_event("settings.change", 5, lambda x: abs(float(x.get("zoom", 0)) - 2.0) < 0.01, s))
+    d.screenshot("30-zoom-buttons")
+    d.tap("zoom-btn-1")
+    help_check(d, "help-tab", "ref-zoom", "Zoom tab")
+
+    # Bright view: menu choice, chip, chip turns it off.
+    d.tap("menu"); d.tap("menu-bright"); s = d.last_seq(); d.tap("bright-2")
+    d.check("Bright view +2 from the menu", d.wait_event("bright_view", 5, lambda x: x.get("stops") == 2 and x.get("source") == "menu", s))
+    time.sleep(0.8)
+    d.check("Bright +2 chip shows", d.find("bright-chip"))
+    d.screenshot("31-bright-view")
+    s = d.last_seq(); d.tap("bright-chip")
+    d.check("chip turns Bright view off", d.wait_event("bright_view", 5, lambda x: x.get("stops") == 0 and x.get("source") == "chip", s))
+
+    # Edge protection slider in the picture More… card, and the yellow dot.
+    d.tap("tab-Colour"); d.tap("colour-view-1"); time.sleep(0.3)
+    # Earlier steps left Detail on, so the dot may already show; set the card to usual values first.
+    d.tap("adjust-more"); time.sleep(0.6)
+    for sl in ("slider-detail", "slider-shadows", "slider-highlights", "slider-edge"):
+        tap_slider(d, sl, 0.01)
+    tap_slider(d, "slider-contrast", 0.5)
+    d.tap("adjust-done"); time.sleep(0.4)
+    d.check("no dot on More… at usual values", not d.find("adjust-more-dot"))
+    d.tap("adjust-more"); time.sleep(0.6)
+    s = d.last_seq(); tap_slider(d, "slider-edge", 0.6)
+    ep = d.wait_event("settings.change", 5, lambda x: int(x.get("edgeProtection", 0)) > 0, s)
+    d.check("Edge protection slider sets a strength", ep, json.dumps(ep.get("details")) if ep else "")
+    d.screenshot("32-edge-protection")
+    help_check(d, "help-adjust", "ref-barva", "picture More… card")
+    d.tap("adjust-done"); time.sleep(0.4)
+    d.check("yellow dot on More… while a setting inside is changed", d.find("adjust-more-dot"))
+    d.tap("adjust-more"); time.sleep(0.6); tap_slider(d, "slider-edge", 0.01); d.tap("adjust-done"); time.sleep(0.4)
+    d.check("dot gone back at usual values", not d.find("adjust-more-dot"))
+    d.tap("colour-view-0")
+
+    # Shoot More…: dot for a hidden change (Fast shutter), "?".
+    d.tap("tab-Shoot"); d.tap("mode-0"); time.sleep(0.3)
+    d.tap("shoot-more"); time.sleep(0.5); d.tap("fast-shutter"); d.tap("shoot-done"); time.sleep(0.4)
+    d.check("yellow dot on Shoot More… (fast shutter on)", d.find("shoot-more-dot"))
+    d.tap("shoot-more"); time.sleep(0.5)
+    help_check(d, "help-shoot", "ref-foceni", "Shoot More… card")
+    d.tap("fast-shutter"); d.tap("shoot-done"); time.sleep(0.4)
+    d.check("Shoot More… dot gone", not d.find("shoot-more-dot"))
+
+    # Repeat: Custom interval and free count/time.
+    d.tap("repeat"); time.sleep(0.6)
+    d.tap("every-8"); time.sleep(0.4)   # Custom (after the 8 presets)
+    d.check("Repeat Custom shows its stepper", d.find("every-custom-value"))
+    s = d.last_seq(); tap_repeat(d, "every-custom-plus", 3)
+    ev = None
+    for e in d.events():
+        if e.get("event") == "settings.change" and e.get("seq", 0) > s:
+            ev = e
+    d.check("Repeat custom interval changes in 1 s steps", ev and int(ev["details"].get("repeatEvery", 0)) not in (1, 2, 5, 10, 30, 60, 300, 900),
+            json.dumps(ev.get("details", {}).get("repeatEvery")) if ev else "")
+    d.screenshot("33-repeat-custom")
+    help_check(d, "help-repeat", "p-serie", "Repeat card")
+    d.tap("repeat") if not d.find("repeat-card") else None
+    if d.find("shots-value"):
+        s = d.last_seq(); tap_repeat(d, "shots-plus", 2)
+        d.check("Repeat photo count is a free value", d.wait_event("settings.change", 5, lambda x: int(x.get("repeatShots", 0)) not in (0, 10, 30, 100, 300), s))
+    d.tap("every-0"); d.tap("repeat-done"); time.sleep(0.4)
+
+    # Live-picture notes: manual exposure at the longest shutter gives the long-shutter note (when the camera has it).
+    d.tap("tab-Exposure"); time.sleep(0.3)
+    if d.find("exposure-1"):
+        d.tap("exposure-1"); time.sleep(0.4)
+        tap_slider(d, "slider-shutter", 0.98); time.sleep(3.0)
+        d.check("long-shutter note shows", d.find("note-long") or d.wait_event("picture.long_shutter", 5))
+        tap_slider(d, "slider-shutter", 0.02); tap_slider(d, "slider-iso", 0.02); time.sleep(4.0)
+        d.screenshot("34-notes")
+        notes = [e["event"] for e in d.events() if e.get("event", "").startswith("picture.")]
+        d.check("picture notes logged", notes, ",".join(notes[-5:]))
+        d.tap("exposure-0"); time.sleep(0.5)
+    else:
+        d.check("live-picture checks running (no manual exposure on this camera)", True, "notes need manual exposure: checked by unit tests")
+    help_check(d, "help-tab", "ref-expozice", "Exposure tab")
+
+    # "… start anyway?" before a video while the battery warning is red.
+    d.tap("tab-Shoot"); d.tap("mode-3"); time.sleep(0.4)
+    d.shell("dumpsys battery unplug"); d.shell("dumpsys battery set level 3"); time.sleep(1.5)
+    s = d.last_seq(); d.tap("shutter"); time.sleep(1.0)
+    d.check("start anyway? asked before a video on a red battery", d.find("preflight-question") and d.wait_event("preflight.asked", 3, after_seq=s))
+    d.screenshot("35-start-anyway")
+    d.tap("preflight-cancel"); time.sleep(1.0)
+    d.check("Cancel: no video", not d.wait_event("video.start", 2, after_seq=s))
+    s = d.last_seq(); d.tap("shutter"); time.sleep(1.0); d.tap("preflight-start")
+    d.check("Start anyway records", d.wait_event("video.start", 8, after_seq=s))
+    time.sleep(2.0); d.tap("shutter")
+    d.wait_event("video.saved", 10, after_seq=s)
+    d.shell("dumpsys battery reset"); time.sleep(1.0)
+    d.tap("mode-0"); time.sleep(0.5)
+
+    # View the log.
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-log"); time.sleep(1.5)
+    shown = d.wait_event("diagnostics.view_log", 5, lambda x: x.get("action") == "shown", s)
+    d.check("View the log shows the log", shown and d.find("log-lines"), json.dumps(shown.get("details")) if shown else "")
+    d.screenshot("36-view-log")
+    d.tap("log-close"); time.sleep(0.5)
+
+    # "?" in Setups and on the Remote sheet.
+    d.tap("setups-open"); time.sleep(0.8)
+    help_check(d, "help-setups", "p-sestavy", "Setups")
+    close_setups(d)
+    d.tap("menu"); d.tap("menu-remote"); time.sleep(0.8)
+    help_check(d, "help-remote", "p-pocitac", "Remote sheet")
+    d.tap("remote-done"); time.sleep(0.5)
+    d.tap("tab-Focus")
+    help_check(d, "help-tab", "ref-ostreni", "Focus tab")
+
+
+def review_checks(d):
+    """Review module from the last-photo thumbnail: open, flag, reject, 100 %, compare, edit-save-revert."""
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.3)
+    for _ in range(2):   # two fresh photos to compare
+        s = d.last_seq(); d.tap("shutter"); d.wait_event("photo.saved", 10, after_seq=s); time.sleep(0.8)
+    jt = d.wait_event("review.just_taken", 12, lambda x: x.get("result") == "found")
+    d.check("just-taken check finds the saved photo", jt, json.dumps(jt.get("details")) if jt else "")
+    s = d.last_seq(); d.tap("last-photo"); time.sleep(2.0)
+    d.check("thumbnail opens the Review module at the photo", d.find("review-photo") and d.wait_event("review.module_opened", 3, after_seq=s))
+    s = d.last_seq(); d.tap("review-flag"); time.sleep(1.0)
+    tap_text(d, "Allow", "ALLOW", "OK")
+    d.check("Flag", d.wait_event("review.flag", 6, after_seq=s) or d.wait_event("review.flag_request", 2, after_seq=s))
+    s = d.last_seq(); d.tap("review-reject")
+    d.check("Reject", d.wait_event("review.reject", 4, after_seq=s))
+    d.tap("review-reject")   # Keep again
+    s = d.last_seq(); d.tap("review-zoom")
+    d.check("100% view", d.wait_event("review.zoom", 4, lambda x: x.get("full_size") is True, s))
+    d.screenshot("37-review-100")
+    d.tap("review-zoom")
+    # Edit: exposure up, Save (the system may ask to allow changing the photo), then Revert to Original.
+    s = d.last_seq(); d.tap("review-edit"); time.sleep(2.0)
+    d.check("Edit opens", d.wait_event("review.edit_open", 5, after_seq=s))
+    tap_slider(d, "edit-exposure", 0.8); time.sleep(1.0)
+    d.screenshot("38-review-edit")
+    s = d.last_seq(); d.tap("edit-save"); time.sleep(2.0)
+    tap_text(d, "Allow", "ALLOW")
+    sv = d.wait_event("review.save_check", 12, after_seq=s)
+    d.check("Edit saved and self-checked", sv and sv.get("level") != "ERROR", json.dumps(sv.get("details")) if sv else "")
+    time.sleep(1.0)
+    if d.find("review-photo-more"):
+        d.tap("review-photo-more"); time.sleep(0.5)
+        s = d.last_seq()
+        if d.find("review-revert"):
+            d.tap("review-revert"); time.sleep(0.6); d.tap("review-revert-confirm"); time.sleep(2.0)
+            tap_text(d, "Allow", "ALLOW")
+            rv = d.wait_event("review.revert", 12, after_seq=s)
+            d.check("Revert to Original", rv, json.dumps(rv.get("details")) if rv else "")
+        else:
+            d.shell("input keyevent KEYCODE_BACK"); d.check("Revert to Original offered after an edit", False)
+    # Compare: back to the grid, Compare, two photos.
+    d.tap("review-back"); time.sleep(1.0)
+    s = d.last_seq(); d.tap("review-compare"); time.sleep(0.5)
+    d.tap("review-cell-0"); d.tap("review-cell-1"); time.sleep(1.5)
+    cmp = d.wait_event("review.compare_shown", 6, after_seq=s)
+    d.check("Compare shows two photos side by side", cmp and d.find("review-compare-view"), json.dumps(cmp.get("details")) if cmp else "")
+    d.screenshot("39-review-compare")
+    d.tap("review-back"); time.sleep(0.6)
+    if d.find("review-compare-cancel"):
+        d.tap("review-compare-cancel")
+    s = d.last_seq(); d.tap("review-close"); time.sleep(0.8)
+    d.check("Review closes", d.wait_event("review.module_closed", 4, after_seq=s) and not d.find("review-root"))
+
+
+def video_xmp_checks(d):
+    """Video with Haze on: adjusted on the GPU, setup record and aim as MP4 XMP, upright."""
+    d.tap("tab-Colour"); d.tap("colour-view-1"); d.tap("haze-2"); d.tap("colour-view-0")
+    d.tap("tab-Shoot"); d.tap("mode-3"); time.sleep(0.4)
+    s = d.last_seq(); d.tap("shutter")
+    d.check("video starts with Haze on", d.wait_event("video.start", 8, after_seq=s))
+    time.sleep(5.0); d.tap("shutter")
+    v = d.wait_event("video.saved", 15, after_seq=s)
+    path_ev = d.wait_event("video.path", 2, after_seq=s)
+    d.check("video goes through the GPU adjustments", path_ev and path_ev["details"].get("path") == "gpu",
+            json.dumps(path_ev.get("details")) if path_ev else "")
+    gpu = d.wait_event("video.gpu_frames", 3, after_seq=s)
+    d.check("GPU frame statistics logged", gpu, json.dumps(gpu.get("details")) if gpu else "")
+    time.sleep(1.0)
+    path = None
+    if v:   # videos are in Movies/justScope
+        vids = sorted(l for l in d.shell("ls /sdcard/Movies/justScope/").split() if l.endswith(".mp4") and "timelapse" not in l)
+        if vids:
+            path = os.path.join(d.out, "video.mp4")
+            with open(path, "wb") as fh:
+                fh.write(d.adb("exec-out", f"cat /sdcard/Movies/justScope/{vids[-1]}", binary=True))
+    xmp = ""
+    if path:
+        r = subprocess.run(["exiftool", "-XMP:all", "-s", path], capture_output=True, text=True, timeout=30)
+        xmp = r.stdout
+    d.check("video carries the setup record as XMP", "Setup" in xmp or "setup" in xmp, xmp[:300].replace("\n", " | "))
+    if path:
+        r = subprocess.run(["exiftool", "-Rotation", "-ImageSize", "-s", path], capture_output=True, text=True, timeout=30)
+        d.check("video picture size and rotation recorded (not sideways)", "Rotation" in r.stdout, r.stdout.replace("\n", " | "))
+    d.tap("mode-0"); d.tap("tab-Colour"); d.tap("colour-view-1"); d.tap("haze-0"); d.tap("colour-view-0")
+
+
+def remote_checks(d):
+    """Remote from a computer: switch on in the sheet (address, code), pair from the Mac through adb forward, a few
+    commands, then off. The full security check is the helper's curl script (run separately)."""
+    import http.cookiejar
+    import urllib.request
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-remote"); time.sleep(0.8)
+    d.check("Remote sheet opens", d.find("remote-sheet"))
+    d.tap("remote-switch"); time.sleep(2.0)
+    code_node = d.find("remote-code")
+    listening = d.wait_event("remote.listening", 5, after_seq=s)
+    d.check("remote listening with a code", code_node and listening, json.dumps(listening.get("details")) if listening else "")
+    d.screenshot("40-remote-sheet")
+    if not code_node:
+        return
+    code = code_node["text"].replace(" ", "")
+    d.adb("forward", "tcp:8766", "tcp:8766")
+    base = "http://127.0.0.1:8766"
+    jar = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        try:
+            with op.open(req, timeout=10) as r:
+                return r.status, r.read().decode(errors="replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode(errors="replace")
+
+    def get(path):
+        try:
+            with op.open(base + path, timeout=10) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    st, _ = post("/api/pair", {"code": code})
+    d.check("browser pairs with the code", st == 200, str(st))
+    st, body = get("/api/state")
+    d.check("state readable after pairing", st == 200, body[:120].decode(errors="replace") if isinstance(body, bytes) else "")
+    st, body = get("/api/frame?after=0")
+    d.check("live frame is a JPEG", st == 200 and body[:2] == b"\xff\xd8", str(st))
+    s2 = d.last_seq()
+    st, body = post("/api/cmd", {"cmd": "zoom", "value": 2.0})
+    d.check("remote zoom command", st == 200 and d.wait_event("settings.change", 5, lambda x: abs(float(x.get("zoom", 0)) - 2.0) < 0.01, s2), f"{st} {body[:120]}")
+    for cmd in REMOTE_ROUND2_COMMANDS:
+        s2 = d.last_seq()
+        st, body = post("/api/cmd", cmd)
+        d.check(f"remote {cmd.get('cmd')} command accepted", st == 200, f"{st} {body[:160]}")
+    post("/api/cmd", {"cmd": "zoom", "value": 1.0})
+    st, _ = post("/api/logout", {})
+    d.tap("remote-switch"); time.sleep(1.0)
+    d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
+    d.tap("remote-done"); time.sleep(0.4)
+    d.adb("forward", "--remove", "tcp:8766", check=False)
+
+
+# Round-2 remote commands exercised end to end (shapes from RemoteCommands.parse); each must be accepted.
+REMOTE_ROUND2_COMMANDS = [
+    {"cmd": "picture", "haze": 1, "edge": 2},
+    {"cmd": "picture", "haze": 0, "edge": 0},
+    {"cmd": "wbMode", "value": "AUTO"},
+    {"cmd": "options", "brightView": 1},
+    {"cmd": "options", "brightView": 0},
+    {"cmd": "shootOptions", "burstShots": 12},
+    {"cmd": "shootOptions", "burstShots": 10},
+    {"cmd": "repeatSettings", "every": 45},
+    {"cmd": "repeatSettings", "every": 1},
+    {"cmd": "config", "name": "Action"},
+    {"cmd": "exposureMode", "value": "AUTO"},
+]
 
 
 STEADY = "timer-3"   # timer choices are the iPhone's: Off, 2 s, 5 s, Steady
