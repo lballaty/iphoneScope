@@ -259,8 +259,8 @@ exactly the part that explains them.</p>
   <li>On the <span class="ui">Shoot</span> tab, set the <span class="ui">Timer</span> to <span class="ui">Steady</span>.
       <span class="why">Why: after you press, the app waits until the scope stops shaking, then takes the photo.</span></li>
   <li><b>Take the photo:</b> press a <b>volume button</b> or tap the shutter.</li>
-  <li><b>Check it:</b> tap the small picture right of the shutter and choose <span class="ui">Centre 100%</span>. You see
-      the middle of the photo at its real size, where sharpness shows best.</li>
+  <li><b>Check it:</b> tap the small picture right of the shutter and choose <span class="ui">100%</span>. You see
+      the photo at its real size (the middle first), where sharpness shows best.</li>
 </ol>
 <div class="tip">If the photo is too bright or too dark, move the <span class="ui">EV</span> slider on the
 <span class="ui">Exposure</span> tab (right = brighter). <span class="ui">EV 0</span> puts it back.</div>
@@ -389,8 +389,8 @@ where you are aiming in the dark. It doesn't change the photos.</p>
 <p>Focusing with the scope's knob is the most precise, but on a small screen it is hard to tell when it is at its best.
 <span class="ui">Scope focus</span> guides you.</p>
 <ol>
-  <li>On the <span class="ui">Focus</span> tab, tap <span class="ui">Start</span> by <span class="ui">Scope focus</span>.
-      The app holds the phone's own focus so it doesn't change.</li>
+  <li>On the <span class="ui">Focus</span> tab, tap <span class="ui">Scope focus</span> (on the iPhone:
+      <span class="ui">Start</span> by <span class="ui">Scope focus</span>). The app holds the phone's own focus so it doesn't change.</li>
   <li>Turn the scope's knob slowly. A bar shows the sharpness, a mark the best so far, and a hint says:
       <b>"Sharper – keep turning"</b>, <b>"Past best – turn back"</b>, <b>"At best – stop here"</b>.</li>
   <li>With <span class="ui">Sound</span> on, a tone rises with sharpness; with <span class="ui">Haptic</span> the phone
@@ -456,8 +456,8 @@ and the angle are still recorded.</div>
 <h3>3.12 Check sharpness and pick the best photos</h3>
 <ol>
   <li>Tap the small picture of the last photo right of the shutter.</li>
-  <li><span class="ui">Whole photo</span> / <span class="ui">Fit</span> shows the whole photo, <span class="ui">Centre
-      100%</span> its middle at real size (drag to look around). That is where you see whether it is really sharp.</li>
+  <li><span class="ui">100%</span> shows the photo at its real size (drag to look around), <span class="ui">Fit</span>
+      the whole photo again. At 100% you see whether it is really sharp.</li>
   <li><b>Review</b> (browsing all photos): go through the photos, <span class="ui">Flag</span> the good ones,
       <span class="ui">Reject</span> the bad ones and finally <span class="ui">Delete rejected</span>.
       <span class="ui">Compare</span> shows two photos side by side. <span class="ui">Edit</span>: crop, straighten,
@@ -485,7 +485,8 @@ and iPhone can't talk to each other). Instead you can control the Pixel <b>from 
 <section id="p-pocitac">
 <h3>3.14 Control the camera from a computer (Windows 11) <span class="badge a">Android</span></h3>
 <p>On a computer you see the live picture from the Pixel on the scope and can control it: focus by clicking the picture,
-take photos, zoom, change the mode and timer, start a video, Repeat or the motion trigger. You never touch the phone.
+take photos, zoom, change the mode and timer, start a video, Repeat or the motion trigger, set exposure (also by hand: ISO
+and shutter), white balance, the picture adjustments, Setups and the More… options. You never touch the phone.
 Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrome). It also works from a tablet or a Mac.</p>
 <ol>
   <li><b>The phone and the computer must be on the same Wi-Fi network</b> (at home they usually are). A guest network often
@@ -502,10 +503,18 @@ Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrom
 </ol>
 <div class="note"><b>What you may see the first time:</b>
 <ul>
-  <li>Edge shows <b>"Not secure"</b> by the address. That is expected: the connection goes only over your home Wi-Fi from the
-      computer to the phone and is not encrypted (https). That is why the page shows nothing sensitive, not even location.</li>
-  <li>Windows doesn't ask anything when a browser opens the page. If the page doesn't load, check that both are on the same
-      Wi-Fi and that the remote is turned on in the phone (the address can change after the Wi-Fi reconnects).</li>
+  <li>Edge or Chrome shows <b>"Not secure"</b> by the address. That is expected: the connection goes only over your home
+      Wi-Fi from the computer to the phone and is not encrypted (https). That is why the page shows nothing sensitive, not
+      even location.</li>
+  <li>The computer and the phone must be on <b>the same Wi-Fi network</b>. Guest networks and hotel or café Wi-Fi often keep
+      devices apart (and may block this); use your home network or the phone's own hotspot.</li>
+  <li>If Windows asks whether the network is <b>public or private</b>, choose <b>Private</b> for your home network. You can
+      change it later: <span class="ui">Settings › Network &amp; internet › Wi-Fi › your network › Network profile type ›
+      Private network</span>.</li>
+  <li><b>The firewall won't ask anything</b>: nothing is installed on the computer, the browser only opens a page.</li>
+  <li>Type the address <b>exactly</b> as the phone shows it: it starts with <b>http://</b> and ends with <b>:8766</b>. If the
+      browser changes it to <b>https://</b> and the page doesn't load, type it again with http://. If the page still doesn't
+      load, check that the remote is turned on in the phone (the address can change after the Wi-Fi reconnects).</li>
   <li>Only <b>one computer</b> can connect at a time; the phone shows which. Another computer sees that the remote is in use.</li>
 </ul></div>
 <p class="small">Not yet tried on a real Windows 11 computer (only in a browser on a Mac); your experience will help.</p>
