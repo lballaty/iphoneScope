@@ -23,12 +23,12 @@
 
     <string name="about_revision">Revize %1$s</string>
     <string name="about_revision_unknown">neznámá</string>
-    <string name="about_quote">Při hlášení problému uveďte verzi a revizi. Odeslání diagnostiky je obsahuje.</string>
+    <string name="about_quote">Při hlášení problému uveďte verzi a revizi. Odeslat diagnostiku je přikládá.</string>
     <string name="release_notes">Poznámky k verzím</string>
     <string name="release_notes_none">Poznámky k verzím nejsou k dispozici.</string>
 
     <string name="power_saver">Úspora energie v terénu</string>
-    <string name="power_auto">Automatická úspora energie od</string>
+    <string name="power_auto">Automatická úspora energie při</string>
     <string name="power_percent">%1$d %%</string>
     <string name="power_chip">Úspora energie</string>
 </resources>
