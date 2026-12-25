@@ -1,0 +1,22 @@
+justScope pro Android – instalace (pro testera)
+================================================
+
+V této složce:
+  justScope-android-VERZE.apk   aplikace (instaluje se do telefonu)
+  Navod-cs.html / Navod-cs.pdf  návod česky (otevřete dvojklikem na počítači; v telefonu je i v aplikaci: ⋯ → Návod)
+  Manual-en.html / Manual-en.pdf návod anglicky
+
+Jak aplikaci dostat do telefonu Pixel
+-------------------------------------
+1. Pošlete si soubor justScope-android-….apk do telefonu (e-mailem sami sobě, přes WhatsApp, nebo kabelem do složky
+   Stažené soubory).
+2. V telefonu klepněte na soubor.
+3. Telefon se zeptá, zda smí instalovat aplikace z tohoto zdroje. Klepněte na „Nastavení“, zapněte „Povolit z tohoto
+   zdroje“, vraťte se zpět a klepněte na „Instalovat“.
+4. Když se objeví Google Play Protect („aplikace není známá“), klepněte na „Další informace“ a „Přesto nainstalovat“.
+5. Otevřete justScope a povolte fotoaparát.
+
+Nová verze se instaluje stejně, přes tu starou; nastavení a fotky zůstanou.
+
+Po testování: v aplikaci ⋯ → Odeslat diagnostiku a pošlete zpět. Pomůže to opravit chyby a nastavit přesné
+parametry fotoaparátu vašeho Pixelu.

@@ -1,0 +1,489 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/RemoteBridge.kt
+// Description: Connects the browser remote to the camera through CameraController's public methods only, the same
+//              ones the phone's own buttons call (shutter, updateSettings, tapToFocus, afCentre, allAuto, nudgeFocus,
+//              setAeLock, unlockTap, cancelTimer, loadConfig, useFraming). Every command runs on the main thread, as
+//              a button press does, and is logged with its source ("remote: Edge on Windows", as the iPhone logs
+//              "asked by remote"); framing and configuration names are never logged (only found/not found and the
+//              index). Controls this camera lacks (manual exposure, manual white balance, RAW, …) are refused with
+//              NOT_AVAILABLE, as the phone hides them.
+//              state() is what the page shows: settings, locks, readout, manual exposure and white balance, picture
+//              adjustments, Shoot More…, screen options, Repeat, trigger, Setups names, warnings, REC, messages, the
+//              phone's choice lists, and the number of the last photo taken while the remote is on. It carries no
+//              file paths, device ids or locations (the page is plain HTTP on the local network). It also keeps the
+//              remote's live picture in step with the phone's Enhanced view (RemoteFrames.adjustments).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class RemoteBridge(private val controller: CameraController, private val frames: RemoteFrames,
+                   private val seenFrameOn: () -> Boolean = { false }) {
+    private val main = Handler(Looper.getMainLooper())
+
+    // The last photo the remote may fetch: only one taken since the remote was switched on.
+    private var photoBaseline: android.net.Uri? = null
+    private var photoCurrent: android.net.Uri? = null
+    private var photoNumber = 0
+
+    /** Remote switched on: photos taken before now are never served. */
+    @Synchronized fun startSession() {
+        photoBaseline = controller.state.value.lastPhoto
+        photoCurrent = null
+        photoNumber = 0
+    }
+
+    /** The last photo taken in this remote session, with its number (1, 2, …), or null. */
+    @Synchronized fun sessionPhoto(): Pair<Int, android.net.Uri>? {
+        val uri = controller.state.value.lastPhoto ?: return null
+        if (uri == photoBaseline) return null
+        if (uri != photoCurrent) { photoCurrent = uri; photoNumber++ }
+        return photoNumber to uri
+    }
+
+    private fun running(ui: CameraUiState) = ui.recordingSince != null || ui.repeatStatus != null || ui.astroRunning
+
+    /**
+     * Runs [cmd] on the main thread and waits (at most 2 s) for it to be handed to the camera. Throws CommandError
+     * when the camera cannot do it now (no camera yet, control not on this phone, Repeat in Video mode, …).
+     */
+    fun apply(cmd: RemoteCommand, source: String) {
+        DiagnosticsLog.info("remote.command", mapOf("command" to cmd.logName(), "source" to source) + details(cmd))
+        var error: Throwable? = null
+        val done = CountDownLatch(1)
+        main.post {
+            try { run(cmd, source) } catch (e: Throwable) { error = e } finally { done.countDown() }
+        }
+        if (!done.await(2, TimeUnit.SECONDS)) throw CommandError("TIMEOUT", "the app did not answer in time")
+        error?.let { e ->
+            if (e is CommandError) {
+                DiagnosticsLog.info("remote.command_refused", mapOf("command" to cmd.logName(), "code" to e.code, "source" to source))
+                throw e
+            }
+            val ref = DiagnosticsLog.error("remote.command_failed", mapOf("code" to "REMOTE_COMMAND_FAILED", "command" to cmd.logName(),
+                "source" to source), e)
+            throw CommandError("FAILED", "failed (ref $ref)")
+        }
+    }
+
+    /** Values worth logging (numbers and choices only; never text from the browser). */
+    private fun details(cmd: RemoteCommand): Map<String, Any?> = when (cmd) {
+        is RemoteCommand.Shutter -> mapOf("expectRunning" to cmd.expectRunning, "seenSeq" to cmd.seenSeq, "shownForMs" to cmd.shownForMs)
+        is RemoteCommand.Mode -> mapOf("value" to cmd.mode.name)
+        is RemoteCommand.Timer -> mapOf("value" to cmd.seconds)
+        is RemoteCommand.Zoom -> mapOf("value" to cmd.value)
+        is RemoteCommand.FocusStep -> mapOf("value" to cmd.direction)
+        is RemoteCommand.FocusPosition -> mapOf("value" to cmd.position)
+        is RemoteCommand.Tap -> mapOf("x" to cmd.u, "y" to cmd.v, "region" to cmd.region.header())
+        is RemoteCommand.Ev -> mapOf("value" to cmd.index)
+        is RemoteCommand.AeLock -> mapOf("value" to cmd.locked)
+        is RemoteCommand.WbLock -> mapOf("value" to cmd.locked)
+        is RemoteCommand.RepeatRun -> mapOf("start" to cmd.start)
+        is RemoteCommand.RepeatSettings -> mapOf("every" to cmd.every, "shots" to cmd.shots, "minutes" to cmd.minutes,
+            "battery" to cmd.battery, "timelapse" to cmd.timelapse, "trails" to cmd.trails, "on" to cmd.on, "fps" to cmd.fps)
+        is RemoteCommand.Trigger -> mapOf("value" to cmd.sensitivity.name)
+        is RemoteCommand.Armed -> mapOf("value" to cmd.armed)
+        is RemoteCommand.Loupe -> mapOf("on" to cmd.on, "x" to cmd.x, "y" to cmd.y)
+        is RemoteCommand.Exposure -> mapOf("value" to cmd.mode.name)
+        is RemoteCommand.Iso -> mapOf("value" to cmd.iso)
+        is RemoteCommand.ExposureTime -> mapOf("value" to cmd.ns)
+        is RemoteCommand.Slowest -> mapOf("value" to cmd.ns)
+        is RemoteCommand.WbMode -> mapOf("value" to cmd.mode.name)
+        is RemoteCommand.WbTemp -> mapOf("value" to cmd.kelvin)
+        is RemoteCommand.WbTint -> mapOf("value" to cmd.tint)
+        is RemoteCommand.Picture -> mapOf("haze" to cmd.haze, "detail" to cmd.detail, "edge" to cmd.edge, "contrast" to cmd.contrast,
+            "shadows" to cmd.shadows, "highlights" to cmd.highlights, "enhanced" to cmd.enhanced).filterValues { it != null }
+        is RemoteCommand.ShootOptions -> mapOf("burstShots" to cmd.burstShots, "burstKeep" to cmd.burstKeep, "stackFrames" to cmd.stackFrames,
+            "luckyTarget" to cmd.luckyTarget?.name, "raw" to cmd.raw, "videoStabilization" to cmd.videoStabilization,
+            "fastShutter" to cmd.fastShutter, "highSpeedBurst" to cmd.highSpeedBurst, "preCapture" to cmd.preCapture).filterValues { it != null }
+        is RemoteCommand.Options -> mapOf("peaking" to cmd.peaking, "exposureWarnings" to cmd.exposureWarnings, "nightMode" to cmd.nightMode,
+            "tapMode" to cmd.tapMode?.name, "screenOff" to cmd.screenOff, "brightView" to cmd.brightView,
+            "powerSaver" to cmd.powerSaver, "powerThreshold" to cmd.powerThreshold).filterValues { it != null }
+        // Framing and configuration names are user text: only found/not found and the index are logged (in run()).
+        is RemoteCommand.UseFraming, is RemoteCommand.LoadConfig -> emptyMap()
+        else -> emptyMap()
+    }
+
+    /** Keeps the remote's live picture in step with the phone's Enhanced view (cheap: called with each state). */
+    private fun syncFrameLook(s: CameraSettings) {
+        frames.adjustments = if (s.enhancedView && !s.adjustments.isNeutral) s.adjustments else null
+    }
+
+    /** A press that starts an immediate photo (no timer, not video, camera free): only then is the seen frame saved. */
+    private fun seenFrameApplies(ui: CameraUiState): Boolean =
+        ui.ready && !ui.capturing && ui.progress == null && ui.settings.timerSeconds == 0 && ui.settings.shootMode != ShootMode.VIDEO &&
+            !ui.scopeFocusOn
+
+    private fun saveSeenFrame(seq: Long, shownForMs: Long?) {
+        val e = frames.seen.find(seq)
+        if (e == null) {
+            DiagnosticsLog.info("remote.seen_frame_missing", mapOf("seq" to seq, "shownForMs" to shownForMs, "why" to "frame number no longer known"))
+            return
+        }
+        controller.saveSeenFrame(seq, e.sensorNs, e.capturedMs, shownForMs)
+    }
+
+    private fun run(cmd: RemoteCommand, source: String) {
+        val c = controller
+        val ui = c.state.value
+        val caps = ui.caps
+        fun needCamera() = caps ?: throw CommandError("NO_CAMERA", "the camera is not open")
+        when (cmd) {
+            is RemoteCommand.Shutter -> {
+                needCamera()
+                val isRunning = running(ui)
+                if (cmd.expectRunning != null && cmd.expectRunning != isRunning) return   // stale click: already done
+                // As the phone's own shutter button: during a countdown or the Steady wait, a press cancels it.
+                if (ui.countdown != null || ui.waitingSteady) { c.cancelTimer(); return }
+                // "Also save the frame seen on the remote": before the shot, which may empty the live-frame ring.
+                if (seenFrameOn() && cmd.seenSeq != null && !isRunning && seenFrameApplies(ui)) saveSeenFrame(cmd.seenSeq, cmd.shownForMs)
+                c.shutter(source)
+            }
+            RemoteCommand.CancelTimer -> c.cancelTimer()
+            is RemoteCommand.Mode -> c.updateSettings { it.copy(shootMode = cmd.mode) }
+            is RemoteCommand.Timer -> c.updateSettings { it.copy(timerSeconds = cmd.seconds) }
+            is RemoteCommand.Zoom -> c.updateSettings { it.copy(zoom = cmd.value) }   // the camera clamps to its range
+            is RemoteCommand.FocusStep -> {
+                if (!needCamera().manualFocus) throw CommandError("NOT_AVAILABLE", "this camera has no manual focus")
+                // The phone's steps: 1/400 of the focus range; − = nearer (more diopters).
+                val step = caps!!.minFocusDiopters / 400f
+                c.nudgeFocus(if (cmd.direction < 0) step else -step)
+            }
+            RemoteCommand.FocusInfinity -> {
+                if (!needCamera().manualFocus) throw CommandError("NOT_AVAILABLE", "this camera has no manual focus")
+                c.nudgeFocus(null, infinity = true)
+            }
+            is RemoteCommand.FocusPosition -> {
+                val k = needCamera()
+                if (!k.manualFocus) throw CommandError("NOT_AVAILABLE", "this camera has no manual focus")
+                // The phone's square-root slider: fine steps near infinity.
+                c.updateSettings { it.copy(focusMode = FocusMode.MANUAL, focusDiopters = cmd.position * cmd.position * k.minFocusDiopters) }
+            }
+            RemoteCommand.AfCentre -> { needCamera(); c.afCentre() }
+            // With no ring seen the phone says so (its message reaches the page's banner) and logs it.
+            RemoteCommand.FitZoomToEyepiece -> { needCamera(); c.fitToEyepiece("remote") }
+            RemoteCommand.AllAuto -> c.allAuto()
+            RemoteCommand.Unlock -> c.unlockTap()
+            is RemoteCommand.Tap -> {
+                needCamera()
+                val (x, y) = RemoteGeometry.toPicture(cmd.u, cmd.v, cmd.region)
+                c.tapToFocus(x, y)
+            }
+            is RemoteCommand.Ev -> {
+                val k = needCamera()
+                if (k.evMax <= k.evMin) throw CommandError("NOT_AVAILABLE", "this camera has no exposure compensation")
+                c.updateSettings { it.copy(evIndex = cmd.index.coerceIn(k.evMin, k.evMax)) }
+            }
+            is RemoteCommand.AeLock -> {
+                if (!needCamera().aeLock) throw CommandError("NOT_AVAILABLE", "this camera cannot lock exposure")
+                c.setAeLock(cmd.locked)
+            }
+            is RemoteCommand.WbLock -> {
+                if (!needCamera().awbLock) throw CommandError("NOT_AVAILABLE", "this camera cannot lock white balance")
+                c.updateSettings { it.copy(wbLocked = cmd.locked, wbManual = false) }
+            }
+            is RemoteCommand.RepeatRun -> {
+                needCamera()
+                if (cmd.start) {
+                    if (ui.repeatStatus != null) return   // already running
+                    if (ui.settings.shootMode == ShootMode.VIDEO) throw CommandError("NOT_IN_VIDEO", "Repeat is not available in Video mode")
+                    if (running(ui) || ui.countdown != null || ui.waitingSteady) throw CommandError("BUSY", "the camera is busy")
+                    if (!ui.settings.repeatOn) c.updateSettings { it.copy(repeatOn = true) }
+                    c.shutter(source)
+                } else {
+                    // Stops a running series (and its Steady wait), or the countdown before its first shot.
+                    if (ui.repeatStatus != null || (ui.settings.repeatOn && (ui.countdown != null || ui.waitingSteady))) c.cancelTimer()
+                }
+            }
+            is RemoteCommand.RepeatSettings -> c.updateSettings {
+                var s = it
+                cmd.on?.let { v -> s = s.copy(repeatOn = v) }
+                cmd.every?.let { v -> s = s.copy(repeatEvery = v) }
+                cmd.battery?.let { v -> s = s.copy(repeatBattery = v) }
+                cmd.timelapse?.let { v -> s = s.copy(repeatTimelapse = v) }
+                cmd.trails?.let { v -> s = s.copy(repeatTrails = v) }
+                cmd.fps?.let { v -> s = s.copy(repeatFps = v) }
+                // At least one limit stays on, as on the phone's Repeat card.
+                cmd.shots?.let { v -> s = s.copy(repeatShots = v, repeatMinutes = if (v == 0 && s.repeatMinutes == 0) 60 else s.repeatMinutes) }
+                cmd.minutes?.let { v -> s = s.copy(repeatMinutes = v, repeatShots = if (v == 0 && s.repeatShots == 0) 30 else s.repeatShots) }
+                s
+            }
+            is RemoteCommand.Trigger -> c.updateSettings {
+                // Off also disarms, as on the iPhone.
+                it.copy(trigger = cmd.sensitivity, armed = if (cmd.sensitivity == TriggerSensitivity.OFF) false else it.armed)
+            }
+            is RemoteCommand.Armed -> {
+                if (cmd.armed && ui.settings.trigger == TriggerSensitivity.OFF) throw CommandError("TRIGGER_OFF", "set a trigger sensitivity first")
+                c.updateSettings { it.copy(armed = cmd.armed) }
+            }
+            is RemoteCommand.Loupe -> {
+                frames.loupeOn = cmd.on; frames.loupeX = cmd.x; frames.loupeY = cmd.y
+            }
+            is RemoteCommand.Exposure -> {
+                if (cmd.mode == ExposureMode.MANUAL) {
+                    needManualExposure(needCamera())
+                    c.updateSettings { manualFrom(it, ui) }
+                } else c.updateSettings { it.copy(exposureMode = ExposureMode.AUTO) }
+            }
+            is RemoteCommand.Iso -> {
+                val k = needManualExposure(needCamera())
+                if (cmd.iso !in k.isoMin..k.isoMax) throw CommandError("BAD_VALUE", "value: outside this camera's ISO range")
+                c.updateSettings { manualFrom(it, ui).copy(iso = cmd.iso) }
+            }
+            is RemoteCommand.ExposureTime -> {
+                val k = needManualExposure(needCamera())
+                if (cmd.ns !in k.exposureMinNs..k.exposureMaxNs) throw CommandError("BAD_VALUE", "value: outside this camera's shutter range")
+                c.updateSettings { manualFrom(it, ui).copy(exposureNs = cmd.ns) }
+            }
+            is RemoteCommand.Slowest -> {
+                // The phone offers Slowest only on cameras with manual exposure (it limits the shutter auto picks).
+                needManualExposure(needCamera())
+                c.updateSettings { it.copy(slowestNs = cmd.ns) }
+            }
+            is RemoteCommand.WbMode -> {
+                val k = needCamera()
+                when (cmd.mode) {
+                    RemoteCommand.WbChoice.AUTO -> c.updateSettings { it.copy(wbLocked = false, wbManual = false) }
+                    RemoteCommand.WbChoice.LOCK -> {
+                        if (!k.awbLock) throw CommandError("NOT_AVAILABLE", "this camera cannot lock white balance")
+                        c.updateSettings { it.copy(wbLocked = true, wbManual = false) }
+                    }
+                    RemoteCommand.WbChoice.MANUAL -> {
+                        needManualWb(k)
+                        c.updateSettings { manualWbFrom(it, ui) }
+                    }
+                }
+            }
+            is RemoteCommand.WbTemp -> {
+                needManualWb(needCamera())
+                c.updateSettings { manualWbFrom(it, ui).copy(wbKelvin = cmd.kelvin) }
+            }
+            is RemoteCommand.WbTint -> {
+                needManualWb(needCamera())
+                c.updateSettings { manualWbFrom(it, ui).copy(wbTint = cmd.tint) }
+            }
+            is RemoteCommand.Picture -> c.updateSettings {
+                it.copy(haze = cmd.haze ?: it.haze, detail = cmd.detail ?: it.detail, edgeProtection = cmd.edge ?: it.edgeProtection,
+                    contrast = cmd.contrast ?: it.contrast, shadows = cmd.shadows ?: it.shadows, highlights = cmd.highlights ?: it.highlights,
+                    enhancedView = cmd.enhanced ?: it.enhancedView)
+            }
+            is RemoteCommand.UseFraming -> {
+                val index = c.setups.value.framings.indexOfFirst { it.name == cmd.name }
+                DiagnosticsLog.info("remote.setups", mapOf("kind" to "framing", "found" to (index >= 0), "index" to index, "source" to source))
+                if (index < 0) throw CommandError("NOT_FOUND", "no framing of that name")
+                if (busyForLoad(ui)) throw CommandError("BUSY", "loading waits until the photo, video or Repeat run is over")
+                c.useFraming(cmd.name)
+            }
+            is RemoteCommand.LoadConfig -> {
+                val index = c.setups.value.configs.keys.indexOf(cmd.name)
+                DiagnosticsLog.info("remote.setups", mapOf("kind" to "config", "found" to (index >= 0), "index" to index, "source" to source))
+                if (index < 0) throw CommandError("NOT_FOUND", "no configuration of that name")
+                if (busyForLoad(ui) || !c.loadConfig(cmd.name)) throw CommandError("BUSY", "loading waits until the photo, video or Repeat run is over")
+            }
+            is RemoteCommand.ShootOptions -> {
+                if (cmd.raw == true && !needCamera().raw) throw CommandError("NOT_AVAILABLE", "this camera does not offer RAW")
+                c.updateSettings {
+                    it.copy(burstShots = cmd.burstShots ?: it.burstShots,
+                        burstKeep = cmd.burstKeep?.let { k -> if (k >= RemoteCommand.KEEP_ALL_POSITION) BurstSettings.KEEP_ALL else k } ?: it.burstKeep,
+                        stackFrames = cmd.stackFrames ?: it.stackFrames, luckyTarget = cmd.luckyTarget ?: it.luckyTarget,
+                        raw = cmd.raw ?: it.raw, videoStabilization = cmd.videoStabilization ?: it.videoStabilization,
+                        fastShutter = cmd.fastShutter ?: it.fastShutter, highSpeedBurst = cmd.highSpeedBurst ?: it.highSpeedBurst,
+                        preCaptureS = cmd.preCapture ?: it.preCaptureS)
+                }
+            }
+            is RemoteCommand.Options -> {
+                // Field power saver (iPhone 3d966a3): turning the phone's screen on while the saver darkens it
+                // switches the saver off, as on the iPhone's remote; the threshold first, then the switch.
+                cmd.powerThreshold?.let { c.powerSaver.setThreshold(it, source) }
+                cmd.powerSaver?.let { c.powerSaver.setOn(it, source) }
+                if (cmd.screenOff == false && c.powerSaver.state.value.on && c.powerSaver.state.value.remoteWatching) {
+                    c.powerSaver.setOn(false, "$source (screen on)")
+                }
+                val settingsChange = cmd.copy(powerSaver = null, powerThreshold = null)
+                if (settingsChange != RemoteCommand.Options()) c.updateSettings {
+                    it.copy(peaking = cmd.peaking ?: it.peaking, exposureWarnings = cmd.exposureWarnings ?: it.exposureWarnings,
+                        nightMode = cmd.nightMode ?: it.nightMode, tapMode = cmd.tapMode ?: it.tapMode,
+                        screenOff = cmd.screenOff ?: it.screenOff, brightView = cmd.brightView ?: it.brightView)
+                }
+            }
+        }
+    }
+
+    private fun needManualExposure(k: CameraCaps): CameraCaps =
+        if (k.manualExposure) k else throw CommandError("NOT_AVAILABLE", "this camera has no manual exposure")
+
+    private fun needManualWb(k: CameraCaps): CameraCaps =
+        if (k.manualWb) k else throw CommandError("NOT_AVAILABLE", "this camera cannot set white balance by hand")
+
+    /** Manual exposure starting from what Auto measured, so the picture does not jump (as the phone's Manual button). */
+    private fun manualFrom(s: CameraSettings, ui: CameraUiState): CameraSettings =
+        if (s.exposureMode == ExposureMode.MANUAL) s
+        else s.copy(exposureMode = ExposureMode.MANUAL, iso = ui.readout.iso ?: s.iso, exposureNs = ui.readout.exposureNs ?: s.exposureNs)
+
+    /** Manual white balance starting from the temperature Auto measured (as the phone's Manual button). */
+    private fun manualWbFrom(s: CameraSettings, ui: CameraUiState): CameraSettings =
+        if (s.wbManual) s.copy(wbLocked = false)
+        else s.copy(wbManual = true, wbLocked = false, wbKelvin = ui.readout.kelvin ?: s.wbKelvin)
+
+    /** As CameraController.loadConfig: not while a photo, video, Repeat run, countdown or Steady wait is going on. */
+    private fun busyForLoad(ui: CameraUiState) = ui.capturing || ui.progress != null || ui.recordingSince != null ||
+        ui.repeatStatus != null || ui.countdown != null || ui.waitingSteady
+
+    /** What the page shows, as JSON. */
+    fun state(warnings: List<PhoneWarning>, battery: Int): String {
+        val ui = controller.state.value
+        val s = ui.settings
+        val caps = ui.caps
+        val o = JSONObject()
+        o.put("ready", ui.ready)
+        o.put("camera", caps != null)
+        o.put("mode", s.shootMode.name)
+        o.put("timer", s.timerSeconds)
+        o.put("zoom", s.zoom.toDouble())
+        o.put("zoomMax", (caps?.zoomMax ?: 1f).toDouble())
+        // The eyepiece's image circle as the phone sees it now (null: no ring seen), as the iPhone's RemoteState.eyepieceRing;
+        // side: where an off-centre circle sits on the screen (RIGHT, LEFT, LOW, HIGH) or null.
+        o.put("eyepieceRing", ui.eyepieceRing?.let { r -> JSONObject().apply {
+            put("fitZoom", r.fitZoom); put("offsetX", r.offsetX); put("offsetY", r.offsetY)
+            put("meteringCorrection", r.meteringCorrection); put("side", r.side?.name ?: JSONObject.NULL)
+        } } ?: JSONObject.NULL)
+        o.put("focus", JSONObject().apply {
+            put("mode", s.focusMode.name)
+            put("locked", ui.afLocked || s.focusMode == FocusMode.MANUAL)
+            put("manualAvailable", caps?.manualFocus == true)
+            // The scope focus assistant holds the lens: the page's three-finger pinch then does not focus (as the phone's).
+            put("assistant", ui.scopeFocusOn)
+            put("position", if (caps != null && caps.minFocusDiopters > 0) kotlin.math.sqrt(s.focusDiopters / caps.minFocusDiopters).toDouble() else 0.0)
+            put("text", CameraMath.focusText(if (s.focusMode == FocusMode.MANUAL) s.focusDiopters else (ui.readout.focusDiopters ?: s.focusDiopters)))
+        })
+        o.put("exposure", JSONObject().apply {
+            put("mode", s.exposureMode.name)
+            put("locked", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
+            put("aeLocked", ui.aeLocked)
+            put("lockAvailable", caps?.aeLock == true)
+            put("ev", s.evIndex)
+            put("evMin", caps?.evMin ?: 0)
+            put("evMax", caps?.evMax ?: 0)
+            put("evStep", (caps?.evStep ?: 0f).toDouble())
+            put("manualAvailable", caps?.manualExposure == true)
+            put("iso", s.iso)
+            put("isoMin", caps?.isoMin ?: 0)
+            put("isoMax", caps?.isoMax ?: 0)
+            put("ns", s.exposureNs)
+            put("nsMin", caps?.exposureMinNs ?: 0L)
+            put("nsMax", caps?.exposureMaxNs ?: 0L)
+            put("shutterText", CameraMath.shutterText(s.exposureNs))
+            put("slowestNs", s.slowestNs)
+        })
+        o.put("wb", JSONObject().apply {
+            put("locked", s.wbLocked || s.wbManual)
+            put("manual", s.wbManual)
+            put("mode", when { s.wbManual -> "MANUAL"; s.wbLocked -> "LOCK"; else -> "AUTO" })
+            put("lockAvailable", caps?.awbLock == true)
+            put("manualAvailable", caps?.manualWb == true)
+            ui.readout.kelvin?.let { put("kelvin", it) }
+            put("temp", s.wbKelvin)
+            put("tint", s.wbTint)
+        })
+        o.put("picture", JSONObject().apply {
+            put("haze", s.haze); put("detail", s.detail); put("edge", s.edgeProtection); put("contrast", s.contrast)
+            put("shadows", s.shadows); put("highlights", s.highlights); put("enhanced", s.enhancedView)
+            put("moreChanged", s.hiddenChanges("Colour", false).isNotEmpty())
+        })
+        o.put("shoot", JSONObject().apply {
+            val b = s.burst
+            put("burstShots", b.shots)
+            put("burstKeep", if (b.keepsAll) RemoteCommand.KEEP_ALL_POSITION else b.keep)
+            put("stackFrames", s.stackFrames)
+            put("luckyTarget", s.luckyTarget.name)
+            put("raw", s.raw)
+            put("rawAvailable", caps?.raw == true)
+            put("videoStabilization", s.videoStabilization)
+            put("fastShutter", s.fastShutter)
+            put("highSpeedBurst", s.highSpeedBurst)
+            put("preCapture", s.preCaptureS.toDouble())
+            put("moreChanged", s.hiddenChanges("Shoot", ui.darkInfo != null).isNotEmpty())
+        })
+        o.put("options", JSONObject().apply {
+            put("peaking", s.peaking); put("exposureWarnings", s.exposureWarnings); put("nightMode", s.nightMode)
+            put("tapMode", s.tapMode.name); put("screenOff", s.screenOff); put("brightView", s.brightView)
+            val saver = controller.powerSaver.state.value
+            put("powerSaver", saver.on); put("powerThreshold", saver.threshold)
+            put("screenDark", FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching))
+        })
+        // The phone's own choice lists, so the page offers exactly what the phone does.
+        o.put("choices", JSONObject().apply {
+            put("slowest", JSONArray(CameraSettings.SLOWEST_CHOICES))
+            put("stackFrames", JSONArray(LongStack.FRAME_CHOICES))
+            put("preCapture", JSONArray(CameraSettings.PRE_CAPTURE_CHOICES.map { it.toDouble() }))
+            put("fps", JSONArray(RepeatPlan.FPS_CHOICES))
+            put("burstShots", JSONArray(listOf(BurstSettings.SHOTS.first, BurstSettings.SHOTS.last)))
+            put("brightMax", CameraSettings.BRIGHT_MAX)
+            put("powerThresholds", JSONArray(FieldPowerRules.THRESHOLDS))
+            put("kelvin", JSONArray(listOf(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX)))
+            put("tint", WhiteBalance.TINT_RANGE)
+        })
+        // Framing and configuration names, for the page's Setups list (shown there as plain text, never logged).
+        val setups = controller.setups.value
+        o.put("setups", JSONObject().apply {
+            put("framings", JSONArray(setups.framings.map { it.name }))
+            put("configs", JSONArray(setups.configs.keys.toList()))
+            put("framingInUse", setups.framingInUse ?: JSONObject.NULL)
+            put("configInUse", setups.configInUse ?: JSONObject.NULL)
+            // The Settings button's quick choice (five at most: pinned first, then recent, QuickSettings.kt) and which are pinned.
+            put("quick", JSONArray(setups.quickList.map { it.name }))
+            put("pinned", JSONArray(setups.pinned.filter { setups.configs.containsKey(it) }))
+            put("changed", setups.configInUse?.let { n -> setups.configs[n]?.let { c -> SetupsModel.changes(s, c).isNotEmpty() } } ?: false)
+        })
+        syncFrameLook(s)
+        o.put("readout", JSONObject().apply {
+            ui.readout.iso?.let { put("iso", it) }
+            ui.readout.exposureNs?.let { put("shutter", CameraMath.shutterText(it)) }
+        })
+        o.put("repeat", JSONObject().apply {
+            put("on", s.repeatOn)
+            put("every", s.repeatEvery)
+            put("shots", s.repeatShots)
+            put("minutes", s.repeatMinutes)
+            put("battery", s.repeatBattery)
+            put("timelapse", s.repeatTimelapse)
+            put("trails", s.repeatTrails)
+            put("fps", s.repeatFps)
+            ui.repeatStatus?.let { r ->
+                put("status", JSONObject().apply {
+                    put("taken", r.taken); put("total", r.total); put("next", r.nextSeconds); put("battery", r.battery)
+                })
+            }
+        })
+        o.put("trigger", JSONObject().apply {
+            put("sensitivity", s.trigger.name)
+            put("armed", s.armed)
+            ui.triggerState?.let { put("state", it.name) }
+        })
+        o.put("running", running(ui))
+        ui.countdown?.let { o.put("countdown", it) }
+        o.put("waitingSteady", ui.waitingSteady)
+        o.put("capturing", ui.capturing)
+        ui.progress?.let { o.put("progress", it) }
+        o.put("pendingSaves", ui.pendingSaves)
+        ui.recordingSince?.let { o.put("recordingSeconds", ((SystemClock.elapsedRealtime() - it) / 1000).coerceAtLeast(0)) }
+        o.put("shake", ui.shake.name)
+        ui.message?.let { o.put("message", it) }
+        ui.error?.let { o.put("error", it) }
+        o.put("battery", battery)
+        o.put("warnings", JSONArray().apply {
+            warnings.forEach { w -> put(JSONObject().apply { put("kind", w.kind.name); put("level", w.level.name)
+                if (w.kind == WarnKind.BATTERY) put("value", w.value) }) }
+        })
+        sessionPhoto()?.let { (n, _) -> o.put("photo", n) }
+        o.put("loupe", JSONObject().apply { put("on", frames.loupeOn); put("x", frames.loupeX.toDouble()); put("y", frames.loupeY.toDouble()) })
+        return o.toString()
+    }
+}

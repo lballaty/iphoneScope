@@ -1,0 +1,60 @@
+# Review: choose several photos, search and filter
+
+**File:** Design/Review-Select-And-Filter.md
+**Description:** One behaviour for the iPhone and Android Review modules: multi-select (delete, flag, reject, share, compare) and a slide-out search-and-filter panel over each photo's recorded setup. Source of truth for both implementations.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review-filter)
+**Created:** 2026-12-25
+**Last Updated:** 2026-12-25
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
+
+Operator, 2026-12-25: "for the photo review when i look at the justscope tab which is photos taken with just scope I should be able to choose those I want to delete - also I should be able to search and filter based on the metadata perhaps using a slideout to configure that".
+
+Today (both phones): delete one photo, or Reject several then "Delete rejected". No multi-select, no search, no filter.
+
+Operator, same day: "maybe a long press can be used here rather than adding a bunch of stuff on the main screen of the photo management part". So: **nothing new on the grid's main screen**; selection starts with a long-press, search and filter live in the existing ⋯ menu.
+
+## 1. Choosing several photos
+
+- Grid (any tab): **long-press a thumbnail** starts select mode with that photo ticked (no Select button). In select mode a tap ticks/unticks (tick mark top-right, dimmed tile); the top bar shows **Select all / Select none / Done**; Back (Android) or Done ends select mode. Outside select mode a tap opens the photo as today.
+- **Compare** moves into selection (tick 2–4, tap Compare); the separate Compare button in the iPhone's top bar is removed (also frees width at 320 pt).
+- Bottom bar: "**N selected**" with **Delete**, **Flag**, **Reject**, **Share**, **Compare** (enabled for 2–4).
+- **Delete**: one system confirmation for all (iPhone: PhotoKit's own; Android: `MediaStore.createDeleteRequest`/trash request as Review already uses). Items go to Recently deleted / trash where the system has it. Result message "N photos deleted"; partial failures name the count and carry a log ref.
+- Leaving select mode or opening a photo keeps the selection only while in the grid. Selection survives scrolling and filter changes (hidden items stay selected; the bar says "N selected, M hidden by the filter").
+- Logged: select mode on/off, counts per action, deletions requested/confirmed/refused (counts only, no names).
+
+## 2. Search and filter (slide-out panel)
+
+- Opened from the existing **⋯** menu: **Search and filter…** (no new button on the grid). The panel slides in from the trailing edge (full height; on narrow phones it covers ~85% of the width; on iPad/Mac a side column).
+- While any filter is active, one slim line above the grid: "**Filtered: X of Y  ✕**" — tap the line to reopen the panel, ✕ clears all. With no filter nothing is shown.
+- Panel sections (each collapsible; only values that exist in the photos are offered):
+  1. **Search** text: matches photo name, session name, framing name, configuration name and the setup fields' text (scope, eyepiece, magnification, adapter, notes). Accent- and case-insensitive (Czech: "zabradli" finds "Zábradlí").
+  2. **Date**: Today, This week, This month, Custom from–to.
+  3. **Kind**: Single, Burst, Stack, Lucky, Star trails, Video, Timelapse (multi-choice).
+  4. **Marked**: Flagged, Rejected, Unmarked (multi-choice).
+  5. **Setup**: Session, Framing, Configuration (lists built from the photos, with counts).
+  6. **Exposure**: shutter range, ISO range, zoom range (two-handle sliders, snapped to the values present).
+  7. **Location**: With location / Without; Near here (radius 1 km / 10 km).
+  8. **Direction**: compass sector N, NE, E, SE, S, SW, W, NW and Up / Level / Down (from the recorded aim; "scope" aim when calibrated, else phone camera — the chip says which).
+  9. **Other**: Edited, Has RAW.
+  10. **Sort**: Newest first / Oldest first.
+- Filters combine with AND across sections, OR within a multi-choice section. They persist until cleared (also across app restarts), per device.
+- Every text in the app's languages (Android EN + CS; iPhone all its languages, natural Czech); fits 320 pt/dp wide.
+
+## 2b. From the remotes
+
+- **iPhone/iPad remote**: Review runs on whichever device "Save photos on" saves to (existing rule); where it runs, it has all of the above.
+- **Android browser remote — operator decision 2026-12-25**: "the browser remote should be able to look at all justscope photos which are either on the remote device or on the phone". This replaces the remote's safety condition 3 ("serve only the last photo", 2026-12-24) for **justScope photos only**:
+  - **On the phone**: after pairing, a **Photos** view in the page lists the phone's justScope photos only (never the rest of the gallery; the same album rule as Review). Thumbnails, full view, Download (one or a selection, as files), right-click / touch-hold to select, Delete / Flag / Reject / Share(=download), Search and filter with the same panel and fields (served from the phone's index), "Filtered: X of Y ✕".
+  - **On this computer**: option "Also save each photo on this computer" (Edge/Chrome File System Access API: the user picks a folder once; the page keeps the handle in IndexedDB and asks again if permission lapses); every new photo the remote sees is saved there too. The Photos view also lists that folder's justScope photos ("on this computer" badge; their setup read from the file's XMP in the page); Delete on those deletes the PC copy only. Browsers without the API: no folder option, Download still works.
+  - Unchanged safety: pairing code, one browser, phone's Disconnect, local subnet only, 10-min idle stop; HTTP only → the page states the connection is not encrypted (own Wi-Fi / phone hotspot); photos are served only to the paired session cookie; every list/download/delete logged with counts (no names).
+- Remote controller (global fleet controller) informed: condition 3 changed by the operator.
+
+## 3. Where the metadata comes from
+
+- justScope writes the setup into each photo (XMP: caption + full settings JSON + location/aim fields; video: XMP uuid box on Android, QuickTime/XMP on iPhone). Review reads it once per photo and keeps a small **index** (photo id → fields), updated incrementally when photos are added, edited or deleted; rebuilt on demand from ⋯ → "Rebuild photo index". Photos without a setup record are still listed (date, kind from the name, Marked) and match only those filters.
+- Reading is off the main thread, in batches; the grid never waits for it ("Indexing 120 of 410…" in the panel until done). Index size and time logged.
+
+## 4. Tests
+
+- Pure logic (both phones): filter predicate, search normalisation, range snapping, index merge; selection bookkeeping (hidden-selected counts).
+- UI (emulator / device suites): select 3, delete with the system dialog (emulator: accept), counts update; filter by Kind + Marked + Search; Clear all; Czech labels at 320 wide.

@@ -1,0 +1,22 @@
+justScope for Android – installing (for the tester)
+===================================================
+
+In this folder:
+  justScope-android-VERSION.apk  the app (installs on the phone)
+  Navod-cs.html / Navod-cs.pdf   manual in Czech (double-click on a computer; on the phone it is in the app: ⋯ → Manual)
+  Manual-en.html / Manual-en.pdf manual in English
+
+Getting the app onto the Pixel
+------------------------------
+1. Send the justScope-android-….apk file to the phone (e-mail it to yourself, WhatsApp, or copy it by cable into
+   Downloads).
+2. On the phone, tap the file.
+3. The phone asks whether it may install apps from this source. Tap "Settings", turn on "Allow from this source",
+   go back and tap "Install".
+4. If Google Play Protect says it doesn't know the app, tap "More details" and "Install anyway".
+5. Open justScope and allow the camera.
+
+A new version installs the same way, over the old one; settings and photos stay.
+
+After testing: in the app, ⋯ → Send diagnostics, and send it back. It helps fix problems and set your Pixel's exact
+camera limits.

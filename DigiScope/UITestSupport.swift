@@ -28,6 +28,10 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix2): diag.set text field sets a slider through its own drag path ("<title>=<position>"),
 //               logged as "ui test step <ID> slider … set to …"; the strip window is 140 pt wide for it
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): shown.aeafLock and shown.pinned for the press-and-hold tests
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the diagnostics test strip on the theme's chip
 //
 
 import SwiftUI
@@ -125,6 +129,11 @@ enum UITestSupport {
             ("config", s.setups?.selectedConfiguration ?? "none"),
             // The Settings button's quick choice in order, "|" between names (QuickSettingsUserTests).
             ("quick", s.setups?.quick.map { $0.joined(separator: "|") } ?? "none"),
+            // Press and hold (HoldsThemesUserTests): the hold's AE/AF lock and the quick choice's pins.
+            ("aeafLock", s.aeafLock ?? "none"),
+            ("pinned", s.setups?.pinned.map { $0.joined(separator: "|") } ?? "none"),
+            // Themes: the camera phone's theme for Night off (Night itself is "night").
+            ("theme", s.theme?.id ?? "none"),
         ]
         return items.map { "\(p)\($0.0)=\($0.1)" }.joined(separator: ";")
     }
@@ -332,8 +341,8 @@ private struct UITestBridgeStrip: View {
                 .accessibilityIdentifier("diag.state")
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .background(.black.opacity(0.85), in: Capsule())
+        .foregroundStyle(.themeText)
+        .background(.themeChip, in: Capsule())
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

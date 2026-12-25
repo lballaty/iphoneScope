@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): listening moved
 //               to ConnectorCenter; the self-test also covers open_photo, flag_photo, reject_photo, apply_edit and
 //               revert_edit (through the real approval queue)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the test labels on the theme's chip (Design/Themes.md)
 //
 
 import Photos
@@ -134,7 +136,8 @@ struct ConnectorDemoLabel: View {
         Text(verbatim: center.demoResult.isEmpty ? "demo: waiting" : center.demoResult)
             .font(.caption2)
             .padding(4)
-            .background(.thinMaterial)
+            .foregroundStyle(.themeText)
+            .background(.themeChip)
             .accessibilityIdentifier("connector.demoResult")
             .allowsHitTesting(false)
     }
@@ -147,7 +150,8 @@ struct ConnectorSelfTestLabel: View {
         Text(verbatim: test.summary)
             .font(.caption2)
             .padding(4)
-            .background(.thinMaterial)
+            .foregroundStyle(.themeText)
+            .background(.themeChip)
             .accessibilityIdentifier("connector.selfTest")
             .allowsHitTesting(false)
     }

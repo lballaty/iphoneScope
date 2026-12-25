@@ -10,6 +10,8 @@
 //              The app has no internet code; nothing is uploaded by the app itself.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the progress capsule on the theme's chip (Design/Themes.md)
 //
 
 import MessageUI
@@ -415,17 +417,18 @@ extension DiagnosticsSender: MFMailComposeViewControllerDelegate {
 /// "Preparing diagnostics…" over the screen while the package is made.
 struct DiagnosticsProgressOverlay: ViewModifier {
     @ObservedObject private var sender = DiagnosticsSender.shared
+    @Environment(\.justScopeTheme) private var theme
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let text = sender.progress {
                 HStack(spacing: 8) {
-                    ProgressView().tint(.white)
-                    Text(text).font(.callout).foregroundStyle(.white)
+                    ProgressView().tint(theme.color(.text))
+                    Text(text).font(.callout).foregroundStyle(.themeText)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(.black.opacity(0.75), in: Capsule())
+                .background(.themeChip, in: Capsule())
                 .padding(.top, 60)
                 .accessibilityElement(children: .combine)
             }

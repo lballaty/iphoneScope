@@ -9,7 +9,7 @@
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
-justScope is a camera app built for one job: taking sharp photos with an iPhone held to the eyepiece of a spotting scope or telescope.
+justScope is a camera app built for one job: taking sharp photos with an iPhone mounted on the eyepiece of a spotting scope or telescope.
 
 The built-in Camera app is hard to use for this. It switches lenses on its own, turns on macro mode, refocuses at the wrong moment, and makes you press the screen, which shakes the scope. justScope stays on one lens and gives you full manual control. A second iPhone can act as a remote with a live view, so you never have to touch the phone on the scope.
 
@@ -50,7 +50,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 ## What you need
 
 - An iPhone on iOS 18 or later. It's tested on an iPhone 12 (iOS 26) and an iPhone 13 (iOS 27).
-- A phone adapter that holds the iPhone's main camera centred on the eyepiece. This is strongly recommended; hand-holding works but is much harder.
+- A phone adapter that holds the iPhone's main camera centred on the eyepiece. A phone held by hand cannot stay centred or still enough.
 - A second iPhone, or an iPad, if you want the remote (optional). An iPad works as the remote only.
 - The TestFlight app, to install justScope from the [public beta](#install-with-testflight). Or, to build it yourself, a Mac with Xcode and an Apple developer account. See [Building and installing](#building-and-installing).
 

@@ -23,6 +23,15 @@
 //               scrolling box on the iPad), logs its heights on open and a "layout self-check FAILED" when cut while it fits
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix2):
 //               ValueSlider registers its drag path with the UI-test strip (UI-test launches only), so tests set values
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-review-hold): press and hold (Design/Press-And-Hold.md): a tab back to automatic (Focus, Expo,
+//               Colour), a slider's name back to its default, 1× to Fit to eyepiece; the same commands, so the remote's
+//               holds act on the camera phone; one-time hints and a short message
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): hold on the last-photo slot (onHoldLastPhoto)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles (Design/Themes.md): dim text, On for on/locked,
+//               the shutter in Text/Error, full-screen buttons on chips; the Repeat sheet in the theme
 //
 
 import SwiftUI
@@ -57,6 +66,9 @@ struct ControlPanel: View {
     /// Build 6: opens the review module (a photos symbol in the same slot when there is no thumbnail).
     /// Nil where review is not allowed (ReviewRouting.swift), so the slot stays empty there.
     var onOpenReview: (() -> Void)? = nil
+    /// Press and hold on the last-photo slot: Delete / Flag / Reject / Share for the newest justScope photo
+    /// (LastPhotoHold.swift). Nil: no hold there.
+    var onHoldLastPhoto: (() -> Void)? = nil
     /// Scope focus helper (FocusHelperUI.swift): which phone runs it, and its sound and vibration switches.
     var scopeFocusOwner: ScopeFocusOwner = .camera
     var scopeFocusSound: Binding<Bool> = .constant(false)
@@ -98,6 +110,9 @@ struct ControlPanel: View {
     /// The More… card's layout line, logged once per open and again only when it changes (self-check below).
     @State private var moreCheckToken = 0
     @State private var lastMoreLine = ""
+    /// The short line after a hold ("Focus set to automatic"), and which one is showing.
+    @State private var holdMessage: LocalizedStringResource?
+    @State private var holdMessageToken = 0
 
     var body: some View {
         VStack(spacing: 10) {
@@ -106,7 +121,22 @@ struct ControlPanel: View {
             FitSegments(title: "Panel", selection: ControlProbe.binding("Panel", $tab),
                         segments: Tab.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "panelTabs",
                         // Each tab registers for HitCheck (the loupe once covered them, 2026-12-15); not the sizing copies.
-                        hitCheckSuffix: sizingCopy ? nil : "tab")
+                        hitCheckSuffix: sizingCopy ? nil : "tab",
+                        // Hold a tab: that tab back to automatic (Focus, Expo, Colour; Design/Press-And-Hold.md).
+                        onHold: sizingCopy ? nil : { resetTab($0) },
+                        canHold: { HoldReset.steps(tab: $0.rawValue, exposureLocked: false, scopeFocusOn: false) != nil })
+                .overlay(alignment: .top) {
+                    if let holdMessage {
+                        Text(holdMessage)
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .foregroundStyle(.themeText)
+                            .background(.themeChip, in: Capsule())
+                            .offset(y: -34)
+                            .accessibilityIdentifier("hold.message")
+                            .allowsHitTesting(false)
+                    }
+                }
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -140,6 +170,8 @@ struct ControlPanel: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelTotalHeight = $0 }
         // The screens key their layout log on it: with the card open the picture may be smaller on purpose.
         .preference(key: MoreCardOpenKey.self, value: showMore && !sizingCopy)
+        .environment(\.holdReset, sizingCopy ? nil : { step, name in resetSlider(step, name) })
+        .holdHints(sizingCopy ? [] : panelHolds)
         // Always take the panel's full height; the live picture above gives way instead. Without
         // this, on a 320 x 693 pt screen (iPhone 12, Display Zoom) the Shoot tab was squeezed and
         // its note drew over the timer and shutter row.
@@ -163,6 +195,72 @@ struct ControlPanel: View {
         .onAppear { checkMoreCardSoon() }  // -diagShowMoreCard opens it at launch
     }
 
+    // MARK: Press and hold (Design/Press-And-Hold.md)
+
+    /// The holds this panel offers now, for the one-time hints.
+    private var panelHolds: [HoldAction] {
+        var holds: [HoldAction] = [.tab, .slider]
+        if tab == .zoom && canFitToEyepiece { holds.append(.zoomOne) }
+        return holds
+    }
+
+    private var canFitToEyepiece: Bool { state.eyepieceRing != nil || state.fitToEyepieceSupported == true }
+
+    /// Hold on a tab: that tab back to automatic. The same commands as its buttons, so the remote's hold does the
+    /// same on the camera phone.
+    private func resetTab(_ t: Tab) {
+        guard let steps = HoldReset.steps(tab: t.rawValue, exposureLocked: state.isExposureLocked,
+                                          scopeFocusOn: state.scopeFocus != nil) else { return }
+        steps.forEach(perform)
+        HoldCenter.log(.tab, "\(t.rawValue) tab reset: \(steps.count) step(s)")
+        switch t {
+        case .focus: showHoldMessage("Focus set to automatic")
+        case .exposure: showHoldMessage("Exposure set to automatic")
+        case .colour: showHoldMessage("Colour set to automatic")
+        case .zoom, .shoot: break
+        }
+    }
+
+    /// Hold on a slider's name: back to its default.
+    private func resetSlider(_ step: HoldResetStep, _ name: String) {
+        perform(step)
+        HoldCenter.log(.slider, "\(name) back to default (\(step))")
+        showHoldMessage("Back to default")
+    }
+
+    private func perform(_ step: HoldResetStep) {
+        switch step {
+        case .autoFocus: send(focusAuto)
+        case .scopeFocusOff: send(.setScopeFocus(false))
+        case .unlockExposure: if state.isExposureLocked { send(.toggleExposureLock) }
+        case .autoExposure: send(.autoExposure)
+        case .exposureBiasZero: send(.setExposureBias(0))
+        // An older camera phone has no Slowest setting (no fastShooting in its state).
+        case .shutterLimitAny: if state.fastShooting != nil { send(.setShutterLimit(nil)) }
+        case .autoWhiteBalance: send(.autoWhiteBalance)
+        case .pictureDefaults: if state.picture != PictureSettings() { send(.setPicture(PictureSettings())) }
+        case .pictureField(let name):
+            var p = state.picture
+            let d = PictureSettings()
+            switch name {
+            case "Detail": p.detail = d.detail
+            case "Contrast": p.contrast = d.contrast
+            case "Shadows": p.shadows = d.shadows
+            case "Highlights": p.highlights = d.highlights
+            case "Edge protection": p.edgeProtection = d.edgeProtection
+            default: break
+            }
+            if p != state.picture { send(.setPicture(p)) }
+        }
+    }
+
+    private func showHoldMessage(_ text: LocalizedStringResource) {
+        holdMessage = text
+        holdMessageToken += 1
+        let token = holdMessageToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if holdMessageToken == token { holdMessage = nil } }
+    }
+
     // MARK: More… card
 
     /// The Colour and Shoot tabs' less-used settings, in a card over the lower part of the screen,
@@ -184,7 +282,7 @@ struct ControlPanel: View {
                 }
                 // A setting inside is not at its default: never forgotten because it is hidden.
                 if hiddenChange != nil {
-                    Circle().fill(Color.yellow).frame(width: 6, height: 6)
+                    Circle().fill(.themeOn).frame(width: 6, height: 6)
                 }
             }
         }
@@ -420,7 +518,7 @@ struct ControlPanel: View {
     private var focusMore: some View {
         if let tap = state.tapAction {
             VStack(alignment: .leading, spacing: 6) {
-                Text("A tap on the picture sets").font(.caption).foregroundStyle(.secondary)
+                Text("A tap on the picture sets").font(.caption).foregroundStyle(.themeDim)
                 FitSegments(title: "Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
                                                                                Binding(get: { tap }, set: { send(.setTapAction($0)) })),
                             segments: [FitSegment(value: TapAction.focusAndExposure, label: "Focus + expo"),
@@ -431,7 +529,7 @@ struct ControlPanel: View {
         }
         Text("Peaking outlines the sharpest edges in red, on this screen only; photos are not changed.")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.themeDim)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -458,7 +556,7 @@ struct ControlPanel: View {
                         .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
-                .nightAwareTint(peaking ? .red : nil)
+                .nightAwareTint(role: peaking ? .on : nil)
                 .fixedSize()
                 .accessibilityIdentifier("peakingButton")
                 .accessibilityValue(peaking ? "on" : "off")
@@ -527,7 +625,7 @@ struct ControlPanel: View {
                     }
                     .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .accessibilityElement(children: .combine)
@@ -541,7 +639,7 @@ struct ControlPanel: View {
                     Button(action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) }) {
                         Text("\(Image(systemName: state.isExposureLocked ? "lock.fill" : "lock.open")) AE")
                     }
-                    .nightAwareTint(state.isExposureLocked ? .yellow : nil)
+                    .nightAwareTint(role: state.isExposureLocked ? .on : nil)
                     .accessibilityLabel(state.isExposureLocked ? "Unlock AE" : "Lock AE")
                 }
             }
@@ -567,7 +665,7 @@ struct ControlPanel: View {
                 // Hidden for a camera phone on an older build, which can't take the setting.
                 if let fast = state.fastShooting {
                     HStack {
-                        Text("Slowest").font(.caption).foregroundStyle(.secondary)
+                        Text("Slowest").font(.caption).foregroundStyle(.themeDim)
                             .lineLimit(1).minimumScaleFactor(0.7)
                         FitSegments(title: "Slowest auto shutter", selection: Binding(
                             get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
@@ -628,7 +726,7 @@ struct ControlPanel: View {
                 Text("Detail \(p.detail) · Contrast \(p.contrast > 0 ? "+" : "")\(p.contrast) · Shadows \(p.shadows) · Highlights \(p.highlights)")
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 moreButton
             }
@@ -674,7 +772,7 @@ struct ControlPanel: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 moreButton
             }
@@ -693,7 +791,7 @@ struct ControlPanel: View {
         let manual = state.whiteBalance == .manual
         return VStack(alignment: .leading, spacing: 8) {
             Text(manual ? "White balance (Manual)" : "White balance: choose Manual to set these")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.themeDim)
             ValueSlider(title: "Temp", value: Double(state.temperature), range: 2500...10000,
                         label: { "\(ShownNumber.fixed($0, decimals: 0))K" }) {
                 send(.setWhiteBalance(temperature: Float($0), tint: state.tint))
@@ -705,7 +803,7 @@ struct ControlPanel: View {
             }
             .disabled(!manual)
             Text("Picture adjustments (saved photos, and the Enhanced live view)")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.themeDim)
                 .padding(.top, 4)
             stepSlider("Detail", p.detail, PictureSettings.detailRange, signed: false) { v in update { $0.detail = v } }
             ValueSlider(title: "Edge protection", value: Double(p.edgeProtectionStrength),
@@ -732,8 +830,17 @@ struct ControlPanel: View {
             HStack {
                 ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
                     let label = String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)
-                    Button(action: ControlProbe.action("Zoom \(label)", scope: probeScope) { send(.setZoom(z)) }) {
+                    Button(action: ControlProbe.action("Zoom \(label)", scope: probeScope) {
+                        // The release that ends the 1× hold is not also a tap to 1×.
+                        if z == 1, canFitToEyepiece, !HoldCenter.shared.tapAllowed(.zoomOne) { return }
+                        send(.setZoom(z))
+                    }) {
                         Text(verbatim: "\(ShownNumber.upTo(z, decimals: 1))×")
+                    }
+                    // Hold 1×: Fit to eyepiece (the camera phone says "No eyepiece ring seen" when there is none).
+                    .holdAction(.zoomOne, name: "Fit to eyepiece", enabled: z == 1 && canFitToEyepiece && !sizingCopy) {
+                        send(.fitZoomToEyepiece)
+                        HoldCenter.log(.zoomOne, "fit to eyepiece sent, ring \(state.eyepieceRing == nil ? "not seen" : "seen")")
                     }
                 }
                 Spacer(minLength: 0)
@@ -762,7 +869,7 @@ struct ControlPanel: View {
                     Spacer(minLength: 4)
                     if let ring = state.eyepieceRing {
                         if let hint = Self.ringHint(ring) {
-                            Text(hint).font(.caption2).foregroundStyle(.secondary)
+                            Text(hint).font(.caption2).foregroundStyle(.themeDim)
                                 .lineLimit(2).minimumScaleFactor(0.7)
                         }
                     }
@@ -906,7 +1013,7 @@ struct ControlPanel: View {
             .disabled(state.isRecording)
             Text(shootNote)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .alert("RAW unavailable", isPresented: Binding(get: { rawNotice != nil }, set: { if !$0 { rawNotice = nil } }),
@@ -999,13 +1106,13 @@ struct ControlPanel: View {
                     .lineLimit(1)
                     .fixedSize()
                     .frame(minWidth: 60, alignment: .leading)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.themeText)
                 Text(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.shownSummary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.themeDim)
             }
             .contentShape(Rectangle())
         }
@@ -1099,24 +1206,36 @@ struct ControlPanel: View {
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {
-                    Button(action: onShowReview) {
+                    Button {
+                        guard HoldCenter.shared.tapAllowed(.lastPhoto) else { return }
+                        onShowReview()
+                    } label: {
                         Image(uiImage: reviewThumbnail)
                             .resizable()
                             .scaledToFill()
                             .frame(width: 44, height: 44)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.6), lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.themeText.opacity(0.6), lineWidth: 1))
                     }
                     .accessibilityLabel("Last photo")
+                    .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
+                        onHoldLastPhoto?()
+                    }
                 } else if let onOpenReview {
-                    Button(action: onOpenReview) {
+                    Button {
+                        guard HoldCenter.shared.tapAllowed(.lastPhoto) else { return }
+                        onOpenReview()
+                    } label: {
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.title2)
                             .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                            .background(.themeText.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                     }
                     .accessibilityLabel("Review photos")
                     .accessibilityIdentifier("shutter.review")
+                    .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
+                        onHoldLastPhoto?()
+                    }
                 } else {
                     Color.clear
                 }
@@ -1159,11 +1278,12 @@ struct ShutterButton: View {
     var body: some View {
         Button(action: ControlProbe.action("Shutter", enabled: !blocked, tapped)) {
             ZStack {
-                Circle().strokeBorder(.white, lineWidth: 4)
+                // The theme's Text colour (white on the dark themes, black on Daylight's white panel); red is Error.
+                Circle().strokeBorder(.themeText, lineWidth: 4)
                 if (state.isRecording || stoppable) && !pending {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
+                    RoundedRectangle(cornerRadius: 6).fill(.themeError).frame(width: 26, height: 26)
                 } else {
-                    Circle().fill(blocked ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
+                    Circle().fill(blocked ? .themeDim : (state.captureMode == .video ? .themeError : .themeText))
                         .padding(6)
                 }
                 Group {
@@ -1175,7 +1295,7 @@ struct ShutterButton: View {
                         Text("\(shot)").font(.title2.bold())
                     }
                 }
-                .foregroundStyle(.black)
+                .foregroundStyle(.themeInk(on: .text))
             }
             .frame(width: 64, height: 64)
             // Photos still being saved behind the shutter (the shutter stays usable).
@@ -1183,9 +1303,9 @@ struct ShutterButton: View {
                 if let saving = state.pendingSaves, saving > 0 {
                     Text("\(saving)")
                         .font(.caption2.bold())
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.themeInk(on: .on))
                         .padding(4)
-                        .background(Circle().fill(Color.yellow))
+                        .background(Circle().fill(.themeOn))
                         .offset(x: 6, y: -6)
                         .accessibilityLabel("\(saving) saving")
                 }
@@ -1278,7 +1398,7 @@ struct RepeatPanel: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Toggle("Repeat", isOn: ControlProbe.binding("Repeat on", enabled: !locked,
                                                                 Binding(get: { settings.enabled },
@@ -1406,14 +1526,14 @@ struct FullScreenControls: View {
             Button(action: onExit) {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
+                    .background(.themeChip, in: Circle())
             }
             .accessibilityLabel("Leave full screen")
             Button { loupe.toggle() } label: {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
-                    .foregroundStyle(loupe ? Color.yellow : Color.white)
+                    .foregroundStyle(loupe ? .themeOn : .themeText)
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
+                    .background(.themeChip, in: Circle())
             }
             .accessibilityLabel("Loupe")
             if let onToggleEnhanced, !state.picture.isNeutral {
@@ -1421,9 +1541,9 @@ struct FullScreenControls: View {
             }
             Button { peaking.toggle() } label: {
                 Image(systemName: peaking ? "scope" : "circle.dashed")
-                    .foregroundStyle(peaking ? Color.red : Color.white)
+                    .foregroundStyle(peaking ? .themeOn : .themeText)
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
+                    .background(.themeChip, in: Circle())
             }
             .accessibilityLabel("Peaking")
             .accessibilityValue(peaking ? "on" : "off")
@@ -1432,7 +1552,7 @@ struct FullScreenControls: View {
             ShutterButton(state: state, action: onShutter)
         }
         .font(.title3)
-        .foregroundStyle(.white)
+        .foregroundStyle(.themeText)
         .padding(.horizontal, 14)
         .padding(.bottom, 12)
     }
@@ -1457,14 +1577,14 @@ struct EnhancedViewChip: View {
             Image(systemName: "wand.and.stars")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 28, height: 28)
-                .foregroundStyle(paused ? Color.gray : (showing ? Color.black : Color.yellow))
-                .background(Circle().fill(showing ? Color.yellow : Color.black.opacity(0.35)))
-                .overlay(Circle().stroke(paused ? Color.gray : Color.yellow, lineWidth: showing ? 0 : 1.2))
+                .foregroundStyle(paused ? .themeDim : (showing ? .themeInk(on: .on) : .themeOn))
+                .background(Circle().fill(showing ? .themeOn : .themeChip))
+                .overlay(Circle().stroke(paused ? .themeDim : .themeOn, lineWidth: showing ? 0 : 1.2))
                 .overlay(alignment: .bottomTrailing) {
                     if paused {
                         Image(systemName: "thermometer.sun.fill")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeWarning)
                             .offset(x: 3, y: 3)
                     }
                 }
@@ -1515,9 +1635,12 @@ struct ValueSlider: View {
     @State private var dragging = false
     @State private var activity = 0
     @Environment(\.controlProbeOff) private var probeOff
+    /// Press and hold on the name: back to the default (Design/Press-And-Hold.md; ControlPanel.holdReset).
+    @Environment(\.holdReset) private var holdReset
 
     var body: some View {
         let shown = min(max(local ?? value, range.lowerBound), range.upperBound)
+        let resetStep = HoldReset.sliderDefault(name)
         // All-controls device test: what this slider shows, and its own drag path (diagnostics only).
         // Not from the panel's invisible sizing copies.
         let _ = probeOff ? () : ControlProbe.slider(name, shown: shown,
@@ -1539,6 +1662,11 @@ struct ValueSlider: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(width: titleWidth, alignment: .leading)
+                .contentShape(Rectangle())
+                .holdAction(.slider, key: "slider.\(name)", name: "Back to default",
+                            enabled: holdReset != nil && resetStep != nil && !probeOff) {
+                    if let resetStep { local = nil; holdReset?(resetStep, name) }
+                }
             Slider(
                 value: Binding(get: { shown }, set: { moved(to: $0) }),
                 in: range,

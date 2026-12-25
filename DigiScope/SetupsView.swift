@@ -12,6 +12,10 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): ready-made
 //              configurations shown by their name in this phone's language and sorted by the names shown; commands and
 //              test hooks keep the stored name
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//              quick choice "Pin or unpin…" (the press-and-hold pin), tap gate after a Settings hold; theme appearance
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles; lists and forms in the theme
 //
 
 import SwiftUI
@@ -35,6 +39,8 @@ struct SetupsButton: View, Equatable {
     var load: ((String) -> Void)? = nil
     /// "camera phone" or "remote", for the log.
     var phone = ""
+    /// Pins or unpins a configuration (name, pin); nil: no pinning from the quick choice (an older camera phone).
+    var pin: ((String, Bool) -> Void)? = nil
 
     /// The quick choice (QuickSettings.swift); empty from an older camera phone or with nothing saved.
     private var quick: [String] { load == nil ? [] : state?.quick ?? [] }
@@ -43,8 +49,13 @@ struct SetupsButton: View, Equatable {
         // All-controls device test: the quick choice and a way to choose from it (diagnostics only).
         let _ = ControlProbe.binding("Quick list", Binding(get: { quick }, set: { (_: [String]) in }))
         let _ = ControlProbe.handler("Quick setting") { (name: String) in choose(name, how: "test") }
+        let _ = ControlProbe.handler("Quick pin") { (name: String) in togglePin(name, how: "test") }
         if quick.isEmpty {
-            Button(action: action) { label }
+            Button {
+                // The release that ends a hold (which opened the list already) does not tap again.
+                guard HoldCenter.shared.tapAllowed(.settings) else { return }
+                action()
+            } label: { label }
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Settings: \(title)")
         } else {
@@ -60,6 +71,25 @@ struct SetupsButton: View, Equatable {
                         } icon: {
                             Image(systemName: icon(for: name))
                         }
+                    }
+                }
+                // Pin or unpin from here (Design/Press-And-Hold.md: hold an item to pin it). iOS menus take no hold on
+                // a row, so the same is offered as this submenu, one tap away (2026-12-25).
+                if pin != nil, state?.pinned != nil {
+                    Menu {
+                        ForEach(quick, id: \.self) { name in
+                            let on = state?.pinned?.contains(name) == true
+                            Button { togglePin(name, how: "menu") } label: {
+                                Label {
+                                    Text(verbatim: name)
+                                } icon: {
+                                    Image(systemName: on ? "pin.slash" : "pin")
+                                }
+                            }
+                            .accessibilityLabel(on ? "Unpin \(name)" : "Pin \(name)")
+                        }
+                    } label: {
+                        Label("Pin or unpin…", systemImage: "pin")
                     }
                 }
                 Divider()
@@ -81,7 +111,7 @@ struct SetupsButton: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
             if state?.isChanged(timer: timer) == true {
-                Circle().fill(.orange).frame(width: 6, height: 6)
+                Circle().fill(.themeWarning).frame(width: 6, height: 6)
             }
         }
         .font(.caption.bold())
@@ -94,6 +124,19 @@ struct SetupsButton: View, Equatable {
         if state?.pinned?.contains(name) == true { return "pin.fill" }
         if name == state?.selectedConfiguration { return "checkmark" }
         return "clock"
+    }
+
+    /// Pin or unpin one of the quick choice (five at most, as the Settings screen's pins); logged as hold.quickPin.
+    private func togglePin(_ name: String, how: String) {
+        guard let pin else { return }
+        let pinned = state?.pinned ?? []
+        guard let on = HoldQuickPin.change(name, pinned: pinned, max: QuickSettings.count) else {
+            HoldCenter.log(.quickPin, "“\(name)” not pinned on the \(phone) (\(how)): \(pinned.count) pinned already", level: .warning)
+            pin(name, true)  // the camera phone says why ("5 are pinned already") in its message
+            return
+        }
+        HoldCenter.log(.quickPin, "“\(name)” \(on ? "pinned" : "unpinned") on the \(phone) (\(how))")
+        pin(name, on)
     }
 
     private func choose(_ name: String, how: String) {
@@ -154,7 +197,7 @@ struct SetupsSheet: View {
                 } else {
                     Text("The camera phone runs an older version of justScope without saved settings. Update it to use framings and configurations.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .padding()
                 }
             }
@@ -171,7 +214,7 @@ struct SetupsSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .nightMode(nightMode)
         .alert("Save current settings as a new configuration", isPresented: $askingNewConfiguration) {
             TextField("Name", text: $newConfigurationName)
@@ -226,7 +269,7 @@ struct SetupsSheet: View {
     }
 
     private func list(_ s: SetupsState) -> some View {
-        List {
+        ThemedList {
             Section("In use") {
                 LabeledContent {
                     if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }
@@ -241,7 +284,7 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration, !s.hasConfiguration(config) {
                         Label("Configuration “\(config)” not found", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeWarning)
                     }
                 }
                 LabeledContent("Configuration") {
@@ -251,7 +294,7 @@ struct SetupsSheet: View {
                             Text("changed: \(s.changedItems(timer: timer).map(SetupsState.shownItem).joined(separator: ", "))",
                                  comment: "Settings changed since the configuration was loaded")
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.themeWarning)
                                 .multilineTextAlignment(.trailing)
                         }
                     }
@@ -259,7 +302,7 @@ struct SetupsSheet: View {
                 if let notice = s.notice {
                     // Already in the camera phone's language (CameraModel.setupsProblem).
                     Label { Text(verbatim: notice) } icon: { Image(systemName: "exclamationmark.triangle") }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.themeWarning)
                 }
             }
 
@@ -316,7 +359,7 @@ struct SetupsSheet: View {
                     Toggle("Record location and direction", isOn: Binding(get: { location }, set: { send(.setRecordLocation($0)) }))
                     if location, let status = s.locationStatus, !status.isEmpty {
                         // Already in the camera phone's language (CaptureGeoSource.shownStatusText).
-                        Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: status).font(.caption).foregroundStyle(.themeDim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     // Scope aim (port of Android's, 2026-12-25): calibrated after each mounting, so photos record the
@@ -324,7 +367,7 @@ struct SetupsSheet: View {
                     if let calibrated = s.aimCalibrated {
                         if let aim = s.aimStatus, !aim.isEmpty {
                             // Already in the camera phone's language (CameraModel.aimStatusText).
-                            Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .green : .orange)
+                            Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .themeOn : .themeWarning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         NavigationLink("Calibrate aim…") {
@@ -352,7 +395,7 @@ struct SetupsSheet: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(verbatim: framing.name).foregroundStyle(.primary)
+                        Text(verbatim: framing.name).foregroundStyle(.themeText)
                             .fixedSize(horizontal: false, vertical: true)
                         if framing.name == s.selectedFraming {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -360,12 +403,12 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration {
                         if s.hasConfiguration(config) {
-                            Text(verbatim: s.shownName(ofConfiguration: config)).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: s.shownName(ofConfiguration: config)).font(.caption).foregroundStyle(.themeDim)
                         } else {
-                            Text("“\(config)” not found").font(.caption).foregroundStyle(.orange)
+                            Text("“\(config)” not found").font(.caption).foregroundStyle(.themeWarning)
                         }
                     } else {
-                        Text("No configuration").font(.caption).foregroundStyle(.secondary)
+                        Text("No configuration").font(.caption).foregroundStyle(.themeDim)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -398,19 +441,19 @@ struct SetupsSheet: View {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(verbatim: config.shownName).foregroundStyle(.primary)
+                        Text(verbatim: config.shownName).foregroundStyle(.themeText)
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
                             if s.isChanged(timer: timer) {
-                                Text("changed").font(.caption).foregroundStyle(.orange)
+                                Text("changed").font(.caption).foregroundStyle(.themeWarning)
                             }
                         }
                     }
                     // Already in the camera phone's language (CameraConfiguration.shownSummary).
                     Text(verbatim: config.summary)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .lineLimit(3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -425,7 +468,7 @@ struct SetupsSheet: View {
                     send(.pinConfiguration(name: config.name, pinned: !on))
                 }) {
                     Image(systemName: on ? "pin.fill" : "pin")
-                        .foregroundStyle(on ? Color.orange : Color.secondary)
+                        .foregroundStyle(on ? .themeOn : .themeDim)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -477,11 +520,11 @@ struct FramingEditor: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 TextField("Name", text: $framing.name)
                 if let problem = nameProblem {
-                    Text(problem).font(.caption).foregroundStyle(.orange)
+                    Text(problem).font(.caption).foregroundStyle(.themeWarning)
                 }
             }
             Section("Details") {
@@ -522,7 +565,7 @@ struct FramingEditor: View {
                 .disabled(nameProblem != nil)
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .nightMode(nightMode)
     }
 
@@ -549,7 +592,7 @@ struct FieldLabelsEditor: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
                     TextField(SetupLibrary.shownDefaultLabels[i], text: $labels[i])
@@ -600,7 +643,7 @@ struct AimCalibrationEditor: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Picker("How", selection: $method) {
                     Text("On a landmark").tag(Method.landmark)
@@ -624,9 +667,9 @@ struct AimCalibrationEditor: View {
             } footer: {
                 if !valid {
                     if method == .landmark {
-                        Text("Enter a bearing 0–360° and an angle from −90 to 90°.").foregroundStyle(.red)
+                        Text("Enter a bearing 0–360° and an angle from −90 to 90°.").foregroundStyle(.themeError)
                     } else {
-                        Text("Enter an angle from −90 to 90°.").foregroundStyle(.red)
+                        Text("Enter an angle from −90 to 90°.").foregroundStyle(.themeError)
                     }
                 }
             }

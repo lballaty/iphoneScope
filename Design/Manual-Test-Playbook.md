@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6); themes (F7). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -434,6 +434,41 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   6. On the remote: the same button (also without a ring), and it zooms the camera phone.
   - Details and the measurements to record: Design/Scope-Ring-Light-And-Presets-Test-Plan.md.
 
+- [ ] **F5. Press and hold in the panel** (camera phone, and the same from the remote; at 320 pt and in Czech)
+  1. On the **Focus** tab set Manual focus; on **Expo** lock AE and set EV +1; on **Colour** choose Manual white balance and move Contrast.
+  2. Press and hold the **Expo** tab for half a second.
+  3. Press and hold the **Focus** tab, then the **Colour** tab.
+  4. Move EV again; press and hold the word **EV** beside its slider. Do the same with **Contrast** and **Temp**.
+  5. On the **Zoom** tab, press and hold **1×**.
+  6. Press and hold the **Zoom** and **Shoot** tabs.
+  7. Repeat 1–5 on the remote.
+  - Expect: a tip shows once per kind of hold ("Tip: hold a tab to set it back to automatic.", the slider's, 1×'s), never again. Each hold gives a light tick you can feel and does not switch tabs or set 1×. Expo: AE unlocked, Auto, EV 0, Slowest Any, "Exposure set to automatic". Focus: continuous AF (scope focus helper off), "Focus set to automatic". Colour: WB Auto, picture adjustments 0, "Colour set to automatic". A slider's name: that slider back to its default, "Back to default". 1×: Fit to eyepiece ("No eyepiece ring seen" without a ring). Zoom and Shoot tabs: nothing. From the remote, the camera phone changes the same way. VoiceOver: tabs offer "Set to automatic", slider names "Back to default", 1× "Fit to eyepiece". The log has "hold.tab", "hold.slider", "hold.zoomOne" lines.
+
+- [ ] **F6. Press and hold on the screen** (camera phone, then the same on the remote; at 320 pt and in Czech)
+  1. With the loupe off, press and hold a bright part of the live picture for half a second.
+  2. Tap the picture once.
+  3. Set Manual focus (Focus tab), then hold the picture again. Then set Manual exposure too and hold again. Set both back to Auto.
+  4. Try a two-finger pinch on the picture, and a plain tap, right after a hold.
+  5. Press and hold the photo symbol (or thumbnail) next to the shutter. Choose **Flag**; hold again and choose **Reject**; hold again and choose **Share**, then close the share sheet.
+  6. Take a test photo. Hold the photo symbol again and choose **Delete…**; answer iOS's question with **Delete**.
+  7. Press and hold the **Settings** button (top bar).
+  8. Tap the Settings button; choose **Pin or unpin…** and pin one item; open it again and unpin it.
+  9. Press and hold **⋯**. Then press and hold it again.
+  - Expect: 1: a light tick, a yellow "AE/AF LOCK" label at the top of the picture and "AE/AF lock: focus and exposure locked here"; the picture stops refocusing. 2: the label goes and the tap focuses as before. 3: manual focus gives "AE LOCK" and "… focus is manual"; both manual gives no label and "Focus and exposure are both manual – nothing to lock". 4: pinch zooms; a tap after the hold focuses (only the hold's own release is ignored). 5: the menu is titled with the photo's name; Flag shows "Flagged …" (a heart in Photos); Reject "Rejected …"; Share opens the share sheet with the photo. 6: iOS asks before deleting; afterwards the photo is in Photos → Recently Deleted. 7: the full Settings screen opens directly (no quick choice). 8: "Pinned: …" / "Unpinned: …"; at five pinned, "Up to 5 can be pinned". 9: Night (red) on, "Night on"; the second hold back, "Night off" — **check that the ⋯ menu does not also open** (a known risk on iOS: menus open as the finger comes down). On the remote: the same holds act on the camera phone (its label shows on both screens; Delete asks on the remote, then iOS asks on the camera phone; Share on the remote shares the remote's copy of the last photo). VoiceOver: the picture offers "Lock focus and exposure", the photo slot "Delete, flag, reject or share", Settings "All settings", ⋯ "Night on or off". Each tip shows once. The log has "hold.livePicture", "hold.lastPhoto", "hold.settings", "hold.quickPin", "hold.more" lines.
+  - With the loupe on, the picture takes no hold (the loupe's own drag, tap and double-tap are unchanged).
+  - Automated: Tools/DeviceTests/holds-themes.sh (picture lock and tap, ⋯ hold without the menu, last-photo menu closed with Cancel; never deletes).
+
+- [ ] **F7. Themes** (camera phone with a remote connected; at 320 pt, in Czech too)
+  1. Open **⋯ → Appearance…**. Tap **High contrast**, then **Daylight**, then **Standard**.
+  2. Tap **Night**. Then press and hold **⋯** twice.
+  3. Tap **New theme**. Name it, tap the dark blue swatch under **Action**, and tap **Save**.
+  4. Choose a lighter Action swatch and tap **Save**.
+  5. Touch and hold the new theme in the list: try **Delete…** while it is in use; choose **Standard**, then delete it.
+  6. With **Daylight** in use, save a configuration (Settings → Save as new). Choose Standard, then load that configuration; then load **Stars**, then a day configuration.
+  7. On the remote: open **⋯ → Appearance…** and choose **High contrast**.
+  8. Quit and reopen the app.
+  - Expect: 1: the change is immediate on both phones: buttons, menu items, top-bar buttons and segments in the theme's Action colour (no iOS blue anywhere, also in menus); High contrast: white actions, bold, larger text; Daylight: light screens and sheets with dark text, dark-blue actions; the live picture is never tinted. Check every screen at 320 pt for text that is hard to read (texts drawn in fixed white stay white on Daylight — note them). 2: Night: everything red, as night mode was; ⋯ hold leaves Night for the theme before ("Night off – Standard"), and back. 3: Save refused with the pair named ("Action on panel 2.0:1 — needs 4.5") and the ratios list shows it in red. 4: saved and in use at once. 5: the theme in use cannot be deleted (the item is greyed); after choosing Standard it is deleted after a confirmation. 6: "Configuration … loaded – theme Daylight"; Stars switches to Night ("night mode on"); a day configuration goes back. 7: both phones change. 8: the theme is kept. The log has "theme.chosen", "theme.refused", "theme.saved", "theme.deleted", "theme.applied" lines.
+
 ---
 
 ## G. Shooting: modes, timer and shutter
@@ -854,7 +889,7 @@ Review opens only on the device(s) that photos are saved on.
 - [ ] **M2. Review grid and sources** (camera phone or remote)
   1. Tap the photo button.
   2. Tap **Recent**, **justScope**, **All** in turn (short names since 2026-12-25; on a 320-point-wide phone and in Czech too).
-  - Expect: Recent shows photos from the last 24 hours, newest first; justScope the app's albums; All the whole library. Empty sources say so ("No photos taken in the last 24 hours.", "Photos has no justScope albums yet."). **Done** at the top left closes Review. Nothing at the top overlaps or is cut, also while comparing (Compare is the split-rectangle symbol; **Cancel** replaces it) and with the remote's sharpness-check button; the log has "review: review top bar check PASS …" (never "layout self-check FAILED: review top bar").
+  - Expect: Recent shows photos from the last 24 hours, newest first; justScope the app's albums; All the whole library. Empty sources say so ("No photos taken in the last 24 hours.", "Photos has no justScope albums yet."). **Done** at the top left closes Review. Nothing at the top overlaps or is cut, also in select mode (**Select all**/**Select none** and **Done**) and with the remote's sharpness-check button; the log has "review: review top bar check PASS …" (never "layout self-check FAILED: review top bar").
 
 - [ ] **M2b. "justScope album" with a session name** (camera phone or remote)
   1. Set a session name and take a photo (it goes to "justScope – <session>").
@@ -896,10 +931,43 @@ Review opens only on the device(s) that photos are saved on.
   - Expect: exactly those two are deleted. **Reload** in the same menu refreshes the grid.
 
 - [ ] **M9. Compare** (camera phone or remote)
-  1. In the grid, tap **Compare**.
-  2. Tap two photos.
-  3. Tap **100%**.
-  - Expect: "Pick two photos to compare", then both side by side (stacked when upright). **Cancel** leaves compare mode.
+  1. In the grid, press and hold a photo until it is ticked.
+  2. Tap one, two or three more photos.
+  3. Tap **Compare** in the bar at the bottom.
+  4. Tap **100%**.
+  - Expect: Compare is greyed out with one photo or with five or more. Two photos side by side (stacked when upright); three or four in a 2 × 2 grid. There is no Compare button at the top any more.
+
+- [ ] **M9b. Choose several photos** (camera phone, remote, Mac; at 320 pt and in Czech)
+  1. Open Review the first time after this build.
+  2. Press and hold a photo for half a second.
+  3. Tap three more photos, then tap one of them again.
+  4. Tap **Select all**, then **Select none**, then tick two again.
+  5. Tap **Flag**, then **Reject**, then **Share** (cancel the share sheet).
+  6. Tap **Done**.
+  - Expect: a tip "Tip: hold a photo to choose several." shows once (✕ closes it; it never shows again). The hold ticks the photo with a light tick you can feel; ticked photos are dimmed with a tick top-right; the bar says "N selected". Select all becomes Select none when all shown are ticked. Flag and Reject mark all ticked photos (tapping again unmarks). Share offers the photos as files. Done leaves select mode and clears the ticks. Also reachable without a hold: ⋯ → **Choose photos…**. With VoiceOver, a photo has the action "Choose several".
+
+- [ ] **M9c. Delete several** (camera phone or remote; use test photos only)
+  1. On **All**, tick two justScope photos and one photo from the Camera app.
+  2. Tap **Delete**.
+  3. Read the message, tap **Delete 2 photos**.
+  4. Confirm in the system's dialog.
+  - Expect: the app's question names the count of justScope photos ("Delete 2 photos taken with justScope?"), says they move to Recently Deleted for 30 days and that 1 photo not taken with justScope is not deleted. After the system's dialog the message says "Moved to Recently Deleted: 2" and both are in Photos → Recently Deleted. Cancelling either dialog says "Nothing deleted." With only non-justScope photos ticked, Delete is greyed out.
+
+- [ ] **M9d. Search and filter** (camera phone, remote, iPad, Mac; at 320 pt and in Czech)
+  1. Tap ⋯ → **Search and filter…**.
+  2. Type a session name without accents (e.g. "zabradli" for "Zábradlí").
+  3. Clear it; choose **Kind** Stack and **Marked** Flagged.
+  4. Open **Setup**, **Exposure**, **Location**, **Direction**, **Other**; try each.
+  5. Choose **Sort** Oldest first, close the panel.
+  6. Quit justScope, open Review again.
+  7. Tap ✕ on the "Filtered" line.
+  - Expect: the panel slides in from the right (about 85 % wide on a phone; a column beside the grid on iPad and Mac). "Indexing X of Y…" shows while it reads photos the first time, and the grid never waits. Only values present are offered, with counts; the exposure sliders snap to the values present; Direction says whether it uses the scope's aim or the phone camera's. Accents and capitals do not matter in the search. "Filtered: X of Y ✕" shows above the grid while any filter is set; tapping it reopens the panel. The filter and sort are still there after quitting. ✕ clears every filter (the sort stays). ⋯ → **Rebuild photo index** reads every photo again. Photos from other apps are listed and match only date, Marked and Location.
+
+- [ ] **M9e. Hold a photo for its setup** (camera phone or remote)
+  1. Open a justScope photo (fitted, not 100 %).
+  2. Press and hold the photo; keep holding.
+  3. Let go.
+  - Expect: the first time, a tip "Tip: hold the photo to see how it was taken." After half a second a dark card shows the framing, configuration, mode, shutter, ISO, EV, zoom, focus, white balance, direction and elevation (with "scope" or "phone camera"), location yes/no and the date; it disappears on release or when the finger moves. At 100 % the finger scrolls instead. **Info** shows the same at any time; VoiceOver offers "Setup details".
 
 - [ ] **M10. Edit a photo** (camera phone or remote)
   1. Open a photo and tap **Edit**.

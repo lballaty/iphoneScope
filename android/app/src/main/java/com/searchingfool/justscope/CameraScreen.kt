@@ -1,0 +1,1354 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/CameraScreen.kt
+// Description: The justScope Android camera screen (Jetpack Compose), laid out like the iPhone app:
+//              - top bar: AF / AE (M) / WB lock indicators, full-screen button, loupe button, ⋯ menu
+//                (Grid, Exposure warnings, Night mode (red), Screen off);
+//              - the picture: tap to focus/expose and lock (as the Tap setting says), shake dot, histogram and
+//                red blown-highlight marks, focus peaking, grid, timer countdown, Steady wait, messages;
+//                loupe (4x): drag to move, double-tap to centre, overview box bottom left; a tap in the loupe
+//                focuses on exactly that spot;
+//              - readout line, tabs Zoom / Focus / Exposure / Colour / Shoot with one fixed-height panel, and
+//                the shutter row. Full screen keeps only: leave full screen, loupe, shutter.
+//              Night mode turns the whole screen dim red. Controls the camera lacks are not shown.
+//              Sized for narrow phones (320 dp wide); nothing scrolls.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import android.graphics.SurfaceTexture
+import android.view.TextureView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+private val Yellow = ScopeYellow
+private val Panel = Color(0xFF1C1C1E)
+private val Dim = Color(0xFF8E8E93)
+
+/** Visible tab names, in the order of CameraSettings.TABS (which stay English: they are stored and used as test tags). */
+// Same order as TABS (Focus, Exposure, Colour, Zoom, Shoot): found 2026-12-24 still in the old Zoom-first order,
+// so the Focus panel sat under a "Zoom" label.
+private val TAB_LABELS = listOf(R.string.tab_focus, R.string.tab_exposure, R.string.tab_colour, R.string.tab_zoom, R.string.tab_shoot)
+
+/** The current view onto the camera picture: in-app zoom (cameras without their own) times the loupe. */
+private fun pictureView(ui: CameraUiState): PictureView {
+    val s = ui.settings
+    val sw = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) s.zoom else 1f
+    return if (s.loupe) PictureView.of(s.loupeX, s.loupeY, sw * CameraSettings.LOUPE_SCALE) else PictureView.of(0.5f, 0.5f, sw)
+}
+
+@Composable
+fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) -> Unit = {}) {
+    val ui by controller.state.collectAsStateWithLifecycle()
+    val s = ui.settings
+    val caps = ui.caps
+    // Screen off is kept between launches (as on the iPhone); the field power saver also darkens it while a remote watches.
+    val saver by controller.powerSaver.state.collectAsStateWithLifecycle()
+    val screenOff = FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching)
+    var moreCard by remember { mutableStateOf(false) }
+    var repeatCard by remember { mutableStateOf(false) }
+    var review by remember { mutableStateOf<android.net.Uri?>(null) }
+    var setupsOpen by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
+    var manualOpen by remember { mutableStateOf(false) }
+    var logOpen by remember { mutableStateOf(false) }
+    /** A "?" button's manual section, open while set. */
+    var helpAnchor by remember { mutableStateOf<String?>(null) }
+    val onHelp: (String) -> Unit = { a -> DiagnosticsLog.info("manual.help_button", mapOf("section" to a)); helpAnchor = a }
+    val warnings by controller.warnings.warnings.collectAsStateWithLifecycle()
+    val hot = warnings.any { it.kind == WarnKind.HEAT }
+
+    LaunchedEffect(ui.message) {
+        if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
+    }
+
+    // ---- Back and Bluetooth clicker keys (android-play, Android 16) ----
+    // Bluetooth shutter clicker keys (ShutterKeys) take photos only while nothing is open over the camera picture.
+    val remoteSheetOpen by controller.remote.sheetOpen.collectAsStateWithLifecycle()
+    val cameraOnly = review == null && !setupsOpen && !aboutOpen && !manualOpen && !logOpen && helpAnchor == null &&
+        !remoteSheetOpen && ui.preflight == null && !moreCard && !repeatCard
+    androidx.compose.runtime.SideEffect { onKeyShutterAllowed(cameraOnly) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onKeyShutterAllowed(false) } }
+    // Predictive back (default when targeting Android 16; KEYCODE_BACK is no longer delivered): Back closes what is
+    // open over the picture. These are registered first, so the screens' own handlers (Review, Manual, Log, Remote)
+    // win while shown; among these the last one wins.
+    androidx.activity.compose.BackHandler(enabled = s.fullScreen) { controller.updateSettings { it.copy(fullScreen = false) } }
+    androidx.activity.compose.BackHandler(enabled = moreCard || repeatCard) { moreCard = false; repeatCard = false }
+    androidx.activity.compose.BackHandler(enabled = aboutOpen) { aboutOpen = false }
+    androidx.activity.compose.BackHandler(enabled = setupsOpen) { setupsOpen = false }
+    androidx.activity.compose.BackHandler(enabled = screenOff) { controller.updateSettings { it.copy(screenOff = false) } }
+
+    // testTagsAsResourceId: device tests find controls by name (adb uiautomator), not by screen position.
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.drawWithContent {
+        drawContent()
+        if (s.nightMode) {
+            // Keep only red, dimmed, so eyes stay adjusted to the dark.
+            drawRect(Color(0xFFFF0000), blendMode = BlendMode.Multiply)
+            drawRect(Color.Black.copy(alpha = 0.35f))
+        }
+    }) {
+        Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
+                onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true })
+            Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
+                moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
+                repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false }, onHelp = onHelp)
+            if (!s.fullScreen) {
+                Readout(ui)
+                // The tab row ends with "?" for this tab's part of the manual.
+                Tabs(s.tab, onHelp = { onHelp(TAB_HELP[s.tab]) }) { t -> moreCard = false; repeatCard = false; controller.updateSettings { it.copy(tab = t) } }
+                Box(Modifier.fillMaxWidth().height(136.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    if (caps != null) ControlPanel(ui, caps, controller, onMore = { repeatCard = false; moreCard = !moreCard },
+                        onRepeat = { moreCard = false; repeatCard = !repeatCard })
+                }
+            }
+            ShutterRow(ui, controller, onReview = { review = it })
+        }
+        review?.let { uri -> ReviewRoot(startUri = uri, onClose = { review = null }) }
+        if (setupsOpen) SetupsScreen(controller, onHelp = onHelp) { setupsOpen = false }
+        if (aboutOpen) AboutScreen { aboutOpen = false }
+        if (manualOpen) ManualScreen { manualOpen = false }
+        if (logOpen) LogScreen { logOpen = false }
+        RemoteHost(controller.remote, onHelp = onHelp)
+        helpAnchor?.let { a -> ManualScreen(anchor = a) { helpAnchor = null } }
+        ui.preflight?.let { p -> PreflightDialog(p, controller) }
+        if (screenOff) {
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable {
+                // As the iPhone: a tap on a screen darkened by the power saver switches the saver off.
+                if (saver.on && saver.remoteWatching) controller.powerSaver.setOn(false, "phone screen tap")
+                if (s.screenOff) controller.updateSettings { it.copy(screenOff = false) }
+            }.testTag("screen-off"))
+        }
+    }
+}
+
+@Composable
+private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit, onAbout: () -> Unit,
+                   onManual: () -> Unit, onLog: () -> Unit) {
+    val s = ui.settings
+    var menu by remember { mutableStateOf(false) }
+    var brightOpen by remember { mutableStateOf(false) }
+    var namesOpen by remember { mutableStateOf(false) }
+    var diagnosticsOpen by remember { mutableStateOf(false) }
+    val saverOn = c.powerSaver.state.collectAsStateWithLifecycle().value.on
+    if (namesOpen) PhotoNamesDialog { namesOpen = false }
+    if (diagnosticsOpen) DiagnosticsNoteDialog(from = "menu") { diagnosticsOpen = false }
+    Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself (iPhone
+        // 470a70e). The test tag stays "ind-AF".
+        val focusHeld = ui.afLocked || s.focusMode == FocusMode.MANUAL
+        Indicator(if (focusHeld) "MF" else "AF", focusHeld, tag = "AF")
+        Indicator(if (s.exposureMode == ExposureMode.MANUAL) "M" else "AE", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
+        Indicator("WB", s.wbLocked)
+        SettingsButton(c, s, onSetups, Modifier.weight(1f))
+        FullScreenIcon(enter = true, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = true) } }
+            .padding(8.dp).testTag("fullscreen"))
+        LoupeIcon(s.loupe, "loupe") { c.updateSettings { it.copy(loupe = !it.loupe) } }
+        Box {
+            Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = Color.White,
+                modifier = Modifier.clickable { menu = true }.padding(8.dp).testTag("menu"))
+            @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false; brightOpen = false },
+                modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                MenuToggle(stringResource(R.string.menu_grid), s.grid, "menu-grid") { menu = false; c.updateSettings { it.copy(grid = !it.grid) } }
+                MenuToggle(stringResource(R.string.menu_warnings), s.exposureWarnings, "menu-warnings") {
+                    menu = false; c.updateSettings { it.copy(exposureWarnings = !it.exposureWarnings) }
+                }
+                MenuToggle(stringResource(R.string.menu_night), s.nightMode, "menu-night") {
+                    menu = false; c.updateSettings { it.copy(nightMode = !it.nightMode) }
+                }
+                // Field power saver and its battery level (iPhone 3d966a3); Bright view is hidden while it is on.
+                PowerSaverMenuItems(c) { menu = false }
+                // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
+                if (!saverOn) MenuToggle(stringResource(R.string.bright_view) +
+                    (if (s.brightView > 0) "  +${s.brightView}" else "") + "  ▸", s.brightView > 0, "menu-bright") { brightOpen = !brightOpen }
+                if (brightOpen) {
+                    (0..CameraSettings.BRIGHT_MAX).forEach { n ->
+                        DropdownMenuItem(text = { Text((if (s.brightView == n) "        ✓  " else "              ") +
+                                if (n == 0) stringResource(R.string.off) else stringResource(R.string.bright_stops, n)) },
+                            modifier = Modifier.testTag("bright-$n"),
+                            onClick = { menu = false; brightOpen = false; c.setBrightView(n, "menu") })
+                    }
+                }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.view_log)) }, modifier = Modifier.testTag("menu-log"),
+                    onClick = { menu = false; onLog() })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.names_menu)) }, modifier = Modifier.testTag("menu-names"),
+                    onClick = { menu = false; namesOpen = true })
+                // Send diagnostics: the optional note first (iPhone 97876a4), then the share sheet.
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.send_diagnostics)) }, modifier = Modifier.testTag("menu-diagnostics"),
+                    onClick = { menu = false; diagnosticsOpen = true })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.remote_menu)) }, modifier = Modifier.testTag("menu-remote"),
+                    onClick = { menu = false; c.remote.openSheet() })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.manual_title)) }, modifier = Modifier.testTag("menu-manual"),
+                    onClick = { menu = false; onManual() })
+                // Language: one choice for everything shown (app, remote page, manual); Android 13 and later.
+                if (AppLanguage.canChoose) {
+                    var langOpen by remember { mutableStateOf(false) }
+                    val chosen = AppLanguage.chosen(context)
+                    DropdownMenuItem(text = { Text("     " + stringResource(R.string.language) + "  ▸") }, modifier = Modifier.testTag("menu-language"),
+                        onClick = { langOpen = !langOpen })
+                    if (langOpen) {
+                        listOf(null to stringResource(R.string.language_phone), "en" to "English", "cs" to "Čeština").forEach { (code, label) ->
+                            DropdownMenuItem(text = { Text((if (chosen == code) "        ✓  " else "              ") + label) },
+                                modifier = Modifier.testTag("language-${code ?: "phone"}"),
+                                onClick = { menu = false; langOpen = false; AppLanguage.choose(context, code) })
+                        }
+                    }
+                }
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.about)) }, modifier = Modifier.testTag("menu-about"),
+                    onClick = { menu = false; onAbout() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.menu_screen_off)) },
+                    onClick = { menu = false; onScreenOff() }, modifier = Modifier.testTag("menu-screen-off"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuToggle(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text((if (on) "✓  " else "     ") + label) }, onClick = onClick, modifier = Modifier.testTag(tag))
+}
+
+@Composable
+private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(22.dp)) {
+        val w = size.width; val k = w * 0.32f; val st = Stroke(2.2f)
+        val col = Color.White
+        // Four corner brackets: pointing out (enter) or in (leave).
+        val corners = listOf(Offset(0f, 0f) to Offset(1f, 1f), Offset(w, 0f) to Offset(-1f, 1f),
+            Offset(0f, w) to Offset(1f, -1f), Offset(w, w) to Offset(-1f, -1f))
+        corners.forEach { (p, d) ->
+            val o = if (enter) p else Offset(p.x + d.x * k, p.y + d.y * k)
+            val sx = if (enter) d.x else -d.x; val sy = if (enter) d.y else -d.y
+            drawLine(col, o, Offset(o.x + sx * k, o.y), st.width)
+            drawLine(col, o, Offset(o.x, o.y + sy * k), st.width)
+        }
+    }
+}
+
+@Composable
+private fun Indicator(label: String, on: Boolean, tag: String = label) {
+    Text(label, color = if (on) Yellow else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(end = 12.dp).testTag("ind-$tag"))
+}
+
+/**
+ * The loupe button. On: a yellow tile with a dark lens, so on and off stay apart in night mode too, where the red
+ * filter turns both yellow and white into the same red (iPhone 74bd388 made Loupe visible in night mode).
+ */
+@Composable
+private fun LoupeIcon(on: Boolean, tag: String, onClick: () -> Unit) {
+    Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (on) Color.Black else Color.White,
+        modifier = Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Yellow else Color.Transparent)
+            .clickable(onClick = onClick).padding(6.dp).testTag(tag))
+}
+
+/**
+ * Settings (called Setups until 2026-12-25; code, logs and test tags keep "setups"), iPhone 0342b20 and 74bd388: shows
+ * the framing in use, else the configuration in use, else "Settings", with an orange dot when a setting changed since
+ * loading. One tap shows the quick choice (five at most: pinned first, then the most recently loaded, QuickSettings.kt)
+ * and All settings…; with nothing saved it opens the Settings screen directly.
+ */
+@Composable
+private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () -> Unit, modifier: Modifier) {
+    val setups by c.setups.collectAsStateWithLifecycle()
+    val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
+    val quick = setups.quickList
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        val hint = if (quick.isEmpty()) null else stringResource(R.string.quick_hint)
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = hint) {
+                if (quick.isEmpty()) onSetups() else open = true
+            }.padding(horizontal = 6.dp, vertical = 6.dp).testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
+            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) } ?: stringResource(R.string.setups),
+                color = Color.White, fontSize = 13.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(Color(0xFFFF9F0A), CircleShape).testTag("setups-dot"))
+        }
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            quick.forEachIndexed { i, item ->
+                // Pinned: a pin; the one in use: a tick; otherwise a clock (recent or from the list), as the iPhone.
+                val mark = when {
+                    item.source == QuickSettings.Source.PINNED -> "📌"
+                    item.name == setups.configInUse -> "✓"
+                    else -> "🕘"
+                }
+                DropdownMenuItem(text = { Text("$mark  ${item.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("quick-$i"),
+                    onClick = {
+                        open = false
+                        // Names the user typed are never logged: position in the library and why it is offered.
+                        DiagnosticsLog.info("setups.quick_choice", mapOf("index" to setups.configs.keys.indexOf(item.name), "row" to i,
+                            "why" to item.source.name.lowercase(), "count" to quick.size))
+                        c.loadConfig(item.name)
+                    })
+            }
+            androidx.compose.material3.HorizontalDivider()
+            DropdownMenuItem(text = { Text(stringResource(R.string.quick_all)) }, modifier = Modifier.testTag("quick-all"),
+                onClick = {
+                    open = false
+                    DiagnosticsLog.info("setups.quick_all")
+                    onSetups()
+                })
+        }
+    }
+}
+
+@Composable
+private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean,
+                    moreCard: Boolean, onCloseMore: () -> Unit, repeatCard: Boolean, onCloseRepeat: () -> Unit,
+                    onHelp: (String) -> Unit) {
+    val s = ui.settings
+    val caps = ui.caps
+    val view = pictureView(ui)
+    // Enhanced live view: the picture adjustments on the GPU; off while the phone is hot (it heats the phone most).
+    // Field power saver: Original live picture without Bright view (the settings stay as chosen).
+    val saverOn = c.powerSaver.state.collectAsStateWithLifecycle().value.on
+    val enhanced = s.enhancedView && !hot && !s.adjustments.isNeutral && !saverOn
+    val brightView = if (saverOn) 0 else s.brightView
+    val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+    val currentView by rememberUpdatedState(view)
+    val currentUi by rememberUpdatedState(ui)
+    LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
+
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        Box(Modifier.aspectRatio(3f / 4f, matchHeightConstraintsFirst = true).clipToBounds()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = view.scale; scaleY = view.scale
+                    translationX = -(view.cx - 0.5f) * size.width * view.scale
+                    translationY = -(view.cy - 0.5f) * size.height * view.scale
+                }.testTag("preview"),
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) = c.onSurfaceAvailable(st)
+                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { c.onSurfaceDestroyed(); return true }
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                        }
+                    }
+                },
+                update = { tv ->
+                    val camW = caps?.previewSize?.height ?: 1080  // portrait: the camera's short side runs across
+                    // The effect runs in the view's own pixels, before the zoom/loupe scaling of graphicsLayer.
+                    AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, brightView)
+                },
+            )
+            Canvas(Modifier.fillMaxSize()
+                // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
+                .pinchControls(c) { currentUi }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { p ->
+                            val (u, v) = currentView.toPicture(p.x, p.y, size.width.toFloat(), size.height.toFloat())
+                            c.tapToFocus(u, v)
+                        },
+                        onDoubleTap = {
+                            if (currentUi.settings.loupe) c.updateSettings { it.copy(loupeX = 0.5f, loupeY = 0.5f) }
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        if (!currentUi.settings.loupe) return@detectDragGestures
+                        change.consume()
+                        val v = currentView
+                        // The picture follows the finger, so the area moves the other way; stops at the edges.
+                        val next = PictureView.of(v.cx - drag.x / (size.width * v.scale), v.cy - drag.y / (size.height * v.scale), v.scale)
+                        c.updateSettings { it.copy(loupeX = next.cx, loupeY = next.cy) }
+                    }
+                }
+                .testTag("picture")) {
+                if (s.exposureWarnings) ui.frameStats?.let { drawBlown(it.blownMask, view) }
+                if (s.peaking) { val m = ui.peakMask; val a = ui.peakArea; if (m != null && a != null) drawPeaking(m, a, view) }
+                if (s.grid) drawGrid()
+                ui.tapPoint?.let { (u, v) -> drawTapSquare(u, v, view) }
+            }
+            Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                ShakeDot(ui.shake)
+                ui.recordingSince?.let { RecBadge(it) }
+                when (ui.triggerState) {
+                    TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow)
+                    TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), Color(0xFFFF9F0A))
+                    else -> {}
+                }
+                if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
+                // Bright view is on: say so, so nobody judges exposure from a brightened picture; a tap turns it off.
+                if (saverOn) PowerSaverChip(c)
+                else if (brightView > 0) {
+                    Text("☀ " + stringResource(R.string.bright_chip, s.brightView), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, modifier = Modifier.padding(top = 4.dp).background(Color(0xFF64D2FF), RoundedCornerShape(10.dp))
+                            .clickable { c.setBrightView(0, "chip") }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("bright-chip"))
+                }
+                PhoneWarnings(warnings)
+                PictureNotesView(ui.notes)
+            }
+            if (repeatCard) RepeatCard(s, c, onCloseRepeat, onHelp, Modifier.align(Alignment.BottomCenter))
+            ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
+            if (moreCard && caps != null) {
+                when (CameraSettings.TABS[s.tab]) {
+                    "Colour" -> AdjustCard(s, c, onCloseMore, onHelp, Modifier.align(Alignment.BottomCenter))
+                    "Shoot" -> ShootCard(s, caps, ui.darkInfo, c, onCloseMore, onHelp, Modifier.align(Alignment.BottomCenter))
+                }
+            }
+            // Not over an open card (it covered the Stack card's frame choices at 320 dp).
+            if (s.exposureWarnings && !moreCard && !repeatCard) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
+            if (s.loupe) {
+                // A clear frame round the magnified picture and "Loupe 4×" in words, so the loupe cannot be taken for
+                // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
+                Box(Modifier.fillMaxSize().border(3.dp, Yellow).testTag("loupe-frame"))
+                LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
+                Text(stringResource(R.string.loupe_badge), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Yellow, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp).testTag("loupe-label"))
+            }
+            // Scope focus helper strip (bar, best mark, hint) over the bottom of the picture; else the loupe's focus
+            // number (tap starts the best again).
+            if (ui.scopeFocusOn) ScopeFocusStrip(ui, onDone = if (s.fullScreen || CameraSettings.TABS[s.tab] != "Focus") ({ c.stopScopeFocus("strip Done") }) else null,
+                modifier = Modifier.align(Alignment.BottomCenter))
+            else if (s.loupe) ui.focusReading?.let { r ->
+                Text(focusNumberText(r.score, r.best, r.starSize), color = Color.White, fontSize = 12.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp)
+                        .background(if (r.atBest) Color(0xCC1E7A35) else Color(0xAA000000), RoundedCornerShape(6.dp))
+                        .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
+            }
+            ui.countdown?.let {
+                Text("$it", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))
+            }
+            // A camera profile in use (emulator testing) is always visible, so screenshots can't be mistaken for a phone.
+            ui.profileName?.let {
+                Text(stringResource(R.string.profile_in_use, it), color = Color.Black, fontSize = 10.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
+                        .background(Color(0xCCFF9F0A), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp).testTag("profile"))
+            }
+            val banner = ui.error ?: ui.message ?: if (caps != null && !ui.ready) stringResource(R.string.starting_camera) else null
+            if (banner != null) {
+                Text(banner, color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp, start = 8.dp, end = 8.dp)
+                        .background(if (ui.error != null) Color(0xCCB00020) else Color(0xAA000000), RoundedCornerShape(8.dp))
+                        .clickable { c.dismissMessage() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("banner"))
+            }
+        }
+    }
+}
+
+/**
+ * Pinch on the live picture (PinchGestures.kt, iPhone 3b23e2b and 470a70e): two fingers zoom, three fingers focus
+ * (spread = farther). Sets the same settings as the Zoom and Focus sliders; a started pinch consumes the fingers so a
+ * tap or a loupe drag does not happen as well. One log line per pinch.
+ */
+private fun Modifier.pinchControls(c: CameraController, ui: () -> CameraUiState): Modifier = pointerInput(Unit) {
+    val tracker = PinchTracker()
+    val session = PinchSession("camera phone")
+    var lastScale = 1.0
+    fun send(out: PinchSession.Out?) {
+        val caps = ui().caps ?: return
+        when (out) {
+            is PinchSession.Out.Zoom -> c.updateSettings { it.copy(zoom = out.value.toFloat()) }
+            is PinchSession.Out.Lens -> c.updateSettings {
+                it.copy(focusMode = FocusMode.MANUAL, focusDiopters = PinchMapping.dioptersFromLens(out.value, caps.minFocusDiopters))
+            }
+            null -> {}
+        }
+    }
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val down = e.changes.filter { it.pressed }.associate { it.id.value to (it.position.x to it.position.y) }
+            val now = android.os.SystemClock.uptimeMillis()
+            when (tracker.update(down)) {
+                PinchTracker.Event.BEGAN -> {
+                    val u = ui()
+                    val caps = u.caps
+                    val kind = tracker.kind ?: PinchMapping.Kind.ZOOM
+                    val why = when {
+                        caps == null -> "no camera yet"
+                        kind == PinchMapping.Kind.FOCUS && u.scopeFocusOn -> "the scope focus assistant holds the lens"
+                        kind == PinchMapping.Kind.FOCUS && !caps.manualFocus -> "this camera has no manual focus"
+                        kind == PinchMapping.Kind.ZOOM && caps.zoomMax <= 1.01f -> "this camera has no zoom"
+                        else -> null
+                    }
+                    val nearest = caps?.minFocusDiopters ?: 0f
+                    val diopters = if (u.settings.focusMode == FocusMode.MANUAL) u.settings.focusDiopters
+                        else (u.readout.focusDiopters ?: u.settings.focusDiopters)
+                    session.begin(kind, tracker.segment, u.settings.zoom.toDouble(), (caps?.zoomMax ?: 1f).toDouble(),
+                        PinchMapping.lensFromDiopters(diopters, nearest), why)
+                    DiagnosticsLog.info("touch.pinch_began", mapOf("kind" to kind.name.lowercase(), "fingers" to down.size,
+                        "phone" to "camera phone", "note" to "other touches on the picture cancelled"))
+                    lastScale = tracker.scale
+                    send(session.apply(lastScale, now, final = false))
+                }
+                PinchTracker.Event.CHANGED -> { lastScale = tracker.scale; send(session.apply(lastScale, now, final = false)) }
+                PinchTracker.Event.ENDED -> {
+                    send(session.apply(lastScale, now, final = true))
+                    session.finish()?.let { (event, details) -> DiagnosticsLog.info(event, details) }
+                }
+                PinchTracker.Event.NONE -> {}
+            }
+            if (tracker.active) e.changes.forEach { it.consume() }
+        }
+    }
+}
+
+/** "Focus 42 · best 45 · star 3.1 px" in the app's language (one decimal under 10, as the iPhone). */
+@Composable
+private fun focusNumberText(score: Double, best: Double, star: Double?): String {
+    fun n(v: Double) = if (v < 10) String.format("%.1f", v) else String.format("%.0f", v)
+    return when {
+        star != null -> stringResource(R.string.focus_number_star, n(score), n(best), String.format("%.1f", star))
+        best > 0 -> stringResource(R.string.focus_number_best, n(score), n(best))
+        else -> stringResource(R.string.focus_number, n(score))
+    }
+}
+
+/** The scope focus helper's strip: bar with the best mark, the hint, and Done when the Focus tab is not showing. */
+@Composable
+private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: Modifier) {
+    val r = ui.helperReading
+    Row(modifier.fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 8.dp).height(34.dp).testTag("scope-focus-strip"),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (r != null) {
+            val bar = FocusFeedback.bar(r)
+            Canvas(Modifier.width(60.dp).height(7.dp).testTag("scope-focus-bar")) {
+                drawRoundRect(Color(0x55FFFFFF), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                drawRoundRect(Yellow, size = size.copy(width = size.width * bar.fill.toFloat().coerceIn(0f, 1f)),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                bar.bestMark?.let { m -> val x = (size.width - 2f) * m.toFloat().coerceIn(0f, 1f); drawRect(Color.White, Offset(x, 0f), size.copy(width = 2f)) }
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(if (r == null) stringResource(R.string.focus_waiting) else stringResource(when (r.hint) {
+                FocusHint.STARTING -> R.string.hint_starting
+                FocusHint.SHARPER -> R.string.hint_sharper
+                FocusHint.WORSE -> R.string.hint_worse
+                FocusHint.PAST_BEST -> R.string.hint_past_best
+                FocusHint.AT_BEST -> R.string.hint_at_best
+            }), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag("scope-focus-hint"))
+        onDone?.let { SmallButton(stringResource(R.string.done), "scope-focus-strip-done", it) }
+    }
+}
+
+/** REC with the running time, updated every second. */
+@Composable
+private fun RecBadge(since: Long) {
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(since) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(500) } }
+    val secs = ((now - since) / 1000).coerceAtLeast(0)
+    Text("REC ${secs / 60}:${"%02d".format(secs % 60)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp).background(Color(0xDDFF3B30), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp).testTag("rec"))
+}
+
+@Composable
+private fun Badge(text: String, color: Color) {
+    Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
+@Composable
+private fun Readout(ui: CameraUiState) {
+    val r = ui.readout
+    val parts = listOfNotNull(
+        r.iso?.let { stringResource(R.string.readout_iso, it) },
+        r.exposureNs?.let { CameraMath.shutterText(it) },
+        r.focusDiopters?.let { stringResource(R.string.readout_focus, CameraMath.focusText(it)) },
+        stringResource(R.string.readout_zoom, String.format(java.util.Locale.US, "%.1f", ui.settings.zoom)),
+    )
+    Text(parts.joinToString("   "), color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("readout"))
+}
+
+@Composable
+private fun Tabs(selected: Int, onHelp: () -> Unit, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel), verticalAlignment = Alignment.CenterVertically) {
+        CameraSettings.TABS.forEachIndexed { i, name ->
+            Text(stringResource(TAB_LABELS[i]), color = if (i == selected) Yellow else Color.White, fontSize = 13.sp,
+                textAlign = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.weight(1f).clickable { onSelect(i) }.padding(vertical = 9.dp).testTag("tab-$name"))
+        }
+        HelpMark("help-tab", onHelp, Modifier.padding(end = 6.dp))
+    }
+}
+
+/** The manual section for each tab's "?" (same order as CameraSettings.TABS). */
+private val TAB_HELP = listOf(Manual.FOCUS, Manual.EXPOSURE, Manual.COLOUR, Manual.ZOOM, Manual.SHOOT)
+
+/** A small round "?" that opens the manual (iPhone help buttons). */
+@Composable
+internal fun HelpMark(tag: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.size(24.dp).clip(CircleShape).border(1.dp, Dim, CircleShape).clickable(onClick = onClick).testTag(tag),
+        contentAlignment = Alignment.Center) {
+        Text("?", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** "?" opening [anchor] of the manual. */
+@Composable
+internal fun HelpButton(anchor: String, tag: String, onHelp: (String) -> Unit, modifier: Modifier = Modifier) =
+    HelpMark(tag, { onHelp(anchor) }, modifier)
+
+/** "Phone too hot – start anyway?" before a video, stack, Lucky run or Repeat series while a red warning is up. */
+@Composable
+private fun PreflightDialog(p: Preflight, c: CameraController) {
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { c.answerPreflight(false) },
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
+        title = { Text(stringResource(when (p.warning) {
+            WarnKind.HEAT -> R.string.preflight_hot
+            WarnKind.BATTERY -> R.string.preflight_battery
+            WarnKind.STORAGE -> R.string.preflight_storage
+        }), modifier = Modifier.testTag("preflight-question")) },
+        text = { Text(stringResource(R.string.preflight_message)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { c.answerPreflight(true) }, modifier = Modifier.testTag("preflight-start")) {
+            Text(stringResource(R.string.start_anyway)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { c.answerPreflight(false) }, modifier = Modifier.testTag("preflight-cancel")) {
+            Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit, onRepeat: () -> Unit) {
+    val s = ui.settings
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        when (CameraSettings.TABS[s.tab]) {
+            "Zoom" -> {
+                if (caps.zoomMax <= 1.01f) Note(stringResource(R.string.no_zoom))
+                else {
+                    LabeledSlider(stringResource(R.string.zoom), String.format(java.util.Locale.US, "%.1fx", s.zoom), s.zoom, 1f..caps.zoomMax, "zoom") { v ->
+                        c.updateSettings { it.copy(zoom = v) }
+                    }
+                    // 1×, 1.5×, 2×, 3×, 4× within this camera's limit (iPhone zoom panel).
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CameraSettings.ZOOM_BUTTONS.filter { it <= caps.zoomMax + 0.001f }.forEach { z ->
+                            val label = (if (z % 1f == 0f) z.toInt().toString() else z.toString()) + "×"
+                            val on = kotlin.math.abs(s.zoom - z) < 0.01f
+                            Text(label, color = if (on) Color.Black else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+                                    .background(if (on) Yellow else Color.Transparent)
+                                    .clickable { DiagnosticsLog.info("zoom.button", mapOf("zoom" to z)); c.updateSettings { it.copy(zoom = z) } }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp).testTag("zoom-btn-" + label.removeSuffix("×")))
+                        }
+                    }
+                    // The eyepiece's black ring (EyepieceRing.kt): one tap zooms just far enough to crop it away; with a
+                    // ring seen the button shows the zoom it will set, and an off-centre circle names its side.
+                    val ring = ui.eyepieceRing
+                    Spacer(Modifier.height(6.dp))
+                    SmallButton(if (ring == null) stringResource(R.string.ring_fit)
+                        else stringResource(R.string.ring_fit_zoom, String.format(java.util.Locale.US, "%.1f", ring.fitZoom)), "fit-eyepiece") {
+                        c.fitToEyepiece("screen")
+                    }
+                    ring?.side?.let { side ->
+                        Note(stringResource(when (side) {
+                            EyepieceRing.Side.RIGHT -> R.string.ring_right
+                            EyepieceRing.Side.LEFT -> R.string.ring_left
+                            EyepieceRing.Side.LOW -> R.string.ring_low
+                            EyepieceRing.Side.HIGH -> R.string.ring_high
+                        }))
+                    }
+                }
+            }
+            "Focus" -> FocusPanel(ui, caps, c)
+            "Exposure" -> ExposurePanel(ui, caps, c)
+            "Colour" -> ColourPanel(ui, caps, c, onMore)
+            "Shoot" -> {
+                // Five modes and More… on one row: on a narrow phone (320 dp, Czech) the modes get tighter and More…
+                // becomes "⋯", as the iPhone does when the labels need the room.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val narrow = maxWidth < 360.dp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val modes = ShootMode.entries
+                        Choice(listOf(stringResource(R.string.mode_single), stringResource(R.string.mode_burst),
+                            stringResource(R.string.mode_stack), stringResource(R.string.mode_video), stringResource(R.string.mode_lucky)),
+                            modes.indexOf(s.shootMode), "mode", compact = narrow) { i ->
+                            c.updateSettings { it.copy(shootMode = modes[i]) }
+                        }
+                        Spacer(Modifier.width(if (narrow) 4.dp else 6.dp))
+                        MoreButton(if (narrow) "⋯" else stringResource(R.string.more_card), "shoot-more", "Shoot",
+                            s.hiddenChanges("Shoot", ui.darkInfo != null), onMore)
+                    }
+                }
+                Text(stringResource(R.string.timer), color = Dim, fontSize = 12.sp)
+                val off = stringResource(R.string.off)
+                val steady = "✋ " + stringResource(R.string.steady)
+                val labels = CameraSettings.TIMER_CHOICES.map {
+                    when (it) { 0 -> off; CameraSettings.STEADY -> steady; else -> stringResource(R.string.seconds, it) }
+                }
+                Choice(labels, CameraSettings.TIMER_CHOICES.indexOf(s.timerSeconds), "timer") { i ->
+                    c.updateSettings { it.copy(timerSeconds = CameraSettings.TIMER_CHOICES[i]) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (s.shootMode != ShootMode.VIDEO) {
+                        Toggle("${stringResource(R.string.repeat)} …", s.repeatOn, "repeat", onRepeat)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    // Trigger sensitivity: a tap steps Off → Low → Med → High → Off.
+                    val sens = TriggerSensitivity.entries
+                    val sensLabel = when (s.trigger) {
+                        TriggerSensitivity.OFF -> stringResource(R.string.off)
+                        TriggerSensitivity.LOW -> stringResource(R.string.trigger_low)
+                        TriggerSensitivity.MED -> stringResource(R.string.trigger_med)
+                        TriggerSensitivity.HIGH -> stringResource(R.string.trigger_high)
+                    }
+                    SmallButton("${stringResource(R.string.trigger)}: $sensLabel", "trigger") {
+                        c.updateSettings { it.copy(trigger = sens[(sens.indexOf(it.trigger) + 1) % sens.size]) }
+                    }
+                    if (s.trigger != TriggerSensitivity.OFF) {
+                        Toggle(stringResource(R.string.armed), s.armed, "armed") { c.updateSettings { it.copy(armed = !it.armed) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Colour tab: White balance (Auto / Lock / Manual with Temp and Tint) or Picture (Haze, Enhanced/Original, More…). */
+@Composable
+private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit) {
+    val s = ui.settings
+    Choice(listOf(stringResource(R.string.white_balance), stringResource(R.string.picture)), s.colourView, "colour-view") { i ->
+        c.updateSettings { it.copy(colourView = i) }
+    }
+    if (s.colourView == 0) {
+        val options = buildList {
+            add(stringResource(R.string.auto))
+            if (caps.awbLock) add(stringResource(R.string.wb_lock))
+            if (caps.manualWb) add(stringResource(R.string.manual))
+        }
+        val modes = buildList { add("auto"); if (caps.awbLock) add("lock"); if (caps.manualWb) add("manual") }
+        val current = when { s.wbManual -> "manual"; s.wbLocked -> "lock"; else -> "auto" }
+        Choice(options, modes.indexOf(current).coerceAtLeast(0), "wb") { i ->
+            val m = modes[i]
+            c.updateSettings {
+                // Manual starts from the temperature Auto measured, so the picture does not jump.
+                it.copy(wbLocked = m == "lock", wbManual = m == "manual",
+                    wbKelvin = if (m == "manual" && !it.wbManual) (ui.readout.kelvin ?: it.wbKelvin) else it.wbKelvin)
+            }
+        }
+        if (s.wbManual) {
+            LabeledSlider(stringResource(R.string.temp), "${s.wbKelvin}K", s.wbKelvin.toFloat(),
+                WhiteBalance.KELVIN_MIN.toFloat()..WhiteBalance.KELVIN_MAX.toFloat(), "temp") { v ->
+                c.updateSettings { it.copy(wbKelvin = (v / 50).roundToInt() * 50) }
+            }
+            LabeledSlider(stringResource(R.string.tint), String.format(java.util.Locale.US, "%+d", s.wbTint), s.wbTint.toFloat(),
+                -WhiteBalance.TINT_RANGE.toFloat()..WhiteBalance.TINT_RANGE.toFloat(), "tint") { v ->
+                c.updateSettings { it.copy(wbTint = v.roundToInt()) }
+            }
+        } else {
+            ui.readout.kelvin?.let { Note(stringResource(R.string.measured_k, it)) }
+            if (!caps.manualWb) Note(stringResource(R.string.no_manual_wb))
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.haze), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            Choice(listOf(stringResource(R.string.off), stringResource(R.string.haze_low), stringResource(R.string.haze_high)), s.haze, "haze") { i ->
+                c.updateSettings { it.copy(haze = i) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Choice(listOf(stringResource(R.string.enhanced), stringResource(R.string.original)), if (s.enhancedView) 0 else 1, "view") { i ->
+                c.updateSettings { it.copy(enhancedView = i == 0) }
+            }
+            Spacer(Modifier.width(8.dp))
+            MoreButton(stringResource(R.string.more_card), "adjust-more", "Colour", s.hiddenChanges("Colour", false), onMore)
+        }
+        Note(listOf("${stringResource(R.string.detail)} ${s.detail}", "${stringResource(R.string.contrast)} ${String.format(java.util.Locale.US, "%+d", s.contrast)}",
+            "${stringResource(R.string.shadows)} ${s.shadows}", "${stringResource(R.string.highlights)} ${s.highlights}").joinToString(" · "))
+    }
+}
+
+private fun everyText(sec: Int) = RepeatPlan.durationText(sec)
+
+/** "−  value  +" for a Repeat custom value. */
+@Composable
+private fun Stepper(text: String, tag: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        SmallButton("−", "$tag-minus", onMinus)
+        Text(text, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp).testTag("$tag-value"))
+        SmallButton("+", "$tag-plus", onPlus)
+    }
+}
+
+/**
+ * Repeat settings card: on/off, Every (presets or Custom 1 s – 60 min), stop after a number of photos and/or a
+ * length of time (free values; at least one stays on), stop at battery, timelapse and its speed, star trails.
+ */
+@Composable
+private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, modifier: Modifier) {
+    var custom by remember { mutableStateOf(s.repeatEvery !in RepeatPlan.EVERY_CHOICES) }
+    fun change(what: String, value: Any, f: (CameraSettings) -> CameraSettings) {
+        DiagnosticsLog.info("repeat.setting", mapOf("setting" to what, "value" to value))
+        c.updateSettings(f)
+    }
+    // Taller than the picture on a small phone: the card scrolls (the iPhone's Repeat sheet scrolls too).
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp))
+        .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(10.dp)
+        .testTag("repeat-card")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Toggle(stringResource(R.string.repeat), s.repeatOn, "repeat-on") { c.updateSettings { it.copy(repeatOn = !it.repeatOn) } }
+            Spacer(Modifier.weight(1f))
+            HelpButton(Manual.REPEAT, "help-repeat", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "repeat-done", onClose)
+        }
+        Text(stringResource(R.string.every), color = Dim, fontSize = 12.sp)
+        // Presets (scroll sideways if a narrow phone cannot fit them all), then Custom on its own line so it is
+        // never hidden off the edge (found 2026-12-25 at 320 dp in Czech).
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            val labels = RepeatPlan.EVERY_CHOICES.map { everyText(it) }
+            Choice(labels, if (custom) -1 else RepeatPlan.EVERY_CHOICES.indexOf(s.repeatEvery), "every", compact = true) { i ->
+                custom = false; change("every", RepeatPlan.EVERY_CHOICES[i]) { it.copy(repeatEvery = RepeatPlan.EVERY_CHOICES[i]) }
+            }
+        }
+        // A gap below the presets: their enlarged touch areas otherwise took taps meant for Custom ("2 s" got
+        // chosen instead, found 2026-12-25).
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Toggle(stringResource(R.string.custom), custom, "every-custom") { custom = !custom }
+            if (custom) {
+                Spacer(Modifier.width(6.dp))
+                Stepper(everyText(s.repeatEvery), "every-custom",
+                    onMinus = { val v = RepeatPlan.step(s.repeatEvery, up = false); change("every", v) { it.copy(repeatEvery = v) } },
+                    onPlus = { val v = RepeatPlan.step(s.repeatEvery, up = true); change("every", v) { it.copy(repeatEvery = v) } })
+            }
+        }
+        // Stop: after a number of photos and/or a length of time, whichever comes first; at least one stays on.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Toggle(stringResource(R.string.stop_after_photos), s.repeatShots > 0, "stop-shots") {
+                val on = s.repeatShots == 0
+                change("stopAfterPhotos", on) { it.copy(repeatShots = if (on) 30 else 0, repeatMinutes = if (!on && it.repeatMinutes == 0) 10 else it.repeatMinutes) }
+            }
+        }
+        if (s.repeatShots > 0) Stepper(stringResource(R.string.photos_count, s.repeatShots), "shots",
+            onMinus = { val v = RepeatPlan.countStep(s.repeatShots, up = false); change("shots", v) { it.copy(repeatShots = v) } },
+            onPlus = { val v = RepeatPlan.countStep(s.repeatShots, up = true); change("shots", v) { it.copy(repeatShots = v) } })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Toggle(stringResource(R.string.stop_after_time), s.repeatMinutes > 0, "stop-time") {
+                val on = s.repeatMinutes == 0
+                change("stopAfterTime", on) { it.copy(repeatMinutes = if (on) 10 else 0, repeatShots = if (!on && it.repeatShots == 0) 30 else it.repeatShots) }
+            }
+        }
+        if (s.repeatMinutes > 0) Stepper(stringResource(R.string.minutes_count, s.repeatMinutes), "minutes",
+            onMinus = { val v = RepeatPlan.minutesStep(s.repeatMinutes, up = false); change("minutes", v) { it.copy(repeatMinutes = v) } },
+            onPlus = { val v = RepeatPlan.minutesStep(s.repeatMinutes, up = true); change("minutes", v) { it.copy(repeatMinutes = v) } })
+        val off = stringResource(R.string.off)
+        Text(stringResource(R.string.stop_at_battery), color = Dim, fontSize = 12.sp)
+        Choice(RepeatPlan.BATTERY_CHOICES.map { if (it == 0) off else "$it %" }, RepeatPlan.BATTERY_CHOICES.indexOf(s.repeatBattery), "stop-battery") { i ->
+            c.updateSettings { it.copy(repeatBattery = RepeatPlan.BATTERY_CHOICES[i]) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Toggle(stringResource(R.string.make_timelapse), s.repeatTimelapse, "timelapse") { c.updateSettings { it.copy(repeatTimelapse = !it.repeatTimelapse) } }
+        }
+        if (s.repeatTimelapse) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.photos_per_second), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                Choice(RepeatPlan.FPS_CHOICES.map { "$it" }, RepeatPlan.FPS_CHOICES.indexOf(s.repeatFps), "fps") { i ->
+                    c.updateSettings { it.copy(repeatFps = RepeatPlan.FPS_CHOICES[i]) }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Toggle(stringResource(R.string.star_trails), s.repeatTrails, "trails") { c.updateSettings { it.copy(repeatTrails = !it.repeatTrails) } }
+        }
+        Note(stringResource(R.string.star_trails_note), lines = 4)
+    }
+}
+
+/** The blue line while a series runs: "Repeat 3 of 30 · next 0:07 · 82 %". */
+@Composable
+private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
+    val next = "${r.nextSeconds / 60}:${"%02d".format(r.nextSeconds % 60)}"
+    val battery = if (r.battery >= 0) "${r.battery} %" else "–"
+    val text = if (r.total > 0) stringResource(R.string.repeat_status, r.taken, r.total, next, battery)
+        else stringResource(R.string.repeat_status_open, r.taken, next, battery)
+    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.background(Color(0xDD0A84FF), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("repeat-line"))
+}
+
+/** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
+@Composable
+private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.Info?, c: CameraController, onClose: () -> Unit,
+                      onHelp: (String) -> Unit, modifier: Modifier) {
+    // Scrolls when taller than the picture (Stack's dark-frame rows in Czech at 320 dp).
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp))
+        .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(10.dp)
+        .testTag("shoot-card")) {
+        // The chosen mode's own settings first, as on the iPhone: Lucky's target.
+        if (s.shootMode == ShootMode.LUCKY) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.target), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
+                val targets = LuckyImaging.Target.entries
+                Choice(listOf(stringResource(R.string.lucky_moon), stringResource(R.string.lucky_planet)), targets.indexOf(s.luckyTarget),
+                    "lucky-target") { i -> c.updateSettings { it.copy(luckyTarget = targets[i]) } }
+            }
+            val t = s.luckyTarget
+            Note(stringResource(if (t == LuckyImaging.Target.MOON) R.string.lucky_note_moon else R.string.lucky_note_planet,
+                t.frameCount, LuckyImaging.keepCount(t.frameCount, t.keepFraction)), lines = 5)
+        }
+        // Stack: its frame count (12 = the normal Stack, more = a long astro stack) and its dark frames.
+        if (s.shootMode == ShootMode.STACK) {
+            // Scrolls sideways when 300 does not fit (320 dp).
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.frames), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
+                Choice(LongStack.FRAME_CHOICES.map { "$it" }, LongStack.FRAME_CHOICES.indexOf(s.stackFrames).coerceAtLeast(0), "stack-frames",
+                    compact = true) { i ->
+                    c.updateSettings { it.copy(stackFrames = LongStack.FRAME_CHOICES[i]) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.dark), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
+                Text(darkInfo?.let { c.darkSummary(it) } ?: stringResource(R.string.dark_none_kept), color = Color.White, fontSize = 12.sp,
+                    maxLines = 2, modifier = Modifier.weight(1f).testTag("dark-summary"))
+                if (darkInfo != null) SmallButton(stringResource(R.string.remove_dark), "remove-dark") { c.removeDarkFrames() }
+            }
+            SmallButton(stringResource(R.string.take_dark), "take-dark") { c.takeDarkFrames() }
+            Note(when {
+                s.stackFrames <= Stacker.FRAMES -> stringResource(R.string.stack_note)
+                darkInfo != null -> stringResource(R.string.long_stack_note, s.stackFrames, c.darkSummary(darkInfo))
+                else -> stringResource(R.string.long_stack_note_no_dark, s.stackFrames)
+            }, lines = 5)
+        }
+        // Burst: shots taken and the sharpest kept (only in Burst, as on the iPhone).
+        if (s.shootMode == ShootMode.BURST) {
+            Text(stringResource(R.string.mode_burst), color = Dim, fontSize = 12.sp)
+            val b = s.burst
+            LabeledSlider(stringResource(R.string.taken), "${b.shots}", b.shots.toFloat(),
+                BurstSettings.SHOTS.first.toFloat()..BurstSettings.SHOTS.last.toFloat(), "burst-shots",
+                steps = BurstSettings.SHOTS.last - BurstSettings.SHOTS.first - 1) { v -> c.updateSettings { it.copy(burstShots = v.roundToInt()) } }
+            // Keep: 1..10, and the far right end means "Keep all".
+            val keepPos = if (b.keepsAll) 11f else b.keep.toFloat()
+            LabeledSlider(stringResource(R.string.keep), if (b.keepsAll) stringResource(R.string.keep_all) else "${b.keep}", keepPos, 1f..11f,
+                "burst-keep", steps = 9) { v ->
+                val k = v.roundToInt()
+                c.updateSettings { it.copy(burstKeep = if (k >= 11) BurstSettings.KEEP_ALL else k) }
+            }
+        }
+        if (!caps.raw) Note(stringResource(R.string.raw_unavailable))
+        // The switches wrap onto the next line when a narrow phone in Czech cannot fit them side by side
+        // (found 2026-12-25 at 320 dp: "Stabilizovat video" broke into one letter group per line).
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (caps.raw) Toggle(stringResource(R.string.raw_too), s.raw, "raw") { c.updateSettings { it.copy(raw = !it.raw) } }
+            Toggle(stringResource(R.string.stabilize_video), s.videoStabilization, "stabilize") {
+                c.updateSettings { it.copy(videoStabilization = !it.videoStabilization) }
+            }
+            Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
+            Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+        }
+        // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text(stringResource(R.string.pre_capture), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            val off = stringResource(R.string.off)
+            Choice(CameraSettings.PRE_CAPTURE_CHOICES.map { if (it == 0f) off else "${if (it % 1f == 0f) it.toInt().toString() else it.toString()} s" },
+                CameraSettings.PRE_CAPTURE_CHOICES.indexOf(s.preCaptureS).coerceAtLeast(0), "pre", compact = true) { i ->
+                c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The note takes what is left, so "?" and Done always fit (Czech at 320 dp pushed Done off the card).
+            Box(Modifier.weight(1f)) { Note(stringResource(R.string.volume_note)) }
+            HelpButton(when (s.shootMode) {
+                ShootMode.LUCKY -> Manual.LUCKY
+                ShootMode.STACK -> if (s.stackFrames > Stacker.FRAMES) Manual.STARS else Manual.SHOOT
+                else -> Manual.SHOOT
+            }, "help-shoot", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "shoot-done", onClose)
+        }
+    }
+}
+
+/** The More… card for the picture adjustments, over the bottom of the picture. */
+@Composable
+private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
+        .testTag("adjust-card")) {
+        LabeledSlider(stringResource(R.string.detail), "${s.detail}", s.detail.toFloat(), 0f..10f, "detail", steps = 9) { v ->
+            c.updateSettings { it.copy(detail = v.roundToInt()) } }
+        // Edge protection 0 (off) … 10: keeps Detail and the tone changes from drawing halos at strong edges (iPhone).
+        LabeledSlider(stringResource(R.string.edge_protection), if (s.edgeProtection == 0) stringResource(R.string.off) else "${s.edgeProtection}",
+            s.edgeProtection.toFloat(), 0f..10f, "edge", steps = 9, labelWidth = 96) { v ->
+            c.updateSettings { it.copy(edgeProtection = v.roundToInt()) } }
+        LabeledSlider(stringResource(R.string.contrast), String.format(java.util.Locale.US, "%+d", s.contrast), s.contrast.toFloat(), -5f..5f, "contrast", steps = 9) { v ->
+            c.updateSettings { it.copy(contrast = v.roundToInt()) } }
+        LabeledSlider(stringResource(R.string.shadows), "${s.shadows}", s.shadows.toFloat(), 0f..10f, "shadows", steps = 9) { v ->
+            c.updateSettings { it.copy(shadows = v.roundToInt()) } }
+        LabeledSlider(stringResource(R.string.highlights), "${s.highlights}", s.highlights.toFloat(), 0f..10f, "highlights", steps = 9) { v ->
+            c.updateSettings { it.copy(highlights = v.roundToInt()) } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Note(stringResource(R.string.adjust_note)) }
+            HelpButton(Manual.COLOUR, "help-adjust", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "adjust-done", onClose)
+        }
+    }
+}
+
+/** Phone warnings (heat, battery, storage): the text shows for 6 s, then shrinks to a coloured dot; tap to read again. */
+@Composable
+private fun PhoneWarnings(warnings: List<PhoneWarning>) {
+    val expanded = remember { mutableStateOf(emptyMap<WarnKind, Boolean>()) }
+    val seen = remember { mutableStateOf(emptyMap<WarnKind, WarnLevel>()) }
+    LaunchedEffect(warnings) {
+        // A new or worse warning shows its text again.
+        val grow = warnings.filter { (seen.value[it.kind]?.ordinal ?: 0) < it.level.ordinal }.map { it.kind }
+        seen.value = warnings.associate { it.kind to it.level }
+        if (grow.isNotEmpty()) {
+            expanded.value = expanded.value + grow.associateWith { true }
+            delay(6000)
+            expanded.value = expanded.value - grow.toSet()
+        }
+    }
+    warnings.forEach { w ->
+        val colour = if (w.level == WarnLevel.RED) Color(0xFFFF3B30) else Color(0xFFFF9F0A)
+        val text = when (w.kind) {
+            WarnKind.HEAT -> stringResource(if (w.level == WarnLevel.RED) R.string.warn_too_hot else R.string.warn_hot)
+            WarnKind.BATTERY -> stringResource(R.string.warn_battery, w.value.toInt())
+            WarnKind.STORAGE -> stringResource(if (w.level == WarnLevel.RED) R.string.warn_storage_full else R.string.warn_storage_low,
+                String.format(java.util.Locale.US, "%.1f GB", w.value / 1e9))
+        }
+        val open = expanded.value[w.kind] == true
+        val toggle = Modifier.clickable { expanded.value = expanded.value + (w.kind to !open) }.testTag("warn-${w.kind.name}")
+        if (open) {
+            Text(text, color = Color.White, fontSize = 12.sp, maxLines = 2,
+                modifier = Modifier.padding(top = 4.dp).background(colour.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                    .then(toggle).padding(horizontal = 6.dp, vertical = 3.dp))
+        } else {
+            Box(Modifier.padding(top = 4.dp).size(18.dp).background(colour, CircleShape).then(toggle), contentAlignment = Alignment.Center) {
+                Text("!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** Live-picture notes (iPhone CameraPictureChecks): very dark with its cause, long shutter or slow live picture, manual far off. */
+@Composable
+private fun PictureNotesView(n: PictureNoteState) {
+    if (n.isEmpty) return
+    @Composable
+    fun note(text: String, tag: String) = Text(text, color = Color.White, fontSize = 11.sp, maxLines = 2,
+        modifier = Modifier.padding(top = 4.dp).background(Color(0xCC8A5A00), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp).testTag(tag))
+    n.darkCause?.let { d ->
+        val parts = listOfNotNull(
+            d.evStops?.let { stringResource(R.string.note_dark_ev, String.format(java.util.Locale.getDefault(), "%+.1f", it).replace("-", "−")) },
+            if (d.manualShutterNs != null && d.manualIso != null) stringResource(R.string.note_dark_manual, CameraMath.shutterText(d.manualShutterNs), d.manualIso) else null,
+            if (d.locked) stringResource(R.string.note_dark_locked) else null)
+        note(stringResource(R.string.note_dark, parts.joinToString(", ")), "note-dark")
+    }
+    n.longShutterNs?.let { note(stringResource(R.string.note_long_shutter, CameraMath.shutterText(it)), "note-long") }
+    n.slowFps?.let { note(stringResource(R.string.note_slow, it), "note-slow") }
+    n.meterStops?.let { note(stringResource(R.string.note_meter, it), "note-meter") }
+}
+
+@Composable
+private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
+    val s = ui.settings
+    // Scope focus assistant running: the phone's own focus controls give way to Done, Sound and Vibrate, each a button
+    // carrying its own name and symbol, lit when on (iPhone ddcb3ca: the switches' labels sat apart from them).
+    if (ui.scopeFocusOn) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SmallButton(stringResource(R.string.done), "scope-focus-done") { c.stopScopeFocus("Done") }
+            Spacer(Modifier.width(6.dp))
+            Toggle((if (ui.focusSound) "🔊 " else "🔇 ") + stringResource(R.string.sound), ui.focusSound, "focus-sound") { c.setFocusSound(!ui.focusSound) }
+            Spacer(Modifier.width(6.dp))
+            Toggle((if (ui.focusHaptic) "📳 " else "📴 ") + stringResource(R.string.haptic), ui.focusHaptic, "focus-haptic") { c.setFocusHaptic(!ui.focusHaptic) }
+        }
+        Note(stringResource(R.string.hint_starting))
+        return
+    }
+    // Focus mode in the button row, as the iPhone's (5bee8c0): Auto | Manual, then − + ∞ in Manual or AF centre and
+    // All auto in Auto. Scrolls sideways when a narrow phone in Czech cannot fit every button.
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+        Choice(autoManual(caps.manualFocus), if (s.focusMode == FocusMode.AUTO) 0 else 1, "focus") { i ->
+            // Manual holds the lens where it is now (no jump); the slider, − + ∞ and a three-finger pinch then move it.
+            DiagnosticsLog.info("focus.mode", mapOf("mode" to if (i == 0) "auto" else "manual", "from" to "focus tab"))
+            c.updateSettings { it.copy(focusMode = if (i == 0) FocusMode.AUTO else FocusMode.MANUAL,
+                focusDiopters = if (i == 1) (ui.readout.focusDiopters ?: it.focusDiopters) else it.focusDiopters) }
+        }
+        Spacer(Modifier.width(8.dp))
+        if (s.focusMode == FocusMode.MANUAL && caps.manualFocus) {
+            // A very small step: 1/400 of the focus range, about the depth of field through a scope.
+            val step = caps.minFocusDiopters / 400f
+            SmallButton("−", "focus-minus") { c.nudgeFocus(step) }   // − = nearer (more diopters)
+            SmallButton("+", "focus-plus") { c.nudgeFocus(-step) }   // + = further
+            SmallButton("∞", "focus-inf") { c.nudgeFocus(null, infinity = true) }
+        } else {
+            SmallButton(stringResource(R.string.af_centre), "af-centre") { c.afCentre() }
+            SmallButton(stringResource(R.string.all_auto), "all-auto") { c.allAuto() }
+        }
+    }
+    if (s.focusMode == FocusMode.MANUAL) {
+        // Square-root scale: fine steps near infinity, where a scope is focused.
+        val p = if (caps.minFocusDiopters > 0) sqrt(s.focusDiopters / caps.minFocusDiopters) else 0f
+        LabeledSlider(stringResource(R.string.distance), CameraMath.focusText(s.focusDiopters), p, 0f..1f, "focus") { v ->
+            c.updateSettings { it.copy(focusDiopters = v * v * caps.minFocusDiopters) }
+        }
+    } else {
+        Note(stringResource(if (ui.afLocked) R.string.focus_locked_note else R.string.focus_tap_note))
+    }
+    // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row.
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+        SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
+        Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.tap), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+        val modes = TapMode.entries
+        Choice(listOf(stringResource(R.string.tap_focus_expo), stringResource(R.string.tap_focus), stringResource(R.string.tap_expo)),
+            modes.indexOf(s.tapMode), "tap") { i -> c.updateSettings { it.copy(tapMode = modes[i]) } }
+    }
+}
+
+@Composable
+private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
+    val s = ui.settings
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Choice(autoManual(caps.manualExposure), if (s.exposureMode == ExposureMode.AUTO) 0 else 1, "exposure") { i ->
+            c.updateSettings {
+                if (i == 0) it.copy(exposureMode = ExposureMode.AUTO)
+                else it.copy(exposureMode = ExposureMode.MANUAL,
+                    iso = ui.readout.iso ?: it.iso, exposureNs = ui.readout.exposureNs ?: it.exposureNs)
+            }
+        }
+        if (s.exposureMode == ExposureMode.AUTO) {
+            Spacer(Modifier.width(8.dp))
+            if (caps.evMax > caps.evMin) SmallButton(stringResource(R.string.ev_zero), "ev-zero") { c.updateSettings { it.copy(evIndex = 0) } }
+            // AE lock shaped like EV 0 beside it: the lock symbol and "AE" in one text (iPhone 447a847; the words do not
+            // fit this row at 320 dp). Lit yellow while locked, so it shows in night mode too (iPhone 74bd388).
+            if (caps.aeLock) {
+                val desc = stringResource(if (ui.aeLocked) R.string.unlock_ae else R.string.lock_ae)
+                Text((if (ui.aeLocked) "🔒" else "🔓") + " AE", color = if (ui.aeLocked) Color.Black else Color.White, fontSize = 13.sp,
+                    textAlign = TextAlign.Center, maxLines = 1,
+                    modifier = Modifier.padding(end = 6.dp).border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                        .background(if (ui.aeLocked) Yellow else Color.Transparent)
+                        .semantics { contentDescription = desc }
+                        .clickable { c.setAeLock(!ui.aeLocked) }.padding(horizontal = 10.dp, vertical = 4.dp).testTag("ae-lock"))
+            }
+        }
+    }
+    if (s.exposureMode == ExposureMode.MANUAL) {
+        val isoP = logPos(s.iso.toFloat(), caps.isoMin.toFloat(), caps.isoMax.toFloat())
+        LabeledSlider(stringResource(R.string.iso), "${s.iso}", isoP, 0f..1f, "iso") { v ->
+            c.updateSettings { it.copy(iso = logVal(v, caps.isoMin.toFloat(), caps.isoMax.toFloat()).roundToInt()) }
+        }
+        LabeledSlider(stringResource(R.string.shutter), CameraMath.shutterText(s.exposureNs),
+            CameraMath.sliderFromShutter(s.exposureNs, caps.exposureMinNs, caps.exposureMaxNs), 0f..1f, "shutter") { v ->
+            c.updateSettings { it.copy(exposureNs = CameraMath.shutterFromSlider(v, caps.exposureMinNs, caps.exposureMaxNs)) }
+        }
+    } else {
+        if (caps.evMax > caps.evMin) {
+            LabeledSlider(stringResource(R.string.ev), String.format(java.util.Locale.US, "%+.1f", s.evIndex * caps.evStep), s.evIndex.toFloat(),
+                caps.evMin.toFloat()..caps.evMax.toFloat(), "ev") { v -> c.updateSettings { it.copy(evIndex = v.roundToInt()) } }
+        }
+        if (caps.manualExposure) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.slowest), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                Choice(CameraSettings.SLOWEST_CHOICES.map { if (it == 0L) stringResource(R.string.any) else CameraMath.shutterText(it).removeSuffix(" s") },
+                    CameraSettings.SLOWEST_CHOICES.indexOf(s.slowestNs).coerceAtLeast(0), "slowest") { i ->
+                    c.updateSettings { it.copy(slowestNs = CameraSettings.SLOWEST_CHOICES[i]) }
+                }
+            }
+        }
+        val r = ui.readout
+        if (r.exposureNs != null && r.iso != null) Note(stringResource(R.string.exposure_now, CameraMath.shutterText(r.exposureNs), r.iso))
+    }
+}
+
+@Composable
+private fun autoManual(manualAvailable: Boolean): List<String> =
+    if (manualAvailable) listOf(stringResource(R.string.auto), stringResource(R.string.manual))
+    else listOf(stringResource(R.string.auto))
+
+private fun logPos(v: Float, lo: Float, hi: Float) = if (hi <= lo) 0f else ((ln(v) - ln(lo)) / (ln(hi) - ln(lo))).coerceIn(0f, 1f)
+private fun logVal(p: Float, lo: Float, hi: Float) = exp(ln(lo) + (ln(hi) - ln(lo)) * p)
+
+@Composable
+private fun Note(text: String, lines: Int = 2) = Text(text, color = Dim, fontSize = 12.sp, maxLines = lines, modifier = Modifier.padding(vertical = 2.dp))
+
+@Composable
+private fun SmallButton(label: String, tag: String, onClick: () -> Unit) {
+    Text(label, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+        modifier = Modifier.padding(end = 6.dp).border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag))
+}
+
+/**
+ * More… with a yellow dot while a setting inside is not at its usual value (iPhone moreButton), so a hidden
+ * change is never forgotten. Opening it logs what is changed.
+ */
+@Composable
+private fun MoreButton(label: String, tag: String, tab: String, changes: List<String>, onClick: () -> Unit) {
+    Row(Modifier.padding(end = 6.dp).border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+        .clickable {
+            DiagnosticsLog.info("more_card.open", mapOf("tab" to tab, "not_at_default" to changes.joinToString(", ").ifEmpty { null }))
+            onClick()
+        }.padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1)
+        if (changes.isNotEmpty()) Box(Modifier.padding(start = 3.dp).size(6.dp).background(Yellow, CircleShape).testTag("$tag-dot"))
+    }
+}
+
+@Composable
+private fun Toggle(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    Text(label, color = if (on) Color.Black else Color.White, fontSize = 13.sp,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
+            .background(if (on) Yellow else Color.Transparent).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag))
+}
+
+@Composable
+private fun LabeledSlider(label: String, value: String, pos: Float, range: ClosedFloatingPointRange<Float>, tag: String,
+                          steps: Int = 0, labelWidth: Int = 62, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp)) {
+        Text(label, color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(labelWidth.dp))
+        Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, steps = steps,
+            colors = SliderDefaults.colors(thumbColor = Yellow, activeTrackColor = Yellow),
+            modifier = Modifier.weight(1f).testTag("slider-$tag"))
+        Text(value, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(58.dp))
+    }
+}
+
+@Composable
+private fun Choice(options: List<String>, selected: Int, tag: String, compact: Boolean = false, onSelect: (Int) -> Unit) {
+    Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))) {
+        options.forEachIndexed { i, o ->
+            Text(o, color = if (i == selected) Color.Black else Color.White, fontSize = if (compact) 12.sp else 13.sp,
+                textAlign = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.background(if (i == selected) Yellow else Color.Transparent)
+                    .clickable { onSelect(i) }.padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 5.dp).testTag("$tag-$i"))
+        }
+    }
+}
+
+@Composable
+private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (android.net.Uri) -> Unit) {
+    val s = ui.settings
+    Row(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (s.fullScreen) {
+                FullScreenIcon(enter = false, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = false) } }
+                    .padding(8.dp).testTag("leave-fullscreen"))
+                LoupeIcon(s.loupe, "loupe-fs") { c.updateSettings { it.copy(loupe = !it.loupe) } }
+            } else if (ui.afLocked || ui.aeLocked) {
+                Text(stringResource(R.string.unlock), color = Yellow, fontSize = 14.sp,
+                    modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
+            }
+        }
+        val busy = ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null
+        Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+            .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
+            .testTag("shutter"), contentAlignment = Alignment.Center) {
+            when {
+                ui.recordingSince != null || ui.repeatStatus != null || ui.astroRunning -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
+                s.shootMode == ShootMode.VIDEO -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (ui.ready) Color.Red else Dim))
+                else -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
+            }
+            if (ui.waitingSteady) Text("✋", fontSize = 26.sp)
+            ui.progress?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.testTag("shot-progress")) }
+            // Photos still being adjusted and saved (the shutter is already free for the next one).
+            if (ui.pendingSaves > 0) {
+                Text("${ui.pendingSaves}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd).background(Yellow, CircleShape).padding(horizontal = 5.dp)
+                        .testTag("pending-saves"))
+            }
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (!s.fullScreen) {
+                Text(when (s.timerSeconds) {
+                    0 -> stringResource(R.string.timer_off)
+                    CameraSettings.STEADY -> "✋ " + stringResource(R.string.steady)
+                    else -> stringResource(R.string.timer_seconds, s.timerSeconds)
+                }, color = Dim, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
+            }
+            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri) { onReview(uri) } }
+        }
+    }
+}
+
+@Composable
+private fun LastPhotoThumb(uri: android.net.Uri, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var thumb by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(uri) {
+        thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { ReviewLoader.fit(context, uri, 160)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
+        .background(Color.DarkGray).clickable(onClick = onClick).testTag("last-photo")) {
+        thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+}

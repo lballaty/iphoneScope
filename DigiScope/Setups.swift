@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): ready-made
 //              ids (NamedConfiguration.readyMade, one-time migration, sent to the remote); renaming one makes it the
 //              user's own; new names may not repeat a ready-made one's shown name; messages show the localized name
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//              configurations carry the theme ("Appearance"); "Pinned" / "Unpinned" messages
 //
 
 import Foundation
@@ -35,6 +37,9 @@ struct CameraConfiguration: Codable, Equatable {
     /// loading sets the timer of the phone that pressed Load (the timer is per phone; lead decision
     /// 2026-12-11 21:58). nil = older configuration: loading leaves the timer alone.
     var timer: Int? = nil
+    /// "Appearance": the theme in use (Night off) when it was saved (Design/Themes.md). Loading it switches to that
+    /// theme if it still exists; its night mode decides Night as before. nil = older configuration: the theme stays.
+    var appearance: ThemeDefinition? = nil
 
     static func timerLabel(_ t: Int) -> String {
         t == CameraModel.steadyDelay ? "Steady" : t == 0 ? "off" : "\(t) s"
@@ -316,7 +321,8 @@ extension CameraModel {
     /// The settings as a configuration (main).
     func currentConfiguration() -> CameraConfiguration {
         CameraConfiguration(camera: currentSettings(), picture: picture, repeatSettings: repeatSettings,
-                            stabilizeVideo: stabilizeVideo, viewEnhanced: viewEnhanced, nightMode: nightMode)
+                            stabilizeVideo: stabilizeVideo, viewEnhanced: viewEnhanced, nightMode: nightMode,
+                            appearance: ThemeStore.chosenNow)
     }
 
     /// For RemoteState (main).
@@ -541,6 +547,8 @@ extension CameraModel {
                 return
             }
             setups.pinnedConfigurations = now
+            // Design/Press-And-Hold.md: "Pinned" / "Unpinned" (from the quick choice, the Settings screen or a remote).
+            show(pin ? "Pinned: \(name)" : "Unpinned: \(name)")
             CaptureDiagnostics.mark("setups: quick choice: “\(name)” \(pin ? "pinned" : "unpinned"), from the \(from); pinned [\(CaptureDiagnostics.userTextList(now))]; quick choice [\(CaptureDiagnostics.userTextList(setups.quickList.map { "\($0.name) (\($0.source.rawValue))" }))]")
         }
     }
@@ -617,6 +625,11 @@ extension CameraModel {
         setRepeat(c.repeatSettings)
         setStabilizeVideo(c.stabilizeVideo)
         setViewEnhanced(c.viewEnhanced)
+        // Its theme ("Appearance", if it carries one) and its night mode = Night (Design/Themes.md, ThemeCarry).
+        let wasNight = nightMode
+        let themeOutcome = ThemeStore.onMain("configuration “\(name)”'s theme") {
+            ThemeStore.shared.loadCarried(c.appearance, configNight: c.nightMode, night: wasNight)
+        }
         setNightMode(c.nightMode)
         setups.selectedConfiguration = name
         // Most recent first, for the Settings button's quick choice (QuickSettings.swift).
@@ -633,6 +646,10 @@ extension CameraModel {
         switch nightChange {
         case true?: show("Configuration “\(shown)” loaded – night mode on (⋯ menu to turn off)")
         case false?: show("Configuration “\(shown)” loaded – night mode off")
+        case nil where themeOutcome?.changed == true:
+            let theme = ThemeStore.chosenNow.shownName
+            CaptureDiagnostics.mark("setups: configuration “\(name)” changed the theme, said in the message")
+            show("Configuration “\(shown)” loaded – theme \(theme)")
         case nil: show("Configuration “\(shown)” loaded")
         }
         if let nightChange {

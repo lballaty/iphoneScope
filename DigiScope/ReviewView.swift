@@ -4,6 +4,10 @@
 //              (one photo pixel per screen pixel) to check sharpness without touching the scope.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): light or dark appearance from the theme
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): background and dim text from the theme's roles
 //
 
 import SwiftUI
@@ -44,10 +48,10 @@ struct ReviewView: View {
 
                 Text("Taken \(review.received.formatted(date: .omitted, time: .standard)) · saved on the camera phone")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .padding(.bottom, 8)
             }
-            .background(Color.black.ignoresSafeArea())
+            .background(Rectangle().fill(.themeBackground).ignoresSafeArea())
             .navigationTitle("Last photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -56,7 +60,7 @@ struct ReviewView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .nightMode(nightMode)
     }
 }

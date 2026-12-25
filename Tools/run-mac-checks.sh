@@ -13,6 +13,9 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): MoreCardSizingCheck
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): CzechParity
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): ReadyMadeCheck
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): ReviewFilterCheck, HoldRulesCheck
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): ThemesCheck; HoldRulesCheck covers the part-2 holds
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): FixedColourCheck (no fixed colours on the screens outside its allowlist)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -32,10 +35,14 @@ CHECKS=(
   "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
+  "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
+  "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
+  "Themes/ThemesCheck|$D/Themes.swift|"
+  "Themes/FixedColourCheck||$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
   "WhiteBalance/WhiteBalanceGainCheck|$D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"

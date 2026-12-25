@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_photos_power.xml
+  Description: English strings for the iPhone feat/photonaming ports: photo names, session name and albums; the
+               optional note before Send diagnostics; About's revision and release notes; the field power saver.
+               Wording from the iPhone app (Localizable.xcstrings, feat/photonaming), "Photos" as "the gallery".
+               Czech in values-cs/strings_photos_power.xml (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
+  Created: 2026-12-25
+-->
+<resources>
+    <!-- Photo names, session name and albums -->
+    <string name="names_menu">Names and albums…</string>
+    <string name="names_title">Names and albums</string>
+    <string name="names_session_hint">Session name, e.g. Jupiter 25 Dec</string>
+    <string name="names_use_albums">Put photos in albums</string>
+    <string name="names_footer">Photos and videos are named like %1$s, with the shooting mode before the number. The session name is also in each photo\'s caption, so searching the gallery for it finds them. Album: %2$s (a folder in Pictures; gallery apps show it as an album).</string>
+    <string name="caption_session">Session</string>
+
+    <!-- Send diagnostics: the optional note first -->
+    <string name="diag_note_label">What happened, and roughly when? (optional)</string>
+    <string name="diag_note_footer">Your note and the app\'s log go to justScope support (%1$s). No photos are included. Next, choose the app to send them with.</string>
+    <string name="diag_note_send">Send</string>
+    <string name="diag_mail_note_header">What happened, and roughly when:</string>
+    <string name="diag_mail_no_note">(no note)</string>
+
+    <!-- About: revision and release notes -->
+    <string name="about_revision">Revision %1$s</string>
+    <string name="about_revision_unknown">unknown</string>
+    <string name="about_quote">Quote the version and revision when reporting a problem. Send diagnostics includes them.</string>
+    <string name="release_notes">Release notes</string>
+    <string name="release_notes_none">Release notes are unavailable.</string>
+
+    <!-- Field power saver -->
+    <string name="power_saver">Field power saver</string>
+    <string name="power_auto">Auto power saver at</string>
+    <string name="power_percent">%1$d %%</string>
+    <string name="power_chip">Power saver</string>
+</resources>

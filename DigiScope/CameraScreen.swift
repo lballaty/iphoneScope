@@ -22,6 +22,12 @@
 //               card's room (stacked under the picture) for the panel; "more on|off" in the layout log
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): loupe
 //               label left out when the photo is too narrow for it (LoupeMiniMap.labelFits)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): holds on the picture (AE/AF lock), last photo, Settings, ⋯; ⋯ → Appearance; the
+//               theme's background and light/dark appearance
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles: chips over the picture, badges, tap box,
+//               countdown, grid, link icon (Design/Themes.md)
 //
 
 import AVKit
@@ -76,6 +82,12 @@ struct CameraScreen: View {
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
+    /// Press and hold on the last-photo slot: the newest justScope photo's menu (LastPhotoHold.swift).
+    @StateObject private var lastPhotoHold = LastPhotoHoldModel()
+    /// ⋯ → Appearance (AppearanceView.swift) and the theme in use (ThemeStore.swift).
+    @State private var showAppearance = false
+    @Environment(\.justScopeTheme) private var theme
+    @ObservedObject private var themes = ThemeStore.shared
 
     /// Review is allowed on the camera phone when "Save photos on" saves here (Camera phone or Both).
     private var reviewAllowedHere: Bool {
@@ -91,6 +103,7 @@ struct CameraScreen: View {
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 JustTakenCheck.seedIfRequested()
+                lastPhotoHold.show = { [weak model = camera] in model?.show($0) }
                 camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
                 link.onCommand = { [weak model] command, source in model?.handle(command, from: source ?? "remote") }
@@ -244,6 +257,17 @@ struct CameraScreen: View {
             .sheet(isPresented: $showPhotoDestination) {
                 PhotoDestinationSheet(from: "camera phone")
             }
+            .modifier(LastPhotoHoldMenu(model: lastPhotoHold))
+            .sheet(isPresented: $showAppearance) {
+                AppearanceSheet(night: camera.nightMode, phone: "camera phone") { t in
+                    themes.choose(t.id, night: camera.nightMode, from: "camera phone",
+                                  setNight: { camera.handle(.setNightMode($0)) })
+                }
+            }
+            .onChange(of: themes.library) { _, _ in
+                // The remote follows this phone's theme: send the state now (a theme is not a camera change).
+                link.publish(camera.snapshot, force: true)
+            }
             .sheet(isPresented: $showAbout) {
                 AboutView(openedFrom: "camera phone")
             }
@@ -261,22 +285,23 @@ struct CameraScreen: View {
 
     private var content: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            // The theme's background (Standard and Night: black; Daylight: light grey). The live picture is never tinted.
+            theme.roles.background.color.ignoresSafeArea()
             switch camera.status {
             case .starting:
-                ProgressView().tint(.white)
+                ProgressView().tint(theme.color(.text))
             case .denied:
                 notice("Camera access is off.\nTurn it on in Settings → justScope.")
             case .failed(let text):
                 // Already in the phone's language (CameraModel.fail).
-                Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.white).padding()
+                Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.themeText).padding()
             case .running:
                 // Boxed (AnyView), like the screen's large parts below: unboxed, the Debug build crashed on every
                 // launch, its main-thread stack used up by the nested view (StackHeadroom.swift, 2026-12-19).
                 AnyView(cameraScreen)
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .statusBarHidden()
         .nightMode(camera.nightMode)
         .overlay(alignment: .topLeading) {
@@ -316,8 +341,26 @@ struct CameraScreen: View {
         CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
                                        point.x, point.y, r.minX, r.minY, r.width, r.height,
                                        (point.x - r.minX) / r.width, (point.y - r.minY) / r.height))
+        guard HoldCenter.shared.tapAllowed(.livePicture) else {
+            CaptureDiagnostics.mark("tap on the photo swallowed: it ended a hold")
+            return
+        }
         tapPoint = point
         camera.tapToFocus(atDevicePoint: devicePoint)
+    }
+
+    /// Press and hold on the live preview: AE/AF lock there (Design/Press-And-Hold.md). Only on the photo itself, and
+    /// not with the loupe on (its own surface keeps drag, tap and double-tap).
+    private func previewHold(_ point: CGPoint, _ devicePoint: CGPoint, _ screen: CGPoint? = nil) {
+        let r = LoupeView.pictureRect(in: previewSize)
+        guard r.contains(point), !loupe else {
+            HoldCenter.log(.livePicture, String(format: "ignored: %@ (preview %.0f,%.0f pt)",
+                                                loupe ? "the loupe is on" : "in the margin beside the photo", point.x, point.y))
+            return
+        }
+        HoldCenter.shared.fired(.livePicture)
+        tapPoint = point
+        camera.lockAEAF(atDevicePoint: devicePoint)
     }
 
     /// All-controls device test (diagnostics only): this screen's gestures and the loupe area.
@@ -421,7 +464,7 @@ struct CameraScreen: View {
                     if camera.screenDark {
                         Color.black
                     } else {
-                        CameraPreview(session: camera.session, onTap: previewTap)
+                        CameraPreview(session: camera.session, onTap: previewTap, onHold: previewHold)
                     }
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
@@ -436,6 +479,11 @@ struct CameraScreen: View {
                 }
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
                 .uiTestPictureMarker(LoupeView.pictureRect(in: previewSize))
+                // VoiceOver: the live picture's hold, at the centre (the hold itself is the preview's UIKit gesture).
+                .accessibilityAction(named: Text("Lock focus and exposure")) {
+                    HoldCenter.shared.fired(.livePicture, voiceOver: true)
+                    camera.lockAEAF(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
+                }
                 // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
                 // While the loupe enlarges it, the preview takes no touches at all: mask and clip below hide the enlarged
                 // part but do not limit where a UIKit view takes touches, so it lay invisibly over the top bar and the
@@ -502,7 +550,8 @@ struct CameraScreen: View {
                     Text(verbatim: status)
                         .font(.caption)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.black.opacity(0.6), in: Capsule())
+                        .foregroundStyle(.themeText)
+                        .background(.themeChip, in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 6)
                         .allowsHitTesting(false)
@@ -510,11 +559,20 @@ struct CameraScreen: View {
                 }
                 if let tapPoint {
                     Rectangle()
-                        .stroke(Color.yellow, lineWidth: 1.5)
+                        .stroke(.themeOn, lineWidth: 1.5)
                         .frame(width: 70, height: 70)
                         .position(tapPoint)
                         .allowsHitTesting(false)
                         .photoOverlay("focus tap box", userOpened: true)
+                }
+                // Press and hold: the yellow lock label while the hold's AE/AF lock lasts (Design/Press-And-Hold.md).
+                if let lock = camera.aeafLock?.label, !camera.screenDark {
+                    // Measured as the label itself, before the full-size frame (as the message capsule).
+                    AEAFLockLabel(text: lock)
+                        .photoOverlay("AE/AF lock label", userOpened: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, fullScreen ? 30 : 6)
+                        .allowsHitTesting(false)
                 }
                 if loupe {
                     // The position box in the photo's corner, small and see-through (it sat at the preview
@@ -544,7 +602,7 @@ struct CameraScreen: View {
                 if let n = camera.countdown {
                     Text("\(n)")
                         .font(.system(size: 120, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.themeText.opacity(0.85))
                         .allowsHitTesting(false)
                         .photoOverlay("countdown", userOpened: true)
                 }
@@ -556,7 +614,8 @@ struct CameraScreen: View {
                         .font(.caption)
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.black.opacity(0.6), in: Capsule())
+                        .foregroundStyle(.themeText)
+                        .background(.themeChip, in: Capsule())
                         // Measured here, the capsule as seen: measured after the full-size frame
                         // below it read as covering 100% of the photo (device pass 02:54).
                         .photoOverlay("message")
@@ -587,7 +646,7 @@ struct CameraScreen: View {
                 if let localScopeFocus {
                     ScopeFocusStrip(state: localScopeFocus,
                                     done: fullScreen || panelTab != "Focus" ? { camera.handle(.setScopeFocus(false)) } : nil)
-                        .background(.black.opacity(0.6))
+                        .background(.themeChip)
                         .padding(.bottom, fullScreen ? 96 : 0)
                         .photoOverlay("focus helper", userOpened: true)
                 }
@@ -603,6 +662,7 @@ struct CameraScreen: View {
                                onTransfer: { showPhotoDestination = true }))
                 AnyView(ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
                              onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
+                             onHoldLastPhoto: reviewAllowedHere ? { lastPhotoHold.open() } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                              // Under the picture: the More… card may take up to 45 % of a phone's height (55 % on an
                              // iPad or Mac) while open; the picture above gives way and comes back on Done.
@@ -695,12 +755,12 @@ struct CameraScreen: View {
         .padding(.vertical, 6)
     }
 
-    /// Green antenna while a remote is linked.
+    /// The antenna in the theme's On colour while a remote is linked.
     @ViewBuilder
     private var linkIcon: some View {
         if let peer = link.connectedPeer {
             Image(systemName: "antenna.radiowaves.left.and.right")
-                .foregroundStyle(.green)
+                .foregroundStyle(.themeOn)
                 .accessibilityLabel("Remote connected: \(peer)")
         }
     }
@@ -718,8 +778,14 @@ struct CameraScreen: View {
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
                              action: ControlProbe.action("Setups") { showSetups = true },
-                             load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
+                             load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone",
+                             pin: { camera.handle(.setups(.pinConfiguration(name: $0, pinned: $1))) })
                     .equatable()
+                    // Hold: the full Settings list, skipping the quick choice (Design/Press-And-Hold.md).
+                    .holdAction(.settings, name: "All settings") {
+                        HoldCenter.log(.settings, "full Settings list opened (camera phone)")
+                        showSetups = true
+                    }
                     .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }
@@ -728,7 +794,7 @@ struct CameraScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .nightAwareTint(loupe ? .yellow : nil)
+            .nightAwareTint(role: loupe ? .on : nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
             .hitCheckTarget("Loupe")
@@ -751,7 +817,10 @@ struct CameraScreen: View {
                 Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
+                // Night is a theme now (Design/Themes.md); this switch is its shortcut (Night ↔ the theme before).
                 Toggle("Night mode (red)", isOn: night)
+                Button("Appearance…", systemImage: "paintpalette") { showAppearance = true }
+                    .accessibilityIdentifier("menu.appearance")
                 Toggle("Field power saver", isOn: powerSaver)
                 FieldPowerThresholdPicker(percent: powerThreshold)
                 if !camera.fieldPowerSaver { BrightViewPicker(stops: bright) }
@@ -769,10 +838,25 @@ struct CameraScreen: View {
             }
             .accessibilityIdentifier("menu")
             .hitCheckTarget("Menu")
+            // Hold ⋯: Night on or off (Design/Press-And-Hold.md, Design/Themes.md).
+            .holdAction(.more, name: "Night on or off") { toggleNightByHold() }
             }
             .stable()
         }
         .padding(.horizontal)
+        .holdHints([.livePicture, .settings, .more] + (reviewAllowedHere ? [.lastPhoto] : []))
+    }
+
+    /// The ⋯ hold: Night ↔ the theme before it (night mode on both phones, as the menu's switch).
+    private func toggleNightByHold() {
+        let on = !camera.nightMode
+        HoldCenter.log(.more, "night \(on ? "on" : "off") (camera phone)")
+        camera.handle(.setNightMode(on))
+        if on {
+            camera.show("Night on")
+        } else {
+            camera.show("Night off – \(themes.applied.shownName)")
+        }
     }
 
     /// View the log: what Send diagnostics would send, readable before sending.
@@ -880,14 +964,14 @@ struct CameraScreen: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .foregroundStyle(on ? .black : .white)
-            .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
+            .foregroundStyle(on ? .themeInk(on: .on) : .themeText)
+            .background(on ? .themeOn : .themeChip, in: RoundedRectangle(cornerRadius: 4))
     }
 
     private func notice(_ text: LocalizedStringResource) -> some View {
         Text(text)
             .multilineTextAlignment(.center)
-            .foregroundStyle(.white)
+            .foregroundStyle(.themeText)
             .padding()
     }
 }
@@ -903,12 +987,12 @@ struct GridOverlay: View {
                     p.move(to: CGPoint(x: 0, y: h * f)); p.addLine(to: CGPoint(x: w, y: h * f))
                 }
             }
-            .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+            .stroke(.themeText.opacity(0.25), lineWidth: 0.5)
             Path { p in
                 p.move(to: CGPoint(x: w / 2 - 12, y: h / 2)); p.addLine(to: CGPoint(x: w / 2 + 12, y: h / 2))
                 p.move(to: CGPoint(x: w / 2, y: h / 2 - 12)); p.addLine(to: CGPoint(x: w / 2, y: h / 2 + 12))
             }
-            .stroke(Color.white.opacity(0.7), lineWidth: 1)
+            .stroke(.themeText.opacity(0.7), lineWidth: 1)
         }
     }
 }

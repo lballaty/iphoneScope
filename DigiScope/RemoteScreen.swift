@@ -18,6 +18,11 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
 //               card's room for the panel (the side column's free height on the iPad sideways, stacked otherwise);
 //               "more on|off" in the layout log
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): holds on the picture, thumbnail, Settings and ⋯ act on the camera phone; follows the
+//               camera phone's theme; ⋯ → Appearance
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -34,6 +39,10 @@ struct RemoteScreen: View {
     /// connected. While connected the camera phone's setting rules, shared by both phones.
     @AppStorage("nightMode") private var localNightMode = false
     private var nightMode: Bool { link.remoteState?.nightMode ?? localNightMode }
+    /// ⋯ → Appearance, and the theme in use (the camera phone's while connected; ThemeStore.swift).
+    @State private var showAppearance = false
+    @Environment(\.justScopeTheme) private var theme
+    @ObservedObject private var themes = ThemeStore.shared
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     /// Focus peaking on this phone's live picture, computed here from the received frames (per phone).
@@ -58,6 +67,8 @@ struct RemoteScreen: View {
     static let loupeAreaKey = "remoteLoupeArea"
     /// Short note on the picture (the camera phone can't move its loupe), cleared after a few seconds.
     @State private var loupeNotice: String?
+    /// Press and hold on the last-photo thumbnail: its menu (LastPhotoHold.swift).
+    @State private var showLastPhotoMenu = false
     @State private var showReview = false
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -146,14 +157,14 @@ struct RemoteScreen: View {
                     // Connected, but its messages can't be read: the phones run different versions.
                     Text("Connected to \(other), but it runs a different version of justScope.\nUpdate justScope on both devices.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.themeWarning)
                         .padding(.horizontal)
                 }
                 if let other = link.cameraBusyWith {
                     // The camera phone takes one remote at a time and has turned this one away.
                     Text("The camera phone is connected to another remote (\(other)).\nClose justScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.themeWarning)
                         .padding(.horizontal)
                 }
                 if link.unreadablePeer == nil, link.cameraBusyWith == nil, let peer = link.connectingTo {
@@ -167,14 +178,14 @@ struct RemoteScreen: View {
                     Text("Without a shared Wi-Fi network this can take a few seconds.")
                         .font(.footnote)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .padding(.horizontal)
                 } else if link.unreadablePeer == nil {
                     Text(DeviceKind.isPad
                          ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                          : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .padding()
                 }
                 Spacer()
@@ -187,9 +198,9 @@ struct RemoteScreen: View {
                 link.send(.controlsTestStep(id: id, check: check))
             }
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(theme.roles.background.color.ignoresSafeArea())
         .diagnosticsProgress()
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .statusBarHidden()
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
@@ -236,6 +247,10 @@ struct RemoteScreen: View {
                 CaptureDiagnostics.mark("setups sheet closed: camera phone disconnected")
             }
         }
+        .modifier(RemoteLastPhotoMenu(isPresented: $showLastPhotoMenu, image: link.review?.overview) { action in
+            HoldCenter.log(.lastPhoto, "\(action.rawValue) sent to the camera phone")
+            link.send(.lastPhoto(action))
+        })
         .sheet(isPresented: $showReview) {
             if let review = link.review {
                 ReviewView(review: review, nightMode: nightMode)
@@ -329,6 +344,13 @@ struct RemoteScreen: View {
         .onChange(of: link.remoteState?.nightMode) { _, on in
             if let on { localNightMode = on }
         }
+        // The remote follows the connected camera phone's theme (Design/Themes.md); its own again when disconnected.
+        .onChange(of: link.connectedPeer == nil ? nil : link.remoteState?.theme, initial: true) { _, t in
+            themes.follow(t)
+        }
+        .sheet(isPresented: $showAppearance) {
+            AppearanceSheet(night: nightMode, phone: "remote") { t in chooseTheme(t) }
+        }
         .onChange(of: link.connectedPeer) { _, peer in
             // A fresh connection starts without loupe on the camera side, so this remote's saved
             // choice is sent once the camera's state has said which form it reads (handler above).
@@ -352,6 +374,7 @@ struct RemoteScreen: View {
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { openPhotoIcon() },
                      onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil,
+                     onHoldLastPhoto: link.connectedPeer != nil ? { lastPhotoHold() } : nil,
                      scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                      moreRoom: room)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
@@ -395,7 +418,7 @@ struct RemoteScreen: View {
                     if let localScopeFocus {
                         ScopeFocusStrip(state: localScopeFocus,
                                         done: fullScreen || panelTab != "Focus" ? { link.send(.setScopeFocus(false)) } : nil)
-                            .background(.black.opacity(0.6))
+                            .background(.themeChip)
                             .padding(.bottom, fullScreen ? 96 : 0)
                             .photoOverlay("focus helper", userOpened: true)
                     }
@@ -430,6 +453,8 @@ struct RemoteScreen: View {
                       onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
                       onCentreLoupe: centreLoupe,
                       onTap: pictureTap,
+                      onHold: link.connectedPeer != nil ? pictureHold : nil,
+                      aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
                       layoutContext: layoutContext)
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
@@ -441,7 +466,8 @@ struct RemoteScreen: View {
                     .font(.caption)
                     .lineLimit(1)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.black.opacity(0.6), in: Capsule())
+                    .foregroundStyle(.themeText)
+                    .background(.themeChip, in: Capsule())
                     .padding(.top, 6)
                     .allowsHitTesting(false)
                     .photoOverlay("message")
@@ -460,14 +486,15 @@ struct RemoteScreen: View {
             if let n = state.countdown {
                 Text("\(n)")
                     .font(.system(size: 100, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.themeText.opacity(0.85))
                     .allowsHitTesting(false)
                     .photoOverlay("countdown", userOpened: true)
             } else if fullScreen, let status = progressText(state) {
                 Text(verbatim: status)
                     .font(.caption)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.black.opacity(0.6), in: Capsule())
+                    .foregroundStyle(.themeText)
+                    .background(.themeChip, in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 30)
                     .allowsHitTesting(false)
@@ -563,9 +590,15 @@ struct RemoteScreen: View {
     private func setupsButton(maxWidth: CGFloat) -> some View {
         SetupsButton(state: link.remoteState?.setups, maxWidth: maxWidth, timer: timerSeconds,
                      action: ControlProbe.action("Setups", enabled: link.connectedPeer != nil && link.remoteState != nil) { showSetups = true },
-                     load: link.connectedPeer == nil ? nil : { link.send(.setups(.loadConfiguration(name: $0))) }, phone: "remote")
+                     load: link.connectedPeer == nil ? nil : { link.send(.setups(.loadConfiguration(name: $0))) }, phone: "remote",
+                     pin: link.connectedPeer == nil ? nil : { link.send(.setups(.pinConfiguration(name: $0, pinned: $1))) })
             .equatable()
             .disabled(link.connectedPeer == nil || link.remoteState == nil)
+            // Hold: the full Settings list (Design/Press-And-Hold.md).
+            .holdAction(.settings, name: "All settings", enabled: link.connectedPeer != nil && link.remoteState != nil) {
+                HoldCenter.log(.settings, "full Settings list opened (remote)")
+                showSetups = true
+            }
     }
 
     private func topBarRow(withSetups: Bool) -> some View {
@@ -577,7 +610,7 @@ struct RemoteScreen: View {
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(peer.hasPrefix("Simulator") ? .orange : .green)
+                    .foregroundStyle(peer.hasPrefix("Simulator") ? .themeWarning : .themeOn)
             } else {
                 Text("justScope Remote").font(.headline)
             }
@@ -589,7 +622,7 @@ struct RemoteScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .nightAwareTint(loupe ? .yellow : nil)
+            .nightAwareTint(role: loupe ? .on : nil)
             .disabled(link.connectedPeer == nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
@@ -622,7 +655,10 @@ struct RemoteScreen: View {
                 Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
+                // Night is a theme now (Design/Themes.md); this switch is its shortcut (Night ↔ the theme before).
                 Toggle("Night mode (red)", isOn: night)
+                Button("Appearance…", systemImage: "paintpalette") { showAppearance = true }
+                    .accessibilityIdentifier("menu.appearance")
                 if let powerSaver, link.connectedPeer != nil {
                     Toggle("Field power saver", isOn: powerSaver)
                 }
@@ -648,10 +684,13 @@ struct RemoteScreen: View {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
             .accessibilityIdentifier("menu")
+            // Hold ⋯: Night on or off on both phones (Design/Press-And-Hold.md, Design/Themes.md).
+            .holdAction(.more, name: "Night on or off") { toggleNightByHold() }
             }
             .stable()
         }
         .padding(.horizontal)
+        .holdHints([.livePicture, .settings, .more, .lastPhoto])
     }
 
     /// View the log: this phone's log and summary, readable before sending.
@@ -764,6 +803,67 @@ struct RemoteScreen: View {
         sendLoupe()
     }
 
+    /// A short note in the message strip for 3 s (this phone's own; the camera phone's messages come with its state).
+    private func remoteNote(_ text: LocalizedStringResource) {
+        let shown = String(localized: text)
+        CaptureDiagnostics.mark("remote note: \(text.english)")
+        loupeNotice = shown
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if loupeNotice == shown { loupeNotice = nil }
+        }
+    }
+
+    // MARK: - Press and hold (Design/Press-And-Hold.md): the same holds act on the camera phone
+
+    /// Hold on the live picture (0...1 of what is shown): AE/AF lock there on the camera phone.
+    private func pictureHold(_ p: CGPoint) {
+        guard link.remoteState?.aeafLockSupported == true else {
+            HoldCenter.log(.livePicture, "not sent: the camera phone's build has no AE/AF lock hold", level: .warning)
+            return remoteNote("The camera phone needs a newer justScope for this hold – update both")
+        }
+        HoldCenter.shared.fired(.livePicture)
+        let frame = loupe ? shownLoupeArea.framePoint(fromLoupePoint: p) : p
+        HoldCenter.log(.livePicture, String(format: "sent to the camera phone at %.3f,%.3f%@", frame.x, frame.y, loupe ? " (through the loupe)" : ""))
+        link.send(.lockAEAFAt(x: frame.x, y: frame.y))
+    }
+
+    /// Hold ⋯: Night on or off on both phones (as the menu's switch).
+    private func toggleNightByHold() {
+        let on = !nightMode
+        HoldCenter.log(.more, "night \(on ? "on" : "off") (remote)")
+        localNightMode = on
+        link.send(.setNightMode(on))
+        if on {
+            remoteNote("Night on")
+        } else {
+            remoteNote("Night off – \(themes.applied.shownName)")
+        }
+    }
+
+    /// Appearance on the remote: this phone keeps the choice (for when no camera phone is connected) and, when the
+    /// camera phone has themes, sends it there, so both phones show it (Night through night mode, as the switch).
+    private func chooseTheme(_ t: ThemeDefinition) {
+        let cameraHasThemes = link.connectedPeer != nil && link.remoteState?.theme != nil
+        themes.choose(t.id, night: nightMode, from: "remote", setNight: { on in
+            localNightMode = on
+            if link.connectedPeer != nil { link.send(.setNightMode(on)) }
+        })
+        if cameraHasThemes, !t.isNight {
+            link.send(.setTheme(t))
+        } else if link.connectedPeer != nil, !t.isNight {
+            remoteNote("The camera phone needs a newer justScope to share themes – this phone only")
+        }
+    }
+
+    /// Hold on the last-photo thumbnail: the menu (Delete / Flag / Reject on the camera phone, Share here).
+    private func lastPhotoHold() {
+        guard link.remoteState?.lastPhotoActionsSupported == true else {
+            HoldCenter.log(.lastPhoto, "not offered: the camera phone's build has no last-photo actions", level: .warning)
+            return remoteNote("The camera phone needs a newer justScope for this hold – update both")
+        }
+        showLastPhotoMenu = true
+    }
+
     /// The connected camera phone runs an older build: say so on the picture (and in the log).
     private func noteIfCameraCannotMoveLoupe() {
         guard link.remoteState != nil, !cameraTakesLoupeArea, loupeNotice == nil else { return }
@@ -791,7 +891,7 @@ struct RemoteScreen: View {
             Text("\(formatShutter(s.exposureDuration))  ISO \(String(Int(s.iso)))  \(String(Int(s.temperature)))K")
                 .font(.caption)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 0)
@@ -805,7 +905,7 @@ struct RemoteScreen: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .foregroundStyle(on ? .black : .white)
-            .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
+            .foregroundStyle(on ? .themeInk(on: .on) : .themeText)
+            .background(on ? .themeOn : .themeChip, in: RoundedRectangle(cornerRadius: 4))
     }
 }

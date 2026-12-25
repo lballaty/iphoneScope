@@ -1,0 +1,186 @@
+//
+// File: DigiScope/PressAndHoldViews.swift
+// Description: The press-and-hold shortcuts on screen (Design/Press-And-Hold.md; rules in PressAndHold.swift):
+//              `.holdAction` adds a 0.5 s hold with a light haptic tick and the same action as a named VoiceOver
+//              action; HoldCenter swallows the tap that ends a hold, logs `hold.<name>` with the result, and shows
+//              each hold's one-time hint ("Tip: hold … to …", once per hold, dismissable; controller 2026-12-25:
+//              every hold shows a visible hint once so it can be found without the manual).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Created: 2026-12-25
+// Last Updated: 2026-12-25
+// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//               the AE/AF LOCK label (part 2: live picture, last photo, Settings, quick choice, ⋯)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): lock label text black or white on On; hint on the theme's chip
+//
+
+import SwiftUI
+import UIKit
+
+@MainActor
+final class HoldCenter: ObservableObject {
+    static let shared = HoldCenter()
+
+    /// The hint on screen now (one at a time).
+    @Published private(set) var hint: HoldAction?
+    private var hints = HoldHints(stored: UserDefaults.standard.string(forKey: HoldHints.storageKey))
+    private var gate = HoldTapGate()
+    private var hideTask: Task<Void, Never>?
+
+    /// A hold triggered: haptic tick, the tap that ends it is swallowed, logged. `key` tells two controls of the same
+    /// hold apart (the Focus tab from the Exposure tab).
+    func fired(_ a: HoldAction, key: String? = nil, voiceOver: Bool = false) {
+        if !voiceOver { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        gate.fired(key ?? a.rawValue, at: Date())
+        Self.log(a, "triggered by \(voiceOver ? "VoiceOver action" : "hold")\(key.map { " on \($0)" } ?? "")")
+        // Found without the hint: it need not be shown any more.
+        if hints.markShown(a) { save() }
+        if hint == a { dismissHint() }
+    }
+
+    /// Whether a tap should act (false for the release that ends a hold).
+    func tapAllowed(_ a: HoldAction, key: String? = nil) -> Bool {
+        gate.tapAllowed(key ?? a.rawValue, at: Date())
+    }
+
+    /// `hold.<name>: <result>` in the always-on log (counts and values only).
+    nonisolated static func log(_ a: HoldAction, _ result: String, level: DiagLevel? = nil) {
+        CaptureDiagnostics.mark("\(a.logName): \(result)", level: level)
+    }
+
+    /// Shows the first hint not yet shown among the holds possible on this screen.
+    func offerHint(among possible: [HoldAction]) {
+        guard hint == nil, let a = hints.next(among: possible) else { return }
+        hints.markShown(a)
+        save()
+        hint = a
+        Self.log(a, "hint shown")
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            self?.hint = nil
+        }
+    }
+
+    func dismissHint() {
+        if let h = hint { Self.log(h, "hint dismissed") }
+        hint = nil
+        hideTask?.cancel()
+    }
+
+    /// Test mode: show every hint again (device suite, -diagResetHoldHints YES).
+    func resetHints() {
+        hints = HoldHints()
+        save()
+        CaptureDiagnostics.mark("hold hints reset (all shown again)")
+    }
+
+    private func save() { UserDefaults.standard.set(hints.stored, forKey: HoldHints.storageKey) }
+
+    /// The hint's text.
+    static func shownText(_ a: HoldAction) -> LocalizedStringResource {
+        switch a {
+        case .reviewSelect: return "Tip: hold a photo to choose several."
+        case .reviewDetails: return "Tip: hold the photo to see how it was taken."
+        case .livePicture: return "Tip: hold the picture to lock focus and exposure there."
+        case .lastPhoto: return "Tip: hold the last photo to delete, flag, reject or share it."
+        case .tab: return "Tip: hold a tab to set it back to automatic."
+        case .slider: return "Tip: hold a slider's name to set it back to its default."
+        case .zoomOne: return "Tip: hold 1× to fit the eyepiece."
+        case .settings: return "Tip: hold Settings to open all settings."
+        case .quickPin: return "Tip: hold a setting here to pin or unpin it."
+        case .more: return "Tip: hold ⋯ to turn Night mode on or off."
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The control panel's reset for a slider hold (step, the slider's English name); nil: sliders take no hold.
+    @Entry var holdReset: ((HoldResetStep, String) -> Void)? = nil
+}
+
+struct HoldModifier: ViewModifier {
+    let action: HoldAction
+    let key: String?
+    let name: LocalizedStringResource
+    let enabled: Bool
+    let perform: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: HoldTiming.minimumDuration).onEnded { _ in
+                        HoldCenter.shared.fired(action, key: key)
+                        perform()
+                    })
+                .accessibilityAction(named: Text(name)) {
+                    HoldCenter.shared.fired(action, key: key, voiceOver: true)
+                    perform()
+                }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// A 0.5 s hold doing `perform` (haptic, logged, also a VoiceOver action named `name`). A Button's own tap must
+    /// check `HoldCenter.shared.tapAllowed(action, key:)` so the release after a hold does not also tap.
+    func holdAction(_ action: HoldAction, key: String? = nil, name: LocalizedStringResource, enabled: Bool = true,
+                    perform: @escaping () -> Void) -> some View {
+        modifier(HoldModifier(action: action, key: key, name: name, enabled: enabled, perform: perform))
+    }
+
+    /// The one-time hint of the first hold possible here that has not been shown, as a line at the top.
+    func holdHints(_ possible: [HoldAction]) -> some View {
+        modifier(HoldHintModifier(possible: possible))
+    }
+}
+
+/// The yellow "AE/AF LOCK" label over the live picture while a hold's lock lasts (both phones). Not translated, as in
+/// Apple's Camera app; VoiceOver reads it in words.
+struct AEAFLockLabel: View {
+    let text: String
+    var body: some View {
+        // The theme's "On" colour (Standard: yellow #FFCC00; Design/Themes.md), black or white text on it.
+        Text(verbatim: text)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.themeInk(on: .on))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(.themeOn, in: RoundedRectangle(cornerRadius: 4))
+            .accessibilityLabel(Text("Focus and exposure locked"))
+            .accessibilityIdentifier("hold.aeafLock")
+    }
+}
+
+struct HoldHintModifier: ViewModifier {
+    let possible: [HoldAction]
+    @ObservedObject private var center = HoldCenter.shared
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let h = center.hint, possible.contains(h) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "hand.tap").accessibilityHidden(true)
+                        Text(HoldCenter.shownText(h)).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button { center.dismissHint() } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 30, height: 30)
+                        }
+                        .accessibilityLabel(Text("Dismiss"))
+                        .accessibilityIdentifier("hold.hint.dismiss")
+                    }
+                    .padding(.leading, 12).padding(.vertical, 4).padding(.trailing, 4)
+                    .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 8).padding(.top, 4)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("hold.hint")
+                    .transition(.opacity)
+                }
+            }
+            .onAppear { center.offerHint(among: possible) }
+    }
+}

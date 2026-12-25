@@ -9,6 +9,10 @@
 //               worker-loupe's -diagPutBackKeys and worker-logging's always-on log start, session state)
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): Mac Catalyst only: the review "Photo" menu
 //               (DigiScope/Review/ReviewCommands.swift); iPhone and iPad unchanged
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): the fixed accent replaced by the theme's Action colour (ThemeStore, ThemeRoot)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): Color.justScopeAction removed (the screens use .themeAction)
 //
 
 import SwiftUI
@@ -22,11 +26,10 @@ struct DigiScopeApp: App {
         // First thing: the always-on log, so the start and the previous session's end are recorded.
         DiagnosticsLog.shared.start()
         // Buttons, menus, top-bar items and segmented controls drawn by UIKit take the window's tint, not SwiftUI's
-        // .tint(): without this they stayed iOS's default blue (operator 2026-12-25: "it's the same as it was").
-        let action = UIColor(red: 0x7C / 255.0, green: 0xB4 / 255.0, blue: 0xFF / 255.0, alpha: 1)
-        UIView.appearance().tintColor = action
-        UIWindow.appearance().tintColor = action
-        CaptureDiagnostics.mark("accent colour #7CB4FF set for UIKit and SwiftUI (buttons, menus, top bars, segments)")
+        // .tint(): without this they stayed iOS's default blue (operator 2026-12-25: "it's the same as it was"). The
+        // colour is the theme's Action colour (Design/Themes.md; Standard #7CB4FF), set again on every theme change,
+        // for every open window too (ThemeStore.apply).
+        MainActor.assumeIsolated { ThemeStore.shared.apply(reason: "launch") }
         // Every real touch, one line each (TouchTrace.swift; operator 2026-12-19: taps on menus unreliable).
         MainActor.assumeIsolated { TouchTrace.start() }
         // Diagnostics only (-diagTransferTest YES): self-test of the photo transfer queue.
@@ -41,10 +44,10 @@ struct DigiScopeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // Buttons, links and switches in a light blue that reads on the app's dark panels (operator 2026-12-25:
-            // "the blue on dark background is hard to see"); iOS's default blue was too dim there. Yellow stays
-            // the colour for "on / locked / selected". Same colour on Android (JustScopeColors.Action).
-            ContentView().tint(.justScopeAction)
+            // Buttons, links and switches in the theme's Action colour (Standard: a light blue that reads on the app's
+            // dark panels, operator 2026-12-25: "the blue on dark background is hard to see"), with the theme's text
+            // size and weight (ThemeStore.swift). Same roles on Android (Design/Themes.md).
+            ContentView().modifier(ThemeRoot())
         }
         #if targetEnvironment(macCatalyst)
         .commands {
@@ -67,9 +70,6 @@ struct DigiScopeApp: App {
         }
     }
 }
-
-extension Color {
-    /// The colour of things you can tap (#7CB4FF): contrast about 8.6:1 on black and 7:1 on the dark panels
-    /// (WCAG asks 4.5:1). Also the manual's link colour and Android's JustScopeColors.Action.
-    static let justScopeAction = Color(red: 0x7C / 255.0, green: 0xB4 / 255.0, blue: 0xFF / 255.0)
-}
+// The colour of things you can tap is the theme's Action role: `.themeAction` (ThemeStore.swift), taken from the theme
+// in the environment, so the remote's followed theme and Night are honoured (the old static Color.justScopeAction read
+// only this phone's own choice).

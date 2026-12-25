@@ -9,6 +9,11 @@
 // Created: 2026-12-14
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): Mac "Photo"
 //               menu actions (ReviewCommands.swift), Compare with Next, Revert to Original with confirmation
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-review-hold): press and hold the photo shows its setup details while held (ReviewSetupOverlay);
+//               Compare moved to ReviewSelectViews.swift (2–4 photos)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): colours from the theme's roles (Design/Themes.md); the photo never tinted
 //
 
 import MapKit
@@ -25,6 +30,9 @@ struct ReviewPhotoView: View {
     @State private var showInfo = false
     @State private var editing = false
     @State private var reloadToken = 0
+    /// Press and hold: the setup details shown while held, and the wait before they show.
+    @State private var heldInfo: ReviewPhotoInfo?
+    @State private var holdTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
@@ -33,6 +41,17 @@ struct ReviewPhotoView: View {
         Group {
             if let asset {
                 ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken)
+                    // Press and hold (fitted view): the setup details while held (Design/Press-And-Hold.md). At 100 %
+                    // the finger scrolls the photo, so no hold there; Info shows the same at any time.
+                    .simultaneousGesture(DragGesture(minimumDistance: 0)
+                        .onChanged { g in
+                            if hypot(g.translation.width, g.translation.height) > 12 { endHold(moved: true) } else { startHold(asset) }
+                        }
+                        .onEnded { _ in endHold(moved: false) },
+                        including: fullSize ? .subviews : .all)
+                    .overlay { if let heldInfo { ReviewSetupOverlay(info: heldInfo).allowsHitTesting(false) } }
+                    .accessibilityAction(named: Text("Setup details")) { showInfo = true; HoldCenter.shared.fired(.reviewDetails, voiceOver: true) }
+                    .holdHints(fullSize ? [] : [.reviewDetails])
                     .safeAreaInset(edge: .bottom) { actions(asset) }
             } else {
                 ContentUnavailableView("Photo not available", systemImage: "photo")
@@ -119,7 +138,7 @@ struct ReviewPhotoView: View {
                 .disabled(index >= library.assets.count - 1)
         }
         .padding(.vertical, 4)
-        .background(.bar)
+        .background(.themePanel)
     }
 
     private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut,
@@ -134,6 +153,28 @@ struct ReviewPhotoView: View {
         .accessibilityIdentifier(id)
         .accessibilityLabel(Text(label))
         .reviewKey(key)
+    }
+
+    private func startHold(_ asset: PHAsset) {
+        guard holdTask == nil, heldInfo == nil else { return }
+        holdTask = Task {
+            try? await Task.sleep(for: .seconds(HoldTiming.minimumDuration))
+            guard !Task.isCancelled else { return }
+            let info = await library.info(for: asset)
+            guard !Task.isCancelled else { return }
+            HoldCenter.shared.fired(.reviewDetails)
+            heldInfo = info
+            HoldCenter.log(.reviewDetails, "setup details shown: \(info.fields.count) field(s), location \(info.location == nil ? "no" : "yes")")
+        }
+    }
+
+    private func endHold(moved: Bool) {
+        holdTask?.cancel()
+        holdTask = nil
+        if heldInfo != nil {
+            heldInfo = nil
+            HoldCenter.log(.reviewDetails, "setup details hidden (\(moved ? "finger moved" : "released"))")
+        }
     }
 
     private func log(_ what: String) {
@@ -152,11 +193,13 @@ struct ReviewImageView: View {
     @State private var full: UIImage?
     @State private var failed = false
     @Environment(\.displayScale) private var scale
+    @Environment(\.justScopeTheme) private var theme
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black
+                // Around the photo: the theme's Background (the photo itself is never tinted).
+                Rectangle().fill(.themeBackground)
                 if fullSize {
                     if let full {
                         ScrollView([.horizontal, .vertical]) {
@@ -168,15 +211,15 @@ struct ReviewImageView: View {
                         .defaultScrollAnchor(.center)
                         .accessibilityIdentifier("review.image.full")
                     } else {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(theme.color(.text))
                     }
                 } else if let fitted {
                     Image(uiImage: fitted).resizable().scaledToFit()
                         .accessibilityIdentifier("review.image.fitted")
                 } else if failed {
-                    Label("The photo couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.white)
+                    Label("The photo couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.themeText)
                 } else {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(theme.color(.text))
                 }
             }
             .task(id: "\(asset.localIdentifier)-\(fullSize)-\(reloadToken)-\(Int(geo.size.width))") {
@@ -193,6 +236,53 @@ struct ReviewImageView: View {
     }
 }
 
+/// The photo's setup in a compact card over it, while the photo is held: setup, mode, exposure, zoom, focus, white
+/// balance, location yes/no, direction and elevation (the scope's or the phone camera's), date and time.
+struct ReviewSetupOverlay: View {
+    let info: ReviewPhotoInfo
+
+    var body: some View {
+        let f = info.fields
+        VStack(alignment: .leading, spacing: 3) {
+            if f.isEmpty {
+                Text("This photo carries no setup record.")
+            } else {
+                ForEach(info.framing, id: \.self) { Text(verbatim: $0) }
+                row("Framing", f["framingName"])
+                row("Configuration", f["configurationName"])
+                row("Mode", f["mode"])
+                row("Shutter", f["exposureSeconds"].flatMap(Double.init).map { $0 >= 1 ? "\(SetupRecord.number($0)) s" : "1/\(Int((1 / $0).rounded())) s" })
+                row("ISO", f["iso"].flatMap(Double.init).map { "\(Int($0.rounded()))" })
+                row("EV", f["exposureBiasEV"].flatMap(Double.init).map { ShownNumber.signed($0, decimals: 1) })
+                row("Zoom", f["zoom"].flatMap(Double.init).map { "\(ShownNumber.fixed($0, decimals: 1))×" })
+                row("Focus", [f["focusMode"], f["lensPosition"]].compactMap { $0 }.joined(separator: " "))
+                row("White balance", [f["whiteBalanceMode"], f["temperatureK"].map { "\($0) K" }].compactMap { $0 }.joined(separator: " "))
+                row("Direction", f["aimHeadingDeg"].map { "\($0)°" + (f["aimSource"].map { " (\($0))" } ?? "") })
+                row("Elevation", f["aimElevationDeg"].map { "\($0)°" })
+            }
+            row("Location", info.location == nil ? String(localized: "No") : String(localized: "Yes"))
+            row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard))
+        }
+        .font(.caption)
+        .foregroundStyle(.themeText)
+        .padding(10)
+        .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("review.setupOverlay")
+    }
+
+    @ViewBuilder private func row(_ name: LocalizedStringResource, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(name).foregroundStyle(.themeDim)
+                Text(verbatim: value)
+            }
+        }
+    }
+}
+
 /// The setup record and location a photo already carries.
 struct ReviewInfoView: View {
     let library: ReviewPhotoLibrary
@@ -202,7 +292,7 @@ struct ReviewInfoView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 if let info {
                     Section("Photo") {
                         row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard) ?? "–")
@@ -213,7 +303,7 @@ struct ReviewInfoView: View {
                         // The photo's own setup record, as it was written when the photo was taken.
                         if let caption = info.caption { Text(verbatim: caption).font(.callout) }
                         if info.fields.isEmpty {
-                            Text("This photo carries no setup record.").foregroundStyle(.secondary)
+                            Text("This photo carries no setup record.").foregroundStyle(.themeDim)
                         } else {
                             ForEach(info.fields.keys.sorted(), id: \.self) { recordRow($0, info.fields[$0] ?? "") }
                             ForEach(info.framing, id: \.self) { Text(verbatim: $0).font(.callout) }
@@ -228,7 +318,7 @@ struct ReviewInfoView: View {
                             }
                             .frame(height: 180)
                         } else {
-                            Text("This photo carries no location.").foregroundStyle(.secondary)
+                            Text("This photo carries no location.").foregroundStyle(.themeDim)
                         }
                     }
                 } else {
@@ -260,37 +350,5 @@ struct ReviewInfoView: View {
             Text(verbatim: name)
         }
         .font(.callout)
-    }
-}
-
-/// Two photos side by side (stacked when the space is taller than wide), each fitted or at 100 %.
-struct ReviewCompareView: View {
-    @ObservedObject var library: ReviewPhotoLibrary
-    let ids: (String, String)
-    @State private var fullSize = false
-
-    var body: some View {
-        let pair = [ids.0, ids.1].compactMap { id in library.assets.first { $0.localIdentifier == id } }
-        GeometryReader { geo in
-            let layout = geo.size.width >= geo.size.height ? AnyLayout(HStackLayout(spacing: 2)) : AnyLayout(VStackLayout(spacing: 2))
-            layout {
-                ForEach(Array(pair.enumerated()), id: \.element.localIdentifier) { i, asset in
-                    ReviewImageView(library: library, asset: asset, fullSize: fullSize)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("review.compare.\(i)")
-                }
-            }
-            .onAppear {
-                ReviewLog.mark("compare shown: \(pair.count) photo(s), \(geo.size.width >= geo.size.height ? "side by side" : "stacked"), \(Int(geo.size.width))x\(Int(geo.size.height)) pt",
-                               level: pair.count == 2 ? nil : .error)
-            }
-        }
-        .navigationTitle("Compare")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Button { fullSize.toggle(); ReviewLog.mark("compare 100 % \(fullSize ? "on" : "off")") } label: { Text(fullSize ? "Fit" : "100%") }
-                .accessibilityIdentifier("review.zoom100")
-                .keyboardShortcut("z", modifiers: [])
-        }
     }
 }

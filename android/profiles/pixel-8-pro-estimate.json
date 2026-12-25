@@ -1,0 +1,13 @@
+{
+  "format": "justscope-camera-profile-1",
+  "name": "Pixel 8 Pro (estimate)",
+  "source": "estimate until the tester's camera report arrives",
+  "note": "zoomMax: Google lists the Pixel 8 Pro telephoto as 5x optical, so the main-lens limit is set just below 5x. Manual focus/exposure/white balance, the locks and RAW: the Pixel camera app offers pro controls and RAW on this phone, so the Camera2 capabilities are assumed present. ISO, shutter, focus and EV ranges are NOT known and are left as the emulator's own. Replace this file with the tester's camera-report.json (Send diagnostics), which load_camera_profile.sh accepts as is.",
+  "zoomMax": 4.9,
+  "manualFocus": true,
+  "manualExposure": true,
+  "aeLock": true,
+  "awbLock": true,
+  "manualWb": true,
+  "raw": true
+}

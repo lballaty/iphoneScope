@@ -9,6 +9,10 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): taps outside the photo ignored and logged; layout and loupe-box log checks
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame and "Loupe 4×" label
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): loupe label left out when the photo is too narrow for it
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): press and hold on the picture (AE/AF lock on the camera phone) and its label
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): around the picture the theme's Background; tap mark in On
 //
 
 import SwiftUI
@@ -32,11 +36,18 @@ struct RemotePreview: View {
     var onCentreLoupe: () -> Void = {}
     /// A tap on the picture (0...1 of what is shown; in loupe mode, of the magnified area).
     var onTap: (CGPoint) -> Void
+    /// Press and hold on the picture (0...1 of what is shown), loupe off: AE/AF lock on the camera phone
+    /// (Design/Press-And-Hold.md). Nil: no hold (not connected).
+    var onHold: ((CGPoint) -> Void)? = nil
+    /// The camera phone's AE/AF lock label ("AE/AF LOCK"), shown in yellow over the picture while it holds.
+    var aeafLabel: String? = nil
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
 
     @State private var tapMark: CGPoint?
+    /// Where the finger came down, for the hold (SwiftUI's long press gives no location).
+    @State private var touchStart: CGPoint?
 
     var body: some View {
         GeometryReader { geo in
@@ -57,7 +68,8 @@ struct RemotePreview: View {
                 CameraScreen.unitRect(rect, in: geo.size)
             }, set: { (_: CGRect) in }))
             ZStack {
-                Color.black
+                // Around the picture: the theme's Background (the picture itself is never tinted).
+                Rectangle().fill(.themeBackground)
                 if let image {
                     Image(uiImage: image)
                         .resizable()
@@ -66,7 +78,7 @@ struct RemotePreview: View {
                 } else {
                     VStack(spacing: 8) {
                         ProgressView()
-                        Text("Waiting for picture…").font(.caption).foregroundStyle(.secondary)
+                        Text("Waiting for picture…").font(.caption).foregroundStyle(.themeDim)
                     }
                 }
                 if image != nil, let clipMask {
@@ -121,15 +133,37 @@ struct RemotePreview: View {
                 }
                 if let tapMark {
                     Rectangle()
-                        .stroke(Color.yellow, lineWidth: 1.5)
+                        .stroke(.themeOn, lineWidth: 1.5)
                         .frame(width: 50, height: 50)
                         .position(tapMark)
+                        .allowsHitTesting(false)
+                }
+                if image != nil, let aeafLabel {
+                    AEAFLockLabel(text: aeafLabel)
+                        .position(x: rect.midX, y: rect.minY + 20)
                         .allowsHitTesting(false)
                 }
             }
             .uiTestPictureMarker(rect)
             .contentShape(Rectangle())
             .onTapGesture { location in screenTap(location, rect: rect) }
+            // Press and hold (loupe off; the loupe's surface keeps drag, tap and double-tap): one finger held 0.5 s on
+            // the photo. Both gestures run alongside the tap, which then checks the hold did not just fire.
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in if touchStart == nil { touchStart = v.startLocation } }
+                .onEnded { _ in touchStart = nil },
+                including: onHold != nil && loupeArea == nil ? .all : .subviews)
+            .simultaneousGesture(LongPressGesture(minimumDuration: HoldTiming.minimumDuration, maximumDistance: 10)
+                .onEnded { _ in
+                    guard let start = touchStart else { return }
+                    holdAt(start, rect: rect)
+                },
+                including: onHold != nil && loupeArea == nil ? .all : .subviews)
+            .accessibilityAction(named: Text("Lock focus and exposure")) {
+                guard let onHold, loupeArea == nil else { return }
+                HoldCenter.shared.fired(.livePicture, voiceOver: true)
+                onHold(CGPoint(x: 0.5, y: 0.5))
+            }
             .onChange(of: loupeArea == nil) { _, _ in tapMark = nil }
             // Always-on layout and loupe checks (see LayoutLog in Loupe.swift).
             .onChange(of: layoutContext + [Self.rectKey(rect.offsetBy(dx: geo.frame(in: .global).minX,
@@ -159,11 +193,30 @@ struct RemotePreview: View {
         }
         // In loupe mode the loupe's touch surface (over the photo) takes the taps.
         guard loupeArea == nil else { return }
+        // The release that ends a hold is not also a tap (Design/Press-And-Hold.md).
+        guard HoldCenter.shared.tapAllowed(.livePicture) else {
+            CaptureDiagnostics.mark("tap on the photo swallowed: it ended a hold")
+            return
+        }
         let p = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
         CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
                                        location.x, location.y, rect.minX, rect.minY, rect.width, rect.height, p.x, p.y))
         tapMark = location
         onTap(p)
+    }
+
+    /// A hold on the photo (not the margins): the lock, sent through onHold (RemoteScreen.pictureHold).
+    private func holdAt(_ location: CGPoint, rect: CGRect) {
+        guard let onHold, loupeArea == nil, rect.contains(location) else {
+            HoldCenter.log(.livePicture, String(format: "ignored on the remote at %.0f,%.0f pt (%@)", location.x, location.y,
+                                                loupeArea != nil ? "loupe on" : onHold == nil ? "not connected" : "outside the photo"))
+            return
+        }
+        let p = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
+        CaptureDiagnostics.mark(String(format: "touch: remote picture hold at %.0f,%.0f pt: AE/AF lock at photo point %.3f,%.3f",
+                                       location.x, location.y, p.x, p.y))
+        tapMark = location
+        onHold(p)
     }
 
     private static func rectKey(_ r: CGRect) -> String {

@@ -16,6 +16,14 @@ Rules for every build:
 - Defects found are fixed right away.
 - Every TestFlight or App Store upload, and every directory submission, needs the operator's explicit OK.
 
+### Working on the installed app
+
+For authorized justScope changes, work in the existing development checkout for the assigned feature or release. Run the required checks, then rebuild and reload the operator's installed development app on the assigned device when the change needs it. Verify the changed behavior directly there and record the checkout, installed revision, and observed result. Use one build and verification run when that covers the required checks. Avoid creating a parallel copy or repeating a run solely for isolation.
+
+Preserve other agents' edits and commit coherent increments. Follow the shared-device schedule and agreed handback. Existing real-answer approvals and external release gates apply.
+
+Use this workflow during private use. Revisit it with the operator after public deployment and continue under the existing workflow until the operator agrees to a change.
+
 ### Versions and release notes
 
 Give each distributed update a new visible version and a higher build number in `Config/Base.xcconfig`. Use a patch version for a fix-only update. Add a matching first entry in `DigiScope/ReleaseNotes.plist` in the same commit, with plain-language notes for the changes and fixes. Keep earlier entries so users can read the history offline. The build checks that the current version and build number have a matching entry.

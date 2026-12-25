@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_remote.xml
+  Description: English texts of "Remote from a computer" (the phone's Remote sheet). The browser page has its own
+               English and Czech texts inside assets/remote/index.html. Czech twin: values-cs/strings_remote.xml.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
+  Created: 2026-12-24
+-->
+<resources>
+    <string name="remote_menu">Remote from a computer</string>
+    <string name="remote_switch">Remote on</string>
+    <string name="remote_intro">Control this phone from a web browser (Edge or Chrome) on a computer or tablet on the same Wi-Fi network or on this phone\'s hotspot. Nothing needs to be installed on the computer.</string>
+    <string name="remote_open_address">On the computer, open this address:</string>
+    <string name="remote_code_label">Pairing code</string>
+    <string name="remote_code_hint">Type this code in the browser. A new code is made each time you switch the remote on.</string>
+    <string name="remote_waiting">Waiting for a computer…</string>
+    <string name="remote_connected">Connected: %1$s (%2$s)</string>
+    <string name="remote_disconnect">Disconnect</string>
+    <string name="remote_disconnect_note">Disconnect ends the computer\'s session at once and changes the code.</string>
+    <string name="remote_locked">Too many wrong codes: pairing is paused for %1$d s.</string>
+    <string name="remote_no_wifi">No network for the computer. Connect this phone to Wi-Fi, or (outdoors) turn on this phone\'s hotspot: Settings › Network &amp; internet › Hotspot &amp; tethering, and connect the computer to it.</string>
+    <string name="remote_via_wifi">Through the Wi-Fi network: the computer must be on the same Wi-Fi.</string>
+    <string name="remote_via_hotspot">Through this phone\'s hotspot: connect the computer to the phone\'s hotspot Wi-Fi.</string>
+    <string name="remote_via_usb">Through the USB cable (USB tethering).</string>
+    <string name="remote_via_bluetooth">Through Bluetooth tethering: slow, the live picture updates only now and then.</string>
+    <string name="remote_port_busy">The remote could not start (port 8766 is in use). Switch it off and on again.</string>
+    <string name="remote_usb_only">No Wi-Fi: listening for USB testing only (adb forward to 127.0.0.1:8766).</string>
+    <string name="remote_starting">Starting…</string>
+    <string name="remote_off_note">The remote works only while this screen is open. It stops when you leave the app, and switches itself off after 10 minutes without a connected computer.</string>
+    <string name="remote_qr">QR code of the address</string>
+    <string name="remote_seen_frame">Also save the picture seen in the browser</string>
+    <string name="remote_seen_frame_note">A click on the computer\'s shutter also saves the live picture the browser was showing at that moment, as an extra photo (lower resolution, name ending in _remote). The photo itself comes a little later, because the picture takes time to reach the computer.</string>
+</resources>

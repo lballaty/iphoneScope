@@ -1,0 +1,164 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/PhotoSaver.kt
+// Description: Saves a JPEG to the phone's gallery through MediaStore, in the album folder PhotoNaming chooses
+//              (Pictures/justScope, or Pictures/justScope – <session>), under the name PhotoNaming gives. The entry is
+//              written as pending and only published once all bytes are in, so a failed save never leaves a
+//              broken photo behind. Returns the saved item's URI or throws; the caller logs and shows errors.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
+// Created: 2026-12-24
+
+package com.searchingfool.justscope
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+// AndroidX's ExifInterface: the platform one on older Android drops newer GPS tags (GPSHPositioningError).
+import androidx.exifinterface.media.ExifInterface
+import android.net.Uri
+import java.io.ByteArrayInputStream
+import java.io.File
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.IOException
+
+object PhotoSaver {
+    /** EXIF details kept when a photo is re-encoded (camera, time, exposure, lens). Orientation is applied instead. */
+    private val KEPT_TAGS = listOf(
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+        ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER,
+        ExifInterface.TAG_ISO_SPEED_RATINGS,ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+        ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_FLASH,
+        ExifInterface.TAG_APERTURE_VALUE, ExifInterface.TAG_SHUTTER_SPEED_VALUE, ExifInterface.TAG_DIGITAL_ZOOM_RATIO,
+    )
+
+    /**
+     * Turns the camera's JPEG into the saved photo: upright, cropped to the centre 1/[softwareZoom] (cameras with no
+     * zoom of their own), with the picture adjustments applied; camera details kept. Returns [jpeg] unchanged when
+     * there is nothing to do.
+     */
+    fun process(cacheDir: File, jpeg: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
+        if (softwareZoom <= 1.01f && adjust.isNeutral) return jpeg
+        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IOException("could not read the photo")
+        return processBitmap(cacheDir, src, jpeg, softwareZoom, adjust, darkLevel)
+    }
+
+    /**
+     * Same as [process] for a picture already decoded or built (a stack): [src] in the camera's layout, [exifFrom]
+     * the JPEG whose orientation and camera details apply. [src] is recycled.
+     */
+    fun processBitmap(cacheDir: File, src: Bitmap, exifFrom: ByteArray, softwareZoom: Float, adjust: Adjustments, darkLevel: Float): ByteArray {
+        val exif = ExifInterface(ByteArrayInputStream(exifFrom))
+        val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        val z = softwareZoom.coerceAtLeast(1f)
+        val w = (src.width / z).toInt().coerceAtLeast(1); val h = (src.height / z).toInt().coerceAtLeast(1)
+        val m = Matrix().apply {
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            }
+        }
+        var bmp = Bitmap.createBitmap(src, (src.width - w) / 2, (src.height - h) / 2, w, h, m, true)
+        if (bmp !== src) src.recycle()
+        if (!adjust.isNeutral) {
+            // At most one photo-sized pixel array plus one bitmap at a time (12 MP ≈ 50 MB each).
+            val bw = bmp.width; val bh = bmp.height
+            val px = IntArray(bw * bh)
+            bmp.getPixels(px, 0, bw, 0, 0, bw, bh)
+            bmp.recycle()
+            PictureAdjust.applyInPlace(px, bw, bh, adjust, darkLevel)
+            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            bmp.setPixels(px, 0, bw, 0, 0, bw, bh)
+        }
+        // Encode, then copy the camera details onto the new file.
+        val tmp = File.createTempFile("justscope-", ".jpg", cacheDir)
+        try {
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            bmp.recycle()
+            val outExif = ExifInterface(tmp.absolutePath)
+            KEPT_TAGS.forEach { t -> exif.getAttribute(t)?.let { outExif.setAttribute(t, it) } }
+            outExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            outExif.setAttribute(ExifInterface.TAG_SOFTWARE, "justScope Android ${BuildConfig.VERSION_NAME}")
+            outExif.saveAttributes()
+            return tmp.readBytes()
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Grey copy of a JPEG decoded at 1/[sample] size (camera layout), for sharpness and alignment. */
+    fun decodeGrey(jpeg: ByteArray, sample: Int): Triple<IntArray, Int, Int> {
+        val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IOException("could not read a frame")
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        val out = Triple(IntArray(px.size) { Stacker.grey(px[it]) }, b.width, b.height)
+        b.recycle()
+        return out
+    }
+
+    /** Grey copy of the centre [size] x [size] region at 1/[sample], for fine alignment. */
+    fun decodeGreyCentre(jpeg: ByteArray, sample: Int, size: Int): Triple<IntArray, Int, Int> {
+        val dec = android.graphics.BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size) ?: throw IOException("could not read a frame")
+        try {
+            val s = minOf(size * sample, dec.width, dec.height)
+            val l = (dec.width - s) / 2; val t = (dec.height - s) / 2
+            val b = dec.decodeRegion(android.graphics.Rect(l, t, l + s, t + s), BitmapFactory.Options().apply { inSampleSize = sample })
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            val out = Triple(IntArray(px.size) { Stacker.grey(px[it]) }, b.width, b.height)
+            b.recycle()
+            return out
+        } finally {
+            dec.recycle()
+        }
+    }
+
+    /**
+     * Writes into a saved photo, in place: the setup caption (ImageDescription, shown by gallery apps) and every
+     * setting in full (UserComment) when [caption] is given, and the location and direction ([geo]: standard EXIF
+     * GPS tags plus the detail in XMP) when given. The pixels are not re-encoded.
+     */
+    fun writeMetadata(context: Context, uri: Uri, caption: String?, fullJson: String?, geo: CaptureGeo?) {
+        val gps = geo?.exifTags().orEmpty()
+        context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+            val exif = ExifInterface(pfd.fileDescriptor)
+            // EXIF text fields are ASCII: plain-letter versions there; the exact (UTF-8) text goes into XMP.
+            if (caption != null) exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, Captions.ascii(caption))
+            if (fullJson != null) exif.setAttribute(ExifInterface.TAG_USER_COMMENT, Captions.asciiJson(fullJson))
+            gps.forEach { (tag, value) -> exif.setAttribute(tag, value) }
+            exif.saveAttributes()
+        } ?: throw IOException("could not open the photo to add its caption")
+        // Then the exact text as UTF-8 XMP, written into the file directly.
+        val geoFields = geo?.fields().orEmpty()
+        if (caption == null && fullJson == null && geoFields.isEmpty()) return
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("could not read the photo back")
+        val withXmp = Captions.insertXmp(bytes, Captions.xmp(caption, fullJson, geoFields))
+        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withXmp) } ?: throw IOException("could not write the caption")
+    }
+
+    /** Saves [bytes] as [name] (PhotoNaming.next(…) + ".jpg") in the current album folder. */
+    fun saveJpeg(context: Context, bytes: ByteArray, name: String): Uri {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, PhotoNaming.relativePath(context, Environment.DIRECTORY_PICTURES))
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, values) ?: throw IOException("gallery refused a new photo entry")
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("could not open the photo for writing")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            return uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+}

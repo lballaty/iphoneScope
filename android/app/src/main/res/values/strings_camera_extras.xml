@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_camera_extras.xml
+  Description: English strings for the camera screen's iPhone-parity additions: Bright view, zoom buttons, Edge
+               protection, live-picture notes, "… start anyway?", View the log, Repeat custom values and the "?"
+               manual buttons. Wording from the iPhone app (Localizable.xcstrings, release/build6). Czech in
+               values-cs/strings_camera_extras.xml (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
+  Created: 2026-12-25
+-->
+<resources>
+    <string name="bright_view">Bright view (screen only)</string>
+    <string name="bright_stops">+%1$d stops</string>
+    <string name="bright_chip">Bright +%1$d</string>
+    <string name="edge_protection">Edge protection</string>
+    <string name="note_dark">Picture very dark – %1$s</string>
+    <string name="note_dark_ev">EV %1$s</string>
+    <string name="note_dark_manual">manual %1$s ISO %2$d</string>
+    <string name="note_dark_locked">exposure locked</string>
+    <string name="note_long_shutter">Long shutter (%1$s) – live picture updates slowly</string>
+    <string name="note_slow">Live picture slow (%1$d fps) – phone busy or hot</string>
+    <string name="note_meter">Manual exposure about %1$d stops darker than the picture needs (estimated)</string>
+    <string name="preflight_hot">Phone too hot – start anyway?</string>
+    <string name="preflight_battery">Battery very low – start anyway?</string>
+    <string name="preflight_storage">Almost no storage left – start anyway?</string>
+    <string name="preflight_message">The phone may stop recording or fail to save.</string>
+    <string name="start_anyway">Start anyway</string>
+    <string name="view_log">View the log</string>
+    <string name="log_loading">Preparing the log…</string>
+    <string name="log_unreadable">The log could not be read (ref %1$s)</string>
+    <string name="custom">Custom</string>
+    <string name="custom_value">Custom: %1$s</string>
+    <string name="photos_count">%1$d photos</string>
+    <string name="minutes_count">%1$d min</string>
+    <string name="help">Help</string>
+    <!-- Eyepiece ring (EyepieceRing.kt), the iPhone's wording -->
+    <string name="ring_fit">Fit to eyepiece</string>
+    <string name="ring_fit_zoom">Fit to eyepiece (%1$s×)</string>
+    <string name="ring_none">No eyepiece ring seen</string>
+    <!-- Hint by where the circle sits (name) and so where the black shows; measured on the operator's adapter
+         2026-12-25: turning the phone clockwise moves the round image right. Slide direction not measured yet. -->
+    <string name="ring_right">Black on the left: turn the phone a little anticlockwise</string>
+    <string name="ring_left">Black on the right: turn the phone a little clockwise</string>
+    <string name="ring_low">Black at the top: slide the phone in the adapter</string>
+    <string name="ring_high">Black at the bottom: slide the phone in the adapter</string>
+</resources>
