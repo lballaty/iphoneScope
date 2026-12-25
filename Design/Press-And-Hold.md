@@ -7,7 +7,7 @@
 **Last Updated:** 2026-12-25
 **Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
 
-Operator, 2026-12-25: "we should probably think about where else we can make use of long press or hold to make actions more convenient"; agreed the first four below ("agree").
+Operator, 2026-12-25: "we should probably think about where else we can make use of long press or hold to make actions more convenient"; agreed the first four below ("agree"), then all eight ("implement all of them").
 
 ## Rules for every hold
 
@@ -28,6 +28,12 @@ Operator, 2026-12-25: "we should probably think about where else we can make use
 | **A tab** (Focus, Exposure, Colour) | **Reset that tab to automatic** (Focus: AF continuous, focus helper off; Exposure: Auto, EV 0, Slowest Any, AE unlocked; Colour: WB Auto, picture adjustments to the configuration's values) and a message "Focus set to automatic" | "All auto" / each control | Zoom and Shoot tabs: no hold. |
 | **A slider or EV** | **Back to the default** (EV 0; ISO/shutter → Auto exposure; manual focus → AF; Temp/Tint → WB Auto; adjustment sliders → 0 / the configuration's value) | drag / Auto buttons | Hold on the slider's knob or label. |
 
-## Later (proposed, not agreed yet)
+## The other four (operator 2026-12-25: "go ahead and implement all of them not just the four and we can test them")
 
-1× zoom button → Fit to eyepiece; Settings button → full list, hold a quick-choice item → pin/unpin; ⋯ → night mode; Review photo → setup details while held.
+| Where | Hold does | Same as (non-hold path) | Notes |
+|---|---|---|---|
+| **1× zoom button** (Zoom tab) | **Fit to eyepiece** | the Fit to eyepiece button | Says "No eyepiece ring seen" when none, as the button does. |
+| **Settings button** | Opens the **full Settings list** directly (skips the quick choice) | quick choice → All settings… | |
+| **An item in the Settings quick choice** | **Pin / unpin** it (max 5, as the Settings screen's pins) | pins in the Settings screen | Message "Pinned" / "Unpinned". |
+| **⋯ button** | **Night mode on/off** (red) | ⋯ → Night mode | Message names the new state. |
+| **A photo in Review** (single-photo view; in the grid a hold selects) | Shows its **setup details** overlay while held: scope/eyepiece/magnification, framing/configuration, mode, shutter, ISO, EV, zoom, focus, WB, location yes/no, direction/elevation (scope or phone), date/time; disappears on release | the photo's Info/details | No hold in the grid (that is selection). |
