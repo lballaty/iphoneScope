@@ -30,6 +30,9 @@ class RemoteCommandsTest {
         assertEquals(RemoteCommand.FocusInfinity, RemoteCommand.parse("""{"cmd":"focusInfinity"}"""))
         assertEquals(RemoteCommand.FocusPosition(0.25f), RemoteCommand.parse("""{"cmd":"focusPosition","value":0.25}"""))
         assertEquals(RemoteCommand.AfCentre, RemoteCommand.parse("""{"cmd":"afCentre"}"""))
+        // The iPhone's command name for Fit to eyepiece.
+        assertEquals(RemoteCommand.FitZoomToEyepiece, RemoteCommand.parse("""{"cmd":"fitZoomToEyepiece"}"""))
+        assertEquals("fitZoomToEyepiece", RemoteCommand.FitZoomToEyepiece.logName())
         assertEquals(RemoteCommand.AllAuto, RemoteCommand.parse("""{"cmd":"allAuto"}"""))
         assertEquals(RemoteCommand.Unlock, RemoteCommand.parse("""{"cmd":"unlock"}"""))
         assertEquals(RemoteCommand.Tap(0.1f, 0.9f, FrameRegion.FULL), RemoteCommand.parse("""{"cmd":"tap","x":0.1,"y":0.9}"""))

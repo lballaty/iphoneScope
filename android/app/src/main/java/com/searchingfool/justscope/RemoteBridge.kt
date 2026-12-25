@@ -148,6 +148,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 c.updateSettings { it.copy(focusMode = FocusMode.MANUAL, focusDiopters = cmd.position * cmd.position * k.minFocusDiopters) }
             }
             RemoteCommand.AfCentre -> { needCamera(); c.afCentre() }
+            // With no ring seen the phone says so (its message reaches the page's banner) and logs it.
+            RemoteCommand.FitZoomToEyepiece -> { needCamera(); c.fitToEyepiece("remote") }
             RemoteCommand.AllAuto -> c.allAuto()
             RemoteCommand.Unlock -> c.unlockTap()
             is RemoteCommand.Tap -> {
@@ -317,6 +319,12 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("timer", s.timerSeconds)
         o.put("zoom", s.zoom.toDouble())
         o.put("zoomMax", (caps?.zoomMax ?: 1f).toDouble())
+        // The eyepiece's image circle as the phone sees it now (null: no ring seen), as the iPhone's RemoteState.eyepieceRing;
+        // side: where an off-centre circle sits on the screen (RIGHT, LEFT, LOW, HIGH) or null.
+        o.put("eyepieceRing", ui.eyepieceRing?.let { r -> JSONObject().apply {
+            put("fitZoom", r.fitZoom); put("offsetX", r.offsetX); put("offsetY", r.offsetY)
+            put("meteringCorrection", r.meteringCorrection); put("side", r.side?.name ?: JSONObject.NULL)
+        } } ?: JSONObject.NULL)
         o.put("focus", JSONObject().apply {
             put("mode", s.focusMode.name)
             put("locked", ui.afLocked || s.focusMode == FocusMode.MANUAL)

@@ -65,6 +65,9 @@ sealed class RemoteCommand {
     /** Manual focus position on the app's square-root slider, 0 = infinity … 1 = closest. */
     data class FocusPosition(val position: Float) : RemoteCommand()
     object AfCentre : RemoteCommand()
+    /** Zoom just far enough that the eyepiece's black ring is cropped away (EyepieceRing.kt; the iPhone's
+     *  fitZoomToEyepiece, same command name). */
+    object FitZoomToEyepiece : RemoteCommand()
     object AllAuto : RemoteCommand()
     object Unlock : RemoteCommand()
     /** Tap focus at ([u], [v]) on the frame the page was showing, which covered [region]. */
@@ -113,7 +116,7 @@ sealed class RemoteCommand {
     fun logName(): String = when (this) {
         is Shutter -> "shutter"; CancelTimer -> "cancelTimer"; is Mode -> "mode"; is Timer -> "timer"; is Zoom -> "zoom"
         is FocusStep -> "focusStep"; FocusInfinity -> "focusInfinity"; is FocusPosition -> "focusPosition"
-        AfCentre -> "afCentre"; AllAuto -> "allAuto"; Unlock -> "unlock"; is Tap -> "tap"; is Ev -> "ev"
+        AfCentre -> "afCentre"; FitZoomToEyepiece -> "fitZoomToEyepiece"; AllAuto -> "allAuto"; Unlock -> "unlock"; is Tap -> "tap"; is Ev -> "ev"
         is AeLock -> "aeLock"; is WbLock -> "wbLock"; is RepeatRun -> "repeat"; is RepeatSettings -> "repeatSettings"
         is Trigger -> "trigger"; is Armed -> "armed"; is Loupe -> "loupe"
         is Exposure -> "exposureMode"; is Iso -> "iso"; is ExposureTime -> "exposureTime"; is Slowest -> "slowest"
@@ -150,6 +153,7 @@ sealed class RemoteCommand {
                 "focusInfinity" -> FocusInfinity
                 "focusPosition" -> FocusPosition(num(o, "value", 0.0, 1.0).toFloat())
                 "afCentre" -> AfCentre
+                "fitZoomToEyepiece" -> FitZoomToEyepiece
                 "allAuto" -> AllAuto
                 "unlock" -> Unlock
                 "tap" -> {

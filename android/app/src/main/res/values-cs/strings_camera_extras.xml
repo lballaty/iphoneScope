@@ -31,4 +31,12 @@
     <string name="photos_count">%1$d fotek</string>
     <string name="minutes_count">%1$d min</string>
     <string name="help">Nápověda</string>
+    <!-- Okraj okuláru (EyepieceRing.kt), znění jako v iPhonu -->
+    <string name="ring_fit">Přizpůsobit okuláru</string>
+    <string name="ring_fit_zoom">Přizpůsobit okuláru (%1$s×)</string>
+    <string name="ring_none">Okraj okuláru nenalezen</string>
+    <string name="ring_right">Kruh je vpravo od středu: vycentrujte telefon na okuláru</string>
+    <string name="ring_left">Kruh je vlevo od středu: vycentrujte telefon na okuláru</string>
+    <string name="ring_low">Kruh je níž: vycentrujte telefon na okuláru</string>
+    <string name="ring_high">Kruh je výš: vycentrujte telefon na okuláru</string>
 </resources>

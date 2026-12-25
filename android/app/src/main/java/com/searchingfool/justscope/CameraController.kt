@@ -130,6 +130,8 @@ data class CameraUiState(
     val notes: PictureNoteState = PictureNoteState(),
     /** A press is waiting for "… start anyway?" (a red phone warning is up). */
     val preflight: Preflight? = null,
+    /** The eyepiece's image circle as seen in the live picture (EyepieceRing.kt), or null when no ring is seen. */
+    val eyepieceRing: EyepieceRing.Info? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -1040,7 +1042,9 @@ class CameraController(private val context: Context) {
             b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(s.exposureNs, 33_333_333L))
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, s.evIndex)
+            // The person's EV plus the eyepiece ring's metering correction (0 without a ring; EyepieceRing.kt).
+            val ringSteps = if (caps.evStep > 0f) kotlin.math.round(ringBiasEv / caps.evStep).toInt() else 0
+            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (s.evIndex + ringSteps).coerceIn(caps.evMin, caps.evMax))
             aeRegion?.let { b.set(CaptureRequest.CONTROL_AE_REGIONS, it) }
             if (caps.aeLock) b.set(CaptureRequest.CONTROL_AE_LOCK, st.aeLocked)
         }
@@ -1416,6 +1420,11 @@ class CameraController(private val context: Context) {
             remote.offerFrame(image, caps)
             // Live-picture notes: frame rate every frame, brightness twice a second.
             checkPicture(bytes, image.width, image.height, plane.rowStride, now, caps)
+            // The eyepiece ring, twice a second on a 120 px wide grey copy (EyepieceRing.kt).
+            if (now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS) {
+                lastRingCheckMs = now
+                checkRing(bytes, image.width, image.height, plane.rowStride, caps)
+            }
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             val hs = hsFrames
@@ -1440,7 +1449,9 @@ class CameraController(private val context: Context) {
             if (now - lastStatsMs >= 160) {
                 lastStatsMs = now
                 // Always measured: Haze needs the picture's dark level, for the live view and the photo.
-                val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation)
+                // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
+                val stats = FrameAnalyzer.stats(frame, caps.sensorOrientation, circle = frameRing?.let {
+                    FrameAnalyzer.Circle(it.centreX, it.centreY, it.radius) })
                 val area = visibleArea
                 val peaks = if (ui.settings.peaking) FrameAnalyzer.peaking(frame, caps.sensorOrientation, area[0], area[1], area[2], area[3]) else null
                 _state.update { it.copy(frameStats = stats, peakMask = peaks, peakArea = if (peaks != null) area.copyOf() else null) }
@@ -1451,6 +1462,71 @@ class CameraController(private val context: Context) {
         } finally {
             image.close()
         }
+    }
+
+    // ---- Eyepiece ring (EyepieceRing.kt; the iPhone's CameraModel ringMeasured / fitZoomToEyepiece) -----
+
+    private val ringWatch = RingWatch()
+    private var lastRingCheckMs = 0L
+    /** The ring last found in a frame (sensor layout), for the exposure warnings. */
+    @Volatile private var frameRing: EyepieceRing.Ring? = null
+    /** The ring as published (screen, remote), what Fit to eyepiece uses. */
+    @Volatile private var publishedRing: EyepieceRing.Ring? = null
+    /** Metering correction (EV) added to the person's EV in baseRequest; the person's EV setting is never changed. */
+    @Volatile private var ringBiasEv = 0.0
+
+    /** Analysis thread: looks for the ring, keeps the metering on the image only, publishes and logs changes. */
+    private fun checkRing(y: ByteArray, w: Int, h: Int, stride: Int, caps: CameraCaps) {
+        val result = try {
+            val (small, smallH) = EyepieceRing.downsample(y, w, h, stride)
+            EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, smallH)
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("eyepiece.ring_failed", mapOf("code" to "RING_CHECK_FAILED",
+                "exception" to e.javaClass.simpleName, "message" to e.message, "frame" to "${w}x$h"))
+            return
+        }
+        frameRing = (result as? EyepieceRing.Result.Found)?.ring
+        val ui = _state.value
+        val s = ui.settings
+        val framesZoomed = caps.zoomKind != ZoomKind.SOFTWARE
+        val out = ringWatch.measured(result, s.exposureMode == ExposureMode.AUTO && !ui.aeLocked,
+            s.zoom.toDouble(), caps.zoomMax.toDouble(), framesZoomed)
+        val ring = ringWatch.published
+        val screen = ring?.let { EyepieceRing.uprightOffset(it, caps.sensorOrientation) }
+        out.lines.forEach { line ->
+            DiagnosticsLog.info("eyepiece.ring", mapOf("line" to line, "screenOffset" to screen?.let {
+                String.format(java.util.Locale.US, "%+.2f,%+.2f", it.first, it.second) }))
+        }
+        if (out.biasChanged) {
+            ringBiasEv = ringWatch.bias
+            handler?.post { updateRepeating() }
+        }
+        if (out.publishedChanged || out.biasChanged) {
+            publishedRing = ring
+            val info = if (ring == null || screen == null) null else EyepieceRing.Info(
+                EyepieceRing.targetZoom(s.zoom.toDouble(), caps.zoomMax.toDouble(), ring.fitFactor, framesZoomed),
+                screen.first, screen.second, ringWatch.bias)
+            _state.update { it.copy(eyepieceRing = info) }
+        }
+    }
+
+    /** Zoom just far enough to crop the ring away (the Zoom tab's and the remote's "Fit to eyepiece"). */
+    fun fitToEyepiece(source: String) {
+        val ui = _state.value
+        val caps = ui.caps
+        val zoom = ui.settings.zoom.toDouble()
+        val r = publishedRing
+        if (r == null || caps == null) {
+            DiagnosticsLog.info("eyepiece.fit", mapOf("source" to source, "line" to String.format(java.util.Locale.US,
+                "eyepiece ring: Fit to eyepiece – no ring seen, zoom left at %.2f", zoom)))
+            _state.update { it.copy(message = str(R.string.ring_none)) }
+            return
+        }
+        val target = EyepieceRing.targetZoom(zoom, caps.zoomMax.toDouble(), r.fitFactor, caps.zoomKind != ZoomKind.SOFTWARE)
+        DiagnosticsLog.info("eyepiece.fit", mapOf("source" to source, "line" to String.format(java.util.Locale.US,
+            "eyepiece ring: Fit to eyepiece, zoom %.2f → %.2f (circle off-centre %+.2f,%+.2f)%s", zoom, target, r.offsetX, r.offsetY,
+            if (target >= caps.zoomMax) "; limited by the maximum zoom" else "")))
+        updateSettings { it.copy(zoom = target.toFloat()) }
     }
 
     // ---- Focus number (loupe) and scope focus helper ---------------------------------------------------

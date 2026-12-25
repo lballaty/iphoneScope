@@ -223,6 +223,9 @@
             <button id="zoom1">1×</button>
             <span class="val" id="zoomVal"></span>
           </div>
+          <!-- The eyepiece's black ring (EyepieceRing.kt on the phone): zoom just far enough to crop it away. -->
+          <div class="row"><button id="fitEyepiece"></button></div>
+          <div class="note" id="ringHint"></div>
         </div>
       </div>
 
@@ -313,6 +316,9 @@ const T = {
     rec: "REC", armedBadge: "ARMED", pausedBadge: "PAUSED", waitingSteady: "Waiting until still", saving: n => `Saving ${n}`,
     repeatLine: (t, n, nx, b) => n > 0 ? `Repeat ${t} of ${n} · next ${nx} · ${b}` : `Repeat ${t} · next ${nx} · ${b}`,
     focusLocked: "focus locked", noCamera: "The camera is not open on the phone.",
+    fitEyepiece: "Fit to eyepiece", fitEyepieceZoom: z => `Fit to eyepiece (${z}×)`,
+    ringSide: { RIGHT: "Circle sits right of centre: re-centre the phone on the eyepiece", LEFT: "Circle sits left of centre: re-centre the phone on the eyepiece",
+      LOW: "Circle sits low: re-centre the phone on the eyepiece", HIGH: "Circle sits high: re-centre the phone on the eyepiece" },
     errors: { NOT_AVAILABLE: "This phone's camera does not have that control.", NOT_IN_VIDEO: "Repeat is not available in Video mode.",
       BUSY: "The camera is busy.", TRIGGER_OFF: "Choose a trigger sensitivity first.", NO_CAMERA: "The camera is not open on the phone.",
       TIMEOUT: "The phone did not answer in time.", FAILED: "That did not work on the phone.",
@@ -357,6 +363,9 @@ const T = {
     rec: "REC", armedBadge: "AKTIVNÍ", pausedBadge: "POZASTAVENO", waitingSteady: "Čekám na klid", saving: n => `Ukládám ${n}`,
     repeatLine: (t, n, nx, b) => n > 0 ? `Opakování ${t} z ${n} · další ${nx} · ${b}` : `Opakování ${t} · další ${nx} · ${b}`,
     focusLocked: "ostření zamčeno", noCamera: "Fotoaparát v telefonu není otevřený.",
+    fitEyepiece: "Přizpůsobit okuláru", fitEyepieceZoom: z => `Přizpůsobit okuláru (${z}×)`,
+    ringSide: { RIGHT: "Kruh je vpravo od středu: vycentrujte telefon na okuláru", LEFT: "Kruh je vlevo od středu: vycentrujte telefon na okuláru",
+      LOW: "Kruh je níž: vycentrujte telefon na okuláru", HIGH: "Kruh je výš: vycentrujte telefon na okuláru" },
     errors: { NOT_AVAILABLE: "Fotoaparát tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
       BUSY: "Fotoaparát je zaneprázdněný.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Fotoaparát v telefonu není otevřený.",
       TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
@@ -670,6 +679,8 @@ function zoomBy(f) { if (!state) return; const z = Math.min(state.zoomMax, Math.
 $("zoomIn").addEventListener("click", () => zoomBy(1.25));
 $("zoomOut").addEventListener("click", () => zoomBy(0.8));
 $("zoom1").addEventListener("click", () => cmd({ cmd: "zoom", value: 1 }));
+// Fit to eyepiece: the phone zooms just far enough to crop the black ring away (or says no ring is seen).
+$("fitEyepiece").addEventListener("click", () => cmd({ cmd: "fitZoomToEyepiece" }));
 
 $("fMinus").addEventListener("click", () => cmd({ cmd: "focusStep", value: -1 }));
 $("fPlus").addEventListener("click", () => cmd({ cmd: "focusStep", value: 1 }));
@@ -789,7 +800,11 @@ function render(s) {
   // zoom
   setSlider("zoom", 1, Math.max(1, s.zoomMax), s.zoom);
   if (!dragging.has("zoom")) $("zoomVal").textContent = s.zoom.toFixed(1) + "×";
-  ["zoom", "zoomIn", "zoomOut", "zoom1"].forEach(id => $(id).disabled = s.zoomMax <= 1.01);
+  ["zoom", "zoomIn", "zoomOut", "zoom1", "fitEyepiece"].forEach(id => $(id).disabled = s.zoomMax <= 1.01);
+  // eyepiece ring: the zoom Fit will set while a ring is seen, and the side of an off-centre circle
+  const ring = s.eyepieceRing;
+  $("fitEyepiece").textContent = ring ? t().fitEyepieceZoom(ring.fitZoom.toFixed(1)) : t().fitEyepiece;
+  $("ringHint").textContent = ring && ring.side ? t().ringSide[ring.side] : "";
   // focus
   const mf = s.focus.manualAvailable;
   ["fMinus", "fPlus", "fInf"].forEach(id => $(id).disabled = !mf);

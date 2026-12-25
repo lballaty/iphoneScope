@@ -33,4 +33,12 @@
     <string name="photos_count">%1$d photos</string>
     <string name="minutes_count">%1$d min</string>
     <string name="help">Help</string>
+    <!-- Eyepiece ring (EyepieceRing.kt), the iPhone's wording -->
+    <string name="ring_fit">Fit to eyepiece</string>
+    <string name="ring_fit_zoom">Fit to eyepiece (%1$s×)</string>
+    <string name="ring_none">No eyepiece ring seen</string>
+    <string name="ring_right">Circle sits right of centre: re-centre the phone on the eyepiece</string>
+    <string name="ring_left">Circle sits left of centre: re-centre the phone on the eyepiece</string>
+    <string name="ring_low">Circle sits low: re-centre the phone on the eyepiece</string>
+    <string name="ring_high">Circle sits high: re-centre the phone on the eyepiece</string>
 </resources>

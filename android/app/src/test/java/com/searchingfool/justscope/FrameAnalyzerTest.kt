@@ -27,6 +27,28 @@ class FrameAnalyzerTest {
         assertEquals(s.histogram.sum().toFloat(), s.histogram.sum().toFloat(), 0f)
     }
 
+    @Test fun warningsCountOnlyThePictureInsideTheEyepieceCircle() {
+        // A bright, partly blown disc (radius 0.4 of the height) on black: without the circle the black edge counts
+        // and dilutes the share; with it, only the disc's pixels are counted (the iPhone's ExposureAnalysis circle).
+        val cx = 320.0; val cy = 240.0; val r = 0.4 * 480
+        val f = frame { x, y ->
+            val d = kotlin.math.hypot(x - cx, y - cy)
+            when { d > r -> 0; x >= cx -> 255; else -> 120 }
+        }
+        val whole = FrameAnalyzer.stats(f, 90)
+        val inside = FrameAnalyzer.stats(f, 90, circle = FrameAnalyzer.Circle(0.5, 0.5, 0.4))
+        assertEquals(0.5f, inside.blownFraction, 0.04f)
+        assertTrue("whole frame dilutes it", whole.blownFraction < 0.3f)
+        // The histogram's dark end holds the black edge only without the circle.
+        assertTrue(whole.histogram[0] > 0)
+        assertEquals(0, inside.histogram[0])
+        // A blown cell outside the circle (frame corner made white) is not marked.
+        val g = frame { x, y -> if (x < 20 && y < 20) 255 else if (kotlin.math.hypot(x - cx, y - cy) > r) 0 else 120 }
+        val masked = FrameAnalyzer.stats(g, 90, circle = FrameAnalyzer.Circle(0.5, 0.5, 0.4))
+        assertEquals(0, masked.blownMask.count)
+        assertTrue(FrameAnalyzer.stats(g, 90).blownMask.count > 0)
+    }
+
     @Test fun measuresPictureShift() {
         // Non-repeating detail (several unrelated wavelengths): a single pure wave would look the same at
         // two different shifts, which no real scene does.
