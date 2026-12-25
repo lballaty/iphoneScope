@@ -13,6 +13,8 @@
 //              carry a code and the log reference.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ring follow-ups):
+//              the eyepiece hint logged with the screen offset each time it changes
 
 package com.searchingfool.justscope
 
@@ -1524,6 +1526,8 @@ class CameraController(private val context: Context) {
     private var ringZoomMisses = 0
     private var ringStaleLogged = 0.0
     private var ringStaleLogMs = 0L
+    /** The hint last logged (Side name, or "none"). */
+    private var ringHintLogged = "none"
     /** The ring in the frame last read (sensor layout, at that frame's zoom), for the exposure warnings. */
     @Volatile private var frameRing: EyepieceRing.Ring? = null
     /** The ring as published (screen, remote), in zoom-1 terms: what Fit to eyepiece uses, from any zoom. */
@@ -1595,6 +1599,16 @@ class CameraController(private val context: Context) {
             val info = if (ring == null || screen == null) null else EyepieceRing.Info(
                 EyepieceRing.fitZoom(ring, caps.zoomMax.toDouble()), screen.first, screen.second, ringWatch.bias)
             _state.update { it.copy(eyepieceRing = info) }
+        }
+        // The hint the Zoom tab shows, logged with the screen offset each time it changes (follow-up B, as the iPhone).
+        val hintSide = screen?.let { EyepieceRing.side(it.first, it.second) }
+        val hintKey = hintSide?.name ?: "none"
+        if (hintKey != ringHintLogged) {
+            ringHintLogged = hintKey
+            DiagnosticsLog.info("eyepiece.ring", mapOf("line" to "eyepiece ring: hint " +
+                (hintSide?.let { "\"${EyepieceRing.hintEnglish(it)}\"" } ?: "none") + " (screen offset " +
+                (screen?.let { String.format(java.util.Locale.US, "%+.2f,%+.2f", it.first, it.second) } ?: "none") + ")",
+                "frameZoom" to frameZoom))
         }
         return true
     }

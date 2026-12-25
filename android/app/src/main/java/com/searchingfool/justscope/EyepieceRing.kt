@@ -27,7 +27,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-ring)
 // Created: 2026-12-25
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes):
-//              partial circles (port of the iPhone's design)
+//              partial circles (port of the iPhone's design); follow-ups: kept ring dropped after 3 s unseen at one zoom
+//              with enough of it in view, or when found again moved over 0.05; hint names the black's side and the control
 
 package com.searchingfool.justscope
 
@@ -422,6 +423,38 @@ object EyepieceRing {
     /** Longest a kept ring is used without being seen whole again, and the phone movement that ends it (rad/s). */
     const val MAX_KEEP_MS = 10 * 60 * 1000L
     const val MOVE_LIMIT = 1.5
+    /**
+     * A kept ring is dropped when the finder sees nothing this long at one zoom while enough of the circle should be in
+     * view, or when it is found again at the zoom it was seen at with its centre moved more than [KEPT_MOVE_LIMIT]
+     * (fraction of the frame's height). Follow-up A (iPhone on-scope 2026-12-25 10:29); the iPhone's lostAfterSeconds,
+     * keptMoveLimit.
+     */
+    const val LOST_AFTER_MS = 3000L
+    const val KEPT_MOVE_LIMIT = 0.05
+
+    /** How much of a circle's edge lies inside the frame (degrees, 10° steps): what the finder could see of it. */
+    fun arcInView(r: Ring): Int {
+        val bins = HashSet<Int>()
+        val cx = r.centreX * r.aspect
+        for (k in 0 until 72) {
+            val a = k * 5 * PI / 180
+            val x = cx + r.radius * cos(a); val y = r.centreY + r.radius * sin(a)
+            if (x >= 0 && x <= r.aspect && y >= 0 && y <= 1) bins += k / 2
+        }
+        return bins.size * 10
+    }
+
+    /**
+     * The hint in English, for the log (the screen shows the localised R.string.ring_*): where the black shows on the
+     * upright screen and which control moves it (operator's adapter, measured 2026-12-25: turning the phone clockwise
+     * moves the round image right). Same words as the iPhone.
+     */
+    fun hintEnglish(s: Side): String = when (s) {
+        Side.RIGHT -> "Black on the left: turn the phone a little anticlockwise"
+        Side.LEFT -> "Black on the right: turn the phone a little clockwise"
+        Side.LOW -> "Black at the top: slide the phone in the adapter"
+        Side.HIGH -> "Black at the bottom: slide the phone in the adapter"
+    }
 
     /** Swift's `(x * 10).rounded() / 10`. */
     fun tenth(v: Double): Double = swiftRound(v * 10).toDouble() / 10
@@ -501,7 +534,8 @@ class RingWatch {
  * A ring found again replaces it. Every drop and the first use at each zoom are logged.
  * Not thread-safe: called on one thread (the analysis thread).
  */
-class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private val moveLimit: Double = EyepieceRing.MOVE_LIMIT) {
+class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private val moveLimit: Double = EyepieceRing.MOVE_LIMIT,
+                 private val lostAfterMs: Long = EyepieceRing.LOST_AFTER_MS) {
     class Kept(val ring1: EyepieceRing.Ring, val zoomSeen: Double, val seenAtMs: Long)
 
     /** [result] in zoom-1 terms (for RingWatch); [frame]: the same ring in the analysed frame, for the exposure warnings. */
@@ -510,17 +544,29 @@ class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private 
     var kept: Kept? = null
         private set
     private var lastKeptLogZoom = 0.0
+    /** Since when (and at which zoom) nothing was found while enough of the kept circle should be in view (follow-up A). */
+    private var missSinceMs: Long? = null
+    private var missZoom = 0.0
 
     fun next(found: EyepieceRing.Result, frameZoom: Double, nowMs: Long, rotation: Double, luma: ByteArray, w: Int, h: Int): Reading {
         val lines = ArrayList<String>()
         fun drop(why: String) {
-            kept = null; lastKeptLogZoom = 0.0
+            kept = null; lastKeptLogZoom = 0.0; missSinceMs = null
             lines += "eyepiece ring: kept ring dropped ($why)"
         }
         if (kept != null && rotation > moveLimit) drop(String.format(Locale.US, "phone moved, %.1f rad/s", rotation))
         if (found is EyepieceRing.Result.Found) {
             val r1 = EyepieceRing.normalize(found.ring, frameZoom)
-            kept = Kept(r1, frameZoom, nowMs); lastKeptLogZoom = 0.0
+            // Seen at this same zoom before and now somewhere else (the phone turned in the adapter): said in the log,
+            // and the new circle replaces it.
+            val k = kept
+            if (k != null && EyepieceRing.sameZoom(k.zoomSeen, frameZoom)) {
+                val moved = hypot((r1.centreX - k.ring1.centreX) * r1.aspect, r1.centreY - k.ring1.centreY)
+                if (moved > EyepieceRing.KEPT_MOVE_LIMIT) drop(String.format(Locale.US,
+                    "circle moved %.2f at zoom %.1f: centre %.2f,%.2f → %.2f,%.2f", moved, frameZoom,
+                    k.ring1.centreX, k.ring1.centreY, r1.centreX, r1.centreY))
+            }
+            kept = Kept(r1, frameZoom, nowMs); lastKeptLogZoom = 0.0; missSinceMs = null
             return Reading(EyepieceRing.Result.Found(r1), found.ring, false, lines)
         }
         val k = kept ?: return Reading(found, null, false, lines)
@@ -534,6 +580,18 @@ class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private 
                 (found as EyepieceRing.Result.None).why))
             return Reading(found, null, false, lines)
         }
+        // Enough of the kept circle should be in view for the finder (a whole or partial circle) but it finds none:
+        // after LOST_AFTER_MS at the same zoom the ring has moved or gone (iPhone on-scope 10:29:03: the phone turned
+        // slowly in the adapter and the old ring was kept). At the fit zoom too little is in view, so it is kept.
+        if (EyepieceRing.arcInView(mapped) >= EyepieceRing.MIN_ARC_DEGREES) {
+            val since = missSinceMs
+            if (since != null && EyepieceRing.sameZoom(missZoom, frameZoom)) {
+                if (nowMs - since >= lostAfterMs) {
+                    drop(String.format(Locale.US, "not seen again for %d s at zoom %.1f", lostAfterMs / 1000, frameZoom))
+                    return Reading(found, null, false, lines)
+                }
+            } else { missSinceMs = nowMs; missZoom = frameZoom }
+        } else missSinceMs = null
         val inFrame = EyepieceRing.measure(luma, w, h, mapped)
         if (abs(frameZoom - lastKeptLogZoom) > 0.05) {
             lastKeptLogZoom = frameZoom
