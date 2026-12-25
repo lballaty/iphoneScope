@@ -3515,7 +3515,8 @@ final class CameraModel: NSObject, ObservableObject {
             scopeFocus: scopeFocus,
             aeafLockSupported: true,
             lastPhotoActionsSupported: true,
-            aeafLock: aeafLock?.rawValue
+            aeafLock: aeafLock?.rawValue,
+            theme: ThemeStore.chosenNow
         )
     }
 
@@ -3652,6 +3653,10 @@ final class CameraModel: NSObject, ObservableObject {
                 let shown = await LastPhotoActions.perform(action, from: source)
                 if let shown { model.show(shown) }
             }
+        case .setTheme(let theme):
+            // From the remote's Appearance: this phone's theme for Night off (Night itself is setNightMode).
+            let refused = ThemeStore.onMain("a theme from the \(source)") { ThemeStore.shared.adopt(theme, from: source) }
+            if let message = refused ?? nil { show(message) } else if refused != nil, nightMode { setNightMode(false) }
         }
     }
 

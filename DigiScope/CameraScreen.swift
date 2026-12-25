@@ -18,6 +18,9 @@
 //               to the shutter opens the review module when "Save photos on" saves here (ReviewRouting.swift)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame
 //               and "Loupe 4×" label
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): holds on the picture (AE/AF lock), last photo, Settings, ⋯; ⋯ → Appearance; the
+//               theme's background and light/dark appearance
 //
 
 import AVKit
@@ -72,6 +75,10 @@ struct CameraScreen: View {
     @State private var showReviewModule = false
     /// Press and hold on the last-photo slot: the newest justScope photo's menu (LastPhotoHold.swift).
     @StateObject private var lastPhotoHold = LastPhotoHoldModel()
+    /// ⋯ → Appearance (AppearanceView.swift) and the theme in use (ThemeStore.swift).
+    @State private var showAppearance = false
+    @Environment(\.justScopeTheme) private var theme
+    @ObservedObject private var themes = ThemeStore.shared
 
     /// Review is allowed on the camera phone when "Save photos on" saves here (Camera phone or Both).
     private var reviewAllowedHere: Bool {
@@ -242,6 +249,16 @@ struct CameraScreen: View {
                 PhotoDestinationSheet(from: "camera phone")
             }
             .modifier(LastPhotoHoldMenu(model: lastPhotoHold))
+            .sheet(isPresented: $showAppearance) {
+                AppearanceSheet(night: camera.nightMode, phone: "camera phone") { t in
+                    themes.choose(t.id, night: camera.nightMode, from: "camera phone",
+                                  setNight: { camera.handle(.setNightMode($0)) })
+                }
+            }
+            .onChange(of: themes.library) { _, _ in
+                // The remote follows this phone's theme: send the state now (a theme is not a camera change).
+                link.publish(camera.snapshot, force: true)
+            }
             .sheet(isPresented: $showAbout) {
                 AboutView(openedFrom: "camera phone")
             }
@@ -259,7 +276,8 @@ struct CameraScreen: View {
 
     private var content: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            // The theme's background (Standard and Night: black; Daylight: light grey). The live picture is never tinted.
+            theme.roles.background.color.ignoresSafeArea()
             switch camera.status {
             case .starting:
                 ProgressView().tint(.white)
@@ -274,7 +292,7 @@ struct CameraScreen: View {
                 AnyView(cameraScreen)
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .statusBarHidden()
         .nightMode(camera.nightMode)
         .overlay(alignment: .topLeading) {
@@ -782,7 +800,10 @@ struct CameraScreen: View {
                 Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
+                // Night is a theme now (Design/Themes.md); this switch is its shortcut (Night ↔ the theme before).
                 Toggle("Night mode (red)", isOn: night)
+                Button("Appearance…", systemImage: "paintpalette") { showAppearance = true }
+                    .accessibilityIdentifier("menu.appearance")
                 Toggle("Field power saver", isOn: powerSaver)
                 FieldPowerThresholdPicker(percent: powerThreshold)
                 if !camera.fieldPowerSaver { BrightViewPicker(stops: bright) }
@@ -814,7 +835,11 @@ struct CameraScreen: View {
         let on = !camera.nightMode
         HoldCenter.log(.more, "night \(on ? "on" : "off") (camera phone)")
         camera.handle(.setNightMode(on))
-        camera.show(on ? "Night on" : "Night off")
+        if on {
+            camera.show("Night on")
+        } else {
+            camera.show("Night off – \(themes.applied.shownName)")
+        }
     }
 
     /// View the log: what Send diagnostics would send, readable before sending.

@@ -22,6 +22,8 @@
 //               iphone-review-hold): press and hold (Design/Press-And-Hold.md): a tab back to automatic (Focus, Expo,
 //               Colour), a slider's name back to its default, 1× to Fit to eyepiece; the same commands, so the remote's
 //               holds act on the camera phone; one-time hints and a short message
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): hold on the last-photo slot (onHoldLastPhoto)
 //
 
 import SwiftUI

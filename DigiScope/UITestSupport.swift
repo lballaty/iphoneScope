@@ -113,6 +113,8 @@ enum UITestSupport {
             // Press and hold (HoldsThemesUserTests): the hold's AE/AF lock and the quick choice's pins.
             ("aeafLock", s.aeafLock ?? "none"),
             ("pinned", s.setups?.pinned.map { $0.joined(separator: "|") } ?? "none"),
+            // Themes: the camera phone's theme for Night off (Night itself is "night").
+            ("theme", s.theme?.id ?? "none"),
         ]
         return items.map { "\(p)\($0.0)=\($0.1)" }.joined(separator: ";")
     }

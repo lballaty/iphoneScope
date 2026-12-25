@@ -3,7 +3,8 @@
 // Description: Device tests of the press-and-hold shortcuts, part 2 (Design/Press-And-Hold.md), on the camera phone:
 //              a hold on the live picture sets the AE/AF lock (shown.aeafLock, the yellow label) and a tap ends it; a hold
 //              on ⋯ turns Night on and off without opening the menu; a hold on the last-photo slot opens its menu
-//              (closed with Cancel: these tests never delete a photo). Holds are 0.8 s presses, as a finger. Run by
+//              (closed with Cancel: these tests never delete a photo); ⋯ → Appearance chooses Daylight and Standard, and
+//              the editor refuses an unreadable Action colour. Holds are 0.8 s presses, as a finger. Run by
 //              Tools/DeviceTests/holds-themes.sh; reads the UI-test strip (UITestSupport.swift).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
@@ -102,5 +103,41 @@ final class HoldsThemesUserTests: XCTestCase {
         XCTAssertTrue(shown || app.staticTexts["No justScope photo to act on"].exists, "the last-photo hold opens its menu")
         XCTAssertTrue(app.buttons["Delete…"].firstMatch.exists || !shown, "Delete… offered")
         if shown { cancel.tap() }  // never delete in this test
+    }
+
+    /// ⋯ → Appearance: Daylight is used at once (the camera phone's state says so), the editor refuses an unreadable
+    /// Action colour and names the pair, and Standard is chosen again at the end (Design/Themes.md).
+    func testAppearanceChoosesAThemeAndRefusesAnUnreadableOne() throws {
+        try launchCamera()
+        func openAppearance() {
+            app.buttons["menu"].firstMatch.tap()
+            let item = app.buttons["menu.appearance"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "Appearance… in the ⋯ menu")
+            item.tap()
+        }
+        openAppearance()
+        let daylight = app.buttons["appearance.theme.daylight"].firstMatch
+        XCTAssertTrue(daylight.waitForExistence(timeout: 5), "Daylight in the list")
+        daylight.tap()
+        XCTAssertTrue(waitFor("shown.theme", { $0 == "daylight" }, 4), "Daylight in use (shown.theme \(state()["shown.theme"] ?? "?"))")
+        shot("Daylight chosen")
+        app.buttons["appearance.theme.standard"].firstMatch.tap()
+        XCTAssertTrue(waitFor("shown.theme", { $0 == "standard" }, 4), "Standard again")
+        let new = app.buttons["appearance.new"].firstMatch
+        if new.isEnabled {
+            new.tap()
+            // Action #0040C0 on the Standard panel #1C1C1E is about 2:1.
+            let swatch = app.buttons["#0040C0"].firstMatch
+            for _ in 0..<4 where !swatch.isHittable { app.swipeUp() }
+            XCTAssertTrue(swatch.waitForExistence(timeout: 5), "the dark blue Action swatch")
+            swatch.tap()
+            app.buttons["theme.save"].firstMatch.tap()
+            let refused = app.staticTexts["theme.refused"].firstMatch
+            XCTAssertTrue(refused.waitForExistence(timeout: 3), "Save refused")
+            XCTAssertTrue(refused.label.contains("4.5"), "the refusal names the pair and 4.5: \(refused.label)")
+            shot("unreadable theme refused")
+            app.buttons["Cancel"].firstMatch.tap()
+        }
+        app.buttons["appearance.done"].firstMatch.tap()
     }
 }

@@ -17,7 +17,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): RemoteCommand.logFocusReading
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): RemoteState.fitToEyepieceSupported
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
-//               lockAEAFAt and lastPhoto commands, RemoteState aeafLockSupported / lastPhotoActionsSupported / aeafLock
+//               lockAEAFAt and lastPhoto commands, RemoteState aeafLockSupported / lastPhotoActionsSupported / aeafLock;
+//               setTheme and RemoteState.theme (the remote follows the camera phone's theme)
 //
 
 import MultipeerConnectivity
@@ -124,6 +125,9 @@ enum RemoteCommand: Codable, Equatable {
     /// Press and hold on the last-photo thumbnail: Delete / Flag / Reject the camera phone's newest justScope photo
     /// (Share is done on the remote with its own copy). Sent only to a camera phone whose state has lastPhotoActionsSupported.
     case lastPhoto(LastPhotoAction)
+    /// Appearance on the remote: use this theme (Night off) on the camera phone, which both phones then follow
+    /// (Design/Themes.md). Sent only to a camera phone whose state has a theme (an older one cannot read it).
+    case setTheme(ThemeDefinition)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
@@ -284,6 +288,9 @@ struct RemoteState: Codable, Equatable {
     var lastPhotoActionsSupported: Bool? = nil
     /// The AE/AF lock a hold set and still holds (HoldLockPlan raw value; nil: none, or an older build).
     var aeafLock: String? = nil
+    /// The camera phone's theme when Night is off (Design/Themes.md: the remote follows it; Night is nightMode).
+    /// Nil from an older build: the remote then keeps its own theme.
+    var theme: ThemeDefinition? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

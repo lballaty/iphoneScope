@@ -141,13 +141,15 @@ extension View {
 /// Apple's Camera app; VoiceOver reads it in words.
 struct AEAFLockLabel: View {
     let text: String
+    /// The theme's "On" colour (Standard: yellow #FFCC00; Design/Themes.md).
+    @Environment(\.justScopeTheme) private var theme
 
     var body: some View {
         Text(verbatim: text)
             .font(.caption.weight(.bold))
             .foregroundStyle(Color.black)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Color.yellow, in: RoundedRectangle(cornerRadius: 4))
+            .background(theme.roles.on.color, in: RoundedRectangle(cornerRadius: 4))
             .accessibilityLabel(Text("Focus and exposure locked"))
             .accessibilityIdentifier("hold.aeafLock")
     }

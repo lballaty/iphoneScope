@@ -9,6 +9,8 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): Location
 //              section's scope-aim status, Calibrate aim… (AimCalibrationEditor) and Clear
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//              quick choice "Pin or unpin…" (the press-and-hold pin), tap gate after a Settings hold; theme appearance
 //
 
 import SwiftUI
@@ -206,7 +208,7 @@ struct SetupsSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .nightMode(nightMode)
         .alert("Save current settings as a new configuration", isPresented: $askingNewConfiguration) {
             TextField("Name", text: $newConfigurationName)
@@ -557,7 +559,7 @@ struct FramingEditor: View {
                 .disabled(nameProblem != nil)
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .nightMode(nightMode)
     }
 

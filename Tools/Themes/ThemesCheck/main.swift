@@ -1,0 +1,118 @@
+//
+// File: Tools/Themes/ThemesCheck/main.swift
+// Description: Mac check of the theme rules (DigiScope/Themes.swift, Design/Themes.md): the contrast formula against
+//              known WCAG values, the guard per pair (refuses below 4.5:1, names the pair), the ready-made themes'
+//              values and their readability, at most five of the user's own, no deleting a ready-made one or the one
+//              in use, the Night mapping from the old night-mode setting, the ⋯ hold (Night ↔ last non-Night theme),
+//              a configuration's theme on loading, and the JSON round trip. Exit 1 on any failure.
+//              Build: xcrun swiftc -o /tmp/ThemesCheck Tools/Themes/ThemesCheck/main.swift DigiScope/Themes.swift
+//              (run by Tools/run-mac-checks.sh)
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
+// Created: 2026-12-25
+//
+
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String) {
+    print("\(ok ? "PASS" : "FAIL") \(what)")
+    if !ok { failures += 1 }
+}
+func near(_ a: Double, _ b: Double, _ tol: Double = 0.05) -> Bool { abs(a - b) <= tol }
+
+// Contrast formula (WCAG reference values)
+check(near(ThemeColor.contrast(ThemeColor("#FFFFFF"), ThemeColor("#000000")), 21), "white on black 21:1")
+check(near(ThemeColor.contrast(ThemeColor("#777777"), ThemeColor("#FFFFFF")), 4.48), "#777 on white 4.48:1")
+check(near(ThemeColor.contrast(ThemeColor("#7CB4FF"), ThemeColor("#000000")), 9.83, 0.02), "action #7CB4FF on black 9.83:1")
+check(ThemeColor.contrast(ThemeColor("#123456"), ThemeColor("#ABCDEF")) == ThemeColor.contrast(ThemeColor("#ABCDEF"), ThemeColor("#123456")), "contrast is symmetric")
+check(ThemeColor.normalized("7cb4ff") == "#7CB4FF" && ThemeColor.normalized("#12345") == nil && ThemeColor.normalized("zzzzzz") == nil, "hex normalised, bad hex refused")
+check(ThemeColor(r: 0x7C / 255.0, g: 0xB4 / 255.0, b: 1).hex == "#7CB4FF", "colour from components")
+
+// Ready-made themes
+let s = ThemeCatalog.standard
+check(s.roles.action.hex == "#7CB4FF" && s.roles.on.hex == "#FFCC00" && s.roles.panel.hex == "#1C1C1E" && s.textSize == 100, "Standard roles as designed")
+check(ThemeCatalog.highContrast.bold && ThemeCatalog.highContrast.textSize == 115 && ThemeCatalog.highContrast.roles.on.hex == "#FFE000", "High contrast: bold, 115 %, on #FFE000")
+check(ThemeCatalog.daylight.isLight && !s.isLight && !ThemeCatalog.night.isLight, "Daylight is light, the others dark")
+check(ThemeCatalog.daylight.roles.action.hex == "#0040C0" && ThemeCatalog.daylight.roles.on.hex == "#B85C00", "Daylight action and on as designed")
+check(ThemeCatalog.night.roles.text.hex == "#FF3B30" && ThemeCatalog.night.roles.action.hex == "#FF453A", "Night red on black")
+check(ThemeCatalog.readyMade.map(\.id) == ["standard", "highContrast", "daylight", "night"], "four ready-made, in order")
+for t in [ThemeCatalog.standard, ThemeCatalog.highContrast, ThemeCatalog.daylight] {
+    let bad = ThemeGuard.failures(t.roles)
+    check(bad.isEmpty, "\(t.name) passes the guard\(bad.isEmpty ? "" : ": " + bad.map(ThemeGuard.englishRefusal).joined(separator: "; "))")
+}
+// Night: the design's dim red #A02018 on black is 2.7:1. Recorded, not hidden: the design says Night is not exempt
+// from contrast, so the lead has to decide the dim value (reported 2026-12-25). Every other Night pair passes.
+let nightBad = ThemeGuard.failures(ThemeCatalog.night.roles)
+check(nightBad.map(\.pair) == [.dimTextOnPanel], "Night: only dim text below 4.5 (\(nightBad.map(ThemeGuard.englishRefusal).joined(separator: "; ")))")
+
+// Guard
+var low = s.roles
+low.action = ThemeColor("#3A4A66")
+let f = ThemeGuard.failures(low)
+check(f.count == 1 && f[0].pair == .actionOnPanel && !f[0].passes, "guard names the failing pair")
+check(ThemeGuard.englishRefusal(f[0]).hasPrefix("Action on panel ") && ThemeGuard.englishRefusal(f[0]).hasSuffix(":1 — needs 4.5"), "refusal text: \(ThemeGuard.englishRefusal(f[0]))")
+var edge = s.roles
+edge.dimText = ThemeColor("#777777"); edge.panel = ThemeColor("#FFFFFF"); edge.text = ThemeColor("#000000"); edge.background = ThemeColor("#FFFFFF")
+edge.action = ThemeColor("#0040C0"); edge.on = ThemeColor("#B85C00")
+check(ThemeGuard.failures(edge).map(\.pair) == [.dimTextOnPanel], "4.48:1 is refused (never rounded up to 4.5)")
+check(ThemeGuard.results(s.roles).count == 5, "five pairs checked")
+
+// Library: save, five at most, delete rules
+var lib = ThemeLibrary()
+check(lib.chosen.id == "standard" && lib.inUse(night: true).id == "night", "default Standard; Night when night mode is on")
+var mine = ThemeCatalog.standard; mine.id = "custom-a"; mine.name = "Mine"
+var unreadable = mine; unreadable.roles = low
+if case .unreadable(let r)? = lib.save(unreadable) { check(r.first?.pair == .actionOnPanel, "an unreadable theme is refused") } else { check(false, "an unreadable theme is refused") }
+check(lib.save(mine) == nil && lib.custom.count == 1, "a readable theme is saved")
+var renamed = mine; renamed.name = "Mine 2"
+check(lib.save(renamed) == nil && lib.custom.count == 1 && lib.custom[0].name == "Mine 2", "saving again changes it in place")
+var empty = mine; empty.name = "  "
+check(lib.save(empty) == .emptyName, "a theme needs a name")
+check(lib.save(ThemeCatalog.daylight) == .readyMade, "a ready-made theme cannot be changed")
+for i in 2...5 { var t = mine; t.id = "custom-\(i)"; t.name = "T\(i)"; _ = lib.save(t) }
+check(lib.custom.count == 5, "five of the user's own")
+var sixth = mine; sixth.id = "custom-6"
+check(lib.save(sixth) == .tooMany, "a sixth is refused")
+if case .failure(.tooMany) = lib.newTheme(copying: s, name: "x", id: "custom-7") { check(true, "New theme refused at five") } else { check(false, "New theme refused at five") }
+check(lib.logName(lib.custom[1]) == "custom 2" && lib.logName(ThemeCatalog.daylight) == "daylight", "log names: ready-made id or custom n (never the user's name)")
+lib.chosenID = "custom-a"
+check(lib.delete(id: "custom-a", night: false) == .inUse, "the theme in use cannot be deleted")
+check(lib.delete(id: "custom-a", night: true) == .inUse, "nor while Night shows it will come back")
+check(lib.delete(id: "night", night: false) == .readyMade && lib.delete(id: "standard", night: false) == .readyMade, "ready-made cannot be deleted")
+check(lib.delete(id: "custom-2", night: false) == nil && lib.custom.count == 4, "another of the user's own is deleted")
+
+// JSON round trip, and a damaged store
+let back = ThemeLibrary.decoded(lib.encoded())
+check(back == lib, "library JSON round trip")
+check(ThemeLibrary.decoded("not json") == ThemeLibrary() && ThemeLibrary.decoded(nil) == ThemeLibrary(), "a damaged store starts from Standard")
+var gone = ThemeLibrary(); gone.chosenID = "custom-deleted"
+check(gone.chosen.id == "standard", "a chosen theme that has gone falls back to Standard")
+
+// Night mapping (night mode = Night in use)
+let m1 = ThemeNight.migrated(storedNightMode: true, library: nil)
+check(m1.night && m1.library.inUse(night: m1.night).id == "night" && m1.library.chosenID == "standard", "old night mode on -> Night, Standard kept for off")
+let m2 = ThemeNight.migrated(storedNightMode: false, library: nil)
+check(!m2.night && m2.library.inUse(night: false).id == "standard", "old night mode off -> Standard")
+var l2 = ThemeLibrary(); l2.chosenID = "daylight"
+let c1 = ThemeNight.choose("night", in: l2)
+check(c1.night && c1.library.chosenID == "daylight", "choosing Night keeps the last non-Night theme")
+check(ThemeNight.toggled(night: true) == false && c1.library.inUse(night: false).id == "daylight", "⋯ hold from Night goes back to Daylight")
+let c2 = ThemeNight.choose("highContrast", in: l2)
+check(!c2.night && c2.library.chosenID == "highContrast", "choosing another theme turns Night off")
+check(ThemeNight.choose("custom-missing", in: l2).library.chosenID == "daylight", "an unknown theme changes nothing but Night")
+
+// Configuration carry-over
+let o1 = ThemeCarry.load(configNight: true, carried: nil, night: false, library: l2)
+check(o1.night && o1.changed && o1.chosenID == "daylight", "Stars (night) -> Night, said in the message")
+let o2 = ThemeCarry.load(configNight: false, carried: nil, night: true, library: l2)
+check(!o2.night && o2.chosenID == "daylight" && o2.changed, "an older day configuration -> back to the theme before Night")
+let o3 = ThemeCarry.load(configNight: false, carried: ThemeCatalog.highContrast, night: false, library: l2)
+check(o3.chosenID == "highContrast" && o3.changed, "a configuration carrying High contrast switches to it")
+let o4 = ThemeCarry.load(configNight: false, carried: ThemeCatalog.daylight, night: false, library: l2)
+check(!o4.changed, "the same theme: no change, no message")
+var ghost = mine; ghost.id = "custom-ghost"
+check(ThemeCarry.load(configNight: false, carried: ghost, night: false, library: l2).chosenID == "daylight", "a carried theme deleted since is ignored")
+check(ThemeCarry.load(configNight: false, carried: ThemeCatalog.night, night: false, library: l2).night == false, "carried Night is ignored; the configuration's night mode decides")
+
+print(failures == 0 ? "ThemesCheck: all passed" : "ThemesCheck: \(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

@@ -4,6 +4,8 @@
 //              (one photo pixel per screen pixel) to check sharpness without touching the scope.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): light or dark appearance from the theme
 //
 
 import SwiftUI
@@ -56,7 +58,7 @@ struct ReviewView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .nightMode(nightMode)
     }
 }

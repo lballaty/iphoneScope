@@ -15,6 +15,9 @@
 //               photo; its status in the strip, the reminder over the panel
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo icon opens the review module when "Save photos on"
 //               saves here; the quick sharpness check stays, inside the module and on its own otherwise (ReviewRouting.swift)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): holds on the picture, thumbnail, Settings and ⋯ act on the camera phone; follows the
+//               camera phone's theme; ⋯ → Appearance
 //
 
 import SwiftUI
@@ -31,6 +34,10 @@ struct RemoteScreen: View {
     /// connected. While connected the camera phone's setting rules, shared by both phones.
     @AppStorage("nightMode") private var localNightMode = false
     private var nightMode: Bool { link.remoteState?.nightMode ?? localNightMode }
+    /// ⋯ → Appearance, and the theme in use (the camera phone's while connected; ThemeStore.swift).
+    @State private var showAppearance = false
+    @Environment(\.justScopeTheme) private var theme
+    @ObservedObject private var themes = ThemeStore.shared
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     /// Focus peaking on this phone's live picture, computed here from the received frames (per phone).
@@ -174,9 +181,9 @@ struct RemoteScreen: View {
                 link.send(.controlsTestStep(id: id, check: check))
             }
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(theme.roles.background.color.ignoresSafeArea())
         .diagnosticsProgress()
-        .preferredColorScheme(.dark)
+        .themeColorScheme()
         .statusBarHidden()
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
@@ -319,6 +326,13 @@ struct RemoteScreen: View {
         }
         .onChange(of: link.remoteState?.nightMode) { _, on in
             if let on { localNightMode = on }
+        }
+        // The remote follows the connected camera phone's theme (Design/Themes.md); its own again when disconnected.
+        .onChange(of: link.connectedPeer == nil ? nil : link.remoteState?.theme, initial: true) { _, t in
+            themes.follow(t)
+        }
+        .sheet(isPresented: $showAppearance) {
+            AppearanceSheet(night: nightMode, phone: "remote") { t in chooseTheme(t) }
         }
         .onChange(of: link.connectedPeer) { _, peer in
             // A fresh connection starts without loupe on the camera side, so this remote's saved
@@ -612,7 +626,10 @@ struct RemoteScreen: View {
                 Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
+                // Night is a theme now (Design/Themes.md); this switch is its shortcut (Night ↔ the theme before).
                 Toggle("Night mode (red)", isOn: night)
+                Button("Appearance…", systemImage: "paintpalette") { showAppearance = true }
+                    .accessibilityIdentifier("menu.appearance")
                 if let powerSaver, link.connectedPeer != nil {
                     Toggle("Field power saver", isOn: powerSaver)
                 }
@@ -787,7 +804,26 @@ struct RemoteScreen: View {
         HoldCenter.log(.more, "night \(on ? "on" : "off") (remote)")
         localNightMode = on
         link.send(.setNightMode(on))
-        remoteNote(on ? "Night on" : "Night off")
+        if on {
+            remoteNote("Night on")
+        } else {
+            remoteNote("Night off – \(themes.applied.shownName)")
+        }
+    }
+
+    /// Appearance on the remote: this phone keeps the choice (for when no camera phone is connected) and, when the
+    /// camera phone has themes, sends it there, so both phones show it (Night through night mode, as the switch).
+    private func chooseTheme(_ t: ThemeDefinition) {
+        let cameraHasThemes = link.connectedPeer != nil && link.remoteState?.theme != nil
+        themes.choose(t.id, night: nightMode, from: "remote", setNight: { on in
+            localNightMode = on
+            if link.connectedPeer != nil { link.send(.setNightMode(on)) }
+        })
+        if cameraHasThemes, !t.isNight {
+            link.send(.setTheme(t))
+        } else if link.connectedPeer != nil, !t.isNight {
+            remoteNote("The camera phone needs a newer justScope to share themes – this phone only")
+        }
     }
 
     /// Hold on the last-photo thumbnail: the menu (Delete / Flag / Reject on the camera phone, Share here).
