@@ -1141,7 +1141,11 @@ def press_hold_checks(d):
 
     # Review: hold the photo → its setup details while held, gone on release.
     d.tap("last-photo"); time.sleep(2.0)
+    # This section starts from a cleared app (launch(clear=True) above), so Review asks for photo access again.
+    if tap_text(d, "Allow all", "Allow"):
+        time.sleep(1.5)
     root = d.find("review-root")
+    d.check("hold: Review opened from the thumbnail", root)
     if root:
         x0, y0, x1, y1 = root["bounds"]
         x, y = (x0 + x1) // 2, (y0 + y1) // 2
