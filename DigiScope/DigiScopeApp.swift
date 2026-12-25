@@ -35,7 +35,10 @@ struct DigiScopeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            // Buttons, links and switches in a light blue that reads on the app's dark panels (operator 2026-12-25:
+            // "the blue on dark background is hard to see"); iOS's default blue was too dim there. Yellow stays
+            // the colour for "on / locked / selected". Same colour on Android (JustScopeColors.Action).
+            ContentView().tint(.justScopeAction)
         }
         #if targetEnvironment(macCatalyst)
         .commands {
@@ -57,4 +60,10 @@ struct DigiScopeApp: App {
             CaptureDiagnostics.mark("app \(name), battery \(battery < 0 ? "unknown" : "\(Int(battery * 100))%")")
         }
     }
+}
+
+extension Color {
+    /// The colour of things you can tap (#7CB4FF): contrast about 8.6:1 on black and 7:1 on the dark panels
+    /// (WCAG asks 4.5:1). Also the manual's link colour and Android's JustScopeColors.Action.
+    static let justScopeAction = Color(red: 0x7C / 255.0, green: 0xB4 / 255.0, blue: 0xFF / 255.0)
 }

@@ -388,8 +388,8 @@ struct RepeatLabel: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .foregroundStyle(.white)
-            .background(Color.blue, in: Capsule())
+            .foregroundStyle(.black)
+            .background(Color.justScopeAction, in: Capsule())
     }
 }
 

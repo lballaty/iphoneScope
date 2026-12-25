@@ -135,7 +135,7 @@ struct PhotosPrePromptView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "photo.badge.plus").font(.system(size: 44)).foregroundStyle(.blue)
+            Image(systemName: "photo.badge.plus").font(.system(size: 44)).foregroundStyle(Color.justScopeAction)
             Text("Save photos on this \(DeviceKind.isPad ? "iPad" : "iPhone")")
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
@@ -245,7 +245,7 @@ struct TransferReminder: View {
             .font(.caption)
             .padding(8)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            .background(Color.blue.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.justScopeAction.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }
