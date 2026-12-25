@@ -10,6 +10,10 @@
 // Created: 2026-12-14
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): reloadRejected
 //               (the assistant connector's reject marks reach the review screen)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-review-hold): `all` (every photo of the source) and `assets` (those the filter shows, in its order;
+//               ReviewFilter.swift), `appIDs` (photos in justScope's albums: the only ones a selection may delete),
+//               flag/reject for a group in one change, the photos' files for Share
 //
 
 import CoreImage
@@ -90,7 +94,14 @@ enum ReviewError: LocalizedError {
 @MainActor
 final class ReviewPhotoLibrary: ObservableObject {
     @Published private(set) var access = ReviewAccess(PHPhotoLibrary.authorizationStatus(for: .readWrite))
+    /// The photos shown: those of the source that pass the filter, in its order (all of them when no filter is set).
     @Published private(set) var assets: [PHAsset] = []
+    /// Every photo of the source, newest first.
+    @Published private(set) var all: [PHAsset] = []
+    /// The photos in justScope's own albums (any source): a selection deletes only these (controller 2026-12-25).
+    @Published private(set) var appIDs: Set<String> = []
+    /// The grid's filter; nil shows `all` as it is (the assistant connector's library has none).
+    private(set) var filter: ReviewFilterState?
     @Published private(set) var source = ReviewSource.recent
     @Published private(set) var albumMissing = false
     @Published private(set) var rejected: Set<String>
@@ -160,11 +171,42 @@ final class ReviewPhotoLibrary: ObservableObject {
         }
         var list: [PHAsset] = albumAssets ?? []
         result?.enumerateObjects { a, _, _ in list.append(a) }
-        assets = list
+        all = list
+        appIDs = source == .album ? Set(list.map(\.localIdentifier)) : Self.appAlbumIDs()
+        applyFilter(filter, index: nil)
         let newest = list.first?.creationDate.map { "newest taken \(Int(Date().timeIntervalSince($0))) s ago" } ?? "none"
         ReviewLog.mark("open \(source.rawValue): \(list.count) photo(s), \(newest), access \(access)"
                        + (source == .album ? (albumMissing ? ", no justScope album found" : ", from \(albumCount) justScope album(s)") : "")
                        + ", \(ReviewLog.ms(since: start)) ms")
+    }
+
+    /// Every photo in justScope's albums ("justScope", "justScope – <session>", "justScope Tests").
+    static func appAlbumIDs() -> Set<String> {
+        var ids = Set<String>()
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { c, _, _ in
+            guard PhotoNamePattern.isAppAlbum(c.localizedTitle) else { return }
+            PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in ids.insert(a.localIdentifier) }
+        }
+        return ids
+    }
+
+    /// What the library knows of a photo without reading it (date, place, marks), for the filter.
+    func facts(_ a: PHAsset) -> ReviewPhotoFacts {
+        ReviewPhotoFacts(id: a.localIdentifier, date: a.creationDate, latitude: a.location?.coordinate.latitude,
+                         longitude: a.location?.coordinate.longitude, flagged: a.isFavorite, rejected: isRejected(a))
+    }
+
+    /// Shows the photos `filter` lets through (nil: all, newest first). `index`: the photo index (ReviewPhotoIndex).
+    func applyFilter(_ filter: ReviewFilterState?, index: [String: ReviewIndexEntry]?) {
+        self.filter = filter
+        guard let filter, filter.isActive || !filter.newestFirst else {
+            assets = all
+            return
+        }
+        let entries = index ?? ReviewPhotoIndex.shared.entries
+        let byID = Dictionary(all.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = ReviewFilter.apply(all.map { (facts($0), entries[$0.localIdentifier]) }, filter, now: Date())
+        assets = ids.compactMap { byID[$0] }
     }
 
     // MARK: Loading
@@ -223,6 +265,56 @@ final class ReviewPhotoLibrary: ObservableObject {
         ReviewLog.mark("reject \(ReviewLog.ref(asset)): \(value), \(rejected.count) rejected in all")
     }
 
+    /// Reject (or keep) several photos at once.
+    func setRejected(_ list: [PHAsset], _ value: Bool) {
+        for a in list { if value { rejected.insert(a.localIdentifier) } else { rejected.remove(a.localIdentifier) } }
+        UserDefaults.standard.set(Array(rejected), forKey: Self.rejectedKey)
+        ReviewLog.mark("reject \(list.count) photo(s): \(value), \(rejected.count) rejected in all")
+    }
+
+    /// Flag (or unflag) several photos in one Photos change.
+    func setFlagged(_ list: [PHAsset], _ value: Bool) async {
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                for a in list { PHAssetChangeRequest(for: a).isFavorite = value }
+            }
+            ReviewLog.mark("flag \(list.count) photo(s): \(value)")
+        } catch {
+            ReviewLog.mark("flag \(list.count) photo(s) \(value) FAILED: \(ReviewLog.describe(error))", level: .error)
+        }
+        for a in list { _ = refreshed(a) }
+    }
+
+    /// The photos' files (current version, original names) in a temporary folder, for the share sheet.
+    func shareFiles(_ list: [PHAsset]) async -> [URL] {
+        let start = Date()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ReviewShare-\(UUID().uuidString.prefix(8))")
+        do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) } catch {
+            ReviewLog.mark("share: temporary folder FAILED: \(ReviewLog.describe(error))", level: .error)
+            return []
+        }
+        var urls: [URL] = []
+        for (i, a) in list.enumerated() {
+            let options = PHImageRequestOptions()
+            options.isNetworkAccessAllowed = true
+            options.version = .current
+            let (data, uti): (Data?, String?) = await withCheckedContinuation { c in
+                PHImageManager.default().requestImageDataAndOrientation(for: a, options: options) { d, u, _, _ in c.resume(returning: (d, u)) }
+            }
+            guard let data else { continue }
+            let ext = uti.flatMap { UTType($0)?.preferredFilenameExtension } ?? "jpg"
+            var base = PHAssetResource.assetResources(for: a).first?.originalFilename ?? "photo-\(i + 1)"
+            if let dot = base.lastIndex(of: ".") { base = String(base[..<dot]) }
+            let url = dir.appendingPathComponent("\(base).\(ext)")
+            do { try data.write(to: url); urls.append(url) } catch {
+                ReviewLog.mark("share: write \(ReviewLog.ref(a)) FAILED: \(ReviewLog.describe(error))", level: .error)
+            }
+        }
+        ReviewLog.mark("share: \(urls.count) of \(list.count) photo(s) ready, \(ReviewLog.ms(since: start)) ms",
+                       level: urls.count == list.count ? nil : .error)
+        return urls
+    }
+
     /// Flag = Photos' Favourite, so it shows in Photos on every device. Returns the refreshed asset.
     func setFlagged(_ asset: PHAsset, _ value: Bool) async -> PHAsset {
         do {
@@ -236,8 +328,24 @@ final class ReviewPhotoLibrary: ObservableObject {
         return refreshed(asset)
     }
 
+    enum DeleteOutcome: Equatable { case deleted, cancelled, failed(ref: String) }
+
+    /// Deletes through PhotoKit (the system asks to confirm; items go to Recently Deleted). A failure carries a short
+    /// reference that is also in the log line, so the message on screen can be matched to it.
+    func deleteOutcome(_ list: [PHAsset]) async -> DeleteOutcome {
+        if await delete(list) { return .deleted }
+        guard let e = lastDeleteError else { return .cancelled }
+        let ref = String(UUID().uuidString.prefix(6))
+        ReviewLog.mark("delete \(list.count) photo(s) FAILED, ref \(ref): \(ReviewLog.describe(e))", level: .error)
+        return .failed(ref: ref)
+    }
+
+    /// The last delete's error (nil when it worked or the user cancelled).
+    private var lastDeleteError: Error?
+
     /// Deletes through PhotoKit; the system shows its own confirmation. Returns true when deleted.
     func delete(_ list: [PHAsset]) async -> Bool {
+        lastDeleteError = nil
         let refs = list.map(ReviewLog.ref).joined(separator: ",")
         do {
             try await PHPhotoLibrary.shared().performChanges {
@@ -245,12 +353,16 @@ final class ReviewPhotoLibrary: ObservableObject {
             }
             let gone = Set(list.map(\.localIdentifier))
             assets.removeAll { gone.contains($0.localIdentifier) }
+            all.removeAll { gone.contains($0.localIdentifier) }
+            appIDs.subtract(gone)
+            ReviewPhotoIndex.shared.remove(Array(gone))
             rejected.subtract(gone)
             UserDefaults.standard.set(Array(rejected), forKey: Self.rejectedKey)
             ReviewLog.mark("delete \(list.count) photo(s) [\(refs)]: done")
             return true
         } catch {
             let cancelled = (error as NSError).domain == PHPhotosErrorDomain && (error as NSError).code == PHPhotosError.userCancelled.rawValue
+            lastDeleteError = cancelled ? nil : error
             ReviewLog.mark("delete \(list.count) photo(s) [\(refs)] \(cancelled ? "cancelled by user" : "FAILED: \(ReviewLog.describe(error))")",
                            level: cancelled ? nil : .error)
             return false
@@ -260,6 +372,7 @@ final class ReviewPhotoLibrary: ObservableObject {
     func refreshed(_ asset: PHAsset) -> PHAsset {
         let fresh = PHAsset.fetchAssets(withLocalIdentifiers: [asset.localIdentifier], options: nil).firstObject ?? asset
         if let i = assets.firstIndex(where: { $0.localIdentifier == asset.localIdentifier }) { assets[i] = fresh }
+        if let i = all.firstIndex(where: { $0.localIdentifier == asset.localIdentifier }) { all[i] = fresh }
         return fresh
     }
 

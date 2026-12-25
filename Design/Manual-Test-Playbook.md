@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -854,7 +854,7 @@ Review opens only on the device(s) that photos are saved on.
 - [ ] **M2. Review grid and sources** (camera phone or remote)
   1. Tap the photo button.
   2. Tap **Recent**, **justScope**, **All** in turn (short names since 2026-12-25; on a 320-point-wide phone and in Czech too).
-  - Expect: Recent shows photos from the last 24 hours, newest first; justScope the app's albums; All the whole library. Empty sources say so ("No photos taken in the last 24 hours.", "Photos has no justScope albums yet."). **Done** at the top left closes Review. Nothing at the top overlaps or is cut, also while comparing (Compare is the split-rectangle symbol; **Cancel** replaces it) and with the remote's sharpness-check button; the log has "review: review top bar check PASS …" (never "layout self-check FAILED: review top bar").
+  - Expect: Recent shows photos from the last 24 hours, newest first; justScope the app's albums; All the whole library. Empty sources say so ("No photos taken in the last 24 hours.", "Photos has no justScope albums yet."). **Done** at the top left closes Review. Nothing at the top overlaps or is cut, also in select mode (**Select all**/**Select none** and **Done**) and with the remote's sharpness-check button; the log has "review: review top bar check PASS …" (never "layout self-check FAILED: review top bar").
 
 - [ ] **M2b. "justScope album" with a session name** (camera phone or remote)
   1. Set a session name and take a photo (it goes to "justScope – <session>").
@@ -896,10 +896,37 @@ Review opens only on the device(s) that photos are saved on.
   - Expect: exactly those two are deleted. **Reload** in the same menu refreshes the grid.
 
 - [ ] **M9. Compare** (camera phone or remote)
-  1. In the grid, tap **Compare**.
-  2. Tap two photos.
-  3. Tap **100%**.
-  - Expect: "Pick two photos to compare", then both side by side (stacked when upright). **Cancel** leaves compare mode.
+  1. In the grid, press and hold a photo until it is ticked.
+  2. Tap one, two or three more photos.
+  3. Tap **Compare** in the bar at the bottom.
+  4. Tap **100%**.
+  - Expect: Compare is greyed out with one photo or with five or more. Two photos side by side (stacked when upright); three or four in a 2 × 2 grid. There is no Compare button at the top any more.
+
+- [ ] **M9b. Choose several photos** (camera phone, remote, Mac; at 320 pt and in Czech)
+  1. Open Review the first time after this build.
+  2. Press and hold a photo for half a second.
+  3. Tap three more photos, then tap one of them again.
+  4. Tap **Select all**, then **Select none**, then tick two again.
+  5. Tap **Flag**, then **Reject**, then **Share** (cancel the share sheet).
+  6. Tap **Done**.
+  - Expect: a tip "Tip: hold a photo to choose several." shows once (✕ closes it; it never shows again). The hold ticks the photo with a light tick you can feel; ticked photos are dimmed with a tick top-right; the bar says "N selected". Select all becomes Select none when all shown are ticked. Flag and Reject mark all ticked photos (tapping again unmarks). Share offers the photos as files. Done leaves select mode and clears the ticks. Also reachable without a hold: ⋯ → **Choose photos…**. With VoiceOver, a photo has the action "Choose several".
+
+- [ ] **M9c. Delete several** (camera phone or remote; use test photos only)
+  1. On **All**, tick two justScope photos and one photo from the Camera app.
+  2. Tap **Delete**.
+  3. Read the message, tap **Delete 2 photos**.
+  4. Confirm in the system's dialog.
+  - Expect: the app's question names the count of justScope photos ("Delete 2 photos taken with justScope?"), says they move to Recently Deleted for 30 days and that 1 photo not taken with justScope is not deleted. After the system's dialog the message says "Moved to Recently Deleted: 2" and both are in Photos → Recently Deleted. Cancelling either dialog says "Nothing deleted." With only non-justScope photos ticked, Delete is greyed out.
+
+- [ ] **M9d. Search and filter** (camera phone, remote, iPad, Mac; at 320 pt and in Czech)
+  1. Tap ⋯ → **Search and filter…**.
+  2. Type a session name without accents (e.g. "zabradli" for "Zábradlí").
+  3. Clear it; choose **Kind** Stack and **Marked** Flagged.
+  4. Open **Setup**, **Exposure**, **Location**, **Direction**, **Other**; try each.
+  5. Choose **Sort** Oldest first, close the panel.
+  6. Quit justScope, open Review again.
+  7. Tap ✕ on the "Filtered" line.
+  - Expect: the panel slides in from the right (about 85 % wide on a phone; a column beside the grid on iPad and Mac). "Indexing X of Y…" shows while it reads photos the first time, and the grid never waits. Only values present are offered, with counts; the exposure sliders snap to the values present; Direction says whether it uses the scope's aim or the phone camera's. Accents and capitals do not matter in the search. "Filtered: X of Y ✕" shows above the grid while any filter is set; tapping it reopens the panel. The filter and sort are still there after quitting. ✕ clears every filter (the sort stays). ⋯ → **Rebuild photo index** reads every photo again. Photos from other apps are listed and match only date, Marked and Location.
 
 - [ ] **M10. Edit a photo** (camera phone or remote)
   1. Open a photo and tap **Edit**.

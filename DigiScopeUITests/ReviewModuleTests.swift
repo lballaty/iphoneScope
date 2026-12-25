@@ -11,6 +11,8 @@
 // Created: 2026-12-14
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar): the
 //              source row is a FitSegments row; testTopFitsAt320InEveryState (no overlaps, browsing and comparing)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//              iphone-review-hold): select mode by long-press replaces the Compare button; testSelectAndFilter
 //
 
 #if targetEnvironment(simulator)
@@ -89,18 +91,45 @@ final class ReviewModuleTests: XCTestCase {
         for name in ["Recent", "justScope", "All"] { assertInside(row.buttons[name].firstMatch, "source \(name)") }
         let fit = app.descendants(matching: .any)["review.source.fit"].firstMatch
         if fit.waitForExistence(timeout: 5) { XCTAssertEqual(fit.label, "fit=yes", "source names fit") }
-        let top = ["review.close", "review.quickCheck", "review.compare", "review.compareCancel", "review.more", "review.source"]
+        let top = ["review.close", "review.quickCheck", "review.select.all", "review.select.done", "review.more", "review.source"]
         assertNoOverlap(top, "browsing")
-        button("review.compare").tap()
-        assertInside(button("review.compareCancel"), "Cancel")
-        assertNoOverlap(top, "comparing")
-        button("review.compareCancel").tap()
+        // Select mode (long-press, 2026-12-25): Select all / Done in the top, the bar below; nothing overlaps.
+        cell(0).press(forDuration: 0.8)
+        XCTAssertTrue(button("review.select.done").waitForExistence(timeout: 5), "select mode by long-press")
+        assertInside(button("review.select.all"), "Select all")
+        assertInside(button("review.select.done"), "Done")
+        assertNoOverlap(top, "selecting")
+        for id in ["review.select.delete", "review.select.flag", "review.select.reject", "review.select.share", "review.select.compare"] {
+            assertInside(button(id), id)
+        }
+        button("review.select.done").tap()
+    }
+
+    func testSelectAndFilter() {
+        // Select: long-press ticks the first; Select all; Select none; Done.
+        cell(0).press(forDuration: 0.8)
+        XCTAssertTrue(app.staticTexts["review.select.count"].waitForExistence(timeout: 5), "N selected")
+        button("review.select.all").tap()
+        XCTAssertTrue(button("review.select.compare").isEnabled, "the 4 test photos all selected: Compare takes 2–4")
+        button("review.select.all").tap()   // now "Select none"
+        cell(1).tap(); cell(2).tap()
+        XCTAssertTrue(button("review.select.compare").isEnabled, "two ticked: Compare")
+        button("review.select.done").tap()
+        // Filter: ⋯ → Search and filter…, Marked: Unmarked, the filtered line, ✕ clears.
+        button("review.more").tap()
+        button("review.searchFilter").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["review.filter.panel"].waitForExistence(timeout: 5), "panel")
+        button("review.filter.marked.unmarked").tap()
+        button("review.filter.close").tap()
+        XCTAssertTrue(button("review.filtered").waitForExistence(timeout: 5), "Filtered: X of Y")
+        assertInside(button("review.filtered.clear"), "clear filter")
+        button("review.filtered.clear").tap()
+        XCTAssertFalse(button("review.filtered").exists, "no filter: no line")
     }
 
     func testBrowseZoomFlagRejectAndInfo() {
         assertInside(app.segmentRow("review.source"), "source row")
         assertInside(cell(0), "first grid cell")
-        assertInside(button("review.compare"), "Compare")
         openPhoto(0)
         for id in ["review.previous", "review.flag", "review.reject", "review.info", "review.delete", "review.next",
                    "review.zoom100", "review.edit"] {
@@ -188,9 +217,9 @@ final class ReviewModuleTests: XCTestCase {
     }
 
     func testCompareTwoPhotos() {
-        button("review.compare").tap()
-        cell(0).tap()
+        cell(0).press(forDuration: 0.8)
         cell(2).tap()
+        button("review.select.compare").tap()
         let a = app.descendants(matching: .any)["review.compare.0"], b = app.descendants(matching: .any)["review.compare.1"]
         XCTAssertTrue(a.waitForExistence(timeout: 15) && b.waitForExistence(timeout: 15), "both photos shown")
         assertInside(a, "left/top photo")

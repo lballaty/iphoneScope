@@ -591,6 +591,34 @@
         }
       }
     },
+    "%lld photos were not deleted (log ref %@)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky nebyly smazány (%lld), odkaz v záznamu %@."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld Fotos wurden nicht gelöscht (Log-Referenz %@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld photos were not deleted (log ref %2$@)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld fotografias não foram apagadas (ref. do registo %@)."
+          }
+        }
+      }
+    },
     "%lld s" : {
       "comment" : "A duration in seconds\nTimer seconds",
       "shouldTranslate" : false
@@ -613,6 +641,56 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%lld a guardar"
+          }
+        }
+      }
+    },
+    "%lld selected" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybráno: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld ausgewählt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld selecionadas"
+          }
+        }
+      }
+    },
+    "%lld selected, %lld hidden by the filter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybráno: %lld, skryto filtrem: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld ausgewählt, %lld vom Filter ausgeblendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld selected, %2$lld hidden by the filter"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld selecionadas, %lld ocultas pelo filtro"
           }
         }
       }
@@ -953,6 +1031,50 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "1 km" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 km"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 km"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 km"
+          }
+        }
+      }
+    },
+    "10 km" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "10 km"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "10 km"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "10 km"
           }
         }
       }
@@ -3048,6 +3170,50 @@
         }
       }
     },
+    "Choose photos…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybrat fotky…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos auswählen…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escolher fotografias…"
+          }
+        }
+      }
+    },
+    "Choose several" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybrat více"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mehrere auswählen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escolher várias"
+          }
+        }
+      }
+    },
     "Circle sits high: re-centre the phone on the eyepiece" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3158,6 +3324,72 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Apagar a calibração da pontaria"
+          }
+        }
+      }
+    },
+    "Clear all" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zrušit vše"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle löschen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Limpar tudo"
+          }
+        }
+      }
+    },
+    "Clear filter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zrušit filtr"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filter löschen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Limpar filtro"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zavřít"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schließen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fechar"
           }
         }
       }
@@ -4146,6 +4378,28 @@
         }
       }
     },
+    "Date" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Datum"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Datum"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Data"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "cs" : {
@@ -4164,6 +4418,52 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Apagar"
+          }
+        }
+      }
+    },
+    "Delete %lld photos" : {
+      "comment" : "Review select mode: confirm button",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Smazat fotky (%lld)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld Fotos löschen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar %lld fotografias"
+          }
+        }
+      }
+    },
+    "Delete %lld photos taken with justScope?" : {
+      "comment" : "Review select mode: delete confirmation title",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Smazat fotky pořízené v justScope (%lld)?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld mit justScope aufgenommene Fotos löschen?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar %lld fotografias tiradas com o justScope?"
           }
         }
       }
@@ -4373,7 +4673,51 @@
         }
       }
     },
+    "Direction" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Směr"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richtung"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Direção"
+          }
+        }
+      }
+    },
     "Disarm" : {},
+    "Dismiss" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zavřít"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausblenden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dispensar"
+          }
+        }
+      }
+    },
     "Dismiss warning" : {
       "localizations" : {
         "cs" : {
@@ -4460,6 +4804,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Toque duas vezes para mostrar o ecrã da câmara"
+          }
+        }
+      }
+    },
+    "Down" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dolů"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abwärts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Para baixo"
           }
         }
       }
@@ -5248,6 +5614,56 @@
         }
       }
     },
+    "Filtered: %lld of %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtr: %lld z %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gefiltert: %lld von %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Filtered: %1$lld of %2$lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtradas: %lld de %lld"
+          }
+        }
+      }
+    },
+    "Finding where you are…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zjišťuji, kde jste…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Standort wird ermittelt…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A encontrar a sua localização…"
+          }
+        }
+      }
+    },
     "Finish Scope focus before loading a setup" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5490,6 +5906,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Assinalar"
+          }
+        }
+      }
+    },
+    "Flagged" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označené"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markiert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assinaladas"
+          }
+        }
+      }
+    },
+    "Flagged: %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označeno: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markiert: %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Assinaladas: %lld"
           }
         }
       }
@@ -5958,7 +6418,101 @@
         }
       }
     },
+    "From" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Od"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Von"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De"
+          }
+        }
+      }
+    },
     "From -3 (darker) to +3 (brighter)" : {},
+    "From the phone camera's aim" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Podle míření kamery telefonu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach der Richtung der Telefonkamera"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pela direção da câmara do telefone"
+          }
+        }
+      }
+    },
+    "From the scope's aim (calibrated)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Podle míření dalekohledu (kalibrováno)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach der Richtung des Spektivs (kalibriert)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pela direção do telescópio (calibrada)"
+          }
+        }
+      }
+    },
+    "From the scope's aim on %lld photos, the phone camera's on %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Míření dalekohledu u fotek: %lld, kamery telefonu: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richtung des Spektivs bei %lld Fotos, der Telefonkamera bei %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From the scope's aim on %1$lld photos, the phone camera's on %2$lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Direção do telescópio em %lld fotografias, da câmara do telefone em %lld"
+          }
+        }
+      }
+    },
     "Full screen" : {
       "localizations" : {
         "cs" : {
@@ -6116,6 +6670,28 @@
         }
       }
     },
+    "Has RAW" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Má RAW"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit RAW"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Com RAW"
+          }
+        }
+      }
+    },
     "Haze" : {
       "localizations" : {
         "cs" : {
@@ -6201,6 +6777,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Contínuo rápido"
+          }
+        }
+      }
+    },
+    "Highest" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejvyšší"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Höchster"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Máximo"
           }
         }
       }
@@ -6383,6 +6981,34 @@
         }
       }
     },
+    "Indexing %lld of %lld…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indexuji %lld z %lld…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indexiere %lld von %lld…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Indexing %1$lld of %2$lld…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A indexar %lld de %lld…"
+          }
+        }
+      }
+    },
     "Info" : {
       "localizations" : {
         "cs" : {
@@ -6556,6 +7182,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Guardadas ▾"
+          }
+        }
+      }
+    },
+    "Kept: %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponecháno: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Behalten: %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mantidas: %lld"
+          }
+        }
+      }
+    },
+    "Kind" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Druh"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Art"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipo"
           }
         }
       }
@@ -7284,6 +7954,28 @@
         }
       }
     },
+    "Lowest" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejnižší"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Niedrigster"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mínimo"
+          }
+        }
+      }
+    },
     "Lucky" : {
       "comment" : "Shooting mode: lucky imaging (keeps the sharpest frames)",
       "localizations" : {
@@ -7794,6 +8486,28 @@
         }
       }
     },
+    "Marked" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markierung"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marcação"
+          }
+        }
+      }
+    },
     "Mars" : {},
     "Measured: %@K, tint %@" : {
       "localizations" : {
@@ -8204,6 +8918,28 @@
         }
       }
     },
+    "Moved to Recently Deleted: %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Přesunuto do Nedávno smazaných: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In „Zuletzt gelöscht“ verschoben: %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Movidas para Apagados recentemente: %lld"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "cs" : {
@@ -8222,6 +8958,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Nome"
+          }
+        }
+      }
+    },
+    "Name, session, framing, scope…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Název, relace, záběr, dalekohled…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Name, Sitzung, Ausschnitt, Spektiv…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nome, sessão, enquadramento, telescópio…"
           }
         }
       }
@@ -8266,6 +9024,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Nomes dos 5 campos de cada montagem. Mudar o nome mantém os valores de cada montagem; um nome vazio volta ao predefinido."
+          }
+        }
+      }
+    },
+    "Near here" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poblíž"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In der Nähe"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Perto daqui"
           }
         }
       }
@@ -8332,6 +9112,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Nova montagem…"
+          }
+        }
+      }
+    },
+    "Newest first" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejnovější první"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neueste zuerst"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais recentes primeiro"
           }
         }
       }
@@ -8598,6 +9400,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sem fotografias"
+          }
+        }
+      }
+    },
+    "No photos match the filter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtru neodpovídá žádná fotka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine Fotos passen zum Filter"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nenhuma fotografia corresponde ao filtro"
           }
         }
       }
@@ -9188,6 +10012,28 @@
         }
       }
     },
+    "Nothing deleted." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nic nebylo smazáno."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nichts gelöscht."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nada foi apagado."
+          }
+        }
+      }
+    },
     "Nothing waiting to send" : {
       "localizations" : {
         "cs" : {
@@ -9300,6 +10146,28 @@
         }
       }
     },
+    "Oldest first" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejstarší první"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Älteste zuerst"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais antigas primeiro"
+          }
+        }
+      }
+    },
     "On a landmark" : {
       "localizations" : {
         "cs" : {
@@ -9323,6 +10191,28 @@
       }
     },
     "On the centre" : {},
+    "Only photos taken with justScope can be deleted here." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zde lze smazat jen fotky pořízené v justScope."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hier können nur mit justScope aufgenommene Fotos gelöscht werden."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aqui só podem ser apagadas fotografias tiradas com o justScope."
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "cs" : {
@@ -9341,6 +10231,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Abrir Definições"
+          }
+        }
+      }
+    },
+    "Other" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Další"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sonstiges"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Outros"
           }
         }
       }
@@ -10035,6 +10947,28 @@
         }
       }
     },
+    "Photos not taken with justScope are not deleted: %lld." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky nepořízené v justScope se nesmažou: %lld."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht mit justScope aufgenommene Fotos werden nicht gelöscht: %lld."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotografias não tiradas com o justScope não são apagadas: %lld."
+          }
+        }
+      }
+    },
     "Photos off on the remote" : {
       "localizations" : {
         "cs" : {
@@ -10212,6 +11146,7 @@
       }
     },
     "Pick one more photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10234,6 +11169,7 @@
       }
     },
     "Pick two photos to compare" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -10476,6 +11412,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pré-captura"
+          }
+        }
+      }
+    },
+    "Preparing %lld photos…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Připravuji fotky (%lld)…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld Fotos werden vorbereitet…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A preparar %lld fotografias…"
           }
         }
       }
@@ -10795,6 +11753,28 @@
       }
     },
     "Reads the camera phone's battery, temperature, storage, the connection and the current settings. Changes nothing." : {},
+    "Rebuild photo index" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Znovu vytvořit rejstřík fotek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotoindex neu aufbauen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reconstruir índice de fotografias"
+          }
+        }
+      }
+    },
     "Recent" : {
       "comment" : "Review: photos from the last 24 hours",
       "localizations" : {
@@ -11089,6 +12069,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Rejeitar"
+          }
+        }
+      }
+    },
+    "Rejected" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyřazené"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aussortiert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rejeitadas"
+          }
+        }
+      }
+    },
+    "Rejected: %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyřazeno: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aussortiert: %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rejeitadas: %lld"
           }
         }
       }
@@ -12730,7 +13754,117 @@
         }
       }
     },
+    "Search" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hledat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suche"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pesquisa"
+          }
+        }
+      }
+    },
+    "Search and filter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hledat a filtrovat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suchen und filtern"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pesquisar e filtrar"
+          }
+        }
+      }
+    },
+    "Search and filter…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hledat a filtrovat…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suchen und filtern…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pesquisar e filtrar…"
+          }
+        }
+      }
+    },
     "Select Framing" : {},
+    "Select all" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybrat vše"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle auswählen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selecionar tudo"
+          }
+        }
+      }
+    },
+    "Select none" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zrušit výběr"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine auswählen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desmarcar tudo"
+          }
+        }
+      }
+    },
     "Select the framing ${framing}" : {},
     "Selects a saved framing by name and loads its configuration, if it has one." : {},
     "Send" : {
@@ -12840,6 +13974,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A enviar %@"
+          }
+        }
+      }
+    },
+    "Session" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Relace"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sitzung"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sessão"
           }
         }
       }
@@ -13065,6 +14221,28 @@
         }
       }
     },
+    "Setup" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufbau"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuração"
+          }
+        }
+      }
+    },
     "Setup record" : {
       "localizations" : {
         "cs" : {
@@ -13175,6 +14353,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A tremer"
+          }
+        }
+      }
+    },
+    "Share" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sdílet"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Teilen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Partilhar"
           }
         }
       }
@@ -13315,6 +14515,34 @@
       }
     },
     "Shooting Mode" : {},
+    "Showing %lld of %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zobrazeno %lld z %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld von %lld angezeigt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Showing %1$lld of %2$lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mostrar %lld de %lld"
+          }
+        }
+      }
+    },
     "Shows the pinned and recent settings" : {
       "localizations" : {
         "cs" : {
@@ -13533,6 +14761,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Obturador automático mais lento"
+          }
+        }
+      }
+    },
+    "Sort" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Řazení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sortierung"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ordenar"
           }
         }
       }
@@ -14924,6 +16174,28 @@
         }
       }
     },
+    "The photos couldn't be prepared for sharing." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotky se nepodařilo připravit ke sdílení."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Fotos konnten nicht zum Teilen vorbereitet werden."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não foi possível preparar as fotografias para partilhar."
+          }
+        }
+      }
+    },
     "The scope focus assistant could not lock the lens" : {
       "localizations" : {
         "cs" : {
@@ -15034,6 +16306,28 @@
         }
       }
     },
+    "They move to Recently Deleted in Photos, where they stay for 30 days." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Přesunou se do alba Nedávno smazané ve Fotkách, kde zůstanou 30 dní."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sie werden in Fotos nach „Zuletzt gelöscht“ verschoben und bleiben dort 30 Tage."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "São movidas para Apagados recentemente na app Fotografias, onde ficam 30 dias."
+          }
+        }
+      }
+    },
     "This build doesn't contain the helper yet. It comes with the signed Mac app; until then these steps won't connect." : {
       "comment" : "Note on the assistants screen when the helper program is missing.",
       "localizations" : {
@@ -15053,6 +16347,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta compilação ainda não inclui o auxiliar. Ele vem com a app para Mac assinada; até lá, estes passos não estabelecem ligação."
+          }
+        }
+      }
+    },
+    "This month" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tento měsíc"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diesen Monat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Este mês"
           }
         }
       }
@@ -15142,6 +16458,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esta fotografia tem edições feitas noutro lado. Estas definições aplicam-se por cima; Reverter remove todas as edições."
+          }
+        }
+      }
+    },
+    "This week" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tento týden"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Woche"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta semana"
           }
         }
       }
@@ -15257,6 +16595,226 @@
         }
       }
     },
+    "Tip: hold 1× to fit the eyepiece." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením 1× přizpůsobíte okuláru."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: 1× halten, um ans Okular anzupassen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha 1× premido para ajustar à ocular."
+          }
+        }
+      }
+    },
+    "Tip: hold Settings to open all settings." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením Nastavení otevřete všechna nastavení."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Einstellungen halten öffnet alle Einstellungen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha Definições premido para abrir todas as definições."
+          }
+        }
+      }
+    },
+    "Tip: hold a photo to choose several." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením fotky jich vyberete víc."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Ein Foto halten, um mehrere auszuwählen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha uma fotografia premida para escolher várias."
+          }
+        }
+      }
+    },
+    "Tip: hold a setting here to pin or unpin it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením nastavení ho připnete nebo odepnete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Eine Einstellung halten, um sie an- oder abzuheften."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha uma definição premida para a fixar ou soltar."
+          }
+        }
+      }
+    },
+    "Tip: hold a slider's name to set it back to its default." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením názvu posuvníku vrátíte výchozí hodnotu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Den Namen eines Reglers halten setzt ihn zurück."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha o nome de um controlo premido para repor o valor predefinido."
+          }
+        }
+      }
+    },
+    "Tip: hold a tab to set it back to automatic." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením karty ji vrátíte na automatiku."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Einen Tab halten stellt ihn auf Automatik zurück."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha um separador premido para o repor em automático."
+          }
+        }
+      }
+    },
+    "Tip: hold the last photo to delete, flag, reject or share it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením poslední fotky ji smažete, označíte, vyřadíte nebo nasdílíte."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Das letzte Foto halten zum Löschen, Markieren, Aussortieren oder Teilen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha a última fotografia premida para a apagar, assinalar, rejeitar ou partilhar."
+          }
+        }
+      }
+    },
+    "Tip: hold the photo to see how it was taken." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením fotky uvidíte, jak byla pořízena."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Das Foto halten zeigt, wie es aufgenommen wurde."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha a fotografia premida para ver como foi tirada."
+          }
+        }
+      }
+    },
+    "Tip: hold the picture to lock focus and exposure there." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením obrazu tam zamknete ostření a expozici."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Das Bild halten sperrt Fokus und Belichtung an dieser Stelle."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha a imagem premida para bloquear aí a focagem e a exposição."
+          }
+        }
+      }
+    },
+    "Tip: hold ⋯ to turn Night mode on or off." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tip: podržením ⋯ zapnete nebo vypnete noční režim."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: ⋯ halten schaltet den Nachtmodus ein oder aus."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha ⋯ premido para ligar ou desligar o modo noturno."
+          }
+        }
+      }
+    },
     "Tips: %@" : {
       "comment" : "VoiceOver: the tips of a warning",
       "localizations" : {
@@ -15280,6 +16838,28 @@
         }
       }
     },
+    "To" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Do"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bis"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Até"
+          }
+        }
+      }
+    },
     "To review photos here, allow justScope full access to Photos in Settings." : {
       "localizations" : {
         "cs" : {
@@ -15298,6 +16878,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Para rever fotografias aqui, permita ao justScope acesso total a Fotografias nas Definições."
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dnes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heute"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hoje"
           }
         }
       }
@@ -15457,6 +17059,28 @@
         }
       }
     },
+    "Unflagged: %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označení zrušeno: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markierung entfernt: %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sem marca: %lld"
+          }
+        }
+      }
+    },
     "Unknown" : {
       "localizations" : {
         "cs" : {
@@ -15501,6 +17125,28 @@
         }
       }
     },
+    "Unmarked" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neoznačené"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne Markierung"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sem marcação"
+          }
+        }
+      }
+    },
     "Unpin %@ from the quick choice" : {
       "localizations" : {
         "cs" : {
@@ -15541,6 +17187,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Até lá, as fotografias esperam no iPhone da câmara."
+          }
+        }
+      }
+    },
+    "Up" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nahoru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufwärts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Para cima"
           }
         }
       }
@@ -16263,6 +17931,28 @@
         }
       }
     },
+    "With location" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "S polohou"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit Ort"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Com localização"
+          }
+        }
+      }
+    },
     "With manual exposure, use a longer shutter or a higher ISO." : {
       "localizations" : {
         "cs" : {
@@ -16281,6 +17971,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Com exposição manual, use um obturador mais lento ou um ISO mais alto."
+          }
+        }
+      }
+    },
+    "Without" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bez polohy"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne Ort"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sem localização"
           }
         }
       }
@@ -16325,6 +18037,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sim"
+          }
+        }
+      }
+    },
+    "Your location is not available. Allow location for justScope in Settings." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vaše poloha není dostupná. Povolte justScope polohu v Nastavení."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ihr Standort ist nicht verfügbar. Erlauben Sie justScope den Standort in den Einstellungen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A sua localização não está disponível. Permita a localização ao justScope nas Definições."
           }
         }
       }
@@ -17620,6 +19354,7 @@
     },
     "picked" : {
       "comment" : "VoiceOver: photo picked for comparing",
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -17781,7 +19516,270 @@
         }
       }
     },
+    "review.sector.e" : {
+      "comment" : "Compass sector: east",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "V"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "E"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "E"
+          }
+        }
+      }
+    },
+    "review.sector.n" : {
+      "comment" : "Compass sector: north",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "S"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "N"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "N"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "N"
+          }
+        }
+      }
+    },
+    "review.sector.ne" : {
+      "comment" : "Compass sector: north-east",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SV"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "NO"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NE"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "NE"
+          }
+        }
+      }
+    },
+    "review.sector.nw" : {
+      "comment" : "Compass sector: north-west",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SZ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "NW"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NW"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "NO"
+          }
+        }
+      }
+    },
+    "review.sector.s" : {
+      "comment" : "Compass sector: south",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "J"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "S"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "S"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "S"
+          }
+        }
+      }
+    },
+    "review.sector.se" : {
+      "comment" : "Compass sector: south-east",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "JV"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SO"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "SE"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SE"
+          }
+        }
+      }
+    },
+    "review.sector.sw" : {
+      "comment" : "Compass sector: south-west",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "JZ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SW"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "SW"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SO"
+          }
+        }
+      }
+    },
+    "review.sector.w" : {
+      "comment" : "Compass sector: west",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Z"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "W"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "W"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O"
+          }
+        }
+      }
+    },
     "right now" : {},
+    "selected" : {
+      "comment" : "VoiceOver: photo chosen in select mode",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "vybráno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ausgewählt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "selecionada"
+          }
+        }
+      }
+    },
     "shutter limit" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {

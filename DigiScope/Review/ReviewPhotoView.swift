@@ -262,35 +262,3 @@ struct ReviewInfoView: View {
         .font(.callout)
     }
 }
-
-/// Two photos side by side (stacked when the space is taller than wide), each fitted or at 100 %.
-struct ReviewCompareView: View {
-    @ObservedObject var library: ReviewPhotoLibrary
-    let ids: (String, String)
-    @State private var fullSize = false
-
-    var body: some View {
-        let pair = [ids.0, ids.1].compactMap { id in library.assets.first { $0.localIdentifier == id } }
-        GeometryReader { geo in
-            let layout = geo.size.width >= geo.size.height ? AnyLayout(HStackLayout(spacing: 2)) : AnyLayout(VStackLayout(spacing: 2))
-            layout {
-                ForEach(Array(pair.enumerated()), id: \.element.localIdentifier) { i, asset in
-                    ReviewImageView(library: library, asset: asset, fullSize: fullSize)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("review.compare.\(i)")
-                }
-            }
-            .onAppear {
-                ReviewLog.mark("compare shown: \(pair.count) photo(s), \(geo.size.width >= geo.size.height ? "side by side" : "stacked"), \(Int(geo.size.width))x\(Int(geo.size.height)) pt",
-                               level: pair.count == 2 ? nil : .error)
-            }
-        }
-        .navigationTitle("Compare")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Button { fullSize.toggle(); ReviewLog.mark("compare 100 % \(fullSize ? "on" : "off")") } label: { Text(fullSize ? "Fit" : "100%") }
-                .accessibilityIdentifier("review.zoom100")
-                .keyboardShortcut("z", modifiers: [])
-        }
-    }
-}
