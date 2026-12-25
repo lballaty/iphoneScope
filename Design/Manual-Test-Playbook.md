@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More card's size on every platform (E4b). Earlier: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -387,6 +387,16 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   4. Move **Contrast**, **Shadows**, **Highlights**.
   5. Tap **Done**.
   - Expect: the summary line "Detail … · Contrast … · Shadows … · Highlights …" follows. Edge protection reduces bright halos around edges when Detail is high. Saved photos carry the adjustments.
+
+- [ ] **E4b. The More card's size** (camera phone, remote iPhone, remote iPad upright and sideways, Mac, Android phone and tablet, browser remote; defect 2026-12-25 on the iPad Pro 12.9: "compressed into a tiny window that scrolls")
+  1. On the **Colour** tab, tap **More…**.
+  2. Look at the card, then tap **Done**.
+  3. Do the same on the **Shoot** tab and on the **Focus** tab.
+  - Expect, iPad and Mac: every setting in the card shows at once, with no scrolling. Sideways, the card grows down the controls column on the right and the picture does not change. Upright, the card grows under the picture; the picture gets smaller only if it needs the room.
+  - Expect, iPhone: the card grows to show its settings, up to almost half the screen. The picture above gets smaller while the card is open, stays whole (nothing covers it), and comes back to its size on **Done**. The tabs and the shutter row stay where they can be tapped. On a small screen (iPhone 12 with Display Zoom) the Colour card may still scroll a little: its last setting is **Highlights**.
+  - Expect, Android: the same as the iPhone on a phone; on a tablet the card shows everything without scrolling. **Done** is visible in Czech at 320 dp.
+  - Expect, browser remote (Edge): **More…** opens a panel the full height of the window (beside the picture on a wide screen); it never sits in a small box that scrolls.
+  - (also automated: Tools/DeviceTests/morecard.sh, Tools/run-mac-checks.sh MoreCardSizingCheck, Android MoreCardSizingTest and emulator_ui_test.py --only more-card, android/tools/remote_morecard_check.py)
 
 - [ ] **E5. Enhanced view chip (wand)** (camera phone, remote)
   1. With any picture adjustment set, tap the small wand button below the photo.

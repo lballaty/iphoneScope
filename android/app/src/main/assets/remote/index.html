@@ -28,6 +28,9 @@
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
   Created: 2026-12-24
   Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-hold): press-and-hold equivalents
+  Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
+                opens in its own full-height side panel with Close (#moreSide), never squeezed below the controls
+                (checked by android/tools/remote_morecard_check.py)
 -->
 <html lang="en">
 <head>
@@ -120,6 +123,21 @@
   .list button { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .manualLink { color:#ffd60a; text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
   @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
+  /* More… (2026-12-25, operator: settings "compressed into a tiny window that scrolls"): its own full-height side panel,
+     never a box squeezed below the shutter card and tabs. Wide windows: a third column beside the controls, the
+     picture keeps its size; 901-1100 px: the panel lies over the controls column at full height; narrow (one column):
+     in the page's own flow, at its natural height. It scrolls only when the window is shorter than its content. */
+  #moreSide { display:none; flex-direction:column; gap:6px; min-height:0; }
+  #moreSide .moreHead { display:flex; align-items:center; gap:8px; }
+  #moreSide .moreHead h2 { margin:0; font-size:16px; flex:1; }
+  #moreSide .moreHead button { padding:3px 12px; }
+  body.moreOpen #moreSide { display:flex; }
+  @media (min-width: 1101px) { body.moreOpen #moreSide { flex:0 0 380px; overflow-y:auto; } }
+  @media (min-width: 901px) and (max-width: 1100px) {
+    body.moreOpen #moreSide { position:fixed; top:46px; right:0; bottom:0; width:364px; z-index:20; overflow-y:auto;
+      background:var(--bg); padding:12px; box-shadow:-6px 0 18px rgba(0,0,0,.6); }
+  }
+  @media (max-width: 900px) { body.moreOpen #moreSide { flex:none; } }
 </style>
 <style id="photos-css">
   /* Photos view (2026-12-25, android-review-filter): the phone's justScope photos and this computer's copies. */
@@ -307,6 +325,30 @@
         </div>
       </div>
 
+      <!-- More…: in its own full-height side panel (#moreSide, after this column). -->
+
+      <div class="panel" data-panel="setups">
+        <div class="card">
+          <h3 data-t="quickChoice"></h3>
+          <div class="list" id="quickList"></div>
+          <div class="note" data-t="quickNote"></div>
+        </div>
+        <div class="card">
+          <h3 data-t="framings"></h3>
+          <div class="list" id="framingList"></div>
+        </div>
+        <div class="card">
+          <h3 data-t="configurations"></h3>
+          <div class="list" id="configList"></div>
+          <div class="note" id="setupNote"></div>
+        </div>
+      </div>
+      <div class="note" data-t="keys"></div>
+    </section>
+    <!-- More… in a full-height side panel (2026-12-25, operator: never a tiny scrolling window). Title = the tab's own
+         name, Close = the existing "Close" text: no new words in either language. -->
+    <section id="moreSide" aria-labelledby="moreTitle">
+      <div class="moreHead"><h2 id="moreTitle"></h2><button id="moreClose" data-t="close"></button></div>
       <div class="panel" data-panel="more">
         <div class="card">
           <h3 data-t="shootMore"></h3>
@@ -327,24 +369,6 @@
           <div class="note" data-t="powerNote"></div>
         </div>
       </div>
-
-      <div class="panel" data-panel="setups">
-        <div class="card">
-          <h3 data-t="quickChoice"></h3>
-          <div class="list" id="quickList"></div>
-          <div class="note" data-t="quickNote"></div>
-        </div>
-        <div class="card">
-          <h3 data-t="framings"></h3>
-          <div class="list" id="framingList"></div>
-        </div>
-        <div class="card">
-          <h3 data-t="configurations"></h3>
-          <div class="list" id="configList"></div>
-          <div class="note" id="setupNote"></div>
-        </div>
-      </div>
-      <div class="note" data-t="keys"></div>
     </section>
   </main>
 </div>
@@ -840,10 +864,17 @@ function buildPhoneChoices() {
   select("rFps", CH.fps, v => String(v));
   select("pAuto", CH.powerThresholds || [0, 10, 15, 20, 25, 30, 40, 50], v => v === 0 ? t().off : v + " %");
 }
+/** The tab shown before More… opened: its Close goes back to it. */
+let tabBeforeMore = "focus";
 function showTab() {
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.dataset.panel === tab));
   mark("tabs", tab);
+  if (tab !== "more") tabBeforeMore = tab;
+  // More… in its full-height side panel (CSS body.moreOpen #moreSide).
+  document.body.classList.toggle("moreOpen", tab === "more");
+  $("moreTitle").textContent = t().tabNames.more;
 }
+$("moreClose").addEventListener("click", () => { tab = tabBeforeMore || "focus"; localStorage.setItem("js-tab", tab); showTab(); });
 function mark(id, value) { $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === String(value))); }
 /** A select of presets that also shows a value typed on the page or set on the phone ("Custom (7 s)"). */
 function ensureOption(id, v, label) {

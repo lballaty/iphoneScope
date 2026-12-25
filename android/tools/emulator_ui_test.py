@@ -26,9 +26,13 @@
 #              Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
-#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
+#              Also (morecard) the Colour and Shoot More… cards at 320 dp in Czech and at tablet size (more_card_size_checks:
+#              "more card 320dp cs: …", "more card tablet: …"); alone with --only more-card.
+#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test] [--only more-card]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 # Created: 2026-12-24
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
+#               card checks at 320 dp Czech and tablet size, and --only more-card
 
 import argparse
 import json
@@ -431,6 +435,7 @@ def run(d):
     review_checks(d)
     review_select_filter_checks(d)
     review_czech_checks(d)
+    more_card_size_checks(d)
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
@@ -851,6 +856,64 @@ def review_czech_checks(d):
         d.screenshot("57-review-filter-cs-320")
         d.tap("review-filter-done"); d.tap("review-close")
     finally:
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
+
+
+def more_card_checks(d, name, expect_no_scroll):
+    """The Colour and Shoot More… cards (operator 2026-12-25: "compressed into a tiny window that scrolls"; Android has
+    no Focus More… card). Each card takes the control panel's place: opened, measured ("layout.more_card"), no
+    "layout.self_check" FAILED for it, Done on screen, the picture still whole above it, and back at its size after
+    Done. `expect_no_scroll`: the cards must not scroll at all (a tablet)."""
+    def picture():
+        n = d.find("picture")
+        return n["bounds"] if n else None
+
+    def one(tab, open_steps, more_tag, done_tag, shot):
+        d.tap(f"tab-{tab}")
+        for t in open_steps:
+            d.tap(t)
+        time.sleep(0.4)
+        before = picture()
+        s = d.last_seq(); d.tap(more_tag); time.sleep(1.4)
+        e = d.wait_event("layout.more_card", 6, lambda x: x.get("tab") == tab and x.get("scrolls") in ("yes", "no"), s)
+        info = e.get("details", {}) if e else {}
+        d.check(f"more card {name}: {tab} card opened and measured", e, json.dumps(info) if e else "no layout.more_card line")
+        fails = [x for x in d.events() if x.get("event") == "layout.self_check" and x.get("seq", 0) > s
+                 and x.get("details", {}).get("check") == "More… card"]
+        d.check(f"more card {name}: {tab} card self-check", not fails, json.dumps(fails[:1]))
+        if expect_no_scroll:
+            d.check(f"more card {name}: {tab} card does not scroll", info.get("scrolls") == "no", json.dumps(info))
+        d.check(f"more card {name}: {tab} Done on screen", d.find(done_tag))
+        during = picture()
+        d.check(f"more card {name}: {tab} picture whole above the card", during and during[1] >= 0 and during[3] > during[1]
+                and (not before or during[3] - during[1] <= before[3] - before[1]), f"{before} -> {during}")
+        d.screenshot(shot)
+        d.tap(done_tag); time.sleep(0.8)
+        after = picture()
+        d.check(f"more card {name}: {tab} picture back after Done", before and after and abs((after[3] - after[1]) - (before[3] - before[1])) <= 2,
+                f"{before} -> {after}")
+
+    one("Colour", ["colour-view-1"], "adjust-more", "adjust-done", f"70-more-colour-{name}")
+    d.tap("colour-view-0")
+    one("Shoot", ["mode-0"], "shoot-more", "shoot-done", f"71-more-shoot-{name}")
+
+
+def more_card_size_checks(d):
+    """"more card 320dp cs": a 320 dp wide phone in Czech; "more card tablet": 800 x 1280 dp (wm size 1600x2560,
+    density 320). The screen size and density are put back afterwards, also when a step fails."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        d.launch(locale="cs-CZ"); time.sleep(1.5)
+        more_card_checks(d, "320dp cs", expect_no_scroll=False)
+        d.shell("wm density reset")
+        d.shell("wm size 1600x2560"); d.shell("wm density 320")
+        d.launch(locale="en-US"); time.sleep(1.5)
+        more_card_checks(d, "tablet", expect_no_scroll=True)
+    finally:
+        d.shell("wm size reset")
         d.shell("wm density reset")
         d.launch(locale="en-US")
 
@@ -1903,10 +1966,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
+    p.add_argument("--only", choices=["more-card"], help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)
     try:
-        run(d)
+        if a.only == "more-card":
+            d.check("camera starts", d.launch(clear=False))
+            more_card_size_checks(d)
+            errors = [e for e in d.events() if e.get("level") == "ERROR"]
+            d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
+        else:
+            run(d)
     except Exception as e:  # report the failing step instead of a bare traceback
         d.check("run completed", False, f"{type(e).__name__}: {e}")
     failed = [r for r in d.results if not r[1]]
