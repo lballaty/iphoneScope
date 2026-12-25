@@ -6,6 +6,8 @@
 //              camera phone logs who changed it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the Bright view chip in the theme's Action colour (Design/Themes.md)
 //
 
 import SwiftUI
@@ -42,8 +44,8 @@ struct BrightViewChip: View {
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 8).padding(.vertical, 5)
-                .foregroundStyle(.black)
-                .background(Color.cyan, in: Capsule())
+                .foregroundStyle(.themeInk(on: .action))
+                .background(.themeAction, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Bright view \(BrightView.shownLabel(stops)), screen only. Tap to turn off"))

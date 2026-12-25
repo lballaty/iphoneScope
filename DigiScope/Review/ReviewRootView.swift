@@ -22,6 +22,8 @@
 //               into it (the top bar's Compare symbol is gone), delete only justScope's own photos with a count
 //               confirmation saying they go to Recently Deleted (controller 2026-12-25), search and filter panel,
 //               "Filtered: X of Y ✕", the photo index (ReviewPhotoIndex), the long-press's one-time hint
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): background, light/dark, grid marks and selection in the theme's roles
 //
 
 import Photos
@@ -67,7 +69,7 @@ struct ReviewRootView: View {
                 if showFilter && sizeClass != .regular {
                     GeometryReader { geo in
                         ZStack(alignment: .trailing) {
-                            Color.black.opacity(0.3).ignoresSafeArea()
+                            Rectangle().fill(.themeBackground.opacity(0.4)).ignoresSafeArea()
                                 .onTapGesture { closeFilter() }
                                 .accessibilityHidden(true)
                             panel.frame(width: min(geo.size.width * 0.85, 420))
@@ -144,6 +146,10 @@ struct ReviewRootView: View {
             if filter.isActive { filteredLine }
             content
         }
+        // The theme's Background and light or dark appearance (Design/Themes.md), on the iPhone, iPad and the Mac
+        // review window alike.
+        .background(Rectangle().fill(.themeBackground).ignoresSafeArea())
+        .themeColorScheme()
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 4) {
                 if let message { ReviewMessageLine(text: message) }
@@ -182,7 +188,7 @@ struct ReviewRootView: View {
         }
         .font(.footnote)
         .padding(.leading, 10)
-        .background(Color.accentColor.opacity(0.12))
+        .background(.themeAction.opacity(0.12))
     }
 
     private func showConnectorScreen() {
@@ -269,7 +275,7 @@ struct ReviewRootView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 180), spacing: 3)], spacing: 3) {
                 ForEach(0..<arrivingCount, id: \.self) { i in
-                    Color.secondary.opacity(0.15)
+                    Rectangle().fill(.themeText.opacity(0.15))
                         .aspectRatio(1, contentMode: .fit)
                         .overlay {
                             VStack(spacing: 4) {
@@ -621,7 +627,7 @@ struct ReviewThumbnail: View {
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        Color.secondary.opacity(0.15)
+        Rectangle().fill(.themeText.opacity(0.15))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 // The filled picture is cut to the square: its layout frame stays the cell's, so the cell's
@@ -637,12 +643,12 @@ struct ReviewThumbnail: View {
             .clipped()
             .contentShape(Rectangle())
             .opacity(rejected ? 0.55 : 1)
-            .overlay { if selected { Color.black.opacity(0.35) } }
+            .overlay { if selected { Rectangle().fill(.themeBackground.opacity(0.35)) } }
             // In select mode the tick is top-right and the marks move to the top-left.
             .overlay(alignment: selectMode ? .topLeading : .topTrailing) {
                 HStack(spacing: 2) {
-                    if asset.isFavorite { Image(systemName: "flag.fill").foregroundStyle(.yellow) }
-                    if rejected { Image(systemName: "xmark.circle.fill").foregroundStyle(.red) }
+                    if asset.isFavorite { Image(systemName: "flag.fill").foregroundStyle(.themeOn) }
+                    if rejected { Image(systemName: "xmark.circle.fill").foregroundStyle(.themeError) }
                 }
                 .font(.caption).padding(4).shadow(radius: 1)
             }
@@ -650,12 +656,12 @@ struct ReviewThumbnail: View {
                 if selectMode {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(selected ? Color.white : Color.white.opacity(0.85), selected ? Color.accentColor : Color.clear)
+                        .foregroundStyle(selected ? .themeInk(on: .action) : .themeText, .themeAction.opacity(selected ? 1 : 0))
                         .shadow(radius: 1.5)
                         .padding(4)
                 }
             }
-            .overlay { if selected { RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 3) } }
+            .overlay { if selected { RoundedRectangle(cornerRadius: 2).stroke(.themeAction, lineWidth: 3) } }
             .task(id: asset.localIdentifier) {
                 let side = 180 * scale
                 let options = PHImageRequestOptions()

@@ -12,6 +12,7 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): ScopeAimCheck; ReviewTopBarCheck
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): ReviewFilterCheck, HoldRulesCheck
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): ThemesCheck; HoldRulesCheck covers the part-2 holds
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): FixedColourCheck (no fixed colours on the screens outside its allowlist)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -37,6 +38,7 @@ CHECKS=(
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift|"
   "Themes/ThemesCheck|$D/Themes.swift|"
+  "Themes/FixedColourCheck||$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"

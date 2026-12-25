@@ -11,6 +11,9 @@
 //              Logs: theme.chosen, theme.saved, theme.refused, theme.deleted, theme.applied.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every role as a style for every screen (ThemeStyle: .themeText, .themeDim,
+//               .themePanel, .themeOn, .themeInk(on:), .themeChip …), ThemedForm / ThemedList for sheets
 //
 
 import SwiftUI
@@ -216,9 +219,79 @@ struct ThemeRoot: ViewModifier {
     }
 }
 
+extension ThemeDefinition {
+    /// A role's colour, for places that need a Color (a tint, a shadow, a UIKit fill).
+    func color(_ role: ThemeRoles.Role) -> Color { roles[role].color }
+    /// Black or white text on a role's fill (ThemeColor.ink).
+    func ink(on role: ThemeRoles.Role) -> Color { ThemeColor.ink(on: roles[role]).color }
+    /// A chip over the live picture or a photo: the Panel colour at ThemeLook.chipOpacity.
+    var chip: Color { roles.panel.color.opacity(ThemeLook.chipOpacity) }
+}
+
+/// Every screen's colours (Design/Themes.md roles): a role of the theme in the environment, taken when the view is
+/// drawn, so a theme change (or Night, which puts the Night roles under the red filter) reaches every view at once.
+/// `.foregroundStyle(.themeText)`, `.background(.themePanel)`, `.fill(.themeOn)`, `.foregroundStyle(.themeInk(on: .on))`.
+/// No fixed colours on the screens (Tools/Themes/FixedColourCheck): the live picture and photos are never tinted.
+struct ThemeStyle: ShapeStyle {
+    enum Kind: Hashable { case role(ThemeRoles.Role), ink(ThemeRoles.Role), chip }
+    let kind: Kind
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let t = environment.justScopeTheme
+        switch kind {
+        case .role(let r): return t.color(r)
+        case .ink(let r): return t.ink(on: r)
+        case .chip: return t.chip
+        }
+    }
+}
+
+extension ShapeStyle where Self == ThemeStyle {
+    static var themeBackground: ThemeStyle { ThemeStyle(kind: .role(.background)) }
+    static var themePanel: ThemeStyle { ThemeStyle(kind: .role(.panel)) }
+    static var themeText: ThemeStyle { ThemeStyle(kind: .role(.text)) }
+    static var themeDim: ThemeStyle { ThemeStyle(kind: .role(.dimText)) }
+    static var themeAction: ThemeStyle { ThemeStyle(kind: .role(.action)) }
+    static var themeOn: ThemeStyle { ThemeStyle(kind: .role(.on)) }
+    static var themeWarning: ThemeStyle { ThemeStyle(kind: .role(.warning)) }
+    static var themeError: ThemeStyle { ThemeStyle(kind: .role(.error)) }
+    /// Black or white, whichever reads on that role's fill.
+    static func themeInk(on role: ThemeRoles.Role) -> ThemeStyle { ThemeStyle(kind: .ink(role)) }
+    /// A chip, label or badge over the live picture or a photo (Panel at ThemeLook.chipOpacity; Text on it).
+    static var themeChip: ThemeStyle { ThemeStyle(kind: .chip) }
+}
+
 extension View {
     /// The screens' appearance from the theme (instead of a fixed dark one): light for Daylight, dark otherwise.
     func themeColorScheme() -> some View { modifier(ThemeColorScheme()) }
+
+    /// A Form or List in the theme: the Background role behind it. Its text keeps the default colour of the theme's
+    /// light or dark appearance (no foregroundStyle here: on a container it would also recolour the buttons inside,
+    /// which take the Action colour from the tint).
+    func themedList() -> some View {
+        scrollContentBackground(.hidden)
+            .background(.themeBackground)
+    }
+
+    /// Rows on the theme's Panel colour (on a Section, or a Group of sections).
+    func themedRows() -> some View { listRowBackground(Rectangle().fill(.themePanel)) }
+}
+
+/// A Form in the theme (sheets: Settings, Save photos on, the theme editor, diagnostics, …): Background behind, Panel
+/// rows. Written like a Form: `ThemedForm { Section { … } }`.
+struct ThemedForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        Form { Group { content() }.themedRows() }.themedList()
+    }
+}
+
+/// A List in the theme, the same way.
+struct ThemedList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        List { Group { content() }.themedRows() }.themedList()
+    }
 }
 
 private struct ThemeColorScheme: ViewModifier {

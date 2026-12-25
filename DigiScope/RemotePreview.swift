@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame and "Loupe 4×" label
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): press and hold on the picture (AE/AF lock on the camera phone) and its label
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): around the picture the theme's Background; tap mark in On
 //
 
 import SwiftUI
@@ -65,7 +67,8 @@ struct RemotePreview: View {
                 CameraScreen.unitRect(rect, in: geo.size)
             }, set: { (_: CGRect) in }))
             ZStack {
-                Color.black
+                // Around the picture: the theme's Background (the picture itself is never tinted).
+                Rectangle().fill(.themeBackground)
                 if let image {
                     Image(uiImage: image)
                         .resizable()
@@ -74,7 +77,7 @@ struct RemotePreview: View {
                 } else {
                     VStack(spacing: 8) {
                         ProgressView()
-                        Text("Waiting for picture…").font(.caption).foregroundStyle(.secondary)
+                        Text("Waiting for picture…").font(.caption).foregroundStyle(.themeDim)
                     }
                 }
                 if image != nil, let clipMask {
@@ -128,7 +131,7 @@ struct RemotePreview: View {
                 }
                 if let tapMark {
                     Rectangle()
-                        .stroke(Color.yellow, lineWidth: 1.5)
+                        .stroke(.themeOn, lineWidth: 1.5)
                         .frame(width: 50, height: 50)
                         .position(tapMark)
                         .allowsHitTesting(false)

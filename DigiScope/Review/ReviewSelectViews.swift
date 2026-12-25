@@ -8,6 +8,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-25
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): select bar on Panel, message on the theme's chip
 //
 
 import Photos
@@ -55,7 +57,7 @@ struct ReviewSelectBar: View {
             }
         }
         .padding(.top, 4).padding(.bottom, 2)
-        .background(.bar)
+        .background(.themePanel)
         .reviewTopBarItem("select bar")
     }
 
@@ -99,7 +101,8 @@ struct ReviewMessageLine: View {
             .font(.footnote)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .foregroundStyle(.themeText)
+            .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 12)
             .accessibilityIdentifier("review.message")
     }

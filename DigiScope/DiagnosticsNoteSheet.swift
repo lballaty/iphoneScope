@@ -8,6 +8,8 @@
 //              never its words.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, feat/focusloupesendreport)
 // Created: 2026-12-17
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the sheet in the theme (ThemedForm)
 //
 
 import SwiftUI
@@ -27,7 +29,7 @@ struct DiagnosticsNoteSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextEditor(text: $note)
                         .frame(minHeight: 120)

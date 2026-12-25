@@ -7,6 +7,8 @@
 //              date stamp. Checked by DigiScopeUITests/AboutTests.swift.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-16)
 // Created: 2026-12-16
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): colours from the theme's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -43,12 +45,12 @@ struct AboutView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 Section {
                     VStack(spacing: 6) {
                         Image(systemName: "scope").font(.system(size: 44)).foregroundStyle(.tint)
                         Text(verbatim: "justScope").font(.title2.bold())
-                        Text("by SearchingFool Publishing").font(.subheadline).foregroundStyle(.secondary)
+                        Text("by SearchingFool Publishing").font(.subheadline).foregroundStyle(.themeDim)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
@@ -77,7 +79,7 @@ struct AboutView: View {
                     }
                     .accessibilityIdentifier("about.releaseNotes")
                     Text("Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.themeDim)
                 }
             }
             .navigationTitle("About")
@@ -97,7 +99,7 @@ struct AboutView: View {
 
 private struct ReleaseNotesView: View {
     var body: some View {
-        List {
+        ThemedList {
             if ReleaseNotes.history.isEmpty {
                 Text("Release notes are unavailable.")
             }

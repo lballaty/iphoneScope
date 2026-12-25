@@ -21,6 +21,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): holds on the picture (AE/AF lock), last photo, Settings, ⋯; ⋯ → Appearance; the
 //               theme's background and light/dark appearance
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles: chips over the picture, badges, tap box,
+//               countdown, grid, link icon (Design/Themes.md)
 //
 
 import AVKit
@@ -280,12 +283,12 @@ struct CameraScreen: View {
             theme.roles.background.color.ignoresSafeArea()
             switch camera.status {
             case .starting:
-                ProgressView().tint(.white)
+                ProgressView().tint(theme.color(.text))
             case .denied:
                 notice("Camera access is off.\nTurn it on in Settings → justScope.")
             case .failed(let text):
                 // Already in the phone's language (CameraModel.fail).
-                Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.white).padding()
+                Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.themeText).padding()
             case .running:
                 // Boxed (AnyView), like the screen's large parts below: unboxed, the Debug build crashed on every
                 // launch, its main-thread stack used up by the nested view (StackHeadroom.swift, 2026-12-19).
@@ -541,7 +544,8 @@ struct CameraScreen: View {
                     Text(verbatim: status)
                         .font(.caption)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.black.opacity(0.6), in: Capsule())
+                        .foregroundStyle(.themeText)
+                        .background(.themeChip, in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 6)
                         .allowsHitTesting(false)
@@ -549,7 +553,7 @@ struct CameraScreen: View {
                 }
                 if let tapPoint {
                     Rectangle()
-                        .stroke(Color.yellow, lineWidth: 1.5)
+                        .stroke(.themeOn, lineWidth: 1.5)
                         .frame(width: 70, height: 70)
                         .position(tapPoint)
                         .allowsHitTesting(false)
@@ -591,7 +595,7 @@ struct CameraScreen: View {
                 if let n = camera.countdown {
                     Text("\(n)")
                         .font(.system(size: 120, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.themeText.opacity(0.85))
                         .allowsHitTesting(false)
                         .photoOverlay("countdown", userOpened: true)
                 }
@@ -603,7 +607,8 @@ struct CameraScreen: View {
                         .font(.caption)
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.black.opacity(0.6), in: Capsule())
+                        .foregroundStyle(.themeText)
+                        .background(.themeChip, in: Capsule())
                         // Measured here, the capsule as seen: measured after the full-size frame
                         // below it read as covering 100% of the photo (device pass 02:54).
                         .photoOverlay("message")
@@ -634,7 +639,7 @@ struct CameraScreen: View {
                 if let localScopeFocus {
                     ScopeFocusStrip(state: localScopeFocus,
                                     done: fullScreen || panelTab != "Focus" ? { camera.handle(.setScopeFocus(false)) } : nil)
-                        .background(.black.opacity(0.6))
+                        .background(.themeChip)
                         .padding(.bottom, fullScreen ? 96 : 0)
                         .photoOverlay("focus helper", userOpened: true)
                 }
@@ -738,12 +743,12 @@ struct CameraScreen: View {
         .padding(.vertical, 6)
     }
 
-    /// Green antenna while a remote is linked.
+    /// The antenna in the theme's On colour while a remote is linked.
     @ViewBuilder
     private var linkIcon: some View {
         if let peer = link.connectedPeer {
             Image(systemName: "antenna.radiowaves.left.and.right")
-                .foregroundStyle(.green)
+                .foregroundStyle(.themeOn)
                 .accessibilityLabel("Remote connected: \(peer)")
         }
     }
@@ -777,7 +782,7 @@ struct CameraScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .nightAwareTint(loupe ? .yellow : nil)
+            .nightAwareTint(role: loupe ? .on : nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
             .hitCheckTarget("Loupe")
@@ -947,14 +952,14 @@ struct CameraScreen: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .foregroundStyle(on ? .black : .white)
-            .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
+            .foregroundStyle(on ? .themeInk(on: .on) : .themeText)
+            .background(on ? .themeOn : .themeChip, in: RoundedRectangle(cornerRadius: 4))
     }
 
     private func notice(_ text: LocalizedStringResource) -> some View {
         Text(text)
             .multilineTextAlignment(.center)
-            .foregroundStyle(.white)
+            .foregroundStyle(.themeText)
             .padding()
     }
 }
@@ -970,12 +975,12 @@ struct GridOverlay: View {
                     p.move(to: CGPoint(x: 0, y: h * f)); p.addLine(to: CGPoint(x: w, y: h * f))
                 }
             }
-            .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+            .stroke(.themeText.opacity(0.25), lineWidth: 0.5)
             Path { p in
                 p.move(to: CGPoint(x: w / 2 - 12, y: h / 2)); p.addLine(to: CGPoint(x: w / 2 + 12, y: h / 2))
                 p.move(to: CGPoint(x: w / 2, y: h / 2 - 12)); p.addLine(to: CGPoint(x: w / 2, y: h / 2 + 12))
             }
-            .stroke(Color.white.opacity(0.7), lineWidth: 1)
+            .stroke(.themeText.opacity(0.7), lineWidth: 1)
         }
     }
 }

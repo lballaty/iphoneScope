@@ -9,6 +9,9 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Bright view chip in the status row
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip with the other chips, in the strip and in full screen
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): the "Save photos on" line in the strip
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): chips, warnings, histogram and steadiness dot in the theme's roles; under the night
+//               filter the screens draw with Night's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -88,8 +91,8 @@ struct PictureStatusRow: View {
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 8).padding(.vertical, 5)
-                .foregroundStyle(.black)
-                .background(paused ? Color.orange : Color.yellow, in: Capsule())
+                .foregroundStyle(.themeInk(on: paused ? .warning : .on))
+                .background(paused ? .themeWarning : .themeOn, in: Capsule())
                 .accessibilityLabel(paused
                     ? (state.triggerStatus == .pausedPhoneMoving
                        ? "Motion trigger paused: phone moving"
@@ -148,7 +151,7 @@ struct PhotoInfoStrip: View {
                         .font(.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .photoOverlay("message")
                 } else if let transfer {
                     TransferStripLine(text: transfer.text, level: transfer.level, open: onTransfer)
@@ -177,9 +180,9 @@ struct TipsBox: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.white)
+        .foregroundStyle(.themeText)
         .padding(8)
-        .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+        .background(.themeChip, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("Tips: \(tips.joined(separator: " "))", comment: "VoiceOver: the tips of a warning"))
     }
@@ -297,8 +300,8 @@ struct WarningStrip: View {
             Image(systemName: warning.symbol)
                 .font(.caption.bold())
                 .frame(width: 30, height: 24)
-                .foregroundStyle(red ? Color.white : Color.black)
-                .background(red ? Color.red : Color.orange, in: Capsule())
+                .foregroundStyle(.themeInk(on: red ? .error : .warning))
+                .background(red ? .themeError : .themeWarning, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -370,8 +373,8 @@ struct WarningStrip: View {
         .padding(.leading, 8)
         .padding(.trailing, warning.dismissible ? 2 : 8)
         .padding(.vertical, warning.dismissible ? 1 : 5)
-        .foregroundStyle(red ? Color.white : Color.black)
-        .background(red ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(.themeInk(on: red ? .error : .warning))
+        .background(red ? .themeError : .themeWarning, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(red ? Text("Warning: \(warning.text)", comment: "VoiceOver: a red warning")
                                 : Text("Caution: \(warning.text)", comment: "VoiceOver: an amber warning"))
@@ -388,8 +391,8 @@ struct RepeatLabel: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .foregroundStyle(.black)
-            .background(Color.justScopeAction, in: Capsule())
+            .foregroundStyle(.themeInk(on: .action))
+            .background(.themeAction, in: Capsule())
     }
 }
 
@@ -403,13 +406,13 @@ struct RecordingLabel: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .foregroundStyle(.white)
-            .background(Color.red, in: Capsule())
+            .foregroundStyle(.themeInk(on: .error))
+            .background(.themeError, in: Capsule())
             .accessibilityLabel("Recording, \(seconds / 60) minutes \(seconds % 60) seconds")
     }
 }
 
-/// Shake meter: green = still, amber = settling, red = shaking.
+/// Shake meter in the theme: Text colour = still, Warning = settling, Error = shaking.
 struct ShakeDot: View {
     let level: ShakeLevel
 
@@ -417,19 +420,19 @@ struct ShakeDot: View {
         Circle()
             .fill(color)
             .frame(width: 14, height: 14)
-            .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1))
+            .overlay(Circle().stroke(.themeBackground.opacity(0.6), lineWidth: 1))
             .padding(6)
-            .background(.black.opacity(0.45), in: Circle())
+            .background(.themeChip, in: Circle())
             .accessibilityElement()
             .accessibilityLabel("Steadiness")
             .accessibilityValue(label)
     }
 
-    private var color: Color {
+    private var color: ThemeStyle {
         switch level {
-        case .still: return .green
-        case .settling: return .orange
-        case .shaking: return .red
+        case .still: return .themeText
+        case .settling: return .themeWarning
+        case .shaking: return .themeError
         }
     }
 
@@ -457,11 +460,11 @@ struct HistogramView: View {
                         p.addRect(CGRect(x: CGFloat(i) * w, y: geo.size.height - h, width: max(w - 0.5, 0.5), height: h))
                     }
                 }
-                .fill(Color.white.opacity(0.85))
-                // The last bin turns red when highlights are blown.
+                .fill(.themeText.opacity(0.85))
+                // The last bin turns the Error colour when highlights are blown.
                 if analysis.clippedFraction > 0.002 {
                     Rectangle()
-                        .fill(Color.red)
+                        .fill(.themeError)
                         .frame(width: max(w, 3), height: geo.size.height)
                         .position(x: geo.size.width - max(w, 3) / 2, y: geo.size.height / 2)
                 }
@@ -470,11 +473,11 @@ struct HistogramView: View {
             if analysis.clippedFraction > 0.002 {
                 Text("Blown \(ShownNumber.fixed(Double(analysis.clippedFraction) * 100, decimals: 1))%", comment: "Share of the picture that is overexposed")
                     .font(.caption2.bold())
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.themeError)
             }
         }
         .padding(6)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+        .background(.themeChip, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -496,20 +499,41 @@ extension View {
     /// Controls are tinted white while it is on: the system's blue under the red multiply came out black, so the ⋯
     /// button (where night mode is switched off) and every tinted control disappeared (operator 2026-12-19: "the
     /// three dots are invisible in nightmode"). White under the filter shows as clear red.
-    func nightMode(_ on: Bool) -> some View {
-        tint(on ? Color.white : nil)
-        .environment(\.nightModeOn, on)
-        .overlay {
-            if on {
-                ZStack {
-                    Color.red.blendMode(.multiply)
-                    Color.black.opacity(0.35)
+    /// Under the filter the screens draw with the Night theme's roles (red on black, Design/Themes.md), so a light
+    /// theme (Daylight) never turns into a bright red screen, and Night's dim text and warnings keep their contrast.
+    func nightMode(_ on: Bool) -> some View { modifier(NightModeFilter(on: on)) }
+}
+
+private struct NightModeFilter: ViewModifier {
+    let on: Bool
+    @Environment(\.justScopeTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .tint(on ? NightFilter.controlTint : nil)
+            .environment(\.nightModeOn, on)
+            .environment(\.justScopeTheme, on ? ThemeCatalog.night : theme)
+            .overlay {
+                if on {
+                    ZStack {
+                        NightFilter.red.blendMode(.multiply)
+                        NightFilter.dim
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
                 }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
             }
-        }
     }
+}
+
+/// The night filter's own colours: the filter itself, not a theme role (the Night theme's roles are what it filters).
+enum NightFilter {
+    /// Multiplied over everything: only red passes.
+    static let red = Color(red: 1, green: 0, blue: 0)
+    /// Then darkened by a third, for dark-adapted eyes.
+    static let dim = Color(red: 0, green: 0, blue: 0).opacity(0.35)
+    /// Controls under the filter: white, which shows as clear red (the system blue came out black, 2026-12-19).
+    static let controlTint = Color(red: 1, green: 1, blue: 1)
 }
 
 /// Covers the camera phone's screen while it is switched off (operator, 2026-12-10: black out the
@@ -611,10 +635,21 @@ private struct NightAwareTint: ViewModifier {
     let color: Color?
     @Environment(\.nightModeOn) private var night
     func body(content: Content) -> some View {
-        content.tint(color ?? (night ? Color.white : nil))
+        content.tint(color ?? (night ? NightFilter.controlTint : nil))
+    }
+}
+
+/// The same with a theme role (On for a control that is on), taken from the theme in use.
+private struct NightAwareRoleTint: ViewModifier {
+    let role: ThemeRoles.Role?
+    @Environment(\.justScopeTheme) private var theme
+    func body(content: Content) -> some View {
+        content.modifier(NightAwareTint(color: role.map { theme.color($0) }))
     }
 }
 
 extension View {
     func nightAwareTint(_ color: Color?) -> some View { modifier(NightAwareTint(color: color)) }
+    /// A control's tint from a theme role when it has one (`loupe ? .on : nil`); otherwise the normal tint.
+    func nightAwareTint(role: ThemeRoles.Role?) -> some View { modifier(NightAwareRoleTint(role: role)) }
 }

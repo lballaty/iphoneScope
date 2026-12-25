@@ -9,6 +9,8 @@
 //              a Mac window. Every text is translatable.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06)
 // Created: 2026-12-15
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): colours from the theme's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -19,7 +21,7 @@ struct ConnectorApprovalView: View {
     var body: some View {
         if let request = center.approval {
             ZStack {
-                Color.black.opacity(0.35).ignoresSafeArea()
+                Rectangle().fill(.themeBackground.opacity(0.5)).ignoresSafeArea()
                 card(request)
                     .frame(maxWidth: 420)
                     .padding(16)
@@ -39,7 +41,7 @@ struct ConnectorApprovalView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("connector.approval.question")
             } icon: {
-                Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+                Image(systemName: "hand.raised.fill").foregroundStyle(.themeWarning)
             }
             Text(verbatim: Self.photoText(r))
                 .font(.subheadline)
@@ -47,7 +49,7 @@ struct ConnectorApprovalView: View {
                 .accessibilityIdentifier("connector.approval.photo")
             Text(verbatim: Self.consequence(r))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
                 .fixedSize(horizontal: false, vertical: true)
             if let deadline = center.approvalDeadline {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -55,7 +57,7 @@ struct ConnectorApprovalView: View {
                     Text("No answer in \(left) s counts as Don't allow.", comment: "Countdown on the assistant approval card.")
                         .font(.footnote)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                 }
             }
             if center.approvalWaiting > 0 {
@@ -89,7 +91,7 @@ struct ConnectorApprovalView: View {
             .accessibilityIdentifier("connector.approval.stop")
         }
         .padding(16)
-        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .background(.themePanel, in: .rect(cornerRadius: 16))
         .shadow(radius: 8)
     }
 

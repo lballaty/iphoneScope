@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe shown and mapped within the photo's rectangle; always-on LayoutLog checks
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): frame round
 //              the photo and a "Loupe 4×" label while the loupe is on (it was taken for the whole picture), label place checked
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): box, frame and label in the theme's On colour (Design/Themes.md)
 //
 
 import CoreGraphics
@@ -124,11 +126,11 @@ struct LoupeMiniMap: View {
         let height = width * 4 / 3
         let m = CGFloat(LoupeArea.magnification)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Color.black.opacity(0.3))
-            Rectangle().stroke(Color.white.opacity(0.6), lineWidth: 1)
+            Rectangle().fill(.themeBackground.opacity(0.3))
+            Rectangle().stroke(.themeText.opacity(0.6), lineWidth: 1)
             Rectangle()
-                .fill(Color.yellow.opacity(0.25))
-                .overlay(Rectangle().stroke(Color.yellow, lineWidth: 1.5))
+                .fill(.themeOn.opacity(0.25))
+                .overlay(Rectangle().stroke(.themeOn, lineWidth: 1.5))
                 .frame(width: width / m, height: height / m)
                 .offset(x: area.x * width - width / m / 2, y: area.y * height - height / m / 2)
         }
@@ -153,7 +155,7 @@ struct LoupeMiniMap: View {
 struct LoupeFrame: View {
     var body: some View {
         Rectangle()
-            .strokeBorder(Color.yellow.opacity(0.9), lineWidth: 3)
+            .strokeBorder(.themeOn.opacity(0.9), lineWidth: 3)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -167,10 +169,10 @@ struct LoupeLabel: View {
     var body: some View {
         Text("Loupe \(Int(LoupeArea.magnification))×")
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(.black)
+            .foregroundStyle(.themeInk(on: .on))
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .background(Color.yellow, in: Capsule())
+            .background(.themeOn, in: Capsule())
             .fixedSize()
             .allowsHitTesting(false)
             .photoOverlay("loupe label", userOpened: true)

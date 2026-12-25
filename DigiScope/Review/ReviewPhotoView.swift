@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-review-hold): press and hold the photo shows its setup details while held (ReviewSetupOverlay);
 //               Compare moved to ReviewSelectViews.swift (2–4 photos)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): colours from the theme's roles (Design/Themes.md); the photo never tinted
 //
 
 import MapKit
@@ -136,7 +138,7 @@ struct ReviewPhotoView: View {
                 .disabled(index >= library.assets.count - 1)
         }
         .padding(.vertical, 4)
-        .background(.bar)
+        .background(.themePanel)
     }
 
     private func bar(_ label: LocalizedStringResource, _ symbol: String, id: String, key: ReviewShortcut,
@@ -191,11 +193,13 @@ struct ReviewImageView: View {
     @State private var full: UIImage?
     @State private var failed = false
     @Environment(\.displayScale) private var scale
+    @Environment(\.justScopeTheme) private var theme
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black
+                // Around the photo: the theme's Background (the photo itself is never tinted).
+                Rectangle().fill(.themeBackground)
                 if fullSize {
                     if let full {
                         ScrollView([.horizontal, .vertical]) {
@@ -207,15 +211,15 @@ struct ReviewImageView: View {
                         .defaultScrollAnchor(.center)
                         .accessibilityIdentifier("review.image.full")
                     } else {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(theme.color(.text))
                     }
                 } else if let fitted {
                     Image(uiImage: fitted).resizable().scaledToFit()
                         .accessibilityIdentifier("review.image.fitted")
                 } else if failed {
-                    Label("The photo couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.white)
+                    Label("The photo couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.themeText)
                 } else {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(theme.color(.text))
                 }
             }
             .task(id: "\(asset.localIdentifier)-\(fullSize)-\(reloadToken)-\(Int(geo.size.width))") {
@@ -260,9 +264,9 @@ struct ReviewSetupOverlay: View {
             row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard))
         }
         .font(.caption)
-        .foregroundStyle(.white)
+        .foregroundStyle(.themeText)
         .padding(10)
-        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
+        .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .combine)
@@ -272,7 +276,7 @@ struct ReviewSetupOverlay: View {
     @ViewBuilder private func row(_ name: LocalizedStringResource, _ value: String?) -> some View {
         if let value, !value.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(name).foregroundStyle(.white.opacity(0.75))
+                Text(name).foregroundStyle(.themeDim)
                 Text(verbatim: value)
             }
         }
@@ -288,7 +292,7 @@ struct ReviewInfoView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 if let info {
                     Section("Photo") {
                         row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard) ?? "–")
@@ -299,7 +303,7 @@ struct ReviewInfoView: View {
                         // The photo's own setup record, as it was written when the photo was taken.
                         if let caption = info.caption { Text(verbatim: caption).font(.callout) }
                         if info.fields.isEmpty {
-                            Text("This photo carries no setup record.").foregroundStyle(.secondary)
+                            Text("This photo carries no setup record.").foregroundStyle(.themeDim)
                         } else {
                             ForEach(info.fields.keys.sorted(), id: \.self) { recordRow($0, info.fields[$0] ?? "") }
                             ForEach(info.framing, id: \.self) { Text(verbatim: $0).font(.callout) }
@@ -314,7 +318,7 @@ struct ReviewInfoView: View {
                             }
                             .frame(height: 180)
                         } else {
-                            Text("This photo carries no location.").foregroundStyle(.secondary)
+                            Text("This photo carries no location.").foregroundStyle(.themeDim)
                         }
                     }
                 } else {

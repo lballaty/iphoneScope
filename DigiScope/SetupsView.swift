@@ -11,6 +11,8 @@
 //              section's scope-aim status, Calibrate aim… (AimCalibrationEditor) and Clear
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
 //              quick choice "Pin or unpin…" (the press-and-hold pin), tap gate after a Settings hold; theme appearance
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles; lists and forms in the theme
 //
 
 import SwiftUI
@@ -105,7 +107,7 @@ struct SetupsButton: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
             if state?.isChanged(timer: timer) == true {
-                Circle().fill(.orange).frame(width: 6, height: 6)
+                Circle().fill(.themeWarning).frame(width: 6, height: 6)
             }
         }
         .font(.caption.bold())
@@ -191,7 +193,7 @@ struct SetupsSheet: View {
                 } else {
                     Text("The camera phone runs an older version of justScope without saved settings. Update it to use framings and configurations.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .padding()
                 }
             }
@@ -263,7 +265,7 @@ struct SetupsSheet: View {
     }
 
     private func list(_ s: SetupsState) -> some View {
-        List {
+        ThemedList {
             Section("In use") {
                 LabeledContent {
                     if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }
@@ -278,7 +280,7 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration, !s.hasConfiguration(config) {
                         Label("Configuration “\(config)” not found", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeWarning)
                     }
                 }
                 LabeledContent("Configuration") {
@@ -288,7 +290,7 @@ struct SetupsSheet: View {
                             Text("changed: \(s.changedItems(timer: timer).map(SetupsState.shownItem).joined(separator: ", "))",
                                  comment: "Settings changed since the configuration was loaded")
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.themeWarning)
                                 .multilineTextAlignment(.trailing)
                         }
                     }
@@ -296,7 +298,7 @@ struct SetupsSheet: View {
                 if let notice = s.notice {
                     // Already in the camera phone's language (CameraModel.setupsProblem).
                     Label { Text(verbatim: notice) } icon: { Image(systemName: "exclamationmark.triangle") }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.themeWarning)
                 }
             }
 
@@ -353,7 +355,7 @@ struct SetupsSheet: View {
                     Toggle("Record location and direction", isOn: Binding(get: { location }, set: { send(.setRecordLocation($0)) }))
                     if location, let status = s.locationStatus, !status.isEmpty {
                         // Already in the camera phone's language (CaptureGeoSource.shownStatusText).
-                        Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: status).font(.caption).foregroundStyle(.themeDim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     // Scope aim (port of Android's, 2026-12-25): calibrated after each mounting, so photos record the
@@ -361,7 +363,7 @@ struct SetupsSheet: View {
                     if let calibrated = s.aimCalibrated {
                         if let aim = s.aimStatus, !aim.isEmpty {
                             // Already in the camera phone's language (CameraModel.aimStatusText).
-                            Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .green : .orange)
+                            Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .themeOn : .themeWarning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         NavigationLink("Calibrate aim…") {
@@ -389,7 +391,7 @@ struct SetupsSheet: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(verbatim: framing.name).foregroundStyle(.primary)
+                        Text(verbatim: framing.name).foregroundStyle(.themeText)
                             .fixedSize(horizontal: false, vertical: true)
                         if framing.name == s.selectedFraming {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -397,12 +399,12 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration {
                         if s.hasConfiguration(config) {
-                            Text(verbatim: config).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: config).font(.caption).foregroundStyle(.themeDim)
                         } else {
-                            Text("“\(config)” not found").font(.caption).foregroundStyle(.orange)
+                            Text("“\(config)” not found").font(.caption).foregroundStyle(.themeWarning)
                         }
                     } else {
-                        Text("No configuration").font(.caption).foregroundStyle(.secondary)
+                        Text("No configuration").font(.caption).foregroundStyle(.themeDim)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -435,19 +437,19 @@ struct SetupsSheet: View {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(verbatim: config.name).foregroundStyle(.primary)
+                        Text(verbatim: config.name).foregroundStyle(.themeText)
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
                             if s.isChanged(timer: timer) {
-                                Text("changed").font(.caption).foregroundStyle(.orange)
+                                Text("changed").font(.caption).foregroundStyle(.themeWarning)
                             }
                         }
                     }
                     // Already in the camera phone's language (CameraConfiguration.shownSummary).
                     Text(verbatim: config.summary)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .lineLimit(3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -462,7 +464,7 @@ struct SetupsSheet: View {
                     send(.pinConfiguration(name: config.name, pinned: !on))
                 }) {
                     Image(systemName: on ? "pin.fill" : "pin")
-                        .foregroundStyle(on ? Color.orange : Color.secondary)
+                        .foregroundStyle(on ? .themeOn : .themeDim)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -514,11 +516,11 @@ struct FramingEditor: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 TextField("Name", text: $framing.name)
                 if let problem = nameProblem {
-                    Text(problem).font(.caption).foregroundStyle(.orange)
+                    Text(problem).font(.caption).foregroundStyle(.themeWarning)
                 }
             }
             Section("Details") {
@@ -586,7 +588,7 @@ struct FieldLabelsEditor: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
                     TextField(SetupLibrary.shownDefaultLabels[i], text: $labels[i])
@@ -637,7 +639,7 @@ struct AimCalibrationEditor: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Picker("How", selection: $method) {
                     Text("On a landmark").tag(Method.landmark)
@@ -661,9 +663,9 @@ struct AimCalibrationEditor: View {
             } footer: {
                 if !valid {
                     if method == .landmark {
-                        Text("Enter a bearing 0–360° and an angle from −90 to 90°.").foregroundStyle(.red)
+                        Text("Enter a bearing 0–360° and an angle from −90 to 90°.").foregroundStyle(.themeError)
                     } else {
-                        Text("Enter an angle from −90 to 90°.").foregroundStyle(.red)
+                        Text("Enter an angle from −90 to 90°.").foregroundStyle(.themeError)
                     }
                 }
             }

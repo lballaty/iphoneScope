@@ -11,6 +11,8 @@
 //               (DigiScope/Review/ReviewCommands.swift); iPhone and iPad unchanged
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): the fixed accent replaced by the theme's Action colour (ThemeStore, ThemeRoot)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): Color.justScopeAction removed (the screens use .themeAction)
 //
 
 import SwiftUI
@@ -68,9 +70,6 @@ struct DigiScopeApp: App {
         }
     }
 }
-
-extension Color {
-    /// The colour of things you can tap: the theme's Action colour (Standard #7CB4FF, 9.8:1 on black and 7.9:1 on the
-    /// dark panel; WCAG asks 4.5:1). Read when a view is drawn.
-    static var justScopeAction: Color { ThemeStore.chosenNow.roles.action.color }
-}
+// The colour of things you can tap is the theme's Action role: `.themeAction` (ThemeStore.swift), taken from the theme
+// in the environment, so the remote's followed theme and Night are honoured (the old static Color.justScopeAction read
+// only this phone's own choice).

@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): holds on the picture, thumbnail, Settings and ⋯ act on the camera phone; follows the
 //               camera phone's theme; ⋯ → Appearance
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -140,14 +142,14 @@ struct RemoteScreen: View {
                     // Connected, but its messages can't be read: the phones run different versions.
                     Text("Connected to \(other), but it runs a different version of justScope.\nUpdate justScope on both devices.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.themeWarning)
                         .padding(.horizontal)
                 }
                 if let other = link.cameraBusyWith {
                     // The camera phone takes one remote at a time and has turned this one away.
                     Text("The camera phone is connected to another remote (\(other)).\nClose justScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.themeWarning)
                         .padding(.horizontal)
                 }
                 if link.unreadablePeer == nil, link.cameraBusyWith == nil, let peer = link.connectingTo {
@@ -161,14 +163,14 @@ struct RemoteScreen: View {
                     Text("Without a shared Wi-Fi network this can take a few seconds.")
                         .font(.footnote)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .padding(.horizontal)
                 } else if link.unreadablePeer == nil {
                     Text(DeviceKind.isPad
                          ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                          : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                         .padding()
                 }
                 Spacer()
@@ -391,7 +393,7 @@ struct RemoteScreen: View {
                     if let localScopeFocus {
                         ScopeFocusStrip(state: localScopeFocus,
                                         done: fullScreen || panelTab != "Focus" ? { link.send(.setScopeFocus(false)) } : nil)
-                            .background(.black.opacity(0.6))
+                            .background(.themeChip)
                             .padding(.bottom, fullScreen ? 96 : 0)
                             .photoOverlay("focus helper", userOpened: true)
                     }
@@ -439,7 +441,8 @@ struct RemoteScreen: View {
                     .font(.caption)
                     .lineLimit(1)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.black.opacity(0.6), in: Capsule())
+                    .foregroundStyle(.themeText)
+                    .background(.themeChip, in: Capsule())
                     .padding(.top, 6)
                     .allowsHitTesting(false)
                     .photoOverlay("message")
@@ -458,14 +461,15 @@ struct RemoteScreen: View {
             if let n = state.countdown {
                 Text("\(n)")
                     .font(.system(size: 100, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.themeText.opacity(0.85))
                     .allowsHitTesting(false)
                     .photoOverlay("countdown", userOpened: true)
             } else if fullScreen, let status = progressText(state) {
                 Text(verbatim: status)
                     .font(.caption)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.black.opacity(0.6), in: Capsule())
+                    .foregroundStyle(.themeText)
+                    .background(.themeChip, in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 30)
                     .allowsHitTesting(false)
@@ -581,7 +585,7 @@ struct RemoteScreen: View {
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(peer.hasPrefix("Simulator") ? .orange : .green)
+                    .foregroundStyle(peer.hasPrefix("Simulator") ? .themeWarning : .themeOn)
             } else {
                 Text("justScope Remote").font(.headline)
             }
@@ -593,7 +597,7 @@ struct RemoteScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .nightAwareTint(loupe ? .yellow : nil)
+            .nightAwareTint(role: loupe ? .on : nil)
             .disabled(link.connectedPeer == nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
@@ -862,7 +866,7 @@ struct RemoteScreen: View {
             Text("\(formatShutter(s.exposureDuration))  ISO \(String(Int(s.iso)))  \(String(Int(s.temperature)))K")
                 .font(.caption)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 0)
@@ -876,7 +880,7 @@ struct RemoteScreen: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .foregroundStyle(on ? .black : .white)
-            .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
+            .foregroundStyle(on ? .themeInk(on: .on) : .themeText)
+            .background(on ? .themeOn : .themeChip, in: RoundedRectangle(cornerRadius: 4))
     }
 }

@@ -71,12 +71,6 @@
     },
     "%@ %@ — needs 4.5" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ %2$@ — needs 4.5"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -87,6 +81,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@ %2$@ – mindestens 4,5 nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ — needs 4.5"
           }
         },
         "pt-PT" : {
@@ -1556,6 +1556,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ação"
+          }
+        }
+      }
+    },
+    "Action on background" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Akce na pozadí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktion auf Hintergrund"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ação no fundo"
           }
         }
       }
@@ -4087,12 +4109,6 @@
     },
     "Configuration “%@” loaded – theme %@" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Configuration “%1$@” loaded – theme %2$@"
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -4103,6 +4119,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Konfiguration „%1$@“ geladen – Design %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Configuration “%1$@” loaded – theme %2$@"
           }
         },
         "pt-PT" : {
@@ -5260,6 +5282,28 @@
         }
       }
     },
+    "Dim text on background" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tlumený text na pozadí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gedämpfter Text auf Hintergrund"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Texto atenuado no fundo"
+          }
+        }
+      }
+    },
     "Dim text on panel" : {
       "localizations" : {
         "cs" : {
@@ -5950,6 +5994,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Erro"
+          }
+        }
+      }
+    },
+    "Error on background" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chyba na pozadí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehler auf Hintergrund"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erro no fundo"
+          }
+        }
+      }
+    },
+    "Error on panel" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chyba na panelu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehler auf Leiste"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erro no painel"
           }
         }
       }
@@ -19597,6 +19685,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Aviso"
+          }
+        }
+      }
+    },
+    "Warning on background" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Varování na pozadí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Warnung auf Hintergrund"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aviso no fundo"
+          }
+        }
+      }
+    },
+    "Warning on panel" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Varování na panelu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Warnung auf Leiste"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aviso no painel"
           }
         }
       }

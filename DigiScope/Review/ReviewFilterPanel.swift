@@ -11,6 +11,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-25
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): panel, chips and range slider in the theme's roles (Design/Themes.md)
 //
 
 import CoreLocation
@@ -37,14 +39,14 @@ struct ReviewFilterPanel: View {
                     .lineLimit(1)
                     .accessibilityIdentifier("review.filter.clear")
                 Button { onClose() } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.themeDim)
                 }
                 .accessibilityLabel(Text("Close"))
                 .accessibilityIdentifier("review.filter.close")
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             Text("Showing \(shown) of \(total)")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.themeDim)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .accessibilityIdentifier("review.filter.count")
@@ -115,7 +117,7 @@ struct ReviewFilterPanel: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
             }
         }
-        .background(Color(.systemBackground))
+        .background(.themePanel)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.filter.panel")
         .onChange(of: here.fix) { _, fix in
@@ -155,7 +157,7 @@ struct ReviewFilterPanel: View {
 
     @ViewBuilder private var setupSection: some View {
         if !facets.sessions.isEmpty {
-            Text("Session").font(.caption).foregroundStyle(.secondary)
+            Text("Session").font(.caption).foregroundStyle(.themeDim)
             ReviewChipFlow {
                 ForEach(facets.sessions, id: \.0) { v, n in
                     chip(verbatim: v, count: n, on: state.sessions.contains(v), id: "session") { state.sessions.toggle(v) }
@@ -163,7 +165,7 @@ struct ReviewFilterPanel: View {
             }
         }
         if !facets.framings.isEmpty {
-            Text("Framing").font(.caption).foregroundStyle(.secondary)
+            Text("Framing").font(.caption).foregroundStyle(.themeDim)
             ReviewChipFlow {
                 ForEach(facets.framings, id: \.0) { v, n in
                     chip(verbatim: v, count: n, on: state.framings.contains(v), id: "framing") { state.framings.toggle(v) }
@@ -171,7 +173,7 @@ struct ReviewFilterPanel: View {
             }
         }
         if !facets.configurations.isEmpty {
-            Text("Configuration").font(.caption).foregroundStyle(.secondary)
+            Text("Configuration").font(.caption).foregroundStyle(.themeDim)
             ReviewChipFlow {
                 ForEach(facets.configurations, id: \.0) { v, n in
                     chip(verbatim: v, count: n, on: state.configurations.contains(v), id: "configuration") { state.configurations.toggle(v) }
@@ -204,15 +206,15 @@ struct ReviewFilterPanel: View {
                 state.location = state.location == .without ? .any : .without
             }
         }
-        Text("Near here").font(.caption).foregroundStyle(.secondary)
+        Text("Near here").font(.caption).foregroundStyle(.themeDim)
         ReviewChipFlow {
             chip("1 km", on: state.nearKm == 1, id: "near.1") { near(1) }
             chip("10 km", on: state.nearKm == 10, id: "near.10") { near(10) }
         }
         if state.nearKm != nil {
             switch here.status {
-            case .locating: Text("Finding where you are…").font(.caption).foregroundStyle(.secondary)
-            case .failed: Text("Your location is not available. Allow location for justScope in Settings.").font(.caption).foregroundStyle(.red)
+            case .locating: Text("Finding where you are…").font(.caption).foregroundStyle(.themeDim)
+            case .failed: Text("Your location is not available. Allow location for justScope in Settings.").font(.caption).foregroundStyle(.themeError)
             case .idle, .found: EmptyView()
             }
         }
@@ -231,7 +233,7 @@ struct ReviewFilterPanel: View {
         Text(facets.scopeAims > 0 && facets.phoneAims > 0
              ? "From the scope's aim on \(facets.scopeAims) photos, the phone camera's on \(facets.phoneAims)"
              : (facets.scopeAims > 0 ? "From the scope's aim (calibrated)" : "From the phone camera's aim"))
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.themeDim)
             .accessibilityIdentifier("review.filter.aimSource")
         ReviewChipFlow {
             ForEach(facets.sectors, id: \.0) { s, n in
@@ -318,13 +320,14 @@ struct ReviewChip: View {
             HStack(spacing: 4) {
                 if on { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
                 label.lineLimit(1)
-                if let count { Text(verbatim: "\(count)").foregroundStyle(on ? Color.white.opacity(0.85) : .secondary) }
+                if let count { Text(verbatim: "\(count)").foregroundStyle(on ? .themeInk(on: .action) : .themeDim) }
             }
             .font(.footnote)
             .padding(.horizontal, 10).padding(.vertical, 6)
             .frame(minHeight: 32)
-            .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
-            .foregroundStyle(on ? Color.white : Color.primary)
+            // Chosen: the Action colour with black or white on it; not chosen: a faint Text-coloured chip, Text on it.
+            .background(Capsule().fill(on ? AnyShapeStyle(.themeAction) : AnyShapeStyle(.themeText.opacity(0.12))))
+            .foregroundStyle(on ? .themeInk(on: .action) : .themeText)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -375,7 +378,7 @@ struct ReviewRangeSlider: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.caption).foregroundStyle(.themeDim)
                 Spacer()
                 Text(verbatim: "\(format(stops[lo])) – \(format(stops[hi]))").font(.caption.monospacedDigit())
             }
@@ -383,8 +386,8 @@ struct ReviewRangeSlider: View {
                 let w = max(geo.size.width - 28, 1)
                 let step = stops.count > 1 ? w / CGFloat(stops.count - 1) : 0
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color(.tertiarySystemFill)).frame(height: 4).padding(.horizontal, 14)
-                    Capsule().fill(Color.accentColor)
+                    Capsule().fill(.themeText.opacity(0.2)).frame(height: 4).padding(.horizontal, 14)
+                    Capsule().fill(.themeAction)
                         .frame(width: CGFloat(hi - lo) * step, height: 4)
                         .offset(x: 14 + CGFloat(lo) * step)
                     thumb(lo, step: step, isLower: true)
@@ -398,7 +401,7 @@ struct ReviewRangeSlider: View {
     }
 
     private func thumb(_ i: Int, step: CGFloat, isLower: Bool) -> some View {
-        Circle().fill(Color.white).shadow(radius: 1.5)
+        Circle().fill(.themeText).shadow(radius: 1.5)
             .frame(width: 26, height: 26)
             .offset(x: 1 + CGFloat(i) * step)
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in

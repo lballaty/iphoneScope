@@ -7,6 +7,8 @@
 //              controls on a phone (fits 320 x 693 pt), beside them on an iPad or a Mac window.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): colours from the theme's roles (Design/Themes.md); the photo never tinted
 //
 
 import CoreImage
@@ -17,6 +19,7 @@ struct ReviewEditView: View {
     @ObservedObject var library: ReviewPhotoLibrary
     let asset: PHAsset
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.justScopeTheme) private var theme
     @State private var start: ReviewPhotoLibrary.EditingStart?
     @State private var source: CIImage?
     @State private var edits = PhotoEdits.none
@@ -33,11 +36,12 @@ struct ReviewEditView: View {
                 let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
                 layout {
                     ZStack {
-                        Color.black
+                        // Around the photo: the theme's Background (the photo itself is never tinted).
+                        Rectangle().fill(.themeBackground)
                         if let preview {
                             Image(uiImage: preview).resizable().scaledToFit().accessibilityIdentifier("edit.preview")
                         } else if problem == nil {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(theme.color(.text))
                         }
                     }
                     .frame(height: wide ? nil : geo.size.height * 0.42)
@@ -60,7 +64,7 @@ struct ReviewEditView: View {
                         .keyboardShortcut("s", modifiers: .command)
                 }
             }
-            .overlay { if busy { ProgressView("Saving…").padding().background(.regularMaterial, in: .rect(cornerRadius: 10)) } }
+            .overlay { if busy { ProgressView("Saving…").padding().foregroundStyle(.themeText).background(.themeChip, in: .rect(cornerRadius: 10)) } }
             .confirmationDialog("Revert to the original? This removes every edit, also those made in Photos.",
                                 isPresented: $confirmRevert, titleVisibility: .visible) {
                 Button("Revert to Original", role: .destructive) { Task { await revert() } }
@@ -72,13 +76,13 @@ struct ReviewEditView: View {
     }
 
     private var controls: some View {
-        Form {
+        ThemedForm {
             if let problem {
-                Text(verbatim: problem).foregroundStyle(.red).accessibilityIdentifier("edit.problem")
+                Text(verbatim: problem).foregroundStyle(.themeError).accessibilityIdentifier("edit.problem")
             }
             if start?.foreignEdits == true {
                 Text("This photo has edits made elsewhere. These settings apply on top of them; Revert removes all edits.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
             Section("Light and colour") {
                 slider("Exposure", "EV", $edits.exposureEV, -3...3, id: "edit.exposure")
@@ -124,7 +128,7 @@ struct ReviewEditView: View {
                 Spacer()
                 // A number in the phone's format and a unit symbol (EV, K, ‰, °), the same in every language.
                 Text(verbatim: "\(ShownNumber.fixed(value.wrappedValue, decimals: step < 0.01 ? 3 : step < 1 ? 2 : 0))\(unit.isEmpty ? "" : " \(unit)")")
-                    .monospacedDigit().foregroundStyle(.secondary)
+                    .monospacedDigit().foregroundStyle(.themeDim)
                     .accessibilityIdentifier("\(id).value")
             }
             .font(.callout)

@@ -9,6 +9,10 @@
 //              (run by Tools/run-mac-checks.sh)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every ready-made theme (Night's dim text now #E0564A) passes all eleven text pairs,
+//               each printed with its ratio; black-or-white ink on On, Action, Warning and Error; text on a chip over a
+//               black and a white picture
 //
 
 import Foundation
@@ -36,26 +40,50 @@ check(ThemeCatalog.daylight.isLight && !s.isLight && !ThemeCatalog.night.isLight
 check(ThemeCatalog.daylight.roles.action.hex == "#0040C0" && ThemeCatalog.daylight.roles.on.hex == "#B85C00", "Daylight action and on as designed")
 check(ThemeCatalog.night.roles.text.hex == "#FF3B30" && ThemeCatalog.night.roles.action.hex == "#FF453A", "Night red on black")
 check(ThemeCatalog.readyMade.map(\.id) == ["standard", "highContrast", "daylight", "night"], "four ready-made, in order")
-for t in [ThemeCatalog.standard, ThemeCatalog.highContrast, ThemeCatalog.daylight] {
+// Every ready-made theme, Night included (dim text #E0564A since 2026-12-25; the first design's #A02018 was 2.7:1),
+// passes every text pair the screens draw, each pair printed with its ratio.
+check(ThemeCatalog.night.roles.dimText.hex == "#E0564A", "Night dim text #E0564A")
+for t in ThemeCatalog.readyMade {
     let bad = ThemeGuard.failures(t.roles)
     check(bad.isEmpty, "\(t.name) passes the guard\(bad.isEmpty ? "" : ": " + bad.map(ThemeGuard.englishRefusal).joined(separator: "; "))")
+    for r in ThemeGuard.results(t.roles) { print("     \(t.name): \(r.pair.english) \(r.ratio):1") }
+    // Text on a filled role (chips, badges, a chosen segment): black or white, whichever reads.
+    for role in [ThemeRoles.Role.on, .action, .warning, .error] {
+        let fill = t.roles[role], ink = ThemeColor.ink(on: fill)
+        let ratio = ThemeColor.contrast(ink, fill)
+        check(ratio >= ThemeGuard.minimum, "\(t.name): \(ink.hex) on \(role.rawValue) \(fill.hex) \((ratio * 10).rounded(.down) / 10):1")
+    }
+    // Chips over the live picture: Text on Panel at ThemeLook.chipOpacity, whatever the picture (black or white).
+    for under in [ThemeColor.black, ThemeColor.white] {
+        let chip = t.roles.panel.blended(alpha: ThemeLook.chipOpacity, over: under)
+        let ratio = ThemeColor.contrast(t.roles.text, chip)
+        check(ratio >= ThemeGuard.minimum, "\(t.name): text on a chip over \(under == .black ? "a black" : "a white") picture \((ratio * 10).rounded(.down) / 10):1")
+    }
 }
-// Night: the design's dim red #A02018 on black is 2.7:1. Recorded, not hidden: the design says Night is not exempt
-// from contrast, so the lead has to decide the dim value (reported 2026-12-25). Every other Night pair passes.
-let nightBad = ThemeGuard.failures(ThemeCatalog.night.roles)
-check(nightBad.map(\.pair) == [.dimTextOnPanel], "Night: only dim text below 4.5 (\(nightBad.map(ThemeGuard.englishRefusal).joined(separator: "; ")))")
+check(ThemeColor.ink(on: ThemeColor("#FFCC00")) == .black && ThemeColor.ink(on: ThemeColor("#0040C0")) == .white, "ink: black on yellow, white on dark blue")
+// Any colour reads with black or white: the worst case is about 4.58:1.
+var worstInk = 21.0
+for v in stride(from: 0, through: 255, by: 3) {
+    let c = ThemeColor(r: Double(v) / 255, g: Double(v) / 255, b: Double(v) / 255)
+    worstInk = min(worstInk, ThemeColor.contrast(ThemeColor.ink(on: c), c))
+}
+check(worstInk >= 4.5, "ink reads on every grey (worst \((worstInk * 100).rounded() / 100):1)")
+check(ThemeColor("#FFFFFF").blended(alpha: 0.5, over: .black).hex == "#808080", "blend: white at 50 % over black")
 
 // Guard
 var low = s.roles
 low.action = ThemeColor("#3A4A66")
 let f = ThemeGuard.failures(low)
-check(f.count == 1 && f[0].pair == .actionOnPanel && !f[0].passes, "guard names the failing pair")
+check(f.map(\.pair) == [.actionOnPanel, .actionOnBackground] && !f[0].passes, "guard names the failing pairs, the design's first")
 check(ThemeGuard.englishRefusal(f[0]).hasPrefix("Action on panel ") && ThemeGuard.englishRefusal(f[0]).hasSuffix(":1 — needs 4.5"), "refusal text: \(ThemeGuard.englishRefusal(f[0]))")
 var edge = s.roles
 edge.dimText = ThemeColor("#777777"); edge.panel = ThemeColor("#FFFFFF"); edge.text = ThemeColor("#000000"); edge.background = ThemeColor("#FFFFFF")
-edge.action = ThemeColor("#0040C0"); edge.on = ThemeColor("#B85C00")
-check(ThemeGuard.failures(edge).map(\.pair) == [.dimTextOnPanel], "4.48:1 is refused (never rounded up to 4.5)")
-check(ThemeGuard.results(s.roles).count == 5, "five pairs checked")
+edge.action = ThemeColor("#0040C0"); edge.on = ThemeColor("#B85C00"); edge.warning = ThemeColor("#A04000"); edge.error = ThemeColor("#C00000")
+check(ThemeGuard.failures(edge).map(\.pair) == [.dimTextOnPanel, .dimTextOnBackground], "4.48:1 is refused (never rounded up to 4.5)")
+check(ThemeGuard.results(s.roles).count == 11, "eleven pairs checked")
+var warn = s.roles
+warn.warning = ThemeColor("#806000")
+check(Set(ThemeGuard.failures(warn).map(\.pair)) == [.warningOnBackground, .warningOnPanel], "an unreadable warning colour is refused on background and panel")
 
 // Library: save, five at most, delete rules
 var lib = ThemeLibrary()

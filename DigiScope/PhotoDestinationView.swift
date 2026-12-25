@@ -9,6 +9,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): no banner in the column above
 //               the photo (it moved the photo): TransferReminder over the control panel, TransferStripLine in the strip
 //               below the photo; fit checks per kind (reminder 2 lines, strip 1 line)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -45,7 +47,7 @@ struct PhotoDestinationSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     FitSegments(title: "Save photos on", selection: Binding(get: { settings.destination },
                                                                             set: { d in set { $0.destination = d } }),
@@ -77,13 +79,13 @@ struct PhotoDestinationSheet: View {
                         Toggle(isOn: Binding(get: { settings.sendRaw }, set: { v in set { $0.sendRaw = v } })) {
                             VStack(alignment: .leading) {
                                 Text("Send RAW too")
-                                Text("About 10 MB more per photo").font(.caption).foregroundStyle(.secondary)
+                                Text("About 10 MB more per photo").font(.caption).foregroundStyle(.themeDim)
                             }
                         }
                         Toggle(isOn: Binding(get: { settings.sendVideo }, set: { v in set { $0.sendVideo = v } })) {
                             VStack(alignment: .leading) {
                                 Text("Send videos too")
-                                Text("Tens of MB per minute").font(.caption).foregroundStyle(.secondary)
+                                Text("Tens of MB per minute").font(.caption).foregroundStyle(.themeDim)
                             }
                         }
                     } header: {
@@ -97,10 +99,10 @@ struct PhotoDestinationSheet: View {
                     if let sending = service.status.sending { Text("Sending \(sending)", comment: "The argument is e.g. photo 1 of 3") }
                     if service.isRemote { LocalAccessLine() }
                     // accessNote and storageWarning are in the camera phone's language already; problem is English on the link.
-                    if let note = service.status.accessNote, !service.isRemote { Text(verbatim: note).foregroundStyle(.orange) }
-                    if let problem = service.status.problem { Text(TransferStatus.shownProblem(problem)).foregroundStyle(.red) }
-                    if let warning = service.status.storageWarning { Text(verbatim: warning).foregroundStyle(.orange) }
-                    if !connected { Text("Not connected to the camera phone").foregroundStyle(.secondary) }
+                    if let note = service.status.accessNote, !service.isRemote { Text(verbatim: note).foregroundStyle(.themeWarning) }
+                    if let problem = service.status.problem { Text(TransferStatus.shownProblem(problem)).foregroundStyle(.themeError) }
+                    if let warning = service.status.storageWarning { Text(verbatim: warning).foregroundStyle(.themeWarning) }
+                    if !connected { Text("Not connected to the camera phone").foregroundStyle(.themeDim) }
                 }
             }
             .navigationTitle("Save photos on")
@@ -135,21 +137,23 @@ struct PhotosPrePromptView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "photo.badge.plus").font(.system(size: 44)).foregroundStyle(Color.justScopeAction)
+            Image(systemName: "photo.badge.plus").font(.system(size: 44)).foregroundStyle(.themeAction)
             Text("Save photos on this \(DeviceKind.isPad ? "iPad" : "iPhone")")
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
             Text("Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. To sort them into albums, iOS also asks for access to the library; with Limited access justScope sees only the photos it saved.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
             Button("Continue") { service.continueFromPrePrompt() }
                 .buttonStyle(.borderedProminent)
             Button("Not now") { service.notNowFromPrePrompt() }
             Text("Until then, photos wait on the camera phone.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
         }
         .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.themePanel)
         // Large too: half of a 693 pt screen (Display Zoom) is tight with larger text.
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled()
@@ -172,7 +176,7 @@ struct LocalAccessLine: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.themeWarning)
         }
     }
 }
@@ -244,8 +248,8 @@ struct TransferReminder: View {
             }
             .font(.caption)
             .padding(8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            .background(Color.justScopeAction.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+            .background(.themeChip, in: RoundedRectangle(cornerRadius: 8))
+            .background(.themeAction.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }
@@ -271,7 +275,7 @@ struct TransferStripLine: View {
                 // strip's fixed height (Build 7 long-language run: "Allow Photos on this iPhone" needed 2 at 215 pt).
                 .lineLimit(2)
                 .minimumScaleFactor(BannerFitCheck.stripScale)
-                .foregroundStyle(level == .problem ? .red : level == .warning ? .orange : .secondary)
+                .foregroundStyle(level == .problem ? .themeError : level == .warning ? .themeWarning : .themeDim)
                 .opacity(width > 0 && width < Self.minWidth ? 0 : 1)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { newWidth in
                     width = newWidth

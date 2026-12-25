@@ -18,6 +18,9 @@
 //               a more compact neighbour; UI-test launches read "<identifier>.fit" for labels that do not fit.
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-review-hold): optional press-and-hold per segment (onHold / canHold; the panel tabs' reset)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the theme's roles: chosen segment in On with black or white on it, others in Text,
+//               the track a faint Text colour
 //
 import SwiftUI
 import UIKit
@@ -62,7 +65,7 @@ struct FitSegments<Value: Hashable>: View {
         }
         .padding(2)
         .frame(height: Self.height)
-        .background(Capsule().fill(Color(.tertiarySystemFill)))
+        .background(Capsule().fill(.themeText.opacity(0.12)))
         .opacity(isEnabled ? 1 : 0.45)
         .overlay {
             if UITestSupport.enabled {
@@ -95,9 +98,12 @@ struct FitSegments<Value: Hashable>: View {
             }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
+                // The chosen segment in the theme's On colour, its label black or white to read on it; the others in
+                // Text (Design/Themes.md: On is "on / locked / selected … chosen segment").
+                .foregroundStyle(selected ? .themeInk(on: .on) : .themeText)
                 .background {
                     if selected {
-                        Capsule().fill(Color(.systemGray3)).shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+                        Capsule().fill(.themeOn)
                     }
                 }
         }

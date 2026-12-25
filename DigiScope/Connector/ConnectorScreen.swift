@@ -12,6 +12,8 @@
 //              literals and String(localized:)); snippets, tool names and assistants' names are shown verbatim.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06)
 // Created: 2026-12-15
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): colours from the theme's roles (Design/Themes.md)
 //
 
 import SwiftUI
@@ -61,7 +63,7 @@ struct ConnectorScreen: View {
     @State private var copied: String?
 
     var body: some View {
-        List {
+        ThemedList {
             statusSection
             setupSection
             recentSection
@@ -79,7 +81,7 @@ struct ConnectorScreen: View {
             // stateText, setup.steps and decisionText are translated where they are made (String(localized:)).
             Label { Text(verbatim: stateText).fixedSize(horizontal: false, vertical: true) } icon: {
                 Image(systemName: center.state == .listening ? "dot.radiowaves.left.and.right" : "pause.circle")
-                    .foregroundStyle(center.state == .listening ? .green : .secondary)
+                    .foregroundStyle(center.state == .listening ? .themeOn : .themeDim)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("connector.state")
@@ -91,7 +93,7 @@ struct ConnectorScreen: View {
 
             if center.stopped {
                 Text("Stopped: every assistant request is refused until you resume.", comment: "Shown on the assistants screen after Stop was pressed.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.themeError)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("connector.stoppedNote")
                 Button {
@@ -150,7 +152,7 @@ struct ConnectorScreen: View {
                 Text("This build doesn't contain the helper yet. It comes with the signed Mac app; until then these steps won't connect.",
                      comment: "Note on the assistants screen when the helper program is missing.")
                     .font(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.themeWarning)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("connector.noHelper")
             }
@@ -165,7 +167,7 @@ struct ConnectorScreen: View {
                             .textSelection(.enabled)
                             .padding(6)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.secondary.opacity(0.12), in: .rect(cornerRadius: 6))
+                            .background(.themeText.opacity(0.12), in: .rect(cornerRadius: 6))
                             .accessibilityIdentifier("connector.snippet.\(setup.id)")
                         Button {
                             UIPasteboard.general.string = setup.snippet
@@ -200,7 +202,7 @@ struct ConnectorScreen: View {
         Section {
             if center.recent.isEmpty {
                 Text("No requests yet.", comment: "Assistants screen: no assistant has asked anything yet.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .accessibilityIdentifier("connector.recent.empty")
             } else {
                 ForEach(Array(center.recent.enumerated()), id: \.offset) { index, r in
@@ -208,12 +210,12 @@ struct ConnectorScreen: View {
                         HStack {
                             Text(verbatim: r.tool).font(.callout.monospaced())
                             Spacer(minLength: 4)
-                            Text(r.time, style: .time).font(.caption).foregroundStyle(.secondary) // l10n-exempt: a clock time, formatted by the system in the phone's language
+                            Text(r.time, style: .time).font(.caption).foregroundStyle(.themeDim) // l10n-exempt: a clock time, formatted by the system in the phone's language
                         }
                         HStack {
                             Text(verbatim: r.client).font(.caption)
-                            Text(verbatim: "·").font(.caption).foregroundStyle(.secondary)
-                            Text(verbatim: Self.decisionText(r)).font(.caption).foregroundStyle(Self.isRefused(r) ? .red : .secondary)
+                            Text(verbatim: "·").font(.caption).foregroundStyle(.themeDim)
+                            Text(verbatim: Self.decisionText(r)).font(.caption).foregroundStyle(Self.isRefused(r) ? .themeError : .themeDim)
                         }
                     }
                     .accessibilityElement(children: .combine)

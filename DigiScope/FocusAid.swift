@@ -10,6 +10,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): the reading logged on request
 //               (RemoteCommand.logFocusReading), or "no reading" without a loupe
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the badge on the theme's chip, On at its best (Design/Themes.md)
 //
 
 import CoreImage
@@ -125,8 +127,8 @@ struct FocusAidBadge: View {
             }
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .foregroundStyle(reading.atBest ? Color.green : Color.white)
-            .background(.black.opacity(0.7), in: Capsule())
+            .foregroundStyle(reading.atBest ? .themeOn : .themeText)
+            .background(.themeChip, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Focus aid")

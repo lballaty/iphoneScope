@@ -9,6 +9,8 @@
 //              (the remote sends the choice to the camera phone, whose theme both follow).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the sheet and editor in the theme in use; the guard's six added pairs named
 //
 
 import SwiftUI
@@ -51,6 +53,12 @@ extension ThemeGuard.Pair {
         case .actionOnPanel: return "Action on panel"
         case .onOnPanel: return "On on panel"
         case .dimTextOnPanel: return "Dim text on panel"
+        case .dimTextOnBackground: return "Dim text on background"
+        case .actionOnBackground: return "Action on background"
+        case .warningOnBackground: return "Warning on background"
+        case .warningOnPanel: return "Warning on panel"
+        case .errorOnBackground: return "Error on background"
+        case .errorOnPanel: return "Error on panel"
         }
     }
 }
@@ -69,6 +77,7 @@ struct AppearanceSheet: View {
     let choose: (ThemeDefinition) -> Void
     @ObservedObject private var store = ThemeStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.justScopeTheme) private var theme
     @State private var editing: ThemeDefinition?
     @State private var deleting: ThemeDefinition?
     @State private var notice: LocalizedStringResource?
@@ -77,7 +86,7 @@ struct AppearanceSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 Section {
                     ForEach(store.library.all) { t in row(t) }
                 } footer: {
@@ -91,7 +100,7 @@ struct AppearanceSheet: View {
                     Text("Up to \(ThemeCatalog.maxCustom) of your own. A new theme starts as a copy of the one in use.")
                 }
                 if let notice {
-                    Section { Text(notice).foregroundStyle(.orange) }
+                    Section { Text(notice).foregroundStyle(.themeWarning) }
                 }
             }
             .navigationTitle(Text("Appearance"))
@@ -131,7 +140,7 @@ struct AppearanceSheet: View {
         } label: {
             HStack(spacing: 10) {
                 ThemeSwatches(theme: t)
-                Text(verbatim: t.shownName).foregroundStyle(.primary)
+                Text(verbatim: t.shownName).foregroundStyle(.themeText)
                 Spacer(minLength: 4)
                 if t.id == inUseID {
                     Image(systemName: "checkmark").font(.body.weight(.semibold)).accessibilityLabel(Text("In use"))
@@ -153,7 +162,7 @@ struct AppearanceSheet: View {
         }
         .swipeActions(edge: .trailing) {
             if !t.isReadyMade {
-                Button("Change…") { editing = t }.tint(.gray)
+                Button("Change…") { editing = t }.tint(theme.color(.action))
             }
         }
     }
@@ -179,7 +188,7 @@ struct ThemeSwatches: View {
             ForEach([ThemeRoles.Role.background, .panel, .action, .on], id: \.self) { r in
                 RoundedRectangle(cornerRadius: 3).fill(theme.roles[r].color)
                     .frame(width: 12, height: 22)
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(.gray.opacity(0.6), lineWidth: 0.5))
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(.themeDim.opacity(0.6), lineWidth: 0.5))
             }
         }
         .accessibilityHidden(true)
@@ -197,7 +206,7 @@ struct ThemeEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("Name", text: $theme.name).accessibilityIdentifier("theme.name")
                     Picker("Text size", selection: $theme.textSize) {
@@ -215,7 +224,7 @@ struct ThemeEditor: View {
                     ForEach(ThemeGuard.results(theme.roles), id: \.pair) { r in
                         HStack {
                             Image(systemName: r.passes ? "checkmark.circle" : "xmark.octagon")
-                                .foregroundStyle(r.passes ? Color.green : Color.red)
+                                .foregroundStyle(r.passes ? .themeText : .themeError)
                                 .accessibilityHidden(true)
                             Text(r.pair.shownName)
                             Spacer(minLength: 4)
@@ -230,7 +239,7 @@ struct ThemeEditor: View {
                     Text("Each pair needs a contrast of at least 4.5:1 to save.")
                 }
                 if let problem {
-                    Section { Text(problem).foregroundStyle(.red).accessibilityIdentifier("theme.refused") }
+                    Section { Text(problem).foregroundStyle(.themeError).accessibilityIdentifier("theme.refused") }
                 }
             }
             .navigationTitle(isNew ? Text("New theme") : Text("Change theme"))
@@ -256,7 +265,7 @@ struct ThemeEditor: View {
                 HStack {
                     Text(role.shownName)
                     Spacer(minLength: 4)
-                    Text(verbatim: theme.roles[role].hex).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(verbatim: theme.roles[role].hex).font(.caption.monospaced()).foregroundStyle(.themeDim)
                 }
             }
             HStack(spacing: 8) {
@@ -266,7 +275,7 @@ struct ThemeEditor: View {
                         problem = nil
                     } label: {
                         Circle().fill(ThemeColor(hex).color).frame(width: 26, height: 26)
-                            .overlay(Circle().stroke(theme.roles[role].hex == hex ? Color.primary : Color.gray.opacity(0.5),
+                            .overlay(Circle().stroke(theme.roles[role].hex == hex ? .themeText : .themeDim,
                                                      lineWidth: theme.roles[role].hex == hex ? 2.5 : 0.5))
                             .frame(minWidth: 44, minHeight: 36)
                     }
@@ -303,7 +312,7 @@ struct ThemePreview: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("Focus").font(.subheadline.weight(.semibold)).foregroundStyle(r.text.color)
-                Text(verbatim: "AF LOCK").font(.caption.weight(.bold)).foregroundStyle(Color.black)
+                Text(verbatim: "AF LOCK").font(.caption.weight(.bold)).foregroundStyle(ThemeColor.ink(on: r.on).color)
                     .padding(.horizontal, 6).padding(.vertical, 2).background(r.on.color, in: RoundedRectangle(cornerRadius: 4))
                 Spacer(minLength: 4)
                 Text("Auto").font(.subheadline.weight(.semibold)).foregroundStyle(r.action.color)

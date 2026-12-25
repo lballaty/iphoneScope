@@ -20,6 +20,8 @@
 //               above sheets and the screen-off cover (UITestBridgeModel), so steps after the Repeat sheet can run
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): shown.aeafLock and shown.pinned for the press-and-hold tests
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the diagnostics test strip on the theme's chip
 //
 
 import SwiftUI
@@ -235,8 +237,8 @@ private struct UITestBridgeStrip: View {
                 .accessibilityIdentifier("diag.state")
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .background(.black.opacity(0.85), in: Capsule())
+        .foregroundStyle(.themeText)
+        .background(.themeChip, in: Capsule())
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

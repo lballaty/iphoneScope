@@ -8,6 +8,9 @@
 //              to the screens is ThemeStore.swift; the Appearance screen is AppearanceView.swift.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): Night dim text #E0564A; the guard covers every text pair the screens draw (eleven);
+//               ink on a filled role (black or white); chips over the picture (ThemeLook.chipOpacity)
 //
 
 import Foundation
@@ -48,6 +51,30 @@ struct ThemeColor: Codable, Equatable, Hashable {
         let la = a.luminance, lb = b.luminance
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
+
+    static let black = ThemeColor("#000000")
+    static let white = ThemeColor("#FFFFFF")
+
+    /// The text drawn on a filled role colour (the "AF LOCK" chip on On, a chosen chip on Action, a warning badge on
+    /// Warning): black or white, whichever reads better. Any colour reaches at least 4.58:1 with one of them.
+    static func ink(on fill: ThemeColor) -> ThemeColor {
+        contrast(black, fill) >= contrast(white, fill) ? black : white
+    }
+
+    /// `self` drawn at `alpha` over `under` (sRGB blend, as the screen draws it).
+    func blended(alpha: Double, over under: ThemeColor) -> ThemeColor {
+        let a = rgb, u = under.rgb
+        return ThemeColor(r: a.r * alpha + u.r * (1 - alpha), g: a.g * alpha + u.g * (1 - alpha),
+                          b: a.b * alpha + u.b * (1 - alpha))
+    }
+}
+
+/// How the screens draw the roles where it matters for reading (ThemeStore.swift draws, ThemesCheck checks).
+enum ThemeLook {
+    /// Chips, labels and badges over the live picture or a photo: the Panel colour at this opacity, with Text on it,
+    /// so the picture shows through a little but the text reads whatever the picture is (checked over black and white:
+    /// at 0.8 Night's red text on a chip over a white sky was 3.5:1, at 0.9 it is 4.9:1).
+    static let chipOpacity = 0.9
 }
 
 /// What a theme sets (Design/Themes.md, "Roles").
@@ -142,12 +169,13 @@ enum ThemeCatalog {
                           dimText: ThemeColor("#3A3A3C"), action: ThemeColor("#0040C0"), on: ThemeColor("#B85C00"),
                           warning: ThemeColor("#A04000"), error: ThemeColor("#C00000")),
         textSize: 100)
-    /// Red on black. On the screens it is drawn by the red night filter (Overlays.swift .nightMode), which tints the
-    /// controls and the screen only, never the saved photos. Panel: black (the design names none).
+    /// Red on black. On the screens these are the roles under the red night filter (Overlays.swift .nightMode), which
+    /// tints the controls and the screen only, never the saved photos. Panel: black (the design names none). Dim text
+    /// #E0564A (5.5:1 on black; the first design's #A02018 was 2.7:1, lead's decision 2026-12-25).
     static let night = ThemeDefinition(
         id: nightID, name: "Night",
         roles: ThemeRoles(background: ThemeColor("#000000"), panel: ThemeColor("#000000"), text: ThemeColor("#FF3B30"),
-                          dimText: ThemeColor("#A02018"), action: ThemeColor("#FF453A"), on: ThemeColor("#FF6A50"),
+                          dimText: ThemeColor("#E0564A"), action: ThemeColor("#FF453A"), on: ThemeColor("#FF6A50"),
                           warning: ThemeColor("#FF453A"), error: ThemeColor("#FF453A")),
         textSize: 100)
 
@@ -156,12 +184,16 @@ enum ThemeCatalog {
     static func readyMade(id: String) -> ThemeDefinition? { readyMade.first { $0.id == id } }
 }
 
-/// The readability guard: every pair the design names must reach 4.5:1 (WCAG AA).
+/// The readability guard: every pair the screens draw as text must reach 4.5:1 (WCAG AA). The design's five pairs, and
+/// (since every screen follows the theme, 2026-12-25) the others the screens use: dim text, action, warning and error
+/// on the background (sheet footers, the remote, the review grid) and warning and error on panels. On is drawn as
+/// text only on panels; elsewhere it is a fill with black or white text (ThemeColor.ink) or a frame.
 enum ThemeGuard {
     static let minimum = 4.5
 
     enum Pair: String, CaseIterable, Codable {
         case textOnBackground, textOnPanel, actionOnPanel, onOnPanel, dimTextOnPanel
+        case dimTextOnBackground, actionOnBackground, warningOnBackground, warningOnPanel, errorOnBackground, errorOnPanel
 
         var roles: (ThemeRoles.Role, ThemeRoles.Role) {
             switch self {
@@ -170,6 +202,12 @@ enum ThemeGuard {
             case .actionOnPanel: return (.action, .panel)
             case .onOnPanel: return (.on, .panel)
             case .dimTextOnPanel: return (.dimText, .panel)
+            case .dimTextOnBackground: return (.dimText, .background)
+            case .actionOnBackground: return (.action, .background)
+            case .warningOnBackground: return (.warning, .background)
+            case .warningOnPanel: return (.warning, .panel)
+            case .errorOnBackground: return (.error, .background)
+            case .errorOnPanel: return (.error, .panel)
             }
         }
 
@@ -181,6 +219,12 @@ enum ThemeGuard {
             case .actionOnPanel: return "Action on panel"
             case .onOnPanel: return "On on panel"
             case .dimTextOnPanel: return "Dim text on panel"
+            case .dimTextOnBackground: return "Dim text on background"
+            case .actionOnBackground: return "Action on background"
+            case .warningOnBackground: return "Warning on background"
+            case .warningOnPanel: return "Warning on panel"
+            case .errorOnBackground: return "Error on background"
+            case .errorOnPanel: return "Error on panel"
             }
         }
     }

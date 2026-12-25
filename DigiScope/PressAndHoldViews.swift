@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-25
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
 //               the AE/AF LOCK label (part 2: live picture, last photo, Settings, quick choice, ⋯)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): lock label text black or white on On; hint on the theme's chip
 //
 
 import SwiftUI
@@ -141,15 +143,13 @@ extension View {
 /// Apple's Camera app; VoiceOver reads it in words.
 struct AEAFLockLabel: View {
     let text: String
-    /// The theme's "On" colour (Standard: yellow #FFCC00; Design/Themes.md).
-    @Environment(\.justScopeTheme) private var theme
-
     var body: some View {
+        // The theme's "On" colour (Standard: yellow #FFCC00; Design/Themes.md), black or white text on it.
         Text(verbatim: text)
             .font(.caption.weight(.bold))
-            .foregroundStyle(Color.black)
+            .foregroundStyle(.themeInk(on: .on))
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(theme.roles.on.color, in: RoundedRectangle(cornerRadius: 4))
+            .background(.themeOn, in: RoundedRectangle(cornerRadius: 4))
             .accessibilityLabel(Text("Focus and exposure locked"))
             .accessibilityIdentifier("hold.aeafLock")
     }
@@ -174,7 +174,7 @@ struct HoldHintModifier: ViewModifier {
                         .accessibilityIdentifier("hold.hint.dismiss")
                     }
                     .padding(.leading, 12).padding(.vertical, 4).padding(.trailing, 4)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .background(.themeChip, in: RoundedRectangle(cornerRadius: 10))
                     .padding(.horizontal, 8).padding(.top, 4)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("hold.hint")

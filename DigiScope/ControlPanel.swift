@@ -24,6 +24,9 @@
 //               holds act on the camera phone; one-time hints and a short message
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): hold on the last-photo slot (onHoldLastPhoto)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): every colour from the theme's roles (Design/Themes.md): dim text, On for on/locked,
+//               the shutter in Text/Error, full-screen buttons on chips; the Repeat sheet in the theme
 //
 
 import SwiftUI
@@ -113,7 +116,8 @@ struct ControlPanel: View {
                         Text(holdMessage)
                             .font(.footnote.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(.regularMaterial, in: Capsule())
+                            .foregroundStyle(.themeText)
+                            .background(.themeChip, in: Capsule())
                             .offset(y: -34)
                             .accessibilityIdentifier("hold.message")
                             .allowsHitTesting(false)
@@ -256,7 +260,7 @@ struct ControlPanel: View {
                 }
                 // A setting inside is not at its default: never forgotten because it is hidden.
                 if hiddenChange != nil {
-                    Circle().fill(Color.yellow).frame(width: 6, height: 6)
+                    Circle().fill(.themeOn).frame(width: 6, height: 6)
                 }
             }
         }
@@ -442,7 +446,7 @@ struct ControlPanel: View {
     private var focusMore: some View {
         if let tap = state.tapAction {
             VStack(alignment: .leading, spacing: 6) {
-                Text("A tap on the picture sets").font(.caption).foregroundStyle(.secondary)
+                Text("A tap on the picture sets").font(.caption).foregroundStyle(.themeDim)
                 FitSegments(title: "Tap sets", selection: ControlProbe.binding("Tap", scope: probeScope,
                                                                                Binding(get: { tap }, set: { send(.setTapAction($0)) })),
                             segments: [FitSegment(value: TapAction.focusAndExposure, label: "Focus + expo"),
@@ -453,7 +457,7 @@ struct ControlPanel: View {
         }
         Text("Peaking outlines the sharpest edges in red, on this screen only; photos are not changed.")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.themeDim)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -480,7 +484,7 @@ struct ControlPanel: View {
                         .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
-                .nightAwareTint(peaking ? .red : nil)
+                .nightAwareTint(role: peaking ? .on : nil)
                 .fixedSize()
                 .accessibilityIdentifier("peakingButton")
                 .accessibilityValue(peaking ? "on" : "off")
@@ -549,7 +553,7 @@ struct ControlPanel: View {
                     }
                     .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .accessibilityElement(children: .combine)
@@ -563,7 +567,7 @@ struct ControlPanel: View {
                     Button(action: ControlProbe.action("AE lock", scope: probeScope) { send(.toggleExposureLock) }) {
                         Text("\(Image(systemName: state.isExposureLocked ? "lock.fill" : "lock.open")) AE")
                     }
-                    .nightAwareTint(state.isExposureLocked ? .yellow : nil)
+                    .nightAwareTint(role: state.isExposureLocked ? .on : nil)
                     .accessibilityLabel(state.isExposureLocked ? "Unlock AE" : "Lock AE")
                 }
             }
@@ -589,7 +593,7 @@ struct ControlPanel: View {
                 // Hidden for a camera phone on an older build, which can't take the setting.
                 if let fast = state.fastShooting {
                     HStack {
-                        Text("Slowest").font(.caption).foregroundStyle(.secondary)
+                        Text("Slowest").font(.caption).foregroundStyle(.themeDim)
                             .lineLimit(1).minimumScaleFactor(0.7)
                         FitSegments(title: "Slowest auto shutter", selection: Binding(
                             get: { ShutterLimit.choices.firstIndex { $0 == fast.shutterLimit } ?? 0 },
@@ -650,7 +654,7 @@ struct ControlPanel: View {
                 Text("Detail \(p.detail) · Contrast \(p.contrast > 0 ? "+" : "")\(p.contrast) · Shadows \(p.shadows) · Highlights \(p.highlights)")
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 moreButton
             }
@@ -696,7 +700,7 @@ struct ControlPanel: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 moreButton
             }
@@ -715,7 +719,7 @@ struct ControlPanel: View {
         let manual = state.whiteBalance == .manual
         return VStack(alignment: .leading, spacing: 8) {
             Text(manual ? "White balance (Manual)" : "White balance: choose Manual to set these")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.themeDim)
             ValueSlider(title: "Temp", value: Double(state.temperature), range: 2500...10000,
                         label: { "\(ShownNumber.fixed($0, decimals: 0))K" }) {
                 send(.setWhiteBalance(temperature: Float($0), tint: state.tint))
@@ -727,7 +731,7 @@ struct ControlPanel: View {
             }
             .disabled(!manual)
             Text("Picture adjustments (saved photos, and the Enhanced live view)")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.themeDim)
                 .padding(.top, 4)
             stepSlider("Detail", p.detail, PictureSettings.detailRange, signed: false) { v in update { $0.detail = v } }
             ValueSlider(title: "Edge protection", value: Double(p.edgeProtectionStrength),
@@ -793,7 +797,7 @@ struct ControlPanel: View {
                     Spacer(minLength: 4)
                     if let ring = state.eyepieceRing {
                         if let hint = Self.ringHint(ring) {
-                            Text(hint).font(.caption2).foregroundStyle(.secondary)
+                            Text(hint).font(.caption2).foregroundStyle(.themeDim)
                                 .lineLimit(2).minimumScaleFactor(0.7)
                         }
                     }
@@ -937,7 +941,7 @@ struct ControlPanel: View {
             .disabled(state.isRecording)
             Text(shootNote)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.themeDim)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .alert("RAW unavailable", isPresented: Binding(get: { rawNotice != nil }, set: { if !$0 { rawNotice = nil } }),
@@ -1030,13 +1034,13 @@ struct ControlPanel: View {
                     .lineLimit(1)
                     .fixedSize()
                     .frame(minWidth: 60, alignment: .leading)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.themeText)
                 Text(state.captureMode == .video ? "Not in Video mode" : state.repeatSettings.shownSummary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.themeDim)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.themeDim)
             }
             .contentShape(Rectangle())
         }
@@ -1139,7 +1143,7 @@ struct ControlPanel: View {
                             .scaledToFill()
                             .frame(width: 44, height: 44)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.6), lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.themeText.opacity(0.6), lineWidth: 1))
                     }
                     .accessibilityLabel("Last photo")
                     .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
@@ -1153,7 +1157,7 @@ struct ControlPanel: View {
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.title2)
                             .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                            .background(.themeText.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                     }
                     .accessibilityLabel("Review photos")
                     .accessibilityIdentifier("shutter.review")
@@ -1202,11 +1206,12 @@ struct ShutterButton: View {
     var body: some View {
         Button(action: ControlProbe.action("Shutter", enabled: !blocked, tapped)) {
             ZStack {
-                Circle().strokeBorder(.white, lineWidth: 4)
+                // The theme's Text colour (white on the dark themes, black on Daylight's white panel); red is Error.
+                Circle().strokeBorder(.themeText, lineWidth: 4)
                 if (state.isRecording || stoppable) && !pending {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.red).frame(width: 26, height: 26)
+                    RoundedRectangle(cornerRadius: 6).fill(.themeError).frame(width: 26, height: 26)
                 } else {
-                    Circle().fill(blocked ? Color.gray : (state.captureMode == .video ? Color.red : Color.white))
+                    Circle().fill(blocked ? .themeDim : (state.captureMode == .video ? .themeError : .themeText))
                         .padding(6)
                 }
                 Group {
@@ -1218,7 +1223,7 @@ struct ShutterButton: View {
                         Text("\(shot)").font(.title2.bold())
                     }
                 }
-                .foregroundStyle(.black)
+                .foregroundStyle(.themeInk(on: .text))
             }
             .frame(width: 64, height: 64)
             // Photos still being saved behind the shutter (the shutter stays usable).
@@ -1226,9 +1231,9 @@ struct ShutterButton: View {
                 if let saving = state.pendingSaves, saving > 0 {
                     Text("\(saving)")
                         .font(.caption2.bold())
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.themeInk(on: .on))
                         .padding(4)
-                        .background(Circle().fill(Color.yellow))
+                        .background(Circle().fill(.themeOn))
                         .offset(x: 6, y: -6)
                         .accessibilityLabel("\(saving) saving")
                 }
@@ -1321,7 +1326,7 @@ struct RepeatPanel: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Toggle("Repeat", isOn: ControlProbe.binding("Repeat on", enabled: !locked,
                                                                 Binding(get: { settings.enabled },
@@ -1449,14 +1454,14 @@ struct FullScreenControls: View {
             Button(action: onExit) {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
+                    .background(.themeChip, in: Circle())
             }
             .accessibilityLabel("Leave full screen")
             Button { loupe.toggle() } label: {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
-                    .foregroundStyle(loupe ? Color.yellow : Color.white)
+                    .foregroundStyle(loupe ? .themeOn : .themeText)
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
+                    .background(.themeChip, in: Circle())
             }
             .accessibilityLabel("Loupe")
             if let onToggleEnhanced, !state.picture.isNeutral {
@@ -1464,9 +1469,9 @@ struct FullScreenControls: View {
             }
             Button { peaking.toggle() } label: {
                 Image(systemName: peaking ? "scope" : "circle.dashed")
-                    .foregroundStyle(peaking ? Color.red : Color.white)
+                    .foregroundStyle(peaking ? .themeOn : .themeText)
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
+                    .background(.themeChip, in: Circle())
             }
             .accessibilityLabel("Peaking")
             .accessibilityValue(peaking ? "on" : "off")
@@ -1475,7 +1480,7 @@ struct FullScreenControls: View {
             ShutterButton(state: state, action: onShutter)
         }
         .font(.title3)
-        .foregroundStyle(.white)
+        .foregroundStyle(.themeText)
         .padding(.horizontal, 14)
         .padding(.bottom, 12)
     }
@@ -1500,14 +1505,14 @@ struct EnhancedViewChip: View {
             Image(systemName: "wand.and.stars")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 28, height: 28)
-                .foregroundStyle(paused ? Color.gray : (showing ? Color.black : Color.yellow))
-                .background(Circle().fill(showing ? Color.yellow : Color.black.opacity(0.35)))
-                .overlay(Circle().stroke(paused ? Color.gray : Color.yellow, lineWidth: showing ? 0 : 1.2))
+                .foregroundStyle(paused ? .themeDim : (showing ? .themeInk(on: .on) : .themeOn))
+                .background(Circle().fill(showing ? .themeOn : .themeChip))
+                .overlay(Circle().stroke(paused ? .themeDim : .themeOn, lineWidth: showing ? 0 : 1.2))
                 .overlay(alignment: .bottomTrailing) {
                     if paused {
                         Image(systemName: "thermometer.sun.fill")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeWarning)
                             .offset(x: 3, y: 3)
                     }
                 }

@@ -3,6 +3,8 @@
 // Description: Below-photo scope focus readout and feedback on the phone operating it.
 // Author: Libor Ballaty, with Codex (iphonescope worker-b3rawcheck)
 // Created: 2026-12-12
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               themes-everywhere): the meter in the theme's roles (Design/Themes.md)
 //
 
 import AVFoundation
@@ -22,10 +24,10 @@ struct ScopeFocusStrip: View {
                     // Leave room above the held best so a new high is visible before it has held.
                     let reference = max(reading.score, reading.best * 1.15, 0.001)
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.secondary.opacity(0.25))
-                        Capsule().fill(.yellow).frame(width: width * reading.score / reference)
+                        Capsule().fill(.themeDim.opacity(0.25))
+                        Capsule().fill(.themeOn).frame(width: width * reading.score / reference)
                         if reading.best > 0 {
-                            Rectangle().fill(.primary).frame(width: 2)
+                            Rectangle().fill(.themeText).frame(width: 2)
                                 .offset(x: (width - 2) * reading.best / reference)
                         }
                     }
