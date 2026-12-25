@@ -25,6 +25,9 @@
 //               strip sits at the bottom left, placed again after a rotation
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): the strip's readout carries local.capturesStarted/Ended and local.thermal
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix2): diag.set text field sets a slider through its own drag path ("<title>=<position>"),
+//               logged as "ui test step <ID> slider … set to …"; the strip window is 140 pt wide for it
 //
 
 import SwiftUI
@@ -190,6 +193,46 @@ final class UITestBridgeModel: ObservableObject {
 
     var id: String { "\(prefix)\(step)" }
 
+    /// Sliders on screen, by English title: their range and their own drag path (ValueSlider registers them). The UI
+    /// tests set a slider's value through it (diag.set), not with a finger: iOS 26's sliders throw the thumb on past
+    /// the finger, and neither corrected drags nor XCUITest's adjust settled on a value (camera-only runs 2026-12-25
+    /// 15:44 and 16:42: Focus asked 0.4 ended 0.149 after 4 adjusts, EV +1 ended at 0.0).
+    struct SliderPath {
+        var range: ClosedRange<Double>
+        var drag: (Double) -> Void
+        var end: () -> Void
+    }
+    private(set) var sliders: [String: SliderPath] = [:]
+    /// What the test typed into diag.set: "<slider title>=<position 0...1>".
+    @Published var command = ""
+
+    func registerSlider(_ name: String, range: ClosedRange<Double>, drag: @escaping (Double) -> Void, end: @escaping () -> Void) {
+        sliders[name] = SliderPath(range: range, drag: drag, end: end)
+    }
+
+    func forgetSlider(_ name: String) { sliders[name] = nil }
+
+    /// Runs diag.set's command through the slider's own drag path (drag to the value, then end), logs what was set,
+    /// and gives the keyboard and key status back to the app's own window.
+    func applyCommand() {
+        let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        command = ""
+        let parts = text.split(separator: "=", maxSplits: 1).map(String.init)
+        if parts.count == 2, let position = Double(parts[1]), let s = sliders[parts[0]] {
+            let p = min(max(position, 0), 1)
+            let v = s.range.lowerBound + p * (s.range.upperBound - s.range.lowerBound)
+            s.drag(v)
+            s.end()
+            CaptureDiagnostics.mark(String(format: "ui test step %@ slider %@ set to %.4f of its travel (value %.4g)", id, parts[0], p, v))
+        } else {
+            CaptureDiagnostics.mark("ui test step \(id) slider set FAIL – \"\(text)\" (on screen: \(sliders.keys.sorted().joined(separator: ", ")))",
+                                    level: .error)
+        }
+        if let w = window, let scene = w.windowScene {
+            scene.windows.filter { $0 !== w }.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }?.makeKey()
+        }
+    }
+
     func update(prefix: String, facts: String, mark: @escaping (String, Bool) -> Void) {
         self.prefix = prefix
         self.facts = facts
@@ -231,7 +274,7 @@ final class UITestBridgeModel: ObservableObject {
         let main = scene.windows.filter { $0 !== w }.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
         let bounds = main?.frame ?? scene.coordinateSpace.bounds
         let inset = main?.safeAreaInsets ?? .zero
-        let size = CGSize(width: 112, height: 60)
+        let size = CGSize(width: 140, height: 60)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         let origin = pad ? CGPoint(x: bounds.minX + inset.left, y: bounds.maxY - inset.bottom - size.height)
                          : CGPoint(x: bounds.minX + inset.left, y: bounds.minY + inset.top)
@@ -245,6 +288,7 @@ final class UITestBridgeModel: ObservableObject {
 
 private struct UITestBridgeStrip: View {
     @ObservedObject var model: UITestBridgeModel
+    @FocusState private var typing: Bool
 
     var body: some View {
         HStack(spacing: 0) {
@@ -269,6 +313,19 @@ private struct UITestBridgeStrip: View {
                     .contentShape(Rectangle())
             }
             .accessibilityIdentifier("diag.check")
+            // Slider values for the UI tests: "<title>=<position>" typed here and returned (see applyCommand).
+            TextField(String("set"), text: $model.command)  // l10n-exempt: test input for the UI tests
+                .accessibilityIdentifier("diag.set")
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .keyboardType(.asciiCapable)
+                .focused($typing)
+                .onSubmit {
+                    typing = false
+                    model.applyCommand()
+                }
+                .font(.system(size: 9))
+                .frame(width: 28, height: 44)
             Color.clear.frame(width: 1, height: 1)
                 .accessibilityElement()
                 .accessibilityLabel(stateText)  // l10n-exempt: test readback for the UI tests, never shown

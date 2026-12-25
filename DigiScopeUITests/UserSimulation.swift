@@ -17,6 +17,10 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): slider corrections subtract the measured overshoot and never drag too short to
 //               register; the strip waits out a notification banner before a step fails
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix2): setSlider sets a value directly through the test strip's diag.set (the slider's own
+//               drag path) and logs the value the app applied; adjustSlider uses it. Drag-and-correct stays for the human-mistake drags.
+//               Taps, segments, tabs, sliders and the More… card wait out a notification banner (waitUncovered).
 //
 
 import XCTest
@@ -258,22 +262,41 @@ final class UserSimulation {
 
     func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
 
+    /// A control inside the app's window that is not hittable is covered, usually by a system notification banner that
+    /// leaves after a few seconds (camera-only run 2026-12-25 15:14: a "likes your reel" banner over the strip). Wait for
+    /// it (up to `timeout`) before the touch, so the touch is not lost on the banner; logged either way. A control
+    /// outside the window (scrolled away) returns at once: scrolling, not waiting, brings it. Do Not Disturb on the
+    /// test phones avoids banners altogether (Tools/DeviceTests/README.md).
+    @discardableResult
+    func waitUncovered(_ e: XCUIElement, _ what: String, timeout: Double = 8) -> Bool {
+        guard e.exists, !e.isHittable else { return true }
+        let window = app.windows.firstMatch.frame
+        guard !window.isEmpty, window.insetBy(dx: -1, dy: -1).contains(e.frame) else { return true }
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: e)
+        if XCTWaiter.wait(for: [hittable], timeout: timeout) == .completed {
+            print("UISIM \(role.rawValue) \(what) was covered for a moment (notification banner?); touched once uncovered")
+            return true
+        }
+        print("UISIM \(role.rawValue) \(what) at \(e.frame) covered for \(Int(timeout)) s (a notification banner? Do Not Disturb on the test phones avoids it); touched anyway")
+        return false
+    }
+
     func tap(_ label: String) {
         let b = button(label)
-        if waitFor(b, 3) { b.tap() } else { report(stepName, ok: false, "button “\(label)” not on screen") }
+        if waitFor(b, 3) { waitUncovered(b, "button “\(label)”"); b.tap() } else { report(stepName, ok: false, "button “\(label)” not on screen") }
     }
 
     /// A double tap on a button; FAIL (the test goes on) when it is not on screen. XCUITest's own doubleTap on a
     /// missing button aborts the whole test (build 7 device run 2026-12-25: HumanMistakes stopped at "AF centre").
     func doubleTap(_ label: String) {
         let b = button(label)
-        if waitFor(b, 3) { b.doubleTap() } else { report(stepName, ok: false, "button “\(label)” not on screen (double tap)") }
+        if waitFor(b, 3) { waitUncovered(b, "button “\(label)”"); b.doubleTap() } else { report(stepName, ok: false, "button “\(label)” not on screen (double tap)") }
     }
 
     /// A long press on a button; FAIL (the test goes on) when it is not on screen.
     func press(_ label: String, for seconds: Double) {
         let b = button(label)
-        if waitFor(b, 3) { b.press(forDuration: seconds) } else { report(stepName, ok: false, "button “\(label)” not on screen (hold \(seconds) s)") }
+        if waitFor(b, 3) { waitUncovered(b, "button “\(label)”"); b.press(forDuration: seconds) } else { report(stepName, ok: false, "button “\(label)” not on screen (hold \(seconds) s)") }
     }
 
     /// The Focus tab's Auto | Manual switch (commits 470a70e, 5bee8c0): "AF centre" is shown only in Auto, and
@@ -299,6 +322,7 @@ final class UserSimulation {
 
     func segment(_ label: String, in member: String) {
         guard let c = segmented(containing: member) else { return report(stepName, ok: false, "segmented control with “\(member)” not on screen") }
+        waitUncovered(c.buttons[label], "segment “\(label)”")
         c.buttons[label].tap()
     }
 
@@ -317,6 +341,7 @@ final class UserSimulation {
             return false
         }
         if b.isSelected { return true }
+        waitUncovered(b, "tab “\(name)”")
         b.tap()
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: b)
         guard XCTWaiter.wait(for: [selected], timeout: 3) == .completed else {
@@ -452,15 +477,36 @@ final class UserSimulation {
         return false
     }
 
-    func adjustSlider(_ title: String, to position: Double) {
+    func adjustSlider(_ title: String, to position: Double) { setSlider(title, to: position) }
+
+    /// Sets a slider to a position (0...1 of its travel) directly, not with a finger (lead's decision 2026-12-25): the
+    /// value is typed into the test strip's diag.set ("<title>=<position>"), and the app runs it through the slider's own
+    /// drag path (UITestBridgeModel.applyCommand, logged "ui test step … slider … set to …"). Neither finger drags with
+    /// corrections (camera-only run 15:44: UC2 Focus 0.698 for 0.4, UC20 EV 0.962 for 0.667, UC34 Contrast one step
+    /// high) nor XCUITest's adjust (16:42: Focus 0.149 for 0.4 after 4 adjusts, EV 0.497, Temp 0) settled on iOS 26's
+    /// sliders, which throw the thumb on past the finger. The position the slider then shows and its value label are
+    /// logged; the step's own checks verify the camera applied the value and the screen agrees. Finger drags on sliders
+    /// stay in HumanMistakes and the zoom step. `verify: false` returns straight after (∞ right after the slider).
+    func setSlider(_ title: String, to position: Double, verify: Bool = true) {
         let s = slider(title)
         guard waitFor(s, 3) else { return report(stepName, ok: false, "slider \(title) not on screen") }
-        guard reveal(s, in: app.scrollViews.containing(.slider, identifier: "slider.\(title)").firstMatch, what: "slider \(title)") else { return }
-        let from = Double(s.normalizedSliderPosition)
-        s.adjust(toNormalizedSliderPosition: CGFloat(position))
-        // XCUITest's own adjust lands off on iOS 26 too (build 7 device run 2026-12-25 13:48: Focus to 0.7 gave 0.506,
-        // the "back" steps of Contrast, Shadows and Highlights one step high): corrected with real drags.
-        correct(s, title, to: position, from: from, aim: position)
+        let field = app.textFields["diag.set"].firstMatch
+        guard waitFor(field, 3) else { return report(stepName, ok: false, "the test strip's diag.set field is not on screen") }
+        waitUncovered(field, "the strip's diag.set")
+        field.tap()
+        field.typeText(String(format: "%@=%.4f\n", title, position))
+        // The keyboard goes once the value is applied.
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+        if XCTWaiter.wait(for: [gone], timeout: 3) != .completed {
+            print("UISIM \(role.rawValue) slider \(title): the keyboard was still up 3 s after setting it")
+        }
+        if !verify { return }
+        // The slider holds the set value up to 0.6 s, then shows the camera's.
+        pause(0.8)
+        let now = Double(s.normalizedSliderPosition)
+        print(String(format: "UISIM %@ slider %@: set to %.3f through the test strip: slider at %.3f, value shown \"%@\"%@",
+                     role.rawValue, title, position, now, (s.value as? String) ?? "?",
+                     abs(position - now) <= Self.sliderTolerance ? "" : " (the camera's value differs from the one set)"))
     }
 
     func tapSliderTrack(_ title: String, at position: Double) {
@@ -486,6 +532,7 @@ final class UserSimulation {
     func openMore() {
         let b = app.buttons["more"].firstMatch
         guard waitFor(b, 3) else { return report(stepName, ok: false, "More… button not on screen") }
+        waitUncovered(b, "More… button")
         b.tap()
         pause(1.0)
     }
@@ -493,6 +540,7 @@ final class UserSimulation {
     func closeMore() {
         let b = app.buttons["Done"].firstMatch
         guard waitFor(b, 3) else { return report(stepName, ok: false, "More… card's Done not on screen") }
+        waitUncovered(b, "More… card's Done")
         b.tap()
         pause(0.8)
     }

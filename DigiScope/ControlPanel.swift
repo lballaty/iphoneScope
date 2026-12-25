@@ -21,6 +21,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
 //               card grows to its content within the room the screen gives it (MoreCardSizing.swift; it was a tiny
 //               scrolling box on the iPad), logs its heights on open and a "layout self-check FAILED" when cut while it fits
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix2):
+//               ValueSlider registers its drag path with the UI-test strip (UI-test launches only), so tests set values
 //
 
 import SwiftUI
@@ -1524,6 +1526,14 @@ struct ValueSlider: View {
                                         moved(to: min(max(v, range.lowerBound), range.upperBound))
                                     },
                                     end: { editingChanged(false) })
+        // User-simulation UI tests: the same drag path, set by value through the test strip's diag.set (UI-test
+        // launches only; iOS 26's sliders would not settle on a value under XCUITest's touches).
+        let _ = (probeOff || !UITestSupport.enabled) ? () : UITestBridgeModel.shared.registerSlider(name, range: range,
+                                    drag: { v in
+                                        if !dragging { editingChanged(true) }
+                                        moved(to: min(max(v, range.lowerBound), range.upperBound))
+                                    },
+                                    end: { editingChanged(false) })
         HStack {
             Text(title)
                 .lineLimit(1)
@@ -1554,7 +1564,12 @@ struct ValueSlider: View {
             dragging = false
             local = nil
         }
-        .onDisappear { if !probeOff { ControlProbe.forgetSlider(name) } }
+        .onDisappear {
+            if !probeOff {
+                ControlProbe.forgetSlider(name)
+                if UITestSupport.enabled { UITestBridgeModel.shared.forgetSlider(name) }
+            }
+        }
     }
 
     private func moved(to v: Double) {

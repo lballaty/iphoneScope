@@ -6,7 +6,7 @@ checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard + layout-matrix): morecard.sh (the More… card's size); "more on|off" in the layout line; layoutmatrix.sh (layout matrix)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches
 
 The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote.
 The Mac can use a wired or paired local-network connection. Confirm that Core Device can reach both test
@@ -19,6 +19,9 @@ devices before starting. The devices are left as they were found.
 2. On **both** devices:
    - Settings → Developer → **Enable UI Automation** (needed for the user-simulation tests only).
    - Settings → Display & Brightness → **Auto-Lock: Never** while testing. A locked device stops the run.
+   - Control Centre → Focus → **Do Not Disturb** on while testing. A notification banner covers the top of the
+     screen for a few seconds; the UI tests wait for it to leave (each wait is logged as "covered for a moment"),
+     but a banner that stays, or one every few seconds, still makes steps fail.
    - Keep both devices online (a freshly installed development build checks its certificate with Apple).
 3. Camera and Photos permissions granted once by hand.
 
@@ -92,6 +95,8 @@ checked as `captures-cleared-<phone>`).
 For the focus-peaking A/B check, run `Tools/DeviceTests/run-all.sh --only peaking` on the timing baseline and again on the buffer-reuse candidate. Use the same iPhone 12 and iPad, scene, camera format, and starting thermal state. Keep each run's `results.txt`, `run.log`, and both `peaking-*.jsonl` logs. The run log prints total, edge-detection, and overlay-image times for the whole picture, loupe, and remote. The grey-conversion stage is measured on the camera phone. On the remote it is included in the total only.
 
 The candidate must peak at least 100 frames in each camera window, stay under 5 ms per frame for the whole picture and under 3 ms for the loupe, and raise the camera phone's CPU by less than 15 percentage points. The remote must peak at least 20 frames while the camera log shows zero peaking work in the same window. Require zero unusable camera frames and no peaking self-check on either device. Capture the baseline measurements even if it exceeds the budget.
+
+Peaking itself costs about 6 % of a core, so one 10 s reading swings with whatever else the phone is doing. `peaking.sh` therefore launches each camera condition (no peaking, whole picture, loupe) `PEAKING_ROUNDS` times (default 3), interleaved, drops the first reading after each launch (it includes the app's start-up), and judges the **median** of the rest against the targets above. The result line gives each median with its spread (lowest–highest); every reading is kept in `peaking-readings.txt`.
 
 - **Step IDs.** In-app sweep steps are `R01-…` (driven from the remote) and `C01-…` (from the camera
   phone). UI-test steps are `UR<n>` and `UC<n>`.
