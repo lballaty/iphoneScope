@@ -1,0 +1,116 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/layoutmatrix.sh
+# Description: The layout matrix on the wired devices (Design/Layout-Matrix.md): LayoutMatrixUITests walks every screen,
+#              More… page, sheet, menu and notable state it can reach and checks each for overlapping controls, controls
+#              outside the screen (or the pinned 320 x 693 pt frame) and content squeezed into a small scroll box, with a
+#              screenshot of each. Camera role on the camera phone, then the remote role on the remote (an iPad: sideways,
+#              then upright), each in English and Czech. Afterwards both phones' logs since the start must hold no
+#              "layout self-check FAILED", "layout ERROR" or "hit check FAILED" line (the app's own always-on checks).
+#              Screenshots are exported from the .xcresult bundles to $OUT/layoutmatrix/<run>/.
+#              Results: "layoutmatrix-<role>-<lang>[-<orientation>] PASS|FAIL …" and "layoutmatrix-selfchecks-<role> …".
+#              Usage: Tools/DeviceTests/layoutmatrix.sh [--langs "en cs"] [--orientations "sideways upright"] [--fake-camera]
+#                     (also a default part of run-all.sh: --only layoutmatrix). Needs "Enable UI Automation" on both.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
+# Created: 2026-12-25
+
+source "${0:A:h}/lib.sh"
+LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --langs) LANGS=$2; shift ;;
+    --orientations) ORIENTATIONS=$2; shift ;;
+    # The remote against its built-in sample camera (no camera phone connection needed).
+    --fake-camera) FAKE=1 ;;
+    *) echo "unknown option $1"; exit 2 ;;
+  esac
+  shift
+done
+PROJECT="$HERE/../../DigiScope.xcodeproj"
+UIDD="$DERIVED_DATA-uitests"
+LM="$OUT/layoutmatrix"
+mkdir -p "$LM" || exit 1
+require_unlocked
+say "layout matrix: build UI tests"
+xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
+  -derivedDataPath "$UIDD" build-for-testing > "$LM/build.txt" 2>&1 || { result layoutmatrix FAIL "UI test build failed ($LM/build.txt)"; exit 1; }
+xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+overall=0
+
+# lm_run <device> <name> <test> [env assignments…]: one xcodebuild run into $LM/<name>.txt and <name>.xcresult; one retry
+# (own bundle) when iOS timed out enabling automation mode, after opening the app (as ui-tests.sh).
+lm_run() {
+  local dev=$1 name=$2 test=$3; shift 3
+  local bundle="$LM/$name.xcresult" rc
+  say "layout matrix: $name"
+  env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
+    -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building \
+    -only-testing:"DigiScopeUITests/LayoutMatrixUITests/$test" > "$LM/$name.txt" 2>&1
+  rc=$?
+  if grep -q "enabling automation mode" "$LM/$name.txt"; then
+    say "UI automation did not start for $name; opening the app and trying once more"
+    xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES \
+      -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1
+    sleep 15
+    bundle="$LM/$name-retry.xcresult"
+    env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
+      -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building \
+      -only-testing:"DigiScopeUITests/LayoutMatrixUITests/$test" > "$LM/$name.txt" 2>&1
+    rc=$?
+  fi
+  # Screenshots, named by inventory ID (manifest.json maps the exported files to their names).
+  if [[ -d $bundle ]]; then
+    mkdir -p "$LM/$name-shots"
+    xcrun xcresulttool export attachments --path "$bundle" --output-path "$LM/$name-shots" >/dev/null 2>&1 ||
+      say "screenshots of $name not exported (xcresulttool export attachments failed)"
+  fi
+  local lines fails summary
+  lines=$(tr -d '\r' < "$LM/$name.txt" | grep -E "^UISIM LayoutMatrix ")
+  fails=$(grep -E " FAIL – " <<< "$lines" | cut -c20-220)
+  summary=$(grep -o "SUMMARY .*" <<< "$lines" | tail -1)
+  grep -E " (FAIL|WARN|SKIP) – " <<< "$lines" > "$LM/$name-findings.txt"
+  if [[ $rc -eq 0 && -z $fails && -n $summary ]]; then
+    result "layoutmatrix-$name" PASS "${summary#SUMMARY }; screenshots $LM/$name-shots"
+  else
+    overall=1
+    result "layoutmatrix-$name" FAIL "${summary:-no summary (xcodebuild exit $rc)}; first FAILs: $(echo "$fails" | head -3 | tr '\n' ' ') ($LM/$name-findings.txt)"
+  fi
+}
+
+# 1. Camera role, with the remote open on the other device.
+rem remote_watching 5
+for lang in ${=LANGS}; do
+  lm_run "$C" "camera-$lang" testCameraScreens TEST_RUNNER_LAYOUT_LANG=$lang
+done
+launch "$C" camera -isRemoteMode NO
+
+# 2. Remote role, connected to the camera phone (or its sample camera).
+cam camera_running 5
+for o in ${=ORIENTATIONS}; do
+  for lang in ${=LANGS}; do
+    lm_run "$R" "remote-$lang-$o" testRemoteScreens TEST_RUNNER_LAYOUT_LANG=$lang TEST_RUNNER_UISIM_ORIENTATION=$o \
+      TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE
+  done
+done
+launch "$R" remote -isRemoteMode YES
+
+# 3. The app's own layout checks, from both phones' logs since the start of this part.
+for side in camera remote; do
+  dev=$C; [[ $side == remote ]] && dev=$R
+  if ! pull "$dev" Documents/Diagnostics/log.jsonl "$LM/log-$side.jsonl"; then
+    overall=1; result "layoutmatrix-selfchecks-$side" FAIL "log not copied"; continue
+  fi
+  log_since "$LM/log-$side.jsonl" "$since" > "$LM/log-$side-run.jsonl"
+  bad=$(grep -E "layout self-check FAILED|layout ERROR|hit check FAILED" "$LM/log-$side-run.jsonl")
+  topbar=$(grep -c "review top bar check PASS" "$LM/log-$side-run.jsonl")
+  hits=$(grep -c "hit check PASS" "$LM/log-$side-run.jsonl")
+  if [[ -z $bad ]]; then
+    result "layoutmatrix-selfchecks-$side" PASS "no layout self-check failure; hit check PASS $hits, review top bar check PASS $topbar"
+  else
+    overall=1
+    echo "$bad" > "$LM/selfchecks-$side-failed.txt"
+    result "layoutmatrix-selfchecks-$side" FAIL "$(echo "$bad" | wc -l | tr -d ' ') failure lines, first: $(echo "$bad" | head -1 | grep -o '"event":"[^"]*"' | cut -c1-200) ($LM/selfchecks-$side-failed.txt)"
+  fi
+done
+exit $overall
