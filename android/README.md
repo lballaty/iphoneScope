@@ -4,8 +4,8 @@
 **Description:** What the Android (Google Pixel) version of justScope does, how to build and test it, how a tester installs it, and what is still to come.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
-**Last Updated:** 2026-12-24
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
+**Last Updated:** 2026-12-25
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
 
 justScope for Android is the camera app for digiscoping, built natively for Android (Kotlin, Camera2, Jetpack Compose). It is a separate app from the iPhone version with the same behaviour and the same words. It is written first for the **Google Pixel 8 Pro** (Android 17) and works on Android 11 or later. English and Czech: it follows the phone's language, and Android 13+ also offers **Settings → Apps → justScope → Language**.
 
@@ -22,7 +22,13 @@ The same features as the iPhone app's camera, described in the main [README](../
 - **Location and direction** (Setups › Location, off by default; asks for location once): GPS position and altitude, the compass direction the scope points (true north, or magnetic without location access) and its angle above the horizon, in each photo (EXIF GPS and XMP), RAW (DNG position) and video (MP4 location). Coordinates are never written to the log. **Calibrate aim…** (after each mounting): aim the scope at a landmark and enter its bearing from a map (or leave it empty and aim the scope level, tilt only); from then on the **scope's** direction and angle are recorded instead of the phone camera's, which matters when the phone sits at an angle to the scope (angled eyepiece). Each photo records whose aim it is and how it was calibrated.
 - **Diagnostics:** always-on log; Send diagnostics shares the log and a camera report (every camera characteristic of the phone).
 
-Not yet: the **remote** (another phone or tablet controlling this one: it needs a new Wi-Fi link that the iPhone app must speak too), the **Review** module (browse, flag, compare, edit), and **Siri/Shortcuts** (iPhone only). Videos carry their position but not the scope's direction (Android's video recorder has no field for it).
+- **Astro:** Lucky (Moon, Planet), long Stack (50–300 frames) with dark frames, star trails, the night configurations Moon, Planets, Stars, Night scene; scope focus helper and the loupe's focus number.
+- **Screen extras:** Bright view (+1…+4 stops, screen only), zoom buttons 1×–4×, Edge protection, live-picture notes (very dark, long shutter, slow, manual exposure far off), "… start anyway?" before a video, stack or Repeat on a red warning, yellow dot on More… for hidden changes, "?" buttons into the manual, View the log.
+- **Review:** the last-photo thumbnail opens the Review module (Recent, justScope album, all photos; Flag, Reject, Delete, Compare, 100 %, Info with map, Edit with Revert); every save is checked to be in the gallery.
+- **Video:** picture adjustments on every frame (GPU), setup record and location as XMP.
+- **Remote from a computer** (⋯ menu): a browser on the same Wi-Fi (Windows, Mac, tablet) sees the live picture and controls the camera, with a pairing code; nothing installed.
+
+Not on Android: the iPhone's phone/iPad remote (Apple-only link) and **Siri/Shortcuts** (iPhone only). Every difference from the iPhone, with its reason, is in [PARITY.md](PARITY.md).
 
 ## For the tester: installing on the Pixel (Czech below)
 
@@ -61,7 +67,8 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. It is signed with the de
 
 | Tool | What it does |
 |---|---|
-| `tools/emulator_ui_test.py` | End-to-end emulator test (83 checks) |
+| `tools/emulator_ui_test.py` | End-to-end emulator test (every control, Review, video XMP, remote pairing and commands) |
+| `tools/make_tester_folder.sh` | Signed release APK, manual HTML + PDF (Czech, English) and install steps in a new folder in Downloads |
 | `tools/load_camera_profile.sh` | Load or clear a camera profile |
 | `tools/make-scope-scene.py` | Outdoor through-the-scope test picture |
 | `tools/emulator_scene.py` | Turn the emulator's camera (gRPC); posters do not show on emulator 37.3 |
