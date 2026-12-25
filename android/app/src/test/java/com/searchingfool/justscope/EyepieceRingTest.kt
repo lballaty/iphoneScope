@@ -7,8 +7,12 @@
 //              Android's own parts too: the 120 px grey copy of a camera frame (row stride), the ring found through it,
 //              the on-screen side for each sensor orientation, the Fit zoom for cameras that zoom in the app, and
 //              RingWatch (publish on a real change, correction hysteresis, the iPhone's log lines).
+//              Partial circles (the iPhone's on-scope cases, 2026-12-25): the 60× circle cut by the frame found from its
+//              arcs (fit ×1.9–2.2, corners inside), 54 noisy variations with a branch, a whole circle with a branch, too
+//              little arc and a disc at the side give none.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-ring)
 // Created: 2026-12-25
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): partial circles
 
 package com.searchingfool.justscope
 
@@ -18,6 +22,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -127,6 +133,73 @@ class EyepieceRingTest {
         val g = found(EyepieceRing.find(ring(80.0, 60.0, 68.0), w, h))
         assertEquals(68.0 / 120, g.radius, 0.03)
         assertTrue(g.fitFactor > 1.0)
+    }
+
+    // ---- Partial circles (iPhone on-scope test 2026-12-25; the iPhone's EyepieceRingCheck cases, in the sensor's
+    // landscape layout: the iPhone's portrait 120 × 160 frame turned a quarter, so its radius 0.42 of the long side is
+    // 0.56 of this frame's height and its 0.10 offset down the portrait picture runs along x here). --------------------
+
+    /** The scope's picture: vignetting to the rim, noise, an optional dark branch across it (the iPhone's scopeFrame, turned). */
+    private fun scopeFrame(cx: Double, cy: Double, r: Double, branch: Boolean = false, seed0: Long = 7): ByteArray {
+        var seed = seed0
+        fun rnd(): Double { seed = seed * 6364136223846793005L + 1442695040888963407L; return (seed ushr 11).toDouble() / (1L shl 53).toDouble() }
+        val p = ByteArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val d = hypot(x - cx, y - cy)
+            val t = ((r - d) / 4 + 0.5).coerceIn(0.0, 1.0)
+            var inside = 170 * (1 - 0.45 * (d / r) * (d / r)) + 25 * sin(y * 0.3 + x * 0.11)
+            if (branch && abs(x - (0.3 * y + 70)) < 4) inside = 25.0
+            p[y * w + x] = (8 + t * (inside - 8) + (rnd() - 0.5) * 12).coerceIn(0.0, 255.0).toInt().toByte()
+        }
+        return p
+    }
+
+    @Test fun sixtyTimesCircleCutByTheFrameFoundFromItsArcs() {
+        // 60×, measured on the scope at zoom 1: radius 0.40–0.42 of the long side, 0.08–0.11 off-centre, fit 2.0–2.1.
+        val g = found(EyepieceRing.find(ring(80.0 + 16, 60.0, 0.42 * 160), w, h))
+        assertEquals("radius", 0.42 * 160 / 120, g.radius, 0.03)
+        assertEquals("offset along the long side", 16.0 / 120, g.offsetX, 0.02)
+        assertTrue("fit ×1.9–2.2: ${g.fitFactor}", g.fitFactor in 1.9..2.2)
+        assertTrue("arc under 360° and at least 150°: ${g.arcDegrees}", g.arcDegrees < 360 && g.arcDegrees >= EyepieceRing.MIN_ARC_DEGREES)
+        // Fit still crops the ring: every corner of the zoomed frame inside the circle less the 4% margin.
+        val z = g.fitFactor; val hw = w / (2 * z); val hh = h / (2 * z)
+        val cx = g.centreX * w; val cy = g.centreY * h; val r = g.radius * h
+        val worst = listOf(-1.0 to -1.0, 1.0 to -1.0, -1.0 to 1.0, 1.0 to 1.0).maxOf { (sx, sy) -> hypot(80 + sx * hw - cx, 60 + sy * hh - cy) }
+        assertTrue("corners inside: $worst vs $r", worst <= r * (1 - EyepieceRing.EDGE_MARGIN) + 0.01)
+        // The log line names the cut.
+        val lines = RingWatch().measured(EyepieceRing.Result.Found(g), g, 1.0, 10.0, true).lines
+        assertTrue(lines.toString(), lines.any { it.contains("; frame cuts the circle, edge seen over ${g.arcDegrees}°") })
+    }
+
+    @Test fun sixtyTimesWithVignettingNoiseAndABranchFoundInAll54() {
+        var n = 0; val fits = ArrayList<Double>()
+        for (r in listOf(0.40, 0.41, 0.42)) for (oy in listOf(0.08, 0.10, 0.11)) for (ox in listOf(-0.02, 0.0, 0.02)) for (b in listOf(false, true)) {
+            val res = EyepieceRing.find(scopeFrame(80 + oy * 160, 60 + ox * 160, r * 160, b), w, h)
+            if (res is EyepieceRing.Result.Found) { n++; fits += res.ring.fitFactor }
+        }
+        assertEquals("found", 54, n)
+        assertTrue("fit ×1.8–2.4: ${fits.minOrNull()}–${fits.maxOrNull()}", fits.min() >= 1.8 && fits.max() <= 2.4)
+    }
+
+    @Test fun wholeCircleWithABranchAcrossItFoundAtItsSize() {
+        // 20×: the branch used to stop the rays early ("edges do not lie on a circle").
+        val g = found(EyepieceRing.find(scopeFrame(80.0, 56.0, 0.28 * 160, branch = true), w, h))
+        assertEquals(0.28 * 160 / 120, g.radius, 0.03)
+        assertTrue("arc ${g.arcDegrees}", g.arcDegrees >= 300)
+    }
+
+    @Test fun tooLittleArcOrADiscAtTheSideIsNoRing() {
+        // A circle taller than the frame's long side, cut on all four sides: too little edge to trust its radius.
+        assertNone("circle cut on every side", EyepieceRing.find(ring(96.0, 60.0, 0.55 * 160), w, h))
+        // A bright disc half out of the frame at the side (a lamp): none.
+        assertNone("bright disc at the frame's side", EyepieceRing.find(ring(60.0, 115.0, 0.35 * 160, inside = 220.0), w, h))
+        // A circle through three points; none through points on a line.
+        val c = EyepieceRing.through(doubleArrayOf(0.0, 10.0), doubleArrayOf(10.0, 0.0), doubleArrayOf(-10.0, 0.0))!!
+        assertEquals(0.0, c[0], 1e-9); assertEquals(0.0, c[1], 1e-9); assertEquals(10.0, c[2], 1e-9)
+        assertNull(EyepieceRing.through(doubleArrayOf(0.0, 0.0), doubleArrayOf(1.0, 1.0), doubleArrayOf(2.0, 2.0)))
+        // Arc in 10° steps: a half circle of points covers 180°.
+        val half = (0 until 36).map { k -> val a = k * PI / 36; doubleArrayOf(cos(a) * 50, sin(a) * 50) }
+        assertEquals(180, EyepieceRing.arcSeen(half, 0.0, 0.0))
     }
 
     @Test fun meteringCorrection() {
