@@ -8,6 +8,10 @@
 //                focuses on exactly that spot;
 //              - readout line, tabs Zoom / Focus / Exposure / Colour / Shoot with one fixed-height panel, and
 //                the shutter row. Full screen keeps only: leave full screen, loupe, shutter.
+//              Press and hold (Design/Press-And-Hold.md, HoldUi.kt): picture → AE/AF lock there with its label;
+//              last-photo thumbnail → Delete / Flag / Reject / Share; Focus, Exposure, Colour tab → automatic; a
+//              slider row → its default; 1× → Fit to eyepiece; Settings → full list; quick-choice item → pin; ⋯ →
+//              night mode; one-time hints over the picture. Never on the shutter.
 //              Night mode turns the whole screen dim red. Controls the camera lacks are not shown.
 //              Sized for narrow phones (320 dp wide); nothing scrolls.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
@@ -63,6 +67,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
@@ -143,6 +149,27 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     androidx.activity.compose.BackHandler(enabled = setupsOpen) { setupsOpen = false }
     androidx.activity.compose.BackHandler(enabled = screenOff) { controller.updateSettings { it.copy(screenOff = false) } }
 
+    // Press and hold (Design/Press-And-Hold.md): the holds possible on screen now, for their one-time hints.
+    val tabName = CameraSettings.TABS[s.tab]
+    val hintHolds: Set<Hold> = buildSet {
+        if (ui.ready) add(Hold.PICTURE)
+        if (ui.lastPhoto != null) add(Hold.THUMBNAIL)
+        if (!s.fullScreen) {
+            add(Hold.SETTINGS); add(Hold.MORE)
+            if (HoldResets.tabFor(tabName) != null) add(Hold.TAB)
+            val sliderShown = when (tabName) {
+                "Exposure" -> caps != null && (s.exposureMode == ExposureMode.MANUAL || caps.evMax > caps.evMin)
+                "Focus" -> s.focusMode == FocusMode.MANUAL
+                "Colour" -> s.colourView == 0 && s.wbManual
+                else -> false
+            }
+            if (sliderShown) add(Hold.SLIDER)
+            if (tabName == "Zoom" && (caps?.zoomMax ?: 1f) > 1.01f) add(Hold.ZOOM_1X)
+        }
+    }
+    // System requests the browser remote asked for (move the last photo to the trash) are shown here, on the phone.
+    PhoneRequestHost()
+
     // testTagsAsResourceId: device tests find controls by name (adb uiautomator), not by screen position.
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.drawWithContent {
@@ -158,11 +185,15 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
                 moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
-                repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false }, onHelp = onHelp)
+                repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false }, onHelp = onHelp, hintHolds = hintHolds)
             if (!s.fullScreen) {
                 Readout(ui)
-                // The tab row ends with "?" for this tab's part of the manual.
-                Tabs(s.tab, onHelp = { onHelp(TAB_HELP[s.tab]) }) { t -> moreCard = false; repeatCard = false; controller.updateSettings { it.copy(tab = t) } }
+                // The tab row ends with "?" for this tab's part of the manual. A hold on Focus, Exposure or Colour sets
+                // that tab back to automatic.
+                Tabs(s.tab, onHelp = { onHelp(TAB_HELP[s.tab]) },
+                    onHold = { i -> HoldResets.tabFor(CameraSettings.TABS[i])?.let { controller.resetTab(it, "screen") } }) { t ->
+                    moreCard = false; repeatCard = false; controller.updateSettings { it.copy(tab = t) }
+                }
                 Box(Modifier.fillMaxWidth().height(136.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
                     if (caps != null) ControlPanel(ui, caps, controller, onMore = { repeatCard = false; moreCard = !moreCard },
                         onRepeat = { moreCard = false; repeatCard = !repeatCard })
@@ -211,8 +242,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
             .padding(8.dp).testTag("fullscreen"))
         LoupeIcon(s.loupe, "loupe") { c.updateSettings { it.copy(loupe = !it.loupe) } }
         Box {
+            // Hold ⋯: night mode on or off (the same as ⋯ → Night mode).
             Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = Color.White,
-                modifier = Modifier.clickable { menu = true }.padding(8.dp).testTag("menu"))
+                modifier = Modifier.pressAndHold(stringResource(R.string.hold_action_night)) { menu = false; c.toggleNightMode("screen") }
+                    .clickable { menu = true }.padding(8.dp).testTag("menu"))
             @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false; brightOpen = false },
                 modifier = Modifier.semantics { testTagsAsResourceId = true }) {
@@ -324,7 +357,12 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         val hint = if (quick.isEmpty()) null else stringResource(R.string.quick_hint)
-        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = hint) {
+        // Hold: the full Settings list at once (the same as the quick choice's All settings…).
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).pressAndHold(stringResource(R.string.hold_action_all_settings)) {
+                open = false
+                DiagnosticsLog.info(Hold.SETTINGS.event, mapOf("quick" to quick.size, "source" to "screen"))
+                onSetups()
+            }.clickable(onClickLabel = hint) {
                 if (quick.isEmpty()) onSetups() else open = true
             }.padding(horizontal = 6.dp, vertical = 6.dp).testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
             Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) } ?: stringResource(R.string.setups),
@@ -341,8 +379,12 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
                     item.name == setups.configInUse -> "✓"
                     else -> "🕘"
                 }
+                // Hold an item: pin or unpin it (five at most, as the Settings screen's pins).
+                val pinned = item.name in setups.pinned
                 DropdownMenuItem(text = { Text("$mark  ${item.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("quick-$i"),
+                    modifier = Modifier.pressAndHold(stringResource(if (pinned) R.string.hold_action_unpin else R.string.hold_action_pin)) {
+                        c.togglePin(item.name, "screen")
+                    }.testTag("quick-$i"),
                     onClick = {
                         open = false
                         // Names the user typed are never logged: position in the library and why it is offered.
@@ -350,6 +392,14 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
                             "why" to item.source.name.lowercase(), "count" to quick.size))
                         c.loadConfig(item.name)
                     })
+            }
+            // The one-time hint for holding an item, at the foot of the list the first time it opens.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val quickHint = remember { !HoldHintStore.hints(context).wasShown(Hold.QUICK_ITEM) }
+            if (quickHint && quick.isNotEmpty()) {
+                LaunchedEffect(Unit) { HoldHintStore.markShown(context, Hold.QUICK_ITEM, "quick choice") }
+                Text("💡 " + stringResource(R.string.hold_hint_quick), color = Dim, fontSize = 12.sp, maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("quick-hold-hint"))
             }
             androidx.compose.material3.HorizontalDivider()
             DropdownMenuItem(text = { Text(stringResource(R.string.quick_all)) }, modifier = Modifier.testTag("quick-all"),
@@ -365,10 +415,11 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
 @Composable
 private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, warnings: List<PhoneWarning>, hot: Boolean,
                     moreCard: Boolean, onCloseMore: () -> Unit, repeatCard: Boolean, onCloseRepeat: () -> Unit,
-                    onHelp: (String) -> Unit) {
+                    onHelp: (String) -> Unit, hintHolds: Set<Hold>) {
     val s = ui.settings
     val caps = ui.caps
     val view = pictureView(ui)
+    var pictureSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // Enhanced live view: the picture adjustments on the GPU; off while the phone is hot (it heats the phone most).
     // Field power saver: Original live picture without Bright view (the settings stay as chosen).
     val saverOn = c.powerSaver.state.collectAsStateWithLifecycle().value.on
@@ -406,6 +457,14 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             Canvas(Modifier.fillMaxSize()
                 // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
                 .pinchControls(c) { currentUi }
+                // Hold (0.5 s, one finger, not moving): focus and expose there and lock both, "AE/AF LOCK" (as Apple's
+                // Camera). After the pinch, which cancels it; before the tap and loupe drag, which it then stops.
+                .onSizeChanged { pictureSize = it }
+                .pressAndHold(stringResource(R.string.hold_action_lock), enabled = ui.ready) { p ->
+                    val (u, v) = if (p.isSpecified && pictureSize.width > 0)
+                        currentView.toPicture(p.x, p.y, pictureSize.width.toFloat(), pictureSize.height.toFloat()) else 0.5f to 0.5f
+                    c.holdLockAt(u, v, "screen")
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { p ->
@@ -451,6 +510,20 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 }
                 PhoneWarnings(warnings)
                 PictureNotesView(ui.notes)
+            }
+            // After a hold on the picture: the yellow lock label, by what is locked now (a tap or Unlock ends it).
+            HoldLock.label(ui.holdLock, ui.afLocked, ui.aeLocked)?.let { l ->
+                Text(stringResource(when (l) {
+                    HoldLock.Label.BOTH -> R.string.hold_lock_label_both
+                    HoldLock.Label.AF -> R.string.hold_lock_label_af
+                    HoldLock.Label.AE -> R.string.hold_lock_label_ae
+                }), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).background(Yellow, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp).testTag("hold-lock-label"))
+            }
+            // The one-time "Tip: hold … to …" line, one hold at a time.
+            if (!moreCard && !repeatCard && !ui.scopeFocusOn) {
+                HoldHintChip(hintHolds, "camera", Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
             }
             if (repeatCard) RepeatCard(s, c, onCloseRepeat, onHelp, Modifier.align(Alignment.BottomCenter))
             ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
@@ -631,12 +704,16 @@ private fun Readout(ui: CameraUiState) {
 }
 
 @Composable
-private fun Tabs(selected: Int, onHelp: () -> Unit, onSelect: (Int) -> Unit) {
+private fun Tabs(selected: Int, onHelp: () -> Unit, onHold: (Int) -> Unit, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().background(Panel), verticalAlignment = Alignment.CenterVertically) {
         CameraSettings.TABS.forEachIndexed { i, name ->
-            Text(stringResource(TAB_LABELS[i]), color = if (i == selected) Yellow else Color.White, fontSize = 13.sp,
+            val label = stringResource(TAB_LABELS[i])
+            // Focus, Exposure, Colour: a hold sets the tab back to automatic (Zoom and Shoot have none).
+            val holds = HoldResets.tabFor(name) != null
+            Text(label, color = if (i == selected) Yellow else Color.White, fontSize = 13.sp,
                 textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.weight(1f).clickable { onSelect(i) }.padding(vertical = 9.dp).testTag("tab-$name"))
+                modifier = Modifier.weight(1f).pressAndHold(stringResource(R.string.hold_action_reset_tab, label), enabled = holds) { onHold(i) }
+                    .clickable { onSelect(i) }.padding(vertical = 9.dp).testTag("tab-$name"))
         }
         HelpMark("help-tab", onHelp, Modifier.padding(end = 6.dp))
     }
@@ -698,6 +775,8 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                             Text(label, color = if (on) Color.Black else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
                                     .background(if (on) Yellow else Color.Transparent)
+                                    // Hold 1×: Fit to eyepiece (the same as the button below).
+                                    .pressAndHold(stringResource(R.string.ring_fit), enabled = z == 1f) { c.holdFitToEyepiece("screen") }
                                     .clickable { DiagnosticsLog.info("zoom.button", mapOf("zoom" to z)); c.updateSettings { it.copy(zoom = z) } }
                                     .padding(horizontal = 10.dp, vertical = 4.dp).testTag("zoom-btn-" + label.removeSuffix("×")))
                         }
@@ -799,11 +878,13 @@ private fun ColourPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController
         }
         if (s.wbManual) {
             LabeledSlider(stringResource(R.string.temp), "${s.wbKelvin}K", s.wbKelvin.toFloat(),
-                WhiteBalance.KELVIN_MIN.toFloat()..WhiteBalance.KELVIN_MAX.toFloat(), "temp") { v ->
+                WhiteBalance.KELVIN_MIN.toFloat()..WhiteBalance.KELVIN_MAX.toFloat(), "temp",
+                onReset = { c.resetControl(ResetControl.TEMP, "screen") }) { v ->
                 c.updateSettings { it.copy(wbKelvin = (v / 50).roundToInt() * 50) }
             }
             LabeledSlider(stringResource(R.string.tint), String.format(java.util.Locale.US, "%+d", s.wbTint), s.wbTint.toFloat(),
-                -WhiteBalance.TINT_RANGE.toFloat()..WhiteBalance.TINT_RANGE.toFloat(), "tint") { v ->
+                -WhiteBalance.TINT_RANGE.toFloat()..WhiteBalance.TINT_RANGE.toFloat(), "tint",
+                onReset = { c.resetControl(ResetControl.TINT, "screen") }) { v ->
                 c.updateSettings { it.copy(wbTint = v.roundToInt()) }
             }
         } else {
@@ -1034,17 +1115,22 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
 private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
         .testTag("adjust-card")) {
-        LabeledSlider(stringResource(R.string.detail), "${s.detail}", s.detail.toFloat(), 0f..10f, "detail", steps = 9) { v ->
+        LabeledSlider(stringResource(R.string.detail), "${s.detail}", s.detail.toFloat(), 0f..10f, "detail", steps = 9,
+            onReset = { c.resetControl(ResetControl.DETAIL, "screen") }) { v ->
             c.updateSettings { it.copy(detail = v.roundToInt()) } }
         // Edge protection 0 (off) … 10: keeps Detail and the tone changes from drawing halos at strong edges (iPhone).
         LabeledSlider(stringResource(R.string.edge_protection), if (s.edgeProtection == 0) stringResource(R.string.off) else "${s.edgeProtection}",
-            s.edgeProtection.toFloat(), 0f..10f, "edge", steps = 9, labelWidth = 96) { v ->
+            s.edgeProtection.toFloat(), 0f..10f, "edge", steps = 9, labelWidth = 96,
+            onReset = { c.resetControl(ResetControl.EDGE, "screen") }) { v ->
             c.updateSettings { it.copy(edgeProtection = v.roundToInt()) } }
-        LabeledSlider(stringResource(R.string.contrast), String.format(java.util.Locale.US, "%+d", s.contrast), s.contrast.toFloat(), -5f..5f, "contrast", steps = 9) { v ->
+        LabeledSlider(stringResource(R.string.contrast), String.format(java.util.Locale.US, "%+d", s.contrast), s.contrast.toFloat(), -5f..5f, "contrast", steps = 9,
+            onReset = { c.resetControl(ResetControl.CONTRAST, "screen") }) { v ->
             c.updateSettings { it.copy(contrast = v.roundToInt()) } }
-        LabeledSlider(stringResource(R.string.shadows), "${s.shadows}", s.shadows.toFloat(), 0f..10f, "shadows", steps = 9) { v ->
+        LabeledSlider(stringResource(R.string.shadows), "${s.shadows}", s.shadows.toFloat(), 0f..10f, "shadows", steps = 9,
+            onReset = { c.resetControl(ResetControl.SHADOWS, "screen") }) { v ->
             c.updateSettings { it.copy(shadows = v.roundToInt()) } }
-        LabeledSlider(stringResource(R.string.highlights), "${s.highlights}", s.highlights.toFloat(), 0f..10f, "highlights", steps = 9) { v ->
+        LabeledSlider(stringResource(R.string.highlights), "${s.highlights}", s.highlights.toFloat(), 0f..10f, "highlights", steps = 9,
+            onReset = { c.resetControl(ResetControl.HIGHLIGHTS, "screen") }) { v ->
             c.updateSettings { it.copy(highlights = v.roundToInt()) } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Note(stringResource(R.string.adjust_note)) }
@@ -1151,7 +1237,8 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
     if (s.focusMode == FocusMode.MANUAL) {
         // Square-root scale: fine steps near infinity, where a scope is focused.
         val p = if (caps.minFocusDiopters > 0) sqrt(s.focusDiopters / caps.minFocusDiopters) else 0f
-        LabeledSlider(stringResource(R.string.distance), CameraMath.focusText(s.focusDiopters), p, 0f..1f, "focus") { v ->
+        LabeledSlider(stringResource(R.string.distance), CameraMath.focusText(s.focusDiopters), p, 0f..1f, "focus",
+            onReset = { c.resetControl(ResetControl.FOCUS, "screen") }) { v ->
             c.updateSettings { it.copy(focusDiopters = v * v * caps.minFocusDiopters) }
         }
     } else {
@@ -1199,17 +1286,19 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
     }
     if (s.exposureMode == ExposureMode.MANUAL) {
         val isoP = logPos(s.iso.toFloat(), caps.isoMin.toFloat(), caps.isoMax.toFloat())
-        LabeledSlider(stringResource(R.string.iso), "${s.iso}", isoP, 0f..1f, "iso") { v ->
+        LabeledSlider(stringResource(R.string.iso), "${s.iso}", isoP, 0f..1f, "iso",
+            onReset = { c.resetControl(ResetControl.ISO, "screen") }) { v ->
             c.updateSettings { it.copy(iso = logVal(v, caps.isoMin.toFloat(), caps.isoMax.toFloat()).roundToInt()) }
         }
         LabeledSlider(stringResource(R.string.shutter), CameraMath.shutterText(s.exposureNs),
-            CameraMath.sliderFromShutter(s.exposureNs, caps.exposureMinNs, caps.exposureMaxNs), 0f..1f, "shutter") { v ->
+            CameraMath.sliderFromShutter(s.exposureNs, caps.exposureMinNs, caps.exposureMaxNs), 0f..1f, "shutter",
+            onReset = { c.resetControl(ResetControl.SHUTTER, "screen") }) { v ->
             c.updateSettings { it.copy(exposureNs = CameraMath.shutterFromSlider(v, caps.exposureMinNs, caps.exposureMaxNs)) }
         }
     } else {
         if (caps.evMax > caps.evMin) {
             LabeledSlider(stringResource(R.string.ev), String.format(java.util.Locale.US, "%+.1f", s.evIndex * caps.evStep), s.evIndex.toFloat(),
-                caps.evMin.toFloat()..caps.evMax.toFloat(), "ev") { v -> c.updateSettings { it.copy(evIndex = v.roundToInt()) } }
+                caps.evMin.toFloat()..caps.evMax.toFloat(), "ev", onReset = { c.resetControl(ResetControl.EV, "screen") }) { v -> c.updateSettings { it.copy(evIndex = v.roundToInt()) } }
         }
         if (caps.manualExposure) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1269,9 +1358,11 @@ private fun Toggle(label: String, on: Boolean, tag: String, onClick: () -> Unit)
 
 @Composable
 private fun LabeledSlider(label: String, value: String, pos: Float, range: ClosedFloatingPointRange<Float>, tag: String,
-                          steps: Int = 0, labelWidth: Int = 62, onChange: (Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp)) {
-        Text(label, color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(labelWidth.dp))
+                          steps: Int = 0, labelWidth: Int = 62, onReset: (() -> Unit)? = null, onChange: (Float) -> Unit) {
+    // A hold on the name, the knob or the value sets it back to its default ([onReset]; PressHold.kt HoldResets).
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp)
+        .pressAndHold(stringResource(R.string.hold_action_default, label), enabled = onReset != null) { onReset?.invoke() }) {
+        Text(label, color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(labelWidth.dp).testTag("slider-$tag-label"))
         Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, steps = steps,
             colors = SliderDefaults.colors(thumbColor = Yellow, activeTrackColor = Yellow),
             modifier = Modifier.weight(1f).testTag("slider-$tag"))
@@ -1332,23 +1423,33 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     else -> stringResource(R.string.timer_seconds, s.timerSeconds)
                 }, color = Dim, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
             }
-            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri) { onReview(uri) } }
+            ui.lastPhoto?.let { uri -> LastPhotoThumb(uri, c) { onReview(uri) } }
         }
     }
 }
 
 @Composable
-private fun LastPhotoThumb(uri: android.net.Uri, onClick: () -> Unit) {
+private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var thumb by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var holdMenu by remember { mutableStateOf(false) }
     LaunchedEffect(uri) {
         thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { ReviewLoader.fit(context, uri, 160)?.asImageBitmap() }.getOrNull()
         }
     }
-    Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
-        .background(Color.DarkGray).clickable(onClick = onClick).testTag("last-photo")) {
-        thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    Box {
+        // Hold: Delete / Flag / Reject / Share for this photo (the same as Review → photo → its actions).
+        Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
+            .background(Color.DarkGray)
+            .pressAndHold(stringResource(R.string.hold_action_menu)) {
+                DiagnosticsLog.info(Hold.THUMBNAIL.event, mapOf("action" to "menu", "source" to "screen"))
+                holdMenu = true
+            }
+            .clickable(onClick = onClick).testTag("last-photo")) {
+            thumb?.let { androidx.compose.foundation.Image(it, stringResource(R.string.last_photo),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
     }
 }

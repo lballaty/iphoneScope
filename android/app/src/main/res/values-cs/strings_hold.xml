@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_hold.xml
+  Description: Czech strings for press and hold (see values/strings_hold.xml): hints, TalkBack names, the lock
+               label, the messages of each hold and the last-photo menu.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
+  Created: 2026-12-25
+-->
+<resources>
+    <string name="hold_hint_picture">Tip: podržením prstu na obrazu tam zamknete ostření i expozici</string>
+    <string name="hold_hint_thumbnail">Tip: podržením poslední fotky ji smažete, označíte, odmítnete nebo nasdílíte</string>
+    <string name="hold_hint_tab">Tip: podržením karty ji vrátíte na automatiku</string>
+    <string name="hold_hint_slider">Tip: podržením posuvníku ho vrátíte na výchozí hodnotu</string>
+    <string name="hold_hint_zoom1">Tip: podržením 1× přizpůsobíte obraz okuláru</string>
+    <string name="hold_hint_settings">Tip: podržením Nastavení otevřete celý seznam</string>
+    <string name="hold_hint_quick">Tip: podržením položky ji připnete nebo odepnete</string>
+    <string name="hold_hint_more">Tip: podržením ⋯ zapnete nebo vypnete noční režim</string>
+    <string name="hold_hint_review">Tip: podržením fotky uvidíte, jak byla pořízena</string>
+
+    <string name="hold_action_lock">Zamknout tady ostření a expozici</string>
+    <string name="hold_action_menu">Akce s fotkou</string>
+    <string name="hold_action_reset_tab">%1$s: nastavit na automatiku</string>
+    <string name="hold_action_default">%1$s: zpět na výchozí</string>
+    <string name="hold_action_all_settings">Všechna nastavení</string>
+    <string name="hold_action_pin">Připnout</string>
+    <string name="hold_action_unpin">Odepnout</string>
+    <string name="hold_action_night">Zapnout nebo vypnout noční režim</string>
+    <string name="hold_action_details">Ukázat, jak byla pořízena</string>
+
+    <string name="hold_lock_label_both">ZÁMEK AE/AF</string>
+    <string name="hold_lock_label_af">ZÁMEK AF</string>
+    <string name="hold_lock_label_ae">ZÁMEK AE</string>
+    <string name="hold_locked_both">Ostření a expozice jsou tam zamčené. Klepnutím do obrazu je odemknete.</string>
+    <string name="hold_locked_ae_only">Expozice je tam zamčená; ostření zůstává ruční.</string>
+    <string name="hold_locked_af_only">Ostření je tam zamčené; expozice zůstává ruční.</string>
+    <string name="hold_locked_af_no_ae">Ostření je tam zamčené; tento fotoaparát neumí zamknout expozici.</string>
+    <string name="hold_lock_nothing">Ostření i expozice jsou ruční: není co zamknout.</string>
+
+    <string name="hold_reset_focus">Ostření nastaveno na automatiku</string>
+    <string name="hold_reset_exposure">Expozice nastavena na automatiku</string>
+    <string name="hold_reset_colour">Barva nastavena na automatiku</string>
+    <string name="hold_ev_zero">EV zpět na 0</string>
+    <string name="hold_exposure_auto">Expozice zpět na automatiku</string>
+    <string name="hold_focus_auto">Ostření zpět na automatiku</string>
+    <string name="hold_wb_auto">Vyvážení bílé zpět na automatiku</string>
+    <string name="hold_adjust_back">%1$s zpět na %2$s</string>
+
+    <string name="hold_night_on">Noční režim zapnut (červený displej). Dalším podržením ⋯ ho vypnete.</string>
+    <string name="hold_night_off">Noční režim vypnut</string>
+    <string name="hold_pinned">Připnuto</string>
+    <string name="hold_unpinned">Odepnuto</string>
+
+    <string name="hold_photo_gone">Fotka už v galerii není.</string>
+    <string name="hold_flagged">Označeno</string>
+    <string name="hold_unflagged">Označení zrušeno</string>
+    <string name="hold_rejected">Označeno jako odmítnuté</string>
+    <string name="hold_unrejected">Ponecháno</string>
+    <string name="hold_trash">Přesunout do koše</string>
+    <string name="hold_trash_confirm">Přesunout %1$s do koše? Galerie ji v koši ponechá 30 dní, takže ji lze vrátit.</string>
+    <string name="hold_trashed">Přesunuto do koše</string>
+    <string name="hold_delete_not_ours">Tady lze mazat jen fotky z justScope.</string>
+    <string name="hold_share_failed">Fotku se nepodařilo nasdílet (ref %1$s).</string>
+
+    <string name="hold_details_title">Jak byla pořízena</string>
+    <string name="hold_details_when">Pořízeno</string>
+    <string name="hold_details_location">Poloha zaznamenána</string>
+</resources>

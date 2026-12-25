@@ -19,8 +19,15 @@
                Photos (2026-12-25, android-review-filter, script "photos-js"): the phone's justScope photos and the
                copies in a folder on this computer, choose several, Download/Delete/Flag/Reject/Compare, search and
                filter (Design/Review-Select-And-Filter.md 2b).
+               Press and hold (Design/Press-And-Hold.md, 2026-12-25): right-click, or a touch hold of 0.5 s on a
+               tablet, does what a hold does on the phone: on the picture, lock focus and exposure there; on Focus,
+               Exposure or Colour, that tab back to automatic; on a slider row, back to its default; on 1×, fit to
+               eyepiece; on More…, night mode on/off; on Settings, its full list; on a quick-choice item, pin/unpin;
+               on the last photo, Delete (to the phone's trash, asked again on the phone) / Flag / Reject / Download,
+               for that photo only. The browser's own menu is suppressed on those elements only.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
   Created: 2026-12-24
+  Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-hold): press-and-hold equivalents
 -->
 <html lang="en">
 <head>
@@ -89,6 +96,12 @@
   #pairmsg { min-height:22px; margin-top:10px; color:var(--orange); }
   #pairbtn { margin-top:12px; width:100%; padding:10px; background:var(--yellow); color:#000; border-color:var(--yellow); font-weight:700; }
   #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#333; padding:8px 14px; border-radius:8px; display:none; z-index:9; }
+  /* Press and hold: no text selection or iPad callout on the elements a hold acts on; the last photo's menu. */
+  .holdable { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  #holdMenu { position:fixed; display:none; z-index:10; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px; min-width:150px; }
+  #holdMenu button { display:block; width:100%; text-align:left; margin:2px 0; }
+  #holdMenu .name { color:var(--dim); font-size:12px; padding:4px 6px; }
+  #holdHint { color:#fff; background:var(--blue); border-radius:8px; padding:5px 10px; margin-top:6px; display:none; cursor:pointer; }
   #photoview { position:fixed; inset:0; background:rgba(0,0,0,.94); display:none; z-index:8; flex-direction:column; }
   #photoview .bar { display:flex; gap:8px; padding:10px; }
   #photoview .scroll { flex:1; overflow:auto; text-align:center; }
@@ -186,6 +199,7 @@
         </div>
       </div>
       <div id="repeatline"></div>
+      <div id="holdHint" role="note"></div>
       <div id="status"></div>
     </section>
     <section id="right">
@@ -384,6 +398,9 @@
   <div id="phCmpGrid"></div>
 </div>
 <div id="toast" role="status"></div>
+<div id="holdMenu" role="menu"><div class="name" id="holdMenuName"></div>
+  <button id="hmDelete" data-t="menuDelete"></button><button id="hmFlag" data-t="menuFlag"></button>
+  <button id="hmReject" data-t="menuReject"></button><button id="hmShare" data-t="menuShare"></button></div>
 
 <script>
 "use strict";
@@ -415,7 +432,17 @@ const T = {
     errors: { NOT_AVAILABLE: "This phone's camera does not have that control.", NOT_IN_VIDEO: "Repeat is not available in Video mode.",
       BUSY: "The camera is busy.", TRIGGER_OFF: "Choose a trigger sensitivity first.", NO_CAMERA: "The camera is not open on the phone.",
       TIMEOUT: "The phone did not answer in time.", FAILED: "That did not work on the phone.",
-      NOT_FOUND: "The phone no longer has that name. The list is updated.", BAD_VALUE: "The phone does not accept that value." },
+      NOT_FOUND: "The phone no longer has that name. The list is updated.", BAD_VALUE: "The phone does not accept that value.",
+      NO_PHOTO: "No photo taken while the remote is on.", NOT_LAST_PHOTO: "Only the last photo can be changed from here." },
+    // Press and hold (right-click, or touch and hold on a tablet).
+    holdHint: "Tip: right-click (or touch and hold) the picture, a tab, a slider, 1×, the last photo or a quick-choice item for its shortcut, as a hold on the phone.",
+    holdTips: { picture: "Right-click or hold: lock focus and exposure here", tab: "Right-click or hold: set this tab back to automatic",
+      slider: "Right-click or hold: back to its default", zoom1: "Right-click or hold: fit to eyepiece", more: "Right-click or hold: night mode on or off",
+      setups: "Right-click or hold: the full Settings list", quick: "Right-click or hold: pin or unpin", thumb: "Right-click or hold: delete, flag, reject or download" },
+    menuDelete: "Delete…", menuFlag: "Flag / unflag", menuReject: "Reject / keep", menuShare: "Download",
+    photoN: n => `Photo ${n} (the last one)`,
+    deleteConfirm: n => `Move photo ${n} to the trash on the phone? The phone asks once more on its own screen, and the photo can be put back from the gallery's trash for 30 days.`,
+    deleteAsked: "Confirm on the phone: it shows the trash question on its screen.",
     connected: "Connected to the phone", notConnected: "No connection to the phone",
     tabNames: { focus: "Focus", exposure: "Exposure", colour: "Colour", zoom: "Zoom", shoot: "Shoot", more: "More…", setups: "Settings" },
     peaking: "Peaking", tap: "Tap", taps: { FOCUS_EXPOSURE: "Focus + expo", FOCUS: "Focus", EXPOSURE: "Expo" },
@@ -465,7 +492,17 @@ const T = {
     errors: { NOT_AVAILABLE: "Fotoaparát tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
       BUSY: "Fotoaparát je zaneprázdněný.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Fotoaparát v telefonu není otevřený.",
       TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
-      NOT_FOUND: "Telefon už tento název nemá. Seznam je aktualizovaný.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá." },
+      NOT_FOUND: "Telefon už tento název nemá. Seznam je aktualizovaný.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá.",
+      NO_PHOTO: "Od zapnutí ovládání nebyla pořízena žádná fotka.", NOT_LAST_PHOTO: "Odsud lze měnit jen poslední fotku." },
+    holdHint: "Tip: klepněte pravým tlačítkem (nebo podržte prst) na obraz, kartu, posuvník, 1×, poslední fotku nebo položku rychlé volby – stejně jako podržení v telefonu.",
+    holdTips: { picture: "Pravé tlačítko nebo podržení: zamknout tady ostření a expozici", tab: "Pravé tlačítko nebo podržení: kartu vrátit na automatiku",
+      slider: "Pravé tlačítko nebo podržení: zpět na výchozí hodnotu", zoom1: "Pravé tlačítko nebo podržení: přizpůsobit okuláru",
+      more: "Pravé tlačítko nebo podržení: zapnout nebo vypnout noční režim", setups: "Pravé tlačítko nebo podržení: celý seznam Nastavení",
+      quick: "Pravé tlačítko nebo podržení: připnout nebo odepnout", thumb: "Pravé tlačítko nebo podržení: smazat, označit, odmítnout nebo stáhnout" },
+    menuDelete: "Smazat…", menuFlag: "Označit / zrušit", menuReject: "Odmítnout / ponechat", menuShare: "Stáhnout",
+    photoN: n => `Fotka ${n} (poslední)`,
+    deleteConfirm: n => `Přesunout fotku ${n} v telefonu do koše? Telefon se ještě jednou zeptá na svém displeji a fotku lze z koše galerie vrátit po dobu 30 dní.`,
+    deleteAsked: "Potvrďte v telefonu: otázku na koš ukazuje na svém displeji.",
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
     tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Snímání", more: "Více…", setups: "Nastavení" },
     peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
@@ -508,6 +545,7 @@ function applyTexts() {
   document.querySelectorAll("[data-t]").forEach(e => { const v = t()[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
   document.querySelectorAll(".manualLink").forEach(a => { a.textContent = lang === "cs" ? "Návod" : "Manual"; a.href = `/manual-${lang}.html?p=android#p-pocitac`; });
   buildChoices();
+  applyHoldTexts();
   if (state) render(state);
 }
 
@@ -570,6 +608,7 @@ $("code").addEventListener("keydown", e => { if (e.key === "Enter") doPair(); })
 function start() {
   paired = true;
   $("pair").classList.add("hidden"); $("app").classList.remove("hidden");
+  applyHoldTexts();
   stateLoop(); frameLoop();
 }
 $("logoutBtn").addEventListener("click", async () => {
@@ -631,7 +670,9 @@ const box = $("picbox");
 let down = null, clickTimer = null;
 const sendLoupe = throttled(p => cmd({ cmd: "loupe", on: true, x: p[0], y: p[1] }), 70);
 function rel(e) { const r = box.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; }
-box.addEventListener("pointerdown", e => { const [u, v, r] = rel(e); down = { x: e.clientX, y: e.clientY, u, v, r, moved: false, cx: state ? state.loupe.x : .5, cy: state ? state.loupe.y : .5 }; box.setPointerCapture(e.pointerId); });
+box.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;   // right-click is the hold (lock), never also a tap
+  const [u, v, r] = rel(e); down = { x: e.clientX, y: e.clientY, u, v, r, moved: false, cx: state ? state.loupe.x : .5, cy: state ? state.loupe.y : .5 }; box.setPointerCapture(e.pointerId); });
 box.addEventListener("pointermove", e => {
   if (!down || !state || !state.loupe.on) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
@@ -937,6 +978,106 @@ $("pvFull").addEventListener("click", () => {
   const sc = img.parentElement; requestAnimationFrame(() => { sc.scrollLeft = (img.naturalWidth - sc.clientWidth) / 2; sc.scrollTop = (img.naturalHeight - sc.clientHeight) / 2; });
 });
 
+// ---- press and hold (Design/Press-And-Hold.md): right-click, or touch and hold 0.5 s on a tablet ----
+const HOLD_MS = 500;
+let holdFiredAt = 0;
+/**
+ * Calls fn(target, event) on a right-click or a 0.5 s touch hold on el (or, with sel, on the child matching sel).
+ * Only there is the browser's own menu suppressed; moving or a second finger cancels; the click ending a touch hold
+ * is not also a tap.
+ */
+function onHold(el, fn, sel) {
+  el.classList.add("holdable");
+  const target = e => sel ? (e.target.closest && e.target.closest(sel)) : el;
+  el.addEventListener("contextmenu", e => {
+    const tg = target(e); if (!tg || !el.contains(tg)) return;
+    e.preventDefault();
+    if (Date.now() - holdFiredAt < 800) return;   // a touch hold already did it (Android's long-press also sends this)
+    holdFiredAt = Date.now(); fn(tg, e);
+  });
+  let timer = null, start = null;
+  const touching = new Set();
+  const stop = () => { clearTimeout(timer); timer = null; };
+  el.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse") return;
+    touching.add(e.pointerId);
+    const tg = target(e);
+    if (!tg || touching.size > 1) { stop(); return; }
+    start = [e.clientX, e.clientY]; stop();
+    timer = setTimeout(() => { timer = null; holdFiredAt = Date.now(); fn(tg, e); }, HOLD_MS);
+  });
+  el.addEventListener("pointermove", e => { if (timer && start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) stop(); });
+  const lift = e => { touching.delete(e.pointerId); stop(); };
+  el.addEventListener("pointerup", lift); el.addEventListener("pointercancel", lift);
+  el.addEventListener("click", e => { if (Date.now() - holdFiredAt < 800) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+}
+// The picture: lock focus and exposure at that point (the phone's own hold; label "AE/AF LOCK" there).
+onHold(box, (tg, e) => {
+  down = null; clearTimeout(clickTimer);
+  const [u, v] = rel(e);
+  tapMark = { u, v, region: shownRegion.slice(), at: Date.now() }; drawOverlay();
+  cmd({ cmd: "tap", x: clamp01(u), y: clamp01(v), region: shownRegion, lock: true });
+});
+// Tabs: Focus / Exposure / Colour back to automatic; More… = the phone's ⋯ (night mode); Settings = its full list.
+onHold($("tabs"), b => {
+  const v = b.dataset.v;
+  if (v === "focus" || v === "exposure" || v === "colour") cmd({ cmd: "resetTab", value: v.toUpperCase() });
+  else if (v === "more") cmd({ cmd: "hold", value: "more" });
+  else if (v === "setups") { tab = "setups"; localStorage.setItem("js-tab", tab); showTab(); cmd({ cmd: "hold", value: "settings" }); }
+}, "button[data-v]");
+// Slider rows (name, slider, value): back to the default.
+const SLIDER_RESET = { ev: "ev", iso: "iso", expTime: "shutter", focusPos: "focus", wbTemp: "temp", wbTint: "tint",
+  pDetail: "detail", pEdge: "edge", pContrast: "contrast", pShadows: "shadows", pHighlights: "highlights" };
+Object.entries(SLIDER_RESET).forEach(([id, name]) => {
+  const row = $(id).closest(".row") || $(id);
+  onHold(row, () => { dragging.delete(id); cmd({ cmd: "resetControl", value: name }); });
+});
+onHold($("zoom1"), () => cmd({ cmd: "hold", value: "zoom_1x" }));
+// Quick choice: pin or unpin (buttons carry the configuration's name as their title).
+onHold($("quickList"), b => { if (b.title) cmd({ cmd: "pin", name: b.title }); }, "button");
+// The last photo (only it): Delete (to the phone's trash, asked again on the phone), Flag, Reject, Download.
+onHold($("thumb"), (tg, e) => {
+  if (!photoN) return;
+  const m = $("holdMenu"); $("holdMenuName").textContent = t().photoN(photoN);
+  m.style.display = "block";
+  const r = $("thumb").getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(window.innerWidth - m.offsetWidth - 4, r.left)) + "px";
+  m.style.top = Math.max(4, Math.min(window.innerHeight - m.offsetHeight - 4, r.bottom + 4)) + "px";
+});
+function closeHoldMenu() { $("holdMenu").style.display = "none"; }
+document.addEventListener("pointerdown", e => { if (!$("holdMenu").contains(e.target)) closeHoldMenu(); });
+$("hmFlag").addEventListener("click", () => { closeHoldMenu(); cmd({ cmd: "lastPhoto", action: "FLAG", photo: photoN }); });
+$("hmReject").addEventListener("click", () => { closeHoldMenu(); cmd({ cmd: "lastPhoto", action: "REJECT", photo: photoN }); });
+$("hmShare").addEventListener("click", () => { closeHoldMenu(); $("dlPhoto").click(); });
+$("hmDelete").addEventListener("click", () => {
+  closeHoldMenu();
+  const n = photoN;
+  if (!n || !window.confirm(t().deleteConfirm(n))) return;
+  cmd({ cmd: "lastPhoto", action: "DELETE", photo: n }).then(() => toast(t().deleteAsked));
+});
+/** Tooltips naming each hold, and the one-time hint line (kept in this browser). */
+function applyHoldTexts() {
+  const tips = t().holdTips;
+  box.title = tips.picture; $("zoom1").title = tips.zoom1; $("thumb").title = tips.thumb;
+  $("tabs").querySelectorAll("button[data-v]").forEach(b => {
+    const v = b.dataset.v;
+    b.title = ["focus", "exposure", "colour"].includes(v) ? tips.tab : v === "more" ? tips.more : v === "setups" ? tips.setups : "";
+  });
+  Object.keys(SLIDER_RESET).forEach(id => { $(id).title = tips.slider; });
+  $("quickList").title = tips.quick;
+  const hint = $("holdHint");
+  hint.textContent = "💡 " + t().holdHint;
+  // Once per browser: the first time the remote is connected, for 20 s or until clicked.
+  if (paired && localStorage.getItem("js-hold-hint") !== "1") {
+    localStorage.setItem("js-hold-hint", "1");
+    holdHintUntil = Date.now() + 20000;
+    setTimeout(() => { hint.style.display = "none"; }, 20000);
+  }
+  hint.style.display = Date.now() < holdHintUntil ? "block" : "none";
+}
+let holdHintUntil = 0;
+$("holdHint").addEventListener("click", () => { holdHintUntil = 0; $("holdHint").style.display = "none"; });
+
 // ---- render the phone's state ----
 const pad2 = n => String(n).padStart(2, "0");
 function badge(text, color) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; b.style.color = color || "#fff"; return b; }
@@ -1033,6 +1174,10 @@ function render(s) {
     photoN = s.photo;
     $("thumb").src = photoUrl(photoN, "&size=thumb"); $("thumb").style.display = "block";
     $("dlPhoto").href = photoUrl(photoN, "&download=1"); $("photoRow").style.display = "flex";
+  } else if (!s.photo && photoN) {
+    // Moved to the trash (the hold menu's Delete) or otherwise gone on the phone.
+    photoN = 0; closeHoldMenu();
+    $("thumb").style.display = "none"; $("thumb").removeAttribute("src"); $("photoRow").style.display = "none";
   }
   drawOverview();
 }

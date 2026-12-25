@@ -5,7 +5,10 @@
 //              a button press does, and is logged with its source ("remote: Edge on Windows", as the iPhone logs
 //              "asked by remote"); framing and configuration names are never logged (only found/not found and the
 //              index). Controls this camera lacks (manual exposure, manual white balance, RAW, …) are refused with
-//              NOT_AVAILABLE, as the phone hides them.
+//              NOT_AVAILABLE, as the phone hides them. The page's press-and-hold commands call the controller's hold
+//              actions (holdLockAt, resetTab, resetControl, togglePin, holdFitToEyepiece, toggleNightMode); the
+//              last-photo actions run on a background thread for the remote's last photo only, and a move to the
+//              trash is asked on the phone's screen (PhoneRequests).
 //              state() is what the page shows: settings, locks, readout, manual exposure and white balance, picture
 //              adjustments, Shoot More…, screen options, Repeat, trigger, Setups names, warnings, REC, messages, the
 //              phone's choice lists, and the number of the last photo taken while the remote is on. It carries no
@@ -81,7 +84,11 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.Zoom -> mapOf("value" to cmd.value)
         is RemoteCommand.FocusStep -> mapOf("value" to cmd.direction)
         is RemoteCommand.FocusPosition -> mapOf("value" to cmd.position)
-        is RemoteCommand.Tap -> mapOf("x" to cmd.u, "y" to cmd.v, "region" to cmd.region.header())
+        is RemoteCommand.Tap -> mapOf("x" to cmd.u, "y" to cmd.v, "region" to cmd.region.header(), "lock" to cmd.lock)
+        is RemoteCommand.ResetTabCmd -> mapOf("tab" to cmd.tab.name.lowercase())
+        is RemoteCommand.ResetControlCmd -> mapOf("slider" to cmd.control.tag)
+        is RemoteCommand.LastPhoto -> mapOf("action" to cmd.action.name.lowercase(), "photo" to cmd.photo)
+        is RemoteCommand.HoldShortcut -> mapOf("hold" to cmd.hold.logName)
         is RemoteCommand.Ev -> mapOf("value" to cmd.index)
         is RemoteCommand.AeLock -> mapOf("value" to cmd.locked)
         is RemoteCommand.WbLock -> mapOf("value" to cmd.locked)
@@ -174,7 +181,25 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.Tap -> {
                 needCamera()
                 val (x, y) = RemoteGeometry.toPicture(cmd.u, cmd.v, cmd.region)
-                c.tapToFocus(x, y)
+                if (cmd.lock) c.holdLockAt(x, y, source) else c.tapToFocus(x, y)
+            }
+            // Press and hold from the page (Design/Press-And-Hold.md): the phone's own hold actions.
+            is RemoteCommand.ResetTabCmd -> { needCamera(); c.resetTab(cmd.tab, source) }
+            is RemoteCommand.ResetControlCmd -> {
+                val k = needCamera()
+                if (cmd.control == ResetControl.EV && k.evMax <= k.evMin) throw CommandError("NOT_AVAILABLE", "this camera has no exposure compensation")
+                c.resetControl(cmd.control, source)
+            }
+            is RemoteCommand.LastPhoto -> lastPhoto(cmd, source)
+            is RemoteCommand.Pin -> {
+                if (!c.setups.value.configs.containsKey(cmd.name)) throw CommandError("NOT_FOUND", "no such configuration")
+                c.togglePin(cmd.name, source)
+            }
+            is RemoteCommand.HoldShortcut -> when (cmd.hold) {
+                Hold.ZOOM_1X -> { needCamera(); c.holdFitToEyepiece(source) }
+                Hold.MORE -> c.toggleNightMode(source)
+                // The page opens its own full Settings list; the phone only logs it.
+                else -> DiagnosticsLog.info(cmd.hold.event, mapOf("source" to source))
             }
             is RemoteCommand.Ev -> {
                 val k = needCamera()
@@ -314,6 +339,33 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 }
             }
         }
+    }
+
+    /**
+     * The page's last-photo hold menu: only the last photo taken while the remote is on (number [cmd].photo), as the
+     * remote's safety rule says. Runs off the main thread (gallery calls); a move to the trash is asked on the phone's
+     * screen (PhoneRequests), so it waits for someone at the phone; the phone's message reaches the page.
+     */
+    private fun lastPhoto(cmd: RemoteCommand.LastPhoto, source: String) {
+        val (n, uri) = sessionPhoto() ?: throw CommandError("NO_PHOTO", "no photo taken while the remote is on")
+        if (n != cmd.photo) throw CommandError("NOT_LAST_PHOTO", "only the last photo taken while the remote is on")
+        val c = controller
+        Thread({
+            val info = c.lastPhotoActions.load(uri)
+            if (info == null) {
+                DiagnosticsLog.info(Hold.THUMBNAIL.event, mapOf("action" to cmd.action.name.lowercase(), "result" to "photo gone", "source" to source))
+                c.sayRes(R.string.hold_photo_gone)
+                return@Thread
+            }
+            c.lastPhotoActions.run(cmd.action, info, source,
+                ask = { sender, cb ->
+                    if (!PhoneRequests.ask(PhoneRequests.Request(sender, cmd.action.name.lowercase(), cb))) {
+                        DiagnosticsLog.warn("hold.phone_request_unshown", mapOf("code" to "HOLD_NO_CAMERA_SCREEN", "what" to cmd.action.name.lowercase()))
+                        cb(false)
+                    }
+                },
+                said = { c.say(it) }, trashed = { c.forgetLastPhoto(it) })
+        }, "justScope-remote-last-photo").start()
     }
 
     private fun needManualExposure(k: CameraCaps): CameraCaps =

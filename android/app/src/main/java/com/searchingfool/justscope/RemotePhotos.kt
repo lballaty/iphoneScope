@@ -13,8 +13,8 @@
 //              reaches the file system. Deletes follow the phone's rules: one system trash request (recoverable),
 //              shown on the phone, which the person there confirms. Logged with ids (never names), the browser's
 //              name and IP, counts.
-//              RemotePhotoRules and RemotePhotoGate are pure (JVM-tested by RemotePhotosTest); PhoneRequests shows
-//              system confirmations on the phone (MainActivity attaches the launcher).
+//              RemotePhotoRules and RemotePhotoGate are pure (JVM-tested by RemotePhotosTest); system confirmations
+//              go through the shared PhoneRequests (LastPhotoActions.kt), shown by the camera screen.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter)
 // Created: 2026-12-25
 
@@ -24,8 +24,6 @@ import android.content.Context
 import android.content.IntentSender
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,39 +127,16 @@ object RemotePhotoGate {
     }
 }
 
-/** System confirmations (trash, favourite) asked for by the browser remote, shown on the phone's screen. */
-object PhoneRequests {
-    private val main by lazy { Handler(Looper.getMainLooper()) }
-    @Volatile private var launcher: ((IntentSender) -> Unit)? = null
-    private var pending: ((Boolean) -> Unit)? = null
-
-    /** MainActivity: how to show a system confirmation. */
-    fun attach(l: (IntentSender) -> Unit) { launcher = l }
-    fun detach() { launcher = null; main.post { pending?.invoke(false); pending = null } }
-
-    /** Shows [sender] on the phone; [done] gets whether the person allowed it. False at once when it cannot be shown. */
-    fun ask(sender: IntentSender, done: (Boolean) -> Unit) {
-        main.post {
-            val l = launcher
-            if (l == null || pending != null) {
-                DiagnosticsLog.warn("remote.photos_request_refused", mapOf("code" to "REMOTE_PHONE_BUSY",
-                    "why" to if (l == null) "the app is not on screen" else "another confirmation is open on the phone"))
-                done(false)
-            } else {
-                pending = done
-                try {
-                    l(sender)
-                } catch (e: Exception) {
-                    pending = null
-                    DiagnosticsLog.error("remote.photos_request_failed", mapOf("code" to "REMOTE_REQUEST_FAILED"), e)
-                    done(false)
-                }
-            }
-        }
+/**
+ * Shows a system confirmation on the phone through the shared PhoneRequests (LastPhotoActions.kt, shown by the camera
+ * screen's PhoneRequestHost); [done] gets false at once, logged, when no camera screen is there to show it.
+ */
+private fun askOnPhone(sender: IntentSender, what: String, done: (Boolean) -> Unit) {
+    if (!PhoneRequests.ask(PhoneRequests.Request(sender, what, done))) {
+        DiagnosticsLog.warn("remote.photos_request_refused", mapOf("code" to "REMOTE_PHONE_NOT_SHOWN", "what" to what,
+            "why" to "the camera screen is not shown on the phone"))
+        done(false)
     }
-
-    /** MainActivity's result. */
-    fun finished(allowed: Boolean) { main.post { val p = pending; pending = null; p?.invoke(allowed) } }
 }
 
 /** The endpoints (server threads). One per RemoteControl. */
@@ -246,7 +221,7 @@ class RemotePhotos(private val context: Context) {
         val refs = list.joinToString(",") { ReviewRules.ref(it.id) }
         DiagnosticsLog.info("remote.photos_delete", mapOf("step" to "asked on the phone", "photos" to list.size, "ids" to refs,
             "client" to s.name, "ip" to s.ip))
-        PhoneRequests.ask(sender) { ok ->
+        askOnPhone(sender, "trash") { ok ->
             scope.launch {
                 val left = if (ok) runCatching { lib.stillThere(list.map { it.id }) }.getOrDefault(emptySet()) else list.map { it.id }.toSet()
                 val gone = list.filter { it.id !in left }
@@ -280,7 +255,7 @@ class RemotePhotos(private val context: Context) {
                 DiagnosticsLog.info("remote.photos_mark", base + mapOf("flag" to on, "asked_on_phone" to (sender != null)))
                 if (sender == null) HttpResponse.json(200, """{"ok":true}""")
                 else {
-                    PhoneRequests.ask(sender) { ok ->
+                    askOnPhone(sender, "flag") { ok ->
                         albumAtMs = 0L
                         DiagnosticsLog.info("remote.photos_mark", base + mapOf("flag" to on, "allowed_on_phone" to ok))
                     }
