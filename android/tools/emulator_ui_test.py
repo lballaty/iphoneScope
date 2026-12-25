@@ -425,6 +425,8 @@ def run(d):
     parity_checks(d)
     screens_parity_checks(d)
     review_checks(d)
+    review_select_filter_checks(d)
+    review_czech_checks(d)
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
@@ -673,18 +675,178 @@ def review_checks(d):
             d.check("Revert to Original", rv, json.dumps(rv.get("details")) if rv else "")
         else:
             d.shell("input keyevent KEYCODE_BACK"); d.check("Revert to Original offered after an edit", False)
-    # Compare: back to the grid, Compare, two photos.
+    # Compare (2026-12-25: inside the selection): back to the grid, long-press one, tick another, Compare.
     d.tap("review-back"); time.sleep(1.0)
-    s = d.last_seq(); d.tap("review-compare"); time.sleep(0.5)
-    d.tap("review-cell-0"); d.tap("review-cell-1"); time.sleep(1.5)
+    d.check("no Compare button on the grid any more", not d.find("review-compare"))
+    s = d.last_seq(); long_press(d, "review-cell-0"); d.tap("review-cell-1"); d.tap("review-sel-compare"); time.sleep(1.5)
     cmp = d.wait_event("review.compare_shown", 6, after_seq=s)
     d.check("Compare shows two photos side by side", cmp and d.find("review-compare-view"), json.dumps(cmp.get("details")) if cmp else "")
     d.screenshot("39-review-compare")
     d.tap("review-back"); time.sleep(0.6)
-    if d.find("review-compare-cancel"):
-        d.tap("review-compare-cancel")
+    if d.find("review-select-done"):
+        d.tap("review-select-done")
     s = d.last_seq(); d.tap("review-close"); time.sleep(0.8)
     d.check("Review closes", d.wait_event("review.module_closed", 4, after_seq=s) and not d.find("review-root"))
+
+
+def long_press(d, tag, ms=800):
+    """Long-press (touch and hold) a control: a swipe that does not move."""
+    n = d.find(tag)
+    if not n:
+        raise RuntimeError(f"control '{tag}' not on screen")
+    x0, y0, x1, y1 = n["bounds"]
+    x, y = (x0 + x1) // 2, (y0 + y1) // 2
+    d.shell(f"input swipe {x} {y} {x} {y} {ms}")
+    time.sleep(0.8)
+    return n
+
+
+def accept_system_dialog(d):
+    """The system's trash / delete / favourite confirmation: its button by text, else by resource id."""
+    if tap_text(d, "Allow", "ALLOW", "Move to trash", "MOVE TO TRASH", "Delete", "DELETE", "OK"):
+        return True
+    for n in d.nodes():
+        if n["bounds"] and (n["id"].endswith(":id/button1") or n["id"].endswith("allow") or n["id"].endswith("button_allow")):
+            x0, y0, x1, y1 = n["bounds"]
+            d.shell(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}"); time.sleep(1.0)
+            return True
+    return False
+
+
+def review_select_filter_checks(d):
+    """Review: choose several, search and filter (Design/Review-Select-And-Filter.md). Takes three photos of its own
+    and deletes only those (controller condition 2026-12-25): long-press starts select mode, Select all/none, Flag the
+    three, filter by Kind + Marked + Search, "Filtered: X of Y", Clear all (panel and the line's ✕), then Delete the
+    three with one system confirmation (trash) and check the counts."""
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.3)
+    mine = set()
+    for _ in range(3):
+        s = d.last_seq(); d.tap("shutter")
+        ev = d.wait_event("photo.saved", 10, after_seq=s)
+        if ev:
+            mine.add("#" + ev["details"].get("uri", "").rstrip("/").split("/")[-1])
+        time.sleep(0.8)
+    d.check("three test photos taken", len(mine) == 3, ",".join(sorted(mine)))
+    d.wait_event("review.just_taken", 12, lambda x: x.get("result") == "found")
+    d.tap("last-photo"); time.sleep(2.0)
+    d.tap("review-back"); time.sleep(1.0)
+    if d.find("review-filtered-clear"):   # a filter left from an earlier run
+        d.tap("review-filtered-clear"); time.sleep(0.5)
+    d.check("grid has nothing new: no Select or Filter button", not d.find("review-select") and not d.find("review-filter") and not d.find("review-filtered"))
+    # The three newest cells must be the test's own photos before anything is deleted.
+    shown = set()
+    for i in range(3):
+        s = d.last_seq(); d.tap(f"review-cell-{i}"); time.sleep(1.0)
+        ev = d.wait_event("review.photo_shown", 4, after_seq=s)
+        if ev:
+            shown.add(ev["details"].get("photo"))
+        d.tap("review-back"); time.sleep(0.8)
+    ours = shown == mine
+    d.check("the three newest cells are the test's photos", ours, f"cells {sorted(shown)} vs taken {sorted(mine)}")
+
+    # Long-press starts select mode with that photo ticked; tap ticks more.
+    s = d.last_seq(); long_press(d, "review-cell-0")
+    d.check("long-press starts select mode", d.find("review-select-bar") and d.wait_event("review.select_mode", 3, lambda x: x.get("on") is True, s))
+    d.check("that photo is ticked", d.find("review-cell-tick-0"))
+    d.tap("review-cell-1"); d.tap("review-cell-2")
+    cnt = d.find("review-selected-count")
+    d.check("3 selected", cnt and cnt["text"].startswith("3"), cnt["text"] if cnt else "")
+    d.screenshot("52-review-select-3")
+    d.tap("review-select-none"); cnt = d.find("review-selected-count")
+    d.check("Select none", cnt and cnt["text"].startswith("0"), cnt["text"] if cnt else "")
+    for i in range(3):
+        d.tap(f"review-cell-{i}")
+    # Flag the three (own photos: no system question).
+    s = d.last_seq(); d.tap("review-sel-flag"); time.sleep(1.5)
+    if not d.find("review-select-bar"):   # a system question covers the screen
+        accept_system_dialog(d)
+    fl =d.wait_event("review.flag_many", 6, lambda x: x.get("photos") == 3, s)
+    d.check("Flag on 3 selected", fl, json.dumps(fl.get("details")) if fl else "")
+    time.sleep(1.0)
+    d.tap("review-select-done")
+    d.check("Done ends select mode", not d.find("review-select-bar"))
+
+    # Search and filter from the ⋯ menu: Kind Single + Marked Flagged + Search "single".
+    d.tap("review-more"); time.sleep(0.4)
+    s = d.last_seq(); d.tap("review-search-filter"); time.sleep(1.0)
+    d.check("⋯ → Search and filter opens the panel", d.find("review-filter-panel") and d.wait_event("review.filter_open", 3, after_seq=s))
+    d.wait_event("review.index", 10, after_seq=s)
+    if d.find("review-filter-kind-single"):
+        d.tap("review-filter-kind-single")
+    d.check("Kind offers Single", d.find("review-filter-kind-single"))
+    d.tap("review-filter-mark-flagged")
+    d.tap("review-filter-search"); d.shell("input text single"); time.sleep(0.8)
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)   # hide the keyboard only
+    sh = d.find("review-filter-showing")
+    d.check("panel shows Showing X of Y", sh and re.match(r"Showing \d+ of \d+", sh["text"]), sh["text"] if sh else "")
+    d.screenshot("53-review-filter-panel")
+    s = d.last_seq(); d.tap("review-filter-done"); time.sleep(0.8)
+    fe = d.wait_event("review.filter", 4, after_seq=s)
+    d.check("filter logged with sections only (no search text)", fe and "single" not in json.dumps(fe.get("details")).lower().replace("search", ""),
+            json.dumps(fe.get("details")) if fe else "")
+    line = d.find("review-filtered-text")
+    m = re.match(r"Filtered: (\d+) of (\d+)", line["text"]) if line else None
+    d.check("Filtered: X of Y line with the 3 flagged singles", m and int(m.group(1)) >= 3 and int(m.group(1)) <= int(m.group(2)),
+            line["text"] if line else "")
+    d.screenshot("54-review-filtered")
+    # The filter is kept across a restart.
+    d.tap("review-close"); time.sleep(0.6)
+    d.launch()
+    d.tap("last-photo"); time.sleep(2.0); d.tap("review-back"); time.sleep(1.0)
+    d.check("filter kept across a restart", d.find("review-filtered"))
+    # Clear all from the panel, then again from the line's ✕.
+    d.tap("review-filtered"); time.sleep(0.8)
+    d.tap("review-filter-clear"); time.sleep(0.4); d.tap("review-filter-done"); time.sleep(0.6)
+    d.check("Clear all (panel) removes the line", not d.find("review-filtered"))
+    d.tap("review-more"); d.tap("review-search-filter"); time.sleep(0.8)
+    d.tap("review-filter-mark-flagged"); d.tap("review-filter-done"); time.sleep(0.6)
+    s = d.last_seq(); d.tap("review-filtered-clear"); time.sleep(0.6)
+    d.check("✕ on the line clears all", not d.find("review-filtered") and d.wait_event("review.filter_cleared", 3, after_seq=s))
+
+    # Delete the three test photos: one system confirmation (trash), counts update.
+    if not ours:
+        d.check("delete skipped: the newest cells were not the test's photos", False)
+        d.tap("review-close"); return
+    long_press(d, "review-cell-0"); d.tap("review-cell-1"); d.tap("review-cell-2")
+    s = d.last_seq(); d.tap("review-sel-delete"); time.sleep(1.5)
+    rq = d.wait_event("review.delete_request", 4, after_seq=s)
+    ids = set((rq or {}).get("details", {}).get("ids", "").split(","))
+    d.check("one trash request for exactly the 3 test photos", rq and ids == mine and rq["details"].get("how") == "trash",
+            json.dumps(rq.get("details")) if rq else "")
+    d.screenshot("55-review-trash-dialog")
+    d.check("system confirmation accepted", accept_system_dialog(d))
+    ok = d.wait_event("review.delete_confirmed", 8, after_seq=s)
+    d.check("3 moved to the trash", ok and ok["details"].get("moved") == 3 and ok["details"].get("left") == 0,
+            json.dumps(ok.get("details")) if ok else "")
+    msg = d.find("review-message")
+    d.check("message says moved to the trash", msg and "trash" in msg["text"], msg["text"] if msg else "")
+    d.check("select mode ended after the delete", not d.find("review-select-bar"))
+    d.tap("review-close"); time.sleep(0.6)
+
+
+def review_czech_checks(d):
+    """Review's new labels in Czech at 320 dp wide (density raised so the screen is 320 dp across)."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    d.shell(f"wm density {width_px * 160 // 320}")
+    try:
+        d.launch(locale="cs-CZ"); time.sleep(1.0)
+        d.tap("last-photo"); time.sleep(2.0); d.tap("review-back"); time.sleep(1.0)
+        long_press(d, "review-cell-0")
+        d.check("Czech select bar: Vybrat vše, Zrušit výběr, Hotovo", d.has_text("Vybrat vše") and d.has_text("Zrušit výběr") and d.has_text("Hotovo"))
+        d.check("Czech actions: Smazat, Označit, Odmítnout, Sdílet, Porovnat",
+                all(d.has_text(t) for t in ("Smazat", "Označit", "Odmítnout", "Sdílet", "Porovnat")))
+        d.screenshot("56-review-select-cs-320")
+        d.tap("review-select-done")
+        d.tap("review-more"); time.sleep(0.4)
+        d.check("Czech menu: Hledat a filtrovat…", d.has_text("Hledat a filtrovat…"))
+        d.tap("review-search-filter"); time.sleep(0.8)
+        d.check("Czech panel: Zrušit vše, HLEDAT, DRUH, ZNAČKY", all(d.has_text(t) for t in ("Zrušit vše", "HLEDAT", "DRUH", "ZNAČKY")))
+        d.screenshot("57-review-filter-cs-320")
+        d.tap("review-filter-done"); d.tap("review-close")
+    finally:
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
 
 
 def video_xmp_checks(d):

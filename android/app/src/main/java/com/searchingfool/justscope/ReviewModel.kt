@@ -16,8 +16,8 @@
 //              - JustTakenRule: the "a photo just taken must already be there" verdict and log lines.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
 // Created: 2026-12-24
-// Last Updated: 2026-12-24 by Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review): Recent = the
-//               iPhone's last-24-hours rule; ReviewMapRule for the Info map
+// Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter): ReviewPhoto carries
+//               name, modified time, size and type (photo index); ReviewMetadata.fields; EditOriginals.keptIds
 
 package com.searchingfool.justscope
 
@@ -68,6 +68,12 @@ data class ReviewPhoto(
     /** Saved by this app (it may write, flag and delete it without asking). */
     val owned: Boolean,
     val relativePath: String?,
+    /** The gallery name with extension (MediaStore DISPLAY_NAME), e.g. justScope_2026-12-25_0922_Single_001.jpg. */
+    val name: String? = null,
+    /** Last change in the gallery (DATE_MODIFIED, seconds) and the file size: the photo index's signature. */
+    val modifiedS: Long = 0,
+    val bytes: Long = 0,
+    val mime: String? = null,
 ) {
     /** Size as shown (after the EXIF rotation). */
     val shownWidth get() = if (orientation % 180 == 90) height else width
@@ -93,6 +99,15 @@ object ReviewRules {
 
     /** The index to show after the photo at [index] was deleted, with [countAfter] left; null closes the photo. */
     fun indexAfterDelete(index: Int, countAfter: Int): Int? = if (countAfter <= 0) null else index.coerceIn(0, countAfter - 1)
+
+    /**
+     * A justScope photo: saved by this app, or in one of its album folders (Pictures/justScope…). Review deletes
+     * only these (controller condition 2026-12-25); other apps' photos can be flagged, rejected and shared.
+     */
+    fun isJustScope(p: ReviewPhoto) = p.owned || PhotoNamePattern.isAppFolder(p.relativePath)
+
+    /** Splits a choice into the justScope photos (deletable) and the others (left alone). */
+    fun deletable(list: List<ReviewPhoto>): Pair<List<ReviewPhoto>, Int> = list.filter(::isJustScope).let { it to (list.size - it.size) }
 
     /** Short, stable reference to a photo for the log (its MediaStore id), never a name or place. */
     fun ref(id: Long) = "#$id"
@@ -223,15 +238,22 @@ object ReviewMetadata {
     fun parse(xmp: String?, exifCaption: String? = null): ReviewRecord {
         if (xmp == null) return ReviewRecord(caption = exifCaption?.takeIf { it.isNotBlank() })
         val caption = CAPTION.find(xmp)?.groupValues?.get(1)?.let(::unescape) ?: exifCaption?.takeIf { it.isNotBlank() }
-        val fields = LinkedHashMap<String, String>()
-        FIELD.findAll(xmp).forEach { fields[it.groupValues[1]] = unescape(it.groupValues[2]) }
-        ATTR.findAll(xmp).forEach { fields.putIfAbsent(it.groupValues[1], unescape(it.groupValues[2])) }
+        val fields = fields(xmp)
         val setup = fields.remove("setup")
         val (rows, framing) = setup?.let(::setupRows) ?: (emptyList<Pair<String, String>>() to emptyList())
         val geo = LinkedHashMap<String, String>()
         val other = mutableListOf<Pair<String, String>>()
         fields.forEach { (k, v) -> if (isGeoField(k)) geo[k] = v else if (!v.trimStart().startsWith("<")) other += k to v }
         return ReviewRecord(caption, rows + other.sortedBy { it.first }, framing, geo)
+    }
+
+    /** Every justscope: field of an XMP packet (elements, then attributes), unescaped; the setup JSON is "setup". */
+    fun fields(xmp: String?): LinkedHashMap<String, String> {
+        val fields = LinkedHashMap<String, String>()
+        if (xmp == null) return fields
+        FIELD.findAll(xmp).forEach { fields[it.groupValues[1]] = unescape(it.groupValues[2]) }
+        ATTR.findAll(xmp).forEach { fields.putIfAbsent(it.groupValues[1], unescape(it.groupValues[2])) }
+        return fields
     }
 
     /** Location and direction fields (CaptureGeo.fields names). */
@@ -408,6 +430,9 @@ class EditOriginals(private val dir: File) {
     fun original(id: Long) = File(dir, id.toString())
     fun sidecar(id: Long) = File(dir, PhotoEdits.sidecarName(id.toString()))
     fun hasOriginal(id: Long) = original(id).isFile && original(id).length() > 0
+
+    /** The photos with a kept original (edited in the app), in one directory listing (the "Edited" filter). */
+    fun keptIds(): Set<Long> = dir.listFiles()?.filter { it.isFile && it.length() > 0 }?.mapNotNullTo(HashSet()) { it.name.toLongOrNull() }.orEmpty()
 
     /**
      * Keeps [source] as the original of [id] (written to a temporary file first, then renamed, so a half-copied

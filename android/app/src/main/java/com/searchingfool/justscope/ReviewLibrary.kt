@@ -15,8 +15,8 @@
 //              timings, never coordinates or user-typed names.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
 // Created: 2026-12-24
-// Last Updated: 2026-12-24 by Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review): Recent = the
-//               iPhone's last-24-hours rule over the whole gallery
+// Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter): names, modified
+//               time, size and type per photo; flag/reject several; the photo index's per-photo read
 
 package com.searchingfool.justscope
 
@@ -143,7 +143,9 @@ class ReviewLibrary(private val context: Context) {
     private fun query(selection: String?, args: Array<String>?): List<ReviewPhoto> {
         val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media.DATE_ADDED,
             MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT, MediaStore.Images.Media.ORIENTATION,
-            MediaStore.Images.Media.IS_FAVORITE, MediaStore.Images.Media.OWNER_PACKAGE_NAME, MediaStore.Images.Media.RELATIVE_PATH)
+            MediaStore.Images.Media.IS_FAVORITE, MediaStore.Images.Media.OWNER_PACKAGE_NAME, MediaStore.Images.Media.RELATIVE_PATH,
+            MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_MODIFIED, MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.MIME_TYPE)
         val out = ArrayList<ReviewPhoto>()
         resolver.query(collection, projection, selection, args, "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { c ->
             val iId = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
@@ -155,13 +157,17 @@ class ReviewLibrary(private val context: Context) {
             val iFav = c.getColumnIndexOrThrow(MediaStore.Images.Media.IS_FAVORITE)
             val iOwner = c.getColumnIndexOrThrow(MediaStore.Images.Media.OWNER_PACKAGE_NAME)
             val iPath = c.getColumnIndexOrThrow(MediaStore.Images.Media.RELATIVE_PATH)
+            val iName = c.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+            val iMod = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
+            val iSize = c.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+            val iMime = c.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 val added = c.getLong(iAdded) * 1000
                 val taken = if (c.isNull(iTaken)) added else c.getLong(iTaken).takeIf { it > 0 } ?: added
                 out += ReviewPhoto(id, uriOf(id).toString(), taken, added, c.getInt(iW), c.getInt(iH),
                     ((c.getInt(iO) % 360) + 360) % 360, c.getInt(iFav) == 1, c.getString(iOwner) == context.packageName,
-                    c.getString(iPath))
+                    c.getString(iPath), c.getString(iName), c.getLong(iMod), c.getLong(iSize), c.getString(iMime))
             }
         } ?: throw IOException("the gallery gave no answer")
         return out
@@ -306,15 +312,69 @@ class ReviewLibrary(private val context: Context) {
         return MediaStore.createFavoriteRequest(resolver, listOf(uri), flagged).intentSender
     }
 
+    /**
+     * Flag or unflag several photos: the app's own directly, the rest with one system request (returned; launch it).
+     * Returns null when all were changed directly. Logs counts only.
+     */
+    fun setFlaggedMany(list: List<ReviewPhoto>, flagged: Boolean): IntentSender? {
+        val asks = ArrayList<Uri>()
+        var direct = 0
+        list.forEach { p ->
+            val uri = Uri.parse(p.uri)
+            val n = try {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_FAVORITE, if (flagged) 1 else 0) }, null, null)
+            } catch (e: SecurityException) {
+                0
+            }
+            if (n > 0) direct++ else asks += uri
+        }
+        DiagnosticsLog.info("review.flag_many", mapOf("photos" to list.size, "flagged" to flagged, "direct" to direct, "system_request" to asks.size))
+        return if (asks.isEmpty()) null else MediaStore.createFavoriteRequest(resolver, asks, flagged).intentSender
+    }
+
+    /** Reject or keep several photos (one write of the marks). */
+    fun setRejectedMany(list: List<ReviewPhoto>, rejected: Boolean) {
+        list.forEach { rejects.set(it.id, rejected) }
+        DiagnosticsLog.info("review.reject_many", mapOf("photos" to list.size, "rejected" to rejected, "rejected_total" to rejects.ids.size))
+    }
+
+    /** Which of [ids] are still in the gallery (after a delete, to count what the system did not remove). */
+    fun stillThere(ids: Collection<Long>): Set<Long> = queryIds(ids.toSet()).mapTo(HashSet()) { it.id }
+
+    /**
+     * What the photo index keeps for [p]: its XMP (header only), EXIF exposure, ISO and position. Throws when the
+     * photo cannot be read (the caller counts and logs it).
+     */
+    fun indexEntry(p: ReviewPhoto): ReviewIndexEntry {
+        val uri = Uri.parse(p.uri)
+        var exposure: Double? = null; var iso: Int? = null; var lat: Double? = null; var lon: Double? = null; var caption: String? = null
+        resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            val exif = ExifInterface(pfd.fileDescriptor)
+            exposure = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, Double.NaN).takeIf { it.isFinite() && it > 0 }
+            iso = exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 }
+            exif.latLong?.let { lat = it[0]; lon = it[1] }
+            caption = exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION)
+        } ?: throw IOException("could not open the photo")
+        val xmp = if (ReviewNames.isRaw(p.name, p.mime)) null else resolver.openInputStream(uri)?.use { ReviewMetadata.readXmp(it.buffered()) }
+        return ReviewIndexEntry.build(p.id, ReviewIndexEntry.signature(p.modifiedS, p.bytes), p.name, p.mime, xmp, caption, exposure, iso, lat, lon)
+    }
+
     fun setRejected(p: ReviewPhoto, rejected: Boolean) {
         rejects.set(p.id, rejected)
         DiagnosticsLog.info("review.reject", mapOf("photo" to ReviewRules.ref(p.id), "rejected" to rejected, "rejected_total" to rejects.ids.size))
     }
 
-    /** The system's delete confirmation for [list] (launch it; RESULT_OK means deleted). */
+    /**
+     * The system's confirmation to move [list] to the trash (launch it; RESULT_OK means moved). Recoverable for
+     * about 30 days in the gallery's trash (controller condition 2026-12-25: every delete is recoverable). Only
+     * justScope photos ([ReviewRules.isJustScope]) may be passed; others throw, so a caller bug never trashes a
+     * photo of another app.
+     */
     fun deleteRequest(list: List<ReviewPhoto>): IntentSender {
-        DiagnosticsLog.info("review.delete_request", mapOf("photos" to list.size, "ids" to list.joinToString(",") { ReviewRules.ref(it.id) }))
-        return MediaStore.createDeleteRequest(resolver, list.map { Uri.parse(it.uri) }).intentSender
+        val others = list.count { !ReviewRules.isJustScope(it) }
+        if (others > 0) throw IllegalArgumentException("$others photos are not justScope photos")
+        DiagnosticsLog.info("review.delete_request", mapOf("photos" to list.size, "how" to "trash", "ids" to list.joinToString(",") { ReviewRules.ref(it.id) }))
+        return MediaStore.createTrashRequest(resolver, list.map { Uri.parse(it.uri) }, true).intentSender
     }
 
     /** After the system deleted [list]: forget their reject marks, kept originals and thumbnails. */

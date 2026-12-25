@@ -251,7 +251,7 @@ anglicky (nebo naopak), tady je, co každé okno říká v obou jazycích. Zněn
   <tr><td>zapnutí Zaznamenat polohu a směr</td><td lang="en">Allow justScope to access this device's location?</td><td>Povolit aplikaci justScope přístup k poloze tohoto zařízení?</td><td>Zvolte <b>Přesná</b>, pak <b>Při používání aplikace</b>.</td></tr>
   <tr><td>otevření Prohlížení</td><td lang="en">Allow justScope to access photos and videos on this device?</td><td>Povolit aplikaci justScope přístup k fotkám a videím v tomto zařízení?</td><td><b>Povolit vše</b> (nebo <b>Vybrat fotky</b> pro jen některé).</td></tr>
   <tr><td>úprava nebo vrácení fotky v Prohlížení</td><td lang="en">Allow justScope to modify this photo?</td><td>Povolit aplikaci justScope upravit tuto fotku?</td><td><b>Povolit</b>.</td></tr>
-  <tr><td>smazání odmítnutých fotek v Prohlížení</td><td lang="en">Allow justScope to move these photos to trash? / … permanently delete …?</td><td>Povolit aplikaci justScope přesunout tyto fotky do koše? / … trvale smazat …?</td><td><b>Povolit</b>, pokud je opravdu chcete smazat.</td></tr>
+  <tr><td>smazání fotek v Kontrole (jedné, vybraných nebo odmítnutých)</td><td lang="en">Allow justScope to move these photos to trash?</td><td>Povolit aplikaci justScope přesunout tyto fotky do koše?</td><td><b>Povolit</b>, pokud je chcete smazat. V koši galerie zůstanou asi 30 dní.</td></tr>
   <tr><td>Odeslat diagnostiku, Sdílet</td><td lang="en">Share</td><td>Sdílet</td><td>Vyberte e-mail, WhatsApp nebo jinou aplikaci.</td></tr>
 </table>
 <table>
@@ -564,10 +564,47 @@ na bodu chybu z velké části odstraní. Bez povolení polohy se dál zaznamen�
   <li><span class="ui">100%</span> ukáže fotku ve skutečné velikosti (tažením se posouváte), <span class="ui">Přizpůsobit</span>
       zase celou fotku. Při 100% poznáte, jestli je opravdu ostrá.</li>
   <li><b>Kontrola</b> (prohlížení všech fotek): procházejte fotky, dobré <span class="ui">Označit</span>, špatné
-      <span class="ui">Odmítnout</span> a nakonec <span class="ui">Smazat odmítnuté</span>. <span class="ui">Porovnat</span>
-      ukáže dvě fotky vedle sebe. <span class="ui">Upravit</span>: oříznout, narovnat, zesvětlit, barvy, opar,
+      <span class="ui">Odmítnout</span> a nakonec <span class="ui">Smazat odmítnuté</span>. K porovnání vyberte 2 až 4
+      fotky (viz níže) a klepněte na <span class="ui">Porovnat</span>. <span class="ui">Upravit</span>: oříznout, narovnat, zesvětlit, barvy, opar,
       doostřit… Úpravu lze kdykoli vrátit.</li>
 </ol>
+
+<h4 id="p-kontrola-vyber">Vybrat více fotek a smazat je</h4>
+<ol>
+  <li>V Kontrole přejděte na mřížku malých obrázků (z fotky šipkou vlevo nahoře).</li>
+  <li>Podržte prst na jedné fotce, dokud se na ní neobjeví fajfka. Teď vybíráte fotky.</li>
+  <li>Klepněte na každou další fotku, kterou chcete; dalším klepnutím ji z výběru vyřadíte.
+      <span class="ui">Vybrat vše</span> vybere všechny zobrazené fotky, <span class="ui">Zrušit výběr</span> zruší
+      všechny fajfky.</li>
+  <li>Lišta dole ukazuje, kolik fotek je vybráno. Klepněte na <span class="ui">Smazat</span>. Telefon se zeptá jen
+      jednou za všechny; klepněte na <b>Povolit</b>. Fotky se přesunou do koše galerie a zůstanou tam asi 30 dní,
+      kdybyste si to rozmysleli.</li>
+  <li>Stejná lišta umí všechny vybrané fotky najednou <span class="ui">Označit</span>, <span class="ui">Odmítnout</span>
+      nebo <span class="ui">Sdílet</span> a <span class="ui">Porovnat</span> ukáže 2 až 4 z nich vedle sebe.</li>
+  <li><span class="ui">Hotovo</span> (vpravo nahoře) nebo tlačítko Zpět výběr ukončí.</li>
+</ol>
+<p>Smazat zde lze jen fotky pořízené v justScope; fotky jiných aplikací zůstanou, jak jsou.</p>
+
+<h4 id="p-kontrola-filtr">Hledat a filtrovat</h4>
+<ol>
+  <li>V mřížce klepněte na <span class="ui">⋯</span> (vpravo nahoře) a pak na <span class="ui">Hledat a filtrovat…</span>.
+      Ze strany se vysune panel.</li>
+  <li>Do pole <span class="ui">Hledat</span> napište název fotky, relaci, sestavu, konfiguraci nebo poznámky
+      k nastavení (dalekohled, okulár, adaptér…). Na diakritice ani velkých písmenech nezáleží: „zabradli“ najde
+      „Zábradlí“.</li>
+  <li>Nebo klepejte na volby: <span class="ui">Datum</span>, <span class="ui">Druh</span> (Jeden, Série, Skládání,
+      Lucky…), <span class="ui">Značky</span> (Označené, Odmítnuté, Bez značky), <span class="ui">Nastavení</span>,
+      <span class="ui">Expozice</span> (posuňte dva jezdce), <span class="ui">Poloha</span>, <span class="ui">Směr</span>,
+      <span class="ui">Další</span> a <span class="ui">Řazení</span>. Každá část nabízí jen to, co vaše fotky mají;
+      číslo v závorce říká, kolik fotek to má.</li>
+  <li>Více voleb v jedné části znamená „kterákoli z nich“; volby z různých částí musí platit všechny.</li>
+  <li>Klepněte na <span class="ui">Hotovo</span>. Nad mřížkou se objeví řádek <span class="ui">Filtr: 12 z 240</span>.
+      Klepnutím na řádek filtr změníte, ✕ zase ukáže všechny fotky (stejně jako <span class="ui">Zrušit vše</span>
+      v panelu).</li>
+</ol>
+<p>Filtr platí, dokud ho nezrušíte, i po zavření aplikace. Napoprvé si justScope přečte údaje uložené v každé fotce;
+panel ukazuje, kolik už má hotovo. Fotky pořízené bez volby „Zaznamenat sestavu do fotek“ najdete jen podle data,
+druhu, značek a názvu.</p>
 </section>
 
 <section id="p-ovladac">

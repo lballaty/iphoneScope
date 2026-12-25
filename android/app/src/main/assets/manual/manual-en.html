@@ -250,7 +250,7 @@ differ slightly between Android versions.</p>
   <tr><td>turning on Record location and direction</td><td>Allow justScope to access this device's location?</td><td lang="cs">Povolit aplikaci justScope přístup k poloze tohoto zařízení?</td><td>Choose <b>Precise</b>, then <b>While using the app</b>.</td></tr>
   <tr><td>opening Review</td><td>Allow justScope to access photos and videos on this device?</td><td lang="cs">Povolit aplikaci justScope přístup k fotkám a videím v tomto zařízení?</td><td><b>Allow all</b> (or <b>Select photos</b> to allow only some).</td></tr>
   <tr><td>editing or reverting a photo in Review</td><td>Allow justScope to modify this photo?</td><td lang="cs">Povolit aplikaci justScope upravit tuto fotku?</td><td><b>Allow</b>.</td></tr>
-  <tr><td>deleting rejected photos in Review</td><td>Allow justScope to move these photos to trash? / … permanently delete …?</td><td lang="cs">Povolit aplikaci justScope přesunout tyto fotky do koše? / … trvale smazat …?</td><td><b>Allow</b> if you really want them gone.</td></tr>
+  <tr><td>deleting photos in Review (one, chosen ones, or the rejected ones)</td><td>Allow justScope to move these photos to trash?</td><td lang="cs">Povolit aplikaci justScope přesunout tyto fotky do koše?</td><td><b>Allow</b> if you want them gone. They stay in the gallery's trash for about 30 days.</td></tr>
   <tr><td>Send diagnostics, Share</td><td>Share</td><td lang="cs">Sdílet</td><td>Choose e-mail, WhatsApp or another app.</td></tr>
 </table>
 <table>
@@ -562,9 +562,44 @@ and the angle are still recorded.</div>
       the whole photo again. At 100% you see whether it is really sharp.</li>
   <li><b>Review</b> (browsing all photos): go through the photos, <span class="ui">Flag</span> the good ones,
       <span class="ui">Reject</span> the bad ones and finally <span class="ui">Delete rejected</span>.
-      <span class="ui">Compare</span> shows two photos side by side. <span class="ui">Edit</span>: crop, straighten,
+      To compare, choose 2 to 4 photos (see below) and tap <span class="ui">Compare</span>. <span class="ui">Edit</span>: crop, straighten,
       brighten, colour, haze, sharpen… An edit can always be undone.</li>
 </ol>
+
+<h4 id="p-kontrola-vyber">Choose several photos and delete them</h4>
+<ol>
+  <li>In Review, go to the grid of small pictures (from a photo, tap the arrow at the top left).</li>
+  <li>Press and hold one photo until a tick appears on it. You are now choosing photos.</li>
+  <li>Tap every other photo you want; tap it again to untick it. <span class="ui">Select all</span> ticks every photo
+      shown, <span class="ui">Select none</span> removes all ticks.</li>
+  <li>The bar at the bottom says how many are chosen. Tap <span class="ui">Delete</span>. The phone asks once for all
+      of them; tap <b>Allow</b>. The photos go to the gallery's trash and stay there for about 30 days, in case you
+      change your mind.</li>
+  <li>The same bar can <span class="ui">Flag</span>, <span class="ui">Reject</span> or <span class="ui">Share</span> all
+      chosen photos at once, and <span class="ui">Compare</span> shows 2 to 4 of them side by side.</li>
+  <li><span class="ui">Done</span> (top right) or the phone's Back stops choosing.</li>
+</ol>
+<p>Only photos taken with justScope can be deleted here; photos of other apps are left alone.</p>
+
+<h4 id="p-kontrola-filtr">Search and filter</h4>
+<ol>
+  <li>In the grid, tap <span class="ui">⋯</span> (top right), then <span class="ui">Search and filter…</span>. A panel
+      slides in from the side.</li>
+  <li>Type in <span class="ui">Search</span> to find photos by name, session, framing, configuration or the setup notes
+      (scope, eyepiece, adapter…). Accents and capital letters do not matter: "zabradli" finds "Zábradlí".</li>
+  <li>Or tap choices: <span class="ui">Date</span>, <span class="ui">Kind</span> (Single, Burst, Stack, Lucky…),
+      <span class="ui">Marked</span> (Flagged, Rejected, Unmarked), <span class="ui">Setup</span>,
+      <span class="ui">Exposure</span> (drag the two handles), <span class="ui">Location</span>,
+      <span class="ui">Direction</span>, <span class="ui">Other</span> and <span class="ui">Sort</span>. Each section
+      offers only what your photos have; the number in brackets is how many photos have it.</li>
+  <li>Several choices in one section mean "any of these"; choices in different sections must all fit.</li>
+  <li>Tap <span class="ui">Done</span>. Above the grid a line says <span class="ui">Filtered: 12 of 240</span>. Tap the
+      line to change the filter, or ✕ to see all photos again (<span class="ui">Clear all</span> in the panel does the
+      same).</li>
+</ol>
+<p>The filter stays until you clear it, even after the app is closed. The first time, justScope reads the details
+stored in each photo; the panel shows how far it has got. Photos taken without "Record setup in photos" are found only
+by date, kind, marks and name.</p>
 </section>
 
 <section id="p-ovladac">
