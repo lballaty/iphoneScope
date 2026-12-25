@@ -62,24 +62,24 @@ fun PhotoNamesDialog(onClose: () -> Unit) {
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1C1E))
+        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(th.panel)
             .semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()).padding(16.dp).testTag("names-dialog")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.names_title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                Text(stringResource(R.string.names_title), color = th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.done), color = ScopeYellow, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                Text(stringResource(R.string.done), color = th.action, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = close).padding(8.dp).testTag("names-done"))
             }
             OutlinedTextField(session, { session = it }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("names-session"),
                 placeholder = { Text(stringResource(R.string.names_session_hint)) }, singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    cursorColor = ScopeYellow, focusedBorderColor = ScopeYellow))
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.text, unfocusedTextColor = th.text,
+                    cursorColor = th.action, focusedBorderColor = th.action))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { albums = !albums }, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.names_use_albums), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.names_use_albums), color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Switch(albums, { albums = it }, Modifier.testTag("names-albums"))
             }
             val example = PhotoNamePattern.name(Date(), session, null, 1)
-            Text(stringResource(R.string.names_footer, example, PhotoNamePattern.album(session, albums)), color = Color(0xFF8E8E93),
+            Text(stringResource(R.string.names_footer, example, PhotoNamePattern.album(session, albums)), color = th.dim,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp).testTag("names-example"))
         }
     }
@@ -109,7 +109,7 @@ fun PowerSaverMenuItems(c: CameraController, close: () -> Unit) {
 /** On the picture while the saver is on (where the Bright chip would be); a tap switches it off. */
 @Composable
 fun PowerSaverChip(c: CameraController) {
-    Text("● " + stringResource(R.string.power_chip), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = Modifier.padding(top = 4.dp).background(Color(0xFF30D158), RoundedCornerShape(10.dp))
+    Text("● " + stringResource(R.string.power_chip), color = th.onOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.padding(top = 4.dp).background(th.on, RoundedCornerShape(10.dp))
             .clickable { c.powerSaver.setOn(false, "chip") }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("power-saver-chip"))
 }

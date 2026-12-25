@@ -49,12 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-private val SheetDim = Color(0xFF8E8E93)
+// The theme's roles (Design/Themes.md, ThemeUi.kt).
+private val SheetDim: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.dim
 
 /** Dialogs are separate windows: expose their test names too, for device tests. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private val dialogTags = Modifier.semantics { testTagsAsResourceId = true }
-private val Orange = Color(0xFFFF9F0A)
+private val Orange: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.warning
 
 /** A field name shown in the phone's language when it is still one of the defaults. */
 @Composable
@@ -83,6 +84,7 @@ fun changeLabels(keys: List<String>): String = keys.map { k ->
         k == "tapMode" -> stringResource(R.string.tap)
         k == "peaking" -> stringResource(R.string.peaking)
         k == "nightMode" -> stringResource(R.string.menu_night)
+        k == "themeId" -> stringResource(R.string.appearance_title)
         else -> k
     }
 }.distinct().joinToString(", ")
@@ -115,10 +117,10 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
     var dialog by remember { mutableStateOf<SetupDialog?>(null) }
     val changes = remember(m, ui.settings) { c.setupChanges() }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF111113)).systemBarsPadding().verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(14.dp).testTag("setups")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.setups), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.setups), color = th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             HelpButton(Manual.SETUPS, "help-setups", onHelp)
             SheetButton(stringResource(R.string.done), "setups-done", onClose)
@@ -126,14 +128,14 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
 
         Section(stringResource(R.string.in_use))
         val framing = m.framings.firstOrNull { it.name == m.framingInUse }
-        Text(framing?.name ?: stringResource(R.string.no_framing), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(framing?.name ?: stringResource(R.string.no_framing), color = th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         framing?.let { f -> m.fieldNames.zip(f.details).filter { it.second.isNotBlank() }.forEach { (k, v) ->
             Text("${fieldLabel(k)}: $v", color = SheetDim, fontSize = 13.sp) } }
         val configName = m.configInUse
         when {
             configName == null -> Text(stringResource(R.string.no_configuration), color = SheetDim, fontSize = 13.sp)
             !m.configs.containsKey(configName) -> Text(stringResource(R.string.not_found, configName), color = Orange, fontSize = 13.sp)
-            else -> Text("${stringResource(R.string.configuration)}: $configName", color = Color.White, fontSize = 13.sp)
+            else -> Text("${stringResource(R.string.configuration)}: $configName", color = th.text, fontSize = 13.sp)
         }
         if (!changes.isNullOrEmpty()) Text(stringResource(R.string.changed, changeLabels(changes)), color = Orange, fontSize = 13.sp,
             modifier = Modifier.testTag("setups-changed"))
@@ -142,7 +144,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         m.framings.forEachIndexed { i, f ->
             Column(Modifier.padding(vertical = 3.dp)) {
                 Column(Modifier.fillMaxWidth().clickable { c.useFraming(f.name) }.testTag("framing-$i")) {
-                    Text((if (f.name == m.framingInUse) "● " else "") + f.name, color = Color.White, fontSize = 15.sp)
+                    Text((if (f.name == m.framingInUse) "● " else "") + f.name, color = th.text, fontSize = 15.sp)
                     Text(if (m.configs.containsKey(f.config)) f.config else stringResource(R.string.not_found, f.config),
                         color = if (m.configs.containsKey(f.config)) SheetDim else Orange, fontSize = 12.sp)
                 }
@@ -159,12 +161,12 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
             // Name on its own line (full width, tap to load), its actions below: fits 320 dp in every language.
             Column(Modifier.padding(vertical = 3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((if (name == m.configInUse) "● " else "") + name, color = Color.White, fontSize = 15.sp,
+                    Text((if (name == m.configInUse) "● " else "") + name, color = th.text, fontSize = 15.sp,
                         modifier = Modifier.weight(1f).clickable { c.loadConfig(name) }.padding(vertical = 4.dp).testTag("config-$i"))
                     // Pinned ones lead the Settings button's quick choice (five at most; iPhone 0342b20).
                     val pinned = name in m.pinned
                     val desc = stringResource(if (pinned) R.string.unpin_from_quick else R.string.pin_to_quick, name)
-                    Text("📌", fontSize = 16.sp, color = Color.White,
+                    Text("📌", fontSize = 16.sp, color = th.text,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (pinned) Orange else SheetDim, RoundedCornerShape(8.dp))
                             .background(if (pinned) Orange.copy(alpha = 0.35f) else Color.Transparent)
                             .semantics { contentDescription = desc }
@@ -185,14 +187,14 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         Section(stringResource(R.string.framing_fields))
         m.fieldNames.forEachIndexed { i, n ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fieldLabel(n), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text(fieldLabel(n), color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 SheetButton(stringResource(R.string.rename), "field-rename-$i") { dialog = SetupDialog.RenameField(i) }
             }
         }
 
         Section(stringResource(R.string.photos_section))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.record_in_photos), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.record_in_photos), color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
             SheetButton(if (m.recordInPhotos) "✓" else "–", "record-in-photos") { c.setRecordInPhotos(!m.recordInPhotos) }
         }
         Text(stringResource(R.string.record_note), color = SheetDim, fontSize = 12.sp)
@@ -200,7 +202,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         // "Record location and direction" (off by default): turning it on asks for location once.
         Section(stringResource(R.string.location), "help-location") { onHelp(Manual.LOCATION) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.record_location), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.record_location), color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
             SheetButton(if (m.recordLocation) "✓" else "–", "record-location") {
                 val on = !m.recordLocation
                 c.setRecordLocation(on)
@@ -220,7 +222,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                 GeoStatus.RECORDING -> stringResource(R.string.loc_recording)
             }
             statusText?.let {
-                Text(it, color = if (geoStatus == GeoStatus.RECORDING) Color(0xFF7CD67C) else Color(0xFFFFB74D), fontSize = 12.sp,
+                Text(it, color = if (geoStatus == GeoStatus.RECORDING) th.on else th.warning, fontSize = 12.sp,
                     modifier = Modifier.testTag("location-status"))
             }
             if (geoStatus == GeoStatus.DENIED || geoStatus == GeoStatus.APPROXIMATE) {
@@ -239,9 +241,9 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                     if (cal.method == "level") stringResource(R.string.aim_method_level)
                     else stringResource(R.string.aim_method_landmark, CaptureGeo.number(cal.bearingDeg ?: 0.0)),
                     "%.0f".format(cal.offsetDeg)),
-                color = if (cal == null) Color(0xFFFFB74D) else Color(0xFF7CD67C), fontSize = 12.sp,
+                color = if (cal == null) th.warning else th.on, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp).testTag("aim-status"))
-            aimMessage?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.testTag("aim-message")) }
+            aimMessage?.let { Text(it, color = th.error, fontSize = 12.sp, modifier = Modifier.testTag("aim-message")) }
             Row {
                 SheetButton(stringResource(R.string.calibrate_aim), "aim-calibrate") { aimMessage = null; calibrating = true }
                 if (cal != null) SheetButton(stringResource(R.string.clear_calibration), "aim-clear") { c.geo.clearAimCalibration() }
@@ -292,7 +294,7 @@ private fun Section(title: String, helpTag: String? = null, onHelp: (() -> Unit)
 
 @Composable
 private fun SheetButton(label: String, tag: String, onClick: () -> Unit) {
-    Text(label, color = Color.White, fontSize = 13.sp,
+    Text(label, color = th.text, fontSize = 13.sp,
         modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(8.dp))
             .border(1.dp, SheetDim, RoundedCornerShape(8.dp)).clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp).testTag(tag))
@@ -333,7 +335,7 @@ private fun AimDialog(onDismiss: () -> Unit, onCalibrate: (Double?, Double) -> U
                 OutlinedTextField(elevation, { elevation = it }, label = { Text(stringResource(R.string.elevation_field)) }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                     modifier = Modifier.padding(top = 4.dp).testTag("aim-elevation"))
-                if (!valid) Text(stringResource(R.string.aim_invalid), color = Color(0xFFD32F2F), fontSize = 12.sp)
+                if (!valid) Text(stringResource(R.string.aim_invalid), color = th.error, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = { if (valid) onCalibrate(b, e!!) }, enabled = valid, modifier = Modifier.testTag("aim-ok")) {

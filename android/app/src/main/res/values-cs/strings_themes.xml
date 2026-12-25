@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_themes.xml
+  Description: Czech strings for themes (Design/Themes.md): ⋯ → Vzhled, the ready-made themes' names, the theme editor
+               and the messages. English in values/strings_themes.xml (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes)
+  Created: 2026-12-25
+-->
+<resources>
+    <string name="appearance">Vzhled…</string>
+    <string name="appearance_title">Vzhled</string>
+    <string name="appearance_ready_made">Připravené motivy</string>
+    <string name="appearance_own">Vlastní motivy (nejvýš 5)</string>
+    <string name="appearance_none_own">Zatím žádné. Nový motiv vznikne jako kopie motivu, který právě používáte.</string>
+    <string name="appearance_in_use">Používá se</string>
+    <string name="appearance_hold_tip">Tip: podržením ⋯ na obrazovce fotoaparátu přepnete mezi Nočním a posledním motivem.</string>
+    <string name="theme_standard">Standardní</string>
+    <string name="theme_high_contrast">Vysoký kontrast</string>
+    <string name="theme_daylight">Denní světlo</string>
+    <string name="theme_night">Noční</string>
+    <string name="theme_new">Nový motiv</string>
+    <string name="theme_change">Upravit…</string>
+    <string name="theme_duplicate">Zkopírovat</string>
+    <string name="theme_copy_name">%1$s (kopie)</string>
+    <string name="theme_too_many">Už máte 5 vlastních motivů. Pro nový jeden smažte.</string>
+    <string name="theme_delete_title">Smazat motiv „%1$s“?</string>
+    <string name="theme_delete_in_use">Tento motiv se právě používá. Nejdřív vyberte jiný.</string>
+    <string name="theme_edit_title">Úprava motivu</string>
+    <string name="theme_name">Název</string>
+    <string name="theme_name_empty">Pojmenujte motiv.</string>
+    <string name="theme_text_size">Velikost písma</string>
+    <string name="theme_colours">Barvy</string>
+    <string name="theme_preview">Náhled</string>
+    <string name="theme_preview_text">Běžný text</string>
+    <string name="theme_preview_dim">Vedlejší text</string>
+    <string name="theme_preview_button">Vyfotit</string>
+    <string name="theme_preview_on">Zamčeno</string>
+    <string name="theme_preview_menu">Položka nabídky</string>
+    <string name="theme_preview_warning">Telefon je teplý</string>
+    <string name="theme_preview_error">Úložiště je plné</string>
+    <string name="theme_readability">Čitelnost (každá dvojice aspoň 4,5:1)</string>
+    <string name="theme_refused">%1$s %2$s:1 – potřeba 4,5</string>
+    <string name="theme_saved">Motiv „%1$s“ uložen</string>
+    <string name="theme_role_background">Pozadí</string>
+    <string name="theme_role_panel">Panel</string>
+    <string name="theme_role_text">Text</string>
+    <string name="theme_role_dim">Tlumený text</string>
+    <string name="theme_role_action">Akce (na co se ťuká)</string>
+    <string name="theme_role_on">Zapnuto (zamčeno, vybráno)</string>
+    <string name="theme_role_warning">Upozornění</string>
+    <string name="theme_role_error">Chyba</string>
+    <string name="theme_pair_text_background">Text na pozadí</string>
+    <string name="theme_pair_text_panel">Text na panelu</string>
+    <string name="theme_pair_action_panel">Akce na panelu</string>
+    <string name="theme_pair_on_panel">Zapnuto na panelu</string>
+    <string name="theme_pair_dim_panel">Tlumený text na panelu</string>
+    <string name="colour_pick_title">Barva: %1$s</string>
+    <string name="colour_hue">Odstín</string>
+    <string name="colour_saturation">Sytost</string>
+    <string name="colour_brightness">Jas</string>
+    <string name="colour_suggested">Navrhované</string>
+    <string name="colour_hex">Kód (#RRGGBB)</string>
+    <string name="hold_night_off_theme">Noční vypnut – zpět na %1$s</string>
+    <string name="config_loaded_theme">Konfigurace „%1$s“ načtena – motiv %2$s</string>
+    <string name="remote_theme">Motiv</string>
+</resources>

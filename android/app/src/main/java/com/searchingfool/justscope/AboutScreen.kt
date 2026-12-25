@@ -47,28 +47,28 @@ fun AboutScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     var notesOpen by remember { mutableStateOf(false) }
     var noteOpen by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Color(0xFF111113)).systemBarsPadding().verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(16.dp).testTag("about")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.about), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.about), color = th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             AboutButton(stringResource(R.string.done), "about-done", onClose)
         }
-        Text(stringResource(R.string.about_text), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-        Text("justScope · SearchingFool Publishing", color = Color(0xFF8E8E93), fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-        Text(stringResource(R.string.version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = Color.White, fontSize = 14.sp,
+        Text(stringResource(R.string.about_text), color = th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("justScope · SearchingFool Publishing", color = th.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        Text(stringResource(R.string.version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = th.text, fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp).testTag("about-version"))
         // The exact build (iPhone d2f184a): Git revision baked in at build time; "-dirty" = built with local changes.
         Text(stringResource(R.string.about_revision, ReleaseNotes.revision() ?: stringResource(R.string.about_revision_unknown)),
-            color = Color.White, fontSize = 14.sp, modifier = Modifier.testTag("about-revision"))
-        Text("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", color = Color(0xFF8E8E93), fontSize = 13.sp)
-        Text(stringResource(R.string.about_quote), color = Color(0xFF8E8E93), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            color = th.text, fontSize = 14.sp, modifier = Modifier.testTag("about-revision"))
+        Text("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", color = th.dim, fontSize = 13.sp)
+        Text(stringResource(R.string.about_quote), color = th.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         AboutButton(stringResource(R.string.release_notes) + if (notesOpen) "  ▾" else "  ▸", "about-release-notes") {
             notesOpen = !notesOpen
             DiagnosticsLog.info("about.release_notes", mapOf("open" to notesOpen))
         }
         if (notesOpen) ReleaseNotesList()
-        Text(stringResource(R.string.report_problem), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
+        Text(stringResource(R.string.report_problem), color = th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
         AboutButton(ISSUES_URL.removePrefix("https://"), "about-issues") {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ISSUES_URL))) }
                 .onFailure { DiagnosticsLog.warn("about.open_issues_failed", mapOf("message" to it.message)) }
@@ -84,18 +84,18 @@ private fun ReleaseNotesList() {
     val context = LocalContext.current
     val releases = remember { ReleaseNotes.load(context) }
     Column(Modifier.padding(top = 8.dp).testTag("release-notes")) {
-        if (releases.isEmpty()) Text(stringResource(R.string.release_notes_none), color = Color(0xFF8E8E93), fontSize = 13.sp)
+        if (releases.isEmpty()) Text(stringResource(R.string.release_notes_none), color = th.dim, fontSize = 13.sp)
         releases.forEach { r ->
-            Text(r.version, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            Text(r.version, color = th.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 8.dp).testTag("release-${r.version}"))
-            r.notes.forEach { n -> Text("• $n", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
+            r.notes.forEach { n -> Text("• $n", color = th.text, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
     }
 }
 
 @Composable
 private fun AboutButton(label: String, tag: String, onClick: () -> Unit) {
-    Text(label, color = Color.White, fontSize = 13.sp,
-        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF8E8E93), RoundedCornerShape(8.dp))
+    Text(label, color = th.text, fontSize = 13.sp,
+        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, th.dim, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag))
 }

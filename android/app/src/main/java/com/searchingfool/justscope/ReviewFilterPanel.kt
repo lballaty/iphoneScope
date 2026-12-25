@@ -75,7 +75,7 @@ internal fun ReviewFilterPanel(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color(0x99000000))
+            Box(Modifier.fillMaxSize().background(th.scrim(0.6f))
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose).testTag("review-filter-scrim"))
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -87,7 +87,7 @@ internal fun ReviewFilterPanel(
                         BarTextButton(stringResource(R.string.done), "review-filter-done", maxWidth = 96.dp, onClick = onClose)
                     })
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.review_showing, shown, total), color = Color.White, fontSize = 13.sp,
+                        Text(stringResource(R.string.review_showing, shown, total), color = th.text, fontSize = 13.sp,
                             modifier = Modifier.weight(1f).testTag("review-filter-showing"))
                         BarTextButton(stringResource(R.string.review_clear_all), "review-filter-clear", enabled = filter.isActive, maxWidth = 120.dp) {
                             onFilter(filter.cleared())
@@ -117,7 +117,7 @@ private fun FilterSections(f: ReviewFilter, onFilter: (ReviewFilter) -> Unit, o:
     Section("search", stringResource(R.string.review_f_search), f.search.isNotBlank(), open, defaultOpen = true) {
         OutlinedTextField(f.search, { onFilter(f.copy(search = it)) }, Modifier.fillMaxWidth().testTag("review-filter-search"),
             placeholder = { Text(stringResource(R.string.review_f_search_hint), fontSize = 13.sp) }, singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.text, unfocusedTextColor = th.text,
                 focusedBorderColor = ReviewAccent, unfocusedBorderColor = ReviewGrey, cursorColor = ReviewAccent,
                 focusedPlaceholderColor = ReviewGrey, unfocusedPlaceholderColor = ReviewGrey))
     }
@@ -293,12 +293,12 @@ private fun Chip(label: String, selected: Boolean, tag: String, onClick: () -> U
         .border(1.dp, if (selected) ReviewAccent else ReviewGrey, RoundedCornerShape(18.dp))
         .clickable(onClick = onClick).semantics { this.selected = selected; role = Role.Checkbox }
         .padding(horizontal = 12.dp).testTag(tag), contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) Color.Black else Color.White, fontSize = 13.sp, maxLines = 1)
+        Text(label, color = if (selected) th.onOn else th.text, fontSize = 13.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun SubTitle(text: String) = Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+private fun SubTitle(text: String) = Text(text, color = th.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
     modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
 
 @Composable
@@ -317,8 +317,8 @@ private fun SnapSlider(label: String, snap: RangeSnap, value: NumRange?, tag: St
     val lo = snap.values[moving.start.toInt().coerceIn(0, snap.values.lastIndex)]
     val hi = snap.values[moving.endInclusive.toInt().coerceIn(0, snap.values.lastIndex)]
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text("${text(lo)} – ${text(hi)}", color = Color(0xFFD1D1D6), fontSize = 13.sp, modifier = Modifier.testTag("$tag-value"))
+        Text(label, color = th.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text("${text(lo)} – ${text(hi)}", color = th.dim, fontSize = 13.sp, modifier = Modifier.testTag("$tag-value"))
     }
     RangeSlider(value = moving, onValueChange = { r -> moving = Math.round(r.start).toFloat()..Math.round(r.endInclusive).toFloat() },
         valueRange = 0f..snap.values.lastIndex.toFloat(), steps = (snap.values.size - 2).coerceAtLeast(0),
@@ -343,6 +343,6 @@ private fun DateButton(label: String, ms: Long?, tag: String, onPick: (Long?) ->
                 DiagnosticsLog.error("review.date_picker_failed", mapOf("code" to "REVIEW_DATE_PICKER_FAILED"), e)
             }
         }.padding(horizontal = 10.dp).testTag(tag), contentAlignment = Alignment.CenterStart) {
-        Text("$label: $shown", color = Color.White, fontSize = 13.sp)
+        Text("$label: $shown", color = th.text, fontSize = 13.sp)
     }
 }

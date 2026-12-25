@@ -65,7 +65,7 @@
     <string name="tap_expo">Expo</string>
     <string name="menu_grid">Grid</string>
     <string name="menu_warnings">Exposure warnings</string>
-    <string name="menu_night">Night mode (red)</string>
+    <string name="menu_night">Night theme (red)</string>
     <string name="menu_screen_off">Screen off (tap to show)</string>
     <string name="loupe">Loupe</string>
     <string name="full_screen">Full screen</string>

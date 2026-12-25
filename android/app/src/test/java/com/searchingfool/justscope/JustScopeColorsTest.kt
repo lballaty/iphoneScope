@@ -23,7 +23,9 @@ class JustScopeColorsTest {
 
     @Test fun appUsesItsOwnTheme() {
         val main = File("src/main/java/com/searchingfool/justscope/MainActivity.kt").readText()
-        assertTrue("MainActivity must wrap its content in MaterialTheme(JustScopeColors.scheme)",
-            "MaterialTheme(colorScheme = JustScopeColors.scheme)" in main)
+        // Since themes (Design/Themes.md): the theme in use, whose Material scheme is built from its roles (ThemeUi.kt).
+        assertTrue("MainActivity must wrap its content in ScopeTheme(theme)", "ScopeTheme(theme)" in main)
+        val ui = File("src/main/java/com/searchingfool/justscope/ThemeUi.kt").readText()
+        assertTrue("ScopeTheme must use the theme's Material scheme", "MaterialTheme(colorScheme = materialScheme(p)" in ui)
     }
 }

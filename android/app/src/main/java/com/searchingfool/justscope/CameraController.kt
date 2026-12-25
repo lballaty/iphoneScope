@@ -819,12 +819,79 @@ class CameraController(private val context: Context) {
         }
     }
 
-    /** Hold on ⋯: night mode on or off, with a message naming the new state. */
+    /** Hold on ⋯ (and ⋯ → Night): Night ↔ the last non-Night theme, with a message naming the new state. */
     fun toggleNightMode(source: String) {
-        val on = !_state.value.settings.nightMode
+        val on = ThemeNight.toggled(_state.value.settings.nightMode)
         updateSettings { it.copy(nightMode = on) }
         DiagnosticsLog.info(PressHold.MORE.event, mapOf("nightMode" to on, "source" to source))
-        _state.update { it.copy(message = str(if (on) R.string.hold_night_on else R.string.hold_night_off)) }
+        val now = themeInUse()
+        DiagnosticsLog.info("theme.chosen", mapOf("theme" to _themes.value.logName(now), "source" to "$source (night toggle)"))
+        _state.update { it.copy(message = if (on) str(R.string.hold_night_on) else str(R.string.hold_night_off_theme, themeName(now))) }
+    }
+
+    // ---- themes (Design/Themes.md, Themes.kt) ------------------------------------------------------
+
+    private val _themes = MutableStateFlow(ThemeStore.load(context))
+    /** The user's own themes (the ready-made ones are ThemeCatalog's). */
+    val themes: StateFlow<ThemeLibrary> = _themes
+
+    /** The theme in use: Night when night mode is on, otherwise the chosen one. */
+    fun themeInUse(): ThemeDefinition = _themes.value.inUse(_state.value.settings.nightMode, _state.value.settings.themeId)
+
+    /** A ready-made theme's name in the app's language; the user's own as they named it. */
+    fun themeName(t: ThemeDefinition): String = when (t.id) {
+        ThemeCatalog.STANDARD -> str(R.string.theme_standard)
+        ThemeCatalog.HIGH_CONTRAST -> str(R.string.theme_high_contrast)
+        ThemeCatalog.DAYLIGHT -> str(R.string.theme_daylight)
+        ThemeCatalog.NIGHT -> str(R.string.theme_night)
+        else -> t.name
+    }
+
+    /** Appearance → a theme (or the browser remote's choice): immediate; Night is night mode on. */
+    fun chooseTheme(id: String, source: String): Boolean {
+        val lib = _themes.value
+        val t = lib.theme(id)
+        if (t == null) {
+            DiagnosticsLog.warn("theme.choose_failed", mapOf("code" to "THEME_NOT_FOUND", "source" to source))
+            return false
+        }
+        val (night, themeId) = ThemeNight.choose(id, lib, _state.value.settings.themeId)
+        updateSettings { it.copy(nightMode = night, themeId = themeId) }
+        DiagnosticsLog.info("theme.chosen", mapOf("theme" to lib.logName(t), "source" to source, "nightMode" to night))
+        return true
+    }
+
+    /** Saves a new or changed theme of the user's own; the problem (unreadable pair, sixth theme, …) when refused. */
+    fun saveTheme(t: ThemeDefinition, source: String): ThemeLibrary.Problem? {
+        val (next, problem) = _themes.value.save(t)
+        if (problem != null) {
+            val details = mutableMapOf<String, Any?>("code" to "THEME_REFUSED", "source" to source,
+                "why" to problem::class.simpleName)
+            if (problem is ThemeLibrary.Problem.Unreadable) {
+                details["pairs"] = problem.failures.joinToString("; ") { ThemeGuard.englishRefusal(it) }
+            }
+            DiagnosticsLog.warn("theme.refused", details)
+            return problem
+        }
+        _themes.value = next
+        ThemeStore.save(context, next)
+        DiagnosticsLog.info("theme.saved", mapOf("theme" to next.logName(t), "textSize" to t.textSize,
+            "roles" to ThemeRole.entries.joinToString(" ") { "${it.key}=${t.roles[it].hex}" }, "count" to next.custom.size))
+        return null
+    }
+
+    /** Deletes one of the user's own (never a ready-made one or the one in use). */
+    fun deleteTheme(id: String, source: String): ThemeLibrary.Problem? {
+        val before = _themes.value
+        val (next, problem) = before.delete(id, _state.value.settings.nightMode, _state.value.settings.themeId)
+        if (problem != null) {
+            DiagnosticsLog.warn("theme.delete_refused", mapOf("code" to "THEME_DELETE_REFUSED", "why" to problem::class.simpleName, "source" to source))
+            return problem
+        }
+        _themes.value = next
+        ThemeStore.save(context, next)
+        DiagnosticsLog.info("theme.deleted", mapOf("theme" to "custom ${(before.customIndex(id) ?: 0) + 1}", "count" to next.custom.size, "source" to source))
+        return null
     }
 
     /** Hold on 1×: Fit to eyepiece (its own message when no ring is seen). */
@@ -2449,17 +2516,24 @@ class CameraController(private val context: Context) {
         val c = _setups.value.configs[name] ?: return false
         if (busyForLoad()) { _state.update { it.copy(message = str(R.string.load_waits)) }; return false }
         val nightBefore = _state.value.settings.nightMode
-        updateSettings { SetupsModel.apply(c, it) }
+        val before = _state.value.settings
+        // The configuration carries its night mode and theme (Design/Themes.md): a carried theme since deleted, or none
+        // (older configurations), keeps the theme in use.
+        val carry = ThemeCarry.load((c["nightMode"] as? Boolean) ?: before.nightMode, c["themeId"] as? String,
+            before.nightMode, before.themeId, _themes.value)
+        updateSettings { SetupsModel.apply(c, it).copy(nightMode = carry.night, themeId = carry.themeId) }
         // Night mode changes the whole screen: the message says so (iPhone cba89ab, operator 2026-12-19: a configuration
         // turned the screen red with nothing saying why or how to undo it).
         val nightAfter = _state.value.settings.nightMode
         val night = if (nightAfter != nightBefore) nightAfter else null
         changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name),
-            "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"))) { it.loaded(name) }
-        _state.update { it.copy(message = when (night) {
-            true -> str(R.string.config_loaded_night_on, name)
-            false -> str(R.string.config_loaded_night_off, name)
-            null -> str(R.string.config_loaded, name)
+            "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"),
+            "theme" to if (carry.changed) _themes.value.logName(themeInUse()) else "unchanged")) { it.loaded(name) }
+        _state.update { it.copy(message = when {
+            night == true -> str(R.string.config_loaded_night_on, name)
+            night == false -> str(R.string.config_loaded_night_off, name)
+            carry.changed -> str(R.string.config_loaded_theme, name, themeName(themeInUse()))
+            else -> str(R.string.config_loaded, name)
         }) }
         // Tap locks belong to the old picture.
         unlockTap()
