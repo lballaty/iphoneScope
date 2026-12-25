@@ -8,7 +8,7 @@
 <resources>
     <string name="remote_menu">Ovládání z počítače</string>
     <string name="remote_switch">Dálkové ovládání zapnuto</string>
-    <string name="remote_intro">Ovládejte tento telefon z webového prohlížeče (Edge nebo Chrome) v počítači nebo tabletu ve stejné síti Wi-Fi. Do počítače není potřeba nic instalovat.</string>
+    <string name="remote_intro">Ovládejte tento telefon z webového prohlížeče (Edge nebo Chrome) v počítači nebo tabletu ve stejné síti Wi-Fi nebo na hotspotu tohoto telefonu. Do počítače není potřeba nic instalovat.</string>
     <string name="remote_open_address">V počítači otevřete tuto adresu:</string>
     <string name="remote_code_label">Párovací kód</string>
     <string name="remote_code_hint">Zadejte tento kód v prohlížeči. Při každém zapnutí ovládání se vytvoří nový kód.</string>
@@ -17,7 +17,11 @@
     <string name="remote_disconnect">Odpojit</string>
     <string name="remote_disconnect_note">Odpojit ihned ukončí relaci počítače a změní kód.</string>
     <string name="remote_locked">Příliš mnoho chybných kódů: párování je pozastaveno na %1$d s.</string>
-    <string name="remote_no_wifi">Připojte tento telefon k Wi-Fi. Počítač musí být ve stejné síti Wi-Fi.</string>
+    <string name="remote_no_wifi">Pro počítač není síť. Připojte telefon k Wi-Fi, nebo (venku) zapněte hotspot telefonu: Nastavení › Síť a internet › Hotspot a tethering, a připojte k němu počítač.</string>
+    <string name="remote_via_wifi">Přes síť Wi-Fi: počítač musí být ve stejné Wi-Fi.</string>
+    <string name="remote_via_hotspot">Přes hotspot tohoto telefonu: připojte počítač k Wi-Fi hotspotu telefonu.</string>
+    <string name="remote_via_usb">Přes kabel USB (sdílení připojení přes USB).</string>
+    <string name="remote_via_bluetooth">Přes sdílení připojení Bluetooth: pomalé, živý obraz se obnovuje jen občas.</string>
     <string name="remote_port_busy">Ovládání se nepodařilo spustit (port 8766 je obsazený). Vypněte ho a znovu zapněte.</string>
     <string name="remote_usb_only">Bez Wi-Fi: naslouchá jen pro testování přes USB (adb forward na 127.0.0.1:8766).</string>
     <string name="remote_starting">Spouštím…</string>

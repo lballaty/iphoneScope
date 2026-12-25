@@ -2,7 +2,8 @@
 // Description: Tests who may use the browser remote: the 6-digit code, the session token, one browser at a time,
 //              the lock-out after 5 wrong codes (60 s, then longer), Disconnect (token and code both change), the
 //              idle time, the Wi-Fi subnet check (loopback only when allowed), the Host and Origin checks, and the
-//              browser name shown on the phone.
+//              browser name shown on the phone; and, without Wi-Fi, the choice of the phone's hotspot, USB or
+//              Bluetooth tethering (never the mobile network).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
 
@@ -132,6 +133,40 @@ class RemotePairingTest {
         assertFalse(RemoteAccess.clientAllowed(ip("fe80::1"), iface, 24, allowLoopback = false))
         // No Wi-Fi known: nobody from outside.
         assertFalse(RemoteAccess.clientAllowed(ip("192.168.1.77"), null, 0, allowLoopback = true))
+    }
+
+    private fun ifa(name: String, ip: String, prefix: Int = 24, up: Boolean = true) =
+        RemoteAccess.IfaceAddr(name, ip(ip).address, prefix, up)
+
+    // Operator 2026-12-25: "in the field [a served Wi-Fi] is not likely": the remote must work on the phone's hotspot.
+    @Test fun withoutWifiThePhonesHotspotIsUsed() {
+        val ifaces = listOf(ifa("lo", "127.0.0.1", 8), ifa("rmnet_data0", "10.45.3.7", 30), ifa("wlan1", "192.168.217.1"))
+        val link = RemoteAccess.tetherLink(ifaces, setOf("rmnet_data0"))
+        assertEquals("wlan1", link?.name)
+        assertEquals(RemoteAccess.LinkKind.HOTSPOT, RemoteAccess.kindOf(link!!.name))
+    }
+
+    @Test fun neverTheMobileNetworkOrAPublicAddress() {
+        // Mobile data uses a private-looking carrier address on rmnet: never offered, whatever it is called.
+        assertNull(RemoteAccess.tetherLink(listOf(ifa("rmnet_data0", "10.45.3.7", 30)), setOf("rmnet_data0")))
+        // A hotspot-like name that is a network the phone itself uses (e.g. Wi-Fi client wlan0) is not offered either.
+        assertNull(RemoteAccess.tetherLink(listOf(ifa("wlan0", "192.168.1.20")), setOf("wlan0")))
+        // Public addresses, VPN tunnels, interfaces that are down: none.
+        assertNull(RemoteAccess.tetherLink(listOf(ifa("ap0", "81.2.69.160"), ifa("tun0", "10.8.0.2"), ifa("swlan0", "192.168.43.1", up = false)), emptySet()))
+    }
+
+    @Test fun hotspotBeforeUsbBeforeBluetooth() {
+        val all = listOf(ifa("bt-pan", "192.168.44.1"), ifa("rndis0", "192.168.42.129"), ifa("ap0", "10.123.4.1"))
+        assertEquals("ap0", RemoteAccess.tetherLink(all, emptySet())?.name)
+        assertEquals("rndis0", RemoteAccess.tetherLink(all.take(2), emptySet())?.name)
+        assertEquals(RemoteAccess.LinkKind.BLUETOOTH, RemoteAccess.kindOf("bt-pan"))
+        assertEquals(RemoteAccess.LinkKind.USB, RemoteAccess.kindOf("ncm0"))
+    }
+
+    @Test fun hotspotSubnetIsTheOnlyOneAllowed() {
+        val hs = ip("192.168.217.1").address
+        assertTrue(RemoteAccess.clientAllowed(ip("192.168.217.55"), hs, 24, false))
+        assertFalse(RemoteAccess.clientAllowed(ip("192.168.1.55"), hs, 24, false))
     }
 
     @Test fun loopbackOnlyInDebugBuilds() {

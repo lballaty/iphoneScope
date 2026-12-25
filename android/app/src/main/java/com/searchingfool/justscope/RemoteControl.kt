@@ -1,5 +1,6 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/RemoteControl.kt
-// Description: "Remote from a computer": lets a browser on the same Wi-Fi (Edge or Chrome on a Windows PC, or a
+// Description: "Remote from a computer": lets a browser on the same Wi-Fi, on the phone's own hotspot or on a USB
+//              tethering cable (Edge or Chrome on a Windows PC, or a
 //              tablet) control this phone, with nothing installed on the computer. Owns the remote's switch, the
 //              pairing code, the server, the live frames and the bridge to the camera, and answers the page's
 //              requests:
@@ -34,6 +35,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.security.SecureRandom
 
 class RemoteControl(private val context: Context, private val controller: CameraController) {
@@ -54,7 +56,12 @@ class RemoteControl(private val context: Context, private val controller: Camera
         /** Debug builds without Wi-Fi: listening on 127.0.0.1 only (adb forward). */
         val loopbackOnly: Boolean = false,
         val lockedSeconds: Int = 0,
+        /** How the computer reaches the phone while listening: Wi-Fi, the phone's hotspot or USB tethering. */
+        val via: RemoteAccess.LinkKind? = null,
     )
+
+    /** The phone's address the computer uses, its subnet and how the computer gets there. */
+    data class Link(val ip: Inet4Address, val prefix: Int, val kind: RemoteAccess.LinkKind)
 
     companion object {
         const val PORT = 8766
@@ -142,24 +149,25 @@ class RemoteControl(private val context: Context, private val controller: Camera
     private fun refresh(why: String) {
         val want = _ui.value.on && visible
         if (!want) { if (server != null) stopServer(why); return }
-        val wifi = wifiAddress()
+        val link = localLink()
         val running = server
         if (running != null) {
-            if (wifi?.first == ifaceIp) return
-            stopServer("Wi-Fi address changed")
+            if (link?.ip == ifaceIp) return
+            stopServer("network address changed")
         }
-        startServer(wifi, why)
+        startServer(link, why)
     }
 
-    private fun startServer(wifi: Pair<Inet4Address, Int>?, why: String) {
+    private fun startServer(link: Link?, why: String) {
         val addresses = ArrayList<InetAddress>()
-        if (wifi != null) addresses += wifi.first
+        if (link != null) addresses += link.ip
         if (allowLoopback) addresses += InetAddress.getByName("127.0.0.1")
-        if (wifi == null && !allowLoopback) {
-            _ui.update { it.copy(listening = false, address = null, problem = R.string.remote_no_wifi) }
+        if (link == null && !allowLoopback) {
+            if (_ui.value.problem != R.string.remote_no_wifi) DiagnosticsLog.warn("remote.no_network", mapOf("code" to "REMOTE_NO_NETWORK"))
+            _ui.update { it.copy(listening = false, address = null, via = null, problem = R.string.remote_no_wifi) }
             return
         }
-        ifaceIp = wifi?.first; ifacePrefix = wifi?.second ?: 0
+        ifaceIp = link?.ip; ifacePrefix = link?.prefix ?: 0
         val s = RemoteServer(addresses, PORT, ::clientAllowed, ::handle)
         try {
             s.start()
@@ -170,10 +178,10 @@ class RemoteControl(private val context: Context, private val controller: Camera
             return
         }
         server = s
-        val address = wifi?.let { "http://${it.first.hostAddress}:$PORT" }
-        _ui.update { it.copy(listening = true, address = address, problem = null, loopbackOnly = wifi == null) }
-        DiagnosticsLog.info("remote.listening", mapOf("why" to why, "address" to (wifi?.first?.hostAddress ?: "none"),
-            "prefix" to (wifi?.second ?: 0), "port" to PORT, "loopback" to allowLoopback))
+        val address = link?.let { "http://${it.ip.hostAddress}:$PORT" }
+        _ui.update { it.copy(listening = true, address = address, problem = null, loopbackOnly = link == null, via = link?.kind) }
+        DiagnosticsLog.info("remote.listening", mapOf("why" to why, "address" to (link?.ip?.hostAddress ?: "none"),
+            "prefix" to (link?.prefix ?: 0), "via" to (link?.kind?.name ?: "loopback"), "port" to PORT, "loopback" to allowLoopback))
     }
 
     private fun stopServer(reason: String) {
@@ -181,7 +189,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         server = null
         s.stop()
         frames.stop()
-        _ui.update { it.copy(listening = false, address = null) }
+        _ui.update { it.copy(listening = false, address = null, via = null) }
         DiagnosticsLog.info("remote.stopped", mapOf("reason" to reason))
     }
 
@@ -206,17 +214,37 @@ class RemoteControl(private val context: Context, private val controller: Camera
         }
     }
 
-    private fun wifiAddress(): Pair<Inet4Address, Int>? = try {
+    /**
+     * Where a computer can reach this phone: the Wi-Fi network the phone is on; without one, the phone's own
+     * hotspot (computer joined to it) or USB tethering (computer on the cable). Never the mobile network.
+     */
+    private fun localLink(): Link? = try {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
-        cm.allNetworks.firstNotNullOfOrNull { n ->
+        val networks = cm.allNetworks.toList()
+        val wifi = networks.firstNotNullOfOrNull { n ->
             val caps = cm.getNetworkCapabilities(n)
             if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) null
             else cm.getLinkProperties(n)?.linkAddresses?.firstOrNull { it.address is Inet4Address }
-                ?.let { (it.address as Inet4Address) to it.prefixLength }
+                ?.let { Link(it.address as Inet4Address, it.prefixLength, RemoteAccess.LinkKind.WIFI) }
+        }
+        wifi ?: run {
+            val used = networks.mapNotNull { cm.getLinkProperties(it)?.interfaceName }.toSet()
+            val ifaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap { ni ->
+                val up = runCatching { ni.isUp }.getOrDefault(false)
+                ni.interfaceAddresses.mapNotNull { ia ->
+                    (ia.address as? Inet4Address)?.let { RemoteAccess.IfaceAddr(ni.name, it.address, ia.networkPrefixLength.toInt(), up) }
+                }
+            }
+            RemoteAccess.tetherLink(ifaces, used)?.let {
+                Link(InetAddress.getByAddress(it.ip) as Inet4Address, it.prefix, RemoteAccess.kindOf(it.name)!!)
+            }
         }
     } catch (e: SecurityException) {
         DiagnosticsLog.error("remote.network_permission", mapOf("code" to "REMOTE_NO_NETWORK_PERMISSION"), e)
+        null
+    } catch (e: java.net.SocketException) {
+        DiagnosticsLog.error("remote.interfaces_unreadable", mapOf("code" to "REMOTE_INTERFACES_UNREADABLE"), e)
         null
     }
 
@@ -243,6 +271,10 @@ class RemoteControl(private val context: Context, private val controller: Camera
         return when (req.path) {
             "/", "/index.html" -> only("GET") { HttpResponse(200, "text/html; charset=utf-8", page) }
             "/favicon.ico" -> HttpResponse(204)
+            // The beginner manual, so it can be read on the computer too (static, no photos or settings in it).
+            "/manual-en.html", "/manual-cs.html" -> only("GET") {
+                HttpResponse(200, "text/html; charset=utf-8", context.assets.open("manual/${req.path.drop(1)}").use { it.readBytes() })
+            }
             "/api/pair" -> only("POST") { pair(req, from) }
             "/api/state" -> only("GET") { authed(req) { stateResponse(200) } }
             "/api/cmd" -> only("POST") { authed(req) { s -> command(req, s) } }

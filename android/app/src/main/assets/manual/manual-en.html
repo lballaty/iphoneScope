@@ -489,8 +489,8 @@ take photos, zoom, change the mode and timer, start a video, Repeat or the motio
 and shutter), white balance, the picture adjustments, Setups and the More… options. You never touch the phone.
 Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrome). It also works from a tablet or a Mac.</p>
 <ol>
-  <li><b>The phone and the computer must be on the same Wi-Fi network</b> (at home they usually are). A guest network often
-      keeps devices apart; it won't work on one.</li>
+  <li><b>The phone and the computer must be on the same network</b>: at home the same Wi-Fi, outdoors the <b>phone's
+      hotspot</b> (see below). A guest network often keeps devices apart; it won't work on one.</li>
   <li>On the phone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">Remote from a computer</span> and turn it
       on. The phone shows an <b>address</b> (e.g. <b>http://192.168.1.23:8766</b>), a QR code and a <b>6-digit code</b>.</li>
   <li>On the computer, open Microsoft Edge, type that address into the address bar at the top exactly as the phone shows
@@ -501,13 +501,39 @@ Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrom
   <li>Finished? On the phone tap <span class="ui">Disconnect</span> or turn the remote off. It also turns off by itself when
       you close the app, or when nobody connects for a while.</li>
 </ol>
+<h4 id="p-pocitac-venku">Outdoors, where there is no Wi-Fi</h4>
+<p>At a scope in the field there is usually no Wi-Fi. Then the phone makes the network itself, a <b>hotspot</b> (the phone
+acts as a small Wi-Fi router). Mobile data is not needed for this, and nothing is sent to the internet.</p>
+<ol>
+  <li>On the phone: <span class="ui">Settings › Network &amp; internet › Hotspot &amp; tethering › Wi-Fi hotspot</span> and
+      turn it on. There you also see the <b>network name</b> and the <b>password</b>.</li>
+  <li>On the computer, click the Wi-Fi icon at the bottom right, choose the network with the phone's name and type the
+      password.</li>
+  <li>In justScope turn on <span class="ui">⋯</span> → <span class="ui">Remote from a computer</span>. The phone says
+      <b>"Through this phone's hotspot"</b> and shows the address and the code; then as above.</li>
+</ol>
+<p>Other ways:</p>
+<ul>
+  <li><b>USB cable</b>: connect the phone to the computer with a cable and on the phone turn on
+      <span class="ui">Settings › Network &amp; internet › Hotspot &amp; tethering › USB tethering</span>. The phone also
+      charges. The phone says "Through the USB cable".</li>
+  <li><b>The computer's hotspot</b>: in Windows turn on <span class="ui">Settings › Network &amp; internet › Mobile
+      hotspot</span> and connect the phone to that Wi-Fi like any other.</li>
+  <li><b>Bluetooth</b> works too (<span class="ui">Bluetooth tethering</span>), but it is very slow: the live picture
+      updates only now and then. Use it only when nothing else works.</li>
+</ul>
+<p class="small">Battery: the hotspot uses a little more, but most of the power goes to the phone's camera and screen, not
+the connection. For a long session connect a power bank (or the USB cable, see above).</p>
+<div class="note"><b>This manual is on the computer too:</b> on the remote page click <span class="ui">Manual</span> at the
+top (it opens in a new tab, at this chapter).</div>
 <div class="note"><b>What you may see the first time:</b>
 <ul>
   <li>Edge or Chrome shows <b>"Not secure"</b> by the address. That is expected: the connection goes only over your home
       Wi-Fi from the computer to the phone and is not encrypted (https). That is why the page shows nothing sensitive, not
       even location.</li>
   <li>The computer and the phone must be on <b>the same Wi-Fi network</b>. Guest networks and hotel or café Wi-Fi often keep
-      devices apart (and may block this); use your home network or the phone's own hotspot.</li>
+      devices apart (and may block this); use your home network or the phone's own hotspot (see "Outdoors, where there is
+      no Wi-Fi").</li>
   <li>If Windows asks whether the network is <b>public or private</b>, choose <b>Private</b> for your home network. You can
       change it later: <span class="ui">Settings › Network &amp; internet › Wi-Fi › your network › Network profile type ›
       Private network</span>.</li>
@@ -517,7 +543,8 @@ Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrom
       load, check that the remote is turned on in the phone (the address can change after the Wi-Fi reconnects).</li>
   <li>Only <b>one computer</b> can connect at a time; the phone shows which. Another computer sees that the remote is in use.</li>
 </ul></div>
-<p class="small">Not yet tried on a real Windows 11 computer (only in a browser on a Mac); your experience will help.</p>
+<p class="small">Not yet tried on a real Windows 11 computer, nor over the hotspot, a USB cable or Bluetooth (only in a
+browser on a Mac); your experience will help.</p>
 </section>
 
 <section id="p-problem">

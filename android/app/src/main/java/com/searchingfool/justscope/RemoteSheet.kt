@@ -109,6 +109,15 @@ fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: (
             ui.problem?.let { Text(stringResource(it), color = Color(0xFFFF9F0A), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp).testTag("remote-problem")) }
             if (ui.loopbackOnly) Text(stringResource(R.string.remote_usb_only), color = Color(0xFFFF9F0A), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             if (!ui.listening && ui.problem == null) Text(stringResource(R.string.remote_starting), color = SheetDim, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+            ui.via?.let { via ->
+                val res = when (via) {
+                    RemoteAccess.LinkKind.WIFI -> R.string.remote_via_wifi
+                    RemoteAccess.LinkKind.HOTSPOT -> R.string.remote_via_hotspot
+                    RemoteAccess.LinkKind.USB -> R.string.remote_via_usb
+                    RemoteAccess.LinkKind.BLUETOOTH -> R.string.remote_via_bluetooth
+                }
+                Text(stringResource(res), color = SheetDim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp).testTag("remote-via"))
+            }
             ui.address?.let { address ->
                 Text(stringResource(R.string.remote_open_address), color = SheetDim, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
                 Text(address, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,

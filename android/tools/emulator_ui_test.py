@@ -712,6 +712,16 @@ def remote_checks(d):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
 
+    # How the computer connects is shown (0.2.1: Wi-Fi / phone hotspot / USB / Bluetooth) and logged.
+    via = listening.get("details", {}).get("via") if listening else None
+    d.check("remote says how the computer connects", via in ("WIFI", "HOTSPOT", "USB", "BLUETOOTH", "loopback")
+            and (via == "loopback" or d.find("remote-via")), str(via))
+    # The manual is readable on the computer: linked from the page, served before pairing (operator 2026-12-25).
+    st, page = get("/")
+    d.check("remote page links the manual", st == 200 and b"manualLink" in page and b"/manual-${lang}.html" in page, str(st))
+    for lang, needle in (("en", "Outdoors, where there is no Wi-Fi"), ("cs", "Venku, kde není Wi-Fi")):
+        st, body = get(f"/manual-{lang}.html")
+        d.check(f"manual ({lang}) served to the computer with the outdoor steps", st == 200 and needle in body.decode("utf-8", "replace"), str(st))
     st, _ = post("/api/pair", {"code": code})
     d.check("browser pairs with the code", st == 200, str(st))
     st, body = get("/api/state")

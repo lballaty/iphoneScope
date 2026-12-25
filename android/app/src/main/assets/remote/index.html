@@ -98,6 +98,7 @@
   input.num { width:76px; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
   .list { display:flex; flex-direction:column; gap:4px; }
   .list button { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .manualLink { color:#ffd60a; text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
   @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
 </style>
 </head>
@@ -109,7 +110,7 @@
   <button id="pairbtn" data-t="connect"></button>
   <div id="pairmsg" role="status"></div>
   <p class="note" data-t="pairNote"></p>
-  <div class="row"><button class="lang"></button></div>
+  <div class="row"><button class="lang"></button> <a class="manualLink" target="_blank" rel="noopener"></a></div>
 </div>
 
 <div id="app" class="hidden" style="height:100%">
@@ -120,6 +121,7 @@
     <span class="spacer"></span>
     <button id="gridBtn" data-t="grid"></button>
     <button id="loupeBtn" data-t="loupe"></button>
+    <a class="manualLink" target="_blank" rel="noopener"></a>
     <button class="lang"></button>
     <button id="logoutBtn" data-t="disconnect"></button>
   </header>
@@ -293,7 +295,7 @@
 const T = {
   en: {
     pairTitle: "justScope remote", pairIntro: "Type the 6-digit code shown on the phone (⋯ → Remote from a computer).",
-    connect: "Connect", pairNote: "The computer and the phone must be on the same Wi-Fi network. The page is plain http on your own network; nothing is sent to the internet.",
+    connect: "Connect", pairNote: "The computer and the phone must be on the same network: the same Wi-Fi, the phone's hotspot, or a USB or Bluetooth tethering link. The page is plain http on your own network; nothing is sent to the internet.",
     wrongCode: n => `Wrong code. ${n} ${n === 1 ? "try" : "tries"} left before a pause.`, locked: s => `Too many wrong codes. Try again in ${s} s.`,
     busy: n => `The phone is connected to another computer (${n}). Disconnect it on the phone first.`,
     disconnected: "Disconnected. Type the code shown on the phone to connect again.", noPhone: "Cannot reach the phone. Is the remote still on and the camera screen open?",
@@ -337,7 +339,7 @@ const T = {
   },
   cs: {
     pairTitle: "Ovládání justScope", pairIntro: "Zadejte šestimístný kód zobrazený v telefonu (⋯ → Ovládání z počítače).",
-    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti Wi-Fi. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá do internetu.",
+    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti: stejná Wi-Fi, hotspot telefonu, nebo sdílení připojení přes USB či Bluetooth. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá do internetu.",
     wrongCode: n => `Chybný kód. Zbývá ${n} ${n === 1 ? "pokus" : n < 5 ? "pokusy" : "pokusů"} do pauzy.`, locked: s => `Příliš mnoho chybných kódů. Zkuste to znovu za ${s} s.`,
     busy: n => `Telefon je připojen k jinému počítači (${n}). Nejdřív ho v telefonu odpojte.`,
     disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka fotoaparátu otevřená?",
@@ -394,6 +396,7 @@ function applyTexts() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach(e => { const v = t()[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
   document.querySelectorAll(".lang").forEach(b => b.textContent = lang === "cs" ? "English" : "Česky");
+  document.querySelectorAll(".manualLink").forEach(a => { a.textContent = lang === "cs" ? "Návod" : "Manual"; a.href = `/manual-${lang}.html?p=android#p-pocitac`; });
   buildChoices();
   if (state) render(state);
 }

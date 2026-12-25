@@ -8,7 +8,8 @@
 //                constant time and are never logged.
 //              - RemoteAccess: the request checks done before anything else: the browser's address must be in the
 //                phone's Wi-Fi subnet (loopback only in debug builds, for adb forward), the Host header must name
-//                this phone (stops DNS rebinding), and a command's Origin, when sent, must be this page.
+//                this phone (stops DNS rebinding), and a command's Origin, when sent, must be this page. Without
+//                Wi-Fi, tetherLink picks the phone's own hotspot (or USB tethering) so the remote works in the field.
 //              - browserName: "Edge on Windows" from the User-Agent, for the phone's sheet and the log.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
@@ -120,6 +121,43 @@ class RemotePairing(private val clock: () -> Long, private val random: Random) {
 }
 
 object RemoteAccess {
+    /** How the computer reaches the phone. */
+    enum class LinkKind { WIFI, HOTSPOT, USB, BLUETOOTH }
+
+    /** One IPv4 address of one of the phone's network interfaces (from java.net.NetworkInterface). */
+    data class IfaceAddr(val name: String, val ip: ByteArray, val prefix: Int, val up: Boolean)
+
+    private val HOTSPOT_NAMES = listOf("ap", "swlan", "softap", "wlan")
+    private val USB_NAMES = listOf("rndis", "ncm", "usb")
+    private val BT_NAMES = listOf("bt-pan")
+
+    /** Private IPv4 ranges only (10/8, 172.16/12, 192.168/16): a tethering link is never a public address. */
+    fun isPrivateIpv4(b: ByteArray): Boolean {
+        if (b.size != 4) return false
+        val a0 = b[0].toInt() and 0xFF; val a1 = b[1].toInt() and 0xFF
+        return a0 == 10 || (a0 == 172 && a1 in 16..31) || (a0 == 192 && a1 == 168)
+    }
+
+    fun kindOf(name: String): LinkKind? {
+        val n = name.lowercase()
+        return when {
+            HOTSPOT_NAMES.any { n.startsWith(it) } -> LinkKind.HOTSPOT
+            USB_NAMES.any { n.startsWith(it) } -> LinkKind.USB
+            BT_NAMES.any { n.startsWith(it) } -> LinkKind.BLUETOOTH
+            else -> null
+        }
+    }
+
+    /**
+     * When the phone is not on a Wi-Fi network: the phone's own hotspot (a computer joined to it), else USB
+     * tethering (a computer on the cable), else Bluetooth tethering (slow: the live picture gets few frames). [networkIfaces] are the interfaces of networks the phone itself uses
+     * (mobile data, VPN, Wi-Fi): never offered, so the remote is never reachable from the mobile network. Only
+     * hotspot and USB interface names, only private addresses, only interfaces that are up.
+     */
+    fun tetherLink(ifaces: List<IfaceAddr>, networkIfaces: Set<String>): IfaceAddr? =
+        ifaces.filter { it.up && it.name !in networkIfaces && kindOf(it.name) != null && isPrivateIpv4(it.ip) && it.prefix in 8..30 }
+            .minByOrNull { kindOf(it.name)!!.ordinal }
+
     /** IPv4 [client] inside [iface]/[prefix]; IPv4-mapped IPv6 addresses count as IPv4. */
     fun inSubnet(client: ByteArray, iface: ByteArray, prefix: Int): Boolean {
         if (client.size != 4 || iface.size != 4 || prefix !in 1..32) return false

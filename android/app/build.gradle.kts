@@ -22,8 +22,8 @@ android {
         applicationId = "com.searchingfool.justscope"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-android"
+        versionCode = 3
+        versionName = "0.2.1-android"
     }
 
     // Tester builds are signed with one permanent key, so every new version installs over the previous one.

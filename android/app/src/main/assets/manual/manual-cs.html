@@ -494,8 +494,8 @@ fotit, přibližovat, měnit režim a časovač, spustit video, opakování nebo
 a závěrku), vyvážení bílé, úpravy obrazu, sestavy a volby pod Více…. Na telefon tak vůbec nesáhnete.
 Do počítače se nic neinstaluje: stačí prohlížeč (Microsoft Edge, Chrome). Funguje to i z tabletu nebo Macu.</p>
 <ol>
-  <li><b>Telefon i počítač musí být na stejné Wi-Fi síti</b> (doma obvykle ano). Síť pro hosty často zařízení od sebe
-      odděluje; s ní to fungovat nebude.</li>
+  <li><b>Telefon i počítač musí být ve stejné síti</b>: doma na stejné Wi-Fi, venku na <b>hotspotu telefonu</b> (viz
+      níže). Síť pro hosty často zařízení od sebe odděluje; s ní to fungovat nebude.</li>
   <li>V telefonu otevřete justScope a klepněte na <span class="ui">⋯</span> → <span class="ui">Ovládání z počítače</span>
       a zapněte ho. Telefon ukáže <b>adresu</b> (např. <b>http://192.168.1.23:8766</b>), QR kód a <b>šestimístný kód</b>.</li>
   <li>Na počítači otevřete Microsoft Edge a do řádku s adresou nahoře napište tu adresu přesně tak, jak ji ukazuje telefon,
@@ -506,12 +506,36 @@ Do počítače se nic neinstaluje: stačí prohlížeč (Microsoft Edge, Chrome)
   <li>Hotovo? V telefonu klepněte na <span class="ui">Odpojit</span> nebo ovládání vypněte. Vypne se i samo, když
       zavřete aplikaci nebo když se delší dobu nikdo nepřipojí.</li>
 </ol>
+<h4 id="p-pocitac-venku">Venku, kde není Wi-Fi</h4>
+<p>U dalekohledu v terénu obvykle žádná Wi-Fi není. Pak si síť vytvoří sám telefon, tzv. <b>hotspot</b> (telefon se
+chová jako malý Wi-Fi router). Mobilní data k tomu nejsou potřeba a nic se neposílá do internetu.</p>
+<ol>
+  <li>V telefonu: <span class="ui">Nastavení › Síť a internet › Hotspot a tethering › Wi-Fi hotspot</span> a zapněte ho.
+      Tam vidíte i <b>název sítě</b> a <b>heslo</b>.</li>
+  <li>Na počítači klikněte vpravo dole na ikonu Wi-Fi, vyberte síť s názvem z telefonu a zadejte heslo.</li>
+  <li>V justScope zapněte <span class="ui">⋯</span> → <span class="ui">Ovládání z počítače</span>. Telefon napíše
+      <b>„Přes hotspot tohoto telefonu“</b> a ukáže adresu a kód; dál stejně jako výše.</li>
+</ol>
+<p>Další možnosti:</p>
+<ul>
+  <li><b>Kabel USB</b>: připojte telefon k počítači kabelem a v telefonu zapněte
+      <span class="ui">Nastavení › Síť a internet › Hotspot a tethering › Tethering přes USB</span>. Telefon se přitom
+      i nabíjí. Telefon napíše „Přes kabel USB“.</li>
+  <li><b>Hotspot počítače</b>: ve Windows <span class="ui">Nastavení › Síť a internet › Mobilní hotspot</span> zapněte
+      a telefon připojte k té Wi-Fi jako k jakékoli jiné.</li>
+  <li><b>Bluetooth</b> funguje také (<span class="ui">Tethering přes Bluetooth</span>), ale je velmi pomalý: živý obraz se
+      obnovuje jen občas. Hodí se, jen když nic jiného nejde.</li>
+</ul>
+<p class="small">Spotřeba baterie: hotspot ji čerpá trochu víc, ale nejvíc energie spotřebuje fotoaparát a displej telefonu,
+ne spojení. Na delší pozorování připojte powerbanku (nebo kabel USB, viz výše).</p>
+<div class="note"><b>Tento návod je i na počítači:</b> na stránce ovládání klikněte nahoře na <span class="ui">Návod</span>
+(otevře se v nové kartě, přímo v této kapitole).</div>
 <div class="note"><b>Co se může objevit poprvé:</b>
 <ul>
   <li>Edge nebo Chrome u adresy zobrazí <b>„Nezabezpečeno“</b>. To je v pořádku: spojení vede jen přes vaši domácí Wi-Fi
       z počítače do telefonu a nepoužívá šifrování (https). Proto na té stránce nejsou žádné citlivé údaje, ani poloha.</li>
   <li>Počítač i telefon musí být ve <b>stejné síti Wi-Fi</b>. Sítě pro hosty a Wi-Fi v hotelu nebo kavárně zařízení často
-      od sebe oddělují (a mohou to blokovat); použijte domácí síť nebo hotspot telefonu.</li>
+      od sebe oddělují (a mohou to blokovat); použijte domácí síť nebo hotspot telefonu (viz „Venku, kde není Wi-Fi“).</li>
   <li>Pokud se Windows zeptá, zda je síť <b>veřejná nebo soukromá</b>, zvolte u domácí sítě <b>Soukromá</b>. Změnit to jde
       i později: <span class="ui">Nastavení › Síť a internet › Wi-Fi › vaše síť › Typ profilu sítě › Privátní síť</span>.</li>
   <li><b>Brána firewall se neozve</b>: do počítače se nic neinstaluje, prohlížeč jen otevře stránku.</li>
@@ -520,8 +544,8 @@ Do počítače se nic neinstaluje: stačí prohlížeč (Microsoft Edge, Chrome)
       zkontrolujte v telefonu, že je ovládání zapnuté (adresa se může po přepojení Wi-Fi změnit).</li>
   <li>Připojit se může jen <b>jeden počítač</b> najednou; telefon ukazuje, který. Další počítač uvidí, že je ovládání obsazené.</li>
 </ul></div>
-<p class="small">Na skutečném počítači s Windows 11 to zatím nebylo vyzkoušeno (jen v prohlížeči na Macu); vaše zkušenost
-pomůže.</p>
+<p class="small">Na skutečném počítači s Windows 11 a přes hotspot, kabel USB či Bluetooth to zatím nebylo vyzkoušeno
+(jen v prohlížeči na Macu); vaše zkušenost pomůže.</p>
 </section>
 
 <section id="p-problem">
