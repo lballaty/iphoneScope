@@ -1,0 +1,228 @@
+// File: android/app/src/test/java/com/searchingfool/justscope/EyepieceRingTest.kt
+// Description: The iPhone's EyepieceRingCheck (Tools/EyepieceRing/EyepieceRingCheck/main.swift, feat/photonaming bf8babc)
+//              ported to JVM tests on the same drawn frames (160 × 120): a centred circle is found with its size; an
+//              off-centre one where it is, needing more zoom; the fit zoom keeps every corner inside the circle and 3%
+//              less would not; no ring in a plain picture, a night scene, the Moon alone, a window in a dark room, a
+//              lamp, a dim room; a soft edge still fits; a small real circle is still found; the metering correction.
+//              Android's own parts too: the 120 px grey copy of a camera frame (row stride), the ring found through it,
+//              the on-screen side for each sensor orientation, the Fit zoom for cameras that zoom in the app, and
+//              RingWatch (publish on a real change, correction hysteresis, the iPhone's log lines).
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-ring)
+// Created: 2026-12-25
+
+package com.searchingfool.justscope
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+class EyepieceRingTest {
+    private val w = 160
+    private val h = 120
+
+    /** A frame with a bright, slightly textured circle (centre cx, cy in px, radius r) on black, edge softened over [soft] px. */
+    private fun ring(cx: Double, cy: Double, r: Double, inside: Double = 150.0, outside: Double = 6.0, soft: Double = 1.5,
+                     fw: Int = w, fh: Int = h): ByteArray {
+        val p = ByteArray(fw * fh)
+        for (y in 0 until fh) for (x in 0 until fw) {
+            val d = hypot(x - cx, y - cy)
+            val t = ((r - d) / soft + 0.5).coerceIn(0.0, 1.0)
+            val texture = 20 * sin(x * 0.7) * cos(y * 0.5)
+            p[y * fw + x] = (outside + t * (inside + texture - outside)).coerceIn(0.0, 255.0).toInt().toByte()
+        }
+        return p
+    }
+
+    private fun found(r: EyepieceRing.Result): EyepieceRing.Ring =
+        (r as? EyepieceRing.Result.Found)?.ring ?: run { fail("expected a ring, got $r"); throw IllegalStateException() }
+
+    private fun assertNone(label: String, r: EyepieceRing.Result) =
+        assertTrue("$label: no ring expected, got $r", r is EyepieceRing.Result.None)
+
+    @Test fun centredCircleFoundWithItsSize() {
+        val g = found(EyepieceRing.find(ring(80.0, 60.0, 55.0), w, h))
+        assertEquals("centre x", 0.5, g.centreX, 0.02)
+        assertEquals("centre y", 0.5, g.centreY, 0.02)
+        assertEquals("radius", 55.0 / 120, g.radius, 0.02)
+        assertTrue("a ring needs zoom to crop: ${g.fitFactor}", g.fitFactor > 1.2)
+        assertTrue("inside brighter than the whole frame", g.insideMean > g.frameMean + 20)
+        assertTrue("metering correction darkens", EyepieceRing.meteringCorrection(g.insideMean, g.frameMean) < -0.3)
+    }
+
+    @Test fun offCentreCircleFoundWhereItIsAndNeedsMoreZoom() {
+        val g = found(EyepieceRing.find(ring(96.0, 52.0, 55.0), w, h))
+        val c = found(EyepieceRing.find(ring(80.0, 60.0, 55.0), w, h))
+        assertEquals(96.0 / 160, g.centreX, 0.02)
+        assertEquals(52.0 / 120, g.centreY, 0.02)
+        assertTrue("${g.fitFactor} vs ${c.fitFactor}", g.fitFactor > c.fitFactor + 0.1)
+        assertTrue("offset right and up: ${g.offsetX},${g.offsetY}", g.offsetX > 0.1 && g.offsetY < -0.03)
+    }
+
+    @Test fun fitZoomKeepsEveryCornerInsideTheCircleAndNoLess() {
+        for ((cx, cy, r) in listOf(Triple(80.0, 60.0, 55.0), Triple(96.0, 52.0, 55.0), Triple(70.0, 66.0, 70.0))) {
+            fun worst(z: Double): Double {
+                val hw = w / (2 * z); val hh = h / (2 * z)
+                return listOf(-1.0 to -1.0, 1.0 to -1.0, -1.0 to 1.0, 1.0 to 1.0).maxOf { (sx, sy) -> hypot(80 + sx * hw - cx, 60 + sy * hh - cy) }
+            }
+            val z = EyepieceRing.fitFactor(cx, cy, r, w.toDouble(), h.toDouble())
+            assertTrue("fit ×$z keeps every corner inside ($cx,$cy r$r)", worst(z) <= r)
+            assertTrue("and 3% less zoom would not ($cx,$cy r$r)", worst(z * 0.97) > r * (1 - EyepieceRing.EDGE_MARGIN) - 0.5)
+        }
+    }
+
+    @Test fun circleLargerThanTheFrameNeedsNoZoom() {
+        assertEquals(1.0, EyepieceRing.fitFactor(80.0, 60.0, 120.0, w.toDouble(), h.toDouble()), 0.0)
+    }
+
+    @Test fun plainPictureIsNoRing() {
+        val plain = ByteArray(w * h) { i -> (110 + 40 * sin((i % w) * 0.3) * cos((i / w) * 0.2)).toInt().toByte() }
+        assertNone("plain picture", EyepieceRing.find(plain, w, h))
+    }
+
+    @Test fun nightSceneIsNoRing() {
+        val night = ByteArray(w * h) { 4 }
+        for ((x, y) in listOf(20 to 30, 90 to 80, 140 to 20, 60 to 100)) for (dy in -2..2) for (dx in -2..2) night[(y + dy) * w + x + dx] = 240.toByte()
+        assertNone("night scene", EyepieceRing.find(night, w, h))
+    }
+
+    @Test fun theMoonAloneIsNotTheImageCircle() {
+        assertNone("the Moon alone", EyepieceRing.find(ring(80.0, 60.0, 14.0, inside = 230.0, outside = 3.0), w, h))
+    }
+
+    @Test fun softEdgeStillFitted() {
+        val g = found(EyepieceRing.find(ring(78.0, 62.0, 50.0, soft = 8.0), w, h))
+        assertEquals(50.0 / 120, g.radius, 0.04)
+    }
+
+    @Test fun indoorsWithoutAScopeNoFalseRings() {
+        // iPhone 12, 2026-12-19: false rings in a dark room.
+        val window = ByteArray(w * h) { 10 }
+        for (y in 20 until 70) for (x in 90 until 140) window[y * w + x] = 200.toByte()
+        assertNone("bright window in a dark room", EyepieceRing.find(window, w, h))
+        val lamp = ByteArray(w * h) { 12 }
+        for (y in 0 until h) for (x in 0 until w) {
+            val d = hypot(x - 110.0, y - 40.0)
+            if (d < 30) lamp[y * w + x] = maxOf(12.0, 240 - d * 6).toInt().toByte()
+        }
+        assertNone("a lamp's glow", EyepieceRing.find(lamp, w, h))
+        val dim = ByteArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            (20 + 12 * sin(x * 0.2) * cos(y * 0.15) + (if (x > 100 && y < 40) 60 else 0)).toInt().toByte()
+        }
+        assertNone("dim room with a bright corner", EyepieceRing.find(dim, w, h))
+    }
+
+    @Test fun smallButRealCircleStillFound() {
+        found(EyepieceRing.find(ring(80.0, 60.0, 26.0), w, h))
+    }
+
+    @Test fun partialCircleCutByTheFrameIsStillFound() {
+        // A big image circle whose edge leaves the frame at the top and bottom (only the sides show the ring).
+        val g = found(EyepieceRing.find(ring(80.0, 60.0, 68.0), w, h))
+        assertEquals(68.0 / 120, g.radius, 0.03)
+        assertTrue(g.fitFactor > 1.0)
+    }
+
+    @Test fun meteringCorrection() {
+        assertEquals("no correction without a difference", 0.0, EyepieceRing.meteringCorrection(100.0, 100.0), 0.0)
+        assertEquals("limited to -3 EV", -3.0, EyepieceRing.meteringCorrection(250.0, 5.0), 0.0)
+        assertEquals("limited to +1 EV", 1.0, EyepieceRing.meteringCorrection(10.0, 200.0), 0.0)
+        assertEquals("half as bright inside: -1 EV", -1.0, EyepieceRing.meteringCorrection(100.0, 50.0), 1e-9)
+    }
+
+    @Test fun cameraFrameCopiedTo120PxAndRingFoundThroughIt() {
+        // A 1280 × 960 analysis frame with row padding (stride 1344), as Camera2 gives; ring off-centre to the right.
+        val fw = 1280; val fh = 960; val stride = 1344
+        val src = ring(800.0, 480.0, 400.0, soft = 6.0, fw = fw, fh = fh)
+        val padded = ByteArray(stride * fh)
+        for (y in 0 until fh) System.arraycopy(src, y * fw, padded, y * stride, fw)
+        val (small, smallH) = EyepieceRing.downsample(padded, fw, fh, stride)
+        assertEquals(90, smallH)
+        assertEquals(120 * 90, small.size)
+        val g = found(EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, smallH))
+        assertEquals(800.0 / 1280, g.centreX, 0.02)
+        assertEquals(0.5, g.centreY, 0.02)
+        assertEquals(400.0 / 960, g.radius, 0.02)
+    }
+
+    @Test fun sideOnTheUprightScreen() {
+        // Circle to the sensor's right (+x). On a 90° sensor (most phones) sensor x runs down the upright picture: low.
+        val g = found(EyepieceRing.find(ring(104.0, 60.0, 50.0), w, h))
+        val (x90, y90) = EyepieceRing.uprightOffset(g, 90)
+        assertEquals(EyepieceRing.Side.LOW, EyepieceRing.side(x90, y90))
+        val (x270, y270) = EyepieceRing.uprightOffset(g, 270)
+        assertEquals(EyepieceRing.Side.HIGH, EyepieceRing.side(x270, y270))
+        val (x0, y0) = EyepieceRing.uprightOffset(g, 0)
+        assertEquals(EyepieceRing.Side.RIGHT, EyepieceRing.side(x0, y0))
+        val (x180, y180) = EyepieceRing.uprightOffset(g, 180)
+        assertEquals(EyepieceRing.Side.LEFT, EyepieceRing.side(x180, y180))
+        // Within 5% of the short side: no hint (as the iPhone).
+        assertNull(EyepieceRing.side(0.04, -0.05))
+        assertEquals(EyepieceRing.Side.HIGH, EyepieceRing.side(0.02, -0.06))
+    }
+
+    @Test fun fitZoomForEachKindOfZoom() {
+        // Camera zoom: the analysed frames are already zoomed, so the factor multiplies the zoom in use.
+        assertEquals(3.0, EyepieceRing.targetZoom(2.0, 10.0, 1.5, framesZoomed = true), 1e-9)
+        assertEquals(10.0, EyepieceRing.targetZoom(4.0, 10.0, 5.0, framesZoomed = true), 1e-9)
+        // Zoom in the app: frames are never zoomed, the factor is the zoom.
+        assertEquals(1.5, EyepieceRing.targetZoom(3.0, 4.0, 1.5, framesZoomed = false), 1e-9)
+        assertEquals(4.0, EyepieceRing.targetZoom(1.0, 4.0, 6.0, framesZoomed = false), 1e-9)
+    }
+
+    @Test fun ringWatchPublishesCorrectsAndLogsAsTheIphone() {
+        val watch = RingWatch()
+        val none = EyepieceRing.find(ByteArray(w * h) { 100 }, w, h)
+        // First reading, no ring: logged once as "none (why)", nothing published, no correction.
+        var o = watch.measured(none, true, 1.0, 8.0, true)
+        assertFalse(o.publishedChanged); assertFalse(o.biasChanged)
+        assertEquals(1, o.lines.size); assertTrue(o.lines[0], o.lines[0].startsWith("eyepiece ring: none ("))
+        o = watch.measured(none, true, 1.0, 8.0, true)
+        assertTrue("none again is not logged again", o.lines.isEmpty())
+        // A ring appears: published, the correction set (the black edge made the frame darker than the image).
+        val seen = EyepieceRing.find(ring(80.0, 60.0, 55.0), w, h)
+        val r = found(seen)
+        o = watch.measured(seen, true, 1.0, 8.0, true)
+        assertTrue(o.publishedChanged); assertTrue(o.biasChanged)
+        val expected = EyepieceRing.tenth(EyepieceRing.meteringCorrection(r.insideMean, r.frameMean))
+        assertEquals(expected, watch.bias, 1e-9)
+        assertTrue(watch.bias < -0.3)
+        assertTrue(o.lines.any { it.startsWith("eyepiece ring: metering on the image only, correction -") && it.contains("(was +0.0); image ") })
+        assertTrue(o.lines.any { it.startsWith("eyepiece ring: seen: circle centre 0.50,0.50, radius 0.46 of the frame height") &&
+            it.contains("crops it (1.0 → ") })
+        // The same ring again: nothing changes, nothing logged.
+        o = watch.measured(seen, true, 1.0, 8.0, true)
+        assertFalse(o.publishedChanged); assertFalse(o.biasChanged); assertTrue(o.lines.isEmpty())
+        // Exposure locked or manual: the correction goes back to 0 (logged), the ring stays published.
+        o = watch.measured(seen, false, 1.0, 8.0, true)
+        assertTrue(o.biasChanged); assertEquals(0.0, watch.bias, 0.0)
+        assertTrue(o.lines.single().contains("correction +0.0 EV"))
+        assertTrue(watch.published != null)
+        // Ring gone: unpublished, "none" logged again after a ring.
+        watch.measured(seen, true, 1.0, 8.0, true)
+        o = watch.measured(none, true, 1.0, 8.0, true)
+        assertTrue(o.publishedChanged); assertNull(watch.published)
+        assertEquals(0.0, watch.bias, 0.0)
+        assertTrue(o.lines.any { it.endsWith("; no ring") })
+        assertTrue(o.lines.any { it.startsWith("eyepiece ring: none (") })
+    }
+
+    @Test fun ringWatchIgnoresSmallChanges() {
+        val watch = RingWatch()
+        val a = EyepieceRing.Result.Found(EyepieceRing.Ring(0.5, 0.5, 0.45, 2.0, 120.0, 60.0, 0.5, 4.0 / 3))
+        watch.measured(a, true, 1.0, 8.0, true)
+        // 1% fit change, 0.01 centre move, 0.1 EV correction difference: not a real change (iPhone thresholds).
+        val b = EyepieceRing.Result.Found(EyepieceRing.Ring(0.51, 0.5, 0.45, 2.02, 120.0, 64.0, 0.5, 4.0 / 3))
+        val o = watch.measured(b, true, 1.0, 8.0, true)
+        assertFalse(o.publishedChanged); assertFalse(o.biasChanged)
+        // 5% fit change is.
+        val c = EyepieceRing.Result.Found(EyepieceRing.Ring(0.5, 0.5, 0.45, 2.1, 120.0, 60.0, 0.5, 4.0 / 3))
+        assertTrue(watch.measured(c, true, 1.0, 8.0, true).publishedChanged)
+    }
+}

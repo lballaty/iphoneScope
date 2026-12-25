@@ -3,7 +3,8 @@
 //              ExposureAnalysis / ImageMotionMeter / peaking. Works on the brightness (luma) plane of a small
 //              analysis stream, in the sensor's own landscape layout; results are returned in upright-picture
 //              layout (via CameraMath.viewToSensor) so the screen can draw them directly.
-//              - histogram (64 bins) and the share of blown-out pixels, plus a coarse mask of where they are;
+//              - histogram (64 bins) and the share of blown-out pixels, plus a coarse mask of where they are; with
+//                an eyepiece circle (EyepieceRing.kt) only pixels inside it count, as the iPhone's ExposureAnalysis;
 //              - picture movement between frames (best whole-picture shift, in analysis pixels) and whether the
 //                picture has enough detail for that to be trusted (blank sky has not);
 //              - focus peaking: a mask of the strongest edges inside the visible area (normal view or loupe).
@@ -50,7 +51,20 @@ object FrameAnalyzer {
         return f.at(x, y)
     }
 
-    fun stats(f: LumaFrame, orientation: Int, maskCols: Int = 48, maskRows: Int = 64): FrameStats {
+    /**
+     * The eyepiece's image circle (EyepieceRing.kt), in the frame's sensor layout: centre as fractions of the frame,
+     * radius as a fraction of its height. Pixels outside it are not counted (the black edge is not part of the picture).
+     */
+    class Circle(val centreX: Double, val centreY: Double, val radius: Double) {
+        /** True when sensor-layout point ([sx], [sy]) (0..1) of a [w] × [h] frame lies inside 97% of the radius. */
+        fun contains(sx: Float, sy: Float, w: Int, h: Int): Boolean {
+            val dx = (sx - centreX) * w; val dy = (sy - centreY) * h
+            val rr = radius * h * EyepieceRing.WARNING_RADIUS_SHARE
+            return dx * dx + dy * dy <= rr * rr
+        }
+    }
+
+    fun stats(f: LumaFrame, orientation: Int, maskCols: Int = 48, maskRows: Int = 64, circle: Circle? = null): FrameStats {
         val hist = IntArray(64)
         var blown = 0; var total = 0
         val step = maxOf(1, minOf(f.w, f.h) / 240)
@@ -58,6 +72,7 @@ object FrameAnalyzer {
         while (y < f.h) {
             var x = 0
             while (x < f.w) {
+                if (circle != null && !circle.contains(x.toFloat() / f.w, y.toFloat() / f.h, f.w, f.h)) { x += step; continue }
                 val v = f.at(x, y)
                 hist[v shr 2]++
                 if (v >= BLOWN_LEVEL) blown++
@@ -69,8 +84,10 @@ object FrameAnalyzer {
         val cells = BooleanArray(maskCols * maskRows)
         val thumb = IntArray(maskCols * maskRows)
         for (r in 0 until maskRows) for (c in 0 until maskCols) {
-            val v = sampleUpright(f, (c + 0.5f) / maskCols, (r + 0.5f) / maskRows, orientation)
-            cells[r * maskCols + c] = v >= BLOWN_LEVEL
+            val nx = (c + 0.5f) / maskCols; val ny = (r + 0.5f) / maskRows
+            val v = sampleUpright(f, nx, ny, orientation)
+            val inside = circle == null || CameraMath.viewToSensor(nx, ny, orientation).let { (sx, sy) -> circle.contains(sx, sy, f.w, f.h) }
+            cells[r * maskCols + c] = inside && v >= BLOWN_LEVEL
             thumb[r * maskCols + c] = v
         }
         return FrameStats(hist, if (total == 0) 0f else blown.toFloat() / total, GridMask(maskCols, maskRows, cells), thumb, maskCols, maskRows)

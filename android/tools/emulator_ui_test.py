@@ -8,8 +8,9 @@
 #              settings kept after a restart, Czech, and no crash; also (2026-12-25) zoom buttons, Bright view,
 #              Edge protection, More… dots, Repeat custom values, live-picture notes, start anyway, View the log,
 #              "?" buttons, the Review module (flag, reject, 100 %, edit-save-revert, compare), video XMP, and the
-#              browser remote (sheet, pairing over adb forward, round-2 commands), and shutter delay (shot.timing
-#              after a Single shot, with the timer off and after Steady). Screenshots go to --out.
+#              browser remote (sheet, pairing over adb forward, round-2 commands), shutter delay (shot.timing
+#              after a Single shot, with the timer off and after Steady), and Fit to eyepiece (button, finder running,
+#              no-ring result logged, remote fitZoomToEyepiece, Czech label). Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
@@ -499,6 +500,18 @@ def parity_checks(d):
     d.check("zoom button 2x", d.wait_event("settings.change", 5, lambda x: abs(float(x.get("zoom", 0)) - 2.0) < 0.01, s))
     d.screenshot("30-zoom-buttons")
     d.tap("zoom-btn-1")
+    # Fit to eyepiece (EyepieceRing.kt): the emulator's scene has no eyepiece ring, so a tap must log "no ring seen",
+    # leave the zoom alone and say so on screen; the finder must have logged its first reading ("none (why)").
+    time.sleep(1.2)
+    d.check("Fit to eyepiece button on the Zoom tab", d.find("fit-eyepiece"))
+    d.check("ring finder runs on the live picture", d.wait_event("eyepiece.ring", 5,
+            lambda x: str(x.get("line", "")).startswith("eyepiece ring: ")))
+    s = d.last_seq(); d.tap("fit-eyepiece")
+    d.check("Fit to eyepiece logs its result", d.wait_event("eyepiece.fit", 5,
+            lambda x: str(x.get("line", "")).startswith("eyepiece ring: Fit to eyepiece") and x.get("source") == "screen", s))
+    time.sleep(0.4)
+    d.check("no ring: the zoom is left alone", not d.wait_event("settings.change", 1, lambda x: "zoom" in x, s))
+    d.screenshot("30b-fit-eyepiece")
     help_check(d, "help-tab", "ref-zoom", "Zoom tab")
 
     # Bright view: menu choice, chip, chip turns it off.
@@ -754,6 +767,18 @@ def remote_checks(d):
         st, body = post("/api/cmd", cmd)
         d.check(f"remote {cmd.get('cmd')} command accepted", st == 200, f"{st} {body[:160]}")
     post("/api/cmd", {"cmd": "zoom", "value": 1.0})
+    # Fit to eyepiece from the remote (the iPhone's command name): accepted, logged with source remote; the state
+    # carries eyepieceRing (null on the emulator: no ring in its scene).
+    s2 = d.last_seq()
+    st, body = post("/api/cmd", {"cmd": "fitZoomToEyepiece"})
+    d.check("remote fitZoomToEyepiece accepted and logged", st == 200 and d.wait_event("eyepiece.fit", 5,
+            lambda x: x.get("source") == "remote", s2), f"{st} {body[:160]}")
+    st, body = get("/api/state")
+    try:
+        has_ring_key = "eyepieceRing" in json.loads(body)
+    except (ValueError, TypeError):
+        has_ring_key = False
+    d.check("remote state carries eyepieceRing", st == 200 and has_ring_key)
     # A photo from the remote, and its thumbnail upright (regression 2026-12-25: 1x photos carry a rotation tag
     # and the thumbnail came out sideways).
     post("/api/cmd", {"cmd": "mode", "value": "SINGLE"}); post("/api/cmd", {"cmd": "timer", "value": 0})
@@ -805,6 +830,11 @@ def language_checks(d):
     d.check("Language → Čeština turns the app Czech", d.has_text("Ostření") and d.wait_event("language.chosen", 5, after_seq=s))
     d.check("the camera keeps running when the language changes", not d.wait_event("camera.open", 1, after_seq=s))
     d.screenshot("41-language-czech")
+    # Fit to eyepiece in Czech, whole on the Zoom tab (the label must not be cut at narrow widths).
+    d.tap("tab-Zoom"); time.sleep(0.4)
+    d.check("Fit to eyepiece in Czech (Přizpůsobit okuláru)", d.has_text("Přizpůsobit okuláru"))
+    d.screenshot("41b-zoom-czech")
+    d.tap("tab-Focus")
     d.tap("menu"); time.sleep(0.4)
     d.check("menu shows Czech (Jazyk)", d.has_text("Jazyk"))
     d.tap("menu-remote"); time.sleep(0.8)

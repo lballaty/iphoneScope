@@ -548,6 +548,22 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                                     .padding(horizontal = 10.dp, vertical = 4.dp).testTag("zoom-btn-" + label.removeSuffix("×")))
                         }
                     }
+                    // The eyepiece's black ring (EyepieceRing.kt): one tap zooms just far enough to crop it away; with a
+                    // ring seen the button shows the zoom it will set, and an off-centre circle names its side.
+                    val ring = ui.eyepieceRing
+                    Spacer(Modifier.height(6.dp))
+                    SmallButton(if (ring == null) stringResource(R.string.ring_fit)
+                        else stringResource(R.string.ring_fit_zoom, String.format(java.util.Locale.US, "%.1f", ring.fitZoom)), "fit-eyepiece") {
+                        c.fitToEyepiece("screen")
+                    }
+                    ring?.side?.let { side ->
+                        Note(stringResource(when (side) {
+                            EyepieceRing.Side.RIGHT -> R.string.ring_right
+                            EyepieceRing.Side.LEFT -> R.string.ring_left
+                            EyepieceRing.Side.LOW -> R.string.ring_low
+                            EyepieceRing.Side.HIGH -> R.string.ring_high
+                        }))
+                    }
                 }
             }
             "Focus" -> FocusPanel(ui, caps, c)
