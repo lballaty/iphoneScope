@@ -226,10 +226,58 @@ popisky zapisované do fotek, stránku v počítači i návod. Zpočátku se ř�
   <li><b>Stránka v počítači</b> (<a href="#p-pocitac">3.14</a>) je vždy v jazyce aplikace, včetně varování a zpráv, a mění
       se s ním; její odkaz <span class="ui">Návod</span> otevře tento návod ve stejném jazyce.</li>
   <li><b>Co zůstává v jazyce telefonu</b>: vlastní okna Androidu, třeba otázka na povolení fotoaparátu nebo polohy a
-      seznam aplikací, kterými něco odeslat. Patří telefonu, ne aplikaci justScope.</li>
+      seznam aplikací, kterými něco odeslat. Patří telefonu, ne aplikaci justScope:
+      <a href="#jazyk-okna">co říkají, v obou jazycích</a>.</li>
   <li><span class="ui">⋯ › Zobrazit protokol</span> ukazuje technický záznam aplikace (ten, který se posílá s Odeslat
-      diagnostiku); je psaný technickou angličtinou pro vývojáře, nahoře s poznámkou ve vašem jazyce.</li>
+      diagnostiku); je psaný technickou angličtinou pro vývojáře, nahoře s poznámkou ve vašem jazyce. <a href="#jazyk-protokol">Jak ho číst</a>.</li>
 </ul>
+</section>
+
+<section id="jazyk-okna">
+<h4>Vlastní okna Androidu: co říkají a na co klepnout</h4>
+<p>Tato okna patří Androidu, a proto jsou v jazyce <b>telefonu</b>, ne aplikace. Pokud máte telefon česky a justScope
+anglicky (nebo naopak), tady je, co každé okno říká v obou jazycích. Znění se mezi verzemi Androidu může mírně lišit.</p>
+<table>
+  <tr><th>Kdy</th><th>Telefon v angličtině</th><th>Telefon v češtině</th><th>Na co klepnout</th></tr>
+  <tr><td>první spuštění</td><td lang="en">Allow justScope to take pictures and record video?</td><td>Povolit aplikaci justScope pořizovat fotky a nahrávat video?</td><td>Klepněte na <b>Při používání aplikace</b>.</td></tr>
+  <tr><td>zapnutí Zaznamenat polohu a směr</td><td lang="en">Allow justScope to access this device's location?</td><td>Povolit aplikaci justScope přístup k poloze tohoto zařízení?</td><td>Zvolte <b>Přesná</b>, pak <b>Při používání aplikace</b>.</td></tr>
+  <tr><td>otevření Prohlížení</td><td lang="en">Allow justScope to access photos and videos on this device?</td><td>Povolit aplikaci justScope přístup k fotkám a videím v tomto zařízení?</td><td><b>Povolit vše</b> (nebo <b>Vybrat fotky</b> pro jen některé).</td></tr>
+  <tr><td>úprava nebo vrácení fotky v Prohlížení</td><td lang="en">Allow justScope to modify this photo?</td><td>Povolit aplikaci justScope upravit tuto fotku?</td><td><b>Povolit</b>.</td></tr>
+  <tr><td>smazání odmítnutých fotek v Prohlížení</td><td lang="en">Allow justScope to move these photos to trash? / … permanently delete …?</td><td>Povolit aplikaci justScope přesunout tyto fotky do koše? / … trvale smazat …?</td><td><b>Povolit</b>, pokud je opravdu chcete smazat.</td></tr>
+  <tr><td>Odeslat diagnostiku, Sdílet</td><td lang="en">Share</td><td>Sdílet</td><td>Vyberte e-mail, WhatsApp nebo jinou aplikaci.</td></tr>
+</table>
+<table>
+  <tr><th>Tlačítko (anglicky)</th><th>Tlačítko (česky)</th></tr>
+  <tr><td lang="en">While using the app</td><td>Při používání aplikace</td></tr>
+  <tr><td lang="en">Only this time</td><td>Jen tentokrát</td></tr>
+  <tr><td lang="en">Don't allow</td><td>Nepovolovat</td></tr>
+  <tr><td lang="en">Allow</td><td>Povolit</td></tr>
+  <tr><td lang="en">Deny</td><td>Zamítnout</td></tr>
+  <tr><td lang="en">Precise</td><td>Přesná</td></tr>
+  <tr><td lang="en">Approximate</td><td>Přibližná</td></tr>
+  <tr><td lang="en">Allow all</td><td>Povolit vše</td></tr>
+  <tr><td lang="en">Select photos</td><td>Vybrat fotky</td></tr>
+  <tr><td lang="en">Cancel</td><td>Zrušit</td></tr>
+</table>
+</section>
+
+<section id="jazyk-protokol">
+<h4>Jak číst protokol (⋯ › Zobrazit protokol)</h4>
+<p>Každý řádek je jedna věc, kterou aplikace udělala: čas, úroveň, co se stalo a podrobnosti. Číst ho nikdy nemusíte;
+je pro vývojáře. Pokud chcete, tohle jsou slova, na kterých záleží:</p>
+<table>
+  <tr><th>V protokolu</th><th>Znamená</th></tr>
+  <tr><td><code>INFO</code></td><td>informace: něco proběhlo, jak má</td></tr>
+  <tr><td><code>WARN</code></td><td>varování: stojí za pohled, aplikace pokračovala</td></tr>
+  <tr><td><code>ERROR</code></td><td>chyba: něco selhalo; má číslo ref.</td></tr>
+  <tr><td><code>camera.open / camera.ready</code></td><td>fotoaparát se spustil</td></tr>
+  <tr><td><code>shot.start / photo.saved</code></td><td>fotka pořízena / uložena</td></tr>
+  <tr><td><code>settings.change</code></td><td>změna nastavení</td></tr>
+  <tr><td><code>remote.listening / remote.browser_connected</code></td><td>ovládání z počítače zapnuto / počítač připojen</td></tr>
+  <tr><td><code>location.first_fix</code></td><td>přišla poloha</td></tr>
+  <tr><td><code>warning.change</code></td><td>varování (teplo, baterie, úložiště) se objevilo nebo zmizelo</td></tr>
+  <tr><td><code>code, ref</code></td><td>co selhalo (pro vývojáře) a číslo, stejné jako ref. na obrazovce</td></tr>
+</table>
 </section>
 
 <h2 id="obrazovka">2. Co je na obrazovce</h2>

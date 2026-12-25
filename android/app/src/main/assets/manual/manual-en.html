@@ -224,10 +224,59 @@ SearchingFool Publishing stay as they are.</p>
   <li><b>The page on the computer</b> (<a href="#p-pocitac">3.14</a>) is always in the app's language, with its warnings
       and messages, and changes with it; its <span class="ui">Manual</span> link opens this manual in the same language.</li>
   <li><b>What stays in the phone's own language</b>: Android's own windows, such as the question asking to allow the
-      camera or location, and the list of apps to send something with. They belong to the phone, not to justScope.</li>
+      camera or location, and the list of apps to send something with. They belong to the phone, not to justScope:
+      <a href="#jazyk-okna">what they say, in both languages</a>.</li>
   <li><span class="ui">⋯ › View the log</span> shows the app's technical record (the one sent with Send diagnostics); it
-      is in technical English for the developers, with a note in your language at the top.</li>
+      is in technical English for the developers, with a note in your language at the top. <a href="#jazyk-protokol">How to read it</a>.</li>
 </ul>
+</section>
+
+<section id="jazyk-okna">
+<h4>Android's own windows: what they say and what to tap</h4>
+<p>These windows come from Android, so they are in the <b>phone's</b> language, not the app's. If your phone is set to
+Czech and justScope to English (or the other way round), here is what each one says in both languages. The wording can
+differ slightly between Android versions.</p>
+<table>
+  <tr><th>When</th><th>English phone</th><th>Czech phone</th><th>What to tap</th></tr>
+  <tr><td>first start</td><td>Allow justScope to take pictures and record video?</td><td lang="cs">Povolit aplikaci justScope pořizovat fotky a nahrávat video?</td><td>Tap <b>While using the app</b>.</td></tr>
+  <tr><td>turning on Record location and direction</td><td>Allow justScope to access this device's location?</td><td lang="cs">Povolit aplikaci justScope přístup k poloze tohoto zařízení?</td><td>Choose <b>Precise</b>, then <b>While using the app</b>.</td></tr>
+  <tr><td>opening Review</td><td>Allow justScope to access photos and videos on this device?</td><td lang="cs">Povolit aplikaci justScope přístup k fotkám a videím v tomto zařízení?</td><td><b>Allow all</b> (or <b>Select photos</b> to allow only some).</td></tr>
+  <tr><td>editing or reverting a photo in Review</td><td>Allow justScope to modify this photo?</td><td lang="cs">Povolit aplikaci justScope upravit tuto fotku?</td><td><b>Allow</b>.</td></tr>
+  <tr><td>deleting rejected photos in Review</td><td>Allow justScope to move these photos to trash? / … permanently delete …?</td><td lang="cs">Povolit aplikaci justScope přesunout tyto fotky do koše? / … trvale smazat …?</td><td><b>Allow</b> if you really want them gone.</td></tr>
+  <tr><td>Send diagnostics, Share</td><td>Share</td><td lang="cs">Sdílet</td><td>Choose e-mail, WhatsApp or another app.</td></tr>
+</table>
+<table>
+  <tr><th>Button (English)</th><th>Button (Czech)</th></tr>
+  <tr><td>While using the app</td><td lang="cs">Při používání aplikace</td></tr>
+  <tr><td>Only this time</td><td lang="cs">Jen tentokrát</td></tr>
+  <tr><td>Don't allow</td><td lang="cs">Nepovolovat</td></tr>
+  <tr><td>Allow</td><td lang="cs">Povolit</td></tr>
+  <tr><td>Deny</td><td lang="cs">Zamítnout</td></tr>
+  <tr><td>Precise</td><td lang="cs">Přesná</td></tr>
+  <tr><td>Approximate</td><td lang="cs">Přibližná</td></tr>
+  <tr><td>Allow all</td><td lang="cs">Povolit vše</td></tr>
+  <tr><td>Select photos</td><td lang="cs">Vybrat fotky</td></tr>
+  <tr><td>Cancel</td><td lang="cs">Zrušit</td></tr>
+</table>
+</section>
+
+<section id="jazyk-protokol">
+<h4>Reading the log (⋯ › View the log)</h4>
+<p>Each line is one thing the app did: the time, a level, what happened, and details. You never need to read it; it is
+for the developers. If you want to, these are the words that matter:</p>
+<table>
+  <tr><th>In the log</th><th>Means</th></tr>
+  <tr><td><code>INFO</code></td><td>information: something happened as expected</td></tr>
+  <tr><td><code>WARN</code></td><td>warning: worth a look, the app carried on</td></tr>
+  <tr><td><code>ERROR</code></td><td>error: something failed; it has a ref. number</td></tr>
+  <tr><td><code>camera.open / camera.ready</code></td><td>the camera started</td></tr>
+  <tr><td><code>shot.start / photo.saved</code></td><td>a photo was taken / saved</td></tr>
+  <tr><td><code>settings.change</code></td><td>a setting was changed</td></tr>
+  <tr><td><code>remote.listening / remote.browser_connected</code></td><td>the remote is on / a computer connected</td></tr>
+  <tr><td><code>location.first_fix</code></td><td>a position fix arrived</td></tr>
+  <tr><td><code>warning.change</code></td><td>a heat, battery or storage warning came or went</td></tr>
+  <tr><td><code>code, ref</code></td><td>what failed (for the developers) and its number, the same as the ref. on the screen</td></tr>
+</table>
 </section>
 
 <h2 id="obrazovka">2. What is on the screen</h2>
