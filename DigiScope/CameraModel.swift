@@ -35,6 +35,8 @@
 //               follow-ups: kept ring dropped when lost for 3 s or moved, the hint logged with the screen offset
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): one-time
 //               ready-made ids migration of the saved setups at start, logged and read back
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+//               the frame thread's QoS in the peaking line (peaking cost diagnosis)
 //
 
 import AVFoundation
@@ -386,6 +388,8 @@ final class CameraModel: NSObject, ObservableObject {
 
     // Frame processing (remote stream + exposure analysis). Used only on frameQueue.
     private let videoOutput = AVCaptureVideoDataOutput()
+    // QoS left as it was: user-initiated was tried on the build 7 device run (2026-12-25) and peaking stayed at 9.9 ms a
+    // frame on a cool iPhone 12, so it was not the cause. The peaking line logs the frame thread's QoS.
     private let frameQueue = DispatchQueue(label: "DigiScope.frames")
     private let ciContext = CIContext()
     private var streamEnabled = false
@@ -644,6 +648,18 @@ final class CameraModel: NSObject, ObservableObject {
     private var cameraPausedReason: String? = CaptureDiagnostics.fakeCameraPause ? "test switch -diagFakeCameraPause" : nil
     /// Interruption-ended, runtime-error and thermal-state observers (logging).
     private var lifecycleObservers: [NSObjectProtocol] = []
+
+    /// A thread's quality of service for the log (the frame thread's, with the peaking line).
+    static func qosName(_ q: qos_class_t) -> String {
+        switch q {
+        case QOS_CLASS_USER_INTERACTIVE: return "user-interactive"
+        case QOS_CLASS_USER_INITIATED: return "user-initiated"
+        case QOS_CLASS_DEFAULT: return "default"
+        case QOS_CLASS_UTILITY: return "utility"
+        case QOS_CLASS_BACKGROUND: return "background"
+        default: return "unspecified"
+        }
+    }
 
     private static func thermalName(_ state: ProcessInfo.ThermalState) -> String {
         switch state {
@@ -3892,7 +3908,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 peakingTally.failed += 1
             }
             if let line = peakingTally.lineIfDue("camera phone", now: now) {
-                CaptureDiagnostics.mark(line)
+                CaptureDiagnostics.mark(line + ", frame thread QoS \(Self.qosName(qos_class_self()))")
                 if let problem = peakingTally.problem { CaptureDiagnostics.mark("log self-check: \(problem)", level: .error) }
             }
         }
