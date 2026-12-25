@@ -9,6 +9,8 @@
 //              "fastshoot test: PASS|FAIL <what>"; Tools/DeviceTests/check-fastshoot-logs.py reads them.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 // Created: 2026-12-11
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): "Action" checked as offered
+//               when Setups has none (never offered on a test launch now)
 //
 
 import Foundation
@@ -91,20 +93,16 @@ extension CameraModel {
         tapChanged.camera.tapAction = config.camera.tapAction == .focusOnly ? .exposureOnly : .focusOnly
         check(tapChanged.differences(from: config) == ["tap"], "configuration differences name a changed Tap setting: \(tapChanged.differences(from: config))")
 
-        // Action: present once, with the asked values.
-        if let action = setups.configuration(named: Self.actionConfigurationName)?.configuration.camera {
-            check(action.captureMode == .burst && action.burst == BurstSettings(shots: 15, keep: 3)
-                  && action.fastShutter == true && action.shutterLimit == ShutterLimit.action
-                  && action.lockedLensPosition == nil && action.manualDuration == nil && action.tapAction == .focusOnly,
-                  "\"Action\" configuration: \(action.summary)")
-        } else {
-            check(UserDefaults.standard.bool(forKey: Self.actionOfferedKey),
-                  "\"Action\" not in Setups (already offered once and removed by the user, or a user's own was there)")
-        }
-
-        if let action = setups.configuration(named: Self.actionConfigurationName)?.configuration {
-            check(action.timer == 0, "\"Action\" carries timer off (timer \(action.timer.map(CameraConfiguration.timerLabel) ?? "none"))")
-        }
+        // Action: the user's copy if Setups has one, else the ready-made one as it would be offered (it is never
+        // offered on a test launch since build 5, so a device run leaves the user's setups as they are).
+        let stored = setups.configuration(named: Self.actionConfigurationName)?.configuration
+        let action = stored ?? Self.actionConfiguration(from: currentConfiguration())
+        let camera = action.camera
+        check(camera.captureMode == .burst && camera.burst == BurstSettings(shots: 15, keep: 3)
+              && camera.fastShutter == true && camera.shutterLimit == ShutterLimit.action
+              && camera.lockedLensPosition == nil && camera.manualDuration == nil && camera.tapAction == .focusOnly,
+              "\"Action\" configuration (\(stored != nil ? "in Setups" : "as offered; not offered on a test launch")): \(camera.summary)")
+        check(action.timer == 0, "\"Action\" carries timer off (timer \(action.timer.map(CameraConfiguration.timerLabel) ?? "none"))")
         await fastShootTimerCheck(check: check, pause: pause)
 
         handle(.setPreCapture(1.7))

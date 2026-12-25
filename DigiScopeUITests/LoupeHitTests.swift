@@ -103,17 +103,18 @@ final class LoupeHitTests: XCTestCase {
             if menuItem.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap() }
 
             for tab in ["Expo", "Colour", "Zoom", "Shoot", "Focus"] {
-                let b = app.segmentedControls.buttons[tab].firstMatch
+                // Build 7: the panel tabs are a FitSegments row ("panelTabs"), its segments buttons named by label.
+                let b = app.segmentRow("panelTabs").buttons[tab].firstMatch
                 tapLogged(b, "\(name) tab \(tab)")
                 let selected = NSPredicate(format: "isSelected == true")
                 let ok = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: b)], timeout: 3) == .completed
                 report("\(name) tab \(tab)", ok, "tab \(tab) selected")
             }
 
-            let setups = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Setups")).firstMatch
+            let setups = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
             if setups.exists {
                 tapLogged(setups, "\(name) setups")
-                let open = app.navigationBars["Setups"].waitForExistence(timeout: 4)
+                let open = app.navigationBars["Settings"].waitForExistence(timeout: 4)
                 report("\(name) setups", open, "Setups sheet opens")
                 if open { app.buttons["Done"].firstMatch.tap() }
             }

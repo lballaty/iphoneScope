@@ -6,21 +6,28 @@
 #              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
 #              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
-#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe …"]
+#              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe … script:/path/extra.sh"] [--delete-test-photos]
 #                     Tools/DeviceTests/run-all.sh --framing-simulator <iPad simulator ID>
 #              Settings: Tools/DeviceTests/config.local.sh (see config.example.sh).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): found-state notes keys the final
+#               plain launch rewrites (remote linkLastCamera) instead of counting them
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
 
 source "${0:A:h}/lib.sh"
-UI=1; ONLY="regression settings controls loupe shutter overlays ui"
+# Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
+caffeinate -i -w $$ &
+say "Mac kept awake for this run (caffeinate pid $!)"
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
     --only) ONLY=$2; shift ;;
+    # Opt-in: delete the Photos items test mode recorded (needs a tap on the camera phone to confirm).
+    --delete-test-photos) DELETE_PHOTOS=1 ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
@@ -30,7 +37,19 @@ say "run-all: $ONLY; results in $OUT"
 require_unlocked
 
 # Found state, before anything is installed or launched.
-prefs "$C" "$OUT/found-camera.plist"; prefs "$R" "$OUT/found-remote.plist"
+prefs "$C" "$OUT/found-camera.plist" || { say "STOP: could not read the camera settings before installation"; exit 1; }
+prefs "$R" "$OUT/found-remote.plist" || { say "STOP: could not read the remote settings before installation"; exit 1; }
+if [[ -n ${JUSTSCOPE_TEST_CAMERA_BASELINE:-} ]]; then
+  # A previous run may have left a setting changed even after its restore.
+  if plutil -extract diagSettingsBackup xml1 -o - "$OUT/found-camera.plist" >/dev/null 2>&1; then
+    say "STOP: the camera already holds a settings backup"
+    exit 1
+  fi
+  plutil -lint "$JUSTSCOPE_TEST_CAMERA_BASELINE" >/dev/null || exit 1
+  cp "$OUT/found-camera.plist" "$OUT/before-baseline-override.plist" || exit 1
+  cp "$JUSTSCOPE_TEST_CAMERA_BASELINE" "$OUT/found-camera.plist" || exit 1
+  plutil -p "$OUT/found-camera.plist" > "$OUT/found-camera.plist.txt"
+fi
 crashes "$C" > "$OUT/crashes-camera-before.txt"; crashes "$R" > "$OUT/crashes-remote-before.txt"
 if grep -q diagSettingsBackup "$OUT/found-camera.plist.txt"; then
   say "NOTE: the camera phone already holds a settings backup from an earlier test: that backup is the user's"
@@ -44,20 +63,48 @@ xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configu
   -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
 install_app "$C" "$APP" camera
 install_app "$R" "$APP" remote
-cam settings_backup 8 -diagSettingsTest backup
+backup_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cam settings_backup 8 -diagSettingsTest backup -diagSettingsFoundState "$(base64 < "$OUT/found-camera.plist")"
+if ! pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-backup.jsonl" ||
+   ! log_since "$OUT/settings-backup.jsonl" "$backup_since" |
+     grep -qE 'settings test: (backed up the user|backup already there, kept)'; then
+  say "STOP: the camera did not confirm its settings backup"
+  exit 1
+fi
+# Parts that back up and restore on their own (logging, picture-checks, fastframes) take a fresh backup after
+# their restore when this is set, so the final restore below still has one.
+export DEVICE_SUITE=1
 
 for t in ${=ONLY}; do
   case $t in
     regression) zsh "$HERE/regression.sh" ;;
     settings) zsh "$HERE/settings.sh" ;;
     controls) zsh "$HERE/controls.sh" ;;
+    focushelper) zsh "$HERE/focushelper.sh" ;;
     loupe) zsh "$HERE/loupe.sh" ;;
+    peaking) zsh "$HERE/peaking.sh" || result peaking FAIL "check exited before completion ($?)" ;;
     shutter) zsh "$HERE/shutter.sh" ;;
     afhang) zsh "$HERE/af-hang.sh" ;;
+    assistant) zsh "$HERE/assistant.sh" ;;
+    connector) zsh "$HERE/connector.sh" ;;
     overlays) zsh "$HERE/overlays.sh" ;;
     screens) zsh "$HERE/screenshots.sh" ;;
+    lucky) zsh "$HERE/lucky.sh" ;;
+    dark) zsh "$HERE/dark.sh" ;;
+    nightsetups) zsh "$HERE/nightsetups.sh" ;;
+    longstack) zsh "$HERE/longstack.sh" ;;
+    trails) zsh "$HERE/trails.sh" ;;
+    transfer) zsh "$HERE/transfer.sh" ;;
+    link) zsh "$HERE/link.sh" 6 mc ;;
+    linknw) zsh "$HERE/link.sh" 6 nw ;;
+    linkdecoy) zsh "$HERE/link.sh" 4 mc decoy ;;
+    linknwdecoy) zsh "$HERE/link.sh" 4 nw decoy ;;
+    # An extra test script inside this run's backup and restore (e.g. another worker's feature on its own build,
+    # which the script installs); it reports through lib.sh's result lines like the built-in parts.
+    script:*) zsh "${t#script:}" ;;
+    # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
-    *) say "unknown part '$t' (regression settings controls loupe shutter overlays screens afhang ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
@@ -66,7 +113,9 @@ require_unlocked
 install_app "$C" "$APP" camera
 restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # -diagClearCaptures: test mode's photo-byte and video copies are removed at hand-back (lead 2026-12-12 00:19).
-cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES
+# -diagPutBackSetups: the setups lists and "offered" flags as found (build 5; a test launch once added configurations).
+cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES \
+  -diagPutBackSetups "$(putback_setups_json "$OUT/found-camera.plist")"
 rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
 # The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
@@ -76,6 +125,16 @@ for side in camera remote; do
   cleared=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"test captures cleared[^"]*"' | tail -1)
   if [[ -n $cleared ]]; then result "captures-cleared-$side" PASS "${cleared#*: }"; else result "captures-cleared-$side" FAIL "no \"test captures cleared\" line"; fi
 done
+# Opt-in (--delete-test-photos): remove exactly the Photos items the tests saved (recorded by id in test mode; iOS asks the
+# person at the camera phone to confirm, and the first time also for read/write Photos access). Lead 2026-12-12 08:59.
+if [[ $DELETE_PHOTOS == 1 ]]; then
+  photos_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  say "camera: delete test photos (tap Delete on the camera phone within 60 s)"
+  cam delete_test_photos 60 -diagDeleteTestPhotos YES
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/delete-photos-camera.jsonl"
+  line=$(log_since "$OUT/delete-photos-camera.jsonl" "$photos_since" | grep -o '"event":"test photos \(deleted\|not deleted\)[^"]*"' | tail -1)
+  if [[ $line == *"test photos deleted"* ]]; then result delete-test-photos PASS "${line#*: }"; else result delete-test-photos FAIL "${line:-no test photos line}"; fi
+fi
 # Once more without arguments, as the user opens it.
 cam camera_plain 5
 rem remote_plain 5
@@ -93,14 +152,21 @@ def norm(v):
         except ValueError: return v
     return v
 ignore = {"diagCapture", "diagSettingsBackup", "isRemoteMode", "AppleLanguages"}
+# Written again by the final plain launch above, as a user's launch writes it, after the put-back (final Build 5 device
+# run 2026-12-15: remote linkLastCamera found None, now this camera). Shown as a note, not a difference.
+rewritten = {("remote", "linkLastCamera"): "the remote's last camera, saved on connecting so it is tried first next time"}
 bad = 0
 for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3], sys.argv[4], "remote")):
     found, after = load(found_p), load(after_p)
     if name == "camera" and "diagSettingsBackup" in found:
-        found = {**found, **found["diagSettingsBackup"]}
+        # includesFrameBurst marks what the backup covers; it is not a setting (2026-12-17: reported as a difference).
+        found = {**found, **{k: v for k, v in found["diagSettingsBackup"].items() if k != "includesFrameBurst"}}
     for k in sorted(set(found) | set(after)):
         if k in ignore or k.startswith("diag"): continue
         if norm(found.get(k)) != norm(after.get(k)):
+            if (name, k) in rewritten:
+                print(f"note: {name}: {k} rewritten by the final plain launch ({rewritten[(name, k)]})")
+                continue
             bad += 1
             print(f"{name}: {k} found {norm(found.get(k))!r} now {norm(after.get(k))!r}")
 print(f"settings differences: {bad}")

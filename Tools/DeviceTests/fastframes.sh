@@ -77,6 +77,9 @@ EOF
 while read -r name verdict note; do result "$name" "$verdict" "$note"; done < "$OUT/fastframes-verdicts.txt"
 
 cam settings_restore 10 -diagSettingsTest restore
+# Inside run-all the suite's own backup was just used up: take a fresh one now, while the settings are as found
+# (2026-12-17: the suite's final restore found "no backup" and the camera kept the remote tests' settings).
+[[ -n $DEVICE_SUITE ]] && cam settings_backup_for_suite 8 -diagSettingsTest backup
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/fastframes-restore.jsonl"
 grep -q "settings test: restore – the user's settings are back" "$OUT/fastframes-restore.jsonl" \
   && result ff-settings-restored PASS "the user's settings are back" || result ff-settings-restored FAIL "no restore line"

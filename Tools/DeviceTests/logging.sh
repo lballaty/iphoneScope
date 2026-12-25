@@ -10,7 +10,11 @@
 #                 (Documents/Diagnostics/last-sent.zip, test copy) holds the logs and summary.txt, and the
 #                 remote's holds the camera phone's package too; no typed name (the setups test's) and no device
 #                 name appears in either phone's log or summary, and no "log self-check:" error line;
+#                 the note typed on the note screen (-diagSendNote, 2026-12-17) is in the package's note.txt and
+#                 the summary says so, while the note's words never appear in either phone's log;
 #              6. View the log on both phones: the shown text holds the summary and the log, nothing forbidden.
+#              Forbidden: typed names, each device's own name, and the link identifiers (the remote's install ID and
+#              the camera ID it remembers; added by worker-fieldlink 2026-12-12 for the lead's CHECK 01:14).
 #              Each check is a PASS/FAIL line in $OUT/results.txt; pulled files stay in $OUT.
 #              Adds 2 + 3 photos to the camera phone's Photos (listed in results for the operator's clean-up).
 #              The user's settings are backed up at the start (after putting back any pending backup) and
@@ -42,6 +46,8 @@ since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 # Strings that must never be in a log or summary: the setups test's typed names (it saves, renames and loads
 # them) and each device's own name as set by its owner (read here, never written to a file in the repo).
 FORBID=("Test framing" "Test A2" "Test B" "Telescope")
+# The note screen's test note: one word, so it passes through a launch argument; must reach note.txt, never the log.
+SEND_NOTE="NoteMarker7Q2"; FORBID+=("$SEND_NOTE")
 devjson=$(mktemp); xcrun devicectl list devices --json-output "$devjson" >/dev/null 2>&1
 for dev in "$C" "$R"; do
   devname=$(python3 -I -c 'import json,sys
@@ -49,7 +55,11 @@ d=json.load(open(sys.argv[1]))
 for x in d["result"]["devices"]:
     if sys.argv[2] in (x.get("identifier"), x.get("hardwareProperties", {}).get("udid")):
         print(x.get("deviceProperties", {}).get("name", "")); break' "$devjson" "$dev")
-  [[ -n $devname ]] && FORBID+=("$devname") || say "NOTE: could not read the name of device $dev"
+  # A device still called by its kind ("iPad", "iPhone") has no personal name to leak, and the app's own words
+  # ("iPad remote", model iPad16,8) would match it (2026-12-17, the M4 iPad Air is named "iPad").
+  if [[ $devname == (iPad|iPhone|iPod) ]]; then say "NOTE: device $dev is named \"$devname\" (generic); not a forbidden string"
+  elif [[ -n $devname ]]; then FORBID+=("$devname")
+  else say "NOTE: could not read the name of device $dev"; fi
 done
 forbid_args=(); for f in $FORBID; do forbid_args+=(--forbid "$f"); done
 
@@ -110,12 +120,26 @@ log_since "$OUT/s5-setups.jsonl" "$since5" | grep -q 'setups test: run done' \
   && result setups-run-for-names PASS "names went through save/load/rename/delete" \
   || result setups-run-for-names FAIL "setups test run did not finish within 2 min"
 plain "$R" remote; sleep 3
-cam send_camera 14 -diagSendDiagnostics YES
+cam send_camera 16 -diagSendDiagnostics YES -diagSendNote "$SEND_NOTE"
 pull "$C" Documents/Diagnostics/last-sent.zip "$OUT/sent-camera.zip"
 plain "$C" camera; sleep 10
-rem send_remote 30 -diagSendDiagnostics YES
+rem send_remote 32 -diagSendDiagnostics YES -diagSendNote "$SEND_NOTE"
 pull "$R" Documents/Diagnostics/last-sent.zip "$OUT/sent-remote.zip"
 pull_logs "$C" s5-camera; pull_logs "$R" s5-remote
+# Link identifiers (lead CHECK 2026-12-12 01:14): the remote's install ID and the camera ID it remembers for "last
+# camera first" ("linkLastCamera" = name TAB id) must never be in a log, summary or package. Read from the remote's
+# settings now (it has connected in this run), added to the forbidden strings, never printed or written to the repo.
+prefs "$R" "$OUT/link-ids-remote.plist"
+link_ids=("${(@f)$(python3 -I -c 'import plistlib,sys
+p=plistlib.load(open(sys.argv[1],"rb"))
+ids=[p.get("linkInstallID","")]
+last=p.get("linkLastCamera","")
+if "\t" in last: ids.append(last.split("\t",1)[1])
+print("\n".join(i for i in ids if len(i) >= 6))' "$OUT/link-ids-remote.plist" 2>/dev/null)}")
+for id in $link_ids; do [[ -n $id ]] && FORBID+=("$id"); done
+say "link identifiers added to the forbidden strings: ${#link_ids[@]} (values not shown)"
+forbid_args=(); for f in $FORBID; do forbid_args+=(--forbid "$f"); done
+
 for side in camera remote; do
   # A fresh folder per run: an earlier run's package must not mix in.
   d="$OUT/sent-$side-$(date -u +%H%M%S)"; mkdir -p "$d"
@@ -127,6 +151,12 @@ for side in camera remote; do
   logs=("${(@f)$(find "$d" -maxdepth 2 -name 'app-log*.jsonl' | sort)}")
   python3 -I "$HERE/check-applog.py" $logs --summary "$summary" --since "$since" $forbid_args > "$OUT/send-$side-check.txt"
   ok=$?
+  note=$(find "$d" -maxdepth 2 -name note.txt | head -1)
+  if [[ -n $note ]] && grep -q "$SEND_NOTE" "$note" && grep -q "User's note: in note.txt" "$summary"; then
+    echo "PASS the user's note is in note.txt and the summary says so" >> "$OUT/send-$side-check.txt"
+  else
+    ok=1; echo "FAIL the user's note is missing from note.txt or the summary" >> "$OUT/send-$side-check.txt"
+  fi
   if [[ $side == remote ]]; then
     inner=$(find "$d" -name 'camera-diagnostics-*.zip' | head -1)
     if [[ -n $inner ]]; then
@@ -158,6 +188,9 @@ done
 # The user's settings back (the setups test changed them), then both apps open in plain mode (the share sheet
 # is closed by the relaunch).
 cam settings_restore 10 -diagSettingsTest restore -diagClearCaptures YES
+# Inside run-all the suite's own backup was just used up: take a fresh one now, while the settings are as found
+# (2026-12-17: the suite's final restore found "no backup" and the camera kept the remote tests' settings).
+[[ -n $DEVICE_SUITE ]] && cam settings_backup_for_suite 8 -diagSettingsTest backup
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore.jsonl"
 grep -q '"event":"test captures cleared' "$OUT/restore.jsonl" \
   && result captures-cleared PASS "photo-byte and video copies removed" || result captures-cleared FAIL "no \"test captures cleared\" line"

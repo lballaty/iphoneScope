@@ -20,6 +20,10 @@ cam video_start_stop 22 -diagCaptureMode video -diagAutoShoot 2
 cam repeat_burst 40 -diagCaptureMode burst -diagRepeatEvery 10 -diagRepeatCount 2 -diagRepeatTimelapse NO -diagRepeatBattery 0 -diagAutoShoot 1
 cam repeat_stack 45 -diagCaptureMode stack -diagRepeatEvery 12 -diagRepeatCount 2 -diagRepeatTimelapse NO -diagRepeatBattery 0 -diagAutoShoot 1
 cam repeat_battery_stop 18 -diagCaptureMode single -diagRepeatEvery 5 -diagRepeatCount 5 -diagRepeatTimelapse NO -diagRepeatBattery 20 -diagFakeBattery 15 -diagAutoShoot 1
+# Camera paused (2026-12-16: a Repeat stack started 2 s after an interruption hung without a word): the shutter and
+# Repeat must refuse and say so. -diagFakeCameraPause makes the camera count as paused from launch.
+cam paused_shutter 12 -diagFakeCameraPause YES -diagCaptureMode single -diagAutoShoot 1
+cam paused_repeat 12 -diagFakeCameraPause YES -diagCaptureMode stack -diagRepeatEvery 5 -diagRepeatCount 2 -diagRepeatTimelapse NO -diagRepeatBattery 0 -diagAutoShoot 1
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/regression-camera.jsonl"
 L=$(log_since "$OUT/regression-camera.jsonl" "$START")
 # Expected: photos saved (single x2, RAW x2, burst, stack, Repeat burst x2, Repeat stack x2, battery-stop run),
@@ -28,9 +32,20 @@ photos=$(echo "$L" | grep -c '"event":"photos saved: ')
 raw=$(echo "$L" | grep -c '"event":"photos saved: [0-9]* item(s), [1-9]')
 videos=$(echo "$L" | grep -c '"event":"video saved"')
 failed=$(echo "$L" | grep -ci 'save FAILED\|capture failed')
-note="$photos photo saves ($raw with RAW), $videos videos, $failed failures"
-if [[ $photos -ge 9 && $raw -ge 1 && $videos -ge 1 && $failed -eq 0 ]]; then
+# Every capture that starts must end (a capture left hanging is how the 2026-12-16 Repeat stack failed).
+starts=$(echo "$L" | grep -c '"event":"capture start: ')
+ends=$(echo "$L" | grep -c '"event":"capture end: ')
+note="$photos photo saves ($raw with RAW), $videos videos, $failed failures, $starts captures started / $ends ended"
+if [[ $photos -ge 9 && $raw -ge 1 && $videos -ge 1 && $failed -eq 0 && $starts -eq $ends ]]; then
   result regression PASS "$note"
 else
-  result regression FAIL "$note (expected ≥9 photo saves, ≥1 with RAW, ≥1 video, 0 failures; log $OUT/regression-camera.jsonl)"
+  result regression FAIL "$note (expected ≥9 photo saves, ≥1 with RAW, ≥1 video, 0 failures, every capture ended; log $OUT/regression-camera.jsonl)"
+fi
+# The paused steps: one refusal line each, and nothing taken in them.
+shutter_refused=$(echo "$L" | grep -c '"event":"shot not taken: camera paused')
+repeat_refused=$(echo "$L" | grep -c '"event":"repeat not started: camera paused')
+if [[ $shutter_refused -ge 1 && $repeat_refused -ge 1 ]]; then
+  result regression-camera-paused PASS "shutter refused $shutter_refused, Repeat refused $repeat_refused"
+else
+  result regression-camera-paused FAIL "shutter refused $shutter_refused, Repeat refused $repeat_refused (expected ≥1 each; log $OUT/regression-camera.jsonl)"
 fi
