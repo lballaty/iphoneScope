@@ -1,0 +1,976 @@
+#!/usr/bin/env python3
+# File: android/tools/layout_matrix.py
+# Description: The Android layout matrix (operator 2026-12-25: "I hate to find the same things over and over again").
+#              Walks every screen, sheet, card, menu, dialog and notable state of justScope Android that adb can reach
+#              (ENTRIES below; the inventory is Design/Layout-Matrix.md) at each Android form factor (a 320 dp phone,
+#              a 411 dp phone, a 1600 x 2560 tablet at density 320) in English and Czech, on a running emulator.
+#              For each one: a uiautomator dump and a screenshot, then these checks:
+#                (a) overlap: two visible controls or texts overlap (not parent and child; intended overlays in
+#                    layout_matrix_allowlist.json with their reasons)                                       FAIL
+#                (b) clipped: a text or control reaches outside its parent or the screen, or a text is cut short
+#                    (its full width, measured with the device's own Roboto at the size seen on screen, does not
+#                    fit and the ink runs to the edge)                                                     FAIL
+#                (c) tiny scroll box: a scrolling area shows under 40 % of its content while at least 40 % of the
+#                    screen is free (content measured by scrolling it slowly and following the items)      FAIL
+#                (d) a control smaller than 44 dp                                                           WARN
+#                (e) Czech text cut short where the same text in English fits                               FAIL
+#                (f) text contrast (screenshot pixels) under 3:1 FAIL, under 4.5:1 WARN
+#              Writes an HTML report with annotated screenshots and a PASS/FAIL list, results.json, and
+#              result.json (commit, complete or partial, PASS/FAIL) which android/tools/make_tester_folder.sh reads.
+#              Restores wm size, density and the app's language afterwards (also on Ctrl-C).
+#              The emulator is a throwaway test device: by default the app is installed from this checkout
+#              (installDebug) and its data cleared once at the start, as emulator_ui_test.py does.
+#              Usage: layout_matrix.py [--serial emulator-5554] [--out DIR] [--only AND-REVIEW-GRID,AND-MENU]
+#                                      [--forms phone320,phone411,tablet] [--langs en,cs] [--no-install] [--no-clear]
+#                                      [--list]   (prints the inventory as a Markdown table and exits)
+#              Exit 0 = every check passed, 1 = a FAIL, 2 = the run could not be made (no device, build failed).
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
+# Created: 2026-12-25
+
+import argparse
+import datetime
+import html
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from emulator_ui_test import ADB, PKG, Device, tap_text  # noqa: E402  (shared adb helpers and test names)
+
+ANDROID = os.path.dirname(HERE)
+ALLOWLIST = os.path.join(HERE, "layout_matrix_allowlist.json")
+
+# ---------------------------------------------------------------------------------------------------------------
+# Form factors and languages
+# ---------------------------------------------------------------------------------------------------------------
+FORMS = {
+    # name: (description, wm size or None for the device's own, density rule)
+    "phone320": ("phone 320 dp wide (the narrowest Android phones; Czech is the long language)", None, 320),
+    "phone411": ("phone 411 dp wide (Pixel-class)", None, 411),
+    "tablet": ("tablet 1600 x 2560 px at density 320 (800 dp wide)", "1600x2560", None),
+}
+LANGS = {"en": "en-US", "cs": "cs-CZ"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# The inventory reachable by adb. Steps run from a freshly started camera screen:
+#   ("tap", tag) ("hold", tag) ("long", tag) ("sleep", s) ("shell", cmd) ("key", KEYCODE) ("setups",)
+#   ("allow",)  — answers the system's photo-access question if it is shown
+#   ("ensure_photos", n) — takes Single photos until Review has at least n (once per form factor)
+# "cleanup" runs after the capture (the app is restarted for the next entry anyway; cleanup is for device state
+# outside the app: battery, thermal, a running remote).
+# ---------------------------------------------------------------------------------------------------------------
+E = []
+
+
+def entry(eid, title, steps, cleanup=(), wait=0.8):
+    E.append({"id": eid, "title": title, "steps": list(steps), "cleanup": list(cleanup), "wait": wait})
+
+
+# Camera screen: each tab.
+for t in ("Focus", "Exposure", "Colour", "Zoom", "Shoot"):
+    entry(f"AND-TAB-{t.upper()}", f"Camera screen, {t} tab", [("tap", f"tab-{t}")])
+# More… cards and the Repeat card.
+entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open", [("tap", "tab-Colour"), ("tap", "adjust-more")])
+entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("tap", "shoot-more")])
+entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("tap", "repeat")])
+entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the Shoot More… card open",
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("tap", "shoot-more")])
+entry("AND-CARD-COLOUR-MORE-WARNINGS", "Exposure warnings (histogram) on with the Colour More… card open",
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "adjust-more")])
+# The ⋯ menu and its sub-lists.
+entry("AND-MENU", "⋯ menu open", [("tap", "menu")])
+entry("AND-MENU-BRIGHT", "⋯ menu, Bright view choices open", [("tap", "menu"), ("tap", "menu-bright")])
+entry("AND-MENU-LANGUAGE", "⋯ menu, Language choices open", [("tap", "menu"), ("tap", "menu-language")])
+entry("AND-MENU-POWER-AUTO", "⋯ menu, Auto power saver choices open", [("tap", "menu"), ("tap", "menu-power-auto")])
+# States of the camera screen.
+entry("AND-STATE-NIGHT", "Night mode (red) on, Focus tab", [("tap", "menu"), ("tap", "menu-night"), ("tap", "tab-Focus")])
+entry("AND-STATE-WARNINGS", "Exposure warnings on (histogram), Exposure tab",
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Exposure")])
+entry("AND-STATE-LOUPE", "Loupe on (frame, label, overview)", [("tap", "loupe")])
+entry("AND-STATE-FULLSCREEN", "Full screen (shutter, loupe, leave)", [("tap", "fullscreen")])
+entry("AND-STATE-BRIGHT", "Bright view +2 (chip shown)", [("tap", "menu"), ("tap", "menu-bright"), ("tap", "bright-2")])
+entry("AND-STATE-POWER-SAVER", "Field power saver on (chip shown)", [("tap", "menu"), ("tap", "menu-power-saver")])
+entry("AND-STATE-PHONE-WARNINGS", "Phone warnings shown: battery 8 % and heat",
+      [("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 8"),
+       ("shell", "cmd thermalservice override-status 2"), ("sleep", 1.5)],
+      cleanup=[("shell", "dumpsys battery reset"), ("shell", "cmd thermalservice reset")])
+entry("AND-STATE-SCOPE-FOCUS", "Scope focus assistant running (strip, bar, hint)", [("tap", "tab-Focus"), ("tap", "scope-focus"), ("sleep", 1.5)])
+entry("AND-STATE-RECORDING", "Video recording (REC, stop square)", [("tap", "tab-Shoot"), ("tap", "mode-3"), ("sleep", 1.0),
+                                                                   ("tap", "shutter"), ("sleep", 2.0)],
+      cleanup=[("tap_if", "shutter"), ("sleep", 2.0)])
+entry("AND-STATE-TRIGGER-ARMED", "Motion trigger armed (ARMED badge)", [("tap", "tab-Shoot"), ("tap", "trigger"), ("tap", "trigger"),
+                                                                      ("tap", "armed"), ("sleep", 1.5)])
+entry("AND-DIALOG-START-ANYWAY", "“Start anyway?” before a video on a red battery",
+      [("tap", "tab-Shoot"), ("tap", "mode-3"), ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 3"),
+       ("sleep", 1.5), ("tap", "shutter"), ("sleep", 1.0)],
+      cleanup=[("tap_if", "preflight-cancel"), ("shell", "dumpsys battery reset")])
+# Settings (Setups), its quick choice and dialogs.
+entry("AND-SETUPS-QUICK", "Settings button: quick choice list", [("tap", "setups-open")])
+entry("AND-SETUPS", "Settings screen (framings, configurations, fields)", [("setups",)])
+entry("AND-SETUPS-BOTTOM", "Settings screen scrolled to the end (location, scope aim)", [("setups",), ("scroll_end",)])
+entry("AND-SETUPS-NEW-CONFIG", "Settings: Save as new configuration dialog", [("setups",), ("tap", "config-new")])
+entry("AND-SETUPS-FRAMING-EDITOR", "Settings: New framing editor", [("setups",), ("tap", "framing-new")])
+# Other screens from the menu.
+entry("AND-ABOUT", "About (version, revision, release notes)", [("tap", "menu"), ("tap", "menu-about")])
+entry("AND-MANUAL", "Manual (in-app, offline)", [("tap", "menu"), ("tap", "menu-manual"), ("sleep", 1.5)])
+entry("AND-LOG", "View the log", [("tap", "menu"), ("tap", "menu-log"), ("sleep", 1.0)])
+entry("AND-DIAGNOSTICS-NOTE", "Send diagnostics: the note first", [("tap", "menu"), ("tap", "menu-diagnostics")])
+entry("AND-PHOTO-NAMES", "Photo names and albums dialog", [("tap", "menu"), ("tap", "menu-names")])
+entry("AND-REMOTE-SHEET", "Remote from a computer sheet (off)", [("tap", "menu"), ("tap", "menu-remote")])
+entry("AND-REMOTE-SHEET-ON", "Remote from a computer sheet (on: code, QR, address)",
+      [("tap", "menu"), ("tap", "menu-remote"), ("tap", "remote-switch"), ("sleep", 2.0)],
+      cleanup=[("tap_if", "remote-switch"), ("sleep", 0.5)])
+# Last photo (press and hold) and Review.
+entry("AND-LAST-PHOTO-MENU", "Last photo held: its menu", [("ensure_photos", 3), ("hold", "last-photo")])
+entry("AND-LAST-TRASH-DIALOG", "Last photo held, Delete…: the app's question",
+      [("ensure_photos", 3), ("hold", "last-photo"), ("tap", "last-menu-delete")], cleanup=[("tap_if", "last-trash-no")])
+entry("AND-REVIEW-PHOTO", "Review: one photo", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5)])
+entry("AND-REVIEW-PHOTO-MORE", "Review: one photo, its ⋮ menu", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5),
+                                                              ("tap", "review-photo-more")])
+entry("AND-REVIEW-INFO", "Review: Details sheet", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5),
+                                                  ("tap", "review-info"), ("sleep", 1.0)])
+entry("AND-REVIEW-100", "Review: photo at 100 %", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5),
+                                                  ("tap", "review-zoom"), ("sleep", 1.0)])
+entry("AND-REVIEW-EDIT", "Review: Edit", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5),
+                                         ("tap", "review-edit"), ("sleep", 2.0)])
+entry("AND-REVIEW-GRID", "Review: grid", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"),
+                                         ("sleep", 1.0)])
+entry("AND-REVIEW-MORE", "Review: grid, ⋮ menu", [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5),
+                                                ("tap", "review-back"), ("sleep", 1.0), ("tap", "review-more")])
+entry("AND-REVIEW-SELECT", "Review: select mode, two chosen (bar with every action)",
+      [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"), ("sleep", 1.0),
+       ("long", "review-cell-0"), ("tap", "review-cell-1")])
+entry("AND-REVIEW-FILTER", "Review: Search and filter panel",
+      [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"), ("sleep", 1.0),
+       ("tap", "review-more"), ("tap", "review-search-filter"), ("sleep", 0.8)])
+entry("AND-REVIEW-COMPARE", "Review: two photos compared",
+      [("ensure_photos", 3), ("tap", "last-photo"), ("allow",), ("sleep", 1.5), ("tap", "review-back"), ("sleep", 1.0),
+       ("long", "review-cell-0"), ("tap", "review-cell-1"), ("tap", "review-sel-compare"), ("sleep", 1.5)])
+ENTRIES = E
+
+# Checks that apply everywhere (listed in the inventory).
+CHECKS_ALL = "a b c d f" + " e(cs)"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Screen model
+# ---------------------------------------------------------------------------------------------------------------
+class Node:
+    __slots__ = ("i", "parent", "children", "layer", "id", "text", "desc", "cls", "pkg", "clickable", "scrollable",
+                 "enabled", "bounds", "tag", "hidden")
+
+    def __init__(self):
+        self.children = []
+        self.hidden = False
+
+    @property
+    def w(self):
+        return self.bounds[2] - self.bounds[0]
+
+    @property
+    def h(self):
+        return self.bounds[3] - self.bounds[1]
+
+    def label(self):
+        t = self.tag or ""
+        s = (self.text or self.desc or "").replace("\n", " ")
+        return (t + (" " if t and s else "") + (f"“{s[:40]}”" if s else "")) or self.cls.split(".")[-1]
+
+    def ancestors(self):
+        p = self.parent
+        while p is not None:
+            yield p
+            p = p.parent
+
+
+def parse_dump(xml_text):
+    root = ET.fromstring(xml_text[xml_text.index("<"):])
+    nodes = []
+
+    def walk(el, parent, layer):
+        n = Node()
+        n.i = len(nodes)
+        n.parent = parent
+        n.layer = layer
+        n.id = el.get("resource-id", "")
+        # Compose test tags (testTagsAsResourceId) arrive as the bare tag; Android views as "package:id/name".
+        n.tag = n.id if n.id and ":id/" not in n.id else ""
+        n.text = el.get("text", "")
+        n.desc = el.get("content-desc", "")
+        n.cls = el.get("class", "")
+        n.pkg = el.get("package", "")
+        n.clickable = el.get("clickable") == "true" or el.get("long-clickable") == "true"
+        n.scrollable = el.get("scrollable") == "true"
+        n.enabled = el.get("enabled", "true") == "true"
+        b = re.findall(r"-?\d+", el.get("bounds", ""))
+        n.bounds = tuple(map(int, b)) if len(b) == 4 else (0, 0, 0, 0)
+        if el.get("visible-to-user") == "false":
+            n.hidden = True
+        nodes.append(n)
+        if parent is not None:
+            parent.children.append(n)
+        for c in el.findall("node"):
+            walk(c, n, layer)
+
+    for layer, top in enumerate(root.findall("node")):
+        walk(top, None, layer)
+    return nodes
+
+
+def inter(a, b):
+    x0, y0 = max(a[0], b[0]), max(a[1], b[1])
+    x1, y1 = min(a[2], b[2]), min(a[3], b[3])
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def area(r):
+    return max(0, r[2] - r[0]) * max(0, r[3] - r[1])
+
+
+def luminance(rgb):
+    def ch(c):
+        c = c / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The device
+# ---------------------------------------------------------------------------------------------------------------
+class Matrix(Device):
+    def __init__(self, serial, out):
+        super().__init__(serial, out)
+        self.findings = []      # dicts: form, lang, entry, check, level, detail, boxes
+        self.captures = []      # dicts: form, lang, entry, screenshot, status
+        self.font_path = None
+        self.photos_ready = set()
+
+    # Richer dump than Device.nodes(): every attribute the checks need.
+    def dump(self):
+        for attempt in range(4):
+            try:
+                self.shell("uiautomator dump /sdcard/justscope-layout.xml >/dev/null")
+                break
+            except RuntimeError:
+                if attempt == 3:
+                    raise
+                time.sleep(1.5)
+        xml = self.adb("exec-out", "cat /sdcard/justscope-layout.xml")
+        return xml, parse_dump(xml)
+
+    def screen(self):
+        size = self.shell("wm size").strip().splitlines()[-1].split()[-1]
+        w, h = map(int, size.split("x"))
+        dens = int(self.shell("wm density").strip().splitlines()[-1].split()[-1])
+        return w, h, dens
+
+    def device_font(self, out_dir):
+        """The emulator's own Roboto, so text widths are measured with the font the app draws with."""
+        if self.font_path:
+            return self.font_path
+        local = os.path.join(out_dir, "Roboto-Regular.ttf")
+        for remote in ("/system/fonts/Roboto-Regular.ttf", "/system/fonts/RobotoStatic-Regular.ttf"):
+            r = subprocess.run([ADB] + (["-s", self.serial] if self.serial else []) + ["pull", remote, local],
+                               capture_output=True, timeout=30)
+            if r.returncode == 0 and os.path.getsize(local) > 1000:
+                self.font_path = local
+                return local
+        return None
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Steps
+# ---------------------------------------------------------------------------------------------------------------
+def run_steps(d, steps):
+    for st in steps:
+        op = st[0]
+        if op == "tap":
+            n = wait_find(d, st[1])
+            if not n:
+                raise RuntimeError(f"control '{st[1]}' not on screen")
+            d.tap(st[1])
+        elif op == "tap_if":
+            if d.find(st[1]):
+                d.tap(st[1])
+        elif op in ("hold", "long"):
+            n = wait_find(d, st[1])
+            if not n:
+                raise RuntimeError(f"control '{st[1]}' not on screen")
+            x0, y0, x1, y1 = n["bounds"]
+            d.shell(f"input swipe {(x0 + x1) // 2} {(y0 + y1) // 2} {(x0 + x1) // 2} {(y0 + y1) // 2} 800")
+            time.sleep(0.8)
+        elif op == "sleep":
+            time.sleep(st[1])
+        elif op == "shell":
+            d.shell(st[1])
+        elif op == "key":
+            d.shell(f"input keyevent {st[1]}")
+        elif op == "allow":
+            time.sleep(1.0)
+            tap_text(d, "Allow all", "Allow", "ALLOW")
+        elif op == "setups":
+            d.tap("setups-open"); time.sleep(0.6)
+            if d.find("quick-all"):
+                d.tap("quick-all"); time.sleep(0.8)
+        elif op == "scroll_end":
+            w, h, _ = d.screen()
+            for _ in range(8):
+                d.shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 3 // 10} 900"); time.sleep(0.6)
+        elif op == "ensure_photos":
+            ensure_photos(d, st[1])
+        else:
+            raise ValueError(op)
+
+
+def wait_find(d, tag, timeout=4.0):
+    end = time.time() + timeout
+    while True:
+        n = d.find(tag)
+        if n or time.time() > end:
+            return n
+        time.sleep(0.4)
+
+
+def ensure_photos(d, n):
+    """Review needs photos: Single photos are taken once per run (the emulator is a throwaway test device)."""
+    if "done" in d.photos_ready:
+        return
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.3)
+    for _ in range(n):
+        s = d.last_seq(); d.tap("shutter"); d.wait_event("photo.saved", 15, after_seq=s); time.sleep(0.6)
+    d.photos_ready.add("done")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Checks
+# ---------------------------------------------------------------------------------------------------------------
+def analyse(d, ctx, nodes, shot_path, allow, scr):
+    """Runs checks a, b, d, f on one dump + screenshot; returns findings and per-text measurements for (e)."""
+    sw, sh, dens = scr
+    dp = dens / 160.0
+    tol = 2 * dp
+    out = []
+    texts = {}
+
+    def add(check, level, detail, boxes):
+        out.append({"check": check, "level": level, "detail": detail, "boxes": boxes})
+
+    app = [n for n in nodes if n.pkg == PKG and area(n.bounds) > 0 and not n.hidden]
+    # Background layers (the picture) take part in no overlap; opaque covers hide what was drawn before them.
+    covers = [n for n in app if n.tag in allow["covering"]]
+    for n in app:
+        for c in covers:
+            if c.i > n.i and c.layer == n.layer and c not in n.ancestors() and n not in c.ancestors():
+                ov = inter(n.bounds, c.bounds)
+                if ov and area(ov) >= 0.5 * area(n.bounds):
+                    n.hidden = True
+                    break
+    # A higher window (dialog, popup) hides the windows under it where it lies.
+    layers = sorted({n.layer for n in app})
+    if len(layers) > 1:
+        tops = {L: [n for n in app if n.layer == L and n.parent is None] for L in layers}
+        for n in app:
+            for L in layers:
+                if L > n.layer and any(inter(n.bounds, t.bounds) for t in tops[L]):
+                    n.hidden = True
+    vis = [n for n in app if not n.hidden]
+    bg = set(allow["background"])
+
+    def in_bg(n):
+        return n.tag in bg or any(a.tag in bg for a in n.ancestors())
+
+    def meaningful(n):
+        return (n.clickable or n.text or n.desc) and n.w >= dp and n.h >= dp
+
+    cand = [n for n in vis if meaningful(n) and n.tag not in bg and not (n.w >= sw * 0.95 and n.h >= sh * 0.9)]
+    pairs_ok = {tuple(sorted(p[:2])) for p in allow.get("overlap_pairs", [])}
+    # (a) overlap
+    for i, a in enumerate(cand):
+        anc_a = set(x.i for x in a.ancestors())
+        for b in cand[i + 1:]:
+            if b.layer != a.layer or b.i in anc_a or a.i in {x.i for x in b.ancestors()}:
+                continue
+            ov = inter(a.bounds, b.bounds)
+            if not ov or ov[2] - ov[0] <= tol or ov[3] - ov[1] <= tol:
+                continue
+            if tuple(sorted((a.tag, b.tag))) in pairs_ok and a.tag and b.tag:
+                continue
+            # Siblings drawn inside one clickable (a merged button's icon and text) are one control.
+            if a.parent is b.parent and a.parent is not None and a.parent.clickable and not (a.clickable or b.clickable):
+                continue
+            add("a", "FAIL", f"{a.label()} overlaps {b.label()} by {ov[2] - ov[0]}x{ov[3] - ov[1]} px", [a.bounds, b.bounds])
+    # (b) outside the parent or the screen
+    for n in cand:
+        b = n.bounds
+        if b[0] < -tol or b[1] < -tol or b[2] > sw + tol or b[3] > sh + tol:
+            add("b", "FAIL", f"{n.label()} reaches outside the screen {b}", [b])
+            continue
+        p = next((x for x in n.ancestors() if area(x.bounds) > 0), None)
+        if p is not None and not p.scrollable:
+            pb = p.bounds
+            if b[0] < pb[0] - tol or b[1] < pb[1] - tol or b[2] > pb[2] + tol or b[3] > pb[3] + tol:
+                add("b", "FAIL", f"{n.label()} {b} reaches outside its parent {p.label()} {pb}", [b, pb])
+    # (d) small controls
+    for n in cand:
+        if n.clickable and n.enabled and (n.w < 44 * dp - 1 or n.h < 44 * dp - 1):
+            add("d", "WARN", f"{n.label()} is {n.w / dp:.0f} x {n.h / dp:.0f} dp (under 44 dp)", [n.bounds])
+    # Text measurement: cut-short text (b) and contrast (f), from the screenshot.
+    try:
+        from PIL import Image, ImageFont
+        img = Image.open(shot_path).convert("RGB")
+    except Exception as e:  # Pillow missing: report, do not pass silently
+        add("f", "FAIL", f"screenshot not readable for text checks ({type(e).__name__}: {e})", [])
+        return out, texts
+    font_path = d.font_path
+    relaxed = ctx["entry"] in allow.get("contrast_relaxed_entries", {})
+    for n in vis:
+        s = n.text
+        if not s or in_bg(n) or n.w < 4 * dp or n.h < 4 * dp:
+            continue
+        if any(c.text for c in n.children):
+            continue
+        m = measure_text(img, n.bounds, s, font_path, dp)
+        key = text_key(n)
+        if m is None:
+            continue
+        texts[key] = {"label": n.label(), "ratio": m.get("ratio"), "bounds": n.bounds}
+        if m.get("contrast") is not None and n.enabled:
+            c = m["contrast"]
+            if c < 3.0:
+                add("f", "WARN" if relaxed else "FAIL", f"{n.label()} contrast {c:.2f}:1 (text {m['fg']} on {m['bg']})", [n.bounds])
+            elif c < 4.5:
+                add("f", "WARN", f"{n.label()} contrast {c:.2f}:1 (under 4.5:1)", [n.bounds])
+        r = m.get("ratio")
+        if r is not None and m.get("edge"):
+            texts[key]["cut"] = r >= 1.12
+            if r >= 1.12:
+                add("b", "FAIL", f"{n.label()} cut short: needs {r * 100:.0f} % of its {n.w / dp:.0f} dp", [n.bounds])
+            elif r >= 1.04:
+                add("b", "WARN", f"{n.label()} may be cut short: needs {r * 100:.0f} % of its {n.w / dp:.0f} dp", [n.bounds])
+    return out, texts
+
+
+def text_key(n):
+    """The same text in English and Czech: nearest tagged ancestor + the path of child indexes below it."""
+    path = []
+    x = n
+    while x is not None and not x.tag:
+        p = x.parent
+        path.append(str(p.children.index(x)) if p is not None else "r")
+        x = p
+    return (x.tag if x is not None else "") + "/" + ".".join(reversed(path))
+
+
+def measure_text(img, bounds, s, font_path, dp):
+    """Ink of the text in the screenshot: background colour, the text colour, contrast, and (with the device font)
+    how wide the whole text would be at the size seen on screen compared with the room it has."""
+    x0, y0, x1, y1 = bounds
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(img.width, x1), min(img.height, y1)
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return None
+    crop = img.crop((x0, y0, x1, y1))
+    px = list(crop.get_flattened_data() if hasattr(crop, "get_flattened_data") else crop.getdata())
+    q = {}
+    for p in px:
+        k = (p[0] >> 4, p[1] >> 4, p[2] >> 4)
+        q[k] = q.get(k, 0) + 1
+    k, cnt = max(q.items(), key=lambda kv: kv[1])
+    if cnt < 0.45 * len(px):
+        return None   # busy background (the live picture): not measurable
+    bgs = [p for p in px if (p[0] >> 4, p[1] >> 4, p[2] >> 4) == k]
+    bg = tuple(sum(c[i] for c in bgs) // len(bgs) for i in range(3))
+
+    def dist(p):
+        return ((p[0] - bg[0]) ** 2 + (p[1] - bg[1]) ** 2 + (p[2] - bg[2]) ** 2) ** 0.5
+
+    w = x1 - x0
+    alld = [(i % w, i // w, dist(p), p) for i, p in enumerate(px)]
+    # Ink: clearly apart from the background, relative to the strongest pixel, so dim text is still found.
+    top = max(t[2] for t in alld)
+    ink = [t for t in alld if t[2] > max(14.0, 0.4 * top)]
+    if top < 14.0 or len(ink) < 12:
+        return None
+    ds = sorted(ink, key=lambda t: t[2])
+    fg = ds[int(len(ds) * 0.95)][3]
+    res = {"bg": "#%02x%02x%02x" % bg, "fg": "#%02x%02x%02x" % fg, "contrast": contrast(fg, bg)}
+    if not font_path:
+        return res
+    rows = sorted({t[1] for t in ink})
+    bands, start, prev = [], rows[0], rows[0]
+    for r in rows[1:]:
+        if r - prev > max(2, 0.6 * dp):
+            bands.append((start, prev)); start = r
+        prev = r
+    bands.append((start, prev))
+    if len(bands) != 1:
+        return res    # several lines: wrapped text is fine
+    ink_h = bands[0][1] - bands[0][0] + 1
+    cols = [t[0] for t in ink]
+    ink_l, ink_r = min(cols), max(cols)
+    try:
+        from PIL import ImageFont
+        f = ImageFont.truetype(font_path, 100)
+        bb = f.getbbox(s.strip())
+    except Exception:
+        return res
+    rh, rw = bb[3] - bb[1], bb[2] - bb[0]
+    if rh <= 0 or rw <= 0:
+        return res
+    need = rw * ink_h / rh
+    res["ratio"] = need / w
+    res["edge"] = ink_r >= w - 3 * dp or ink_l <= 3 * dp and ink_r >= w - 6 * dp
+    return res
+
+
+def tiny_scroll(d, nodes, scr, allow, ctx):
+    """(c): a scrolling area showing under 40 % of its content while 40 % of the screen is free."""
+    sw, sh, dens = scr
+    dp = dens / 160.0
+    out = []
+    bg = set(allow["background"])
+    app = [n for n in nodes if n.pkg == PKG and area(n.bounds) > 0 and not n.hidden]
+    for sc in [n for n in app if n.scrollable]:
+        if sc.tag in allow.get("tiny_scroll_ok", {}):
+            continue
+        H = sc.h
+        if H < 24 * dp or H >= 0.6 * sh:
+            continue
+        inside = {x.i for x in app if sc in x.ancestors()}
+        spans = [(sc.bounds[1], sc.bounds[3])]
+        for n in app:
+            if n.i in inside or n is sc or n.tag in bg or any(a.tag in bg for a in n.ancestors()):
+                continue
+            if (n.clickable or n.text or n.desc) and not (n.w >= sw * 0.95 and n.h >= sh * 0.9):
+                spans.append((max(0, n.bounds[1]), min(sh, n.bounds[3])))
+        spans.sort()
+        used, cur = 0, None
+        for a, b in spans:
+            if cur is None or a > cur[1]:
+                if cur:
+                    used += cur[1] - cur[0]
+                cur = [a, b]
+            else:
+                cur[1] = max(cur[1], b)
+        if cur:
+            used += cur[1] - cur[0]
+        free = 1 - used / sh
+        if free < 0.4:
+            continue
+        content = H + scroll_extent(d, sc)
+        if H < 0.4 * content:
+            out.append({"check": "c", "level": "FAIL",
+                        "detail": f"{sc.label()} shows {H / dp:.0f} dp of {content / dp:.0f} dp ({H / content * 100:.0f} %) while "
+                                  f"{free * 100:.0f} % of the screen is free", "boxes": [sc.bounds]})
+    return out
+
+
+def scroll_extent(d, sc):
+    """Scrolls the area down in slow drags (no fling), following items that stay visible, then back up."""
+    x = (sc.bounds[0] + sc.bounds[2]) // 2
+    # Short drags (a third of the area), so items are seen in two dumps running; 14 drags measure ~4.5 heights, past
+    # the 2.5 heights where the check fails.
+    y0 = sc.bounds[1] + sc.h * 2 // 3
+    y1 = sc.bounds[1] + sc.h // 3
+    _, before = d.dump()
+    moved_total, steps = 0, 0
+    for _ in range(14):
+        d.shell(f"input swipe {x} {y0} {x} {y1} 1500"); time.sleep(0.5)
+        _, after = d.dump()
+        delta = follow(before, after, sc.bounds)
+        if delta is None:   # the whole screen moved (an outer scroller took the drag): not this area's content
+            moved_total = 0
+            break
+        steps += 1
+        if delta < 3:
+            break
+        moved_total += delta
+        before = after
+    for _ in range(steps + 2):
+        d.shell(f"input swipe {x} {y1} {x} {y0} 600"); time.sleep(0.3)
+    return moved_total
+
+
+def follow(a, b, box):
+    """Median upward move of the items inside [box] between two dumps; None when the items outside moved as well."""
+    def keyed(nodes, inside):
+        m = {}
+        for n in nodes:
+            if n.pkg == PKG and (n.text or n.tag) and bool(inter(n.bounds, box)) == inside:
+                m.setdefault((n.tag, n.text), []).append(n.bounds)
+        return {k: v[0] for k, v in m.items() if len(v) == 1}
+
+    def median_move(inside):
+        ka, kb = keyed(a, inside), keyed(b, inside)
+        deltas = []
+        for k in ka.keys() & kb.keys():
+            ba, bb = ka[k], kb[k]
+            # Items cut by the area's edge are reported cut (uiautomator clips): follow the edge that is not cut.
+            if ba[1] > box[1] and bb[1] > box[1]:
+                deltas.append(ba[1] - bb[1])
+            elif ba[3] < box[3] and bb[3] < box[3]:
+                deltas.append(ba[3] - bb[3])
+        deltas.sort()
+        return deltas[len(deltas) // 2] if deltas else 0
+    if abs(median_move(False)) >= 3:
+        return None
+    return median_move(True)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Report
+# ---------------------------------------------------------------------------------------------------------------
+def annotate(shot, findings, path):
+    try:
+        from PIL import Image, ImageDraw
+        img = Image.open(shot).convert("RGB")
+        dr = ImageDraw.Draw(img)
+        for f in findings:
+            col = (255, 40, 40) if f["level"] == "FAIL" else (255, 200, 0)
+            for b in f["boxes"]:
+                dr.rectangle(b, outline=col, width=6)
+        img.save(path)
+        return path
+    except Exception:
+        return shot
+
+
+def write_report(out, meta, captures, findings):
+    rows = []
+    for c in captures:
+        fs = [f for f in findings if f["form"] == c["form"] and f["lang"] == c["lang"] and f["entry"] == c["entry"]]
+        status = "FAIL" if any(f["level"] == "FAIL" for f in fs) else ("WARN" if fs else "PASS")
+        if c.get("error"):
+            status = "FAIL"
+        items = "".join(f"<li class='{f['level']}'><b>{f['level']} ({f['check']})</b> {html.escape(f['detail'])}</li>" for f in fs
+                        if f["level"] == "FAIL") + "".join(
+            f"<li class='{f['level']}'>{f['level']} ({f['check']}) {html.escape(f['detail'])}</li>" for f in fs if f["level"] != "FAIL")
+        if c.get("error"):
+            items = f"<li class='FAIL'><b>FAIL</b> could not reach: {html.escape(c['error'])}</li>" + items
+        img = os.path.relpath(c["annotated"], out) if c.get("annotated") else ""
+        rows.append(f"<tr class='{status}'><td>{c['form']}<br>{c['lang']}</td><td><b>{c['entry']}</b><br>{html.escape(c['title'])}"
+                    f"<br><span class='st {status}'>{status}</span></td><td><ul>{items}</ul></td>"
+                    f"<td>{f'<a href={chr(34)}{img}{chr(34)}><img src={chr(34)}{img}{chr(34)}></a>' if img else ''}</td></tr>")
+    doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>justScope Android layout matrix</title>
+<style>body{{font:14px system-ui;margin:16px}} table{{border-collapse:collapse;width:100%}} td{{border-top:1px solid #ccc;vertical-align:top;padding:6px}}
+img{{max-height:360px}} .st{{font-weight:700;padding:1px 6px;border-radius:4px}} .st.PASS{{background:#30d158}} .st.FAIL{{background:#ff3b30;color:#fff}}
+.st.WARN{{background:#ffcc00}} li.FAIL{{color:#b00020}} li.WARN{{color:#8a6d00}} ul{{margin:0;padding-left:18px}}</style></head><body>
+<h1>justScope Android layout matrix: {meta['result']}</h1>
+<p>Commit {meta['commit']}{' (Android sources changed since)' if meta['tree_dirty'] else ''}, app {html.escape(meta.get('app_version') or '?')},
+{meta['finished']}. {'Complete matrix.' if meta['complete'] else 'Partial run (not valid for a tester build).'}
+{meta['counts']['FAIL']} FAIL, {meta['counts']['WARN']} WARN in {len(captures)} screens. Checks: (a) overlap, (b) clipped or cut short, (c) tiny scroll box,
+(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast.</p>
+<table>{''.join(rows)}</table></body></html>"""
+    with open(os.path.join(out, "index.html"), "w") as f:
+        f.write(doc)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------------------------------------------
+def git(*args):
+    r = subprocess.run(["git", "-C", ANDROID] + list(args), capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def self_test():
+    """Checks the checks without a device: a drawn screen with one known defect of each kind and one clean text,
+    and a scripted scrolling area that shows a fifth of its content. Exit 0 only if each check fires where it must
+    and nowhere else."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = next((f for f in ("/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf",
+                             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(f)), None)
+    if not font:
+        print("self-test: no font to draw with"); return 2
+    tmp = os.path.join("/tmp", f"justscope-layout-matrix-selftest-{os.getpid()}")
+    os.makedirs(tmp, exist_ok=True)
+    img = Image.new("RGB", (1080, 2400), (28, 28, 30))
+    dr = ImageDraw.Draw(img)
+    f42 = ImageFont.truetype(font, 42)
+    dr.text((40, 40), "Focus", font=f42, fill=(255, 255, 255))                       # fits
+    long = "Přizpůsobit okuláru a ještě mnohem delší text"
+    cut = long
+    while f42.getbbox(cut + "…")[2] > 300 - 12:
+        cut = cut[:-1]
+    dr.text((35, 130), cut + "…", font=f42, fill=(255, 255, 255))                   # cut short, ink to the edge
+    dr.text((40, 220), "Dim", font=f42, fill=(52, 52, 56))                          # low contrast
+    dr.text((420, 330), "Outside the parent", font=f42, fill=(255, 255, 255))
+    path = os.path.join(tmp, "screen.png")
+    img.save(path)
+    nodes_xml = [
+        ("focus-label", "Focus", "false", (30, 30, 330, 100)),
+        ("long-label", long, "false", (30, 120, 330, 190)),
+        ("dim-label", "Dim", "false", (30, 210, 330, 280)),
+        ("btn-1", "One", "true", (400, 30, 700, 160)),
+        ("btn-2", "Two", "true", (600, 100, 900, 230)),
+        ("small", "", "true", (900, 500, 960, 560)),
+    ]
+    xml = ['<?xml version="1.0"?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" '
+           f'package="{PKG}" clickable="false" scrollable="false" bounds="[0,0][1080,2400]">']
+    for tag, text, click, b in nodes_xml:
+        xml.append(f'<node text="{html.escape(text)}" resource-id="{tag}" class="android.widget.TextView" package="{PKG}" '
+                   f'clickable="{click}" scrollable="false" bounds="[{b[0]},{b[1]}][{b[2]},{b[3]}]"/>')
+    xml.append(f'<node text="" resource-id="parent-box" class="android.view.View" package="{PKG}" clickable="false" '
+               f'scrollable="false" bounds="[400,300][700,400]"><node text="Outside the parent" resource-id="child" '
+               f'class="android.widget.TextView" package="{PKG}" clickable="false" scrollable="false" bounds="[400,300][800,400]"/></node>')
+    xml.append("</node></hierarchy>")
+    nodes = parse_dump("".join(xml))
+    allow = {"background": {}, "covering": {}, "overlap_pairs": [], "contrast_relaxed_entries": {}}
+
+    class Stub:
+        font_path = font
+    fs, texts = analyse(Stub(), {"entry": "SELF"}, nodes, path, allow, (1080, 2400, 480))
+    got = {(f["check"], f["level"], f["detail"].split(" ")[0]) for f in fs}
+    ok = True
+
+    def expect(cond, what):
+        nonlocal ok
+        print(("PASS " if cond else "FAIL ") + what)
+        ok &= bool(cond)
+    expect(("a", "FAIL", "btn-1") in got, "(a) two overlapping buttons are reported")
+    expect(any(c == "b" and l == "FAIL" and w == "long-label" for c, l, w in got), "(b) a text cut short with … is reported")
+    expect(any(c == "b" and l == "FAIL" and w == "child" for c, l, w in got), "(b) a text reaching outside its parent is reported")
+    expect(("f", "FAIL", "dim-label") in got, "(f) dim text on a dark panel is reported")
+    expect(("d", "WARN", "small") in got, "(d) a 20 dp control is a warning")
+    expect(not any(w == "focus-label" for _, _, w in got), "a text that fits, white on the panel, has no finding")
+
+    # (c): a 33 dp area holding 167 dp of items, the rest of the screen free.
+    class Scroller:
+        def __init__(self, items=10):
+            self.offset, self.n = 0, items
+
+        def items(self):
+            box = (30, 600, 1050, 700)
+            parts = [f'<node text="" resource-id="list" class="android.view.View" package="{PKG}" clickable="false" '
+                     f'scrollable="true" bounds="[{box[0]},{box[1]}][{box[2]},{box[3]}]">']
+            for i in range(self.n):
+                y = 600 + i * 50 - self.offset
+                if y + 50 <= box[1] or y >= box[3]:
+                    continue
+                parts.append(f'<node text="Item {i}" resource-id="" class="android.widget.TextView" package="{PKG}" '
+                             f'clickable="true" scrollable="false" bounds="[30,{max(y, box[1])}][1050,{min(y + 50, box[3])}]"/>')
+            parts.append("</node>")
+            return ('<?xml version="1.0"?><hierarchy><node text="" resource-id="" class="android.widget.FrameLayout" '
+                    f'package="{PKG}" clickable="false" scrollable="false" bounds="[0,0][1080,2400]">'
+                    f'<node text="Title" resource-id="title" class="android.widget.TextView" package="{PKG}" clickable="false" '
+                    f'scrollable="false" bounds="[30,500][600,560]"/>{"".join(parts)}</node></hierarchy>')
+
+        def dump(self):
+            x = self.items()
+            return x, parse_dump(x)
+
+        def shell(self, cmd):
+            m = re.match(r"input swipe \d+ (\d+) \d+ (\d+)", cmd)
+            if m:
+                y0, y1 = int(m.group(1)), int(m.group(2))
+                self.offset = max(0, min(max(0, self.n * 50 - 100), self.offset + (y0 - y1)))
+            return ""
+    sc, fits = Scroller(), Scroller(items=2)
+    import time as _t
+    sleep, _t.sleep = _t.sleep, (lambda s: None)
+    try:
+        found = tiny_scroll(sc, sc.dump()[1], (1080, 2400, 480), allow, {"entry": "SELF"})
+        not_found = tiny_scroll(fits, fits.dump()[1], (1080, 2400, 480), allow, {"entry": "SELF"})
+    finally:
+        _t.sleep = sleep
+    expect(not not_found, "(c) the same area whose content fits is not reported")
+    expect(found and "shows 33 dp of 167 dp" in found[0]["detail"], "(c) a small scrolling area showing a fifth of its content "
+           f"is reported ({found[0]['detail'] if found else 'nothing'})")
+    expect(sc.offset == 0, "(c) the area is scrolled back to where it was")
+    print("self-test " + ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
+
+
+def inventory_markdown():
+    lines = ["| ID | Screen or state | adb steps (from a fresh camera screen) | Checks |", "|---|---|---|---|"]
+    for e in ENTRIES:
+        steps = " → ".join(
+            (f"tap `{s[1]}`" if s[0] == "tap" else f"hold `{s[1]}`" if s[0] in ("hold", "long") else
+             "allow photo access" if s[0] == "allow" else "Settings (quick choice → All settings)" if s[0] == "setups" else
+             "scroll to the end" if s[0] == "scroll_end" else f"{s[1]} photos taken once" if s[0] == "ensure_photos" else
+             f"`{s[1]}`" if s[0] == "shell" else f"wait {s[1]} s" if s[0] == "sleep" else s[0])
+            for s in e["steps"] if s[0] != "sleep")
+        lines.append(f"| {e['id']} | {e['title']} | {steps} | a b c d e f |")
+    return "\n".join(lines)
+
+
+def main():
+    p = argparse.ArgumentParser(description="justScope Android layout matrix")
+    p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
+    p.add_argument("--out", default="")
+    p.add_argument("--only", default="", help="comma-separated entry IDs")
+    p.add_argument("--forms", default=",".join(FORMS))
+    p.add_argument("--langs", default=",".join(LANGS))
+    p.add_argument("--no-install", action="store_true", help="test the app already installed")
+    p.add_argument("--no-clear", action="store_true", help="keep the app's data (default: cleared once at the start)")
+    p.add_argument("--list", action="store_true", help="print the inventory as Markdown and exit")
+    p.add_argument("--self-test", action="store_true", help="check the checks on drawn screens (no device) and exit")
+    a = p.parse_args()
+    if a.list:
+        print(inventory_markdown())
+        return 0
+    if a.self_test:
+        return self_test()
+    with open(ALLOWLIST) as f:
+        allow = json.load(f)
+    forms = [x for x in a.forms.split(",") if x]
+    langs = [x for x in a.langs.split(",") if x]
+    only = [x for x in a.only.split(",") if x]
+    bad = [x for x in forms if x not in FORMS] + [x for x in langs if x not in LANGS] + [x for x in only if x not in {e["id"] for e in ENTRIES}]
+    if bad:
+        print(f"unknown: {', '.join(bad)}", file=sys.stderr)
+        return 2
+    entries = [e for e in ENTRIES if not only or e["id"] in only]
+    commit = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain", "--", "app", "build.gradle.kts", "settings.gradle.kts"))
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = a.out or os.path.join(ANDROID, "build", "layout-matrix", f"{commit[:12]}-{stamp}")
+    os.makedirs(out, exist_ok=True)
+    d = Matrix(a.serial, out)
+    try:
+        d.shell("echo ok")
+    except Exception as e:
+        print(f"no device: {e}", file=sys.stderr)
+        return 2
+    if not a.no_install:
+        env = dict(os.environ)
+        env.setdefault("JAVA_HOME", "/Applications/Android Studio.app/Contents/jbr/Contents/Home")
+        if a.serial:
+            env["ANDROID_SERIAL"] = a.serial
+        print("installing the debug build of this checkout…", flush=True)
+        r = subprocess.run([os.path.join(ANDROID, "gradlew"), "-q", "-p", ANDROID, "installDebug"], env=env,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print("installDebug failed (a release build signed with another key installed? the emulator is a test device:\n"
+                  f"  {ADB} uninstall {PKG}\nthen run again):\n{r.stdout[-2000:]}{r.stderr[-2000:]}", file=sys.stderr)
+            return 2
+    ver = re.search(r"versionName=(\S+)", d.shell(f"dumpsys package {PKG}"))
+    app_version = ver.group(1) if ver else None
+    found_locale = d.shell(f"cmd locale get-app-locales {PKG}").strip()
+    m = re.search(r"\[(.*?)\]", found_locale)
+    found_locale = m.group(1) if m else ""
+
+    def restore(*_):
+        for cmd in ("wm size reset", "wm density reset", "dumpsys battery reset", "cmd thermalservice reset",
+                    f"cmd locale set-app-locales {PKG} --locales {found_locale or 'en-US'}"):
+            try:
+                d.shell(cmd)
+            except Exception as ex:   # keep restoring the rest; say what was left
+                print(f"RESTORE FAILED: adb shell {cmd}: {ex}", file=sys.stderr)
+
+    def on_term(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, on_term)
+    t0 = time.time()
+    interrupted = False
+    try:
+        d.device_font(out)
+        if not d.font_path:
+            print("NOTE: the device's Roboto could not be read: the cut-short text check (b, e) is not made", flush=True)
+        first = True
+        for form in forms:
+            desc, size, width_dp = FORMS[form]
+            d.shell("wm size reset"); d.shell("wm density reset")
+            if size:
+                d.shell(f"wm size {size}"); d.shell("wm density 320")
+            else:
+                w = int(d.shell("wm size").strip().splitlines()[-1].split()[-1].split("x")[0])
+                d.shell(f"wm density {w * 160 // width_dp}")
+            time.sleep(1.5)
+            texts_by_lang = {}
+            for lang in langs:
+                texts_by_lang[lang] = {}
+                for e in entries:
+                    ctx = {"form": form, "lang": lang, "entry": e["id"]}
+                    print(f"[{form} {lang}] {e['id']} …", flush=True)
+                    cap = {"form": form, "lang": lang, "entry": e["id"], "title": e["title"]}
+                    d.captures.append(cap)
+                    try:
+                        ready = d.launch(clear=first and not a.no_clear, locale=LANGS[lang])
+                        if first and not a.no_clear:
+                            time.sleep(2.0)   # first launch after clearing: the night configurations are added
+                        first = False
+                        if not ready:
+                            raise RuntimeError("camera did not start")
+                        time.sleep(1.0)
+                        run_steps(d, e["steps"])
+                        time.sleep(e["wait"])
+                        scr = d.screen()
+                        xml, nodes = d.dump()
+                        name = f"{form}-{lang}-{e['id']}"
+                        shot = d.screenshot(name)
+                        with open(os.path.join(out, name + ".xml"), "w") as f:
+                            f.write(xml)
+                        fs, texts = analyse(d, ctx, nodes, shot, allow, scr)
+                        fs += tiny_scroll(d, nodes, scr, allow, ctx)
+                        texts_by_lang[lang][e["id"]] = texts
+                        if lang == "cs" and "en" in texts_by_lang:
+                            en = texts_by_lang["en"].get(e["id"], {})
+                            for f_ in fs:
+                                if f_["check"] == "b" and f_["level"] == "FAIL" and "cut short" in f_["detail"]:
+                                    k = next((k for k, v in texts.items() if v["bounds"] == f_["boxes"][0]), None)
+                                    if k is not None and k in en and not en[k].get("cut"):
+                                        f_["check"] = "e"
+                                        f_["detail"] += " (fits in English)"
+                        for f_ in fs:
+                            f_.update(ctx)
+                            d.findings.append(f_)
+                            if f_["level"] == "FAIL":
+                                print(f"  FAIL ({f_['check']}) {f_['detail']}", flush=True)
+                        cap["annotated"] = annotate(shot, fs, os.path.join(out, name + "-checked.png"))
+                    except KeyboardInterrupt:
+                        raise
+                    except Exception as ex:
+                        cap["error"] = f"{type(ex).__name__}: {ex}"
+                        print(f"  FAIL could not reach: {cap['error']}", flush=True)
+                        try:
+                            cap["annotated"] = d.screenshot(f"{form}-{lang}-{e['id']}-error")
+                        except Exception:
+                            pass
+                    finally:
+                        try:
+                            run_steps(d, e["cleanup"])
+                        except Exception as ex:
+                            print(f"  note: cleanup of {e['id']}: {ex}", flush=True)
+    except KeyboardInterrupt:
+        interrupted = True
+        print("interrupted: restoring the device", flush=True)
+    finally:
+        restore()
+    fails = [f for f in d.findings if f["level"] == "FAIL"] + [c for c in d.captures if c.get("error")]
+    counts = {"FAIL": len(fails), "WARN": len([f for f in d.findings if f["level"] == "WARN"])}
+    complete = not interrupted and not only and set(forms) == set(FORMS) and set(langs) == set(LANGS)
+    meta = {"commit": commit, "tree_dirty": dirty, "app_version": app_version, "complete": complete,
+            "result": "FAIL" if fails or interrupted else "PASS", "counts": counts, "screens": len(d.captures),
+            "forms": forms, "langs": langs, "entries": [e["id"] for e in entries], "seconds": round(time.time() - t0),
+            "finished": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "report": os.path.join(out, "index.html")}
+    with open(os.path.join(out, "results.json"), "w") as f:
+        json.dump({"meta": meta, "findings": d.findings, "captures": d.captures}, f, indent=1, default=str)
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    # The record make_tester_folder.sh reads: the newest run for this commit.
+    latest = os.path.join(ANDROID, "build", "layout-matrix", f"latest-{commit}.json")
+    os.makedirs(os.path.dirname(latest), exist_ok=True)
+    with open(latest, "w") as f:
+        json.dump(meta, f, indent=1)
+    write_report(out, meta, d.captures, d.findings)
+    print(f"\nlayout matrix {meta['result']}: {counts['FAIL']} FAIL, {counts['WARN']} WARN in {len(d.captures)} screens "
+          f"({meta['seconds']} s, {'complete' if complete else 'partial'}); report {meta['report']}")
+    return 1 if meta["result"] == "FAIL" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
