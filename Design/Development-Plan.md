@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): Czech and English stay at parity. Before that, Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): Czech and English stay at parity. Before that (layout-matrix): the layout matrix before every tester build. Before that, Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -15,6 +15,7 @@ Rules for every build:
 - Devices are returned to the state they were found in.
 - Defects found are fixed right away.
 - Every TestFlight or App Store upload, and every directory submission, needs the operator's explicit OK.
+- No tester build without a passing layout matrix for its commit (see below).
 
 ### Working on the installed app
 
