@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code)
 
 Form of address everywhere: polite "vy" ("Klepněte…"), buttons in the infinitive, status lines as participles.
 
@@ -13,8 +13,8 @@ Form of address everywhere: polite "vy" ("Klepněte…"), buttons in the infinit
 
 | English | Czech now | Why |
 |---|---|---|
-| High / Low (iPhone: one text for both the haze filter level and the motion-trigger sensitivity) | Vysoký / Nízký | Czech adjectives agree with the noun: haze "opar" is masculine, sensitivity "citlivost" feminine ("Vysoká"). One shared English key cannot be right for both. Fix: give the two uses separate keys in `ShownText.swift` (lines 59 and 80). Android already has separate strings. |
-| Ready-made configurations Moon, Planets, Stars, Night scene, Action (both apps) | shown in English | They are stored as saved names (`NightSetups.swift`, Android `Setups.kt`), so a Czech user sees English names. The manual explains them in brackets. Translating them needs a code change (show a localized name for the built-in ones, keep the stored key). |
+| ~~High / Low (iPhone: one text for both the haze filter level and the motion-trigger sensitivity)~~ | haze Vysoký / Nízký, sensitivity Vysoká / Nízká | **Done 2026-12-25 (czech-code):** separate keys `haze.level.*` and `motion.sensitivity.*` in `ShownText.swift`, English unchanged; checked by `Tools/ReadyMade/ReadyMadeCheck`. |
+| ~~Ready-made configurations Moon, Planets, Stars, Night scene, Action (both apps)~~ | Měsíc, Planety, Hvězdy, Noční scéna, Akce | **Done 2026-12-25 (czech-code):** each carries a stable id (`ReadyMadeConfigurations.swift`, Android `ReadyMade` in `Setups.kt`) and is shown in the viewing phone's language; the stored English name stays the key. Saved lists get the ids once (an entry named exactly "Moon" etc.), logged. Renaming one makes it the user's own name. The Android manual now uses the Czech names. |
 | Settings (top-bar button for framings and configurations) | Nastavení | Same word as the system Settings app. Chosen to match the English and Android; the alternative "Předvolby" (presets) would avoid the clash. |
 
 ## Wording to confirm

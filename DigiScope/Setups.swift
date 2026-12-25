@@ -15,6 +15,9 @@
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): "Record location and direction" setting and its status
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): calibrateAim
 //              and clearAimCalibration commands, aimCalibrated and aimStatus in SetupsState
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): ready-made
+//              ids (NamedConfiguration.readyMade, one-time migration, sent to the remote); renaming one makes it the
+//              user's own; new names may not repeat a ready-made one's shown name; messages show the localized name
 //
 
 import Foundation
@@ -95,6 +98,10 @@ struct CameraConfiguration: Codable, Equatable {
 struct NamedConfiguration: Codable, Equatable {
     var name: String
     var configuration: CameraConfiguration
+    /// A ready-made configuration's stable id (ReadyMadeConfigurations.swift): its name is shown in the viewing phone's
+    /// language. nil: the user's own name, shown as typed (also once a ready-made one is renamed). Optional, so lists
+    /// saved before 2026-12-25 still read (they get ids once, SetupLibrary.migrateReadyMadeIds).
+    var readyMade: String? = nil
 }
 
 /// A physical setup: name, the 5 field values, and the configuration it loads (by name).
@@ -124,6 +131,24 @@ struct SetupLibrary: Codable, Equatable {
     /// most recently loaded first. Optional, so lists saved before 2026-12-19 still read.
     var pinnedConfigurations: [String]?
     var recentConfigurations: [String]?
+    /// Ready-made ids migration done (ReadyMade.migrationVersion); nil in lists saved before 2026-12-25.
+    var readyMadeIds: Int?
+
+    /// Once per saved library: entries whose stored name is exactly a ready-made name get its id, so they are shown in
+    /// the phone's language. Names, settings, framings, selection, pins and the recent list are not touched. Returns
+    /// the log line, or nil when already done.
+    mutating func migrateReadyMadeIds() -> String? {
+        guard (readyMadeIds ?? 0) < ReadyMade.migrationVersion else { return nil }
+        let ids = ReadyMade.migratedIds(names: configurations.map(\.name), ids: configurations.map(\.readyMade))
+        var tagged: [String] = []
+        for i in configurations.indices where configurations[i].readyMade != ids[i] {
+            configurations[i].readyMade = ids[i]
+            tagged.append(ids[i] ?? "")
+        }
+        readyMadeIds = ReadyMade.migrationVersion
+        let own = configurations.filter { $0.readyMade == nil }.count
+        return "setups: migration: ready-made ids v\(ReadyMade.migrationVersion) – \(tagged.isEmpty ? "none tagged" : "tagged [\(tagged.joined(separator: ", "))]"); \(own) of \(configurations.count) configurations stay the user's own names; nothing else changed"
+    }
 
     /// The quick choice as the Settings button shows it.
     var quickList: [(name: String, source: QuickSettings.Source)] {
@@ -187,6 +212,9 @@ struct SetupsState: Codable, Equatable {
     struct ConfigurationInfo: Codable, Equatable, Identifiable {
         var name: String
         var summary: String
+        /// The ready-made id (NamedConfiguration.readyMade): each phone shows the name in its own language. Nil from
+        /// an older camera phone, or for the user's own names.
+        var readyMade: String? = nil
         var id: String { name }
     }
     var configurations: [ConfigurationInfo]
@@ -236,6 +264,12 @@ struct SetupsState: Codable, Equatable {
     func hasConfiguration(_ name: String?) -> Bool {
         guard let name else { return false }
         return configurations.contains { $0.name == name }
+    }
+
+    /// The ready-made id of a configuration by its stored name (nil: the user's own, or not found).
+    func readyMade(of name: String?) -> String? {
+        guard let name else { return nil }
+        return configurations.first { $0.name == name }?.readyMade
     }
 
     var currentFraming: Framing? {
@@ -303,7 +337,7 @@ extension CameraModel {
         }
         return SetupsState(
             // The list line in the camera phone's language (sent as text, as before).
-            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary) },
+            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary, readyMade: $0.readyMade) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
@@ -352,7 +386,7 @@ extension CameraModel {
         switch action {
         case .saveConfigurationAsNew(let raw, let timer):
             let name = SetupLibrary.clean(raw)
-            guard validNewName(name, existing: setups.configurations.map(\.name), kind: "configuration") else { return }
+            guard validNewName(name, existing: setups.takenConfigurationNames(except: nil), kind: "configuration") else { return }
             let config = withTimer(currentConfiguration(), timer, from: from)
             setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config)], \.name)
             // The selected configuration stays selected (operator: "saved under a new name not
@@ -369,7 +403,7 @@ extension CameraModel {
             let config = withTimer(currentConfiguration(), timer, from: from)
             setups.configurations[i].configuration = config
             CaptureDiagnostics.mark("setups: configuration “\(name)” overwritten with the current settings, from the \(from): \(config.summary)")
-            show("Configuration “\(name)” updated")
+            show("Configuration “\(setups.shownName(ofConfiguration: name))” updated")
 
         case .loadConfiguration(let name):
             loadConfiguration(named: name, from: from, reason: "loaded")
@@ -381,9 +415,20 @@ extension CameraModel {
                 return
             }
             guard name != oldName else { return }
-            guard validNewName(name, existing: setups.configurations.map(\.name).filter { $0 != oldName }, kind: "configuration") else { return }
+            // A ready-made one renamed to one of its own names (the remote sends back the name it showed, e.g. Czech)
+            // stays ready-made; any other name makes it the user's own (shown as typed from then on).
+            let wasReadyMade = setups.configurations[i].readyMade
+            if let id = wasReadyMade, ReadyMade.renameKeepsReadyMade(newName: name, stored: oldName, shownNames: ReadyMade.shownNames(id: id)) {
+                CaptureDiagnostics.mark("setups: ready-made [\(oldName)] rename to one of its own names, from the \(from): kept as it is")
+                return
+            }
+            guard validNewName(name, existing: setups.takenConfigurationNames(except: oldName), kind: "configuration") else { return }
             var lib = setups
             lib.configurations[i].name = name
+            lib.configurations[i].readyMade = nil
+            if let id = wasReadyMade {
+                CaptureDiagnostics.mark("setups: ready-made [\(id)] renamed by the user: now the user's own name, shown as typed")
+            }
             lib.configurations = SetupLibrary.sortedByName(lib.configurations, \.name)
             // Framings linked to it follow the new name (operator-confirmed 2026-12-10).
             var linked: [String] = []
@@ -579,14 +624,16 @@ extension CameraModel {
         CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
         applyConfigurationTimer(c.timer, name: name, from: from)
         // "Save photos on" is not part of configurations: remind both screens (operator, 2026-12-11).
-        PhotoTransferService.shared.remindAfterSetupLoaded(name)
+        // On screen a ready-made one by its name in the camera phone's language; the log above keeps the stored name.
+        let shown = setups.shownName(ofConfiguration: name)
+        PhotoTransferService.shared.remindAfterSetupLoaded(shown)
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }
         switch nightChange {
-        case true?: show("Configuration “\(name)” loaded – night mode on (⋯ menu to turn off)")
-        case false?: show("Configuration “\(name)” loaded – night mode off")
-        case nil: show("Configuration “\(name)” loaded")
+        case true?: show("Configuration “\(shown)” loaded – night mode on (⋯ menu to turn off)")
+        case false?: show("Configuration “\(shown)” loaded – night mode off")
+        case nil: show("Configuration “\(shown)” loaded")
         }
         if let nightChange {
             CaptureDiagnostics.mark("setups: configuration “\(name)” turned night mode \(nightChange ? "on" : "off"), said in the message")
