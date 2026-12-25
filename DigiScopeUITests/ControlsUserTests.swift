@@ -86,10 +86,13 @@ enum Sweeps {
             [same("focus", "locked", s, "dev.focus")]
         }
         u.step("Auto again") { u.tap("Auto") } expect: { s in [same("focus", "auto", s, "dev.focus")] }
-        let focusTap = u.app.segmentedControls["tapActionPicker"].buttons["Focus"]
-        if focusTap.exists, !focusTap.isSelected {
+        // The tap setting is in the Focus tab's More… (2026-12-19: the tab was cut to three rows).
+        u.openMore()
+        let focusTap = u.app.segmentRow("tapActionPicker").buttons["Focus"]
+        if focusTap.waitForExistence(timeout: 3), !focusTap.isSelected {
             u.step("set picture taps to Focus") { focusTap.tap() }
         }
+        u.closeMore()
         u.step("tap on the picture", until: { $0["shown.focusHeld"] == "true" }) { u.picturePoint(0.5, 0.5).tap() } expect: { s in
             [same("focus", "locked", s, "dev.focus")]
         }
@@ -288,7 +291,7 @@ enum Sweeps {
     }
 
     static func setups(_ u: UserSimulation) {
-        let b = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Setups'")).firstMatch
+        let b = u.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings:'")).firstMatch
         guard u.waitFor(b, 3) else { return u.report("setups", ok: false, "Setups button not on screen") }
         b.tap()
         u.pause(1.5)
@@ -334,6 +337,9 @@ enum Sweeps {
         u.step("1× double-tapped") { u.button("1×").doubleTap() } expect: { s in [near("zoom", 1, s, "dev.zoom", 0.02)] }
         u.showTab("Shoot")
         u.segment("Off", in: "5s")
+        // Single, so one photo finishes within the 3 s settle (2026-12-17: the camera was left in Lucky, whose one
+        // press records 200 frames for about 8 s, and the step failed with the camera still busy).
+        u.segment("Single", in: "Burst")
         u.step("shutter double-tapped (one photo)", settle: 3) { u.button("Shutter").doubleTap() } expect: { s in
             [same("camera finished", "false", s, "cam.busy")]
         }
@@ -411,7 +417,7 @@ enum Sweeps {
                     }
                 }
             case 65..<75:
-                let pickers = u.app.segmentedControls.allElementsBoundByIndex.filter { $0.isHittable && !$0.buttons["Shoot"].exists && !$0.buttons["5s"].exists }
+                let pickers = u.app.allSegmentRows.filter { $0.isHittable && !$0.buttons["Shoot"].exists && !$0.buttons["5s"].exists }
                 if let p = pickers.isEmpty ? nil : pickers[rng.next(in: 0...(pickers.count - 1))] {
                     let segs = p.buttons.allElementsBoundByIndex
                     if !segs.isEmpty { segs[rng.next(in: 0...(segs.count - 1))].tap() }

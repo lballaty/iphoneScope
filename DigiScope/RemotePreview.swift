@@ -7,6 +7,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): taps outside the photo ignored and logged; layout and loupe-box log checks
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame and "Loupe 4×" label
 //
 
 import SwiftUI
@@ -20,6 +21,8 @@ struct RemotePreview: View {
     let savedLoupeArea: LoupeArea
     /// Blown-highlight marks for the current picture (exposure warnings).
     var clipMask: CGImage? = nil
+    /// Focus peaking's marks for the current picture (computed on this phone; RemotePeaking).
+    var peakMarks: CGImage? = nil
     /// Space kept free at the bottom (full-screen buttons) for the mini-map.
     var bottomInset: CGFloat = 8
     /// Loupe drag since the last call, as a fraction of the shown picture's size.
@@ -73,6 +76,14 @@ struct RemotePreview: View {
                         .position(x: rect.midX, y: rect.midY)
                         .allowsHitTesting(false)
                 }
+                if image != nil, let peakMarks {
+                    Image(decorative: peakMarks, scale: 1)
+                        .resizable()
+                        .interpolation(.none)
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .allowsHitTesting(false)
+                }
                 if showGrid {
                     GridOverlay()
                         .frame(width: rect.width, height: rect.height)
@@ -96,8 +107,13 @@ struct RemotePreview: View {
                         })
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
-                    // No "LOUPE" banner over the photo: the magnifier button shows it is on (operator 23:34).
-                    LoupeMiniMap(area: loupeArea, width: Self.miniMapWidth)
+                    // No "LOUPE" banner over the photo: the magnifier button shows it is on (operator 23:34). A frame
+                    // round the photo and a small "Loupe 4×" over the box instead (on-scope test 2026-12-25: the
+                    // enlarged picture was taken for the whole one).
+                    LoupeFrame()
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                    LoupeMiniMap(area: loupeArea, width: Self.miniMapWidth, phone: "remote")
                         .position(x: rect.minX + 8 + Self.miniMapWidth / 2,
                                   y: min(rect.maxY, geo.size.height - bottomInset) - 8 - Self.miniMapWidth * 2 / 3)
                 }

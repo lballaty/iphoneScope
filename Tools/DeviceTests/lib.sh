@@ -6,6 +6,8 @@
 #              lock checks and the PASS/FAIL result file. Sourced by the other scripts.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): putback_json lists every
+#               found key, so the app removes keys the run created
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -13,7 +15,9 @@ if [[ ! -f "$HERE/config.local.sh" ]]; then
   exit 2
 fi
 source "$HERE/config.local.sh"
-C="$CAMERA_ID"; R="$REMOTE_ID"; B="$BUNDLE_ID"
+C="${JUSTSCOPE_TEST_CAMERA_ID:-$CAMERA_ID}"
+R="${JUSTSCOPE_TEST_REMOTE_ID:-$REMOTE_ID}"
+B="$BUNDLE_ID"
 APP="$DERIVED_DATA/Build/Products/Release-iphoneos/DigiScope.app"
 OUT="${OUT:-$RESULTS_DIR/run-$(date -u +%Y%m%d-%H%M%S)}"
 mkdir -p "$OUT"
@@ -25,13 +29,23 @@ say() { echo "== $* $(date -u +%H:%M:%S)" | tee -a "$OUT/run.log"; }
 result() { echo "$1 $2 ${3:-}" | tee -a "$OUT/results.txt"; }
 
 # Stops the run (exit 3) if a device is locked: every later step would fail for that reason only.
+# Unattended runs (2026-12-17): a device that is briefly out of reach (Wi-Fi drop, cable reseated, asleep) is waited
+# for, up to DEVICE_WAIT_MINUTES (default 15), with a line each minute, before the run stops.
 require_unlocked() {
-  local dev name
+  local dev name state waited
   for dev name in "$C" camera "$R" remote; do
-    if ! xcrun devicectl device info lockState --device "$dev" 2>&1 | grep -q "passcodeRequired: false"; then
-      say "STOP: the $name device is locked (unlock it; consider Auto-Lock: Never while testing)"
-      exit 3
-    fi
+    waited=0
+    while true; do
+      state=$(xcrun devicectl device info lockState --device "$dev" 2>&1)
+      grep -q "passcodeRequired: false" <<< "$state" && break
+      if (( waited >= ${DEVICE_WAIT_MINUTES:-15} )); then
+        say "STOP: the $name device was locked or out of reach for $waited min ($(grep -m1 -oE 'passcodeRequired: [a-z]+|ERROR: .*' <<< "$state" | cut -c1-120)); Auto-Lock Never and no passcode avoid this"
+        exit 3
+      fi
+      say "waiting for the $name device: $(grep -m1 -oE 'passcodeRequired: [a-z]+|ERROR: .*' <<< "$state" | cut -c1-120)"
+      sleep 60; (( waited++ ))
+    done
+    (( waited > 0 )) && say "the $name device is back after $waited min"
   done
 }
 
@@ -44,8 +58,31 @@ launch() {
   exit 2
 }
 
+# The test camera's name on the link (its model, e.g. "iPhone 12"): the remote tries it first, ahead of the camera it
+# used last. Without it the remote joined another phone in camera mode nearby (2026-12-18 14:22: the operator's iPhone
+# 13 was open in camera mode for manual testing, and the camera sweep's steps never reached the iPad). Pairing
+# (feat/pairing) makes this a hard rule; until then it is the preference -diagLinkPreferCamera.
+camera_link_name() {
+  xcrun devicectl list devices --json-output /dev/stdout 2>/dev/null | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except ValueError: sys.exit()
+for x in d.get("result",{}).get("devices",[]):
+    if x.get("hardwareProperties",{}).get("udid")==sys.argv[1]: print(x["hardwareProperties"].get("marketingName","")); break' "$C"
+}
+CAMERA_LINK_NAME=${CAMERA_LINK_NAME:-$(camera_link_name)}
+export CAMERA_LINK_NAME
+
 cam() { say "camera: $1"; local s=$2; shift 2; launch "$C" camera -isRemoteMode NO "$@"; sleep "$s"; }
-rem() { say "remote: $1"; local s=$2; shift 2; launch "$R" remote -isRemoteMode YES "$@"; sleep "$s"; }
+rem() {
+  say "remote: $1"; local s=$2; shift 2
+  # A script that names its own preferred camera (link.sh's decoy) keeps it.
+  if [[ -n $CAMERA_LINK_NAME && ${@[(Ie)-diagLinkPreferCamera]} -eq 0 ]]; then
+    launch "$R" remote -isRemoteMode YES -diagLinkPreferCamera "$CAMERA_LINK_NAME" "$@"
+  else
+    launch "$R" remote -isRemoteMode YES "$@"
+  fi
+  sleep "$s"
+}
 
 # install <device> <app> <role: camera|remote>: install, then open the app at once (no idle home screen).
 install_app() {
@@ -125,15 +162,34 @@ crashes() { xcrun devicectl device info files --device "$1" --domain-type system
 
 prefs() { pull "$1" "Library/Preferences/$B.plist" "$2"; plutil -p "$2" > "$2.txt" 2>/dev/null; }
 
-# The screens' own keys of a found preferences file, as the app's -diagPutBackKeys JSON.
+# The screens' own keys of a found preferences file, as the app's -diagPutBackKeys JSON, plus every key it had
+# ("found"): the app removes saved keys the found state did not have, keys the run created (Astro device run
+# 2026-12-14: viewBoost and remoteTimerLoadApplied were left behind).
 putback_json() {
   python3 -I - "$1" <<'EOF'
 import json, plistlib, sys
 keys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe", "cameraLoupeArea",
-        "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode"]
+        "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode",
+        "linkLastCamera"]
 with open(sys.argv[1], "rb") as f:
     p = plistlib.load(f)
-print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))
+print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p],
+                  "found": sorted(p)}))
+EOF
+}
+
+# The setups keys (lists, unreadable copy, "offered" flags) of a found preferences file, as the app's
+# -diagPutBackSetups JSON; data values as {"data": "<base64>"}. Build 5: a test launch had added the night
+# configurations to the user's setups (worker-astro slot, 2026-12-12 02:13).
+putback_setups_json() {
+  python3 -I - "$1" <<'EOF'
+import base64, json, plistlib, sys
+keys = ["setupLibrary", "setupLibrary.unreadable", "nightConfigurationsOffered", "actionConfigurationOffered"]
+with open(sys.argv[1], "rb") as f:
+    p = plistlib.load(f)
+def wrap(v):
+    return {"data": base64.b64encode(v).decode()} if isinstance(v, bytes) else v
+print(json.dumps({"present": {k: wrap(p[k]) for k in keys if k in p}, "absent": [k for k in keys if k not in p]}))
 EOF
 }
 

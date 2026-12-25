@@ -5,6 +5,11 @@
 //              capture ("moved during the shot", and ranking burst/stack frames).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): north-referenced attitude and the camera's aim while
+//              "Record location and direction" is on (CaptureGeo)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): the
+//              scope's aim when calibrated (ScopeAim), the last second of attitudes for calibrating, the calibration
+//              dropped when the phone is handled (over 1.5 rad/s)
 //
 
 import CoreMotion
@@ -36,14 +41,118 @@ final class MotionMonitor {
 
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
+    /// Reference frame for the attitude: arbitrary (default, no compass), or north-referenced while
+    /// "Record location and direction" is on (true north needs location access; magnetic otherwise).
+    enum Reference: Equatable { case none, magneticNorth, trueNorth }
+    private var reference = Reference.none
+    /// Latest camera aim (guarded by lock): elevation always, direction only in a north frame.
+    private var latestAim: CaptureGeo.Aim?
+    /// The scope's axis in the phone's frame after a calibration on this mounting (guarded by lock); while set the aim
+    /// is the scope's, not the phone camera's (ScopeAim, CaptureGeo.swift).
+    private var calibration: AimCalibration?
+    /// The last second of phone→world matrices with their time (guarded by lock), for calibrating.
+    private var recentAttitudes: [(time: Date, r: [Double])] = []
+    /// Rotation above this (rad/s) means the phone was handled (re-seated in the adapter): the calibration is dropped.
+    /// The eyepiece ring's limit (EyepieceRing.moveLimit); slow scope pans stay well below.
+    static let reseatRotation = 1.5
+    /// Called on the main queue when a large movement dropped the calibration, with the rotation (rad/s).
+    var onCalibrationDropped: ((Double) -> Void)?
+
+    /// The scope-aim calibration in use (any thread); set nil to clear.
+    var aimCalibration: AimCalibration? {
+        get { lock.lock(); defer { lock.unlock() }; return calibration }
+        set { lock.lock(); calibration = newValue; lock.unlock() }
+    }
+
+    /// The attitude reference in use (any thread).
+    var currentReference: Reference { lock.lock(); defer { lock.unlock() }; return referenceLocked }
+    private var referenceLocked = Reference.none
+
+    /// Phone→world matrices of the last `ScopeAim.window` seconds (any thread), oldest first.
+    func recentMatrices(now: Date = Date()) -> [[Double]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recentAttitudes.filter { now.timeIntervalSince($0.time) <= ScopeAim.window }.map(\.r)
+    }
+
+    /// The latest camera aim (any thread), nil before the first sample.
+    var aim: CaptureGeo.Aim? {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestAim
+    }
+
+    /// Switches the attitude reference (main). Restarts the feed if it is running; returns the frame in
+    /// use (a north frame the phone does not offer falls back: true -> magnetic -> none).
+    @discardableResult
+    func setReference(_ wanted: Reference) -> Reference {
+        let available = CMMotionManager.availableAttitudeReferenceFrames()
+        var chosen = wanted
+        if chosen == .trueNorth && !available.contains(.xTrueNorthZVertical) { chosen = .magneticNorth }
+        if chosen == .magneticNorth && !available.contains(.xMagneticNorthZVertical) { chosen = .none }
+        guard chosen != reference else { return chosen }
+        reference = chosen
+        // Matrices in the old frame do not mix with the new one.
+        lock.lock(); latestAim = nil; recentAttitudes = []; referenceLocked = chosen; lock.unlock()
+        if manager.isDeviceMotionActive {
+            manager.stopDeviceMotionUpdates()
+            start()
+        }
+        return chosen
+    }
+
     /// Called on the main queue with every sample: rotation rate (rad/s), user acceleration (g).
     var onSample: ((Double, Double) -> Void)?
 
     func start() {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
         manager.deviceMotionUpdateInterval = 1.0 / 30
-        manager.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
+        let frame: CMAttitudeReferenceFrame
+        switch reference {
+        case .none: frame = .xArbitraryZVertical
+        case .magneticNorth: frame = .xMagneticNorthZVertical
+        case .trueNorth: frame = .xTrueNorthZVertical
+        }
+        let referenceLetter: String? = reference == .trueNorth ? "T" : reference == .magneticNorth ? "M" : nil
+        manager.startDeviceMotionUpdates(using: frame, to: queue) { [weak self] data, _ in
             guard let self, let data else { return }
+            // The camera's aim: elevation from any frame (z is always vertical), direction only from a
+            // north-referenced one.
+            let m = data.attitude.rotationMatrix
+            let now = Date()
+            let world = ScopeAim.phoneToWorld(m11: m.m11, m12: m.m12, m13: m.m13, m21: m.m21, m22: m.m22, m23: m.m23,
+                                          m31: m.m31, m32: m.m32, m33: m.m33)
+            let rr = data.rotationRate
+            let rotationNow = sqrt(rr.x * rr.x + rr.y * rr.y + rr.z * rr.z)
+            self.lock.lock()
+            self.recentAttitudes.append((now, world))
+            self.recentAttitudes.removeAll { now.timeIntervalSince($0.time) > ScopeAim.window }
+            // Handled (re-seated): the scope's axis in the phone's frame is no longer known.
+            var dropped = false
+            if self.calibration != nil && rotationNow > Self.reseatRotation { self.calibration = nil; dropped = true }
+            let cal = self.calibration
+            self.lock.unlock()
+            if dropped { DispatchQueue.main.async { self.onCalibrationDropped?(rotationNow) } }
+            // The scope's axis when calibrated on this mounting, else the phone camera's.
+            let axis: (elevationDeg: Double, headingDeg: Double)
+            if let cal {
+                let s = ScopeAim.scopeAngles(world, cal)
+                axis = (s.elevationDeg, s.bearingDeg)
+            } else {
+                axis = CaptureGeo.cameraAxis(m31: m.m31, m32: m.m32, m33: m.m33)
+            }
+            var aim = CaptureGeo.Aim(elevationDeg: axis.elevationDeg, time: now, scopeCalibration: cal)
+            if let referenceLetter {
+                aim.headingDeg = axis.headingDeg
+                aim.headingReference = referenceLetter
+                switch data.magneticField.accuracy {
+                case .high: aim.headingCalibration = "high"
+                case .medium: aim.headingCalibration = "medium"
+                case .low: aim.headingCalibration = "low"
+                default: aim.headingCalibration = "uncalibrated"
+                }
+            }
+            self.lock.lock(); self.latestAim = aim; self.lock.unlock()
             let r = data.rotationRate, a = data.userAcceleration
             let rotation = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
             let acceleration = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)

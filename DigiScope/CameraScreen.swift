@@ -7,6 +7,17 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe, grid and box within the photo; taps outside the photo ignored; layout log (worker-logging: Send diagnostics in the ⋯ menu)
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): focus aid badge in the loupe; loupe on/area given to the focus aid
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): Siri/Shortcuts bridge; earlier by worker-fieldlink:
+//               "Save photos on" menu item, sheet and banner
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip in the release's strip
+//               and full-screen row; Assist (feat/assist 8fa7610) merged onto the Astro release
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): no transfer banner above the
+//               photo; its status in the strip, the reminder over the panel
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): photo icon next
+//               to the shutter opens the review module when "Save photos on" saves here (ReviewRouting.swift)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame
+//               and "Loupe 4×" label
 //
 
 import AVKit
@@ -20,7 +31,18 @@ struct CameraScreen: View {
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
     /// Saved between launches (operator request 2026-12-10), as is full screen.
-    @AppStorage("cameraLoupe") private var loupe = false
+    @AppStorage("cameraLoupe") private var savedLoupe = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var scopeFocusSound = false
+    @State private var scopeFocusHaptic = false
+    private var localScopeFocus: ScopeFocusState? {
+        camera.scopeFocus?.owner == .camera ? camera.scopeFocus : nil
+    }
+    private var loupe: Bool {
+        get { localScopeFocus != nil || savedLoupe }
+        nonmutating set { if localScopeFocus == nil { savedLoupe = newValue } }
+    }
+    private var loupeBinding: Binding<Bool> { Binding(get: { loupe }, set: { loupe = $0 }) }
     /// Where this phone's loupe looks (movable, 2026-12-11); saved when a move ends.
     @State private var loupeArea = LoupeArea(text: UserDefaults.standard.string(forKey: CameraScreen.loupeAreaKey) ?? "")
     static let loupeAreaKey = "cameraLoupeArea"
@@ -35,18 +57,37 @@ struct CameraScreen: View {
     @State private var layoutLogToken = 0
     @AppStorage("panelTab") private var panelTab = "Focus"
     @State private var tapPoint: CGPoint?
+    /// "Save photos on" (PhotoDestinationView.swift).
+    @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
+    /// About: version, build and build date (AppVersion.swift).
+    @State private var showAbout = false
+    @ObservedObject private var transfer = PhotoTransferService.shared
     @AppStorage("cameraFullScreen") private var fullScreen = false
+    /// Focus peaking on this phone's screen (per phone, like the grid; not in configurations).
+    @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
-    @State private var volumePreflight: (question: String, command: RemoteCommand)?
+    @State private var volumePreflight: (shownQuestion: LocalizedStringResource, command: RemoteCommand)?
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
+    /// Build 6: the review module, from the photo icon next to the shutter.
+    @State private var showReviewModule = false
+
+    /// Review is allowed on the camera phone when "Save photos on" saves here (Camera phone or Both).
+    private var reviewAllowedHere: Bool {
+        let s = transfer.status.settings
+        return ReviewRouting.reviewAllowed(on: .cameraPhone, savesOnCamera: s.savesOnCamera, savesOnRemote: s.sendsToRemote(.photo))
+    }
 
     var body: some View {
         content
             .diagnosticsProgress()
+            .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
+                                         sound: scopeFocusSound, haptic: scopeFocusHaptic))
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
+                JustTakenCheck.seedIfRequested()
+                camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
-                link.onCommand = { [weak model] command in model?.handle(command, from: "remote") }
+                link.onCommand = { [weak model] command, source in model?.handle(command, from: source ?? "remote") }
                 let remoteLink = link
                 camera.frameSink = { [weak remoteLink] jpeg in remoteLink?.sendFrame(jpeg) }
                 camera.reviewSink = { [weak remoteLink] payload in remoteLink?.sendReview(payload) }
@@ -57,6 +98,7 @@ struct CameraScreen: View {
                         summary: model.diagnosticsSummary(connectedRemote: remoteLink?.connectedPeer))
                 }
                 camera.setExposureAnalysis(exposureWarnings)
+                camera.setScopeFocusCameraArea(loupeArea)
                 camera.setLocalEnhanced(showAdjusted, reason: "camera screen shown")
                 if !camera.screenDark {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
@@ -76,9 +118,14 @@ struct CameraScreen: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { startLoupeScriptIfRequested() }
                 }
                 if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "camera phone, restored") }
+                if peaking { CaptureDiagnostics.mark("peaking on (camera phone, restored at launch)") }
+                updatePeaking()
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
                 camera.start()
+                // Siri/Shortcuts act on this camera while this screen shows (AssistantBridge.swift).
+                AssistantBridge.shared.attachCamera(camera, link: link)
+                AssistantSweep.startIfRequested(phone: "camera phone", prefix: "AC", delay: 6)
                 Task { @MainActor in await model.runExposureProbeIfAsked() }
                 // Diagnostics: -diagAutoExposure YES sets auto exposure at EV 0 (short shutter times) for
                 // capture experiments. These are saved like a user's change, so use it only inside a
@@ -92,6 +139,7 @@ struct CameraScreen: View {
                 }
                 DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
                 DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
+                model.runDarkSelfTestIfRequested()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
                                                          guard let model else { return }
@@ -103,30 +151,58 @@ struct CameraScreen: View {
                 // The link is restarted (not stopped) by the next screen's start(role:),
                 // since onDisappear can fire after the next screen's onAppear.
                 link.onCommand = nil
+                AssistantBridge.shared.detachCamera(camera)
                 link.diagnosticsProvider = nil
                 camera.frameSink = nil
                 camera.reviewSink = nil
                 camera.setStreaming(false)
                 camera.setExposureAnalysis(false)
                 camera.setLocalEnhanced(false, reason: "camera screen closed")
+                camera.peakingRequest.withLock { $0 = nil }
                 camera.stop()
             }
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
-            .onChange(of: loupeArea) { _, _ in
+            .onChange(of: loupeArea) { _, area in
+                camera.focusAid.setLocalLoupe(on: loupe, area: area)
                 HitCheck.schedule(reason: "loupe moved")
             }
             .onChange(of: loupe) { _, on in
+                camera.focusAid.setLocalLoupe(on: on, area: loupeArea)
                 HitCheck.schedule(reason: on ? "loupe on" : "loupe off")
                 tapPoint = nil
                 LoupeLog.toggled(on, area: loupeArea, phone: "camera phone")
+                updatePeaking()
+            }
+            .onChange(of: peaking) { _, on in
+                CaptureDiagnostics.mark("peaking \(on ? "on" : "off") (camera phone\(loupe ? ", loupe" : ""))")
+                updatePeaking()
+            }
+            .onChange(of: loupeArea) { _, area in
+                updatePeaking()
+                camera.setScopeFocusCameraArea(area)
+            }
+            .onChange(of: camera.nightMode) { _, _ in updatePeaking() }
+            .onChange(of: camera.screenDark) { _, _ in updatePeaking() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { camera.stopScopeFocus(source: "camera backgrounded") }
+            }
+            .onChange(of: scopeFocusSound) { _, on in
+                CaptureDiagnostics.mark("focus helper: sound \(on ? "on" : "off") (camera phone)")
+            }
+            .onChange(of: scopeFocusHaptic) { _, on in
+                CaptureDiagnostics.mark("focus helper: haptic \(on ? "on" : "off") (camera phone)")
             }
             .onChange(of: showAdjusted) { _, on in
                 camera.setLocalEnhanced(on, reason: "Enhanced chip, adjustments or phone temperature changed")
             }
             .onChange(of: camera.snapshot) { _, state in
                 link.publish(state)
+            }
+            .onChange(of: camera.setups.configurations.map(\.name)) { _, _ in
+                // Siri learns the configuration names for "Load <name> in justScope".
+                JustScopeShortcuts.updateAppShortcutParameters()
             }
             .onChange(of: link.connectedPeer) { _, peer in
                 camera.setStreaming(peer != nil)
@@ -135,15 +211,15 @@ struct CameraScreen: View {
             .onCameraCaptureEvent { event in
                 if event.phase == .ended {
                     let command = camera.snapshot.shutterCommand(delay: timerSeconds)
-                    if let question = camera.snapshot.preflightQuestion(for: command) {
-                        CaptureDiagnostics.mark("preflight asked (volume button): \(question)")
+                    if let question = camera.snapshot.shownPreflightQuestion(for: command) {
+                        CaptureDiagnostics.mark("preflight asked (volume button): \(question.english)")
                         volumePreflight = (question, command)
                     } else {
                         camera.handle(command)
                     }
                 }
             }
-            .alert(volumePreflight?.question ?? "",
+            .alert(Text(volumePreflight?.shownQuestion ?? ""),
                    isPresented: Binding(get: { volumePreflight != nil }, set: { if !$0 { volumePreflight = nil } })) {
                 Button("Start anyway") {
                     if let command = volumePreflight?.command { camera.handle(command) }
@@ -158,6 +234,15 @@ struct CameraScreen: View {
                 SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode, timer: timerSeconds) {
                     camera.handle(.setups($0))
                 }
+            }
+            .sheet(isPresented: $showPhotoDestination) {
+                PhotoDestinationSheet(from: "camera phone")
+            }
+            .sheet(isPresented: $showAbout) {
+                AboutView(openedFrom: "camera phone")
+            }
+            .fullScreenCover(isPresented: $showReviewModule) {
+                ReviewRootView(device: .cameraPhone, onClose: { showReviewModule = false })
             }
             .onChange(of: link.unreadablePeer) { _, peer in
                 // A remote on another app version: its buttons would seem to do nothing.
@@ -177,9 +262,12 @@ struct CameraScreen: View {
             case .denied:
                 notice("Camera access is off.\nTurn it on in Settings → justScope.")
             case .failed(let text):
-                notice(text)
+                // Already in the phone's language (CameraModel.fail).
+                Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.white).padding()
             case .running:
-                cameraScreen
+                // Boxed (AnyView), like the screen's large parts below: unboxed, the Debug build crashed on every
+                // launch, its main-thread stack used up by the nested view (StackHeadroom.swift, 2026-12-19).
+                AnyView(cameraScreen)
             }
         }
         .preferredColorScheme(.dark)
@@ -316,8 +404,12 @@ struct CameraScreen: View {
     private var cameraScreen: some View {
         let _ = registerProbe()
         VStack(spacing: 0) {
-            if !fullScreen { topBar }
-            ZStack {
+            if !fullScreen {
+                // Nothing else in this column: whatever appears here moves and resizes the photo (the transfer
+                // banner did, final Build 5 device run 2026-12-15). Transfer status is in the strip below the photo.
+                AnyView(topBar)
+            }
+            AnyView(ZStack {
                 ZStack {
                     // While the screen is off the preview is not drawn at all (nobody sees it).
                     if camera.screenDark {
@@ -327,6 +419,10 @@ struct CameraScreen: View {
                     }
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
+                    }
+                    // Inside the loupe's magnification, so the marks enlarge with the picture.
+                    if peaking && !camera.screenDark {
+                        PeakingOverlay(camera: camera).allowsHitTesting(false)
                     }
                     if exposureWarnings, let mask = camera.exposure?.clipMask {
                         ClipMaskView(mask: mask)
@@ -379,7 +475,8 @@ struct CameraScreen: View {
                     PictureStatusRow(state: camera.snapshot,
                                      onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                      onDismissWarning: { camera.handle(.dismissWarning($0)) },
-                                     overPhoto: true)
+                                     overPhoto: true,
+                                     onBrightOff: { camera.handle(.setViewBoost(0)) })
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
@@ -396,7 +493,7 @@ struct CameraScreen: View {
                     .allowsHitTesting(false)
                 }
                 if fullScreen, let status = progressText {
-                    Text(status)
+                    Text(verbatim: status)
                         .font(.caption)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.black.opacity(0.6), in: Capsule())
@@ -419,10 +516,23 @@ struct CameraScreen: View {
                     // magnifier button shows the loupe is on (operator 23:34).
                     let r = LoupeView.pictureRect(in: previewSize)
                     let mapW = LoupeMiniMap.phoneWidth, mapHeight = mapW * 4 / 3
-                    LoupeMiniMap(area: loupeArea)
+                    // A frame round the photo and "Loupe 4×" over the box: the enlarged picture was taken for the
+                    // whole one (on-scope test 2026-12-25).
+                    LoupeFrame()
+                        .frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY)
+                    LoupeMiniMap(area: loupeArea, phone: "camera phone")
                         .position(x: r.minX + 6 + mapW / 2,
                                   y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapHeight / 2)
                         .allowsHitTesting(false)
+                    // Focus aid (build 5): sharpness of the loupe's area, best so far; tap to start the best again.
+                    if let reading = camera.focusReading {
+                        FocusAidBadge(reading: reading) { camera.handle(.resetFocusBest) }
+                            .padding(.trailing, 8)
+                            .padding(.bottom, (fullScreen ? 96 : 8) + 34)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            .photoOverlay("focus aid", userOpened: true)
+                    }
                 }
                 if let n = camera.countdown {
                     Text("\(n)")
@@ -434,7 +544,8 @@ struct CameraScreen: View {
                 // Messages: in the strip below the photo; over it only in full screen, small, at the top
                 // edge, for the message's 2 s (operator 23:34).
                 if fullScreen, let message = camera.message {
-                    Text(message)
+                    // Already in the phone's language (CameraModel.show).
+                    Text(verbatim: message)
                         .font(.caption)
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -449,7 +560,7 @@ struct CameraScreen: View {
                 if fullScreen {
                     VStack {
                         Spacer()
-                        FullScreenControls(state: camera.snapshot, loupe: $loupe,
+                        FullScreenControls(state: camera.snapshot, loupe: loupeBinding, peaking: $peaking,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false },
                                            onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) })
@@ -457,19 +568,39 @@ struct CameraScreen: View {
                     }
                 }
             }
+            // Two fingers zoom, three focus (PinchGestures.swift); outside the loupe's scale, over the whole picture area.
+            .background(PinchControls(phone: "camera phone", current: { camera.snapshot }, send: { camera.handle($0) }))
             // The preview's place on screen, measured outside the loupe's 4× scale (measured inside it,
             // the place moved with the loupe's aim and went negative: device suite 2026-12-12 00:30).
             .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { previewOrigin = $0 }
+            // The scope focus helper's strip lies over the bottom of the photo, like the focus aid's reading: as a row
+            // of its own it shrank and moved the photo whenever the helper started (device suite 2026-12-16, iPad
+            // remote 628x838 -> 606x808; the layout check fails a photo that moves).
+            .overlay(alignment: .bottom) {
+                if let localScopeFocus {
+                    ScopeFocusStrip(state: localScopeFocus,
+                                    done: fullScreen || panelTab != "Focus" ? { camera.handle(.setScopeFocus(false)) } : nil)
+                        .background(.black.opacity(0.6))
+                        .padding(.bottom, fullScreen ? 96 : 0)
+                        .photoOverlay("focus helper", userOpened: true)
+                }
+            })
             if !fullScreen {
                 // Status, warnings, the Enhanced button and messages: below the photo, never on it.
-                PhotoInfoStrip(state: camera.snapshot,
+                AnyView(PhotoInfoStrip(state: camera.snapshot,
                                onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
                                onDismissWarning: { camera.handle(.dismissWarning($0)) },
-                               text: camera.message ?? progressText)
-                ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds)
+                               onBrightOff: { camera.handle(.setViewBoost(0)) },
+                               text: camera.message ?? progressText,
+                               transfer: transfer.stripLine,
+                               onTransfer: { showPhotoDestination = true }))
+                AnyView(ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
+                             onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
+                             scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
+                    .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
                     .padding(.horizontal)
                     .padding(.bottom)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 })
             }
         }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) {
@@ -541,7 +672,9 @@ struct CameraScreen: View {
                 topBarRow(withSetups: false)
                 HStack(spacing: 8) {
                     SetupsButton(state: camera.snapshot.setups, maxWidth: 250, timer: timerSeconds,
-                                 action: ControlProbe.action("Setups") { showSetups = true })
+                                 action: ControlProbe.action("Setups") { showSetups = true },
+                                 load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
+                        .equatable()
                     linkIcon
                 }
                 .padding(.horizontal)
@@ -561,15 +694,20 @@ struct CameraScreen: View {
     }
 
     private func topBarRow(withSetups: Bool) -> some View {
-        HStack(spacing: 8) {
-            badge("AF", on: camera.isFocusLocked)
+        // The deepest point of the screen's drawing where it crashed (Debug build, 2026-12-19).
+        let _ = StackHeadroom.note("camera top bar")
+        return HStack(spacing: 8) {
+            // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself.
+            badge(camera.isFocusLocked ? "MF" : "AF", on: camera.isFocusLocked)
             badge(camera.isManualExposure ? "M" : "AE", on: camera.isManualExposure || camera.isExposureLocked)
             badge("WB", on: camera.whiteBalance != .auto)
             if withSetups { linkIcon }
             Spacer(minLength: 4)
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
-                             action: ControlProbe.action("Setups") { showSetups = true })
+                             action: ControlProbe.action("Setups") { showSetups = true },
+                             load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
+                    .equatable()
                     .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }
@@ -578,19 +716,36 @@ struct CameraScreen: View {
                 Image(systemName: loupe ? "plus.magnifyingglass" : "magnifyingglass")
             }
             .buttonStyle(.bordered)
-            .tint(loupe ? .yellow : nil)
+            .nightAwareTint(loupe ? .yellow : nil)
             .accessibilityLabel("Loupe")
             .accessibilityIdentifier("loupe")
             .hitCheckTarget("Loupe")
+            // The focus helper holds the loupe on while it runs.
+            .disabled(localScopeFocus != nil)
             // Made here, outside the menu, so the controls test finds them without opening it.
             // Night mode: one setting for both phones, held by the camera phone.
             let night = ControlProbe.binding("Night mode", Binding(get: { camera.nightMode },
                                                                    set: { camera.handle(.setNightMode($0)) }))
             let screenOff = ControlProbe.action("Screen off") { camera.handle(.setScreenDark(true)) }
+            let bright = ControlProbe.binding("Bright view", Binding(get: { camera.viewBoost },
+                                                                     set: { camera.handle(.setViewBoost($0)) }))
+            let powerSaver = ControlProbe.binding("Field power saver", Binding(get: { camera.fieldPowerSaver },
+                                                                              set: { camera.handle(.setFieldPowerSaver($0)) }))
+            let powerThreshold = Binding(get: { camera.fieldPowerThreshold }, set: { camera.handle(.setFieldPowerThreshold($0)) })
+            // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
+            // (StableMenu.swift, 2026-12-19).
+            StableMenu(key: "\(showGrid) \(exposureWarnings) \(camera.nightMode) \(camera.viewBoost) \(camera.fieldPowerSaver) \(camera.fieldPowerThreshold) \(transfer.status.settings.destination.rawValue)") {
             Menu {
+                Button("About justScope", systemImage: "info.circle") { showAbout = true }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Exposure warnings", isOn: $exposureWarnings)
                 Toggle("Night mode (red)", isOn: night)
+                Toggle("Field power saver", isOn: powerSaver)
+                FieldPowerThresholdPicker(percent: powerThreshold)
+                if !camera.fieldPowerSaver { BrightViewPicker(stops: bright) }
+                Button("Save photos on: \(transfer.status.settings.destination.rawValue)", systemImage: "square.and.arrow.down.on.square") {
+                    showPhotoDestination = true
+                }
                 Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
@@ -602,6 +757,8 @@ struct CameraScreen: View {
             }
             .accessibilityIdentifier("menu")
             .hitCheckTarget("Menu")
+            }
+            .stable()
         }
         .padding(.horizontal)
     }
@@ -622,6 +779,15 @@ struct CameraScreen: View {
 
     /// Loupe drag: the magnified picture follows the finger. On screen the picture is 4× its
     /// fitted size, so a drag across the fitted width moves the area a quarter of the frame.
+    /// What the camera model should peak: nothing (off, or the screen is off), the whole picture, or the
+    /// loupe's area at full resolution; with a dark rim in night mode.
+    private func updatePeaking() {
+        let request = peaking && !camera.screenDark
+            ? CameraModel.PeakingRequest(crop: loupe ? loupeArea.pictureRect : nil, rim: camera.nightMode)
+            : nil
+        camera.peakingRequest.withLock { $0 = request }
+    }
+
     private func moveLoupe(by delta: CGSize) {
         let r = LoupeView.pictureRect(in: previewSize)
         guard r.width > 0, r.height > 0 else { return }
@@ -685,16 +851,18 @@ struct CameraScreen: View {
     /// Whether this phone's live view is showing the adjusted picture.
     private var showAdjusted: Bool {
         // Not while the screen is off: nobody sees it, and it is the biggest power user.
-        camera.viewEnhanced && !camera.picture.isNeutral && !camera.viewEnhancementPaused && !camera.screenDark
+        // Bright view (build 5) needs the drawn live view too, even with Original chosen.
+        (camera.viewEnhanced && !camera.picture.isNeutral || camera.viewBoost > 0)
+            && !camera.viewEnhancementPaused && !camera.screenDark && !camera.fieldPowerSaver
     }
 
+    /// In the phone's language: it shares the strip with the messages, which are text already.
     private var progressText: String? {
-        if camera.isWaitingForSteady { return "Waiting until steady…" }
-        if let text = camera.snapshot.frameProgressText { return text }
-        return nil
+        if camera.isWaitingForSteady { return String(localized: "Waiting until steady…") }
+        return camera.snapshot.frameProgressText?.shown
     }
 
-    private func badge(_ text: String, on: Bool) -> some View {
+    private func badge(_ text: LocalizedStringResource, on: Bool) -> some View {
         Text(text)
             .font(.caption.bold())
             .lineLimit(1)
@@ -704,7 +872,7 @@ struct CameraScreen: View {
             .background(on ? Color.yellow : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
     }
 
-    private func notice(_ text: String) -> some View {
+    private func notice(_ text: LocalizedStringResource) -> some View {
         Text(text)
             .multilineTextAlignment(.center)
             .foregroundStyle(.white)

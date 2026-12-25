@@ -14,6 +14,10 @@
 #              Usage: check-shutter-logs.py CAMERA_LOG [REMOTE_LOG] [--since 2026-12-11T19:00:00Z]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): fast-single-8-precapture
+#               (pre-capture 1 s: every press taken, each live frame saved once)
+# Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): any step read back within
+#               400 ms of an unasked lens move is a problem
 import json
 import re
 import sys
@@ -39,6 +43,7 @@ SAVED = re.compile(r"^photos saved: (\d+) item\(s\), (\d+) with RAW")
 TAKEN_WITH = re.compile(r"^shot \d+ \(\w+\) taken with picture (.*)$")
 ADJUSTING = re.compile(r"^adjusting \d+ photo\(s\) with picture (.*)$")
 SENSOR = re.compile(r"^capture (\d+) taken by the sensor")
+PRE = re.compile(r"^pre-capture: (\d+) frames from the last")
 RATE = re.compile(r"fast shutter (\S+): (\d+) presses in ([\d.]+) s \(([\d.]+) presses/s\)")
 
 
@@ -97,6 +102,20 @@ def check(name, w, problems, report, later=()):
         want("photos saved", 8, sum(int(m.group(1)) for m in saved))
         want("captures given up", 0, len(given_up))
         report.append(f"{name}: {len(speed)} of {len(pressed)} Single photos taken with speed priority (another capture in flight)")
+    elif name.endswith("fast-single-8-precapture"):
+        # Camera launched with -preCaptureSeconds 1 (build 5, Astro device run 2026-12-14: 7 of 8 refused with
+        # "9 photos still being saved"). Every press taken; each live frame saved once, so the frames saved fit the
+        # span of the presses plus 1 s at 10 a second (the old behaviour saved ~9 per press, ~72).
+        pre = [PRE.match(x) for x in ev if PRE.match(x)]
+        frames = sum(int(m.group(1)) for m in pre)
+        want("shutter pressed", 8, len(pressed))
+        want("presses refused", 0, len(ignored) - len(duplicates))
+        want("single photos saved", 8, len([x for x in saves if x.startswith("save done: single")]))
+        if not 5 <= frames <= 18:
+            problems.append(f"{name}: pre-capture frames saved: expected 5–18 (each once), got {frames} in {len(pre)} presses")
+        if len(pre) > 1 and not any("already saved with the previous press" in x for x in ev):
+            problems.append(f"{name}: no press noted frames already saved with the previous one")
+        report.append(f"{name}: {frames} pre-capture frames in {len(pre)} press(es), {len(speed)} with speed priority")
     elif name.endswith("fast-single-8-give-up"):
         # Camera launched with -diagGiveUpCapture 3: that capture is given up at once, the rest saved.
         want("shutter pressed", 8, len(pressed))
@@ -149,6 +168,13 @@ def main():
     problems, report = [], []
     added = 0
     for name, w in windows(cam).items():
+        # Any step: a readback within 400 ms of the lens moving on its own caught it moving (final Build 5 device
+        # run 2026-12-15, C29-tap-loupe-focus-and-expo: an autofocus scan ran 1.4 s after "locked").
+        rb = next((i for i, e in enumerate(w) if e["event"].startswith(f"controls test step {name} readback")), None)
+        if rb is not None:
+            moved = [e for e in w[:rb] if "focus: lens moved while locked" in e["event"]]
+            if moved and w[rb].get("ms", 0) - moved[-1].get("ms", 0) < 400:
+                problems.append(f"{name}: read back while the lens was still moving (last move {w[rb].get('ms', 0) - moved[-1].get('ms', 0)} ms before)")
         if "-fast-" in name or name.endswith("repeat-3-with-timelapse"):
             later = []
             if w:
@@ -164,8 +190,8 @@ def main():
     remote_ignored = [e["event"] for e in remote if e["event"].startswith("shutter press ignored")]
     if remote_ignored:
         report.append(f"remote shutter presses ignored while waiting for the camera: {len(remote_ignored)}")
-    results = [e["event"] for e in cam + remote if "): step " in e.get("event", "") and ("PASS" in e["event"] or "FAIL" in e["event"])]
-    test_fails = [x for x in results if " FAIL" in x and "-fast-" in x or (" FAIL" in x and "repeat-3" in x)]
+    failed_step = re.compile(r"^controls test \((?:remote|camera phone)\): step \S+ FAIL\b")
+    test_fails = [e["event"] for e in cam + remote if failed_step.match(e.get("event", ""))]
     print(f"fast shutter: {len(problems)} log problem(s), {len(test_fails)} test step FAIL(s); photos added to Photos: {added}")
     for line in report + problems + test_fails:
         print(line)

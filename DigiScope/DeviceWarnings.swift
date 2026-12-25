@@ -9,6 +9,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): very dark picture and slow live picture notes
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): no start question when the shutter stops a long stack
 //
 
 import AVFoundation
@@ -30,32 +31,39 @@ struct DeviceWarning: Codable, Equatable, Identifiable {
     var dismissible: Bool
     /// What the user can do about it, shown when the warning is tapped.
     var tips: [String]? = nil
+    /// `text` in English for the log. `text` and `tips` are in the camera phone's language (Build 7: they travel
+    /// to the remote as text, so a remote on an older build still reads them). Nil from an older camera phone.
+    var englishText: String? = nil
+
+    /// The text for the log: English when known.
+    var logText: String { englishText ?? text }
 
     /// Kinds that make a long capture (video, stack, repeat) ask before starting when red.
     static let preflightKinds: Set<String> = ["thermal", "battery", "storage"]
 
     /// Amber from 30% (operator request 2026-12-10: a battery warning with suggestions to slow
     /// the drain, early enough for them to help), red below 10%. Nil while charging or above 30%.
-    static func battery(id: String, label: String, level: Float, charging: Bool, tips: [String]) -> DeviceWarning? {
+    static func battery(id: String, label: LocalizedStringResource, level: Float, charging: Bool,
+                        tips: [LocalizedStringResource]) -> DeviceWarning? {
         guard level >= 0, !charging else { return nil }
         let percent = Int((level * 100).rounded())
         if percent < 10 {
-            return DeviceWarning(id: id, level: .red, text: "\(label) \(percent)% – charge soon. Tap for tips",
+            return DeviceWarning(id: id, level: .red, shown: "\(label) \(percent)% – charge soon. Tap for tips",
                                  symbol: "battery.0percent", dismissible: false, tips: tips)
         } else if percent < 30 {
-            return DeviceWarning(id: id, level: .amber, text: "\(label) \(percent)% – tap for tips to save power",
+            return DeviceWarning(id: id, level: .amber, shown: "\(label) \(percent)% – tap for tips to save power",
                                  symbol: "battery.25percent", dismissible: false, tips: tips)
         }
         return nil
     }
 
-    private static var lowPowerTip: [String] {
+    private static var lowPowerTip: [LocalizedStringResource] {
         ProcessInfo.processInfo.isLowPowerModeEnabled ? [] : ["Turn on Low Power Mode (Settings → Battery)."]
     }
 
     /// Camera phone, most power first (iPhone 12 load tests 2026-12-10: Enhanced view ≈ 35% of a
     /// processor core, live picture to the remote ≈ 10–25%, camera alone 2–7%).
-    static var cameraBatteryTips: [String] {
+    static var cameraBatteryTips: [LocalizedStringResource] {
         ["Set the view to Original – the Enhanced view uses the most power. Photos keep their adjustments.",
          "Lock the remote phone while you wait – sending it the live picture uses power."]
         + lowPowerTip
@@ -64,12 +72,22 @@ struct DeviceWarning: Codable, Equatable, Identifiable {
     }
 
     /// Remote phone (its own battery).
-    static var remoteBatteryTips: [String] {
+    static var remoteBatteryTips: [LocalizedStringResource] {
         ["Turn the screen brightness down.",
          "Lock this phone while you wait – the camera phone keeps working on its own."]
         + lowPowerTip
         + ["Set this phone's picture to Original – that also saves the camera phone's battery.",
            "For long sessions, plug in a power bank."]
+    }
+}
+
+extension DeviceWarning {
+    /// A warning in this phone's language, with its English text for the log. (A literal given as `text:` would
+    /// pick the memberwise String initializer and not be translatable; hence the label `shown:`.)
+    init(id: String, level: WarningLevel, shown text: LocalizedStringResource, symbol: String, dismissible: Bool,
+         tips: [LocalizedStringResource]? = nil) {
+        self.init(id: id, level: level, text: text.shown, symbol: symbol, dismissible: dismissible,
+                  tips: tips?.map(\.shown), englishText: text.english)
     }
 }
 
@@ -104,13 +122,13 @@ final class OwnBatteryMonitor: ObservableObject {
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
         let charging = CaptureDiagnostics.fakeBattery == nil
             && (device.batteryState == .charging || device.batteryState == .full)
-        let next = DeviceWarning.battery(id: "remoteBattery", label: "This phone's battery", level: level,
+        let next = DeviceWarning.battery(id: "remoteBattery", label: LocalizedStringResource("This phone's battery", comment: "Battery warning on the remote: its own battery"), level: level,
                                          charging: charging, tips: DeviceWarning.remoteBatteryTips)
         guard next != warning else { return }
         if let next {
-            CaptureDiagnostics.mark("warning \(next.level.rawValue): \(next.text)")
+            CaptureDiagnostics.mark("warning \(next.level.rawValue): \(next.logText)")
         } else if let old = warning {
-            CaptureDiagnostics.mark("warning cleared: \(old.text)")
+            CaptureDiagnostics.mark("warning cleared: \(old.logText)")
         }
         warning = next
     }
@@ -119,21 +137,40 @@ final class OwnBatteryMonitor: ObservableObject {
 extension RemoteState {
     /// The question to ask before `command` starts a video, a stack or a Repeat run while the
     /// camera phone has a red thermal, battery or storage warning; nil if it can go ahead.
+    /// In English: the log and the assistants (Siri phrases are not translated yet) use it.
     func preflightQuestion(for command: RemoteCommand) -> String? {
+        switch preflightKind(for: command) {
+        case nil: return nil
+        case "thermal": return "Phone too hot – start anyway?"
+        case "battery": return "Battery very low – start anyway?"
+        default: return "Almost no storage left – start anyway?"
+        }
+    }
+
+    /// The same question on screen, in the phone's language.
+    func shownPreflightQuestion(for command: RemoteCommand) -> LocalizedStringResource? {
+        switch preflightKind(for: command) {
+        case nil: return nil
+        case "thermal": return LocalizedStringResource("Phone too hot – start anyway?", comment: "Asked before a video, stack or Repeat run")
+        case "battery": return LocalizedStringResource("Battery very low – start anyway?", comment: "Asked before a video, stack or Repeat run")
+        default: return LocalizedStringResource("Almost no storage left – start anyway?", comment: "Asked before a video, stack or Repeat run")
+        }
+    }
+
+    /// The red warning that makes `command` ask first ("thermal", "battery", "storage"), or nil.
+    private func preflightKind(for command: RemoteCommand) -> String? {
         let starts: Bool
         switch command {
         case .record(let start, _), .repeatRun(let start, _): starts = start
-        case .shutter: starts = captureMode == .stack
+        // A press during a long stack stops it (build 5): never ask "start anyway?" then, or a "no"
+        // would leave the stack running on a hot, flat or full phone.
+        case .shutter: starts = (captureMode == .stack && isLongStacking != true) || captureMode == .lucky
         default: starts = false
         }
         guard starts,
               let blocking = warnings.first(where: { $0.level == .red && DeviceWarning.preflightKinds.contains($0.id) })
         else { return nil }
-        switch blocking.id {
-        case "thermal": return "Phone too hot – start anyway?"
-        case "battery": return "Battery very low – start anyway?"
-        default: return "Almost no storage left – start anyway?"
-        }
+        return blocking.id
     }
 }
 
@@ -143,6 +180,7 @@ extension RemoteState {
 final class DeviceWarningMonitor {
     private let log = Logger(subsystem: "DigiScope", category: "warnings")
     private let onChange: ([DeviceWarning]) -> Void
+    private let onUnpluggedBattery: (Int?) -> Void
     private var current: [String: DeviceWarning] = [:]
     private var observers: [NSObjectProtocol] = []
     private var storageTimer: Timer?
@@ -150,8 +188,9 @@ final class DeviceWarningMonitor {
     /// Display order: red before amber, then by kind.
     private static let order = ["camera", "save", "thermal", "battery", "storage", "videoFrames", "dark", "slowView"]
 
-    init(onChange: @escaping ([DeviceWarning]) -> Void) {
+    init(onChange: @escaping ([DeviceWarning]) -> Void, onUnpluggedBattery: @escaping (Int?) -> Void) {
         self.onChange = onChange
+        self.onUnpluggedBattery = onUnpluggedBattery
     }
 
     func start() {
@@ -188,12 +227,12 @@ final class DeviceWarningMonitor {
         switch state {
         case .critical:
             set(DeviceWarning(id: "thermal", level: .red,
-                              text: "Phone too hot – camera may stop. Enhanced view off; photos still enhanced",
+                              shown: "Phone too hot – camera may stop. Enhanced view off; photos still enhanced",
                               symbol: "thermometer.sun.fill", dismissible: false))
         case .serious:
             // CameraModel.pausesViewEnhancement: the live views show the original while hot.
             set(DeviceWarning(id: "thermal", level: .amber,
-                              text: "Phone hot – Enhanced view off to cool it; photos still enhanced",
+                              shown: "Phone hot – Enhanced view off to cool it; photos still enhanced",
                               symbol: "thermometer.sun", dismissible: false))
         default:
             clear("thermal")
@@ -205,8 +244,9 @@ final class DeviceWarningMonitor {
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
         let charging = CaptureDiagnostics.fakeBattery == nil
             && (device.batteryState == .charging || device.batteryState == .full)
+        onUnpluggedBattery(level >= 0 && !charging ? Int((level * 100).rounded()) : nil)
         // "Camera phone" so the remote, which also watches its own battery, can tell them apart.
-        if let warning = DeviceWarning.battery(id: "battery", label: "Camera phone battery", level: level,
+        if let warning = DeviceWarning.battery(id: "battery", label: LocalizedStringResource("Camera phone battery", comment: "Battery warning: the camera phone's battery"), level: level,
                                                charging: charging, tips: DeviceWarning.cameraBatteryTips) {
             set(warning)
         } else {
@@ -230,10 +270,10 @@ final class DeviceWarningMonitor {
         }
         let free = Self.size(bytes)
         if bytes < 500_000_000 {
-            set(DeviceWarning(id: "storage", level: .red, text: "Storage almost full (\(free) free)",
+            set(DeviceWarning(id: "storage", level: .red, shown: "Storage almost full (\(free) free)",
                               symbol: "externaldrive.fill.badge.exclamationmark", dismissible: false))
         } else if bytes < 2_000_000_000 {
-            set(DeviceWarning(id: "storage", level: .amber, text: "Storage low (\(free) free)",
+            set(DeviceWarning(id: "storage", level: .amber, shown: "Storage low (\(free) free)",
                               symbol: "externaldrive.badge.exclamationmark", dismissible: false))
         } else {
             clear("storage")
@@ -243,9 +283,9 @@ final class DeviceWarningMonitor {
     // MARK: Events
 
     /// A photo, video or timelapse could not be saved. Stays until dismissed.
-    func saveFailed(_ text: String) {
-        log.error("\(text, privacy: .public)")
-        set(DeviceWarning(id: "save", level: .red, text: text,
+    func saveFailed(_ text: LocalizedStringResource) {
+        log.error("\(text.english, privacy: .public)")
+        set(DeviceWarning(id: "save", level: .red, shown: text,
                           symbol: "exclamationmark.triangle.fill", dismissible: true))
     }
 
@@ -255,14 +295,14 @@ final class DeviceWarningMonitor {
             clear("camera")
             return
         }
-        set(DeviceWarning(id: "camera", level: .red, text: "Camera paused: \(Self.plain(reason))",
+        set(DeviceWarning(id: "camera", level: .red, shown: "Camera paused: \(Self.plain(reason))",
                           symbol: "video.slash.fill", dismissible: false))
     }
 
     /// After a recording: frames left out because the phone was busy.
     func videoSkipped(_ frames: Int) {
         guard frames > 2 else { return }
-        set(DeviceWarning(id: "videoFrames", level: .amber, text: "Video skipped \(frames) frames – phone busy",
+        set(DeviceWarning(id: "videoFrames", level: .amber, shown: "Video skipped \(frames) frames – phone busy",
                           symbol: "film", dismissible: true))
     }
 
@@ -273,7 +313,9 @@ final class DeviceWarningMonitor {
     // check covers what the meter can't see (a negative EV in auto). Dismissed, it stays away until
     // neither applies.
     private var meterNote: (stops: Int, locked: Bool)?
-    private var darkCause: String?
+    private var darkCause: LocalizedStringResource?
+    /// The cause in English, to tell a change of cause from the same cause again.
+    private var darkCauseKey: String?
     private var darkCauseSince = Date.distantPast
     private var darkDismissed = false
     /// The very-dark text waits this long before it shows, so the meter check (once a second, 2 s to decide)
@@ -282,8 +324,10 @@ final class DeviceWarningMonitor {
     static let darkNoteDelay = 3.0
 
     /// The live picture is very dark and a setting explains it ("EV −3, exposure locked"); nil: not.
-    func pictureDark(_ cause: String?) {
-        if cause != darkCause { darkCauseSince = Date() }
+    func pictureDark(_ cause: LocalizedStringResource?) {
+        let key = cause?.english
+        if key != darkCauseKey { darkCauseSince = Date() }
+        darkCauseKey = key
         darkCause = cause
         updateDarkNote()
         if cause != nil {
@@ -310,15 +354,16 @@ final class DeviceWarningMonitor {
         }
         guard !darkDismissed else { return }
         if let meter = meterNote {
-            let what = meter.locked ? "Locked exposure" : "Manual exposure"
-            set(DeviceWarning(id: "dark", level: .amber, text: "\(what) is \(meter.stops) stops darker than the meter",
+            let text: LocalizedStringResource = meter.locked ? "Locked exposure is \(meter.stops) stops darker than the meter"
+                : "Manual exposure is \(meter.stops) stops darker than the meter"
+            set(DeviceWarning(id: "dark", level: .amber, shown: text,
                               symbol: "sun.min", dismissible: true,
                               tips: ["For a brighter picture, tap Auto on the Expo tab.",
                                      meter.locked ? "The exposure was locked in brighter light."
                                                   : "A shutter and ISO set for daylight are far too dark at dusk or at night.",
                                      "If you want it dark on purpose, dismiss this."]))
         } else if let cause = darkCause, Date().timeIntervalSince(darkCauseSince) >= Self.darkNoteDelay {
-            set(DeviceWarning(id: "dark", level: .amber, text: "Picture very dark – \(cause)",
+            set(DeviceWarning(id: "dark", level: .amber, shown: "Picture very dark – \(cause)",
                               symbol: "moon.haze", dismissible: true,
                               tips: ["Set EV back towards 0 (Expo).", "Tap Auto in Expo to let the camera expose again.",
                                      "With manual exposure, use a longer shutter or a higher ISO.",
@@ -328,12 +373,12 @@ final class DeviceWarningMonitor {
 
     /// The live picture updates slowly: a long shutter (1/4 s or longer) or a low frame rate; nil clears.
     /// Amber, compact (lead addition 2026-12-11 18:17: a 1 s shutter smeared the live picture unexplained).
-    func liveViewSlow(_ text: String?) {
+    func liveViewSlow(_ text: LocalizedStringResource?) {
         guard let text else {
             clear("slowView")
             return
         }
-        set(DeviceWarning(id: "slowView", level: .amber, text: text, symbol: "tortoise", dismissible: true,
+        set(DeviceWarning(id: "slowView", level: .amber, shown: text, symbol: "tortoise", dismissible: true,
                           tips: ["Each live frame waits for the shutter: a shorter shutter (Expo) makes it smooth again.",
                                  "Photos are not affected by this."]))
     }
@@ -349,13 +394,13 @@ final class DeviceWarningMonitor {
     private func set(_ warning: DeviceWarning) {
         guard current[warning.id] != warning else { return }
         current[warning.id] = warning
-        CaptureDiagnostics.mark("warning \(warning.level.rawValue): \(warning.text)")
+        CaptureDiagnostics.mark("warning \(warning.level.rawValue): \(warning.logText)")
         publish()
     }
 
     private func clear(_ id: String) {
         guard let old = current.removeValue(forKey: id) else { return }
-        CaptureDiagnostics.mark("warning cleared: \(old.text)")
+        CaptureDiagnostics.mark("warning cleared: \(old.logText)")
         publish()
     }
 
@@ -367,19 +412,19 @@ final class DeviceWarningMonitor {
         onChange(list)
     }
 
+    /// "1.5 GB", "800 MB": in the phone's number format and units.
     private static func size(_ bytes: Int64) -> String {
-        bytes >= 1_000_000_000
-            ? String(format: "%.1f GB", Double(bytes) / 1_000_000_000)
-            : "\(bytes / 1_000_000) MB"
+        bytes.formatted(.byteCount(style: .file))
     }
 
-    private static func plain(_ reason: AVCaptureSession.InterruptionReason) -> String {
+    private static func plain(_ reason: AVCaptureSession.InterruptionReason) -> LocalizedStringResource {
         switch reason {
-        case .videoDeviceNotAvailableInBackground: return "app in the background"
-        case .audioDeviceInUseByAnotherClient, .videoDeviceInUseByAnotherClient: return "another app is using the camera"
-        case .videoDeviceNotAvailableWithMultipleForegroundApps: return "another app is on screen too"
-        case .videoDeviceNotAvailableDueToSystemPressure: return "phone too hot"
-        @unknown default: return "by iOS"
+        case .videoDeviceNotAvailableInBackground: return LocalizedStringResource("app in the background", comment: "Why the camera paused")
+        case .audioDeviceInUseByAnotherClient, .videoDeviceInUseByAnotherClient:
+            return LocalizedStringResource("another app is using the camera", comment: "Why the camera paused")
+        case .videoDeviceNotAvailableWithMultipleForegroundApps: return LocalizedStringResource("another app is on screen too", comment: "Why the camera paused")
+        case .videoDeviceNotAvailableDueToSystemPressure: return LocalizedStringResource("phone too hot", comment: "Why the camera paused")
+        @unknown default: return LocalizedStringResource("by iOS", comment: "Why the camera paused: iOS paused it, no reason given")
         }
     }
 }

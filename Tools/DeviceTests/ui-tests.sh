@@ -48,17 +48,43 @@ say "build UI tests"
 xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
   -derivedDataPath "$UIDD" build-for-testing > "$OUT/ui-build.txt" 2>&1 || { result ui-tests FAIL "UI test build failed ($OUT/ui-build.txt)"; exit 1; }
 
+# Devices whose UI automation would not start in this run (their later tests are reported, not run).
+typeset -A NO_AUTOMATION
+
+# run_uitest <device> <name> <bundle> <test id> [env assignments…]: one xcodebuild run into ui-<name>.txt and
+# <bundle>.xcresult (a retry gets its own bundle: xcodebuild refuses an existing one).
+run_uitest() {
+  local dev=$1 name=$2 bundle=$3 test=$4; shift 4
+  env TEST_RUNNER_UISIM_SEED="${UISIM_SEED:-20261211}" TEST_RUNNER_UISIM_MINUTES="${UISIM_MINUTES:-5}" "$@" \
+    xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
+    -derivedDataPath "$UIDD" -resultBundlePath "$OUT/$bundle.xcresult" test-without-building \
+    -only-testing:"DigiScopeUITests/$test" > "$OUT/ui-$name.txt" 2>&1
+}
+
 # uitest <device> <name> <test id> [env assignments…]
 uitest() {
   local dev=$1 name=$2 test=$3; shift 3
   local since rc
+  if [[ -n ${NO_AUTOMATION[$dev]} ]]; then
+    result "ui-$name" FAIL "not run: UI automation would not start on this device earlier in this run (${NO_AUTOMATION[$dev]})"
+    return 1
+  fi
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   say "UI test $name"
-  env TEST_RUNNER_UISIM_SEED="${UISIM_SEED:-20261211}" TEST_RUNNER_UISIM_MINUTES="${UISIM_MINUTES:-5}" "$@" \
-    xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
-    -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-$name.xcresult" test-without-building \
-    -only-testing:"DigiScopeUITests/$test" > "$OUT/ui-$name.txt" 2>&1
+  run_uitest "$dev" "$name" "ui-$name" "$test" "$@"
   rc=$?
+  # "Timed out while enabling automation mode" (2026-12-17: all five camera tests, then the loupe test passed): iOS
+  # was waiting, locked or for its passcode, before allowing automation. Wake the device with the app and try once more.
+  if grep -q "enabling automation mode" "$OUT/ui-$name.txt"; then
+    say "UI automation did not start on $name; opening the app and trying once more"
+    # Not launch(): a locked device refuses the launch, and that must not end the other device's tests.
+    xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES \
+      -isRemoteMode $([[ $dev == "$R" ]] && echo YES || echo NO) >/dev/null 2>&1 || say "the app did not open on $name"
+    sleep 15
+    since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    run_uitest "$dev" "$name" "ui-$name-retry" "$test" "$@"
+    rc=$?
+  fi
   if [[ $test == FramingEditTests/testConnectedRemoteFramingEdit ]]; then
     launch "$dev" "$name" -isRemoteMode YES
     if [[ $rc -eq 0 ]] &&
@@ -71,8 +97,11 @@ uitest() {
     return 1
   fi
   if grep -q "enabling automation mode" "$OUT/ui-$name.txt"; then
-    result "ui-$name" FAIL "UI automation is off on the device (Settings → Developer → Enable UI Automation)"
-    return
+    local lock
+    lock=$(xcrun devicectl device info lockState --device "$dev" 2>&1 | grep -o "passcodeRequired: [a-z]*")
+    NO_AUTOMATION[$dev]="timed out enabling automation mode twice; device ${lock:-lock state unknown}; needs Auto-Lock Never and no passcode, or Settings → Developer → Enable UI Automation"
+    result "ui-$name" FAIL "UI automation would not start: ${NO_AUTOMATION[$dev]} ($OUT/ui-$name.txt)"
+    return 1
   fi
   local fails steps summary
   steps=$(grep -c "^UISIM .* \(PASS\|FAIL\) –" "$OUT/ui-$name.txt")
@@ -87,6 +116,12 @@ uitest() {
   python3 -I "$HERE/check-controls-logs.py" "$OUT/ui-$name-camera.jsonl" "$OUT/ui-$name-remote.jsonl" --since "$since" \
     --expect-quiet "${quiet:-none}" > "$OUT/ui-$name-check.txt"
   local logrc=$?
+  # Tests without bridge steps (LoupeHit checks the screen only) have nothing to line up in the logs: their own
+  # UISIM lines decide (2026-12-17: LoupeHit passed 105 of 105 and was reported FAIL for "0 steps seen").
+  if ! tr -d '\r' < "$OUT/ui-$name.txt" | grep -qE "^UISIM [^ ]+ U[CR][0-9]+ "; then
+    logrc=0
+    echo "log cross-check not applicable: the test has no bridge steps" > "$OUT/ui-$name-check.txt"
+  fi
   if [[ $rc -eq 0 && -z $fails && $logrc -eq 0 && $steps -gt 0 ]]; then
     result "ui-$name" PASS "$steps steps; ${summary#*SUMMARY }; $(head -1 "$OUT/ui-$name-check.txt")"
   else

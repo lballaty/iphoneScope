@@ -1,0 +1,228 @@
+//
+// File: DigiScopeUITests/ReviewModuleTests.swift
+// Description: Simulator UI tests of the review and editing module (DigiScope/Review/), opened with
+//              -diagReviewModule YES on a disposable simulator holding the synthetic photos from
+//              Tools/ReviewMeasurements/MakeTestPhotos (photo 1, the newest, carries a setup record and GPS).
+//              Run by Tools/ReviewMeasurements/review-ui-simulator.sh, which creates the simulators, grants
+//              Photos access, adds the photos and deletes the simulators afterwards.
+//              On an iPhone every test pins the screen to 320 x 693 pt (a Display Zoom iPhone 12) and checks
+//              that every control it uses lies inside that frame. Lines "REVIEWUI <test> PASS|FAIL" are printed.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
+// Created: 2026-12-14
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar): the
+//              source row is a FitSegments row; testTopFitsAt320InEveryState (no overlaps, browsing and comparing)
+//
+
+#if targetEnvironment(simulator)
+import XCTest
+
+final class ReviewModuleTests: XCTestCase {
+    private let app = XCUIApplication()
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /// The pinned frame on an iPhone (centred in the window), or the whole window on an iPad.
+    private var frame: CGRect = .zero
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-diagCapture", "YES", "-diagReviewModule", "YES"]
+        if !isPad { app.launchArguments += ["-diagReviewFrame", "320x693"] }
+        app.launch()
+        let window = app.windows.firstMatch.frame
+        frame = isPad ? window : CGRect(x: window.midX - 160, y: window.midY - 346.5, width: 320, height: 693)
+        // The system asks for full Photos access on first use (simctl's privacy grant does not answer it on
+        // iOS 26, measured 2026-12-14); answer as a user would.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow Full Access"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        // "Recent" (the last 24 h) holds exactly the four test photos; the simulator's own samples are older.
+        XCTAssertTrue(app.buttons["Recent"].waitForExistence(timeout: 15), "source picker")
+        app.buttons["Recent"].tap()
+        XCTAssertTrue(cell(0).waitForExistence(timeout: 15), "first photo in the grid")
+        if !isPad {
+            // The pinned frame as the app laid it out (centred in the safe area, not the window).
+            let pinned = app.descendants(matching: .any)["review.testFrame"].firstMatch
+            XCTAssertTrue(pinned.waitForExistence(timeout: 5), "pinned 320 x 693 frame")
+            frame = pinned.frame
+            XCTAssertEqual(frame.width, 320, accuracy: 0.5)
+            XCTAssertEqual(frame.height, 693, accuracy: 0.5)
+        }
+    }
+
+    override func tearDown() {
+        // failureCount is final here; hasSucceeded is not yet (it read false for a passing test, 2026-12-14).
+        let ok = (testRun?.failureCount ?? 1) == 0 && (testRun?.unexpectedExceptionCount ?? 1) == 0
+        print("REVIEWUI \(name) \(ok ? "PASS" : "FAIL")")
+        app.terminate()
+    }
+
+    private func cell(_ i: Int) -> XCUIElement { app.buttons["review.cell.\(i)"] }
+    private func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+
+    /// The control exists, can be tapped, and lies wholly inside the pinned frame (1 pt rounding allowed).
+    private func assertInside(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(e.waitForExistence(timeout: 10), "\(what) exists", file: file, line: line)
+        XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(e.frame), "\(what) \(e.frame) inside \(frame)", file: file, line: line)
+    }
+
+    /// Zero as the editor shows it, with either decimal mark ("0.00 EV" or "0,00 EV").
+    private func isZero(_ label: String) -> Bool { label.hasPrefix("0.00") || label.hasPrefix("0,00") }
+
+    private func openPhoto(_ i: Int) {
+        cell(i).tap()
+        XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 15), "photo shown fitted")
+    }
+
+    /// The top's items must not overlap one another (operator 2026-12-25, 320 pt: "the tabs seem to overlap").
+    private func assertNoOverlap(_ ids: [String], _ state: String, file: StaticString = #filePath, line: UInt = #line) {
+        let items = ids.map { app.descendants(matching: .any)[$0].firstMatch }.filter(\.exists)
+        for i in items.indices { for j in items.indices where j > i {
+            let o = items[i].frame.intersection(items[j].frame)
+            XCTAssertTrue(o.isNull || o.width <= 0.5 || o.height <= 0.5,
+                          "\(state): \(items[i].identifier) \(items[i].frame) overlaps \(items[j].identifier) \(items[j].frame)", file: file, line: line)
+        } }
+    }
+
+    func testTopFitsAt320InEveryState() {
+        // The source row (a FitSegments row since 2026-12-25): inside the frame, each name fitting ("fit=yes").
+        let row = app.segmentRow("review.source")
+        assertInside(row, "source row")
+        for name in ["Recent", "justScope", "All"] { assertInside(row.buttons[name].firstMatch, "source \(name)") }
+        let fit = app.descendants(matching: .any)["review.source.fit"].firstMatch
+        if fit.waitForExistence(timeout: 5) { XCTAssertEqual(fit.label, "fit=yes", "source names fit") }
+        let top = ["review.close", "review.quickCheck", "review.compare", "review.compareCancel", "review.more", "review.source"]
+        assertNoOverlap(top, "browsing")
+        button("review.compare").tap()
+        assertInside(button("review.compareCancel"), "Cancel")
+        assertNoOverlap(top, "comparing")
+        button("review.compareCancel").tap()
+    }
+
+    func testBrowseZoomFlagRejectAndInfo() {
+        assertInside(app.segmentRow("review.source"), "source row")
+        assertInside(cell(0), "first grid cell")
+        assertInside(button("review.compare"), "Compare")
+        openPhoto(0)
+        for id in ["review.previous", "review.flag", "review.reject", "review.info", "review.delete", "review.next",
+                   "review.zoom100", "review.edit"] {
+            assertInside(button(id), id)
+        }
+        // 100 %: the full-size photo in a scroll view.
+        button("review.zoom100").tap()
+        XCTAssertTrue(app.scrollViews["review.image.full"].waitForExistence(timeout: 20), "100 % view")
+        app.scrollViews["review.image.full"].swipeLeft()
+        button("review.zoom100").tap()
+        XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 15), "back to fitted")
+        // Flag (Photos' Favourite) and back.
+        button("review.flag").tap()
+        XCTAssertTrue(app.buttons["Unflag"].waitForExistence(timeout: 10), "flagged")
+        button("review.flag").tap()
+        XCTAssertTrue(app.buttons["Flag"].waitForExistence(timeout: 10), "unflagged")
+        // Reject and keep.
+        button("review.reject").tap()
+        XCTAssertTrue(app.buttons["Keep"].waitForExistence(timeout: 5), "rejected")
+        button("review.reject").tap()
+        XCTAssertTrue(app.buttons["Reject"].waitForExistence(timeout: 5), "kept")
+        // Next and previous.
+        button("review.next").tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 10), "next photo")
+        button("review.previous").tap()
+        // Info: photo 1 carries the setup record and a location.
+        button("review.info").tap()
+        XCTAssertTrue(app.staticTexts["Setup record"].waitForExistence(timeout: 10) || app.staticTexts["SETUP RECORD"].exists, "setup section")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'justScope'")).firstMatch.waitForExistence(timeout: 10),
+                      "setup record caption shown")
+        // Rows read as one element, "Position, 38.69083, -9.21667"; below 16 setup fields, so scroll to it.
+        let position = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch
+        for _ in 0..<8 where !position.exists { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch.waitForExistence(timeout: 10), "location shown")
+        button("review.info.done").tap()
+    }
+
+    func testEditExposureSaveReopenAndRevert() {
+        openPhoto(1)
+        button("review.edit").tap()
+        let exposure = app.sliders["edit.exposure"]
+        XCTAssertTrue(exposure.waitForExistence(timeout: 15), "exposure slider")
+        XCTAssertTrue(app.images["edit.preview"].waitForExistence(timeout: 15), "preview")
+        assertInside(exposure, "exposure slider")
+        assertInside(button("edit.save"), "Save")
+        assertInside(button("edit.cancel"), "Cancel")
+        exposure.adjust(toNormalizedSliderPosition: 0.75)
+        let value = app.staticTexts["edit.exposure.value"]
+        // The label follows the slider a moment later; move it again once if the first drag didn't register.
+        var deadline = Date().addingTimeInterval(3)
+        while isZero(value.label) && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        if isZero(value.label) { exposure.adjust(toNormalizedSliderPosition: 0.8) }
+        deadline = Date().addingTimeInterval(3)
+        while isZero(value.label) && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertFalse(isZero(value.label), "exposure moved: \(value.label)")
+        let saved = value.label
+        button("edit.save").tap()
+        XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 30), "back from save")
+        // Reopen: the saved edit comes back from Photos' adjustment data.
+        button("review.edit").tap()
+        XCTAssertTrue(app.staticTexts["edit.exposure.value"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts["edit.exposure.value"].label, saved, "saved exposure reopened")
+        // Info shows the photo as edited.
+        button("edit.cancel").tap()
+        button("review.info").tap()
+        let edited = app.staticTexts["review.info.edited"]
+        XCTAssertTrue(edited.waitForExistence(timeout: 10), "Edited row")
+        XCTAssertTrue(edited.label.hasSuffix("Yes"), "Edited: Yes (\(edited.label))") // row reads "Edited, Yes"
+        button("review.info.done").tap()
+        // Revert to the original.
+        button("review.edit").tap()
+        let revert = button("edit.revert")
+        // The controls are a lazy list: the last row exists only once scrolled into view.
+        XCTAssertTrue(app.sliders["edit.exposure"].waitForExistence(timeout: 15))
+        for _ in 0..<8 where !(revert.exists && revert.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        assertInside(revert, "Revert to Original")
+        revert.tap()
+        XCTAssertTrue(button("edit.revertConfirm").waitForExistence(timeout: 5), "revert confirmation")
+        button("edit.revertConfirm").tap()
+        XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 30), "back from revert")
+        button("review.edit").tap()
+        XCTAssertTrue(app.staticTexts["edit.exposure.value"].waitForExistence(timeout: 15))
+        XCTAssertTrue(isZero(app.staticTexts["edit.exposure.value"].label), "reverted: \(app.staticTexts["edit.exposure.value"].label)")
+        button("edit.cancel").tap()
+    }
+
+    func testCompareTwoPhotos() {
+        button("review.compare").tap()
+        cell(0).tap()
+        cell(2).tap()
+        let a = app.descendants(matching: .any)["review.compare.0"], b = app.descendants(matching: .any)["review.compare.1"]
+        XCTAssertTrue(a.waitForExistence(timeout: 15) && b.waitForExistence(timeout: 15), "both photos shown")
+        assertInside(a, "left/top photo")
+        assertInside(b, "right/bottom photo")
+        XCTAssertFalse(a.frame.intersects(b.frame), "photos do not overlap")
+        if !isPad { XCTAssertLessThan(a.frame.maxY, b.frame.minY + 3, "stacked on a phone") }
+        button("review.zoom100").tap()
+        // Both photos at 100 %: two scroll views (their identifiers give way to the compare containers').
+        let deadline = Date().addingTimeInterval(20)
+        while app.scrollViews.count < 2 && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertGreaterThanOrEqual(app.scrollViews.count, 2, "100 % in compare: both photos scrollable")
+    }
+
+    /// Runs last (alphabetical): deletes the oldest photo through the system's own confirmation.
+    func testZDeleteWithSystemConfirmation() {
+        let before = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.cell.'")).count
+        openPhoto(before - 1)
+        button("review.delete").tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let alert = springboard.alerts.firstMatch.exists ? springboard.alerts.firstMatch : app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10) || springboard.alerts.firstMatch.waitForExistence(timeout: 5), "system confirmation")
+        let confirm = springboard.alerts.firstMatch.exists ? springboard.alerts.firstMatch.buttons["Delete"] : app.alerts.firstMatch.buttons["Delete"]
+        confirm.tap()
+        let deadline = Date().addingTimeInterval(15)
+        var after = before
+        while Date() < deadline {
+            if app.navigationBars.buttons["Review"].exists { app.navigationBars.buttons["Review"].tap() }
+            after = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.cell.'")).count
+            if after == before - 1 { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertEqual(after, before - 1, "one photo fewer after delete")
+    }
+}
+#endif

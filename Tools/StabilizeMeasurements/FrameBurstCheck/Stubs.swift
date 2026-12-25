@@ -5,6 +5,8 @@
 //              Log lines go to `marks` for the check to inspect. Not in the app.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, build 4)
 // Created: 2026-12-12
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): CapturedPhoto.geo, so the
+//               check builds again with FrameBurst.swift after capture location (build line in main.swift)
 //
 
 import Foundation
@@ -23,4 +25,6 @@ struct CapturedPhoto {
     var motionPeak: Double = 0
     var pictureSpeed: Float?
     var exposureSeconds: Double = 0
+    /// Since capture location (feat/capturelocation 8159b00): FrameBurst sets it on live-frame photos.
+    var geo: CaptureGeo?
 }
