@@ -437,6 +437,10 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
                 continue
             if tuple(sorted((a.tag, b.tag))) in pairs_ok and a.tag and b.tag:
                 continue
+            # A clickable whose touch target could not be trimmed (rows drawn tight on both sides of it) may overlap
+            # its neighbours by its widening: at most 12 dp, across the side that is at most 48 dp.
+            if touch_overlap(a, b, ov, touch, dp):
+                continue
             # Siblings drawn inside one clickable (a merged button's icon and text) are one control.
             if a.parent is b.parent and a.parent is not None and a.parent.clickable and not (a.clickable or b.clickable):
                 continue
@@ -448,9 +452,14 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             add("b", "FAIL", f"{n.label()} reaches outside the screen {b}", [b])
             continue
         p = next((x for x in n.ancestors() if area(x.bounds) > 0), None)
-        if p is not None and not p.scrollable:
+        # A button's own icon and label are judged with the button (its bounds are the drawn part, see drawn_bounds).
+        if p is not None and not p.scrollable and not p.clickable:
             pb = p.bounds
-            if b[0] < pb[0] - tol or b[1] < pb[1] - tol or b[2] > pb[2] + tol or b[3] > pb[3] + tol:
+            tb = touch.get(n.i, b)
+            wide = n.clickable   # the trim may have stopped early: allow the touch widening (see touch_overlap)
+            ty = 12 * dp if wide and tb[3] - tb[1] <= 49.5 * dp else tol
+            tx = 12 * dp if wide and tb[2] - tb[0] <= 49.5 * dp else tol
+            if b[0] < pb[0] - tx or b[1] < pb[1] - ty or b[2] > pb[2] + tx or b[3] > pb[3] + ty:
                 add("b", "FAIL", f"{n.label()} {b} reaches outside its parent {p.label()} {pb}", [b, pb])
     # (d) small controls
     for n in cand:
@@ -494,6 +503,22 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     return out, texts
 
 
+def touch_overlap(a, b, ov, touch, dp):
+    """The overlap [ov] of [a] and [b] is no more than the touch widening of one of them (a clickable whose touch
+    target is at most 48 dp across that side; drawn_bounds may have trimmed only part of the widening when the rows
+    around it are drawn tight)."""
+    oh, ow = ov[3] - ov[1], ov[2] - ov[0]
+    for n in (a, b):
+        tb = touch.get(n.i)
+        if not n.clickable or tb is None:
+            continue
+        if tb[3] - tb[1] <= 49.5 * dp and oh <= 12 * dp:
+            return True
+        if tb[2] - tb[0] <= 49.5 * dp and ow <= 12 * dp:
+            return True
+    return False
+
+
 def drawn_bounds(img, b, dp):
     """The drawn part of a clickable whose reported bounds may be widened to the 48 dp touch target: along a side
     that measures 48 dp, rows (columns) at the ends that are one flat colour, the same as the outermost one, are the
@@ -502,43 +527,50 @@ def drawn_bounds(img, b, dp):
     x0c, y0c, x1c, y1c = max(0, x0), max(0, y0), min(img.width, x1), min(img.height, y1)
     if x1c - x0c < 4 or y1c - y0c < 4:
         return b
-    target, cap = 48 * dp, int(16 * dp)
+    # Up to 48 dp (the touch target; a parent may clip it a little below that).
+    limit, cap = 48 * dp + 1.5 * dp, int(16 * dp)
+    pix = img.load()
 
-    def flat(pixels, ref):
+    def flat(pixels, _ref):
+        # One colour across (the widening may lie over two backgrounds, e.g. the panel and the black below it).
+        ref = pixels[0]
         return all(abs(p[0] - ref[0]) + abs(p[1] - ref[1]) + abs(p[2] - ref[2]) <= 24 for p in pixels)
 
     def row(y):
         step = max(1, (x1c - x0c) // 40)
-        return [img.getpixel((x, y)) for x in range(x0c, x1c, step)]
+        return [pix[x, y] for x in range(x0c, x1c, step)]
 
     def col(x):
         step = max(1, (y1c - y0c) // 40)
-        return [img.getpixel((x, y)) for y in range(y0c, y1c, step)]
+        return [pix[x, y] for y in range(y0c, y1c, step)]
 
-    if abs((y1 - y0) - target) <= 1.5 * dp:
-        ref = img.getpixel(((x0c + x1c) // 2, y0c))
+    if (y1 - y0) <= limit:
+        ref = pix[(x0c + x1c) // 2, y0c]
         t = 0
         while t < cap and y0c + t < y1c - 1 and flat(row(y0c + t), ref):
             t += 1
-        ref = img.getpixel(((x0c + x1c) // 2, y1c - 1))
+        ref = pix[(x0c + x1c) // 2, y1c - 1]
         u = 0
         while u < cap and y1c - 1 - u > y0c + t and flat(row(y1c - 1 - u), ref):
             u += 1
         # The widening is the same on both ends (the drawn part is centred in the touch target): one end may show a
         # neighbour drawn in it, so the larger flat end gives both.
         t = u = max(t, u)
-        y0, y1 = y0c + t, y1c - u
-    if abs((x1 - x0) - target) <= 1.5 * dp:
-        ref = img.getpixel((x0c, (y0 + y1) // 2))
+        if y0c + t < y1c - u - 2:
+            y0, y1 = y0c + t, y1c - u
+    if (x1 - x0) <= limit:
+        ym = min(max((y0 + y1) // 2, y0c), y1c - 1)
+        ref = pix[x0c, ym]
         t = 0
         while t < cap and x0c + t < x1c - 1 and flat(col(x0c + t), ref):
             t += 1
-        ref = img.getpixel((x1c - 1, (y0 + y1) // 2))
+        ref = pix[x1c - 1, ym]
         u = 0
         while u < cap and x1c - 1 - u > x0c + t and flat(col(x1c - 1 - u), ref):
             u += 1
         t = u = max(t, u)
-        x0, x1 = x0c + t, x1c - u
+        if x0c + t < x1c - u - 2:
+            x0, x1 = x0c + t, x1c - u
     return (x0, y0, x1, y1)
 
 
@@ -620,6 +652,11 @@ def measure_text(img, bounds, s, font_path, dp, framed=False):
     if rh <= 0 or rw <= 0:
         return res
     need = rw * ink_h / rh
+    import unicodedata
+    if any(unicodedata.category(ch) == "So" for ch in s):
+        return res    # a symbol or emoji the measuring font lacks (🕘, ✋): its width is not known
+    if framed and len(s.strip()) <= 4:
+        return res    # "5 s", "1×": a few pixels of padding or a divider decide the estimate; not measurable
     if framed:
         res["ratio"] = need / max(1, ink_r - ink_l + 1)
         res["edge"] = True
@@ -801,6 +838,9 @@ def self_test():
     dr.text((35, 130), cut + "…", font=f42, fill=(255, 255, 255))                   # cut short, ink to the edge
     dr.text((40, 220), "Dim", font=f42, fill=(52, 52, 56))                          # low contrast
     dr.text((420, 330), "Outside the parent", font=f42, fill=(255, 255, 255))
+    # The two overlapping buttons are drawn (outlined boxes): the checks judge what is drawn (drawn_bounds).
+    dr.rectangle((400, 30, 699, 159), outline=(150, 150, 155), width=3)
+    dr.rectangle((600, 100, 899, 229), outline=(150, 150, 155), width=3)
     path = os.path.join(tmp, "screen.png")
     img.save(path)
     nodes_xml = [
