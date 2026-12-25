@@ -12,6 +12,9 @@
 //              go into the diagnostics log.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              ready-made configurations carry a stable id (ReadyMade) and are shown under their name in the chosen
+//              language; the stored English name stays the key; one-time migration tags existing ones (logged)
 
 package com.searchingfool.justscope
 
@@ -19,6 +22,41 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+
+/**
+ * The app's ready-made configurations (operator 2026-12-25: a person who chooses Czech sees everything in Czech). Each
+ * is stored under its English name, which stays the key everywhere (framing links, in use, pins, recent, remote
+ * commands, the photo's settings record); what is shown is its name in the viewing language. Same ids as the iPhone
+ * (NamedConfiguration.readyMade). A ready-made entry the user renames loses its id and keeps the user's name.
+ */
+object ReadyMade {
+    /** id → stored (English) name. */
+    val STORED: Map<String, String> = linkedMapOf("action" to "Action", "moon" to "Moon", "planets" to "Planets",
+        "stars" to "Stars", "nightScene" to "Night scene")
+
+    /** The id of a ready-made stored name (exact, case-sensitive), or null. */
+    fun idOf(storedName: String): String? = STORED.entries.firstOrNull { it.value == storedName }?.key
+
+    fun res(id: String): Int? = when (id) {
+        "action" -> R.string.ready_made_action
+        "moon" -> R.string.ready_made_moon
+        "planets" -> R.string.ready_made_planets
+        "stars" -> R.string.ready_made_stars
+        "nightScene" -> R.string.ready_made_night_scene
+        else -> null
+    }
+
+    /** The shown name of an id in [context]'s language (the stored name for an unknown id). */
+    fun label(context: Context): (String) -> String = { id -> res(id)?.let { context.getString(it) } ?: STORED[id] ?: id }
+
+    /** The shown names of an id in every language the app has (English, Czech): names a user's configuration may not take. */
+    fun allLabels(context: Context): (String) -> List<String> = { id ->
+        AppLanguage.SUPPORTED.map { lang ->
+            val conf = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(lang)) }
+            label(context.createConfigurationContext(conf))(id)
+        }.distinct()
+    }
+}
 
 data class Framing(val name: String, val details: List<String>, val config: String)
 
@@ -38,9 +76,42 @@ data class SetupsModel(
     val pinned: List<String> = emptyList(),
     /** Most recently loaded configurations, newest first (QuickSettings.RECENT_KEPT at most). */
     val recent: List<String> = emptyList(),
+    /** Ready-made configurations: stored name → ReadyMade id. Shown in the viewing language; a renamed one drops out. */
+    val readyMade: Map<String, String> = emptyMap(),
+    /** The one-time migration that gave existing ready-made entries their id has run (2026-12-25). */
+    val readyMadeIds: Boolean = false,
 ) {
     /** The quick choice as the Settings button shows it (five at most). */
     val quickList: List<QuickSettings.Item> get() = QuickSettings.list(pinned, recent, configs.keys.toList())
+
+    /** What a configuration is shown as: a ready-made one in the viewing language ([label]: id → name), others as stored. */
+    fun shownName(name: String, label: (String) -> String): String = readyMade[name]?.let(label) ?: name
+
+    /** The configurations' stored names, in the order of their shown names. */
+    fun configsByShownName(label: (String) -> String): List<String> {
+        val collator = java.text.Collator.getInstance().apply { strength = java.text.Collator.SECONDARY }
+        return configs.keys.sortedWith { a, b -> collator.compare(shownName(a, label), shownName(b, label)) }
+    }
+
+    /**
+     * True when [name] is shown (in any language, [labels]: id → its names) or stored by a ready-made entry other than
+     * [self], ignoring letter case: a new or renamed configuration may not take it ("already exists").
+     */
+    fun takenByReadyMade(name: String, labels: (String) -> List<String>, self: String? = null): Boolean {
+        val n = name.trim()
+        return readyMade.any { (stored, id) -> stored != self && (labels(id) + stored).any { it.equals(n, ignoreCase = true) } }
+    }
+
+    /**
+     * The one-time migration (saved lists from before 2026-12-25 have no ids): every configuration whose stored name is
+     * exactly a ready-made name gets that id; nothing else changes. Null when it has run already; otherwise the model
+     * and the ids tagged.
+     */
+    fun withReadyMadeIds(): Pair<SetupsModel, List<String>>? {
+        if (readyMadeIds) return null
+        val tagged = configs.keys.mapNotNull { n -> ReadyMade.idOf(n)?.let { n to it } }.toMap()
+        return Pair(copy(readyMade = readyMade + tagged, readyMadeIds = true), tagged.values.toList())
+    }
 
     companion object {
         val DEFAULT_FIELDS = listOf("Scope", "Eyepiece", "Magnification", "Adapter", "Notes")
@@ -110,32 +181,41 @@ data class SetupsModel(
     fun withNightOnce(base: CameraSettings): Pair<SetupsModel, List<Pair<String, Boolean>>> {
         if (nightAdded) return Pair(this, emptyList())
         var next = configs
+        var ids = readyMade
         val outcome = nightConfigs(base).map { (name, c) ->
             val taken = next.keys.any { it.equals(name, ignoreCase = true) }
-            if (!taken) next = next + (name to c)
+            if (!taken) { next = next + (name to c); ReadyMade.idOf(name)?.let { ids = ids + (name to it) } }
             name to !taken
         }
-        return Pair(copy(configs = next, nightAdded = true), outcome)
+        return Pair(copy(configs = next, nightAdded = true, readyMade = ids), outcome)
     }
 
     fun withActionOnce(base: CameraSettings): SetupsModel =
         if (actionAdded || configs.containsKey(ACTION)) copy(actionAdded = true)
-        else copy(configs = configs + (ACTION to actionConfig(base)), actionAdded = true)
+        else copy(configs = configs + (ACTION to actionConfig(base)), actionAdded = true, readyMade = readyMade + (ACTION to "action"))
 
     fun saveNew(name: String, s: CameraSettings) = copy(configs = configs + (name to configOf(s)), configInUse = name)
     fun saveHere(name: String, s: CameraSettings) = copy(configs = configs + (name to configOf(s)), configInUse = name)
 
-    fun renameConfig(old: String, new: String): SetupsModel {
+    /**
+     * Renamed; framings, in use, pins and recent follow. A ready-made entry renamed becomes the user's name (its id is
+     * dropped), except when [new] is its own stored name or one of its shown names ([labels]: id → names in every
+     * language): that is no rename at all, so nothing changes.
+     */
+    fun renameConfig(old: String, new: String, labels: (String) -> List<String> = { emptyList() }): SetupsModel {
         val c = configs[old] ?: return this
+        // Letter case ignored, as on the iPhone (ReadyMade.renameKeepsReadyMade).
+        readyMade[old]?.let { id -> if ((labels(id) + old).any { it.equals(new.trim(), ignoreCase = true) }) return this }
         return copy(configs = configs - old + (new to c),
             framings = framings.map { if (it.config == old) it.copy(config = new) else it },
             configInUse = if (configInUse == old) new else configInUse,
-            pinned = QuickSettings.renamed(pinned, old, new), recent = QuickSettings.renamed(recent, old, new))
+            pinned = QuickSettings.renamed(pinned, old, new), recent = QuickSettings.renamed(recent, old, new),
+            readyMade = readyMade - old)
     }
 
     /** Deleting a configuration keeps its framings: they show it as not found. */
     fun deleteConfig(name: String) = copy(configs = configs - name, configInUse = if (configInUse == name) null else configInUse,
-        pinned = pinned - name, recent = recent - name)
+        pinned = pinned - name, recent = recent - name, readyMade = readyMade - name)
 
     /** Loaded: in use, and first in the recent list (quick choice). */
     fun loaded(name: String) = copy(configInUse = name, recent = QuickSettings.recentAfter(name, recent))
@@ -165,6 +245,8 @@ data class SetupsModel(
         put("nightAdded", nightAdded)
         put("pinned", JSONArray(pinned))
         put("recent", JSONArray(recent))
+        put("readyMade", JSONObject(readyMade))
+        put("readyMadeIds", readyMadeIds)
     }
 }
 
@@ -206,7 +288,22 @@ object SetupsStore {
             o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false), o.optBoolean("recordLocation", false),
             o.optBoolean("nightAdded", false),
             // Optional: files saved before the quick choice (2026-12-25) have neither.
-            strings(o.optJSONArray("pinned")), strings(o.optJSONArray("recent")))
+            strings(o.optJSONArray("pinned")), strings(o.optJSONArray("recent")),
+            // Optional: files saved before the ready-made ids (2026-12-25) have neither; migrateReadyMadeIds tags them.
+            readyMade = o.optJSONObject("readyMade")?.let { r -> r.keys().asSequence().associateWith { r.getString(it) } } ?: emptyMap(),
+            readyMadeIds = o.optBoolean("readyMadeIds", false))
+    }
+
+    /**
+     * Gives the ready-made entries of lists saved before 2026-12-25 their id, once (SetupsModel.withReadyMadeIds), and
+     * logs it: which ids were tagged and how many configurations stay as the user's names (user-typed names are never
+     * logged). The caller saves the result.
+     */
+    fun migrateReadyMadeIds(m: SetupsModel): SetupsModel {
+        val (next, ids) = m.withReadyMadeIds() ?: return m
+        DiagnosticsLog.info("setups.ready_made_ids", mapOf("tagged" to ids.joinToString(), "taggedCount" to ids.size,
+            "userNames" to (next.configs.size - next.readyMade.size), "configs" to next.configs.size))
+        return next
     }
 
     private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }

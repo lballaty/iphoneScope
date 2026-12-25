@@ -15,6 +15,9 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ring follow-ups):
 //              the eyepiece hint logged with the screen offset each time it changes
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              ready-made configurations: ids migrated on load, shown names in messages and the photo caption, a
+//              ready-made configuration's name in any language refused for a new or renamed one
 
 package com.searchingfool.justscope
 
@@ -2392,8 +2395,25 @@ class CameraController(private val context: Context) {
     // ---- Setups (framings and configurations) ----------------------------------------------------
 
     // Ready-made configurations are built from the user's current settings, as on the iPhone.
-    private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
+    // Lists saved before 2026-12-25 first get their ready-made ids (once, logged), so the offers below see them.
+    private val _setups = MutableStateFlow(SetupsStore.migrateReadyMadeIds(SetupsStore.load(context))
+        .withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
     val setups: StateFlow<SetupsModel> = _setups
+
+    /** A configuration's name as shown now: a ready-made one in the app's language, a user's as typed. */
+    fun shownConfigName(name: String): String = _setups.value.shownName(name, ReadyMade.label(context))
+
+    /** Refuses (message, log) a new or renamed configuration's name that a ready-made configuration shows or stores. */
+    private fun readyMadeNameTaken(name: String, self: String?, event: String): Boolean {
+        val m = _setups.value
+        if (!m.takenByReadyMade(name, ReadyMade.allLabels(context), self)) return false
+        // The ready-made one is named (the app's own name); the typed name is not logged.
+        val clash = m.readyMade.entries.firstOrNull { (stored, id) -> stored != self &&
+            (ReadyMade.allLabels(context)(id) + stored).any { it.equals(name.trim(), ignoreCase = true) } }?.value
+        DiagnosticsLog.warn(event, mapOf("code" to "CONFIG_NAME_TAKEN", "readyMade" to clash, "renaming" to (self != null)))
+        _state.update { it.copy(message = str(R.string.config_name_taken, name.trim())) }
+        return true
+    }
 
     init {
         geo.setEnabled(_setups.value.recordLocation)
@@ -2456,10 +2476,11 @@ class CameraController(private val context: Context) {
         val night = if (nightAfter != nightBefore) nightAfter else null
         changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name),
             "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"))) { it.loaded(name) }
+        val shown = shownConfigName(name)
         _state.update { it.copy(message = when (night) {
-            true -> str(R.string.config_loaded_night_on, name)
-            false -> str(R.string.config_loaded_night_off, name)
-            null -> str(R.string.config_loaded, name)
+            true -> str(R.string.config_loaded_night_on, shown)
+            false -> str(R.string.config_loaded_night_off, shown)
+            null -> str(R.string.config_loaded, shown)
         }) }
         // Tap locks belong to the old picture.
         unlockTap()
@@ -2491,9 +2512,19 @@ class CameraController(private val context: Context) {
         else _state.update { it.copy(message = str(R.string.config_not_found)) }
     }
 
-    fun saveConfigNew(name: String) = changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings) }
+    fun saveConfigNew(name: String) {
+        if (readyMadeNameTaken(name, null, "setups.save_new_refused")) return
+        changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings) }
+    }
     fun saveConfigHere(name: String) = changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings) }
-    fun renameConfig(old: String, new: String) = changeSetups("setups.rename_config") { it.renameConfig(old, new) }
+    fun renameConfig(old: String, new: String) {
+        if (readyMadeNameTaken(new, old, "setups.rename_refused")) return
+        val wasReadyMade = _setups.value.readyMade[old]
+        changeSetups("setups.rename_config", mapOf("readyMade" to wasReadyMade)) { it.renameConfig(old, new, ReadyMade.allLabels(context)) }
+        // A ready-made one renamed to a name of its own keeps its id (no rename); otherwise it is now the user's name.
+        if (wasReadyMade != null) DiagnosticsLog.info("setups.ready_made_renamed", mapOf("id" to wasReadyMade,
+            "keptReadyMade" to (_setups.value.readyMade[old] == wasReadyMade)))
+    }
     fun deleteConfig(name: String) = changeSetups("setups.delete_config") { it.deleteConfig(name) }
     fun saveFraming(oldName: String?, f: Framing) = changeSetups("setups.save_framing", mapOf("new" to (oldName == null))) {
         if (oldName == null) it.addFraming(f) else it.replaceFraming(oldName, f)
@@ -2627,7 +2658,9 @@ class CameraController(private val context: Context) {
         val changes = setupChanges()
         val session = PhotoNaming.settings(context).sessionName.ifEmpty { null }
         val photoName = PhotoNaming.nameOf(context, uri)
-        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
+        // The caption is read by people (the app's language, a ready-made configuration's shown name); the settings
+        // record below keeps the stored name.
+        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse?.let { m.shownName(it, ReadyMade.label(context)) }, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
             SetupCaption.words(context, mode), session, photoName)
         val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
