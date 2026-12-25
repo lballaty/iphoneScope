@@ -2398,6 +2398,21 @@ class CameraController(private val context: Context) {
     init {
         geo.setEnabled(_setups.value.recordLocation)
         offerNightConfigurationsOnce()
+        Thread({ restoreLastPhoto() }, "last-photo-restore").start()
+    }
+
+    /** After a restart, the thumbnail shows the newest justScope photo again, so Review can be opened (LastPhotoRestore). */
+    private fun restoreLastPhoto() {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val found = try {
+            LastPhotoRestore.newest(context.contentResolver)
+        } catch (e: Exception) {
+            DiagnosticsLog.error("last_photo.restore_failed", mapOf("code" to "LAST_PHOTO_RESTORE_FAILED"), e)
+            return
+        }
+        _state.update { it.copy(lastPhoto = LastPhotoRestore.pick(it.lastPhoto, found)) }
+        DiagnosticsLog.info("last_photo.restored", mapOf("found" to (found != null),
+            "photo" to found?.lastPathSegment?.let { "#$it" }, "ms" to android.os.SystemClock.elapsedRealtime() - t0))
     }
 
     /**

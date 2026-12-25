@@ -429,6 +429,10 @@ def run(d):
     d.check("restart: night configurations not offered again", not [e for e in d.events() if e.get("event") == "setups.night_added"])
     opened = d.wait_event("camera.open", 5)
     d.check("restart: Steady and warnings kept", d.find("histogram") is not None and d.has_text("Steady"))
+    # The thumbnail shows the newest justScope photo again, so Review opens without taking a photo first.
+    rs = d.wait_event("last_photo.restored", 5)
+    d.check("restart: last-photo thumbnail restored", rs and rs["details"].get("found") is True and d.find("last-photo"),
+            json.dumps(rs.get("details")) if rs else "no last_photo.restored")
 
     parity_checks(d)
     screens_parity_checks(d)
