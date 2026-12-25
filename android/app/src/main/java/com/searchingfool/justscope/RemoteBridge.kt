@@ -1,11 +1,16 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/RemoteBridge.kt
 // Description: Connects the browser remote to the camera through CameraController's public methods only, the same
 //              ones the phone's own buttons call (shutter, updateSettings, tapToFocus, afCentre, allAuto, nudgeFocus,
-//              setAeLock, unlockTap, cancelTimer). Every command runs on the main thread, as a button press does,
-//              and is logged with its source ("remote: Edge on Windows", as the iPhone logs "asked by remote").
-//              state() is what the page shows: settings, locks, readout, Repeat, trigger, warnings, REC, messages,
-//              and the number of the last photo taken while the remote is on. It carries no file paths, device
-//              ids or locations (the page is plain HTTP on the local network).
+//              setAeLock, unlockTap, cancelTimer, loadConfig, useFraming). Every command runs on the main thread, as
+//              a button press does, and is logged with its source ("remote: Edge on Windows", as the iPhone logs
+//              "asked by remote"); framing and configuration names are never logged (only found/not found and the
+//              index). Controls this camera lacks (manual exposure, manual white balance, RAW, …) are refused with
+//              NOT_AVAILABLE, as the phone hides them.
+//              state() is what the page shows: settings, locks, readout, manual exposure and white balance, picture
+//              adjustments, Shoot More…, screen options, Repeat, trigger, Setups names, warnings, REC, messages, the
+//              phone's choice lists, and the number of the last photo taken while the remote is on. It carries no
+//              file paths, device ids or locations (the page is plain HTTP on the local network). It also keeps the
+//              remote's live picture in step with the phone's Enhanced view (RemoteFrames.adjustments).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
 
@@ -81,11 +86,32 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.WbLock -> mapOf("value" to cmd.locked)
         is RemoteCommand.RepeatRun -> mapOf("start" to cmd.start)
         is RemoteCommand.RepeatSettings -> mapOf("every" to cmd.every, "shots" to cmd.shots, "minutes" to cmd.minutes,
-            "battery" to cmd.battery, "timelapse" to cmd.timelapse, "trails" to cmd.trails, "on" to cmd.on)
+            "battery" to cmd.battery, "timelapse" to cmd.timelapse, "trails" to cmd.trails, "on" to cmd.on, "fps" to cmd.fps)
         is RemoteCommand.Trigger -> mapOf("value" to cmd.sensitivity.name)
         is RemoteCommand.Armed -> mapOf("value" to cmd.armed)
         is RemoteCommand.Loupe -> mapOf("on" to cmd.on, "x" to cmd.x, "y" to cmd.y)
+        is RemoteCommand.Exposure -> mapOf("value" to cmd.mode.name)
+        is RemoteCommand.Iso -> mapOf("value" to cmd.iso)
+        is RemoteCommand.ExposureTime -> mapOf("value" to cmd.ns)
+        is RemoteCommand.Slowest -> mapOf("value" to cmd.ns)
+        is RemoteCommand.WbMode -> mapOf("value" to cmd.mode.name)
+        is RemoteCommand.WbTemp -> mapOf("value" to cmd.kelvin)
+        is RemoteCommand.WbTint -> mapOf("value" to cmd.tint)
+        is RemoteCommand.Picture -> mapOf("haze" to cmd.haze, "detail" to cmd.detail, "edge" to cmd.edge, "contrast" to cmd.contrast,
+            "shadows" to cmd.shadows, "highlights" to cmd.highlights, "enhanced" to cmd.enhanced).filterValues { it != null }
+        is RemoteCommand.ShootOptions -> mapOf("burstShots" to cmd.burstShots, "burstKeep" to cmd.burstKeep, "stackFrames" to cmd.stackFrames,
+            "luckyTarget" to cmd.luckyTarget?.name, "raw" to cmd.raw, "videoStabilization" to cmd.videoStabilization,
+            "fastShutter" to cmd.fastShutter, "highSpeedBurst" to cmd.highSpeedBurst, "preCapture" to cmd.preCapture).filterValues { it != null }
+        is RemoteCommand.Options -> mapOf("peaking" to cmd.peaking, "exposureWarnings" to cmd.exposureWarnings, "nightMode" to cmd.nightMode,
+            "tapMode" to cmd.tapMode?.name, "screenOff" to cmd.screenOff, "brightView" to cmd.brightView).filterValues { it != null }
+        // Framing and configuration names are user text: only found/not found and the index are logged (in run()).
+        is RemoteCommand.UseFraming, is RemoteCommand.LoadConfig -> emptyMap()
         else -> emptyMap()
+    }
+
+    /** Keeps the remote's live picture in step with the phone's Enhanced view (cheap: called with each state). */
+    private fun syncFrameLook(s: CameraSettings) {
+        frames.adjustments = if (s.enhancedView && !s.adjustments.isNeutral) s.adjustments else null
     }
 
     private fun run(cmd: RemoteCommand, source: String) {
@@ -162,6 +188,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 cmd.battery?.let { v -> s = s.copy(repeatBattery = v) }
                 cmd.timelapse?.let { v -> s = s.copy(repeatTimelapse = v) }
                 cmd.trails?.let { v -> s = s.copy(repeatTrails = v) }
+                cmd.fps?.let { v -> s = s.copy(repeatFps = v) }
                 // At least one limit stays on, as on the phone's Repeat card.
                 cmd.shots?.let { v -> s = s.copy(repeatShots = v, repeatMinutes = if (v == 0 && s.repeatMinutes == 0) 60 else s.repeatMinutes) }
                 cmd.minutes?.let { v -> s = s.copy(repeatMinutes = v, repeatShots = if (v == 0 && s.repeatShots == 0) 30 else s.repeatShots) }
@@ -178,8 +205,105 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.Loupe -> {
                 frames.loupeOn = cmd.on; frames.loupeX = cmd.x; frames.loupeY = cmd.y
             }
+            is RemoteCommand.Exposure -> {
+                if (cmd.mode == ExposureMode.MANUAL) {
+                    needManualExposure(needCamera())
+                    c.updateSettings { manualFrom(it, ui) }
+                } else c.updateSettings { it.copy(exposureMode = ExposureMode.AUTO) }
+            }
+            is RemoteCommand.Iso -> {
+                val k = needManualExposure(needCamera())
+                if (cmd.iso !in k.isoMin..k.isoMax) throw CommandError("BAD_VALUE", "value: outside this camera's ISO range")
+                c.updateSettings { manualFrom(it, ui).copy(iso = cmd.iso) }
+            }
+            is RemoteCommand.ExposureTime -> {
+                val k = needManualExposure(needCamera())
+                if (cmd.ns !in k.exposureMinNs..k.exposureMaxNs) throw CommandError("BAD_VALUE", "value: outside this camera's shutter range")
+                c.updateSettings { manualFrom(it, ui).copy(exposureNs = cmd.ns) }
+            }
+            is RemoteCommand.Slowest -> {
+                // The phone offers Slowest only on cameras with manual exposure (it limits the shutter auto picks).
+                needManualExposure(needCamera())
+                c.updateSettings { it.copy(slowestNs = cmd.ns) }
+            }
+            is RemoteCommand.WbMode -> {
+                val k = needCamera()
+                when (cmd.mode) {
+                    RemoteCommand.WbChoice.AUTO -> c.updateSettings { it.copy(wbLocked = false, wbManual = false) }
+                    RemoteCommand.WbChoice.LOCK -> {
+                        if (!k.awbLock) throw CommandError("NOT_AVAILABLE", "this camera cannot lock white balance")
+                        c.updateSettings { it.copy(wbLocked = true, wbManual = false) }
+                    }
+                    RemoteCommand.WbChoice.MANUAL -> {
+                        needManualWb(k)
+                        c.updateSettings { manualWbFrom(it, ui) }
+                    }
+                }
+            }
+            is RemoteCommand.WbTemp -> {
+                needManualWb(needCamera())
+                c.updateSettings { manualWbFrom(it, ui).copy(wbKelvin = cmd.kelvin) }
+            }
+            is RemoteCommand.WbTint -> {
+                needManualWb(needCamera())
+                c.updateSettings { manualWbFrom(it, ui).copy(wbTint = cmd.tint) }
+            }
+            is RemoteCommand.Picture -> c.updateSettings {
+                it.copy(haze = cmd.haze ?: it.haze, detail = cmd.detail ?: it.detail, edgeProtection = cmd.edge ?: it.edgeProtection,
+                    contrast = cmd.contrast ?: it.contrast, shadows = cmd.shadows ?: it.shadows, highlights = cmd.highlights ?: it.highlights,
+                    enhancedView = cmd.enhanced ?: it.enhancedView)
+            }
+            is RemoteCommand.UseFraming -> {
+                val index = c.setups.value.framings.indexOfFirst { it.name == cmd.name }
+                DiagnosticsLog.info("remote.setups", mapOf("kind" to "framing", "found" to (index >= 0), "index" to index, "source" to source))
+                if (index < 0) throw CommandError("NOT_FOUND", "no framing of that name")
+                if (busyForLoad(ui)) throw CommandError("BUSY", "loading waits until the photo, video or Repeat run is over")
+                c.useFraming(cmd.name)
+            }
+            is RemoteCommand.LoadConfig -> {
+                val index = c.setups.value.configs.keys.indexOf(cmd.name)
+                DiagnosticsLog.info("remote.setups", mapOf("kind" to "config", "found" to (index >= 0), "index" to index, "source" to source))
+                if (index < 0) throw CommandError("NOT_FOUND", "no configuration of that name")
+                if (busyForLoad(ui) || !c.loadConfig(cmd.name)) throw CommandError("BUSY", "loading waits until the photo, video or Repeat run is over")
+            }
+            is RemoteCommand.ShootOptions -> {
+                if (cmd.raw == true && !needCamera().raw) throw CommandError("NOT_AVAILABLE", "this camera does not offer RAW")
+                c.updateSettings {
+                    it.copy(burstShots = cmd.burstShots ?: it.burstShots,
+                        burstKeep = cmd.burstKeep?.let { k -> if (k >= RemoteCommand.KEEP_ALL_POSITION) BurstSettings.KEEP_ALL else k } ?: it.burstKeep,
+                        stackFrames = cmd.stackFrames ?: it.stackFrames, luckyTarget = cmd.luckyTarget ?: it.luckyTarget,
+                        raw = cmd.raw ?: it.raw, videoStabilization = cmd.videoStabilization ?: it.videoStabilization,
+                        fastShutter = cmd.fastShutter ?: it.fastShutter, highSpeedBurst = cmd.highSpeedBurst ?: it.highSpeedBurst,
+                        preCaptureS = cmd.preCapture ?: it.preCaptureS)
+                }
+            }
+            is RemoteCommand.Options -> c.updateSettings {
+                it.copy(peaking = cmd.peaking ?: it.peaking, exposureWarnings = cmd.exposureWarnings ?: it.exposureWarnings,
+                    nightMode = cmd.nightMode ?: it.nightMode, tapMode = cmd.tapMode ?: it.tapMode,
+                    screenOff = cmd.screenOff ?: it.screenOff, brightView = cmd.brightView ?: it.brightView)
+            }
         }
     }
+
+    private fun needManualExposure(k: CameraCaps): CameraCaps =
+        if (k.manualExposure) k else throw CommandError("NOT_AVAILABLE", "this camera has no manual exposure")
+
+    private fun needManualWb(k: CameraCaps): CameraCaps =
+        if (k.manualWb) k else throw CommandError("NOT_AVAILABLE", "this camera cannot set white balance by hand")
+
+    /** Manual exposure starting from what Auto measured, so the picture does not jump (as the phone's Manual button). */
+    private fun manualFrom(s: CameraSettings, ui: CameraUiState): CameraSettings =
+        if (s.exposureMode == ExposureMode.MANUAL) s
+        else s.copy(exposureMode = ExposureMode.MANUAL, iso = ui.readout.iso ?: s.iso, exposureNs = ui.readout.exposureNs ?: s.exposureNs)
+
+    /** Manual white balance starting from the temperature Auto measured (as the phone's Manual button). */
+    private fun manualWbFrom(s: CameraSettings, ui: CameraUiState): CameraSettings =
+        if (s.wbManual) s.copy(wbLocked = false)
+        else s.copy(wbManual = true, wbLocked = false, wbKelvin = ui.readout.kelvin ?: s.wbKelvin)
+
+    /** As CameraController.loadConfig: not while a photo, video, Repeat run, countdown or Steady wait is going on. */
+    private fun busyForLoad(ui: CameraUiState) = ui.capturing || ui.progress != null || ui.recordingSince != null ||
+        ui.repeatStatus != null || ui.countdown != null || ui.waitingSteady
 
     /** What the page shows, as JSON. */
     fun state(warnings: List<PhoneWarning>, battery: Int): String {
@@ -209,13 +333,70 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("evMin", caps?.evMin ?: 0)
             put("evMax", caps?.evMax ?: 0)
             put("evStep", (caps?.evStep ?: 0f).toDouble())
+            put("manualAvailable", caps?.manualExposure == true)
+            put("iso", s.iso)
+            put("isoMin", caps?.isoMin ?: 0)
+            put("isoMax", caps?.isoMax ?: 0)
+            put("ns", s.exposureNs)
+            put("nsMin", caps?.exposureMinNs ?: 0L)
+            put("nsMax", caps?.exposureMaxNs ?: 0L)
+            put("shutterText", CameraMath.shutterText(s.exposureNs))
+            put("slowestNs", s.slowestNs)
         })
         o.put("wb", JSONObject().apply {
             put("locked", s.wbLocked || s.wbManual)
             put("manual", s.wbManual)
+            put("mode", when { s.wbManual -> "MANUAL"; s.wbLocked -> "LOCK"; else -> "AUTO" })
             put("lockAvailable", caps?.awbLock == true)
+            put("manualAvailable", caps?.manualWb == true)
             ui.readout.kelvin?.let { put("kelvin", it) }
+            put("temp", s.wbKelvin)
+            put("tint", s.wbTint)
         })
+        o.put("picture", JSONObject().apply {
+            put("haze", s.haze); put("detail", s.detail); put("edge", s.edgeProtection); put("contrast", s.contrast)
+            put("shadows", s.shadows); put("highlights", s.highlights); put("enhanced", s.enhancedView)
+            put("moreChanged", s.hiddenChanges("Colour", false).isNotEmpty())
+        })
+        o.put("shoot", JSONObject().apply {
+            val b = s.burst
+            put("burstShots", b.shots)
+            put("burstKeep", if (b.keepsAll) RemoteCommand.KEEP_ALL_POSITION else b.keep)
+            put("stackFrames", s.stackFrames)
+            put("luckyTarget", s.luckyTarget.name)
+            put("raw", s.raw)
+            put("rawAvailable", caps?.raw == true)
+            put("videoStabilization", s.videoStabilization)
+            put("fastShutter", s.fastShutter)
+            put("highSpeedBurst", s.highSpeedBurst)
+            put("preCapture", s.preCaptureS.toDouble())
+            put("moreChanged", s.hiddenChanges("Shoot", ui.darkInfo != null).isNotEmpty())
+        })
+        o.put("options", JSONObject().apply {
+            put("peaking", s.peaking); put("exposureWarnings", s.exposureWarnings); put("nightMode", s.nightMode)
+            put("tapMode", s.tapMode.name); put("screenOff", s.screenOff); put("brightView", s.brightView)
+        })
+        // The phone's own choice lists, so the page offers exactly what the phone does.
+        o.put("choices", JSONObject().apply {
+            put("slowest", JSONArray(CameraSettings.SLOWEST_CHOICES))
+            put("stackFrames", JSONArray(LongStack.FRAME_CHOICES))
+            put("preCapture", JSONArray(CameraSettings.PRE_CAPTURE_CHOICES.map { it.toDouble() }))
+            put("fps", JSONArray(RepeatPlan.FPS_CHOICES))
+            put("burstShots", JSONArray(listOf(BurstSettings.SHOTS.first, BurstSettings.SHOTS.last)))
+            put("brightMax", CameraSettings.BRIGHT_MAX)
+            put("kelvin", JSONArray(listOf(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX)))
+            put("tint", WhiteBalance.TINT_RANGE)
+        })
+        // Framing and configuration names, for the page's Setups list (shown there as plain text, never logged).
+        val setups = controller.setups.value
+        o.put("setups", JSONObject().apply {
+            put("framings", JSONArray(setups.framings.map { it.name }))
+            put("configs", JSONArray(setups.configs.keys.toList()))
+            put("framingInUse", setups.framingInUse ?: JSONObject.NULL)
+            put("configInUse", setups.configInUse ?: JSONObject.NULL)
+            put("changed", setups.configInUse?.let { n -> setups.configs[n]?.let { c -> SetupsModel.changes(s, c).isNotEmpty() } } ?: false)
+        })
+        syncFrameLook(s)
         o.put("readout", JSONObject().apply {
             ui.readout.iso?.let { put("iso", it) }
             ui.readout.exposureNs?.let { put("shutter", CameraMath.shutterText(it)) }
@@ -228,6 +409,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("battery", s.repeatBattery)
             put("timelapse", s.repeatTimelapse)
             put("trails", s.repeatTrails)
+            put("fps", s.repeatFps)
             ui.repeatStatus?.let { r ->
                 put("status", JSONObject().apply {
                     put("taken", r.taken); put("total", r.total); put("next", r.nextSeconds); put("battery", r.battery)

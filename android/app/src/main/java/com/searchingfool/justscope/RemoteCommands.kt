@@ -2,7 +2,12 @@
 // Description: The browser remote's commands, the counterpart of the iPhone's RemoteCommand (RemoteLink.swift).
 //              A command arrives as one small JSON object ({"cmd":"zoom","value":2.5}); parse() turns it into a
 //              RemoteCommand or refuses it with a code, so the bridge only ever sees checked values: known names,
-//              finite numbers in range, choices from the app's own lists. RemoteGeometry maps a click on the
+//              finite numbers in range, choices from the app's own lists. Round 2 adds the phone's other controls:
+//              manual exposure (exposureMode, iso, exposureTime, slowest), white balance (wbMode, wbTemp, wbTint),
+//              picture adjustments (picture), Setups (framing, config: by exact name; names are user text and are
+//              never logged), Shoot More… (shootOptions), screen and tap options (options), and free Repeat values
+//              (every 1..3600 s, shots 0..9999, minutes 0..1440, fps). Limits that depend on the camera (ISO and
+//              shutter range, RAW, manual white balance) are checked by RemoteBridge. RemoteGeometry maps a click on the
 //              remote's picture (whole picture, or the 4x loupe area) back to the upright camera picture, which is
 //              what the camera's tap focus takes. Pure JVM code (org.json), unit-tested.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
@@ -70,11 +75,39 @@ sealed class RemoteCommand {
     data class RepeatRun(val start: Boolean) : RemoteCommand()
     /** Repeat settings; null fields stay as they are. */
     data class RepeatSettings(val every: Int?, val shots: Int?, val minutes: Int?, val battery: Int?,
-                              val timelapse: Boolean?, val trails: Boolean?, val on: Boolean? = null) : RemoteCommand()
+                              val timelapse: Boolean?, val trails: Boolean?, val on: Boolean? = null,
+                              val fps: Int? = null) : RemoteCommand()
     data class Trigger(val sensitivity: TriggerSensitivity) : RemoteCommand()
     data class Armed(val armed: Boolean) : RemoteCommand()
     /** The remote's own loupe (the phone's screen is not changed): on/off and its centre in the upright picture. */
     data class Loupe(val on: Boolean, val x: Float, val y: Float) : RemoteCommand()
+    /** Exposure tab's Auto / Manual. */
+    data class Exposure(val mode: ExposureMode) : RemoteCommand()
+    /** Manual ISO (switches to manual exposure); the camera's own range is checked by the bridge. */
+    data class Iso(val iso: Int) : RemoteCommand()
+    /** Manual shutter time in nanoseconds (switches to manual exposure); the camera's range is checked by the bridge. */
+    data class ExposureTime(val ns: Long) : RemoteCommand()
+    /** Auto exposure's slowest shutter (0 = any), one of CameraSettings.SLOWEST_CHOICES. */
+    data class Slowest(val ns: Long) : RemoteCommand()
+    data class WbMode(val mode: WbChoice) : RemoteCommand()
+    /** Manual white balance temperature, rounded to the phone's 50 K steps (switches to manual white balance). */
+    data class WbTemp(val kelvin: Int) : RemoteCommand()
+    data class WbTint(val tint: Int) : RemoteCommand()
+    /** Picture adjustments (Colour tab, Picture and its More… card); null fields stay as they are. */
+    data class Picture(val haze: Int? = null, val detail: Int? = null, val edge: Int? = null, val contrast: Int? = null,
+                       val shadows: Int? = null, val highlights: Int? = null, val enhanced: Boolean? = null) : RemoteCommand()
+    /** Use a framing by its exact name (user text: never logged). */
+    data class UseFraming(val name: String) : RemoteCommand() { override fun toString() = "UseFraming(…)" }
+    /** Load a configuration by its exact name (user text: never logged). */
+    data class LoadConfig(val name: String) : RemoteCommand() { override fun toString() = "LoadConfig(…)" }
+    /** Shoot tab's More… card; null fields stay as they are. [burstKeep] 11 = keep all, as the phone's slider. */
+    data class ShootOptions(val burstShots: Int? = null, val burstKeep: Int? = null, val stackFrames: Int? = null,
+                            val luckyTarget: LuckyImaging.Target? = null, val raw: Boolean? = null,
+                            val videoStabilization: Boolean? = null, val fastShutter: Boolean? = null,
+                            val highSpeedBurst: Boolean? = null, val preCapture: Float? = null) : RemoteCommand()
+    /** Screen and tap options; null fields stay as they are. */
+    data class Options(val peaking: Boolean? = null, val exposureWarnings: Boolean? = null, val nightMode: Boolean? = null,
+                       val tapMode: TapMode? = null, val screenOff: Boolean? = null, val brightView: Int? = null) : RemoteCommand()
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
@@ -83,12 +116,26 @@ sealed class RemoteCommand {
         AfCentre -> "afCentre"; AllAuto -> "allAuto"; Unlock -> "unlock"; is Tap -> "tap"; is Ev -> "ev"
         is AeLock -> "aeLock"; is WbLock -> "wbLock"; is RepeatRun -> "repeat"; is RepeatSettings -> "repeatSettings"
         is Trigger -> "trigger"; is Armed -> "armed"; is Loupe -> "loupe"
+        is Exposure -> "exposureMode"; is Iso -> "iso"; is ExposureTime -> "exposureTime"; is Slowest -> "slowest"
+        is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is Picture -> "picture"
+        is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
     }
 
+    /** White balance as the Colour tab offers it. */
+    enum class WbChoice { AUTO, LOCK, MANUAL }
+
     companion object {
-        /** Stop-after choices offered on the phone's Repeat card. */
-        val REPEAT_SHOTS = listOf(0, 10, 30, 100, 300)
-        val REPEAT_MINUTES = listOf(0, 10, 30, 60, 120)
+        /** Repeat's free ranges (the phone's own limits, CameraSettings.fromMap). */
+        val REPEAT_EVERY_RANGE = 1..3600
+        val REPEAT_SHOTS_RANGE = 0..9999
+        val REPEAT_MINUTES_RANGE = 0..24 * 60
+        /** Burst keep on the phone's slider: 1..10, and 11 = keep all. */
+        const val KEEP_ALL_POSITION = 11
+        /** Sanity limits before the camera's own: ISO and shutter time (2 minutes). */
+        const val ISO_LIMIT = 1_000_000
+        const val EXPOSURE_LIMIT_NS = 120_000_000_000L
+        /** A setup name longer than this cannot be one of the phone's. */
+        const val NAME_MAX = 200
 
         fun parse(text: String): RemoteCommand {
             val o = try { JSONObject(text) } catch (e: Exception) { throw CommandError("BAD_JSON", "not a JSON object") }
@@ -119,18 +166,60 @@ sealed class RemoteCommand {
                 "wbLock" -> WbLock(bool(o, "value"))
                 "repeat" -> RepeatRun(bool(o, "start"))
                 "repeatSettings" -> RepeatSettings(
-                    every = optChoice(o, "every", RepeatPlan.EVERY_CHOICES),
-                    shots = optChoice(o, "shots", REPEAT_SHOTS),
-                    minutes = optChoice(o, "minutes", REPEAT_MINUTES),
+                    every = optRange(o, "every", REPEAT_EVERY_RANGE),
+                    shots = optRange(o, "shots", REPEAT_SHOTS_RANGE),
+                    minutes = optRange(o, "minutes", REPEAT_MINUTES_RANGE),
                     battery = optChoice(o, "battery", RepeatPlan.BATTERY_CHOICES),
-                    timelapse = if (o.has("timelapse")) bool(o, "timelapse") else null,
-                    trails = if (o.has("trails")) bool(o, "trails") else null,
-                    on = if (o.has("on")) bool(o, "on") else null,
+                    timelapse = optBool(o, "timelapse"),
+                    trails = optBool(o, "trails"),
+                    on = optBool(o, "on"),
+                    fps = optChoice(o, "fps", RepeatPlan.FPS_CHOICES),
                 )
                 "trigger" -> Trigger(enumOf<TriggerSensitivity>(o, "value"))
                 "armed" -> Armed(bool(o, "value"))
                 "loupe" -> Loupe(bool(o, "on"), if (o.has("x")) num(o, "x", 0.0, 1.0).toFloat() else 0.5f,
                     if (o.has("y")) num(o, "y", 0.0, 1.0).toFloat() else 0.5f)
+                "exposureMode" -> Exposure(enumOf<ExposureMode>(o, "value"))
+                "iso" -> Iso(range(o, "value", 1..ISO_LIMIT))
+                "exposureTime" -> ExposureTime(long(o, "value").also { if (it !in 1..EXPOSURE_LIMIT_NS) bad("value", "out of range") })
+                "slowest" -> Slowest(long(o, "value").also { if (it !in CameraSettings.SLOWEST_CHOICES) bad("value", "not one of the choices") })
+                "wbMode" -> WbMode(enumOf<WbChoice>(o, "value"))
+                "wbTemp" -> WbTemp(range(o, "value", WhiteBalance.KELVIN_MIN..WhiteBalance.KELVIN_MAX).let { k ->
+                    // The phone's 50 K steps, kept inside the range.
+                    (Math.round(k / 50.0) * 50).toInt().coerceIn(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX) })
+                "wbTint" -> WbTint(range(o, "value", -WhiteBalance.TINT_RANGE..WhiteBalance.TINT_RANGE))
+                "picture" -> Picture(
+                    haze = optRange(o, "haze", 0..2),
+                    detail = optRange(o, "detail", 0..10),
+                    edge = optRange(o, "edge", 0..10),
+                    contrast = optRange(o, "contrast", -5..5),
+                    shadows = optRange(o, "shadows", 0..10),
+                    highlights = optRange(o, "highlights", 0..10),
+                    enhanced = optBool(o, "enhanced"),
+                ).also { if (it == Picture()) bad("picture", "nothing to change") }
+                "framing" -> UseFraming(name(o))
+                "config" -> LoadConfig(name(o))
+                "shootOptions" -> ShootOptions(
+                    burstShots = optRange(o, "burstShots", BurstSettings.SHOTS),
+                    burstKeep = optRange(o, "burstKeep", BurstSettings.KEEP.first..KEEP_ALL_POSITION),
+                    stackFrames = optChoice(o, "stackFrames", LongStack.FRAME_CHOICES),
+                    luckyTarget = if (o.has("luckyTarget")) enumOf<LuckyImaging.Target>(o, "luckyTarget") else null,
+                    raw = optBool(o, "raw"),
+                    videoStabilization = optBool(o, "videoStabilization"),
+                    fastShutter = optBool(o, "fastShutter"),
+                    highSpeedBurst = optBool(o, "highSpeedBurst"),
+                    preCapture = if (!o.has("preCapture")) null else num(o, "preCapture", 0.0, 10.0).toFloat().let { v ->
+                        CameraSettings.PRE_CAPTURE_CHOICES.firstOrNull { kotlin.math.abs(it - v) < 1e-4f } ?: bad("preCapture", "not one of the choices")
+                    },
+                ).also { if (it == ShootOptions()) bad("shootOptions", "nothing to change") }
+                "options" -> Options(
+                    peaking = optBool(o, "peaking"),
+                    exposureWarnings = optBool(o, "exposureWarnings"),
+                    nightMode = optBool(o, "nightMode"),
+                    tapMode = if (o.has("tapMode")) enumOf<TapMode>(o, "tapMode") else null,
+                    screenOff = optBool(o, "screenOff"),
+                    brightView = optRange(o, "brightView", 0..CameraSettings.BRIGHT_MAX),
+                ).also { if (it == Options()) bad("options", "nothing to change") }
                 "" -> throw CommandError("NO_COMMAND", "cmd missing")
                 else -> throw CommandError("UNKNOWN_COMMAND", "unknown command")
             }
@@ -152,10 +241,30 @@ sealed class RemoteCommand {
             return d.toInt()
         }
 
+        private fun long(o: JSONObject, k: String): Long {
+            val v = o.opt(k) as? Number ?: bad(k, "number needed")
+            val d = v.toDouble()
+            if (!d.isFinite() || d != Math.rint(d) || d < -9.0e15 || d > 9.0e15) bad(k, "whole number needed")
+            return d.toLong()
+        }
+
         private fun bool(o: JSONObject, k: String): Boolean = o.opt(k) as? Boolean ?: bad(k, "true or false needed")
+
+        private fun optBool(o: JSONObject, k: String): Boolean? = if (o.has(k)) bool(o, k) else null
+
+        private fun range(o: JSONObject, k: String, r: IntRange): Int = int(o, k).also { if (it !in r) bad(k, "out of range") }
+
+        private fun optRange(o: JSONObject, k: String, r: IntRange): Int? = if (!o.has(k)) null else range(o, k, r)
 
         private fun optChoice(o: JSONObject, k: String, choices: List<Int>): Int? =
             if (!o.has(k)) null else int(o, k).also { if (it !in choices) bad(k, "not one of the choices") }
+
+        /** A setup name: non-empty text, not absurdly long. Matched exactly by the bridge; never logged. */
+        private fun name(o: JSONObject): String {
+            val s = o.opt("name") as? String ?: bad("name", "text needed")
+            if (s.isEmpty() || s.length > NAME_MAX) bad("name", "empty or too long")
+            return s
+        }
 
         private inline fun <reified E : Enum<E>> enumOf(o: JSONObject, k: String): E {
             val s = o.opt(k) as? String ?: bad(k, "name needed")

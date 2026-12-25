@@ -4,8 +4,14 @@
   Description: The justScope browser remote ("Remote from a computer"), served by the phone itself
                (RemoteControl.kt). One self-contained page for Edge or Chrome on Windows 11, or a tablet: pairing
                with the 6-digit code shown on the phone, live picture (~10 frames a second), click to focus, 4x loupe
-               (sent from the phone, drag to move, double-click to centre), grid, shutter with timer, mode, zoom,
-               focus, exposure, white-balance lock, Repeat, motion trigger, status line and the last photo.
+               (sent from the phone, drag to move, double-click to centre), grid, shutter with timer, mode, status
+               line and the last photo, and the phone's controls grouped as its tabs: Focus (distance, peaking, tap
+               mode), Exposure (Auto/Manual, EV, Lock AE, Slowest, ISO and shutter), Colour (white balance Auto/Lock/
+               Manual with Temp and Tint; Haze, Enhanced/Original, Detail, Edge protection, Contrast, Shadows,
+               Highlights), Zoom, Shoot (Repeat with free values and fps, motion trigger), More… (Lucky target, Stack
+               frames, Burst, RAW, stabilization, fast shutter, high-speed burst, pre-capture, exposure warnings,
+               night mode, screen off, Bright view) and Setups (use a framing, load a configuration).
+               Controls the phone's camera lacks are disabled. Choice lists come from the phone's state.
                English and Czech, following the browser's language, with a switch. Space = shutter.
                All text from the phone is shown with textContent (never as HTML).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
@@ -82,6 +88,17 @@
   #photoview img { max-width:100%; max-height:100%; }
   #photoview img.full { max-width:none; max-height:none; }
   .hidden { display:none !important; }
+  .tabs { display:flex; flex-wrap:wrap; gap:3px; }
+  .tabs button { padding:4px 5px; font-size:12.5px; position:relative; }
+  .tabs button.on { background:var(--yellow); color:#000; border-color:var(--yellow); }
+  .tabs button.dot::after { content:""; position:absolute; top:2px; right:2px; width:7px; height:7px; border-radius:4px; background:var(--yellow); }
+  .tabs button.on.dot::after { background:#000; }
+  .panel { display:none; flex-direction:column; gap:10px; }
+  .panel.on { display:flex; }
+  input.num { width:76px; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
+  .list { display:flex; flex-direction:column; gap:4px; }
+  .list button { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
 </style>
 </head>
 <body>
@@ -139,46 +156,121 @@
           <a id="dlPhoto" download><button data-t="download"></button></a>
         </div>
       </div>
-      <div class="card">
-        <h3 data-t="zoom"></h3>
-        <div class="row">
-          <button id="zoomOut">−</button>
-          <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
-          <button id="zoomIn">+</button>
-          <button id="zoom1">1×</button>
-          <span class="val" id="zoomVal"></span>
+      <!-- The phone's tabs (Focus, Exposure, Colour, Zoom, Shoot), plus More… and Setups. -->
+      <div class="tabs" id="tabs"></div>
+
+      <div class="panel" data-panel="focus">
+        <div class="card">
+          <h3 data-t="focus"></h3>
+          <div class="row">
+            <button id="fMinus" title="−">−</button><button id="fPlus" title="+">+</button><button id="fInf">∞</button>
+            <button id="afCentre" data-t="afCentre"></button><button id="allAuto" data-t="allAuto"></button>
+          </div>
+          <div class="row" id="focusRow"><label data-t="distance"></label><input type="range" id="focusPos" min="0" max="1" step="0.001"><span class="val" id="focusVal"></span></div>
+          <div class="row"><button id="peaking" data-t="peaking"></button></div>
+          <div class="row"><label data-t="tap"></label><span class="seg" id="tapSeg"></span></div>
+          <div class="note" data-t="tapNote"></div>
         </div>
       </div>
-      <div class="card">
-        <h3 data-t="focus"></h3>
-        <div class="row">
-          <button id="fMinus" title="−">−</button><button id="fPlus" title="+">+</button><button id="fInf">∞</button>
-          <button id="afCentre" data-t="afCentre"></button><button id="allAuto" data-t="allAuto"></button>
+
+      <div class="panel" data-panel="exposure">
+        <div class="card">
+          <h3 data-t="exposure"></h3>
+          <div class="row"><span class="seg" id="expSeg"></span></div>
+          <div id="expAuto">
+            <div class="row"><label>EV</label><input type="range" id="ev" min="0" max="0" step="1"><span class="val" id="evVal"></span></div>
+            <div class="row"><button id="aeLock" data-t="lockAe"></button><button id="evZero">EV 0</button></div>
+            <div class="row" id="slowestRow"><label data-t="slowest"></label><span class="seg" id="slowestSeg"></span></div>
+          </div>
+          <div id="expManual">
+            <div class="row"><label>ISO</label><input type="range" id="iso" min="0" max="1000" step="1"><span class="val" id="isoVal"></span></div>
+            <div class="row"><label data-t="shutterTime"></label><input type="range" id="expTime" min="0" max="1000" step="1"><span class="val" id="expTimeVal"></span></div>
+          </div>
+          <div class="note" id="expNote"></div>
         </div>
-        <div class="row" id="focusRow"><label data-t="distance"></label><input type="range" id="focusPos" min="0" max="1" step="0.001"><span class="val" id="focusVal"></span></div>
-        <div class="note" data-t="tapNote"></div>
       </div>
-      <div class="card">
-        <h3 data-t="exposure"></h3>
-        <div class="row"><label>EV</label><input type="range" id="ev" min="0" max="0" step="1"><span class="val" id="evVal"></span></div>
-        <div class="row"><button id="aeLock" data-t="lockAe"></button><button id="evZero">EV 0</button></div>
+
+      <div class="panel" data-panel="colour">
+        <div class="card">
+          <h3 data-t="whiteBalance"></h3>
+          <div class="row"><span class="seg" id="wbSeg"></span><span class="note" id="kelvin"></span></div>
+          <div id="wbManualRows">
+            <div class="row"><label data-t="temp"></label><input type="range" id="wbTemp" min="2500" max="10000" step="50"><span class="val" id="wbTempVal"></span></div>
+            <div class="row"><label data-t="tint"></label><input type="range" id="wbTint" min="-50" max="50" step="1"><span class="val" id="wbTintVal"></span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 data-t="picture"></h3>
+          <div class="row"><label data-t="haze"></label><span class="seg" id="hazeSeg"></span></div>
+          <div class="row"><label data-t="view"></label><span class="seg" id="viewSeg"></span></div>
+          <div class="row"><label data-t="detail"></label><input type="range" id="pDetail" min="0" max="10" step="1"><span class="val" id="pDetailVal"></span></div>
+          <div class="row"><label data-t="edge"></label><input type="range" id="pEdge" min="0" max="10" step="1"><span class="val" id="pEdgeVal"></span></div>
+          <div class="row"><label data-t="contrast"></label><input type="range" id="pContrast" min="-5" max="5" step="1"><span class="val" id="pContrastVal"></span></div>
+          <div class="row"><label data-t="shadows"></label><input type="range" id="pShadows" min="0" max="10" step="1"><span class="val" id="pShadowsVal"></span></div>
+          <div class="row"><label data-t="highlights"></label><input type="range" id="pHighlights" min="0" max="10" step="1"><span class="val" id="pHighlightsVal"></span></div>
+          <div class="note" data-t="pictureNote"></div>
+        </div>
       </div>
-      <div class="card">
-        <h3 data-t="whiteBalance"></h3>
-        <div class="row"><span class="seg" id="wbSeg"></span><span class="note" id="kelvin"></span></div>
+
+      <div class="panel" data-panel="zoom">
+        <div class="card">
+          <h3 data-t="zoom"></h3>
+          <div class="row">
+            <button id="zoomOut">−</button>
+            <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
+            <button id="zoomIn">+</button>
+            <button id="zoom1">1×</button>
+            <span class="val" id="zoomVal"></span>
+          </div>
+        </div>
       </div>
-      <div class="card">
-        <h3 data-t="repeat"></h3>
-        <div class="row"><label data-t="every"></label><select id="rEvery"></select></div>
-        <div class="row"><label data-t="stopShots"></label><select id="rShots"></select></div>
-        <div class="row"><label data-t="stopTime"></label><select id="rMinutes"></select></div>
-        <div class="row"><label data-t="stopBattery"></label><select id="rBattery"></select></div>
-        <div class="row"><button id="rTimelapse" data-t="timelapse"></button><button id="rTrails" data-t="trails"></button></div>
-        <div class="row"><button id="rStart" data-t="repeatStart"></button><button id="rStop" data-t="repeatStop"></button></div>
+
+      <div class="panel" data-panel="shoot">
+        <div class="card">
+          <h3 data-t="repeat"></h3>
+          <div class="row"><label data-t="every"></label><select id="rEvery"></select><input type="number" class="num" id="rEveryN" min="1" max="3600" step="1"><span class="note">s</span></div>
+          <div class="row"><label data-t="stopShots"></label><select id="rShots"></select><input type="number" class="num" id="rShotsN" min="0" max="9999" step="1"></div>
+          <div class="row"><label data-t="stopTime"></label><select id="rMinutes"></select><input type="number" class="num" id="rMinutesN" min="0" max="1440" step="1"><span class="note">min</span></div>
+          <div class="row"><label data-t="stopBattery"></label><select id="rBattery"></select></div>
+          <div class="row"><button id="rTimelapse" data-t="timelapse"></button><label data-t="fps" style="min-width:0"></label><select id="rFps"></select><button id="rTrails" data-t="trails"></button></div>
+          <div class="row"><button id="rStart" data-t="repeatStart"></button><button id="rStop" data-t="repeatStop"></button></div>
+          <div class="note" data-t="repeatNote"></div>
+        </div>
+        <div class="card">
+          <h3 data-t="trigger"></h3>
+          <div class="row"><span class="seg" id="trigSeg"></span><button id="armed" data-t="armed"></button></div>
+        </div>
       </div>
-      <div class="card">
-        <h3 data-t="trigger"></h3>
-        <div class="row"><span class="seg" id="trigSeg"></span><button id="armed" data-t="armed"></button></div>
+
+      <div class="panel" data-panel="more">
+        <div class="card">
+          <h3 data-t="shootMore"></h3>
+          <div class="row"><label data-t="target"></label><span class="seg" id="luckySeg"></span></div>
+          <div class="row"><label data-t="stackFrames"></label><span class="seg" id="stackSeg"></span></div>
+          <div class="row"><label data-t="burstTaken"></label><input type="range" id="bShots" min="5" max="30" step="1"><span class="val" id="bShotsVal"></span></div>
+          <div class="row"><label data-t="burstKeep"></label><input type="range" id="bKeep" min="1" max="11" step="1"><span class="val" id="bKeepVal"></span></div>
+          <div class="row"><button id="oRaw" data-t="raw"></button><span class="note" id="rawNote"></span></div>
+          <div class="row"><button id="oStab" data-t="stabilize"></button><button id="oFast" data-t="fastShutter"></button><button id="oHigh" data-t="highSpeed"></button></div>
+          <div class="row"><label data-t="preCapture"></label><span class="seg" id="preSeg"></span></div>
+        </div>
+        <div class="card">
+          <h3 data-t="screen"></h3>
+          <div class="row"><button id="oWarn" data-t="exposureWarnings"></button><button id="oNight" data-t="nightMode"></button><button id="oScreenOff" data-t="screenOff"></button></div>
+          <div class="row"><label data-t="brightView"></label><span class="seg" id="brightSeg"></span></div>
+          <div class="note" data-t="brightNote"></div>
+        </div>
+      </div>
+
+      <div class="panel" data-panel="setups">
+        <div class="card">
+          <h3 data-t="framings"></h3>
+          <div class="list" id="framingList"></div>
+        </div>
+        <div class="card">
+          <h3 data-t="configurations"></h3>
+          <div class="list" id="configList"></div>
+          <div class="note" id="setupNote"></div>
+        </div>
       </div>
       <div class="note" data-t="keys"></div>
     </section>
@@ -222,8 +314,26 @@ const T = {
     focusLocked: "focus locked", noCamera: "The camera is not open on the phone.",
     errors: { NOT_AVAILABLE: "This phone's camera does not have that control.", NOT_IN_VIDEO: "Repeat is not available in Video mode.",
       BUSY: "The camera is busy.", TRIGGER_OFF: "Choose a trigger sensitivity first.", NO_CAMERA: "The camera is not open on the phone.",
-      TIMEOUT: "The phone did not answer in time.", FAILED: "That did not work on the phone." },
+      TIMEOUT: "The phone did not answer in time.", FAILED: "That did not work on the phone.",
+      NOT_FOUND: "The phone no longer has that name. The list is updated.", BAD_VALUE: "The phone does not accept that value." },
     connected: "Connected to the phone", notConnected: "No connection to the phone",
+    tabNames: { focus: "Focus", exposure: "Exposure", colour: "Colour", zoom: "Zoom", shoot: "Shoot", more: "More…", setups: "Setups" },
+    peaking: "Peaking", tap: "Tap", taps: { FOCUS_EXPOSURE: "Focus + expo", FOCUS: "Focus", EXPOSURE: "Expo" },
+    manual: "Manual", slowest: "Slowest", any: "Any", shutterTime: "Shutter",
+    expNow: (sh, iso) => `Now ${sh} · ISO ${iso}`, noManualExposure: "This camera can't set exposure by hand.",
+    temp: "Temp", tint: "Tint", measured: k => `Measured ${k} K`, noManualWb: "This camera can't set white balance by hand.",
+    picture: "Picture", haze: "Haze", low: "Low", high: "High", view: "Live view", enhanced: "Enhanced", original: "Original",
+    detail: "Detail", edge: "Edge protection", contrast: "Contrast", shadows: "Shadows", highlights: "Highlights",
+    pictureNote: "Photos always get these adjustments. Enhanced shows them in the live picture too (here as well).",
+    fps: "fps", custom: v => `Custom (${v})`, repeatNote: "Pick a preset or type a value (every 1–3600 s, up to 9999 photos, up to 1440 min). One limit always stays on.",
+    badNumber: (lo, hi) => `Type a whole number from ${lo} to ${hi}.`,
+    shootMore: "Shoot · More…", target: "Lucky target", lucky: { MOON: "Moon", PLANET: "Planet" }, stackFrames: "Stack frames",
+    burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
+    stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
+    screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night mode (red)", screenOff: "Screen off",
+    brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
+    framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
+    changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
   },
   cs: {
     pairTitle: "Ovládání justScope", pairIntro: "Zadejte šestimístný kód zobrazený v telefonu (⋯ → Ovládání z počítače).",
@@ -248,8 +358,26 @@ const T = {
     focusLocked: "ostření zamčeno", noCamera: "Fotoaparát v telefonu není otevřený.",
     errors: { NOT_AVAILABLE: "Fotoaparát tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
       BUSY: "Fotoaparát je zaneprázdněný.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Fotoaparát v telefonu není otevřený.",
-      TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo." },
+      TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
+      NOT_FOUND: "Telefon už tento název nemá. Seznam je aktualizovaný.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá." },
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
+    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Snímání", more: "Více…", setups: "Sestavy" },
+    peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
+    manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
+    expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
+    temp: "Tepl.", tint: "Odstín", measured: k => `Změřeno ${k} K`, noManualWb: "Tato kamera neumí nastavit vyvážení bílé ručně.",
+    picture: "Obraz", haze: "Opar", low: "Nízký", high: "Vysoký", view: "Náhled", enhanced: "Vylepšený", original: "Původní",
+    detail: "Detaily", edge: "Ochrana hran", contrast: "Kontrast", shadows: "Stíny", highlights: "Světla",
+    pictureNote: "Fotky tyto úpravy dostanou vždy. Vylepšený je ukazuje i v živém obraze (i zde).",
+    fps: "sn./s", custom: v => `Vlastní (${v})`, repeatNote: "Vyberte předvolbu nebo zadejte hodnotu (každých 1–3600 s, až 9999 fotek, až 1440 min). Jeden limit zůstane vždy zapnutý.",
+    badNumber: (lo, hi) => `Zadejte celé číslo od ${lo} do ${hi}.`,
+    shootMore: "Snímání · Více…", target: "Cíl Lucky", lucky: { MOON: "Měsíc", PLANET: "Planeta" }, stackFrames: "Snímky skládání",
+    burstTaken: "Série pořídí", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
+    stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
+    screen: "Displej", exposureWarnings: "Varování expozice", nightMode: "Noční režim (červený)", screenOff: "Vypnout displej",
+    brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
+    framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu nic uloženého.", inUse: "používá se",
+    changedSince: "Od načtení změněno.", setupsNote: "Klepnutím na sestavu ji použijete (načte svou konfiguraci), klepnutím na konfiguraci ji načtete.",
   },
 };
 let lang = localStorage.getItem("js-lang") || ((navigator.language || "en").toLowerCase().startsWith("cs") ? "cs" : "en");
@@ -470,18 +598,54 @@ function select(id, values, label) {
   values.forEach(v => { const o = document.createElement("option"); o.value = String(v); o.textContent = label(v); e.appendChild(o); });
   if (keep) e.value = keep;
 }
+// The phone's own choice lists arrive in its state (state.choices); these are only the first-paint defaults.
+let CH = { slowest: [0, 4000000, 2000000, 1000000], stackFrames: [12, 50, 100, 200, 300], preCapture: [0, 0.5, 1, 1.5, 2], fps: [10, 15, 30], brightMax: 4 };
+const TABS = ["focus", "exposure", "colour", "zoom", "shoot", "more", "setups"];
+let tab = TABS.includes(localStorage.getItem("js-tab")) ? localStorage.getItem("js-tab") : "focus";
+const durText = s => s < 60 ? t().sec(s) : s % 60 === 0 ? t().min(s / 60) : t().sec(s);
+const shotsText = n => n === 0 ? t().off : t().photos(n);
+const minutesText = m => m === 0 ? t().off : m < 60 || m % 60 !== 0 ? t().min(m) : t().hours(m / 60);
+function shutterText(ns) { const s = ns / 1e9; return s >= 0.5 ? s.toFixed(1) + " s" : "1/" + Math.round(1 / s) + " s"; }
+const preText = p => p === 0 ? t().off : p + " s";
 function buildChoices() {
   seg("modeSeg", MODES, m => t().modes[m], m => cmd({ cmd: "mode", value: m }));
   seg("timerSeg", TIMERS, s => s === 0 ? t().off : s < 0 ? t().steady : t().sec(s), s => cmd({ cmd: "timer", value: s }));
   seg("trigSeg", SENS, s => t().sens[s], s => cmd({ cmd: "trigger", value: s }));
-  seg("wbSeg", ["auto", "lock"], v => v === "auto" ? t().auto : t().lock, v => cmd({ cmd: "wbLock", value: v === "lock" }));
-  const dur = s => s < 60 ? t().sec(s) : t().min(s / 60);
-  select("rEvery", EVERY, dur);
-  select("rShots", SHOTS, n => n === 0 ? t().off : t().photos(n));
-  select("rMinutes", MINUTES, m => m === 0 ? t().off : m < 60 ? t().min(m) : t().hours(m / 60));
+  seg("wbSeg", ["AUTO", "LOCK", "MANUAL"], v => v === "AUTO" ? t().auto : v === "LOCK" ? t().lock : t().manual, v => cmd({ cmd: "wbMode", value: v }));
+  seg("expSeg", ["AUTO", "MANUAL"], v => v === "AUTO" ? t().auto : t().manual, v => cmd({ cmd: "exposureMode", value: v }));
+  seg("tapSeg", ["FOCUS_EXPOSURE", "FOCUS", "EXPOSURE"], v => t().taps[v], v => cmd({ cmd: "options", tapMode: v }));
+  seg("hazeSeg", [0, 1, 2], v => [t().off, t().low, t().high][v], v => cmd({ cmd: "picture", haze: v }));
+  seg("viewSeg", [true, false], v => v ? t().enhanced : t().original, v => cmd({ cmd: "picture", enhanced: v }));
+  seg("luckySeg", ["MOON", "PLANET"], v => t().lucky[v], v => cmd({ cmd: "shootOptions", luckyTarget: v }));
+  buildPhoneChoices();
+  seg("tabs", TABS, v => t().tabNames[v], v => { tab = v; localStorage.setItem("js-tab", v); showTab(); });
+  showTab();
+  select("rEvery", EVERY, durText);
+  select("rShots", SHOTS, shotsText);
+  select("rMinutes", MINUTES, minutesText);
   select("rBattery", BATTERY, b => b === 0 ? t().off : b + " %");
 }
+/** Choices whose lists the phone sends (rebuilt when they change). */
+function buildPhoneChoices() {
+  seg("slowestSeg", CH.slowest, v => v === 0 ? t().any : shutterText(v).replace(" s", ""), v => cmd({ cmd: "slowest", value: v }));
+  seg("stackSeg", CH.stackFrames, v => String(v), v => cmd({ cmd: "shootOptions", stackFrames: v }));
+  seg("preSeg", CH.preCapture, preText, v => cmd({ cmd: "shootOptions", preCapture: v }));
+  seg("brightSeg", Array.from({ length: CH.brightMax + 1 }, (_, i) => i), v => v === 0 ? t().off : "+" + v, v => cmd({ cmd: "options", brightView: v }));
+  select("rFps", CH.fps, v => String(v));
+}
+function showTab() {
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.dataset.panel === tab));
+  mark("tabs", tab);
+}
 function mark(id, value) { $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === String(value))); }
+/** A select of presets that also shows a value typed on the page or set on the phone ("Custom (7 s)"). */
+function ensureOption(id, v, label) {
+  const e = $(id); let c = e.querySelector("option[data-custom]");
+  const inList = Array.from(e.options).some(o => !o.dataset.custom && o.value === String(v));
+  if (inList) { if (c) c.remove(); }
+  else { if (!c) { c = document.createElement("option"); c.dataset.custom = "1"; e.appendChild(c); } c.value = String(v); c.textContent = t().custom(label(v)); }
+  e.value = String(v);
+}
 
 // ---- controls ----
 function shutter() {
@@ -530,8 +694,54 @@ $("rTrails").addEventListener("click", () => { if (state) cmd({ cmd: "repeatSett
 $("rStart").addEventListener("click", () => cmd({ cmd: "repeat", start: true }));
 $("rStop").addEventListener("click", () => cmd({ cmd: "repeat", start: false }));
 $("armed").addEventListener("click", () => { if (state) cmd({ cmd: "armed", value: !state.trigger.armed }); });
+$("rFps").addEventListener("change", e => cmd({ cmd: "repeatSettings", fps: Number(e.target.value) }));
+// Typed Repeat values: whole numbers in the phone's ranges, checked here too so a typo gets a clear message.
+[["rEveryN", "every", 1, 3600], ["rShotsN", "shots", 0, 9999], ["rMinutesN", "minutes", 0, 1440]].forEach(([id, key, lo, hi]) => {
+  const e = $(id);
+  const send = () => {
+    const v = Number(e.value);
+    if (e.value.trim() === "" || !Number.isInteger(v) || v < lo || v > hi) { toast(t().badNumber(lo, hi)); if (state) e.value = state.repeat[key]; return; }
+    cmd({ cmd: "repeatSettings", [key]: v });
+  };
+  e.addEventListener("change", send);
+  e.addEventListener("keydown", ev => { if (ev.key === "Enter") e.blur(); });
+});
 
-["zoom", "focusPos", "ev"].forEach(id => {
+// ---- Focus extras, Exposure (manual), Colour, More… ----
+const toggle = (id, f) => $(id).addEventListener("click", () => { if (state) f(state); });
+toggle("peaking", s => cmd({ cmd: "options", peaking: !s.options.peaking }));
+toggle("oWarn", s => cmd({ cmd: "options", exposureWarnings: !s.options.exposureWarnings }));
+toggle("oNight", s => cmd({ cmd: "options", nightMode: !s.options.nightMode }));
+toggle("oScreenOff", s => cmd({ cmd: "options", screenOff: !s.options.screenOff }));
+toggle("oRaw", s => cmd({ cmd: "shootOptions", raw: !s.shoot.raw }));
+toggle("oStab", s => cmd({ cmd: "shootOptions", videoStabilization: !s.shoot.videoStabilization }));
+toggle("oFast", s => cmd({ cmd: "shootOptions", fastShutter: !s.shoot.fastShutter }));
+toggle("oHigh", s => cmd({ cmd: "shootOptions", highSpeedBurst: !s.shoot.highSpeedBurst }));
+
+// Logarithmic sliders (0..1000) for ISO and shutter time, as the phone's.
+const logVal = (p, lo, hi) => lo * Math.pow(hi / lo, p / 1000);
+const logPos = (v, lo, hi) => hi > lo ? 1000 * Math.log(v / lo) / Math.log(hi / lo) : 0;
+function isoFrom(p) { const e = state.exposure; return Math.min(e.isoMax, Math.max(e.isoMin, Math.round(logVal(p, e.isoMin, e.isoMax)))); }
+function nsFrom(p) { const e = state.exposure; return Math.min(e.nsMax, Math.max(e.nsMin, Math.round(logVal(p, e.nsMin, e.nsMax)))); }
+/** A slider sending [send(value)] at most every 80 ms while dragged, with [show(value)] updating its text at once. */
+function slider(id, send, show) {
+  const e = $(id), s = throttled(send, 80);
+  e.addEventListener("input", () => { if (!state) return; const v = Number(e.value); if (show) show(v); s(v); });
+}
+slider("iso", p => cmd({ cmd: "iso", value: isoFrom(p) }), p => $("isoVal").textContent = isoFrom(p));
+slider("expTime", p => cmd({ cmd: "exposureTime", value: nsFrom(p) }), p => $("expTimeVal").textContent = shutterText(nsFrom(p)));
+const tempOf = v => Math.round(v / 50) * 50;
+slider("wbTemp", v => cmd({ cmd: "wbTemp", value: tempOf(v) }), v => $("wbTempVal").textContent = tempOf(v) + " K");
+const signed = v => (v > 0 ? "+" : "") + v;
+slider("wbTint", v => cmd({ cmd: "wbTint", value: v }), v => $("wbTintVal").textContent = signed(v));
+const PIC = { pDetail: ["detail", String], pEdge: ["edge", v => v === 0 ? t().off : String(v)], pContrast: ["contrast", signed],
+  pShadows: ["shadows", String], pHighlights: ["highlights", String] };
+Object.entries(PIC).forEach(([id, [key, fmt]]) => slider(id, v => cmd({ cmd: "picture", [key]: v }), v => $(id + "Val").textContent = fmt(v)));
+const keepText = k => k >= 11 ? t().keepAll : String(k);
+slider("bShots", v => cmd({ cmd: "shootOptions", burstShots: v }), v => $("bShotsVal").textContent = v);
+slider("bKeep", v => cmd({ cmd: "shootOptions", burstKeep: v }), v => $("bKeepVal").textContent = keepText(v));
+
+["zoom", "focusPos", "ev", "iso", "expTime", "wbTemp", "wbTint", "bShots", "bKeep", ...Object.keys(PIC)].forEach(id => {
   const e = $(id);
   e.addEventListener("pointerdown", () => dragging.add(id));
   e.addEventListener("pointerup", () => setTimeout(() => dragging.delete(id), 400));
@@ -572,7 +782,7 @@ function render(s) {
   sh.disabled = !s.camera;
   $("unlockBtn").classList.toggle("hidden", !(s.focus.locked && s.focus.mode === "AUTO") && !s.exposure.aeLocked);
   $("timerNote").textContent = s.timer === 0 ? t().timerOff : s.timer < 0 ? t().timerSteady : t().timerN(s.timer);
-  mark("modeSeg", s.mode); mark("timerSeg", s.timer); mark("trigSeg", s.trigger.sensitivity); mark("wbSeg", s.wb.locked ? "lock" : "auto");
+  mark("modeSeg", s.mode); mark("timerSeg", s.timer); mark("trigSeg", s.trigger.sensitivity); mark("wbSeg", s.wb.mode);
   // countdown
   const cd = $("countdown"); cd.style.display = s.countdown != null ? "flex" : "none"; cd.textContent = s.countdown != null ? s.countdown : "";
   // zoom
@@ -592,11 +802,17 @@ function render(s) {
   if (!dragging.has("ev")) showEv(s.exposure.ev);
   $("aeLock").textContent = s.exposure.aeLocked ? t().unlockAe : t().lockAe;
   $("aeLock").classList.toggle("on", s.exposure.aeLocked); $("aeLock").disabled = !s.exposure.lockAvailable;
-  $("wbSeg").querySelectorAll("button")[1].disabled = !s.wb.lockAvailable;
-  $("kelvin").textContent = s.wb.kelvin ? s.wb.kelvin + " K" : "";
+  renderRound2(s);
   // repeat
   const rp = s.repeat;
-  ["rEvery", "rShots", "rMinutes", "rBattery"].forEach(id => { if (document.activeElement !== $(id)) $(id).value = String({ rEvery: rp.every, rShots: rp.shots, rMinutes: rp.minutes, rBattery: rp.battery }[id]); });
+  const idle = id => document.activeElement !== $(id);
+  if (idle("rEvery")) ensureOption("rEvery", rp.every, durText);
+  if (idle("rShots")) ensureOption("rShots", rp.shots, shotsText);
+  if (idle("rMinutes")) ensureOption("rMinutes", rp.minutes, minutesText);
+  if (idle("rBattery")) $("rBattery").value = String(rp.battery);
+  if (idle("rFps")) $("rFps").value = String(rp.fps);
+  [["rEveryN", rp.every], ["rShotsN", rp.shots], ["rMinutesN", rp.minutes]].forEach(([id, v]) => { if (idle(id)) $(id).value = String(v); });
+  $("rFps").disabled = !rp.timelapse;
   $("rTimelapse").classList.toggle("on", rp.timelapse); $("rTrails").classList.toggle("on", rp.trails);
   $("rStart").disabled = !!rp.status || s.mode === "VIDEO"; $("rStop").disabled = !rp.status && !(rp.on && s.countdown != null);
   const rl = $("repeatline");
@@ -641,6 +857,90 @@ function render(s) {
     $("dlPhoto").href = photoUrl(photoN, "&download=1"); $("photoRow").style.display = "flex";
   }
   drawOverview();
+}
+
+/** Exposure (manual), Colour, Focus extras, More… and Setups. */
+let choicesKey = "", setupsKey = "";
+function renderRound2(s) {
+  const on = (id, v) => $(id).classList.toggle("on", !!v);
+  // The phone's choice lists (rebuilt only when they change).
+  if (s.choices) {
+    const key = JSON.stringify(s.choices);
+    if (key !== choicesKey) { choicesKey = key; CH = s.choices; buildPhoneChoices(); }
+  }
+  // Tabs: a dot where a More… setting is not at its usual value, as the phone's More… buttons.
+  const tb = $("tabs").querySelectorAll("button");
+  tb.forEach(b => b.classList.toggle("dot", (b.dataset.v === "more" && s.shoot.moreChanged) || (b.dataset.v === "colour" && s.picture.moreChanged)));
+  // Focus extras.
+  on("peaking", s.options.peaking); mark("tapSeg", s.options.tapMode);
+  // Exposure.
+  const ex = s.exposure, manual = ex.mode === "MANUAL";
+  mark("expSeg", ex.mode);
+  $("expSeg").querySelectorAll("button")[1].disabled = !ex.manualAvailable;
+  $("expAuto").style.display = manual ? "none" : "block";
+  $("expManual").style.display = manual ? "block" : "none";
+  $("slowestRow").style.display = ex.manualAvailable ? "flex" : "none";
+  mark("slowestSeg", ex.slowestNs);
+  if (ex.manualAvailable && ex.isoMax > ex.isoMin) {
+    setSlider("iso", 0, 1000, Math.round(logPos(ex.iso, ex.isoMin, ex.isoMax)));
+    if (!dragging.has("iso")) $("isoVal").textContent = ex.iso;
+    setSlider("expTime", 0, 1000, Math.round(logPos(ex.ns, ex.nsMin, ex.nsMax)));
+    if (!dragging.has("expTime")) $("expTimeVal").textContent = ex.shutterText;
+  }
+  $("expNote").textContent = !ex.manualAvailable ? t().noManualExposure
+    : (!manual && s.readout.shutter && s.readout.iso) ? t().expNow(s.readout.shutter, s.readout.iso) : "";
+  // White balance.
+  const wb = s.wb, wbb = $("wbSeg").querySelectorAll("button");
+  wbb[1].disabled = !wb.lockAvailable; wbb[2].disabled = !wb.manualAvailable;
+  $("wbManualRows").style.display = wb.mode === "MANUAL" ? "block" : "none";
+  if (s.choices) { $("wbTemp").min = s.choices.kelvin[0]; $("wbTemp").max = s.choices.kelvin[1]; $("wbTint").min = -s.choices.tint; $("wbTint").max = s.choices.tint; }
+  setSlider("wbTemp", $("wbTemp").min, $("wbTemp").max, wb.temp);
+  if (!dragging.has("wbTemp")) $("wbTempVal").textContent = wb.temp + " K";
+  setSlider("wbTint", $("wbTint").min, $("wbTint").max, wb.tint);
+  if (!dragging.has("wbTint")) $("wbTintVal").textContent = signed(wb.tint);
+  $("kelvin").textContent = wb.mode === "MANUAL" ? "" : !wb.manualAvailable ? t().noManualWb : wb.kelvin ? t().measured(wb.kelvin) : "";
+  // Picture.
+  const p = s.picture;
+  mark("hazeSeg", p.haze); mark("viewSeg", p.enhanced);
+  Object.entries(PIC).forEach(([id, [key, fmt]]) => {
+    setSlider(id, $(id).min, $(id).max, p[key]);
+    if (!dragging.has(id)) $(id + "Val").textContent = fmt(p[key]);
+  });
+  // More…: Shoot options and screen.
+  const sh = s.shoot;
+  mark("luckySeg", sh.luckyTarget); mark("stackSeg", sh.stackFrames); mark("preSeg", sh.preCapture);
+  if (s.choices) { $("bShots").min = s.choices.burstShots[0]; $("bShots").max = s.choices.burstShots[1]; }
+  setSlider("bShots", $("bShots").min, $("bShots").max, sh.burstShots);
+  if (!dragging.has("bShots")) $("bShotsVal").textContent = sh.burstShots;
+  setSlider("bKeep", 1, 11, sh.burstKeep);
+  if (!dragging.has("bKeep")) $("bKeepVal").textContent = keepText(sh.burstKeep);
+  on("oRaw", sh.raw); $("oRaw").disabled = !sh.rawAvailable && !sh.raw; $("rawNote").textContent = sh.rawAvailable ? "" : t().rawUnavailable;
+  on("oStab", sh.videoStabilization); on("oFast", sh.fastShutter); on("oHigh", sh.highSpeedBurst);
+  const op = s.options;
+  on("oWarn", op.exposureWarnings); on("oNight", op.nightMode); on("oScreenOff", op.screenOff); mark("brightSeg", op.brightView);
+  renderSetups(s.setups);
+}
+/** Framings and configurations by name (user text: shown with textContent only). Rebuilt only when changed. */
+function renderSetups(su) {
+  if (!su) return;
+  const key = lang + JSON.stringify(su);
+  if (key === setupsKey) return;
+  setupsKey = key;
+  const list = (id, names, inUse, send) => {
+    const e = $(id); e.textContent = "";
+    if (!names.length) { e.appendChild(span(t().noneSaved, "note")); return; }
+    names.forEach(n => {
+      const b = document.createElement("button");
+      b.textContent = n === inUse ? n + "  ·  " + t().inUse : n;
+      b.title = n;
+      b.classList.toggle("on", n === inUse);
+      b.addEventListener("click", () => send(n));
+      e.appendChild(b);
+    });
+  };
+  list("framingList", su.framings, su.framingInUse, n => cmd({ cmd: "framing", name: n }));
+  list("configList", su.configs, su.configInUse, n => cmd({ cmd: "config", name: n }));
+  $("setupNote").textContent = (su.configInUse && su.changed ? t().changedSince + " " : "") + t().setupsNote;
 }
 
 // ---- start: already paired (cookie) or show the code form ----
