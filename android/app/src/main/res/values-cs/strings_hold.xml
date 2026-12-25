@@ -8,8 +8,8 @@
 -->
 <resources>
     <string name="hold_hint_picture">Tip: podržením prstu na obrazu tam zamknete ostření i expozici</string>
-    <string name="hold_hint_thumbnail">Tip: podržením poslední fotky ji smažete, označíte, odmítnete nebo nasdílíte</string>
-    <string name="hold_hint_tab">Tip: podržením karty ji vrátíte na automatiku</string>
+    <string name="hold_hint_thumbnail">Tip: podržením poslední fotky ji smažete, označíte, odmítnete nebo sdílíte</string>
+    <string name="hold_hint_tab">Tip: podržením karty ji přepnete na automatiku</string>
     <string name="hold_hint_slider">Tip: podržením posuvníku ho vrátíte na výchozí hodnotu</string>
     <string name="hold_hint_zoom1">Tip: podržením 1× přizpůsobíte obraz okuláru</string>
     <string name="hold_hint_settings">Tip: podržením Nastavení otevřete celý seznam</string>
@@ -17,7 +17,7 @@
     <string name="hold_hint_more">Tip: podržením ⋯ zapnete nebo vypnete noční režim</string>
     <string name="hold_hint_review">Tip: podržením fotky uvidíte, jak byla pořízena</string>
 
-    <string name="hold_action_lock">Zamknout tady ostření a expozici</string>
+    <string name="hold_action_lock">Zamknout zde ostření a expozici</string>
     <string name="hold_action_menu">Akce s fotkou</string>
     <string name="hold_action_reset_tab">%1$s: nastavit na automatiku</string>
     <string name="hold_action_default">%1$s: zpět na výchozí</string>
@@ -25,7 +25,7 @@
     <string name="hold_action_pin">Připnout</string>
     <string name="hold_action_unpin">Odepnout</string>
     <string name="hold_action_night">Zapnout nebo vypnout noční režim</string>
-    <string name="hold_action_details">Ukázat, jak byla pořízena</string>
+    <string name="hold_action_details">Zobrazit, jak byla fotka pořízena</string>
 
     <string name="hold_lock_label_both">ZÁMEK AE/AF</string>
     <string name="hold_lock_label_af">ZÁMEK AF</string>
@@ -33,7 +33,7 @@
     <string name="hold_locked_both">Ostření a expozice jsou tam zamčené. Klepnutím do obrazu je odemknete.</string>
     <string name="hold_locked_ae_only">Expozice je tam zamčená; ostření zůstává ruční.</string>
     <string name="hold_locked_af_only">Ostření je tam zamčené; expozice zůstává ruční.</string>
-    <string name="hold_locked_af_no_ae">Ostření je tam zamčené; tento fotoaparát neumí zamknout expozici.</string>
+    <string name="hold_locked_af_no_ae">Ostření je tam zamčené; tato kamera neumí zamknout expozici.</string>
     <string name="hold_lock_nothing">Ostření i expozice jsou ruční: není co zamknout.</string>
 
     <string name="hold_reset_focus">Ostření nastaveno na automatiku</string>
@@ -59,7 +59,7 @@
     <string name="hold_trash_confirm">Přesunout %1$s do koše? Galerie ji v koši ponechá 30 dní, takže ji lze vrátit.</string>
     <string name="hold_trashed">Přesunuto do koše</string>
     <string name="hold_delete_not_ours">Tady lze mazat jen fotky z justScope.</string>
-    <string name="hold_share_failed">Fotku se nepodařilo nasdílet (ref %1$s).</string>
+    <string name="hold_share_failed">Fotku se nepodařilo sdílet (ref. %1$s).</string>
 
     <string name="hold_details_title">Jak byla pořízena</string>
     <string name="hold_details_when">Pořízeno</string>

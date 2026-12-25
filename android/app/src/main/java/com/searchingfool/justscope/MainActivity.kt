@@ -27,10 +27,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,8 +57,18 @@ class MainActivity : ComponentActivity() {
         hasPermission.value = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (!hasPermission.value) requestCamera.launch(Manifest.permission.CAMERA)
         setContent {
-            // The app's own colour scheme: dialogs, text buttons and switches readable on black (operator 2026-12-25).
-            androidx.compose.material3.MaterialTheme(colorScheme = JustScopeColors.scheme) {
+            // The theme in use (Design/Themes.md, ThemeUi.kt): every screen, dialog and menu takes its colours from it.
+            val ui by controller.state.collectAsStateWithLifecycle()
+            val lib by controller.themes.collectAsStateWithLifecycle()
+            val theme = lib.inUse(ui.settings.nightMode, ui.settings.themeId)
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                // Dark status-bar icons on Daylight's light background, light ones otherwise.
+                androidx.core.view.WindowCompat.getInsetsController(window, view).let {
+                    it.isAppearanceLightStatusBars = theme.isLight; it.isAppearanceLightNavigationBars = theme.isLight
+                }
+            }
+            ScopeTheme(theme) {
                 if (hasPermission.value) {
                     CameraScreen(controller, onKeyShutterAllowed = { allowed ->
                         val was = keyShutterAllowed
@@ -65,9 +76,9 @@ class MainActivity : ComponentActivity() {
                         if (allowed && !was) window.decorView.post { if (keyShutterAllowed) holdKeyFocus("camera_screen") }
                     })
                 } else {
-                    Box(Modifier.fillMaxSize().background(Color.Black).clickable { requestCamera.launch(Manifest.permission.CAMERA) },
+                    Box(Modifier.fillMaxSize().background(th.background).clickable { requestCamera.launch(Manifest.permission.CAMERA) },
                         contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.permission_needed), color = Color.White, fontSize = 16.sp,
+                        Text(stringResource(R.string.permission_needed), color = th.text, fontSize = 16.sp,
                             textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                     }
                 }

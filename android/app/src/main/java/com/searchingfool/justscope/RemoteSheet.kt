@@ -59,7 +59,7 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
-private val SheetDim = Color(0xFF8E8E93)
+private val SheetDim: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.dim
 
 /**
  * Place once on the camera screen (last, so the sheet covers it). Reports the screen being shown / the app going to
@@ -91,24 +91,24 @@ fun RemoteHost(remote: RemoteControl, onHelp: (String) -> Unit = {}) {
 fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: () -> Unit) {
     val ui by remote.ui.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().background(Color(0xFF111113)).systemBarsPadding().verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(16.dp).testTag("remote-sheet")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.remote_menu), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text(stringResource(R.string.remote_menu), color = th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f))
             HelpButton(Manual.REMOTE, "help-remote", onHelp, Modifier.padding(end = 6.dp))
             SheetButton(stringResource(R.string.done), "remote-done", onClose)
         }
-        Text(stringResource(R.string.remote_intro), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+        Text(stringResource(R.string.remote_intro), color = th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
-            Text(stringResource(R.string.remote_switch), color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.remote_switch), color = th.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
             Switch(checked = ui.on, onCheckedChange = { on -> if (on) remote.switchOn() else remote.switchOff("switched off on the phone") },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ScopeYellow),
+                colors = SwitchDefaults.colors(checkedThumbColor = th.onOn, checkedTrackColor = th.on),
                 modifier = Modifier.testTag("remote-switch"))
         }
         if (ui.on) {
-            ui.problem?.let { Text(stringResource(it), color = Color(0xFFFF9F0A), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp).testTag("remote-problem")) }
-            if (ui.loopbackOnly) Text(stringResource(R.string.remote_usb_only), color = Color(0xFFFF9F0A), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+            ui.problem?.let { Text(stringResource(it), color = th.warning, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp).testTag("remote-problem")) }
+            if (ui.loopbackOnly) Text(stringResource(R.string.remote_usb_only), color = th.warning, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             if (!ui.listening && ui.problem == null) Text(stringResource(R.string.remote_starting), color = SheetDim, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
             ui.via?.let { via ->
                 val res = when (via) {
@@ -121,29 +121,29 @@ fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: (
             }
             ui.address?.let { address ->
                 Text(stringResource(R.string.remote_open_address), color = SheetDim, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
-                Text(address, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                Text(address, color = th.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(top = 2.dp).testTag("remote-address"))
                 QrCode(address, Modifier.padding(top = 10.dp).size(168.dp).semantics { contentDescription = "qr" }.testTag("remote-qr"))
             }
             ui.code?.let { code ->
                 Text(stringResource(R.string.remote_code_label), color = SheetDim, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
-                Text("${code.take(3)} ${code.drop(3)}", color = ScopeYellow, fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                Text("${code.take(3)} ${code.drop(3)}", color = th.text, fontSize = 36.sp, fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("remote-code"))
                 Text(stringResource(R.string.remote_code_hint), color = SheetDim, fontSize = 12.sp)
             }
             if (ui.lockedSeconds > 0) {
-                Text(stringResource(R.string.remote_locked, ui.lockedSeconds), color = Color(0xFFFF453A), fontSize = 14.sp,
+                Text(stringResource(R.string.remote_locked, ui.lockedSeconds), color = th.error, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 10.dp).testTag("remote-locked"))
             }
-            Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF1C1C1E)).padding(12.dp)) {
+            Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(th.panel).padding(12.dp)) {
                 val client = ui.client
                 if (client == null) {
                     Text(stringResource(R.string.remote_waiting), color = SheetDim, fontSize = 15.sp, modifier = Modifier.testTag("remote-waiting"))
                 } else {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF30D158)))
-                            Text(stringResource(R.string.remote_connected, client, ui.clientIp ?: "?"), color = Color.White, fontSize = 15.sp,
+                            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(th.on))
+                            Text(stringResource(R.string.remote_connected, client, ui.clientIp ?: "?"), color = th.text, fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).weight(1f).testTag("remote-client"))
                         }
                         SheetButton(stringResource(R.string.remote_disconnect), "remote-disconnect") { remote.disconnect() }
@@ -155,9 +155,9 @@ fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: (
         // Also save the picture seen in the browser (off by default; RemoteSeenFrame.kt).
         val seenOn by remote.seenFrameOn.collectAsStateWithLifecycle()
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
-            Text(stringResource(R.string.remote_seen_frame), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.remote_seen_frame), color = th.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Switch(checked = seenOn, onCheckedChange = { remote.setSeenFrame(it) },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ScopeYellow),
+                colors = SwitchDefaults.colors(checkedThumbColor = th.onOn, checkedTrackColor = th.on),
                 modifier = Modifier.testTag("remote-seen-frame"))
         }
         Text(stringResource(R.string.remote_seen_frame_note), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
@@ -175,18 +175,18 @@ private fun QrCode(text: String, modifier: Modifier) {
         }.onFailure { DiagnosticsLog.warn("remote.qr_failed", mapOf("exception" to it.javaClass.simpleName)) }.getOrNull()
     }
     if (matrix == null) return
-    Canvas(modifier.background(Color.White)) {
+    Canvas(modifier.background(Color.White)) { // fixed colour: a QR code is black on white in every theme (scanners need it)
         val n = matrix.width
         val cell = size.minDimension / n
         for (y in 0 until n) for (x in 0 until n) {
-            if (matrix[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+            if (matrix[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f)) // fixed colour: the QR code's black modules (scanners need black on white)
         }
     }
 }
 
 @Composable
 private fun SheetButton(label: String, tag: String, onClick: () -> Unit) {
-    Text(label, color = Color.White, fontSize = 14.sp,
+    Text(label, color = th.text, fontSize = 14.sp,
         modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, SheetDim, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp).testTag(tag))
 }

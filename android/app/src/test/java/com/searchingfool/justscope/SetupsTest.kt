@@ -4,6 +4,10 @@
 //              replaces a user's, and the store round-trips through JSON.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              ready-made configurations: ids as the iPhone's, one-time migration (exact names only, nothing else
+//              changed, runs once), offers record ids, shown names per language and order, rename/delete, names
+//              taken, JSON round trip, names in strings.xml and on the browser remote
 
 package com.searchingfool.justscope
 
@@ -116,6 +120,105 @@ class SetupsTest {
         assertTrue(back.recordLocation)
         assertFalse(SetupsStore.parse(org.json.JSONObject(m.toJson().toString()).apply { remove("recordLocation") }).recordLocation)
         assertEquals(SetupsModel.apply(m.configs["Day"]!!, CameraSettings()), SetupsModel.apply(back.configs["Day"]!!, CameraSettings()))
+    }
+
+    // ---- Ready-made configurations: stable ids, shown names, one-time migration (operator 2026-12-25) ----------------
+
+    private val en = ReadyMade.STORED
+    private val cs = mapOf("action" to "Akce", "moon" to "Měsíc", "planets" to "Planety", "stars" to "Hvězdy", "nightScene" to "Noční scéna")
+    private val labels: (String) -> List<String> = { id -> listOf(en[id]!!, cs[id]!!) }
+
+    /** A list saved before the ids: the ready-made ones under their exact names, a user's look-alike, a user's own. */
+    private fun oldList(): SetupsModel = SetupsModel().saveNew("Moon", base.copy(iso = 400)).saveNew("Action", base)
+        .saveNew("stars", base).saveNew("Day", base)
+        .addFraming(Framing("Railing", listOf("", "", "", "", ""), "Moon"))
+        .copy(configInUse = "Moon", pinned = listOf("Moon", "Day"), recent = listOf("Action"), actionAdded = true, nightAdded = true)
+
+    @Test fun readyMadeIdsMatchTheIphone() {
+        assertEquals(listOf("action", "moon", "planets", "stars", "nightScene"), en.keys.toList())
+        assertEquals("Night scene", en["nightScene"]); assertEquals("moon", ReadyMade.idOf("Moon"))
+        assertEquals(null, ReadyMade.idOf("moon")); assertEquals(null, ReadyMade.idOf("Day"))
+        for (id in en.keys) assertTrue(id, ReadyMade.res(id) != null)
+    }
+
+    @Test fun migrationTagsOnlyExactNamesAndChangesNothingElse() {
+        val old = SetupsStore.parse(oldList().toJson().apply { remove("readyMade"); remove("readyMadeIds") })
+        assertFalse(old.readyMadeIds); assertTrue(old.readyMade.isEmpty())
+        val (m, ids) = old.withReadyMadeIds()!!
+        assertEquals(mapOf("Moon" to "moon", "Action" to "action"), m.readyMade)   // "stars" (other case) and "Day" stay the user's
+        assertEquals(setOf("moon", "action"), ids.toSet())
+        assertTrue(m.readyMadeIds)
+        // Settings, framings, in use, pins and recent are untouched.
+        assertEquals(old.configs, m.configs); assertEquals(old.framings, m.framings); assertEquals("Moon", m.configInUse)
+        assertEquals(old.pinned, m.pinned); assertEquals(old.recent, m.recent)
+        assertEquals(400, SetupsModel.apply(m.configs["Moon"]!!, CameraSettings()).iso)
+        // Runs once: the flag stops it, also after a save and a restart, and a later user "Planets" is not tagged.
+        val later = SetupsStore.parse(m.toJson()).saveNew("Planets", base)
+        assertEquals(null, later.withReadyMadeIds())
+        assertEquals(null, later.readyMade["Planets"])
+    }
+
+    @Test fun offersRecordTheirIds() {
+        val m = SetupsModel().withReadyMadeIds()!!.first.withActionOnce(base).withNightOnce(base).first
+        assertEquals(mapOf("Action" to "action", "Moon" to "moon", "Planets" to "planets", "Stars" to "stars", "Night scene" to "nightScene"), m.readyMade)
+        // A user's own under the name (other case) is kept and gets no id.
+        val mine = SetupsModel().saveNew("moon", base).withNightOnce(base).first
+        assertEquals(null, mine.readyMade["moon"]); assertEquals(null, mine.readyMade["Moon"])
+    }
+
+    @Test fun shownNamesFollowTheLanguage() {
+        val m = oldList().withReadyMadeIds()!!.first
+        val czech: (String) -> String = { cs[it]!! }
+        val english: (String) -> String = { en[it]!! }
+        assertEquals("Měsíc", m.shownName("Moon", czech)); assertEquals("Moon", m.shownName("Moon", english))
+        assertEquals("Day", m.shownName("Day", czech)); assertEquals("stars", m.shownName("stars", czech))
+        // Listed by shown name: Akce, Day, Měsíc, stars (Czech); Action, Day, Moon, stars (English).
+        assertEquals(listOf("Action", "Day", "Moon", "stars"), m.configsByShownName(czech))
+        assertEquals(listOf("Action", "Day", "Moon", "stars"), m.configsByShownName(english))
+        assertEquals(listOf("Měsíc", "Noční scéna"), SetupsModel().withNightOnce(base).first.let { n ->
+            n.configsByShownName(czech).map { n.shownName(it, czech) }.filter { it.startsWith("M") || it.startsWith("N") } })
+    }
+
+    @Test fun renameAndDeleteOfReadyMade() {
+        val m = oldList().withReadyMadeIds()!!.first
+        // Renamed: the user's name, id dropped; links follow the stored name as before.
+        val renamed = m.renameConfig("Moon", "My moon", labels)
+        assertEquals(null, renamed.readyMade["Moon"]); assertEquals(null, renamed.readyMade["My moon"])
+        assertEquals("My moon", renamed.configInUse); assertEquals("My moon", renamed.framings[0].config)
+        assertEquals(listOf("My moon", "Day"), renamed.pinned)
+        // Renamed to its own shown name (Czech or English) or stored name: nothing changes.
+        assertEquals(m, m.renameConfig("Moon", "Měsíc", labels))
+        assertEquals(m, m.renameConfig("Moon", " Moon ", labels))
+        assertEquals("letter case ignored, as on the iPhone", m, m.renameConfig("Moon", "měsíc", labels))
+        // Deleted: id gone too.
+        assertEquals(null, m.deleteConfig("Action").readyMade["Action"])
+    }
+
+    @Test fun readyMadeNamesAreTaken() {
+        val m = oldList().withReadyMadeIds()!!.first
+        assertTrue(m.takenByReadyMade("měsíc", labels)); assertTrue(m.takenByReadyMade("MOON", labels))
+        assertTrue(m.takenByReadyMade(" Akce ", labels))
+        assertFalse(m.takenByReadyMade("Planety", labels))   // no ready-made Planets in this list
+        assertFalse(m.takenByReadyMade("Day", labels))       // a user's name: not the ready-made check's business
+        assertFalse("its own names are not taken when renaming it", m.takenByReadyMade("Měsíc", labels, self = "Moon"))
+    }
+
+    @Test fun readyMadeJsonRoundTrip() {
+        val m = oldList().withReadyMadeIds()!!.first
+        val back = SetupsStore.parse(m.toJson())
+        assertEquals(m.readyMade, back.readyMade); assertTrue(back.readyMadeIds)
+    }
+
+    /** The shown names in strings.xml (en, cs) and on the browser remote (T.en, T.cs) are the ones the tests use. */
+    @Test fun readyMadeNamesInBothLanguages() {
+        fun strings(dir: String) = Regex("""<string name="ready_made_(\w+)">([^<]*)</string>""")
+            .findAll(java.io.File("src/main/res/$dir/strings.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val keys = mapOf("action" to "action", "moon" to "moon", "planets" to "planets", "stars" to "stars", "nightScene" to "night_scene")
+        val enRes = strings("values"); val csRes = strings("values-cs")
+        for ((id, key) in keys) { assertEquals(en[id], enRes[key]); assertEquals(cs[id], csRes[key]) }
+        val page = java.io.File("src/main/assets/remote/index.html").readText()
+        assertTrue(page.contains("readyMade: { " + en.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" } + " }"))
+        assertTrue(page.contains("readyMade: { " + cs.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" } + " }"))
     }
 
     @Test fun captionEncodings() {

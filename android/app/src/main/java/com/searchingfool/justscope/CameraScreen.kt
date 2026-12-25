@@ -1,7 +1,7 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/CameraScreen.kt
 // Description: The justScope Android camera screen (Jetpack Compose), laid out like the iPhone app:
 //              - top bar: AF / AE (M) / WB lock indicators, full-screen button, loupe button, ⋯ menu
-//                (Grid, Exposure warnings, Night mode (red), Screen off);
+//                (Grid, Exposure warnings, Night theme (red), Appearance…, Screen off);
 //              - the picture: tap to focus/expose and lock (as the Tap setting says), shake dot, histogram and
 //                red blown-highlight marks, focus peaking, grid, timer countdown, Steady wait, messages;
 //                loupe (4x): drag to move, double-tap to centre, overview box bottom left; a tap in the loupe
@@ -20,6 +20,11 @@
 //               Colour and Shoot More… cards take the control panel's place instead of covering the picture, and grow
 //               to fit their content up to 45 % of the screen (55 % on a tablet; MoreCardSizing), with a log line and
 //               a self-check on each opening
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): the
+//               Settings button and its quick choice show ready-made configurations in the chosen language
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               android-themes): every colour is a theme role (Design/Themes.md, ThemeUi.kt `th`); ⋯ → Appearance…;
+//               Night (menu and the ⋯ hold) is the Night theme
 
 package com.searchingfool.justscope
 
@@ -83,6 +88,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,9 +102,10 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private val Yellow = ScopeYellow
-private val Panel = Color(0xFF1C1C1E)
-private val Dim = Color(0xFF8E8E93)
+// The theme's roles (Design/Themes.md, ThemeUi.kt): "on / locked / selected", the panel, dim text.
+private val Yellow: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.on
+private val Panel: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.panel
+private val Dim: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.dim
 
 /** Visible tab names, in the order of CameraSettings.TABS (which stay English: they are stored and used as test tags). */
 // Same order as TABS (Focus, Exposure, Colour, Zoom, Shoot): found 2026-12-24 still in the old Zoom-first order,
@@ -127,6 +134,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     var aboutOpen by remember { mutableStateOf(false) }
     var manualOpen by remember { mutableStateOf(false) }
     var logOpen by remember { mutableStateOf(false) }
+    var appearanceOpen by remember { mutableStateOf(false) }
     /** A "?" button's manual section, open while set. */
     var helpAnchor by remember { mutableStateOf<String?>(null) }
     val onHelp: (String) -> Unit = { a -> DiagnosticsLog.info("manual.help_button", mapOf("section" to a)); helpAnchor = a }
@@ -140,7 +148,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     // ---- Back and Bluetooth clicker keys (android-play, Android 16) ----
     // Bluetooth shutter clicker keys (ShutterKeys) take photos only while nothing is open over the camera picture.
     val remoteSheetOpen by controller.remote.sheetOpen.collectAsStateWithLifecycle()
-    val cameraOnly = review == null && !setupsOpen && !aboutOpen && !manualOpen && !logOpen && helpAnchor == null &&
+    val cameraOnly = review == null && !setupsOpen && !aboutOpen && !manualOpen && !logOpen && !appearanceOpen && helpAnchor == null &&
         !remoteSheetOpen && ui.preflight == null && !moreCard && !repeatCard
     androidx.compose.runtime.SideEffect { onKeyShutterAllowed(cameraOnly) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onKeyShutterAllowed(false) } }
@@ -179,14 +187,16 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.drawWithContent {
         drawContent()
         if (s.nightMode) {
-            // Keep only red, dimmed, so eyes stay adjusted to the dark.
-            drawRect(Color(0xFFFF0000), blendMode = BlendMode.Multiply)
-            drawRect(Color.Black.copy(alpha = 0.35f))
+            // Night (the theme, Design/Themes.md) keeps only red, dimmed, so eyes stay adjusted to the dark: the controls and
+            // the screen, never the saved photos.
+            drawRect(Color(0xFFFF0000), blendMode = BlendMode.Multiply) // fixed colour: Night's red filter multiplies the screen to pure red
+            drawRect(Color.Black.copy(alpha = 0.35f)) // fixed colour: Night's filter dims the whole screen by 35 %
         }
     }) {
-        Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding()) {
             if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
-                onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true })
+                onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true },
+                onAppearance = { appearanceOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
                 moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
                 repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false }, onHelp = onHelp, hintHolds = hintHolds)
@@ -223,11 +233,12 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
         if (aboutOpen) AboutScreen { aboutOpen = false }
         if (manualOpen) ManualScreen { manualOpen = false }
         if (logOpen) LogScreen { logOpen = false }
+        if (appearanceOpen) AppearanceScreen(controller) { appearanceOpen = false }
         RemoteHost(controller.remote, onHelp = onHelp)
         helpAnchor?.let { a -> ManualScreen(anchor = a) { helpAnchor = null } }
         ui.preflight?.let { p -> PreflightDialog(p, controller) }
         if (screenOff) {
-            Box(Modifier.fillMaxSize().background(Color.Black).clickable {
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable { // fixed colour: screen off is black in every theme (the display looks off)
                 // As the iPhone: a tap on a screen darkened by the power saver switches the saver off.
                 if (saver.on && saver.remoteWatching) controller.powerSaver.setOn(false, "phone screen tap")
                 if (s.screenOff) controller.updateSettings { it.copy(screenOff = false) }
@@ -238,7 +249,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
 
 @Composable
 private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Unit, onSetups: () -> Unit, onAbout: () -> Unit,
-                   onManual: () -> Unit, onLog: () -> Unit) {
+                   onManual: () -> Unit, onLog: () -> Unit, onAppearance: () -> Unit) {
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     var brightOpen by remember { mutableStateOf(false) }
@@ -259,8 +270,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
             .padding(8.dp).testTag("fullscreen"))
         LoupeIcon(s.loupe, "loupe") { c.updateSettings { it.copy(loupe = !it.loupe) } }
         Box {
-            // Hold ⋯: night mode on or off (the same as ⋯ → Night mode).
-            Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = Color.White,
+            // Hold ⋯: Night ↔ the last non-Night theme (the same as ⋯ → Night).
+            Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = th.text,
                 modifier = Modifier.pressAndHold(stringResource(R.string.hold_action_night)) { menu = false; c.toggleNightMode("screen") }
                     .clickable { menu = true }.padding(8.dp).testTag("menu"))
             @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -270,9 +281,12 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                 MenuToggle(stringResource(R.string.menu_warnings), s.exposureWarnings, "menu-warnings") {
                     menu = false; c.updateSettings { it.copy(exposureWarnings = !it.exposureWarnings) }
                 }
+                // Night is a theme (Design/Themes.md): on = Night, off = the theme used before it.
                 MenuToggle(stringResource(R.string.menu_night), s.nightMode, "menu-night") {
-                    menu = false; c.updateSettings { it.copy(nightMode = !it.nightMode) }
+                    menu = false; c.toggleNightMode("menu")
                 }
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.appearance)) }, modifier = Modifier.testTag("menu-appearance"),
+                    onClick = { menu = false; onAppearance() })
                 // Field power saver and its battery level (iPhone 3d966a3); Bright view is hidden while it is on.
                 PowerSaverMenuItems(c) { menu = false }
                 // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
@@ -328,9 +342,9 @@ private fun MenuToggle(label: String, on: Boolean, tag: String, onClick: () -> U
 
 @Composable
 private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
+    val col = th.text
     Canvas(modifier.size(22.dp)) {
         val w = size.width; val k = w * 0.32f; val st = Stroke(2.2f)
-        val col = Color.White
         // Four corner brackets: pointing out (enter) or in (leave).
         val corners = listOf(Offset(0f, 0f) to Offset(1f, 1f), Offset(w, 0f) to Offset(-1f, 1f),
             Offset(0f, w) to Offset(1f, -1f), Offset(w, w) to Offset(-1f, -1f))
@@ -345,8 +359,11 @@ private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Indicator(label: String, on: Boolean, tag: String = label) {
-    Text(label, color = if (on) Yellow else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(end = 12.dp).testTag("ind-$tag"))
+    // Locked: filled with On and black-or-white text (Design/Themes.md: On is text only on panels; this sits on the
+    // background, where Daylight's On is 4.1:1).
+    Text(label, color = if (on) th.onOn else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(end = 8.dp).background(if (on) Yellow else Color.Transparent, RoundedCornerShape(4.dp))
+            .padding(horizontal = 3.dp).testTag("ind-$tag"))
 }
 
 /**
@@ -355,7 +372,7 @@ private fun Indicator(label: String, on: Boolean, tag: String = label) {
  */
 @Composable
 private fun LoupeIcon(on: Boolean, tag: String, onClick: () -> Unit) {
-    Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (on) Color.Black else Color.White,
+    Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (on) th.onOn else th.text,
         modifier = Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Yellow else Color.Transparent)
             .clickable(onClick = onClick).padding(6.dp).testTag(tag))
 }
@@ -371,6 +388,8 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
     val setups by c.setups.collectAsStateWithLifecycle()
     val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
     val quick = setups.quickList
+    // Ready-made configurations by their name in the chosen language; the stored name is what is loaded and pinned.
+    val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         val hint = if (quick.isEmpty()) null else stringResource(R.string.quick_hint)
@@ -382,10 +401,11 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
             }.clickable(onClickLabel = hint) {
                 if (quick.isEmpty()) onSetups() else open = true
             }.padding(horizontal = 6.dp, vertical = 6.dp).testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
-            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) } ?: stringResource(R.string.setups),
-                color = Color.White, fontSize = 13.sp, maxLines = 1,
+            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) }?.let { setups.shownName(it, label) }
+                    ?: stringResource(R.string.setups),
+                color = th.text, fontSize = 13.sp, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(Color(0xFFFF9F0A), CircleShape).testTag("setups-dot"))
+            if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(th.warning, CircleShape).testTag("setups-dot"))
         }
         @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
@@ -398,7 +418,7 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
                 }
                 // Hold an item: pin or unpin it (five at most, as the Settings screen's pins).
                 val pinned = item.name in setups.pinned
-                DropdownMenuItem(text = { Text("$mark  ${item.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                DropdownMenuItem(text = { Text("$mark  ${setups.shownName(item.name, label)}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     modifier = Modifier.pressAndHold(stringResource(if (pinned) R.string.hold_action_unpin else R.string.hold_action_pin)) {
                         c.togglePin(item.name, "screen")
                     }.testTag("quick-$i"),
@@ -471,6 +491,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, brightView)
                 },
             )
+            // Grid and the tapped-spot square in the theme's colours (the picture itself is never tinted).
+            val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
             Canvas(Modifier.fillMaxSize()
                 // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
                 .pinchControls(c) { currentUi }
@@ -506,23 +528,23 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 .testTag("picture")) {
                 if (s.exposureWarnings) ui.frameStats?.let { drawBlown(it.blownMask, view) }
                 if (s.peaking) { val m = ui.peakMask; val a = ui.peakArea; if (m != null && a != null) drawPeaking(m, a, view) }
-                if (s.grid) drawGrid()
-                ui.tapPoint?.let { (u, v) -> drawTapSquare(u, v, view) }
+                if (s.grid) drawGrid(gridColour)
+                ui.tapPoint?.let { (u, v) -> drawTapSquare(u, v, view, tapColour) }
             }
             Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it) }
                 when (ui.triggerState) {
-                    TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow)
-                    TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), Color(0xFFFF9F0A))
+                    TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow, filled = true)
+                    TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning, filled = true)
                     else -> {}
                 }
-                if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
+                if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow, filled = true)
                 // Bright view is on: say so, so nobody judges exposure from a brightened picture; a tap turns it off.
                 if (saverOn) PowerSaverChip(c)
                 else if (brightView > 0) {
-                    Text("☀ " + stringResource(R.string.bright_chip, s.brightView), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, modifier = Modifier.padding(top = 4.dp).background(Color(0xFF64D2FF), RoundedCornerShape(10.dp))
+                    Text("☀ " + stringResource(R.string.bright_chip, s.brightView), color = th.onAction, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, modifier = Modifier.padding(top = 4.dp).background(th.action, RoundedCornerShape(10.dp))
                             .clickable { c.setBrightView(0, "chip") }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("bright-chip"))
                 }
                 PhoneWarnings(warnings)
@@ -534,7 +556,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     HoldLock.Label.BOTH -> R.string.hold_lock_label_both
                     HoldLock.Label.AF -> R.string.hold_lock_label_af
                     HoldLock.Label.AE -> R.string.hold_lock_label_ae
-                }), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                }), color = th.onOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).background(Yellow, RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp).testTag("hold-lock-label"))
             }
@@ -553,7 +575,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
                 Box(Modifier.fillMaxSize().border(3.dp, Yellow).testTag("loupe-frame"))
                 LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
-                Text(stringResource(R.string.loupe_badge), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                Text(stringResource(R.string.loupe_badge), color = th.onOn, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Yellow, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp).testTag("loupe-label"))
             }
@@ -562,26 +584,27 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             if (ui.scopeFocusOn) ScopeFocusStrip(ui, onDone = if (s.fullScreen || CameraSettings.TABS[s.tab] != "Focus") ({ c.stopScopeFocus("strip Done") }) else null,
                 modifier = Modifier.align(Alignment.BottomCenter))
             else if (s.loupe) ui.focusReading?.let { r ->
-                Text(focusNumberText(r.score, r.best, r.starSize), color = Color.White, fontSize = 12.sp, maxLines = 1,
+                Text(focusNumberText(r.score, r.best, r.starSize), color = th.text, fontSize = 12.sp, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp)
-                        .background(if (r.atBest) Color(0xCC1E7A35) else Color(0xAA000000), RoundedCornerShape(6.dp))
+                        .background(th.chip, RoundedCornerShape(6.dp))
+                        .border(if (r.atBest) 2.dp else 0.dp, if (r.atBest) th.on else Color.Transparent, RoundedCornerShape(6.dp))
                         .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
             }
             ui.countdown?.let {
-                Text("$it", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Bold,
+                Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))
             }
             // A camera profile in use (emulator testing) is always visible, so screenshots can't be mistaken for a phone.
             ui.profileName?.let {
-                Text(stringResource(R.string.profile_in_use, it), color = Color.Black, fontSize = 10.sp, maxLines = 1,
+                Text(stringResource(R.string.profile_in_use, it), color = th.background, fontSize = 10.sp, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
-                        .background(Color(0xCCFF9F0A), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp).testTag("profile"))
+                        .background(th.warning, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp).testTag("profile"))
             }
             val banner = ui.error ?: ui.message ?: if (caps != null && !ui.ready) stringResource(R.string.starting_camera) else null
             if (banner != null) {
-                Text(banner, color = Color.White, fontSize = 13.sp,
+                Text(banner, color = if (ui.error != null) th.onError else th.text, fontSize = 13.sp,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp, start = 8.dp, end = 8.dp)
-                        .background(if (ui.error != null) Color(0xCCB00020) else Color(0xAA000000), RoundedCornerShape(8.dp))
+                        .background(if (ui.error != null) th.error else th.chip, RoundedCornerShape(8.dp))
                         .clickable { c.dismissMessage() }.padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("banner"))
             }
@@ -662,15 +685,16 @@ private fun focusNumberText(score: Double, best: Double, star: Double?): String 
 @Composable
 private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: Modifier) {
     val r = ui.helperReading
-    Row(modifier.fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 8.dp).height(34.dp).testTag("scope-focus-strip"),
+    Row(modifier.fillMaxWidth().background(th.chip).padding(horizontal = 8.dp).height(34.dp).testTag("scope-focus-strip"),
         verticalAlignment = Alignment.CenterVertically) {
         if (r != null) {
             val bar = FocusFeedback.bar(r)
+            val track = th.text.copy(alpha = 0.33f); val fill = th.on; val mark = th.text
             Canvas(Modifier.width(60.dp).height(7.dp).testTag("scope-focus-bar")) {
-                drawRoundRect(Color(0x55FFFFFF), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                drawRoundRect(Yellow, size = size.copy(width = size.width * bar.fill.toFloat().coerceIn(0f, 1f)),
+                drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                drawRoundRect(fill, size = size.copy(width = size.width * bar.fill.toFloat().coerceIn(0f, 1f)),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                bar.bestMark?.let { m -> val x = (size.width - 2f) * m.toFloat().coerceIn(0f, 1f); drawRect(Color.White, Offset(x, 0f), size.copy(width = 2f)) }
+                bar.bestMark?.let { m -> val x = (size.width - 2f) * m.toFloat().coerceIn(0f, 1f); drawRect(mark, Offset(x, 0f), size.copy(width = 2f)) }
             }
             Spacer(Modifier.width(8.dp))
         }
@@ -680,7 +704,7 @@ private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: 
                 FocusHint.WORSE -> R.string.hint_worse
                 FocusHint.PAST_BEST -> R.string.hint_past_best
                 FocusHint.AT_BEST -> R.string.hint_at_best
-            }), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            }), color = th.text, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).testTag("scope-focus-hint"))
         onDone?.let { SmallButton(stringResource(R.string.done), "scope-focus-strip-done", it) }
     }
@@ -692,15 +716,16 @@ private fun RecBadge(since: Long) {
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(since) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(500) } }
     val secs = ((now - since) / 1000).coerceAtLeast(0)
-    Text("REC ${secs / 60}:${"%02d".format(secs % 60)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp).background(Color(0xDDFF3B30), RoundedCornerShape(4.dp))
+    Text("REC ${secs / 60}:${"%02d".format(secs % 60)}", color = th.onError, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp).background(th.error, RoundedCornerShape(4.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp).testTag("rec"))
 }
 
 @Composable
-private fun Badge(text: String, color: Color) {
-    Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+private fun Badge(text: String, color: Color, filled: Boolean = false) {
+    // Filled with its role and black-or-white text (ARMED, PAUSED, Steady), else the role's text on a chip.
+    Text(text, color = if (filled) th.ink(color) else color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp).background(if (filled) color else th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 @Composable
@@ -712,7 +737,7 @@ private fun Readout(ui: CameraUiState) {
         r.focusDiopters?.let { stringResource(R.string.readout_focus, CameraMath.focusText(it)) },
         stringResource(R.string.readout_zoom, String.format(java.util.Locale.US, "%.1f", ui.settings.zoom)),
     )
-    Text(parts.joinToString("   "), color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center,
+    Text(parts.joinToString("   "), color = th.text, fontSize = 12.sp, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("readout"))
 }
 
@@ -723,9 +748,10 @@ private fun Tabs(selected: Int, onHelp: () -> Unit, onHold: (Int) -> Unit, onSel
             val label = stringResource(TAB_LABELS[i])
             // Focus, Exposure, Colour: a hold sets the tab back to automatic (Zoom and Shoot have none).
             val holds = HoldResets.tabFor(name) != null
-            Text(label, color = if (i == selected) Yellow else Color.White, fontSize = 13.sp,
+            // The chosen tab is filled with On (as every chosen segment, Design/Themes.md).
+            Text(label, color = if (i == selected) th.onOn else th.text, fontSize = 13.sp,
                 textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.weight(1f).pressAndHold(stringResource(R.string.hold_action_reset_tab, label), enabled = holds) { onHold(i) }
+                modifier = Modifier.weight(1f).background(if (i == selected) Yellow else Color.Transparent, RoundedCornerShape(6.dp)).pressAndHold(stringResource(R.string.hold_action_reset_tab, label), enabled = holds) { onHold(i) }
                     .clickable { onSelect(i) }.padding(vertical = 9.dp).testTag("tab-$name"))
         }
         HelpMark("help-tab", onHelp, Modifier.padding(end = 6.dp))
@@ -740,7 +766,7 @@ private val TAB_HELP = listOf(Manual.FOCUS, Manual.EXPOSURE, Manual.COLOUR, Manu
 internal fun HelpMark(tag: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.size(24.dp).clip(CircleShape).border(1.dp, Dim, CircleShape).clickable(onClick = onClick).testTag(tag),
         contentAlignment = Alignment.Center) {
-        Text("?", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("?", color = th.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -785,7 +811,7 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                         CameraSettings.ZOOM_BUTTONS.filter { it <= caps.zoomMax + 0.001f }.forEach { z ->
                             val label = (if (z % 1f == 0f) z.toInt().toString() else z.toString()) + "×"
                             val on = kotlin.math.abs(s.zoom - z) < 0.01f
-                            Text(label, color = if (on) Color.Black else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                            Text(label, color = if (on) th.onOn else th.text, fontSize = 13.sp, textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
                                     .background(if (on) Yellow else Color.Transparent)
                                     // Hold 1×: Fit to eyepiece (the same as the button below).
@@ -930,7 +956,7 @@ private fun everyText(sec: Int) = RepeatPlan.durationText(sec)
 private fun Stepper(text: String, tag: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
         SmallButton("−", "$tag-minus", onMinus)
-        Text(text, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp).testTag("$tag-value"))
+        Text(text, color = th.text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp).testTag("$tag-value"))
         SmallButton("+", "$tag-plus", onPlus)
     }
 }
@@ -947,7 +973,8 @@ private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Un
         c.updateSettings(f)
     }
     // Taller than the picture on a small phone: the card scrolls (the iPhone's Repeat sheet scrolls too).
-    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp))
+    Column(modifier.fillMaxWidth().padding(6.dp).background(th.panel.copy(alpha = 0.93f), RoundedCornerShape(12.dp))
+        .let { m -> th.panelBorder?.let { m.border(it, RoundedCornerShape(12.dp)) } ?: m }
         .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(10.dp)
         .testTag("repeat-card")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -983,7 +1010,7 @@ private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Un
                 change("stopAfterPhotos", on) { it.copy(repeatShots = if (on) 30 else 0, repeatMinutes = if (!on && it.repeatMinutes == 0) 10 else it.repeatMinutes) }
             }
         }
-        if (s.repeatShots > 0) Stepper(stringResource(R.string.photos_count, s.repeatShots), "shots",
+        if (s.repeatShots > 0) Stepper(pluralStringResource(R.plurals.photos_count, s.repeatShots, s.repeatShots), "shots",
             onMinus = { val v = RepeatPlan.countStep(s.repeatShots, up = false); change("shots", v) { it.copy(repeatShots = v) } },
             onPlus = { val v = RepeatPlan.countStep(s.repeatShots, up = true); change("shots", v) { it.copy(repeatShots = v) } })
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1025,8 +1052,8 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
     val battery = if (r.battery >= 0) "${r.battery} %" else "–"
     val text = if (r.total > 0) stringResource(R.string.repeat_status, r.taken, r.total, next, battery)
         else stringResource(R.string.repeat_status_open, r.taken, next, battery)
-    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-        modifier = modifier.background(Color(0xDD0A84FF), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("repeat-line"))
+    Text(text, color = th.onAction, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.background(th.action, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("repeat-line"))
 }
 
 /** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
@@ -1071,7 +1098,7 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.dark), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
-                Text(darkInfo?.let { c.darkSummary(it) } ?: stringResource(R.string.dark_none_kept), color = Color.White, fontSize = 12.sp,
+                Text(darkInfo?.let { c.darkSummary(it) } ?: stringResource(R.string.dark_none_kept), color = th.text, fontSize = 12.sp,
                     maxLines = 2, modifier = Modifier.weight(1f).testTag("dark-summary"))
                 if (darkInfo != null) SmallButton(stringResource(R.string.remove_dark), "remove-dark") { c.removeDarkFrames() }
             }
@@ -1141,7 +1168,8 @@ private fun MoreCardFrame(tab: String, tag: String, limitDp: Float, footer: @Com
     val natural = if (bodyPx > 0 && footerPx > 0) with(density) { bodyPx.toDp().value + footerPx.toDp().value } + chromeDp else 0f
     val card = MoreCardSizing.cardHeight(natural, MoreCardSizing.PANEL_DP, limitDp)
     Column(Modifier.fillMaxWidth().height(card.dp).background(Panel).padding(6.dp)
-        .background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp).testTag(tag)) {
+        .background(th.panel, RoundedCornerShape(12.dp))
+        .let { m -> th.panelBorder?.let { m.border(it, RoundedCornerShape(12.dp)) } ?: m }.padding(10.dp).testTag(tag)) {
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
             Column(Modifier.fillMaxWidth().onSizeChanged { bodyPx = it.height }, content = body)
         }
@@ -1208,7 +1236,8 @@ private fun PhoneWarnings(warnings: List<PhoneWarning>) {
         }
     }
     warnings.forEach { w ->
-        val colour = if (w.level == WarnLevel.RED) Color(0xFFFF3B30) else Color(0xFFFF9F0A)
+        val colour = if (w.level == WarnLevel.RED) th.error else th.warning
+        val onColour = if (w.level == WarnLevel.RED) th.onError else th.onWarning
         val text = when (w.kind) {
             WarnKind.HEAT -> stringResource(if (w.level == WarnLevel.RED) R.string.warn_too_hot else R.string.warn_hot)
             WarnKind.BATTERY -> stringResource(R.string.warn_battery, w.value.toInt())
@@ -1218,12 +1247,12 @@ private fun PhoneWarnings(warnings: List<PhoneWarning>) {
         val open = expanded.value[w.kind] == true
         val toggle = Modifier.clickable { expanded.value = expanded.value + (w.kind to !open) }.testTag("warn-${w.kind.name}")
         if (open) {
-            Text(text, color = Color.White, fontSize = 12.sp, maxLines = 2,
-                modifier = Modifier.padding(top = 4.dp).background(colour.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+            Text(text, color = onColour, fontSize = 12.sp, maxLines = 2,
+                modifier = Modifier.padding(top = 4.dp).background(colour, RoundedCornerShape(6.dp))
                     .then(toggle).padding(horizontal = 6.dp, vertical = 3.dp))
         } else {
             Box(Modifier.padding(top = 4.dp).size(18.dp).background(colour, CircleShape).then(toggle), contentAlignment = Alignment.Center) {
-                Text("!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("!", color = onColour, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1234,8 +1263,8 @@ private fun PhoneWarnings(warnings: List<PhoneWarning>) {
 private fun PictureNotesView(n: PictureNoteState) {
     if (n.isEmpty) return
     @Composable
-    fun note(text: String, tag: String) = Text(text, color = Color.White, fontSize = 11.sp, maxLines = 2,
-        modifier = Modifier.padding(top = 4.dp).background(Color(0xCC8A5A00), RoundedCornerShape(6.dp))
+    fun note(text: String, tag: String) = Text(text, color = th.onWarning, fontSize = 11.sp, maxLines = 2,
+        modifier = Modifier.padding(top = 4.dp).background(th.warning, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp).testTag(tag))
     n.darkCause?.let { d ->
         val parts = listOfNotNull(
@@ -1327,7 +1356,7 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
             // fit this row at 320 dp). Lit yellow while locked, so it shows in night mode too (iPhone 74bd388).
             if (caps.aeLock) {
                 val desc = stringResource(if (ui.aeLocked) R.string.unlock_ae else R.string.lock_ae)
-                Text((if (ui.aeLocked) "🔒" else "🔓") + " AE", color = if (ui.aeLocked) Color.Black else Color.White, fontSize = 13.sp,
+                Text((if (ui.aeLocked) "🔒" else "🔓") + " AE", color = if (ui.aeLocked) th.onOn else th.text, fontSize = 13.sp,
                     textAlign = TextAlign.Center, maxLines = 1,
                     modifier = Modifier.padding(end = 6.dp).border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
                         .background(if (ui.aeLocked) Yellow else Color.Transparent)
@@ -1379,7 +1408,7 @@ private fun Note(text: String, lines: Int = 2) = Text(text, color = Dim, fontSiz
 
 @Composable
 private fun SmallButton(label: String, tag: String, onClick: () -> Unit) {
-    Text(label, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+    Text(label, color = th.text, fontSize = 13.sp, textAlign = TextAlign.Center,
         modifier = Modifier.padding(end = 6.dp).border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag))
 }
@@ -1395,14 +1424,14 @@ private fun MoreButton(label: String, tag: String, tab: String, changes: List<St
             DiagnosticsLog.info("more_card.open", mapOf("tab" to tab, "not_at_default" to changes.joinToString(", ").ifEmpty { null }))
             onClick()
         }.padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1)
+        Text(label, color = th.text, fontSize = 13.sp, maxLines = 1)
         if (changes.isNotEmpty()) Box(Modifier.padding(start = 3.dp).size(6.dp).background(Yellow, CircleShape).testTag("$tag-dot"))
     }
 }
 
 @Composable
 private fun Toggle(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
-    Text(label, color = if (on) Color.Black else Color.White, fontSize = 13.sp,
+    Text(label, color = if (on) th.onOn else th.text, fontSize = 13.sp,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))
             .background(if (on) Yellow else Color.Transparent).clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag))
@@ -1418,7 +1447,7 @@ private fun LabeledSlider(label: String, value: String, pos: Float, range: Close
         Slider(value = pos.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, steps = steps,
             colors = SliderDefaults.colors(thumbColor = Yellow, activeTrackColor = Yellow),
             modifier = Modifier.weight(1f).testTag("slider-$tag"))
-        Text(value, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(58.dp))
+        Text(value, color = th.text, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(58.dp))
     }
 }
 
@@ -1426,7 +1455,7 @@ private fun LabeledSlider(label: String, value: String, pos: Float, range: Close
 private fun Choice(options: List<String>, selected: Int, tag: String, compact: Boolean = false, onSelect: (Int) -> Unit) {
     Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Dim, RoundedCornerShape(8.dp))) {
         options.forEachIndexed { i, o ->
-            Text(o, color = if (i == selected) Color.Black else Color.White, fontSize = if (compact) 12.sp else 13.sp,
+            Text(o, color = if (i == selected) th.onOn else th.text, fontSize = if (compact) 12.sp else 13.sp,
                 textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.background(if (i == selected) Yellow else Color.Transparent)
                     .clickable { onSelect(i) }.padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 5.dp).testTag("$tag-$i"))
@@ -1444,25 +1473,25 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     .padding(8.dp).testTag("leave-fullscreen"))
                 LoupeIcon(s.loupe, "loupe-fs") { c.updateSettings { it.copy(loupe = !it.loupe) } }
             } else if (ui.afLocked || ui.aeLocked) {
-                Text(stringResource(R.string.unlock), color = Yellow, fontSize = 14.sp,
+                Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
                     modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
             }
         }
         val busy = ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null
-        Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+        Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, th.text, CircleShape)
             .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
             .testTag("shutter"), contentAlignment = Alignment.Center) {
             when {
-                ui.recordingSince != null || ui.repeatStatus != null || ui.astroRunning -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color.Red).testTag("shutter-recording"))
-                s.shootMode == ShootMode.VIDEO -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (ui.ready) Color.Red else Dim))
-                else -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) Color.Red else if (ui.ready) Color.White else Dim))
+                ui.recordingSince != null || ui.repeatStatus != null || ui.astroRunning -> Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(th.error).testTag("shutter-recording"))
+                s.shootMode == ShootMode.VIDEO -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (ui.ready) th.error else Dim))
+                else -> Box(Modifier.size(58.dp).clip(CircleShape).background(if (busy) th.error else if (ui.ready) th.text else Dim))
             }
             if (ui.waitingSteady) Text("✋", fontSize = 26.sp)
-            ui.progress?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            ui.progress?.let { Text(it, color = th.onError, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.testTag("shot-progress")) }
             // Photos still being adjusted and saved (the shutter is already free for the next one).
             if (ui.pendingSaves > 0) {
-                Text("${ui.pendingSaves}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                Text("${ui.pendingSaves}", color = th.onOn, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopEnd).background(Yellow, CircleShape).padding(horizontal = 5.dp)
                         .testTag("pending-saves"))
             }
@@ -1492,8 +1521,8 @@ private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: (
     }
     Box {
         // Hold: Delete / Flag / Reject / Share for this photo (the same as Review → photo → its actions).
-        Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
-            .background(Color.DarkGray)
+        Box(Modifier.padding(start = 8.dp).size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, th.text, RoundedCornerShape(6.dp))
+            .background(th.panel2)
             .pressAndHold(stringResource(R.string.hold_action_menu)) {
                 DiagnosticsLog.info(Hold.THUMBNAIL.event, mapOf("action" to "menu", "source" to "screen"))
                 holdMenu = true

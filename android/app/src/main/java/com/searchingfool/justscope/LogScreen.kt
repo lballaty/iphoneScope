@@ -78,20 +78,20 @@ fun LogScreen(onClose: () -> Unit) {
             error = context.getString(R.string.log_unreadable, ref)
         }
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().testTag("log-screen")) {
+    Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().testTag("log-screen")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.view_log), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.view_log), color = th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.close), color = ScopeYellow, fontSize = 15.sp,
+            Text(stringResource(R.string.close), color = th.action, fontSize = 15.sp,
                 modifier = Modifier.clickable(onClick = onClose).padding(8.dp).testTag("log-close"))
         }
         val shown = lines
         when {
-            error != null -> Text(error!!, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp).testTag("log-error"))
-            shown == null -> Text(stringResource(R.string.log_loading), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+            error != null -> Text(error!!, color = th.text, fontSize = 13.sp, modifier = Modifier.padding(12.dp).testTag("log-error"))
+            shown == null -> Text(stringResource(R.string.log_loading), color = th.text, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             else -> LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp).testTag("log-lines")) {
                 items(shown) { line ->
-                    Text(line, color = Color(0xFFD0D0D0), fontSize = 10.sp, fontFamily = FontFamily.Monospace,
+                    Text(line, color = th.dim, fontSize = 10.sp, fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(vertical = 1.dp))
                 }
             }

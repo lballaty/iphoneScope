@@ -28,7 +28,10 @@
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Also (morecard) the Colour and Shoot More… cards at 320 dp in Czech and at tablet size (more_card_size_checks:
 #              "more card 320dp cs: …", "more card tablet: …"); alone with --only more-card.
-#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test] [--only more-card]
+#              Also (android-themes) theme_checks: each ready-made theme at 320 dp Czech and tablet (screenshots 80-81),
+#              the editor refusing a low-contrast pair and naming it (82), hold ⋯ Night and back; remote_theme_checks:
+#              the page's state follows the phone's theme and the page can choose one; alone with --only themes.
+#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test] [--only more-card|themes]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 # Created: 2026-12-24
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
@@ -440,6 +443,7 @@ def run(d):
     review_select_filter_checks(d)
     review_czech_checks(d)
     more_card_size_checks(d)
+    theme_checks(d)
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
@@ -922,6 +926,85 @@ def more_card_size_checks(d):
         d.launch(locale="en-US")
 
 
+THEMES = ["standard", "highContrast", "daylight", "night"]
+
+
+def theme_screens(d, name):
+    """Each ready-made theme chosen in ⋯ → Appearance, then the camera screen and the Appearance list screenshotted;
+    "theme.chosen" logged with that theme, and no layout self-check FAILED."""
+    for tid in THEMES:
+        d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.6)
+        d.check(f"themes {name}: Appearance opens", d.find("appearance-screen"))
+        s = d.last_seq(); d.tap(f"theme-{tid}")
+        e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == tid, s)
+        d.check(f"themes {name}: {tid} chosen and logged", e, json.dumps(e.get("details")) if e else "no theme.chosen")
+        d.check(f"themes {name}: {tid} marked in use", d.find(f"theme-{tid}-in-use"))
+        d.screenshot(f"80-appearance-{tid}-{name}")
+        d.tap("appearance-done"); time.sleep(0.6)
+        d.screenshot(f"81-camera-{tid}-{name}")
+        fails = [x for x in d.events() if x.get("event") == "layout.self_check" and x.get("seq", 0) > s
+                 and x.get("details", {}).get("result") == "FAILED"]
+        d.check(f"themes {name}: {tid} no layout self-check failed", not fails, json.dumps(fails[:1]))
+    d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.4); d.tap("theme-standard"); d.tap("appearance-done")
+
+
+def theme_checks(d):
+    """Themes (Design/Themes.md): every ready-made theme at 320 dp in Czech and at tablet size (800 x 1280 dp), the
+    editor refusing a low-contrast pair (Action = the panel's colour) and naming it, and the hold on ⋯ going to Night
+    and back. Screen size and density are put back afterwards, also when a step fails."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        d.launch(locale="cs-CZ"); time.sleep(1.5)
+        theme_screens(d, "320dp cs")
+        # The editor refuses an unreadable pair and names it.
+        d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.5)
+        d.tap("theme-new"); time.sleep(0.6)
+        d.check("themes: editor opens", d.find("theme-editor"))
+        d.tap("theme-role-action"); time.sleep(0.5)
+        set_field(d, "colour-hex", "1C1C1E")   # the Standard panel's own colour
+        d.tap("colour-done"); time.sleep(0.4)
+        s = d.last_seq(); d.tap("theme-save"); time.sleep(0.6)
+        e = d.wait_event("theme.refused", 5, after_seq=s)
+        pairs = (e or {}).get("details", {}).get("pairs", "")
+        d.check("themes: low-contrast Action refused and logged with the pair", e and "Action on panel" in pairs, pairs)
+        d.check("themes: the refusal is shown, naming the pair", d.find("theme-refusal") and d.has_text("Akce na panelu"))
+        d.screenshot("82-theme-refused-320dp-cs")
+        d.tap("theme-cancel"); time.sleep(0.4); d.tap("appearance-done")
+        # Hold ⋯: Night, and back to the theme before.
+        s = d.last_seq(); hold(d, "menu")
+        e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == "night", s)
+        d.check("themes: hold ⋯ switches to Night", e, json.dumps(e.get("details")) if e else "")
+        s = d.last_seq(); hold(d, "menu")
+        e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == "standard", s)
+        d.check("themes: hold ⋯ again goes back to the theme before", e, json.dumps(e.get("details")) if e else "")
+        d.shell("wm density reset")
+        d.shell("wm size 1600x2560"); d.shell("wm density 320")
+        d.launch(locale="en-US"); time.sleep(1.5)
+        theme_screens(d, "tablet")
+    finally:
+        d.shell("wm size reset")
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
+
+
+def remote_theme_checks(d, post, get):
+    """The browser remote follows the phone's theme (state.theme) and chooses one (command "theme")."""
+    s = d.last_seq()
+    st, body = post("/api/cmd", {"cmd": "theme", "id": "daylight"})
+    e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == "daylight" and str(x.get("source", "")).startswith("remote"), s)
+    d.check("remote theme: Daylight chosen from the page", st == 200 and e, f"{st} {body[:120]}")
+    stt, sbody = get("/api/state")
+    th = (json.loads(sbody) if stt == 200 else {}).get("theme", {})
+    d.check("remote theme: the state carries the phone's theme and its colours",
+            th.get("id") == "daylight" and th.get("roles", {}).get("background") == "#F2F2F7" and len(th.get("list", [])) >= 4,
+            json.dumps(th)[:200])
+    st, body = post("/api/cmd", {"cmd": "theme", "id": "<b>"})
+    d.check("remote theme: a bad theme id is refused", st == 409 and "BAD_VALUE" in body, f"{st} {body[:120]}")
+    post("/api/cmd", {"cmd": "theme", "id": "standard"})
+
+
 def video_xmp_checks(d):
     """Video with Haze on: adjusted on the GPU, setup record and aim as MP4 XMP, upright."""
     d.tap("tab-Colour"); d.tap("colour-view-1"); d.tap("haze-2"); d.tap("colour-view-0")
@@ -1041,6 +1124,7 @@ def remote_checks(d):
     seen_frame_checks(d, op, base, post)
     remote_power_saver_checks(d, post, get)
     remote_hold_checks(d, post, get)
+    remote_theme_checks(d, post, get)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
@@ -1999,13 +2083,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
-    p.add_argument("--only", choices=["more-card", "clicker"], help="run only these checks (on the app as installed)")
+    only = {"more-card": more_card_size_checks, "themes": theme_checks, "clicker": clicker_and_back_checks}
+    p.add_argument("--only", choices=list(only), help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)
     try:
-        if a.only in ("more-card", "clicker"):
+        if a.only:
             d.check("camera starts", d.launch(clear=False))
-            more_card_size_checks(d) if a.only == "more-card" else clicker_and_back_checks(d)
+            only[a.only](d)
             errors = [e for e in d.events() if e.get("level") == "ERROR"]
             d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
         else:

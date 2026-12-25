@@ -31,6 +31,12 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
                 opens in its own full-height side panel with Close (#moreSide), never squeezed below the controls
                 (checked by android/tools/remote_morecard_check.py)
+  Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+                ready-made configurations shown by their name in the page's language (T.readyMade, setups.readyMade),
+                configurations listed in the order of their shown names; the stored name is still what is sent
+  Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes):
+                the page follows the camera phone's theme (Design/Themes.md): state.theme's role colours become the CSS
+                variables below (applyTheme), with its text size and weight; More… → Theme chooses one on the phone
 -->
 <html lang="en">
 <head>
@@ -38,74 +44,85 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>justScope remote</title>
 <style>
-  :root { --bg:#000; --panel:#1c1c1e; --panel2:#2c2c2e; --dim:#8e8e93; --yellow:#ffcc00; --red:#ff3b30; --orange:#ff9f0a; --green:#30d158; --blue:#0a84ff; }
+  /* The theme's roles (Design/Themes.md). These are the Standard theme's; applyTheme() replaces them with the phone's
+     theme from its state: --bg background, --panel panel, --text text, --dim dim text, --blue action, --yellow "on",
+     --orange warning, --red error, --onblue / --onyellow / --onred / --onorange text on those (black or white), --bgrgb
+     the background for dimming layers, --panelrgb the panel for chips over the picture (Panel at 90 %). */
+  :root { --bg:#000; --panel:#1c1c1e; --panel2:#2c2c2e; --text:#fff; --dim:#b8b8c0; --yellow:#ffcc00; --red:#ff6961; --orange:#ff9f0a;
+          --blue:#7cb4ff; --onblue:#000; --onyellow:#000; --onred:#000; --onorange:#000; --bgrgb:0,0,0; --panelrgb:28,28,30; --tscale:1; }
+  /* Readable on dark (operator 2026-12-25; layout matrix f-contrast): links and the buttons inside download links use the
+     app's action colour, never the browser's default link blue; text on the blue is black. */
+  a, a:visited { color:var(--blue); }
+  a button { color:inherit; }
   * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:#fff; font:14px/1.35 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:calc(14px * var(--tscale))/1.35 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  body.bold { font-weight:700; }
   button, select, input { font:inherit; color:inherit; }
   button { background:transparent; border:1px solid var(--dim); border-radius:8px; padding:6px 12px; cursor:pointer; }
-  button:hover { border-color:#fff; }
+  button:hover { border-color:var(--text); }
   button:disabled { opacity:.4; cursor:default; }
-  button.on { background:var(--yellow); color:#000; border-color:var(--yellow); }
+  button.on { background:var(--yellow); color:var(--onyellow); border-color:var(--yellow); }
   select { background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
   .seg { display:inline-flex; border:1px solid var(--dim); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
   .seg button { border:0; border-radius:0; padding:6px 10px; }
-  .seg button.on { background:var(--yellow); color:#000; }
+  .seg button.on { background:var(--yellow); color:var(--onyellow); }
   header { display:flex; align-items:center; gap:12px; padding:8px 14px; background:var(--panel); }
   header .title { font-weight:700; font-size:16px; }
   header .spacer { flex:1; }
   .ind { font-weight:700; color:var(--dim); }
   .ind.on { color:var(--yellow); }
   #conn { width:10px; height:10px; border-radius:5px; background:var(--dim); display:inline-block; }
-  #conn.ok { background:var(--green); }
+  #conn.ok { background:var(--text); }
   main { display:flex; gap:12px; padding:12px; height:calc(100% - 46px); }
   #left { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
   #right { flex:0 0 380px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
   @media (max-width: 900px) { main { flex-direction:column; height:auto; } #right { flex:none; } #picwrap { height:70vh; } }
-  #picwrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#0b0b0c; border-radius:10px; position:relative; }
+  #picwrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:var(--panel); border-radius:10px; position:relative; }
   #picbox { position:relative; height:100%; max-width:100%; aspect-ratio:3/4; cursor:crosshair; touch-action:none; user-select:none; }
-  #pic { width:100%; height:100%; display:block; object-fit:fill; background:#111; }
+  #pic { width:100%; height:100%; display:block; object-fit:fill; background:var(--bg); }
   #overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .badges { position:absolute; left:8px; top:8px; display:flex; flex-direction:column; gap:4px; align-items:flex-start; pointer-events:none; }
-  .badge { font-weight:700; font-size:12px; padding:2px 6px; border-radius:4px; background:rgba(0,0,0,.6); }
-  #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:110px; font-weight:700; text-shadow:0 0 12px #000; pointer-events:none; }
-  #loupetag { position:absolute; right:8px; bottom:8px; color:#000; background:var(--yellow); border-radius:4px; padding:0 5px; font-size:12px; font-weight:700; display:none; pointer-events:none; }
+  .badge { font-weight:700; font-size:12px; padding:2px 6px; border-radius:4px; background:rgba(var(--panelrgb),.9); }
+  #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:110px; font-weight:700; text-shadow:0 0 12px var(--bg); pointer-events:none; }
+  #loupetag { position:absolute; right:8px; bottom:8px; color:var(--onyellow); background:var(--yellow); border-radius:4px; padding:0 5px; font-size:12px; font-weight:700; display:none; pointer-events:none; }
   /* The loupe gets a clear frame and "Loupe 4×" in words, so it cannot be taken for the whole picture (2026-12-25). */
   #picbox.loupe { outline:3px solid var(--yellow); outline-offset:-3px; }
-  #overview { position:absolute; left:8px; bottom:8px; width:54px; height:72px; border:1px solid rgba(255,255,255,.7); display:none; pointer-events:none; }
+  #overview { position:absolute; left:8px; bottom:8px; width:54px; height:72px; border:1px solid var(--text); display:none; pointer-events:none; }
   #overview div { position:absolute; border:1.5px solid var(--yellow); }
-  #banner { position:absolute; top:10px; left:50%; transform:translateX(-50%); max-width:90%; padding:6px 12px; border-radius:8px; background:rgba(0,0,0,.75); display:none; }
-  #banner.err { background:rgba(176,0,32,.85); }
+  #banner { position:absolute; top:10px; left:50%; transform:translateX(-50%); max-width:90%; padding:6px 12px; border-radius:8px; background:rgba(var(--panelrgb),.9); display:none; }
+  #banner.err { background:var(--red); color:var(--onred); }
   #nopic { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); pointer-events:none; }
-  #status { padding:6px 2px; color:#fff; font-size:13px; min-height:24px; }
+  #status { padding:6px 2px; color:var(--text); font-size:13px; min-height:24px; }
   #status span { margin-right:12px; white-space:nowrap; }
   #status .warn { color:var(--orange); font-weight:700; } #status .bad { color:var(--red); font-weight:700; }
-  #repeatline { display:none; margin:4px 0; padding:4px 10px; border-radius:6px; background:var(--blue); font-weight:700; align-self:flex-start; }
+  #repeatline { display:none; margin:4px 0; padding:4px 10px; border-radius:6px; background:var(--blue); color:var(--onblue); font-weight:700; align-self:flex-start; }
   .card { background:var(--panel); border-radius:12px; padding:10px 12px; }
   .card h3 { margin:0 0 8px; font-size:13px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
   .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; }
   .row label { color:var(--dim); min-width:72px; }
   input[type=range] { flex:1; accent-color:var(--yellow); min-width:120px; }
   .val { min-width:64px; text-align:right; font-variant-numeric:tabular-nums; }
-  #shutter { width:84px; height:84px; border-radius:42px; border:4px solid #fff; padding:0; display:flex; align-items:center; justify-content:center; background:transparent; }
-  #shutter .dot { width:66px; height:66px; border-radius:33px; background:#fff; display:flex; align-items:center; justify-content:center; color:#000; font-weight:700; }
+  #shutter { width:84px; height:84px; border-radius:42px; border:4px solid var(--text); padding:0; display:flex; align-items:center; justify-content:center; background:transparent; }
+  #shutter .dot { width:66px; height:66px; border-radius:33px; background:var(--text); display:flex; align-items:center; justify-content:center; color:var(--bg); font-weight:700; }
+  #shutter.video .dot, #shutter.busy .dot, #shutter.running .dot { color:var(--onred); }
   #shutter.video .dot { background:var(--red); }
   #shutter.busy .dot { background:var(--red); }
   #shutter.running .dot { width:32px; height:32px; border-radius:6px; background:var(--red); }
-  #thumb { width:64px; height:64px; border-radius:8px; border:1.5px solid #fff; object-fit:cover; display:none; cursor:pointer; }
+  #thumb { width:64px; height:64px; border-radius:8px; border:1.5px solid var(--text); object-fit:cover; display:none; cursor:pointer; }
   .note { color:var(--dim); font-size:12px; }
   #pair { max-width:440px; margin:8vh auto; background:var(--panel); border-radius:14px; padding:22px; }
   #pair h1 { margin:0 0 8px; font-size:22px; }
-  #code { font-size:34px; letter-spacing:.3em; width:100%; text-align:center; background:#000; border:1px solid var(--dim); border-radius:10px; padding:8px; font-variant-numeric:tabular-nums; }
+  #code { font-size:34px; letter-spacing:.3em; width:100%; text-align:center; background:var(--bg); border:1px solid var(--dim); border-radius:10px; padding:8px; font-variant-numeric:tabular-nums; }
   #pairmsg { min-height:22px; margin-top:10px; color:var(--orange); }
-  #pairbtn { margin-top:12px; width:100%; padding:10px; background:var(--yellow); color:#000; border-color:var(--yellow); font-weight:700; }
-  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#333; padding:8px 14px; border-radius:8px; display:none; z-index:9; }
+  #pairbtn { margin-top:12px; width:100%; padding:10px; background:var(--yellow); color:var(--onyellow); border-color:var(--yellow); font-weight:700; }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--panel2); padding:8px 14px; border-radius:8px; display:none; z-index:9; }
   /* Press and hold: no text selection or iPad callout on the elements a hold acts on; the last photo's menu. */
   .holdable { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
   #holdMenu { position:fixed; display:none; z-index:10; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px; min-width:150px; }
   #holdMenu button { display:block; width:100%; text-align:left; margin:2px 0; }
   #holdMenu .name { color:var(--dim); font-size:12px; padding:4px 6px; }
-  #holdHint { color:#fff; background:var(--blue); border-radius:8px; padding:5px 10px; margin-top:6px; display:none; cursor:pointer; }
-  #photoview { position:fixed; inset:0; background:rgba(0,0,0,.94); display:none; z-index:8; flex-direction:column; }
+  #holdHint { color:var(--onblue); background:var(--blue); border-radius:8px; padding:5px 10px; margin-top:6px; display:none; cursor:pointer; }
+  #photoview { position:fixed; inset:0; background:rgba(var(--bgrgb),.94); display:none; z-index:8; flex-direction:column; }
   #photoview .bar { display:flex; gap:8px; padding:10px; }
   #photoview .scroll { flex:1; overflow:auto; text-align:center; }
   #photoview img { max-width:100%; max-height:100%; }
@@ -113,15 +130,15 @@
   .hidden { display:none !important; }
   .tabs { display:flex; flex-wrap:wrap; gap:3px; }
   .tabs button { padding:4px 5px; font-size:12.5px; position:relative; }
-  .tabs button.on { background:var(--yellow); color:#000; border-color:var(--yellow); }
+  .tabs button.on { background:var(--yellow); color:var(--onyellow); border-color:var(--yellow); }
   .tabs button.dot::after { content:""; position:absolute; top:2px; right:2px; width:7px; height:7px; border-radius:4px; background:var(--yellow); }
-  .tabs button.on.dot::after { background:#000; }
+  .tabs button.on.dot::after { background:var(--onyellow); }
   .panel { display:none; flex-direction:column; gap:10px; }
   .panel.on { display:flex; }
   input.num { width:76px; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px 6px; }
   .list { display:flex; flex-direction:column; gap:4px; }
   .list button { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .manualLink { color:#ffd60a; text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
+  .manualLink { color:var(--blue); text-decoration:underline; padding:6px 8px; font-size:15px; white-space:nowrap; }
   @media (min-width: 901px) and (max-width: 1100px) { #right { flex-basis:340px; } .row label { min-width:64px; } }
   /* More… (2026-12-25, operator: settings "compressed into a tiny window that scrolls"): its own full-height side panel,
      never a box squeezed below the shutter card and tabs. Wide windows: a third column beside the controls, the
@@ -141,28 +158,28 @@
 </style>
 <style id="photos-css">
   /* Photos view (2026-12-25, android-review-filter): the phone's justScope photos and this computer's copies. */
-  #photos { position:fixed; inset:0; background:#000; z-index:7; display:flex; flex-direction:column; }
+  #photos { position:fixed; inset:0; background:var(--bg); z-index:7; display:flex; flex-direction:column; }
   #photos .phbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--panel); }
   #photos .phbar .title { font-weight:700; font-size:16px; margin-right:auto; }
   #phNote { color:var(--dim); font-size:12px; padding:4px 12px; }
-  #phFiltered { display:flex; align-items:center; gap:8px; padding:4px 12px; color:var(--yellow); cursor:pointer; }
+  #phFiltered { display:flex; align-items:center; gap:8px; padding:4px 12px; color:var(--blue); cursor:pointer; }
   #phFiltered button { border:0; padding:2px 8px; font-size:16px; }
   #phGrid { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:4px; padding:4px; align-content:start; }
-  .phTile { position:relative; aspect-ratio:1; background:#1a1a1a; cursor:pointer; user-select:none; -webkit-touch-callout:none; }
+  .phTile { position:relative; aspect-ratio:1; background:var(--panel2); cursor:pointer; user-select:none; -webkit-touch-callout:none; }
   .phTile img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
   .phTile.rej img { opacity:.55; }
   .phTile.sel img { opacity:.45; }
   .phTile.sel { outline:3px solid var(--yellow); outline-offset:-3px; }
-  .phTile .tick { position:absolute; top:4px; right:4px; width:22px; height:22px; border-radius:11px; border:2px solid #fff; background:rgba(0,0,0,.4); }
+  .phTile .tick { position:absolute; top:4px; right:4px; width:22px; height:22px; border-radius:11px; border:2px solid var(--text); background:rgba(var(--bgrgb),.4); }
   .phTile.sel .tick { background:var(--yellow); border-color:var(--yellow); }
-  .phTile.sel .tick::after { content:"✓"; color:#000; font-weight:700; display:block; text-align:center; line-height:18px; }
+  .phTile.sel .tick::after { content:"✓"; color:var(--onyellow); font-weight:700; display:block; text-align:center; line-height:18px; }
   .phTile .marks { position:absolute; left:4px; bottom:4px; display:flex; gap:3px; }
-  .phTile .marks span { font-size:11px; font-weight:700; padding:1px 4px; border-radius:4px; background:rgba(0,0,0,.7); }
+  .phTile .marks span { font-size:11px; font-weight:700; padding:1px 4px; border-radius:4px; background:rgba(var(--panelrgb),.9); }
   #phSel { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px; background:var(--panel); }
   #phSelCount { margin-right:auto; }
   #phPanel { position:fixed; top:0; right:0; bottom:0; width:min(380px, 85vw); background:var(--panel); transform:translateX(105%); transition:transform .2s; z-index:8; display:flex; flex-direction:column; }
   #phPanel.open { transform:none; }
-  #phScrim { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:8; display:none; }
+  #phScrim { position:fixed; inset:0; background:rgba(var(--bgrgb),.6); z-index:8; display:none; }
   #phPanel .phbar { justify-content:space-between; }
   #phPanelBody { flex:1; overflow-y:auto; padding:6px 12px 20px; }
   .phSec h4 { margin:12px 0 6px; font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; cursor:pointer; }
@@ -171,8 +188,8 @@
   .phChips button { border-radius:16px; padding:4px 10px; font-size:13px; }
   .phRange { display:flex; flex-direction:column; gap:2px; margin:6px 0; }
   .phRange .lbl { display:flex; justify-content:space-between; font-size:13px; }
-  #phSearch { width:100%; background:#000; border:1px solid var(--dim); border-radius:8px; padding:6px 8px; }
-  #phView, #phCmp { position:fixed; inset:0; z-index:9; background:rgba(0,0,0,.95); display:none; flex-direction:column; }
+  #phSearch { width:100%; background:var(--bg); border:1px solid var(--dim); border-radius:8px; padding:6px 8px; }
+  #phView, #phCmp { position:fixed; inset:0; z-index:9; background:rgba(var(--bgrgb),.95); display:none; flex-direction:column; }
   #phView .scroll { flex:1; overflow:auto; text-align:center; }
   #phView img { max-width:100%; max-height:100%; }
   #phCmpGrid { flex:1; display:grid; gap:4px; padding:4px; min-height:0; }
@@ -363,6 +380,7 @@
         <div class="card">
           <h3 data-t="screen"></h3>
           <div class="row"><button id="oWarn" data-t="exposureWarnings"></button><button id="oNight" data-t="nightMode"></button><button id="oScreenOff" data-t="screenOff"></button></div>
+          <div class="row"><label data-t="theme" for="themeSel"></label><select id="themeSel"></select></div>
           <div class="row" id="brightRow"><label data-t="brightView"></label><span class="seg" id="brightSeg"></span></div>
           <div class="note" data-t="brightNote"></div>
           <div class="row"><button id="oPower" data-t="powerSaver"></button><label data-t="powerAuto"></label><select id="pAuto"></select></div>
@@ -481,72 +499,74 @@ const T = {
     shootMore: "Shoot · More…", target: "Lucky target", lucky: { MOON: "Moon", PLANET: "Planet" }, stackFrames: "Stack frames",
     burstTaken: "Burst taken", burstKeep: "Keep", keepAll: "All", raw: "RAW (DNG) too", rawUnavailable: "This camera doesn't offer RAW.",
     stabilize: "Stabilize video", fastShutter: "Fast shutter", highSpeed: "High-speed burst", preCapture: "Pre-capture",
-    screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night mode (red)", screenOff: "Screen off",
+    screen: "Screen", exposureWarnings: "Exposure warnings", nightMode: "Night theme (red)", theme: "Theme", screenOff: "Screen off",
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
     powerSaver: "Field power saver", powerAuto: "Auto power saver at",
     powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Auto: switches on by itself at that battery level while the phone is unplugged.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
+    readyMade: { action: "Action", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene" },
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
     quickChoice: "Quick choice", quickNote: "The phone's Settings button offers these five: pinned ones first (📌, pinned in Settings on the phone), then the most recently used.",
   },
   cs: {
     pairTitle: "Ovládání justScope", pairIntro: "Zadejte šestimístný kód zobrazený v telefonu (⋯ → Ovládání z počítače).",
-    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti: stejná Wi-Fi, hotspot telefonu, nebo sdílení připojení přes USB či Bluetooth. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá do internetu.",
-    wrongCode: n => `Chybný kód. Zbývá ${n} ${n === 1 ? "pokus" : n < 5 ? "pokusy" : "pokusů"} do pauzy.`, locked: s => `Příliš mnoho chybných kódů. Zkuste to znovu za ${s} s.`,
+    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti: stejná Wi-Fi, hotspot telefonu nebo sdílení připojení přes USB či Bluetooth. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá na internet.",
+    wrongCode: n => `Chybný kód. ${n === 1 ? "Zbývá 1 pokus" : n >= 2 && n <= 4 ? `Zbývají ${n} pokusy` : `Zbývá ${n} pokusů`} do pauzy.`, locked: s => `Příliš mnoho chybných kódů. Zkuste to znovu za ${s} s.`,
     busy: n => `Telefon je připojen k jinému počítači (${n}). Nejdřív ho v telefonu odpojte.`,
-    disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka fotoaparátu otevřená?",
-    grid: "Mřížka", loupe: "Lupa 4×", disconnect: "Odpojit", waitingPicture: "Čekám na obraz…",
+    disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka kamery otevřená?",
+    grid: "Mřížka", loupe: "Lupa 4×", disconnect: "Odpojit", waitingPicture: "Čeká se na obraz…",
     unlock: "Odemknout", timer: "Časovač", lastPhoto: "Poslední fotka", open: "Otevřít", download: "Stáhnout", zoom: "Zoom", focus: "Ostření",
-    afCentre: "AF střed", allAuto: "Vše auto", distance: "Vzdálenost", tapNote: "Klepnutím do obrazu zaostříte a změříte expozici v tom místě (i v lupě). S lupou: tažením ji posunete, dvojklikem vrátíte na střed.",
+    afCentre: "AF střed", allAuto: "Vše auto", distance: "Vzdálenost", tapNote: "Kliknutím do obrazu zaostříte a změříte expozici v tom místě (i v lupě). S lupou: tažením ji posunete, dvojitým kliknutím ji vrátíte na střed.",
     exposure: "Expozice", lockAe: "Zamknout AE", unlockAe: "Odemknout AE", whiteBalance: "Vyvážení bílé", auto: "Auto", lock: "Zamknout",
-    repeat: "Opakovat", every: "Každých", stopShots: "Zastavit po", stopTime: "Zastavit po době", stopBattery: "Zastavit při baterii",
-    timelapse: "Časosběrné video", trails: "Stopy hvězd", repeatStart: "Spustit opakování", repeatStop: "Zastavit opakování",
+    repeat: "Opakovat", every: "Interval", stopShots: "Zastavit po", stopTime: "Zastavit po čase", stopBattery: "Zastavit při stavu baterie",
+    timelapse: "Časosběrné video", trails: "Stopy hvězd", repeatStart: "Spustit Opakování", repeatStop: "Zastavit Opakování",
     trigger: "Spoušť pohybem", armed: "Aktivní", keys: "Klávesnice: mezerník = spoušť.", close: "Zavřít", whole: "Celá fotka", full100: "100 %",
-    off: "Vyp.", steady: "✋ Klid", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} fotek`,
+    off: "Vyp.", steady: "✋ Klid", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} ${n === 1 ? "fotka" : n >= 2 && n <= 4 ? "fotky" : "fotek"}`,
     modes: { SINGLE: "Jeden", BURST: "Série", STACK: "Skládání", VIDEO: "Video", LUCKY: "Lucky" },
     sens: { OFF: "Vyp.", LOW: "Nízký", MED: "Stř.", HIGH: "Vysoký" },
     timerOff: "Časovač vyp.", timerN: n => `Časovač ${n} s`, timerSteady: "✋ Klid: čeká, až se dalekohled ustálí",
     battery: n => `Baterie ${n} %`, hot: "Telefon je horký", tooHot: "Telefon je příliš horký", storageLow: "Málo místa", storageFull: "Úložiště téměř plné",
-    rec: "REC", armedBadge: "AKTIVNÍ", pausedBadge: "POZASTAVENO", waitingSteady: "Čekám na klid", saving: n => `Ukládám ${n}`,
+    rec: "REC", armedBadge: "AKTIVNÍ", pausedBadge: "PAUZA", waitingSteady: "Čeká se na klid", saving: n => `Ukládání: ${n}`,
     repeatLine: (t, n, nx, b) => n > 0 ? `Opakování ${t} z ${n} · další ${nx} · ${b}` : `Opakování ${t} · další ${nx} · ${b}`,
-    focusLocked: "ostření zamčeno", noCamera: "Fotoaparát v telefonu není otevřený.",
+    focusLocked: "ostření zamčeno", noCamera: "Kamera v telefonu není otevřená.",
     fitEyepiece: "Přizpůsobit okuláru", fitEyepieceZoom: z => `Přizpůsobit okuláru (${z}×)`,
     ringSide: { RIGHT: "Černý okraj vlevo: otočte telefon trochu proti směru hodinových ručiček", LEFT: "Černý okraj vpravo: otočte telefon trochu po směru hodinových ručiček",
       LOW: "Černý okraj nahoře: posuňte telefon v adaptéru", HIGH: "Černý okraj dole: posuňte telefon v adaptéru" },
-    errors: { NOT_AVAILABLE: "Fotoaparát tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
-      BUSY: "Fotoaparát je zaneprázdněný.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Fotoaparát v telefonu není otevřený.",
+    errors: { NOT_AVAILABLE: "Kamera tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
+      BUSY: "Kamera je zaneprázdněná.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Kamera v telefonu není otevřená.",
       TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
-      NOT_FOUND: "Telefon už tento název nemá. Seznam je aktualizovaný.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá.",
+      NOT_FOUND: "Telefon už tento název nemá. Seznam byl aktualizován.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá.",
       NO_PHOTO: "Od zapnutí ovládání nebyla pořízena žádná fotka.", NOT_LAST_PHOTO: "Odsud lze měnit jen poslední fotku." },
-    holdHint: "Tip: klepněte pravým tlačítkem (nebo podržte prst) na obraz, kartu, posuvník, 1×, poslední fotku nebo položku rychlé volby – stejně jako podržení v telefonu.",
-    holdTips: { picture: "Pravé tlačítko nebo podržení: zamknout tady ostření a expozici", tab: "Pravé tlačítko nebo podržení: kartu vrátit na automatiku",
+    holdHint: "Tip: kliknutím pravým tlačítkem (nebo podržením prstu) na obraz, kartu, posuvník, 1×, poslední fotku nebo položku rychlé volby vyvoláte příslušnou zkratku, stejně jako podržením v telefonu.",
+    holdTips: { picture: "Pravé tlačítko nebo podržení: zamknout zde ostření a expozici", tab: "Pravé tlačítko nebo podržení: vrátit kartu na automatiku",
       slider: "Pravé tlačítko nebo podržení: zpět na výchozí hodnotu", zoom1: "Pravé tlačítko nebo podržení: přizpůsobit okuláru",
       more: "Pravé tlačítko nebo podržení: zapnout nebo vypnout noční režim", setups: "Pravé tlačítko nebo podržení: celý seznam Nastavení",
       quick: "Pravé tlačítko nebo podržení: připnout nebo odepnout", thumb: "Pravé tlačítko nebo podržení: smazat, označit, odmítnout nebo stáhnout" },
     menuDelete: "Smazat…", menuFlag: "Označit / zrušit", menuReject: "Odmítnout / ponechat", menuShare: "Stáhnout",
     photoN: n => `Fotka ${n} (poslední)`,
     deleteConfirm: n => `Přesunout fotku ${n} v telefonu do koše? Telefon se ještě jednou zeptá na svém displeji a fotku lze z koše galerie vrátit po dobu 30 dní.`,
-    deleteAsked: "Potvrďte v telefonu: otázku na koš ukazuje na svém displeji.",
+    deleteAsked: "Potvrďte to v telefonu: dotaz na přesun do koše je na jeho displeji.",
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
-    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Snímání", more: "Více…", setups: "Nastavení" },
+    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Focení", more: "Více…", setups: "Nastavení" },
     peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
     manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
     expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
     temp: "Tepl.", tint: "Odstín", measured: k => `Změřeno ${k} K`, noManualWb: "Tato kamera neumí nastavit vyvážení bílé ručně.",
-    picture: "Obraz", haze: "Opar", low: "Nízký", high: "Vysoký", view: "Náhled", enhanced: "Vylepšený", original: "Původní",
+    picture: "Obraz", haze: "Opar", low: "Nízký", high: "Vysoký", view: "Živý obraz", enhanced: "Vylepšený", original: "Původní",
     detail: "Detaily", edge: "Ochrana hran", contrast: "Kontrast", shadows: "Stíny", highlights: "Světla",
     pictureNote: "Fotky tyto úpravy dostanou vždy. Vylepšený je ukazuje i v živém obraze (i zde).",
-    fps: "sn./s", custom: v => `Vlastní (${v})`, repeatNote: "Vyberte předvolbu nebo zadejte hodnotu (každých 1–3600 s, až 9999 fotek, až 1440 min). Jeden limit zůstane vždy zapnutý.",
+    fps: "fps", custom: v => `Vlastní (${v})`, repeatNote: "Vyberte předvolbu nebo zadejte hodnotu (interval 1–3600 s, nejvýše 9999 fotek, nejvýše 1440 min). Jeden limit zůstane vždy zapnutý.",
     badNumber: (lo, hi) => `Zadejte celé číslo od ${lo} do ${hi}.`,
-    shootMore: "Snímání · Více…", target: "Cíl Lucky", lucky: { MOON: "Měsíc", PLANET: "Planeta" }, stackFrames: "Snímky skládání",
-    burstTaken: "Série pořídí", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
+    shootMore: "Focení · Více…", target: "Cíl Lucky", lucky: { MOON: "Měsíc", PLANET: "Planeta" }, stackFrames: "Snímky skládání",
+    burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
-    screen: "Displej", exposureWarnings: "Varování expozice", nightMode: "Noční režim (červený)", screenOff: "Vypnout displej",
+    screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
-    powerSaver: "Úspora energie v terénu", powerAuto: "Automatická úspora energie od",
-    powerNote: "Úspora energie v terénu: původní živý obraz bez jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
-    framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu nic uloženého.", inUse: "používá se",
-    changedSince: "Od načtení změněno.", setupsNote: "Klepnutím na sestavu ji použijete (načte svou konfiguraci), klepnutím na konfiguraci ji načtete.",
+    powerSaver: "Úspora energie v terénu", powerAuto: "Automatická úspora energie při",
+    powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
+    framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
+    readyMade: { action: "Akce", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna" },
+    changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
     quickChoice: "Rychlá volba", quickNote: "Tlačítko Nastavení v telefonu nabízí těchto pět: nejdřív připnuté (📌, připínají se v Nastavení v telefonu), pak naposledy použité.",
   },
 };
@@ -788,15 +808,15 @@ function drawOverlay() {
   const g = c.getContext("2d"); g.scale(devicePixelRatio, devicePixelRatio);
   g.clearRect(0, 0, r.width, r.height);
   if (grid) {
-    g.strokeStyle = "rgba(255,255,255,.45)"; g.lineWidth = 1; g.beginPath();
+    g.strokeStyle = cssVar("--text"); g.globalAlpha = .45; g.lineWidth = 1; g.beginPath();
     for (let i = 1; i < 3; i++) { g.moveTo(r.width * i / 3, 0); g.lineTo(r.width * i / 3, r.height); g.moveTo(0, r.height * i / 3); g.lineTo(r.width, r.height * i / 3); }
-    g.stroke();
+    g.stroke(); g.globalAlpha = 1;
   }
   if (tapMark && Date.now() - tapMark.at < 2500) {
     // Where the click was in the whole picture, drawn in the frame now shown.
     const R = tapMark.region, px = R[0] + tapMark.u * (R[2] - R[0]), py = R[1] + tapMark.v * (R[3] - R[1]);
     const S = shownRegion, x = (px - S[0]) / (S[2] - S[0]) * r.width, y = (py - S[1]) / (S[3] - S[1]) * r.height;
-    g.strokeStyle = "#ffcc00"; g.lineWidth = 2; g.strokeRect(x - 30, y - 30, 60, 60);
+    g.strokeStyle = cssVar("--yellow"); g.lineWidth = 2; g.strokeRect(x - 30, y - 30, 60, 60);
   }
   drawOverview();
 }
@@ -954,6 +974,8 @@ const toggle = (id, f) => $(id).addEventListener("click", () => { if (state) f(s
 toggle("peaking", s => cmd({ cmd: "options", peaking: !s.options.peaking }));
 toggle("oWarn", s => cmd({ cmd: "options", exposureWarnings: !s.options.exposureWarnings }));
 toggle("oNight", s => cmd({ cmd: "options", nightMode: !s.options.nightMode }));
+// The phone's theme: the choice goes to the phone; the page follows with the next state.
+$("themeSel").addEventListener("change", e => cmd({ cmd: "theme", id: e.target.value }));
 // A screen darkened by the field power saver counts as off: the click turns it on (and the saver off, as the iPhone).
 toggle("oScreenOff", s => cmd({ cmd: "options", screenOff: !(s.options.screenDark ?? s.options.screenOff) }));
 toggle("oPower", s => cmd({ cmd: "options", powerSaver: !s.options.powerSaver }));
@@ -1111,13 +1133,39 @@ $("holdHint").addEventListener("click", () => { holdHintUntil = 0; $("holdHint")
 
 // ---- render the phone's state ----
 const pad2 = n => String(n).padStart(2, "0");
-function badge(text, color) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; b.style.color = color || "#fff"; return b; }
+function badge(text, color) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; b.style.color = color || "var(--text)"; return b; }
+// The phone's theme (Design/Themes.md): its role colours become the page's CSS variables, with its text size and weight.
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const THEME_VARS = { background: "--bg", panel: "--panel", panel2: "--panel2", text: "--text", dimText: "--dim", action: "--blue",
+  on: "--yellow", warning: "--orange", error: "--red", onAction: "--onblue", onOn: "--onyellow", onError: "--onred", onWarning: "--onorange" };
+let themeApplied = "";
+function applyTheme(th) {
+  if (!th || !th.roles) return;
+  const key = JSON.stringify(th);
+  if (key === themeApplied) return;
+  themeApplied = key;
+  const root = document.documentElement.style, hex = /^#[0-9a-fA-F]{6}$/;
+  for (const [role, v] of Object.entries(THEME_VARS)) { const c = th.roles[role]; if (typeof c === "string" && hex.test(c)) root.setProperty(v, c); }
+  const rgb = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)).join(",");
+  if (hex.test(th.roles.background || "")) root.setProperty("--bgrgb", rgb(th.roles.background));
+  if (hex.test(th.roles.panel || "")) root.setProperty("--panelrgb", rgb(th.roles.panel));
+  root.setProperty("--tscale", String(([100, 115, 130].includes(th.textSize) ? th.textSize : 100) / 100));
+  document.body.classList.toggle("bold", !!th.bold);
+  root.setProperty("color-scheme", th.light ? "light" : "dark");
+  const sel = $("themeSel");
+  if (sel && Array.isArray(th.list)) {
+    sel.textContent = "";
+    for (const it of th.list) { const o = document.createElement("option"); o.value = it.id; o.textContent = it.name; sel.appendChild(o); }
+    sel.value = th.id;
+  }
+}
 function span(text, cls) { const s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls; return s; }
 function setSlider(id, min, max, value) { const e = $(id); if (dragging.has(id)) return; e.min = min; e.max = max; e.value = value; }
 
 function render(s) {
   if ((s.lang === "cs" || s.lang === "en") && s.lang !== lang) { lang = s.lang; state = s; applyTexts(); return; }
   state = s;
+  applyTheme(s.theme);
   // header indicators
   $("indAF").classList.toggle("on", s.focus.locked); $("indAE").classList.toggle("on", s.exposure.locked); $("indWB").classList.toggle("on", s.wb.locked);
   $("gridBtn").classList.toggle("on", grid); $("loupeBtn").classList.toggle("on", s.loupe.on);
@@ -1174,12 +1222,12 @@ function render(s) {
   $("armed").classList.toggle("on", s.trigger.armed); $("armed").disabled = s.trigger.sensitivity === "OFF";
   // badges on the picture
   const bd = $("badges"); bd.textContent = "";
-  const shake = { STILL: "#30d158", SETTLING: "#ffcc00", SHAKING: "#ff3b30" }[s.shake];
+  const shake = { STILL: "var(--text)", SETTLING: "var(--orange)", SHAKING: "var(--red)" }[s.shake];
   if (shake) { const d = document.createElement("span"); d.style.cssText = "width:12px;height:12px;border-radius:6px;display:inline-block;background:" + shake; bd.appendChild(d); }
-  if (s.recordingSeconds != null) { const r = badge(t().rec + " " + Math.floor(s.recordingSeconds / 60) + ":" + pad2(s.recordingSeconds % 60)); r.style.background = "rgba(255,59,48,.9)"; bd.appendChild(r); }
-  if (s.trigger.state === "ARMED") bd.appendChild(badge(t().armedBadge, "#ffcc00"));
-  if (s.trigger.state === "PAUSED") bd.appendChild(badge(t().pausedBadge, "#ff9f0a"));
-  if (s.waitingSteady) bd.appendChild(badge(t().waitingSteady, "#ffcc00"));
+  if (s.recordingSeconds != null) { const r = badge(t().rec + " " + Math.floor(s.recordingSeconds / 60) + ":" + pad2(s.recordingSeconds % 60), "var(--onred)"); r.style.background = "var(--red)"; bd.appendChild(r); }
+  if (s.trigger.state === "ARMED") bd.appendChild(badge(t().armedBadge, "var(--yellow)"));
+  if (s.trigger.state === "PAUSED") bd.appendChild(badge(t().pausedBadge, "var(--orange)"));
+  if (s.waitingSteady) bd.appendChild(badge(t().waitingSteady, "var(--yellow)"));
   // phone message / error
   const bn = $("banner"), msg = s.error || s.message || (!s.camera ? t().noCamera : null);
   bn.style.display = msg ? "block" : "none"; bn.textContent = msg || ""; bn.classList.toggle("err", !!s.error);
@@ -1286,12 +1334,15 @@ function renderSetups(su) {
   const key = lang + JSON.stringify(su);
   if (key === setupsKey) return;
   setupsKey = key;
-  const list = (id, names, inUse, send) => {
+  // Ready-made configurations (su.readyMade: stored name → id) in this page's language; the stored name is what is sent.
+  const ready = su.readyMade || {};
+  const shown = n => (ready[n] && t().readyMade[ready[n]]) || n;
+  const list = (id, names, inUse, send, label = n => n) => {
     const e = $(id); e.textContent = "";
     if (!names.length) { e.appendChild(span(t().noneSaved, "note")); return; }
     names.forEach(n => {
       const b = document.createElement("button");
-      b.textContent = n === inUse ? n + "  ·  " + t().inUse : n;
+      b.textContent = n === inUse ? label(n) + "  ·  " + t().inUse : label(n);
       b.title = n;
       b.classList.toggle("on", n === inUse);
       b.addEventListener("click", () => send(n));
@@ -1299,10 +1350,11 @@ function renderSetups(su) {
     });
   };
   // The phone's quick choice (pinned first, then recent); older phones send none.
-  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }));
+  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
   (su.pinned || []).forEach(n => { $("quickList").querySelectorAll("button").forEach(b => { if (b.title === n) b.textContent = "📌 " + b.textContent; }); });
   list("framingList", su.framings, su.framingInUse, n => cmd({ cmd: "framing", name: n }));
-  list("configList", su.configs, su.configInUse, n => cmd({ cmd: "config", name: n }));
+  const byShown = [...su.configs].sort((a, b) => shown(a).localeCompare(shown(b), lang, { sensitivity: "accent" }));
+  list("configList", byShown, su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
   $("setupNote").textContent = (su.configInUse && su.changed ? t().changedSince + " " : "") + t().setupsNote;
 }
 
@@ -1361,7 +1413,7 @@ Object.assign(T.cs, {
   phNoFsApi: "Tento prohlížeč neumí ukládat do složky; použijte Stáhnout (Edge nebo Chrome to umí).",
   phFolder: n => `Složka: ${n}`, phSavedPc: n => `Uloženo do počítače: ${n}`, phOnPc: "v počítači",
   phFiltered: (x, y) => `Filtr: ${x} z ${y}`, phShowing: (x, y) => `Zobrazeno ${x} z ${y}`,
-  phIndexing: (d, n) => `Načítám údaje fotek: ${d} z ${n}…`,
+  phIndexing: (d, n) => `Načítají se údaje fotek: ${d} z ${n}…`,
   phSelected: n => `Vybráno: ${n}`, phSelectedHidden: (n, m) => `Vybráno: ${n}, z toho filtr skrývá ${m}`,
   phConfirmPhone: n => `Přesunout fotky v telefonu do jeho koše (počet: ${n})? Telefon se zeptá ještě jednou: tam klepněte na Povolit. V koši telefonu zůstanou asi 30 dní.`,
   phConfirmPc: n => `Smazat kopie v tomto počítači (počet: ${n})? Smažou se jen kopie v počítači; fotky v telefonu zůstanou.`,
@@ -1371,10 +1423,10 @@ Object.assign(T.cs, {
   phF: { search: "Hledat", searchHint: "Název, relace, sestava, dalekohled, poznámky…", date: "Datum", today: "Dnes", week: "Tento týden",
     month: "Tento měsíc", custom: "Od – do", kind: "Druh", marked: "Značky", flagged: "Označené", rejected: "Odmítnuté",
     unmarked: "Bez značky", setup: "Nastavení", session: "Relace", framing: "Sestava", config: "Konfigurace", exposure: "Expozice",
-    shutter: "Čas závěrky", iso: "ISO", zoom: "Zoom", location: "Poloha", withLoc: "S polohou", withoutLoc: "Bez polohy",
+    shutter: "Závěrka", iso: "ISO", zoom: "Zoom", location: "Poloha", withLoc: "S polohou", withoutLoc: "Bez polohy",
     near1: "Poblíž telefonu, do 1 km", near10: "Poblíž telefonu, do 10 km", hereUnknown: "Poloha telefonu teď není známá, takže Poblíž nic nenajde.",
     direction: "Směr", compass: { N: "S", NE: "SV", E: "V", SE: "JV", S: "J", SW: "JZ", W: "Z", NW: "SZ" },
-    up: "Nahoru", level: "Vodorovně", down: "Dolů", aim: (s, p) => `Fotky se směrem dalekohledu (zkalibrováno): ${s}. Se směrem fotoaparátu telefonu: ${p}.`,
+    up: "Nahoru", level: "Vodorovně", down: "Dolů", aim: (s, p) => `Fotky se směrem dalekohledu (zkalibrováno): ${s}. Se směrem kamery telefonu: ${p}.`,
     other: "Další", edited: "Upravené", hasRaw: "S RAW", sort: "Řazení", newest: "Od nejnovějších", oldest: "Od nejstarších",
     where: "Kde", onPhone: "V telefonu", onPc: "V tomto počítači", noneYet: "Tohle zde zatím žádná fotka nemá.",
     kinds: { Single: "Jeden", Burst: "Série", Stack: "Skládání", Lucky: "Lucky", StarTrails: "Stopy hvězd", Video: "Video", Timelapse: "Časosběr" } },
@@ -1481,9 +1533,10 @@ function phRender() {
     tile.appendChild(img);
     if (PH.selecting) { const tk = document.createElement("span"); tk.className = "tick"; tile.appendChild(tk); }
     const m = document.createElement("div"); m.className = "marks";
-    const add = (txt, c) => { const s = document.createElement("span"); s.textContent = txt; if (c) s.style.color = c; m.appendChild(s); };
-    if (p.flagged) add("★", "var(--yellow)");
-    if (p.rejected) add("✕", "var(--red)");
+    // Flagged and rejected are filled with On / Error and black-or-white ink (Design/Themes.md: On is text only on panels).
+    const add = (txt, fill, ink) => { const s = document.createElement("span"); s.textContent = txt; if (fill) { s.style.background = fill; s.style.color = ink; } m.appendChild(s); };
+    if (p.flagged) add("★", "var(--yellow)", "var(--onyellow)");
+    if (p.rejected) add("✕", "var(--red)", "var(--onred)");
     if (p.src === "PC") add(t().phOnPc);
     tile.appendChild(m);
     phTileInput(tile, p);

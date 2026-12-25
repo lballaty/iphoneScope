@@ -384,10 +384,10 @@ fun ReviewEditScreen(lib: ReviewLibrary, photo: ReviewPhoto, launchSender: Sende
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val previewH = maxHeight * 0.42f
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().height(previewH).background(Color.Black), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(previewH).background(th.background), contentAlignment = Alignment.Center) {
                         val b = preview
                         if (b != null) Image(b.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("edit-preview"))
-                        else if (problem == null) CircularProgressIndicator(color = Color.White)
+                        else if (problem == null) CircularProgressIndicator(color = th.text)
                     }
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).testTag("edit-controls")) {
                         problem?.let { Text(it, color = ReviewRed, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).testTag("edit-problem")) }
@@ -430,10 +430,10 @@ fun ReviewEditScreen(lib: ReviewLibrary, photo: ReviewPhoto, launchSender: Sende
             }
         }
         if (busy) {
-            Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(Color(0xE61C1C1E)).padding(20.dp),
+            Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(th.panel.copy(alpha = 0.9f)).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = Color.White)
-                Text(stringResource(R.string.review_saving), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                CircularProgressIndicator(color = th.text)
+                Text(stringResource(R.string.review_saving), color = th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -470,13 +470,13 @@ private fun EditSlider(name: String, unit: String, value: Double, min: Double, m
     val decimals = if (step < 0.01) 3 else if (step < 1) 2 else 0
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text(name, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(name, color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Text(ReviewFormat.fixed(value, decimals) + if (unit.isEmpty()) "" else " $unit", color = ReviewGrey, fontSize = 14.sp,
                 modifier = Modifier.testTag("$tag-value"))
         }
         Slider(value = value.toFloat(), valueRange = min.toFloat()..max.toFloat(),
             onValueChange = { v -> onChange(((v / step).roundToInt() * step).coerceIn(min, max)) },
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ReviewAccent, inactiveTrackColor = Color(0xFF48484A)),
+            colors = SliderDefaults.colors(thumbColor = th.text, activeTrackColor = ReviewAccent, inactiveTrackColor = th.panel2),
             modifier = Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = name }.testTag(tag))
     }
 }
@@ -484,7 +484,7 @@ private fun EditSlider(name: String, unit: String, value: Double, min: Double, m
 @Composable
 private fun HazePicker(value: HazeLevel, onChange: (HazeLevel) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.review_haze), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.review_haze), color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
         Row(Modifier.clip(RoundedCornerShape(8.dp)).background(ReviewBar).testTag("edit-haze")) {
             HazeLevel.entries.forEach { h ->
                 val label = stringResource(when (h) {
@@ -492,9 +492,9 @@ private fun HazePicker(value: HazeLevel, onChange: (HazeLevel) -> Unit) {
                     HazeLevel.LOW -> R.string.review_haze_low
                     HazeLevel.HIGH -> R.string.review_haze_high
                 })
-                Box(Modifier.padding(2.dp).clip(RoundedCornerShape(6.dp)).background(if (h == value) Color(0xFF48484A) else Color.Transparent)
+                Box(Modifier.padding(2.dp).clip(RoundedCornerShape(6.dp)).background(if (h == value) th.panel2 else Color.Transparent)
                     .clickable { onChange(h) }.padding(horizontal = 10.dp, vertical = 6.dp).testTag("edit-haze-${h.json.lowercase()}")) {
-                    Text(label, color = Color.White, fontSize = 13.sp)
+                    Text(label, color = th.text, fontSize = 13.sp)
                 }
             }
         }

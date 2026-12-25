@@ -16,6 +16,8 @@
 //              remote's live picture in step with the phone's Enhanced view (RemoteFrames.adjustments).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              setups state carries the ready-made configurations' ids (readyMade) for the page's localized names
 
 package com.searchingfool.justscope
 
@@ -115,6 +117,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             "powerSaver" to cmd.powerSaver, "powerThreshold" to cmd.powerThreshold).filterValues { it != null }
         // Framing and configuration names are user text: only found/not found and the index are logged (in run()).
         is RemoteCommand.UseFraming, is RemoteCommand.LoadConfig -> emptyMap()
+        // Ready-made ids as they are; the user's own as "custom n" (theme.chosen logs it the same way).
+        is RemoteCommand.SetTheme -> mapOf("theme" to (ThemeCatalog.readyMade(cmd.id)?.id ?: "custom"))
         else -> emptyMap()
     }
 
@@ -306,6 +310,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 if (busyForLoad(ui)) throw CommandError("BUSY", "loading waits until the photo, video or Repeat run is over")
                 c.useFraming(cmd.name)
             }
+            is RemoteCommand.SetTheme -> {
+                if (!c.chooseTheme(cmd.id, source)) throw CommandError("NOT_FOUND", "no theme of that id")
+            }
             is RemoteCommand.LoadConfig -> {
                 val index = c.setups.value.configs.keys.indexOf(cmd.name)
                 DiagnosticsLog.info("remote.setups", mapOf("kind" to "config", "found" to (index >= 0), "index" to index, "source" to source))
@@ -470,6 +477,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("powerSaver", saver.on); put("powerThreshold", saver.threshold)
             put("screenDark", FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching))
         })
+        // The theme in use (Design/Themes.md): the page applies its role colours as CSS variables and lists the themes
+        // so it can choose one (command "theme").
+        o.put("theme", ThemeRemote.json(controller.themeInUse(), controller.themes.value, controller::themeName))
         // The phone's own choice lists, so the page offers exactly what the phone does.
         o.put("choices", JSONObject().apply {
             put("slowest", JSONArray(CameraSettings.SLOWEST_CHOICES))
@@ -487,6 +497,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("setups", JSONObject().apply {
             put("framings", JSONArray(setups.framings.map { it.name }))
             put("configs", JSONArray(setups.configs.keys.toList()))
+            // Ready-made configurations (stored name → id): the page shows their name in its language (T.readyMade)
+            // and still sends the stored name.
+            put("readyMade", JSONObject(setups.readyMade))
             put("framingInUse", setups.framingInUse ?: JSONObject.NULL)
             put("configInUse", setups.configInUse ?: JSONObject.NULL)
             // The Settings button's quick choice (five at most: pinned first, then recent, QuickSettings.kt) and which are pinned.

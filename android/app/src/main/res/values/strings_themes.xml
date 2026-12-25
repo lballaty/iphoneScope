@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_themes.xml
+  Description: English strings for themes (Design/Themes.md): ⋯ → Appearance, the ready-made themes' names, the theme
+               editor (roles, text size, colour picker, preview, readability guard) and the messages. Czech in
+               values-cs/strings_themes.xml (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes)
+  Created: 2026-12-25
+-->
+<resources>
+    <string name="appearance">Appearance…</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_ready_made">Ready-made themes</string>
+    <string name="appearance_own">Your own themes (up to 5)</string>
+    <string name="appearance_none_own">None yet. New theme starts as a copy of the theme in use.</string>
+    <string name="appearance_in_use">In use</string>
+    <string name="appearance_hold_tip">Tip: hold ⋯ on the camera screen to switch between Night and your last theme.</string>
+    <string name="theme_standard">Standard</string>
+    <string name="theme_high_contrast">High contrast</string>
+    <string name="theme_daylight">Daylight</string>
+    <string name="theme_night">Night</string>
+    <string name="theme_new">New theme</string>
+    <string name="theme_change">Change…</string>
+    <string name="theme_duplicate">Duplicate</string>
+    <string name="theme_copy_name">%1$s (copy)</string>
+    <string name="theme_too_many">You already have 5 themes of your own. Delete one to make another.</string>
+    <string name="theme_delete_title">Delete the theme “%1$s”?</string>
+    <string name="theme_delete_in_use">This theme is in use. Choose another theme first.</string>
+    <string name="theme_edit_title">Edit theme</string>
+    <string name="theme_name">Name</string>
+    <string name="theme_name_empty">Give the theme a name.</string>
+    <string name="theme_text_size">Text size</string>
+    <string name="theme_colours">Colours</string>
+    <string name="theme_preview">Preview</string>
+    <string name="theme_preview_text">Normal text</string>
+    <string name="theme_preview_dim">Secondary text</string>
+    <string name="theme_preview_button">Take photo</string>
+    <string name="theme_preview_on">Locked</string>
+    <string name="theme_preview_menu">Menu item</string>
+    <string name="theme_preview_warning">Phone is warm</string>
+    <string name="theme_preview_error">Storage full</string>
+    <string name="theme_readability">Readability (each needs 4.5:1)</string>
+    <string name="theme_refused">%1$s %2$s:1 – needs 4.5</string>
+    <string name="theme_saved">Theme “%1$s” saved</string>
+    <string name="theme_role_background">Background</string>
+    <string name="theme_role_panel">Panel</string>
+    <string name="theme_role_text">Text</string>
+    <string name="theme_role_dim">Dim text</string>
+    <string name="theme_role_action">Action (things you tap)</string>
+    <string name="theme_role_on">On (locked, chosen)</string>
+    <string name="theme_role_warning">Warning</string>
+    <string name="theme_role_error">Error</string>
+    <string name="theme_pair_text_background">Text on background</string>
+    <string name="theme_pair_text_panel">Text on panel</string>
+    <string name="theme_pair_action_panel">Action on panel</string>
+    <string name="theme_pair_on_panel">On on panel</string>
+    <string name="theme_pair_dim_panel">Dim text on panel</string>
+    <string name="theme_pair_dim_background">Dim text on background</string>
+    <string name="theme_pair_action_background">Action on background</string>
+    <string name="theme_pair_warning_background">Warning on background</string>
+    <string name="theme_pair_warning_panel">Warning on panel</string>
+    <string name="theme_pair_error_background">Error on background</string>
+    <string name="theme_pair_error_panel">Error on panel</string>
+    <string name="colour_pick_title">%1$s colour</string>
+    <string name="colour_hue">Hue</string>
+    <string name="colour_saturation">Saturation</string>
+    <string name="colour_brightness">Brightness</string>
+    <string name="colour_suggested">Suggested</string>
+    <string name="colour_hex">Code (#RRGGBB)</string>
+    <string name="hold_night_off_theme">Night off – back to %1$s</string>
+    <string name="config_loaded_theme">Configuration “%1$s” loaded – theme %2$s</string>
+</resources>

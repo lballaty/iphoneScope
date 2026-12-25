@@ -52,21 +52,21 @@ internal fun ReviewSetupOverlay(lib: ReviewLibrary, p: ReviewPhoto, modifier: Mo
         }
     }
     val locale = java.util.Locale.getDefault()
-    Column(modifier.fillMaxWidth().padding(10.dp).background(Color(0xE6000000), RoundedCornerShape(10.dp)).padding(12.dp)
+    Column(modifier.fillMaxWidth().padding(10.dp).background(th.panel.copy(alpha = 0.92f), RoundedCornerShape(10.dp)).padding(12.dp)
         .testTag("review-hold-details")) {
-        Text(stringResource(R.string.hold_details_title), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.hold_details_title), color = th.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         row(stringResource(R.string.hold_details_when),
             java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, locale).format(java.util.Date(p.takenMs)))
         val i = info
         when {
-            failed -> Text(stringResource(R.string.review_no_setup), color = Color.LightGray, fontSize = 13.sp)
-            i == null -> Text("…", color = Color.LightGray, fontSize = 13.sp)
+            failed -> Text(stringResource(R.string.review_no_setup), color = th.dim, fontSize = 13.sp)
+            i == null -> Text("…", color = th.dim, fontSize = 13.sp)
             else -> {
-                i.record.caption?.let { Text(it, color = Color.White, fontSize = 13.sp, maxLines = 3, modifier = Modifier.padding(vertical = 2.dp)) }
-                if (!i.record.hasSetup) Text(stringResource(R.string.review_no_setup), color = Color.LightGray, fontSize = 13.sp)
+                i.record.caption?.let { Text(it, color = th.text, fontSize = 13.sp, maxLines = 3, modifier = Modifier.padding(vertical = 2.dp)) }
+                if (!i.record.hasSetup) Text(stringResource(R.string.review_no_setup), color = th.dim, fontSize = 13.sp)
                 else {
                     i.record.setupRows.forEach { (k, v) -> row(k, v) }
-                    i.record.framing.forEach { Text(it, color = Color.White, fontSize = 13.sp, maxLines = 2) }
+                    i.record.framing.forEach { Text(it, color = th.text, fontSize = 13.sp, maxLines = 2) }
                 }
                 row(stringResource(R.string.hold_details_location), stringResource(if (i.position != null) R.string.review_yes else R.string.review_no))
                 val geo = i.record.geoFields
@@ -86,7 +86,7 @@ internal fun ReviewSetupOverlay(lib: ReviewLibrary, p: ReviewPhoto, modifier: Mo
 @Composable
 private fun row(k: String, v: String) {
     Row(Modifier.padding(vertical = 1.dp)) {
-        Text(k, color = Color.LightGray, fontSize = 13.sp, maxLines = 1, modifier = Modifier.width(120.dp))
-        Text(v, color = Color.White, fontSize = 13.sp, maxLines = 2)
+        Text(k, color = th.dim, fontSize = 13.sp, maxLines = 1, modifier = Modifier.width(120.dp))
+        Text(v, color = th.text, fontSize = 13.sp, maxLines = 2)
     }
 }
