@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -983,7 +984,7 @@ private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Un
                 change("stopAfterPhotos", on) { it.copy(repeatShots = if (on) 30 else 0, repeatMinutes = if (!on && it.repeatMinutes == 0) 10 else it.repeatMinutes) }
             }
         }
-        if (s.repeatShots > 0) Stepper(stringResource(R.string.photos_count, s.repeatShots), "shots",
+        if (s.repeatShots > 0) Stepper(pluralStringResource(R.plurals.photos_count, s.repeatShots, s.repeatShots), "shots",
             onMinus = { val v = RepeatPlan.countStep(s.repeatShots, up = false); change("shots", v) { it.copy(repeatShots = v) } },
             onPlus = { val v = RepeatPlan.countStep(s.repeatShots, up = true); change("shots", v) { it.copy(repeatShots = v) } })
         Row(verticalAlignment = Alignment.CenterVertically) {

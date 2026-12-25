@@ -30,7 +30,6 @@
     <string name="log_unreadable">The log could not be read (ref %1$s)</string>
     <string name="custom">Custom</string>
     <string name="custom_value">Custom: %1$s</string>
-    <string name="photos_count">%1$d photos</string>
     <string name="minutes_count">%1$d min</string>
     <string name="help">Help</string>
     <!-- Eyepiece ring (EyepieceRing.kt), the iPhone's wording -->
@@ -43,4 +42,9 @@
     <string name="ring_left">Black on the right: turn the phone a little clockwise</string>
     <string name="ring_low">Black at the top: slide the phone in the adapter</string>
     <string name="ring_high">Black at the bottom: slide the phone in the adapter</string>
+    <!-- Repeat's stop-after count (one/other; Czech one/few/many/other). -->
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
 </resources>

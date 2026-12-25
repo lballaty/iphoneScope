@@ -1018,7 +1018,7 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.warn("timelapse.skipped", mapOf("photos" to photos.size))
                 return@execute
             }
-            _state.update { it.copy(message = str(R.string.timelapse_making, photos.size)) }
+            _state.update { it.copy(message = qty(R.plurals.timelapse_making, photos.size)) }
             try {
                 val t0 = SystemClock.elapsedRealtime()
                 val name = PhotoNaming.next(context, ShootMode.VIDEO) + ".mp4"   // as the iPhone names its timelapse
@@ -1092,7 +1092,7 @@ class CameraController(private val context: Context) {
                 mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true))
             DiagnosticsLog.info("trails.saved", mapOf("uri" to uri.toString(), "photos" to trail.added, "bytes" to jpeg.size,
                 "ms" to SystemClock.elapsedRealtime() - t0))
-            _state.update { it.copy(message = str(R.string.trails_saved, trail.added), lastPhoto = uri, photosSaved = it.photosSaved + 1) }
+            _state.update { it.copy(message = qty(R.plurals.trails_saved, trail.added), lastPhoto = uri, photosSaved = it.photosSaved + 1) }
             return if (snapshots && frames.size >= 2) frames else null
         } catch (e: Throwable) {
             frames.forEach { it.path?.let { p -> java.io.File(p).delete() } }
@@ -1484,7 +1484,7 @@ class CameraController(private val context: Context) {
                     recordSetup(uri, ShootMode.SINGLE, g)
                 }
                 DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
-                _state.update { it.copy(message = str(R.string.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
+                _state.update { it.copy(message = qty(R.plurals.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
                 fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -2237,7 +2237,7 @@ class CameraController(private val context: Context) {
                 val details = mapOf("result" to if (kept) "PASS" else "FAIL", "stack" to "%.4f".format(java.util.Locale.US, mean),
                     "frames" to "%.4f".format(java.util.Locale.US, stack.frameMeans.average()))
                 if (kept) DiagnosticsLog.info("longstack.self_check_brightness", details) else DiagnosticsLog.warn("longstack.self_check_brightness", details)
-                _state.update { it.copy(message = str(R.string.stack_combining_n, combined)) }
+                _state.update { it.copy(message = qty(R.plurals.stack_combining_n, combined)) }
                 val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
@@ -2703,4 +2703,7 @@ class CameraController(private val context: Context) {
 
     /** A user-visible string in the phone's (or the app's chosen) language. */
     private fun str(id: Int, vararg args: Any): String = context.getString(id, *args)
+
+    /** A counted text (R.plurals) whose words agree with [count]: Czech has one, few and other forms. */
+    private fun qty(id: Int, count: Int): String = context.resources.getQuantityString(id, count, count)
 }
