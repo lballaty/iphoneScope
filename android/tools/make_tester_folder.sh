@@ -29,7 +29,7 @@ if [ -e "$OUT" ]; then
   exit 1
 fi
 
-echo "Building release $VERSION…"
+echo "Building release ${VERSION}…"   # braces: without them bash (set -u) read "…" as part of the name
 "$ANDROID/gradlew" -q -p "$ANDROID" testDebugUnitTest assembleRelease
 APK="$ANDROID/app/build/outputs/apk/release/app-release.apk"
 BT="$(ls -d "$HOME/Library/Android/sdk/build-tools/"* | sort -V | tail -1)"
