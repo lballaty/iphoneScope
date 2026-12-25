@@ -10,6 +10,8 @@
 #               found key, so the app removes keys the run created
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               putback_json includes fieldPowerThreshold (found-state FAIL: camera 30 left at 15)
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               require_unlocked checks the camera phone only when DEVICE_CAMERA_ONLY=1
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -36,6 +38,8 @@ result() { echo "$1 $2 ${3:-}" | tee -a "$OUT/results.txt"; }
 require_unlocked() {
   local dev name state waited
   for dev name in "$C" camera "$R" remote; do
+    # DEVICE_CAMERA_ONLY=1 (remote out of reach; peaking.sh, ui-tests.sh): only the camera phone must be reachable.
+    [[ ${DEVICE_CAMERA_ONLY:-0} == 1 && $name == remote ]] && continue
     waited=0
     while true; do
       state=$(xcrun devicectl device info lockState --device "$dev" 2>&1)

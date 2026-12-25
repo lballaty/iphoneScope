@@ -10,6 +10,8 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               DEVICE_CAMERA_ONLY=1 runs the camera phone's part only (remote out of reach), the rest reported SKIP
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               "strip tap not delivered" when a user-simulation test's steps never reached the app; the camera phone opened
 #               for the remote's tests with its screen on; a log that was not copied is reported, not a checker crash
 
@@ -44,6 +46,10 @@ if [[ ${1:-} == --framing-simulator ]]; then
 fi
 
 source "${0:A:h}/lib.sh"
+# DEVICE_CAMERA_ONLY=1: the remote is out of reach (build 7, 2026-12-25: iPad unreachable from 14:09). Only the camera
+# phone's tests run; the log cross-check (which needs the remote's log) and every remote test are reported as not run.
+# A partial run: a candidate still needs the full run with both devices.
+CAMERA_ONLY=${DEVICE_CAMERA_ONLY:-0}
 PROJECT="$HERE/../../DigiScope.xcodeproj"
 UIDD="$DERIVED_DATA-uitests"
 require_unlocked
@@ -112,7 +118,7 @@ uitest() {
   summary=$(grep -o "UISIM .* SUMMARY .*" "$OUT/ui-$name.txt" | tail -1)
   # The camera phone executes every step: its log and the remote's must line up.
   pull "$C" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-camera.jsonl"
-  pull "$R" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-remote.jsonl"
+  [[ $CAMERA_ONLY == 1 ]] || pull "$R" Documents/Diagnostics/log.jsonl "$OUT/ui-$name-remote.jsonl"
   # Steps where nothing should be carried out (empty-area touches, baselines, the session's final check).
   local quiet
   quiet=$(tr -d '\r' < "$OUT/ui-$name.txt" | grep -E "^UISIM [^ ]+ [^ ]+ .*(baseline| at [0-9]+,[0-9]+ pt|both agree|backgrounded|held for 2 s|track) begin$" | awk '{print $3}' | paste -sd, -)
@@ -123,6 +129,8 @@ uitest() {
     # Tests without bridge steps (LoupeHit checks the screen only) have nothing to line up in the logs: their own
     # UISIM lines decide (2026-12-17: LoupeHit passed 105 of 105 and was reported FAIL for "0 steps seen").
     echo "log cross-check not applicable: the test has no bridge steps" > "$OUT/ui-$name-check.txt"
+  elif [[ $CAMERA_ONLY == 1 && $missing == remote ]]; then
+    echo "log cross-check not run: camera-only run (DEVICE_CAMERA_ONLY=1, remote out of reach); the test's own UISIM lines decide" > "$OUT/ui-$name-check.txt"
   elif [[ -n $missing ]]; then
     # A log that could not be copied cannot be cross-checked: say so, as a FAIL, instead of the checker's crash
     # (build 7 device run 2026-12-25 14:09: the iPad was not reachable, FileNotFoundError, empty check file).
@@ -158,10 +166,10 @@ uitest() {
 }
 
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
-xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+[[ $CAMERA_ONLY == 1 ]] || xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 
 # 1. Operated on the scope phone; the remote just shows what happens.
-rem remote_watching 5
+[[ $CAMERA_ONLY == 1 ]] || rem remote_watching 5
 for t in FocusExposureColour ZoomShootScreen HumanMistakes EmptyAreas RandomSession; do
   uitest "$C" "camera-$t" "CameraPhoneUserTests/test$t"
 done
@@ -169,6 +177,10 @@ done
 # the enlarged preview took them and the loupe could not be turned off).
 uitest "$C" "camera-LoupeHit" "LoupeHitTests/testControlsReactWithLoupeOnEverywhere"
 
+if [[ $CAMERA_ONLY == 1 ]]; then
+  result ui-remote SKIP "camera-only run (DEVICE_CAMERA_ONLY=1): FramingEdit and the remote user tests not run"
+  exit 0
+fi
 # 2. Operated on the remote; the camera phone runs normally. Sideways first (the operator's usual), then upright.
 # Screen on, as the remote's "camera screen off" step turns it off and on again (a saved screen-off from an earlier part
 # would make that step's first tap turn it on instead).

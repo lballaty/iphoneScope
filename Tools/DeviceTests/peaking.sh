@@ -13,6 +13,8 @@
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 # Created: 2026-12-11
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               DEVICE_CAMERA_ONLY=1 runs the camera phone's part only (remote out of reach), the rest reported SKIP
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               waits (app closed) until the camera phone is not hot before measuring; thermal state in the result
 source "${0:A:h}/lib.sh"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -52,10 +54,13 @@ T0=$(now); cam peaking_baseline 32 -cameraScreenDark NO -focusPeaking NO -camera
 T1=$(now); cam peaking_whole 32 -cameraScreenDark NO -focusPeaking YES -cameraLoupe NO
 T2=$(now); cam peaking_loupe 32 -cameraScreenDark NO -focusPeaking YES -cameraLoupe YES
 T3=$(now); cam camera_for_remote 6 -cameraScreenDark NO -focusPeaking NO -cameraLoupe NO
-rem peaking_remote 32 -focusPeaking YES
+# DEVICE_CAMERA_ONLY=1 (remote out of reach): the remote step is not run and reported SKIP; the camera's are complete.
+CAMERA_ONLY=${DEVICE_CAMERA_ONLY:-0}
+[[ $CAMERA_ONLY == 1 ]] || rem peaking_remote 32 -focusPeaking YES
 T4=$(now)
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/peaking-camera.jsonl" || exit 1
-pull "$R" Documents/Diagnostics/log.jsonl "$OUT/peaking-remote.jsonl" || exit 1
+if [[ $CAMERA_ONLY == 1 ]]; then : > "$OUT/peaking-remote.jsonl"
+else pull "$R" Documents/Diagnostics/log.jsonl "$OUT/peaking-remote.jsonl" || exit 1; fi
 
 # Lines of a log between two UTC times.
 between() { awk -v a="$2" -v b="$3" -F'"time":"' '{ split($2, t, "\""); if (t[1] >= a && t[1] < b) print }' "$1"; }
@@ -95,7 +100,9 @@ if [[ $base != none && $withp != none && $(( withp - base )) -lt 15 ]]; then
 else
   result peaking_cpu FAIL "CPU ${base}% without, ${withp}% with peaking (want a rise under 15 points)"
 fi
-if [[ -n $rf && $rf -ge 20 && -n $camwork && $campaid -eq 0 ]]; then
+if [[ $CAMERA_ONLY == 1 ]]; then
+  result peaking_remote SKIP "camera-only run (DEVICE_CAMERA_ONLY=1): the remote's peaking not measured"
+elif [[ -n $rf && $rf -ge 20 && -n $camwork && $campaid -eq 0 ]]; then
   result peaking_remote PASS "remote ${rf} frames, ${rms} ms per frame; camera phone peaking work during it: none"
 else
   result peaking_remote FAIL "remote ${rf:-none} frames, ${rms:-?} ms; camera load lines with peaking work: $campaid (want >= 20 remote frames and camera load lines showing 0 peaking work)"
