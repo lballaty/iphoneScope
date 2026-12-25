@@ -524,7 +524,10 @@ def parity_checks(d):
 
     # Repeat: Custom interval and free count/time.
     d.tap("repeat"); time.sleep(0.6)
-    d.tap("every-8"); time.sleep(0.4)   # Custom (after the 8 presets)
+    # Custom, on its own line under the presets. Inside the scrolling card uiautomator reports its bounds about
+    # 40 px higher than drawn, so the centre landed on "2 s": tap near the reported bottom edge instead.
+    cn = d.find("every-custom")
+    d.shell(f"input tap {(cn['bounds'][0] + cn['bounds'][2]) // 2} {cn['bounds'][3] - 6}"); time.sleep(0.8)
     d.check("Repeat Custom shows its stepper", d.find("every-custom-value"))
     s = d.last_seq(); tap_repeat(d, "every-custom-plus", 3)
     ev = None
@@ -723,6 +726,19 @@ def remote_checks(d):
         st, body = post("/api/cmd", cmd)
         d.check(f"remote {cmd.get('cmd')} command accepted", st == 200, f"{st} {body[:160]}")
     post("/api/cmd", {"cmd": "zoom", "value": 1.0})
+    # A photo from the remote, and its thumbnail upright (regression 2026-12-25: 1x photos carry a rotation tag
+    # and the thumbnail came out sideways).
+    post("/api/cmd", {"cmd": "mode", "value": "SINGLE"}); post("/api/cmd", {"cmd": "timer", "value": 0})
+    s2 = d.last_seq()
+    st, _ = post("/api/cmd", {"cmd": "shutter", "expectRunning": False})
+    d.wait_event("photo.saved", 10, after_seq=s2); time.sleep(1.0)
+    st, body = get("/api/photo?n=1&size=thumb")
+    thumb = os.path.join(d.out, "remote-thumb.jpg")
+    with open(thumb, "wb") as fh:
+        fh.write(body)
+    r = subprocess.run(["exiftool", "-s3", "-ImageWidth", "-ImageHeight", thumb], capture_output=True, text=True)
+    wh = [int(x) for x in r.stdout.split()] if st == 200 else []
+    d.check("remote photo thumbnail is upright (portrait)", len(wh) == 2 and wh[1] > wh[0], f"{st} {wh}")
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
