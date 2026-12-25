@@ -52,7 +52,8 @@ object ReviewLoader {
     fun uprightSize(w: Int, h: Int, orientation: Int): Pair<Int, Int> =
         if (degreesFor(orientation) % 180 == 90) Pair(h, w) else Pair(w, h)
 
-    private fun upright(bmp: Bitmap, orientation: Int): Bitmap {
+    /** [bmp] turned upright for an EXIF [orientation] (the same bitmap when no turn is needed). */
+    fun upright(bmp: Bitmap, orientation: Int): Bitmap {
         val deg = degreesFor(orientation)
         if (deg == 0) return bmp
         val m = android.graphics.Matrix().apply { postRotate(deg.toFloat()) }

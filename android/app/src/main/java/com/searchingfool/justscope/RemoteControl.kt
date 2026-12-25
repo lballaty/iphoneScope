@@ -332,14 +332,22 @@ class RemoteControl(private val context: Context, private val controller: Camera
         return HttpResponse(200, "image/jpeg", bytes, headers)
     }
 
-    /** A small copy of a saved photo (saved photos are upright). */
+    /**
+     * A small copy of a saved photo, turned upright: photos at 1x without adjustments carry an EXIF rotation tag
+     * instead of upright pixels, and the thumbnail has no EXIF (found sideways 2026-12-25).
+     */
     private fun thumbnail(jpeg: ByteArray): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
         if (bounds.outWidth <= 0) return null
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= THUMB_SIDE) sample *= 2
-        val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val orientation = runCatching {
+            androidx.exifinterface.media.ExifInterface(java.io.ByteArrayInputStream(jpeg)).getAttributeInt(
+                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
+        val bmp = ReviewLoader.upright(decoded, orientation)
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
         bmp.recycle()

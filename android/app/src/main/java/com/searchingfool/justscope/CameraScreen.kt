@@ -354,7 +354,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     "Shoot" -> ShootCard(s, caps, ui.darkInfo, c, onCloseMore, onHelp, Modifier.align(Alignment.BottomCenter))
                 }
             }
-            if (s.exposureWarnings) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
+            // Not over an open card (it covered the Stack card's frame choices at 320 dp).
+            if (s.exposureWarnings && !moreCard && !repeatCard) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
             if (s.loupe) {
                 LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
                 Text("4×", color = Yellow, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -678,17 +679,25 @@ private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Un
             SmallButton(stringResource(R.string.done), "repeat-done", onClose)
         }
         Text(stringResource(R.string.every), color = Dim, fontSize = 12.sp)
-        // Presets and Custom; scrolls sideways if a narrow phone in Czech cannot fit them all.
+        // Presets (scroll sideways if a narrow phone cannot fit them all), then Custom on its own line so it is
+        // never hidden off the edge (found 2026-12-25 at 320 dp in Czech).
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-            val labels = RepeatPlan.EVERY_CHOICES.map { everyText(it) } + stringResource(R.string.custom)
-            Choice(labels, if (custom) labels.size - 1 else RepeatPlan.EVERY_CHOICES.indexOf(s.repeatEvery), "every", compact = true) { i ->
-                if (i == labels.size - 1) custom = true
-                else { custom = false; change("every", RepeatPlan.EVERY_CHOICES[i]) { it.copy(repeatEvery = RepeatPlan.EVERY_CHOICES[i]) } }
+            val labels = RepeatPlan.EVERY_CHOICES.map { everyText(it) }
+            Choice(labels, if (custom) -1 else RepeatPlan.EVERY_CHOICES.indexOf(s.repeatEvery), "every", compact = true) { i ->
+                custom = false; change("every", RepeatPlan.EVERY_CHOICES[i]) { it.copy(repeatEvery = RepeatPlan.EVERY_CHOICES[i]) }
             }
         }
-        if (custom) Stepper(stringResource(R.string.custom_value, everyText(s.repeatEvery)), "every-custom",
-            onMinus = { val v = RepeatPlan.step(s.repeatEvery, up = false); change("every", v) { it.copy(repeatEvery = v) } },
-            onPlus = { val v = RepeatPlan.step(s.repeatEvery, up = true); change("every", v) { it.copy(repeatEvery = v) } })
+        // A gap below the presets: their enlarged touch areas otherwise took taps meant for Custom ("2 s" got
+        // chosen instead, found 2026-12-25).
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Toggle(stringResource(R.string.custom), custom, "every-custom") { custom = !custom }
+            if (custom) {
+                Spacer(Modifier.width(6.dp))
+                Stepper(everyText(s.repeatEvery), "every-custom",
+                    onMinus = { val v = RepeatPlan.step(s.repeatEvery, up = false); change("every", v) { it.copy(repeatEvery = v) } },
+                    onPlus = { val v = RepeatPlan.step(s.repeatEvery, up = true); change("every", v) { it.copy(repeatEvery = v) } })
+            }
+        }
         // Stop: after a number of photos and/or a length of time, whichever comes first; at least one stays on.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Toggle(stringResource(R.string.stop_after_photos), s.repeatShots > 0, "stop-shots") {
@@ -746,7 +755,9 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
 @Composable
 private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.Info?, c: CameraController, onClose: () -> Unit,
                       onHelp: (String) -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
+    // Scrolls when taller than the picture (Stack's dark-frame rows in Czech at 320 dp).
+    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp))
+        .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(10.dp)
         .testTag("shoot-card")) {
         // The chosen mode's own settings first, as on the iPhone: Lucky's target.
         if (s.shootMode == ShootMode.LUCKY) {
@@ -762,9 +773,11 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
         }
         // Stack: its frame count (12 = the normal Stack, more = a long astro stack) and its dark frames.
         if (s.shootMode == ShootMode.STACK) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Scrolls sideways when 300 does not fit (320 dp).
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(stringResource(R.string.frames), color = Dim, fontSize = 12.sp, maxLines = 1, modifier = Modifier.width(60.dp))
-                Choice(LongStack.FRAME_CHOICES.map { "$it" }, LongStack.FRAME_CHOICES.indexOf(s.stackFrames).coerceAtLeast(0), "stack-frames") { i ->
+                Choice(LongStack.FRAME_CHOICES.map { "$it" }, LongStack.FRAME_CHOICES.indexOf(s.stackFrames).coerceAtLeast(0), "stack-frames",
+                    compact = true) { i ->
                     c.updateSettings { it.copy(stackFrames = LongStack.FRAME_CHOICES[i]) }
                 }
             }
@@ -796,30 +809,32 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 c.updateSettings { it.copy(burstKeep = if (k >= 11) BurstSettings.KEEP_ALL else k) }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        if (!caps.raw) Note(stringResource(R.string.raw_unavailable))
+        // The switches wrap onto the next line when a narrow phone in Czech cannot fit them side by side
+        // (found 2026-12-25 at 320 dp: "Stabilizovat video" broke into one letter group per line).
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (caps.raw) Toggle(stringResource(R.string.raw_too), s.raw, "raw") { c.updateSettings { it.copy(raw = !it.raw) } }
-            else Note(stringResource(R.string.raw_unavailable))
-            Spacer(Modifier.width(8.dp))
             Toggle(stringResource(R.string.stabilize_video), s.videoStabilization, "stabilize") {
                 c.updateSettings { it.copy(videoStabilization = !it.videoStabilization) }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
-            Spacer(Modifier.width(8.dp))
             Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
             Text(stringResource(R.string.pre_capture), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
             val off = stringResource(R.string.off)
             Choice(CameraSettings.PRE_CAPTURE_CHOICES.map { if (it == 0f) off else "${if (it % 1f == 0f) it.toInt().toString() else it.toString()} s" },
-                CameraSettings.PRE_CAPTURE_CHOICES.indexOf(s.preCaptureS).coerceAtLeast(0), "pre") { i ->
+                CameraSettings.PRE_CAPTURE_CHOICES.indexOf(s.preCaptureS).coerceAtLeast(0), "pre", compact = true) { i ->
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Note(stringResource(R.string.volume_note))
-            Spacer(Modifier.weight(1f))
+            // The note takes what is left, so "?" and Done always fit (Czech at 320 dp pushed Done off the card).
+            Box(Modifier.weight(1f)) { Note(stringResource(R.string.volume_note)) }
             HelpButton(when (s.shootMode) {
                 ShootMode.LUCKY -> Manual.LUCKY
                 ShootMode.STACK -> if (s.stackFrames > Stacker.FRAMES) Manual.STARS else Manual.SHOOT
@@ -848,8 +863,7 @@ private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Un
         LabeledSlider(stringResource(R.string.highlights), "${s.highlights}", s.highlights.toFloat(), 0f..10f, "highlights", steps = 9) { v ->
             c.updateSettings { it.copy(highlights = v.roundToInt()) } }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Note(stringResource(R.string.adjust_note))
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { Note(stringResource(R.string.adjust_note)) }
             HelpButton(Manual.COLOUR, "help-adjust", onHelp, Modifier.padding(end = 6.dp))
             SmallButton(stringResource(R.string.done), "adjust-done", onClose)
         }
