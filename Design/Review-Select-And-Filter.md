@@ -43,7 +43,11 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 ## 2b. From the remotes
 
 - **iPhone/iPad remote**: Review runs on whichever device "Save photos on" saves to (existing rule); where it runs, it has all of the above.
-- **Android browser remote**: the remote's safety condition 3 ("serve only the last photo", controller/operator 2026-12-24) is kept for now (operator to choose: A keep / B allow justScope photos only after pairing). Under A the browser gets the last-photo hold menu (Delete / Flag / Reject / Share) but not the library, selection or filter.
+- **Android browser remote — operator decision 2026-12-25**: "the browser remote should be able to look at all justscope photos which are either on the remote device or on the phone". This replaces the remote's safety condition 3 ("serve only the last photo", 2026-12-24) for **justScope photos only**:
+  - **On the phone**: after pairing, a **Photos** view in the page lists the phone's justScope photos only (never the rest of the gallery; the same album rule as Review). Thumbnails, full view, Download (one or a selection, as files), right-click / touch-hold to select, Delete / Flag / Reject / Share(=download), Search and filter with the same panel and fields (served from the phone's index), "Filtered: X of Y ✕".
+  - **On this computer**: option "Also save each photo on this computer" (Edge/Chrome File System Access API: the user picks a folder once; the page keeps the handle in IndexedDB and asks again if permission lapses); every new photo the remote sees is saved there too. The Photos view also lists that folder's justScope photos ("on this computer" badge; their setup read from the file's XMP in the page); Delete on those deletes the PC copy only. Browsers without the API: no folder option, Download still works.
+  - Unchanged safety: pairing code, one browser, phone's Disconnect, local subnet only, 10-min idle stop; HTTP only → the page states the connection is not encrypted (own Wi-Fi / phone hotspot); photos are served only to the paired session cookie; every list/download/delete logged with counts (no names).
+- Remote controller (global fleet controller) informed: condition 3 changed by the operator.
 
 ## 3. Where the metadata comes from
 
