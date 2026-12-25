@@ -397,6 +397,8 @@ const t = () => T[lang];
 const $ = id => document.getElementById(id);
 
 let state = null, paired = false, frameSeq = 0, shownRegion = [0, 0, 1, 1], tapMark = null, picUrl = null;
+// The frame on screen now and since when: a shutter click says which one was seen (the phone may save it too).
+let shownSeq = 0, shownAt = 0;
 let grid = localStorage.getItem("js-grid") !== "0";
 let lastOk = Date.now(), connOk = false, photoN = 0;
 const dragging = new Set();   // sliders being dragged: state updates leave them alone
@@ -496,7 +498,7 @@ async function frameLoop() {
         const region = (r.headers.get("X-Region") || "0,0,1,1").split(",").map(Number);
         const blob = await r.blob();
         await showFrame(blob, region);
-        frameSeq = seq;
+        frameSeq = seq; shownSeq = seq; shownAt = Date.now();
       } else if (r.status !== 204) await new Promise(res => setTimeout(res, 500));
     } catch (e) {
       if (e.message === "unpaired") return;
@@ -659,7 +661,9 @@ function ensureOption(id, v, label) {
 // ---- controls ----
 function shutter() {
   if (!state) return;
-  cmd({ cmd: "shutter", expectRunning: !!state.running });
+  const c = { cmd: "shutter", expectRunning: !!state.running };
+  if (shownSeq > 0) { c.seenSeq = shownSeq; c.shownForMs = Math.max(0, Math.min(3600000, Date.now() - shownAt)); }
+  cmd(c);
 }
 $("shutter").addEventListener("click", shutter);
 $("unlockBtn").addEventListener("click", () => cmd({ cmd: "unlock" }));

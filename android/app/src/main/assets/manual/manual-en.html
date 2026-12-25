@@ -202,6 +202,12 @@ Quickest: tap the small picture of the last photo, right of the shutter.</p>
 </table>
 <p>You can also take photos with the phone's <b>volume buttons</b> on its side (either one). That is gentler than tapping
 the screen, because it shakes the scope less.</p>
+<p class="only-android" id="bt-clicker"><span class="badge a">Android</span> <b>Bluetooth shutter remote:</b> a small
+Bluetooth clicker (the cheap "selfie" kind, often sold as AB Shutter3) takes photos too, without touching the phone.
+Pair it once in the phone's <span class="ui">Settings › Connected devices</span>. Both of its buttons work: the one marked
+iOS sends "volume up", the Android one sends a key the app also takes as the shutter. It works on the camera screen
+only, not while a sheet such as Setups is open, and holding the button down takes one photo, not a series.
+<i>Not yet tried with a real clicker; please tell us if yours does nothing.</i></p>
 </section>
 
 <section id="jazyk">
@@ -623,6 +629,13 @@ top (it opens in a new tab, at this chapter).</div>
       load, check that the remote is turned on in the phone (the address can change after the Wi-Fi reconnects).</li>
   <li>Only <b>one computer</b> can connect at a time; the phone shows which. Another computer sees that the remote is in use.</li>
 </ul></div>
+<p class="only-android" id="remote-seen"><span class="badge a">Android</span> <b>The picture you saw when you clicked:</b> the
+picture on the computer is a fraction of a second behind the camera, so the photo is taken a little after the moment you
+saw. On the phone, in <span class="ui">Remote from a computer</span>, turn on <span class="ui">Also save the picture seen
+in the browser</span> (off at first): each click on the page's shutter then also saves the live picture the page was
+showing at that moment, as an extra photo whose name ends in <b>_remote</b>. It has the live picture's lower resolution
+and is saved only for a photo taken at once (no timer, not Video). The log notes how old that picture was at the click
+(<code>remote.seen_frame_saved</code>, <code>frameAgeMs</code>).</p>
 <p class="small">Not yet tried on a real Windows 11 computer, nor over the hotspot, a USB cable or Bluetooth (only in a
 browser on a Mac); your experience will help.</p>
 </section>

@@ -1327,7 +1327,8 @@ class CameraController(private val context: Context) {
     }
 
     private fun savePreCapture(caps: CameraCaps) {
-        val frames = preRing.take(SystemClock.elapsedRealtime())
+        // Only pre-capture's own length: the ring may keep longer for the remote's seen frame.
+        val frames = preRing.take(SystemClock.elapsedRealtime(), _state.value.settings.preCaptureS)
         if (frames.isEmpty()) return
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
@@ -1348,6 +1349,45 @@ class CameraController(private val context: Context) {
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
                 fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
+            }
+        }
+    }
+
+    /**
+     * Remote "Also save the frame seen on the remote" (android-play, RemoteSeenFrame.kt): the live frame the browser
+     * showed at its shutter click ([sensorNs]/[capturedMs]: when the camera took it), saved as an extra photo
+     * "<time>_remote.jpg" next to the normal shot when the live-frame ring still holds it. Main thread, just before
+     * the shutter press. Logs the frame's age at the click, so the shutter delay the remote adds can be seen.
+     */
+    fun saveSeenFrame(seq: Long, sensorNs: Long, capturedMs: Long, shownForMs: Long?) {
+        val caps = _state.value.caps ?: return
+        val clickMs = SystemClock.elapsedRealtime()
+        val frames = preRing.peek()
+        val base = mapOf("seq" to seq, "frameAgeMs" to clickMs - capturedMs, "shownForMs" to shownForMs, "ringFrames" to frames.size)
+        val pick = SeenFrame.pick(frames, sensorNs, capturedMs)
+        if (pick == null) {
+            DiagnosticsLog.info("remote.seen_frame_missing", base + mapOf("why" to "no live frame kept from that moment"))
+            return
+        }
+        val f = frames[pick.index]
+        val ui = _state.value
+        val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
+        val adjust = ui.settings.adjustments
+        val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
+        val g = snapshotGeo("photo")
+        _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
+        saver.execute {
+            try {
+                val stamp = PhotoSaver.fileName().removeSuffix(".jpg")
+                val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
+                val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_remote.jpg")
+                recordSetup(uri, ui.settings.shootMode, g)
+                DiagnosticsLog.info("remote.seen_frame_saved", base + mapOf("exact" to pick.exact, "offsetMs" to pick.offsetMs,
+                    "size" to "${f.w}x${f.h}", "saveMs" to SystemClock.elapsedRealtime() - clickMs))
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                fail("SEEN_FRAME_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1467,7 +1507,7 @@ class CameraController(private val context: Context) {
             // Lucky: every live frame is scored; only frames that will be kept are copied.
             lucky?.let { luckyFrame(it, image, bytes, plane.rowStride) }
             // Browser remote: ~10 frames a second, copied only while a paired browser is watching.
-            remote.offerFrame(image, caps)
+            val sentToRemote = remote.offerFrame(image, caps)
             // Live-picture notes: frame rate every frame, brightness twice a second.
             checkPicture(bytes, image.width, image.height, plane.rowStride, now, caps)
             // The eyepiece ring, twice a second on a 120 px wide grey copy (EyepieceRing.kt).
@@ -1476,13 +1516,23 @@ class CameraController(private val context: Context) {
                 checkRing(bytes, image.width, image.height, plane.rowStride, image.timestamp, now, caps)) lastRingCheckMs = now
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
+            // With the remote's "frame seen" switch on and a browser watching, the ring keeps exactly the frames sent
+            // to the browser, for SeenFrame.KEEP_S seconds (pre-capture then saves its own length of them).
             val hs = hsFrames
+            val preMode = st0.shootMode == ShootMode.SINGLE || st0.shootMode == ShootMode.BURST
+            val seenWanted = st0.shootMode != ShootMode.VIDEO && remote.seenFrameWanted
             if (hs != null) {
                 hs += LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed)
                 _state.update { it.copy(progress = "${hs.size}/$hsTarget") }
                 if (hs.size >= hsTarget) { hsFrames = null; finishHighSpeed(hs, caps) }
-            } else if ((st0.shootMode == ShootMode.SINGLE || st0.shootMode == ShootMode.BURST) && preRing.wants(now, st0.preCaptureS)) {
-                preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed), st0.preCaptureS)
+            } else if (seenWanted) {
+                if (sentToRemote) preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp),
+                    SeenFrame.ringSeconds(if (preMode) st0.preCaptureS else 0f, true))
+            } else if (preMode && st0.preCaptureS > 0f) {
+                if (preRing.wants(now, st0.preCaptureS))
+                    preRing.add(LiveFrame(Yuv.fromImage(image), image.width, image.height, now, motion.rotationSpeed, image.timestamp), st0.preCaptureS)
+            } else {
+                preRing.clear()   // nothing keeps live frames now (e.g. the browser left): free their memory
             }
             val ui = _state.value
             val exposureS = (ui.readout.exposureNs ?: 10_000_000L) / 1e9f

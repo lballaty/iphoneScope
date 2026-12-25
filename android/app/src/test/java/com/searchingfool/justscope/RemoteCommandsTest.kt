@@ -21,6 +21,11 @@ class RemoteCommandsTest {
     @Test fun parsesEveryCommand() {
         assertEquals(RemoteCommand.Shutter(null), RemoteCommand.parse("""{"cmd":"shutter"}"""))
         assertEquals(RemoteCommand.Shutter(true), RemoteCommand.parse("""{"cmd":"shutter","expectRunning":true}"""))
+        // The frame the page showed at the click (seen-frame photo); a bad value is dropped, the shutter still goes.
+        assertEquals(RemoteCommand.Shutter(false, 42L, 130L),
+            RemoteCommand.parse("""{"cmd":"shutter","expectRunning":false,"seenSeq":42,"shownForMs":130}"""))
+        assertEquals(RemoteCommand.Shutter(null, null, null), RemoteCommand.parse("""{"cmd":"shutter","seenSeq":0,"shownForMs":-5}"""))
+        assertEquals(RemoteCommand.Shutter(null, null, null), RemoteCommand.parse("""{"cmd":"shutter","seenSeq":"x","shownForMs":1.5}"""))
         assertEquals(RemoteCommand.CancelTimer, RemoteCommand.parse("""{"cmd":"cancelTimer"}"""))
         assertEquals(RemoteCommand.Mode(ShootMode.LUCKY), RemoteCommand.parse("""{"cmd":"mode","value":"LUCKY"}"""))
         assertEquals(RemoteCommand.Timer(CameraSettings.STEADY), RemoteCommand.parse("""{"cmd":"timer","value":-1}"""))

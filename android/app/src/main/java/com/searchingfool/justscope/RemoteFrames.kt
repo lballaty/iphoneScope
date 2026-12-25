@@ -181,6 +181,9 @@ class RemoteFrames {
     private val failures = AtomicLong(0)
     private val encoder = Executors.newSingleThreadExecutor { r -> Thread(r, "justScope-remote-frames") }
 
+    /** When the camera took each frame sent (android-play: the remote's "frame seen" photo, RemoteSeenFrame.kt). */
+    val seen = SeenFrameIndex()
+
     /** The remote's own loupe (the phone's screen keeps its own). */
     @Volatile var loupeOn = false
     @Volatile var loupeX = 0.5f
@@ -197,15 +200,18 @@ class RemoteFrames {
         // The next browser measures the Enhanced look's cost afresh, from 960 px.
         adjustSizeIndex = 0; adjustedFrames = 0L
         synchronized(lock) { latest = null; lock.notifyAll() }
+        seen.clear()
     }
 
     /**
      * Called on the camera's analysis thread with each live frame (before it is closed). Cheap when nobody watches:
      * two field reads. [softwareZoom] is the app's own zoom on cameras that cannot zoom themselves (else 1).
+     * True when this frame was taken for the browser.
      */
-    fun offer(image: Image, orientation: Int, softwareZoom: Float) {
+    fun offer(image: Image, orientation: Int, softwareZoom: Float): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (now >= watchedUntilMs || encoding || now - lastOfferMs < INTERVAL_MS) return
+        if (now >= watchedUntilMs || encoding || now - lastOfferMs < INTERVAL_MS) return false
+        val sensorNs = image.timestamp
         lastOfferMs = now
         encoding = true
         val w = image.width; val h = image.height
@@ -214,7 +220,7 @@ class RemoteFrames {
         } catch (e: Exception) {
             encoding = false
             failed("copy", e)
-            return
+            return false
         }
         val loupe = loupeOn
         val region = RemoteGeometry.frameRegion(softwareZoom, loupe, loupeX, loupeY)
@@ -231,6 +237,7 @@ class RemoteFrames {
                 val out = ByteArrayOutputStream(64 * 1024)
                 YuvImage(r.nv21, ImageFormat.NV21, r.w, r.h, null).compressToJpeg(Rect(0, 0, r.w, r.h), JPEG_QUALITY, out)
                 val f = Frame(seq.incrementAndGet(), out.toByteArray(), region, SystemClock.elapsedRealtime())
+                seen.record(f.seq, sensorNs, now)
                 synchronized(lock) { latest = f; lock.notifyAll() }
             } catch (e: Throwable) {
                 failed("encode", e)
@@ -238,6 +245,7 @@ class RemoteFrames {
                 encoding = false
             }
         }
+        return true
     }
 
     /**

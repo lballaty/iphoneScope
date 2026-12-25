@@ -19,8 +19,8 @@ import android.media.Image
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** One copied live frame. */
-class LiveFrame(val nv21: ByteArray, val w: Int, val h: Int, val atMs: Long, val rotation: Float)
+/** One copied live frame. [sensorNs]: the camera's own time stamp (Image.timestamp), 0 when not known. */
+class LiveFrame(val nv21: ByteArray, val w: Int, val h: Int, val atMs: Long, val rotation: Float, val sensorNs: Long = 0L)
 
 object Yuv {
     /**
@@ -125,6 +125,16 @@ class PreCaptureRing {
 
     /** Frames taken before [beforeMs], oldest first; the ring is emptied. */
     @Synchronized fun take(beforeMs: Long): List<LiveFrame> = frames.filter { it.atMs < beforeMs }.also { frames.clear() }
+
+    /**
+     * Pre-capture's frames when the ring also keeps longer for the remote's seen frame: only the last [seconds]
+     * before [beforeMs], oldest first; the ring is emptied.
+     */
+    @Synchronized fun take(beforeMs: Long, seconds: Float): List<LiveFrame> =
+        frames.filter { it.atMs < beforeMs && beforeMs - it.atMs <= seconds * 1000 }.also { frames.clear() }
+
+    /** The frames now, oldest first; the ring is left as it is (the remote's seen frame). */
+    @Synchronized fun peek(): List<LiveFrame> = frames.toList()
 
     @Synchronized fun clear() = frames.clear()
 }
