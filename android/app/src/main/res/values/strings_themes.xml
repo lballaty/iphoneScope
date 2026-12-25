@@ -55,6 +55,12 @@
     <string name="theme_pair_action_panel">Action on panel</string>
     <string name="theme_pair_on_panel">On on panel</string>
     <string name="theme_pair_dim_panel">Dim text on panel</string>
+    <string name="theme_pair_dim_background">Dim text on background</string>
+    <string name="theme_pair_action_background">Action on background</string>
+    <string name="theme_pair_warning_background">Warning on background</string>
+    <string name="theme_pair_warning_panel">Warning on panel</string>
+    <string name="theme_pair_error_background">Error on background</string>
+    <string name="theme_pair_error_panel">Error on panel</string>
     <string name="colour_pick_title">%1$s colour</string>
     <string name="colour_hue">Hue</string>
     <string name="colour_saturation">Saturation</string>
@@ -63,5 +69,4 @@
     <string name="colour_hex">Code (#RRGGBB)</string>
     <string name="hold_night_off_theme">Night off – back to %1$s</string>
     <string name="config_loaded_theme">Configuration “%1$s” loaded – theme %2$s</string>
-    <string name="remote_theme">Theme</string>
 </resources>

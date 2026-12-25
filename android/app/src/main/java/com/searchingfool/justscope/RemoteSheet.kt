@@ -127,7 +127,7 @@ fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: (
             }
             ui.code?.let { code ->
                 Text(stringResource(R.string.remote_code_label), color = SheetDim, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
-                Text("${code.take(3)} ${code.drop(3)}", color = th.on, fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                Text("${code.take(3)} ${code.drop(3)}", color = th.text, fontSize = 36.sp, fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("remote-code"))
                 Text(stringResource(R.string.remote_code_hint), color = SheetDim, fontSize = 12.sp)
             }

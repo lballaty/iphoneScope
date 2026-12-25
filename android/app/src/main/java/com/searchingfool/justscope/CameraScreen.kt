@@ -356,8 +356,11 @@ private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Indicator(label: String, on: Boolean, tag: String = label) {
-    Text(label, color = if (on) Yellow else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(end = 12.dp).testTag("ind-$tag"))
+    // Locked: filled with On and black-or-white text (Design/Themes.md: On is text only on panels; this sits on the
+    // background, where Daylight's On is 4.1:1).
+    Text(label, color = if (on) th.onOn else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(end = 8.dp).background(if (on) Yellow else Color.Transparent, RoundedCornerShape(4.dp))
+            .padding(horizontal = 3.dp).testTag("ind-$tag"))
 }
 
 /**
@@ -526,11 +529,11 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 ShakeDot(ui.shake)
                 ui.recordingSince?.let { RecBadge(it) }
                 when (ui.triggerState) {
-                    TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow)
-                    TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning)
+                    TriggerState.ARMED -> Badge(stringResource(R.string.armed_badge), Yellow, filled = true)
+                    TriggerState.PAUSED -> Badge(stringResource(R.string.paused_badge), th.warning, filled = true)
                     else -> {}
                 }
-                if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
+                if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow, filled = true)
                 // Bright view is on: say so, so nobody judges exposure from a brightened picture; a tap turns it off.
                 if (saverOn) PowerSaverChip(c)
                 else if (brightView > 0) {
@@ -577,8 +580,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             else if (s.loupe) ui.focusReading?.let { r ->
                 Text(focusNumberText(r.score, r.best, r.starSize), color = th.text, fontSize = 12.sp, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp)
-                        .background(th.scrim(0.67f), RoundedCornerShape(6.dp))
-                        .border(if (r.atBest) 2.dp else 0.dp, if (r.atBest) th.on else th.scrim(0f), RoundedCornerShape(6.dp))
+                        .background(th.chip, RoundedCornerShape(6.dp))
+                        .border(if (r.atBest) 2.dp else 0.dp, if (r.atBest) th.on else Color.Transparent, RoundedCornerShape(6.dp))
                         .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
             }
             ui.countdown?.let {
@@ -595,7 +598,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             if (banner != null) {
                 Text(banner, color = if (ui.error != null) th.onError else th.text, fontSize = 13.sp,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp, start = 8.dp, end = 8.dp)
-                        .background(if (ui.error != null) th.error else th.scrim(0.67f), RoundedCornerShape(8.dp))
+                        .background(if (ui.error != null) th.error else th.chip, RoundedCornerShape(8.dp))
                         .clickable { c.dismissMessage() }.padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("banner"))
             }
@@ -676,7 +679,7 @@ private fun focusNumberText(score: Double, best: Double, star: Double?): String 
 @Composable
 private fun ScopeFocusStrip(ui: CameraUiState, onDone: (() -> Unit)?, modifier: Modifier) {
     val r = ui.helperReading
-    Row(modifier.fillMaxWidth().background(th.scrim(0.8f)).padding(horizontal = 8.dp).height(34.dp).testTag("scope-focus-strip"),
+    Row(modifier.fillMaxWidth().background(th.chip).padding(horizontal = 8.dp).height(34.dp).testTag("scope-focus-strip"),
         verticalAlignment = Alignment.CenterVertically) {
         if (r != null) {
             val bar = FocusFeedback.bar(r)
@@ -713,9 +716,10 @@ private fun RecBadge(since: Long) {
 }
 
 @Composable
-private fun Badge(text: String, color: Color) {
-    Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp).background(th.scrim(0.8f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+private fun Badge(text: String, color: Color, filled: Boolean = false) {
+    // Filled with its role and black-or-white text (ARMED, PAUSED, Steady), else the role's text on a chip.
+    Text(text, color = if (filled) th.ink(color) else color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp).background(if (filled) color else th.chip, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 @Composable
@@ -738,9 +742,10 @@ private fun Tabs(selected: Int, onHelp: () -> Unit, onHold: (Int) -> Unit, onSel
             val label = stringResource(TAB_LABELS[i])
             // Focus, Exposure, Colour: a hold sets the tab back to automatic (Zoom and Shoot have none).
             val holds = HoldResets.tabFor(name) != null
-            Text(label, color = if (i == selected) Yellow else th.text, fontSize = 13.sp,
+            // The chosen tab is filled with On (as every chosen segment, Design/Themes.md).
+            Text(label, color = if (i == selected) th.onOn else th.text, fontSize = 13.sp,
                 textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.weight(1f).pressAndHold(stringResource(R.string.hold_action_reset_tab, label), enabled = holds) { onHold(i) }
+                modifier = Modifier.weight(1f).background(if (i == selected) Yellow else Color.Transparent, RoundedCornerShape(6.dp)).pressAndHold(stringResource(R.string.hold_action_reset_tab, label), enabled = holds) { onHold(i) }
                     .clickable { onSelect(i) }.padding(vertical = 9.dp).testTag("tab-$name"))
         }
         HelpMark("help-tab", onHelp, Modifier.padding(end = 6.dp))
@@ -1462,7 +1467,7 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                     .padding(8.dp).testTag("leave-fullscreen"))
                 LoupeIcon(s.loupe, "loupe-fs") { c.updateSettings { it.copy(loupe = !it.loupe) } }
             } else if (ui.afLocked || ui.aeLocked) {
-                Text(stringResource(R.string.unlock), color = Yellow, fontSize = 14.sp,
+                Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
                     modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
             }
         }

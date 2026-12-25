@@ -96,15 +96,15 @@ fun DrawScope.drawTapSquare(u: Float, v: Float, view: PictureView, c: Color) {
 
 @Composable
 fun ShakeDot(shake: Shake, modifier: Modifier = Modifier) {
-    // Still = green: no role means "all right" (Design/Themes.md has none), so the traffic-light green stays.
-    val c = when (shake) { Shake.STILL -> Color(0xFF34C759); Shake.SETTLING -> th.warning; Shake.SHAKING -> th.error } // fixed colour: the shake dot's "still" green (no theme role for "all right")
+    // Design/Themes.md: still in Text, settling in Warning, shaking in Error.
+    val c = when (shake) { Shake.STILL -> th.text; Shake.SETTLING -> th.warning; Shake.SHAKING -> th.error }
     Box(modifier.size(14.dp).background(c, CircleShape).testTag("shake-${shake.name}"))
 }
 
 @Composable
 fun Histogram(stats: FrameStats, modifier: Modifier = Modifier) {
     val bars = th.text.copy(alpha = 0.85f); val blown = th.error
-    Column(modifier.background(th.scrim(0.6f), RoundedCornerShape(6.dp)).padding(4.dp)) {
+    Column(modifier.background(th.chip, RoundedCornerShape(6.dp)).padding(4.dp)) {
         Canvas(Modifier.width(96.dp).height(40.dp).testTag("histogram")) {
             val max = (stats.histogram.maxOrNull() ?: 1).coerceAtLeast(1).toFloat()
             val bw = size.width / stats.histogram.size

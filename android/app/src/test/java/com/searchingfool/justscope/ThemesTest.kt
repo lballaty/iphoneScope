@@ -59,39 +59,32 @@ class ThemesTest {
 
     /** Every ready-made theme passes the guard, and every pair its screens draw reaches 4.5:1. */
     @Test fun readyMadeThemesReadOnEveryUsedPair() {
+        assertEquals("the guard's eleven pairs (Design/Themes.md, iPhone b13f24c)", 11, ThemeGuard.Pair.entries.size)
         for (t in ThemeCatalog.readyMade) {
-            assertEquals(t.id, emptyList<ThemeGuard.Result>(), ThemeGuard.failures(t.roles))
+            // All eleven guarded pairs.
+            ThemeGuard.results(t.roles).forEach { assertTrue("${t.id}: ${it.pair.english} ${it.ratio}", it.passes) }
             val r = t.roles
-            // Pairs drawn on screen beyond the guard's five: text on a filled action / on / error / warning badge,
-            // dim text on the background, action on the background, warning and error as text on the panel.
-            val used = mapOf(
-                "dim on background" to (r.dimText to r.background),
-                "action on background" to (r.action to r.background),
-                "content on action" to (r.contentOn(r.action) to r.action),
-                "content on on" to (r.contentOn(r.on) to r.on),
-                "content on error" to (r.contentOn(r.error) to r.error),
-                "content on warning" to (r.contentOn(r.warning) to r.warning),
-                "warning on panel" to (r.warning to r.panel),
-                "error on panel" to (r.error to r.panel),
-                "error on background" to (r.error to r.background),
-            )
-            used.forEach { (name, p) ->
-                val ratio = ThemeColor.contrast(p.first, p.second)
-                assertTrue("${t.id}: $name ${"%.2f".format(ratio)}", ratio >= 4.5)
+            // Black or white text on a filled On / Action / Warning / Error (chosen segment, ARMED, REC, Repeat line…).
+            listOf(r.on, r.action, r.warning, r.error).forEach { fill ->
+                val ratio = ThemeColor.contrast(r.contentOn(fill), fill)
+                assertTrue("${t.id}: ink on ${fill.hex} ${"%.2f".format(ratio)}", ratio >= 4.5)
             }
-            // "On" text on the background (the AF/AE/WB indicators in the top bar, Review's "filtered" line): 4.5 for
-            // every theme but Daylight, whose designed #B85C00 on #F2F2F7 is 4.1:1 (finding for the lead; the
-            // design's guard checks "on" on the panel only, where Daylight reaches 4.5).
-            val onBg = ThemeColor.contrast(r.on, r.background)
-            if (t.id == ThemeCatalog.DAYLIGHT) assertEquals(4.12, onBg, 0.01) else assertTrue("${t.id}: on on background $onBg", onBg >= 4.5)
+            // Chips over the live picture: Panel at 90 %, Text on it, over a black and over a white picture.
+            for (picture in listOf(ThemeColor.BLACK, ThemeColor.WHITE)) {
+                val chip = picture.mix(r.panel, ThemeGuard.CHIP_ALPHA)
+                val ratio = ThemeColor.contrast(r.text, chip)
+                assertTrue("${t.id}: text on a chip over ${picture.hex} ${"%.2f".format(ratio)}", ratio >= 4.5)
+            }
         }
+        // Why On is drawn as text only on panels: Daylight's On on its background is 4.1:1.
+        assertTrue(ThemeColor.contrast(ThemeCatalog.daylight.roles.on, ThemeCatalog.daylight.roles.background) < 4.5)
     }
 
     @Test fun guardRefusesAndNamesThePair() {
         val bad = ThemeCatalog.standard.roles.copy(action = c("#3A3A3C"))
         val fails = ThemeGuard.failures(bad)
-        assertEquals(listOf(ThemeGuard.Pair.ACTION_ON_PANEL), fails.map { it.pair })
-        assertTrue(ThemeGuard.englishRefusal(fails[0]), ThemeGuard.englishRefusal(fails[0]).matches(Regex("Action on panel \\d\\.\\d:1 — needs 4\\.5")))
+        assertEquals(listOf(ThemeGuard.Pair.ACTION_ON_BACKGROUND, ThemeGuard.Pair.ACTION_ON_PANEL), fails.map { it.pair })
+        assertTrue(ThemeGuard.englishRefusal(fails[1]), ThemeGuard.englishRefusal(fails[1]).matches(Regex("Action on panel \\d\\.\\d:1 — needs 4\\.5")))
         // Rounded down: a 4.46 is shown as 4.4, never 4.5.
         val r = ThemeGuard.results(ThemeCatalog.standard.roles.copy(dimText = c("#767676"), panel = ThemeColor.WHITE, text = ThemeColor.BLACK,
             action = ThemeColor.BLACK, on = ThemeColor.BLACK, background = ThemeColor.WHITE))
@@ -177,6 +170,29 @@ class ThemesTest {
         assertEquals(listOf("custom-2"), read.custom.map { it.id })
         assertEquals(100, read.custom[0].textSize)
         assertEquals("#FFFFFF", read.custom[0].roles.text.hex)   // a broken colour keeps Standard's
+    }
+
+    /** The browser remote follows the phone's theme and can choose one (state.theme, command "theme"). */
+    @Test fun remoteGetsTheThemeAndCanChooseOne() {
+        val lib = ThemeLibrary(listOf(ThemeDefinition("custom-1", "Mine", ThemeCatalog.daylight.roles)))
+        val o = ThemeRemote.json(ThemeCatalog.daylight, lib) { if (it.isReadyMade) it.id.uppercase() else it.name }
+        assertEquals("daylight", o.getString("id")); assertEquals("DAYLIGHT", o.getString("name")); assertTrue(o.getBoolean("light"))
+        val roles = o.getJSONObject("roles")
+        assertEquals("#F2F2F7", roles.getString("background")); assertEquals("#0040C0", roles.getString("action"))
+        // Text on a filled action / "on" tile: white on Daylight's dark blue and dark amber.
+        assertEquals("#FFFFFF", roles.getString("onAction")); assertEquals("#FFFFFF", roles.getString("onOn"))
+        assertEquals(listOf("standard", "highContrast", "daylight", "night", "custom-1"),
+            (0 until o.getJSONArray("list").length()).map { o.getJSONArray("list").getJSONObject(it).getString("id") })
+        assertEquals(RemoteCommand.SetTheme("night"), RemoteCommand.parse("""{"cmd":"theme","id":"night"}"""))
+        assertEquals(RemoteCommand.SetTheme("custom-1735123456789"), RemoteCommand.parse("""{"cmd":"theme","id":"custom-1735123456789"}"""))
+        for (bad in listOf("""{"cmd":"theme"}""", """{"cmd":"theme","id":"<b>"}""", """{"cmd":"theme","id":5}""")) {
+            try { RemoteCommand.parse(bad); org.junit.Assert.fail(bad) } catch (e: CommandError) { assertEquals("BAD_VALUE", e.code) }
+        }
+        val page = File("src/main/assets/remote/index.html").readText()
+        assertTrue("the page applies the phone's theme", "applyTheme(s.theme)" in page && "id=\"themeSel\"" in page)
+        assertTrue("the page sends the choice", "cmd({ cmd: \"theme\", id: e.target.value })" in page)
+        val bridge = File("src/main/java/com/searchingfool/justscope/RemoteBridge.kt").readText()
+        assertTrue("the state carries the theme", "o.put(\"theme\", ThemeRemote.json(" in bridge)
     }
 
     @Test fun appearanceIsInTheMenuAndBothLanguages() {

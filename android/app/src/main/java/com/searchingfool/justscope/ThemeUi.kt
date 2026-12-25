@@ -22,6 +22,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -57,7 +58,14 @@ data class ScopePalette(val theme: ThemeDefinition) {
     val isLight = theme.isLight
     val isNight = theme.isNight
 
-    /** The background, see-through (controls drawn over the live picture keep it readable). */
+    /** Anything with text over the live picture or a photo: the panel at 90 % (Design/Themes.md), so Text on it reads
+     *  over a black and a white picture alike (ThemesTest checks both for every ready-made theme). */
+    val chip = panel.copy(alpha = ThemeGuard.CHIP_ALPHA.toFloat())
+
+    /** Black or white, whichever reads better on the filled colour [fill]. */
+    fun ink(fill: Color): Color = r.contentOn(ThemeColor(fill.toArgb().toLong() and 0xFFFFFFFFL)).compose
+
+    /** The background, see-through: a dimming layer with no text on it (behind a side panel, over a selected photo). */
     fun scrim(alpha: Float) = background.copy(alpha = alpha)
 
     companion object {

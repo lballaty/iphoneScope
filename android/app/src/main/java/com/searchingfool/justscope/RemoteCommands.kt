@@ -118,6 +118,8 @@ sealed class RemoteCommand {
                        val shadows: Int? = null, val highlights: Int? = null, val enhanced: Boolean? = null) : RemoteCommand()
     /** Use a framing by its exact name (user text: never logged). */
     data class UseFraming(val name: String) : RemoteCommand() { override fun toString() = "UseFraming(…)" }
+    /** Use a theme (Design/Themes.md): a ready-made id or one of the phone's own ("custom-…"); Night is night mode. */
+    data class SetTheme(val id: String) : RemoteCommand()
     /** Load a configuration by its exact name (user text: never logged). */
     data class LoadConfig(val name: String) : RemoteCommand() { override fun toString() = "LoadConfig(…)" }
     /** Shoot tab's More… card; null fields stay as they are. [burstKeep] 11 = keep all, as the phone's slider. */
@@ -142,7 +144,7 @@ sealed class RemoteCommand {
         is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is Picture -> "picture"
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
-        is HoldShortcut -> "hold"
+        is HoldShortcut -> "hold"; is SetTheme -> "theme"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -162,6 +164,8 @@ sealed class RemoteCommand {
         const val SHOWN_LIMIT_MS = 3_600_000L
         /** A setup name longer than this cannot be one of the phone's. */
         const val NAME_MAX = 200
+        /** A theme id: a ready-made one or "custom-<digits>" (Themes.kt); nothing else reaches the phone. */
+        val THEME_ID = Regex("[A-Za-z][A-Za-z0-9-]{0,39}")
         /** The holds sent as {"cmd":"hold"} (the others have their own commands: tap with lock, resetTab, …). */
         val REMOTE_SHORTCUTS = setOf(Hold.ZOOM_1X, Hold.MORE, Hold.SETTINGS)
 
@@ -236,6 +240,7 @@ sealed class RemoteCommand {
                 ).also { if (it == Picture()) bad("picture", "nothing to change") }
                 "framing" -> UseFraming(name(o))
                 "config" -> LoadConfig(name(o))
+                "theme" -> SetTheme((o.opt("id") as? String)?.takeIf { it.matches(THEME_ID) } ?: bad("id", "not a theme id"))
                 "shootOptions" -> ShootOptions(
                     burstShots = optRange(o, "burstShots", BurstSettings.SHOTS),
                     burstKeep = optRange(o, "burstKeep", BurstSettings.KEEP.first..KEEP_ALL_POSITION),

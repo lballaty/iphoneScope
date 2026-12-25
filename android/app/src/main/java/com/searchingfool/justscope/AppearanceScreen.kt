@@ -80,9 +80,15 @@ private fun roleLabel(r: ThemeRole): String = stringResource(when (r) {
 fun pairLabel(p: ThemeGuard.Pair): String = stringResource(when (p) {
     ThemeGuard.Pair.TEXT_ON_BACKGROUND -> R.string.theme_pair_text_background
     ThemeGuard.Pair.TEXT_ON_PANEL -> R.string.theme_pair_text_panel
+    ThemeGuard.Pair.DIM_TEXT_ON_BACKGROUND -> R.string.theme_pair_dim_background
+    ThemeGuard.Pair.DIM_TEXT_ON_PANEL -> R.string.theme_pair_dim_panel
+    ThemeGuard.Pair.ACTION_ON_BACKGROUND -> R.string.theme_pair_action_background
     ThemeGuard.Pair.ACTION_ON_PANEL -> R.string.theme_pair_action_panel
     ThemeGuard.Pair.ON_ON_PANEL -> R.string.theme_pair_on_panel
-    ThemeGuard.Pair.DIM_TEXT_ON_PANEL -> R.string.theme_pair_dim_panel
+    ThemeGuard.Pair.WARNING_ON_BACKGROUND -> R.string.theme_pair_warning_background
+    ThemeGuard.Pair.WARNING_ON_PANEL -> R.string.theme_pair_warning_panel
+    ThemeGuard.Pair.ERROR_ON_BACKGROUND -> R.string.theme_pair_error_background
+    ThemeGuard.Pair.ERROR_ON_PANEL -> R.string.theme_pair_error_panel
 })
 
 /** "Action on panel 3.1:1 – needs 4.5" in the app's language (the ratio with the language's decimal mark). */

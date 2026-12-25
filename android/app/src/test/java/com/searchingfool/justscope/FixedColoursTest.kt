@@ -49,7 +49,7 @@ class FixedColoursTest {
         val listed = sources.listFiles { f -> f.name.endsWith(".kt") }!!.flatMap { f ->
             f.readLines().filter { LITERAL.containsMatchIn(it) && MARK in it }.map { f.name }
         }.groupingBy { it }.eachCount()
-        assertEquals(mapOf("CameraScreen.kt" to 3, "Overlays.kt" to 3, "RemoteSheet.kt" to 2, "ManualScreen.kt" to 1), listed.toSortedMap().toMap())
+        assertEquals(mapOf("CameraScreen.kt" to 3, "Overlays.kt" to 2, "RemoteSheet.kt" to 2, "ManualScreen.kt" to 1), listed.toSortedMap().toMap())
     }
 
     /** The scanner itself: it must catch each spelling and pass the allowed ones. */

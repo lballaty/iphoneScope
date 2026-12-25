@@ -54,6 +54,12 @@
     <string name="theme_pair_action_panel">Akce na panelu</string>
     <string name="theme_pair_on_panel">Zapnuto na panelu</string>
     <string name="theme_pair_dim_panel">Tlumený text na panelu</string>
+    <string name="theme_pair_dim_background">Tlumený text na pozadí</string>
+    <string name="theme_pair_action_background">Akce na pozadí</string>
+    <string name="theme_pair_warning_background">Upozornění na pozadí</string>
+    <string name="theme_pair_warning_panel">Upozornění na panelu</string>
+    <string name="theme_pair_error_background">Chyba na pozadí</string>
+    <string name="theme_pair_error_panel">Chyba na panelu</string>
     <string name="colour_pick_title">Barva: %1$s</string>
     <string name="colour_hue">Odstín</string>
     <string name="colour_saturation">Sytost</string>
@@ -62,5 +68,4 @@
     <string name="colour_hex">Kód (#RRGGBB)</string>
     <string name="hold_night_off_theme">Noční vypnut – zpět na %1$s</string>
     <string name="config_loaded_theme">Konfigurace „%1$s“ načtena – motiv %2$s</string>
-    <string name="remote_theme">Motiv</string>
 </resources>

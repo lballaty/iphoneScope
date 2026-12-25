@@ -648,7 +648,7 @@ private fun BrowserScreen(
         if (filterActive && loaded) {
             Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(onClick = onOpenFilter).padding(start = 12.dp).testTag("review-filtered"),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.review_filtered, photos.size, total), color = ReviewAccent, fontSize = 13.sp,
+                Text(stringResource(R.string.review_filtered, photos.size, total), color = th.action, fontSize = 13.sp,
                     modifier = Modifier.weight(1f).testTag("review-filtered-text"))
                 Box(Modifier.size(40.dp).clickable(onClick = onClearFilter).testTag("review-filtered-clear"), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Close, stringResource(R.string.review_clear_filter), tint = th.text, modifier = Modifier.size(18.dp))

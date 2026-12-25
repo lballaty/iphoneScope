@@ -194,17 +194,30 @@ object ThemeCatalog {
     ).map(ThemeColor::of)
 }
 
-/** The readability guard: every pair the design names must reach 4.5:1 (WCAG AA). */
+/**
+ * The readability guard: every pair the screens draw as text must reach 4.5:1 (WCAG AA). Eleven pairs since every
+ * screen follows the theme (Design/Themes.md, iPhone b13f24c): the design's first five plus dim text, action, warning
+ * and error on the background and warning and error on the panel. "On" is drawn as text only on panels.
+ */
 object ThemeGuard {
     const val MINIMUM = 4.5
 
     enum class Pair(val fg: ThemeRole, val bg: ThemeRole, val english: String) {
         TEXT_ON_BACKGROUND(ThemeRole.TEXT, ThemeRole.BACKGROUND, "Text on background"),
         TEXT_ON_PANEL(ThemeRole.TEXT, ThemeRole.PANEL, "Text on panel"),
+        DIM_TEXT_ON_BACKGROUND(ThemeRole.DIM_TEXT, ThemeRole.BACKGROUND, "Dim text on background"),
+        DIM_TEXT_ON_PANEL(ThemeRole.DIM_TEXT, ThemeRole.PANEL, "Dim text on panel"),
+        ACTION_ON_BACKGROUND(ThemeRole.ACTION, ThemeRole.BACKGROUND, "Action on background"),
         ACTION_ON_PANEL(ThemeRole.ACTION, ThemeRole.PANEL, "Action on panel"),
         ON_ON_PANEL(ThemeRole.ON, ThemeRole.PANEL, "On on panel"),
-        DIM_TEXT_ON_PANEL(ThemeRole.DIM_TEXT, ThemeRole.PANEL, "Dim text on panel"),
+        WARNING_ON_BACKGROUND(ThemeRole.WARNING, ThemeRole.BACKGROUND, "Warning on background"),
+        WARNING_ON_PANEL(ThemeRole.WARNING, ThemeRole.PANEL, "Warning on panel"),
+        ERROR_ON_BACKGROUND(ThemeRole.ERROR, ThemeRole.BACKGROUND, "Error on background"),
+        ERROR_ON_PANEL(ThemeRole.ERROR, ThemeRole.PANEL, "Error on panel"),
     }
+
+    /** Chips over the live picture are the panel at this opacity (text on them is checked over black and white). */
+    const val CHIP_ALPHA = 0.9
 
     data class Result(val pair: Pair, val ratio: Double) {
         val passes: Boolean get() = ratio >= MINIMUM
@@ -304,6 +317,22 @@ object ThemeNight {
 
     /** The hold on ⋯ (and ⋯ → Night): Night ↔ the last non-Night theme. */
     fun toggled(night: Boolean): Boolean = !night
+}
+
+/**
+ * The theme as the browser remote gets it with the state (RemoteBridge): the theme in use (id, name, every role colour,
+ * derived "on action" / "on on" text, text size, bold, light) and the list of themes the page can choose from.
+ */
+object ThemeRemote {
+    fun json(inUse: ThemeDefinition, lib: ThemeLibrary, name: (ThemeDefinition) -> String): JSONObject {
+        val r = inUse.roles
+        val roles = r.toJson().put("onAction", r.contentOn(r.action).hex).put("onOn", r.contentOn(r.on).hex)
+            .put("onError", r.contentOn(r.error).hex).put("onWarning", r.contentOn(r.warning).hex)
+            .put("panel2", r.panel.mix(r.text, 0.12).hex)
+        return JSONObject().put("id", inUse.id).put("name", name(inUse)).put("roles", roles).put("textSize", inUse.textSize)
+            .put("bold", inUse.bold).put("light", inUse.isLight)
+            .put("list", JSONArray(lib.all.map { JSONObject().put("id", it.id).put("name", name(it)) }))
+    }
 }
 
 /**

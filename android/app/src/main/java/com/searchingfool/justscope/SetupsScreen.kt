@@ -222,7 +222,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                 GeoStatus.RECORDING -> stringResource(R.string.loc_recording)
             }
             statusText?.let {
-                Text(it, color = if (geoStatus == GeoStatus.RECORDING) th.on else th.warning, fontSize = 12.sp,
+                Text(it, color = if (geoStatus == GeoStatus.RECORDING) th.text else th.warning, fontSize = 12.sp,
                     modifier = Modifier.testTag("location-status"))
             }
             if (geoStatus == GeoStatus.DENIED || geoStatus == GeoStatus.APPROXIMATE) {
@@ -241,7 +241,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                     if (cal.method == "level") stringResource(R.string.aim_method_level)
                     else stringResource(R.string.aim_method_landmark, CaptureGeo.number(cal.bearingDeg ?: 0.0)),
                     "%.0f".format(cal.offsetDeg)),
-                color = if (cal == null) th.warning else th.on, fontSize = 12.sp,
+                color = if (cal == null) th.warning else th.text, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp).testTag("aim-status"))
             aimMessage?.let { Text(it, color = th.error, fontSize = 12.sp, modifier = Modifier.testTag("aim-message")) }
             Row {
