@@ -12,7 +12,7 @@ ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 
 // Advance both settings for each distributed update and add its entry to DigiScope/ReleaseNotes.plist.
 MARKETING_VERSION = 1.1.0
-CURRENT_PROJECT_VERSION = 8
+CURRENT_PROJECT_VERSION = 9
 
 // Defaults, used when Config/Local.xcconfig doesn't exist.
 PRODUCT_BUNDLE_IDENTIFIER = com.example.digiscope

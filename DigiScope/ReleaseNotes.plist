@@ -6,6 +6,20 @@
         <key>version</key>
         <string>1.1.0</string>
         <key>build</key>
+        <string>9</string>
+        <key>changes</key>
+        <array>
+            <string>Fixed a crash on some iPhones when the camera reported white-balance values outside its own range (seen at low battery). If the app ever stops unexpectedly, its log now records why.</string>
+            <string>In Review, press and hold a photo to choose several, then share or delete them together. Search and filter photos from the three-dot menu.</string>
+            <string>Press and hold shortcuts: a panel tab or slider back to automatic, 1× to Fit to eyepiece, the picture to lock exposure and focus, the last photo, Settings and the three-dot menu.</string>
+            <string>Themes: Standard, High contrast, Daylight and Night, and up to five of your own, chosen under Appearance in the three-dot menu.</string>
+            <string>The More card grows to fit its settings instead of opening as a small scrolling box. Czech texts reviewed throughout.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.1.0</string>
+        <key>build</key>
         <string>8</string>
         <key>changes</key>
         <array>
