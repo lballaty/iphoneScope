@@ -329,6 +329,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("mode", s.focusMode.name)
             put("locked", ui.afLocked || s.focusMode == FocusMode.MANUAL)
             put("manualAvailable", caps?.manualFocus == true)
+            // The scope focus assistant holds the lens: the page's three-finger pinch then does not focus (as the phone's).
+            put("assistant", ui.scopeFocusOn)
             put("position", if (caps != null && caps.minFocusDiopters > 0) kotlin.math.sqrt(s.focusDiopters / caps.minFocusDiopters).toDouble() else 0.0)
             put("text", CameraMath.focusText(if (s.focusMode == FocusMode.MANUAL) s.focusDiopters else (ui.readout.focusDiopters ?: s.focusDiopters)))
         })
@@ -402,6 +404,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("configs", JSONArray(setups.configs.keys.toList()))
             put("framingInUse", setups.framingInUse ?: JSONObject.NULL)
             put("configInUse", setups.configInUse ?: JSONObject.NULL)
+            // The Settings button's quick choice (five at most: pinned first, then recent, QuickSettings.kt) and which are pinned.
+            put("quick", JSONArray(setups.quickList.map { it.name }))
+            put("pinned", JSONArray(setups.pinned.filter { setups.configs.containsKey(it) }))
             put("changed", setups.configInUse?.let { n -> setups.configs[n]?.let { c -> SetupsModel.changes(s, c).isNotEmpty() } } ?: false)
         })
         syncFrameLook(s)

@@ -1,7 +1,9 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/SetupsScreen.kt
-// Description: The Setups sheet (opened from "Setups" in the top bar), as on the iPhone: In use (framing, its
+// Description: The Settings sheet (called Setups until 2026-12-25; code, logs and test tags keep "setups"; opened
+//              from the Settings button's All settings…), as on the iPhone: In use (framing, its
 //              details, configuration, and what changed since it was loaded), Framings (tap to use; Edit…, Delete…;
-//              New framing…), Configurations (tap to load; Save current settings here…, Rename…, Delete…; Save
+//              New framing…), Configurations (tap to load; 📌 pins it to the Settings button's quick choice, five at
+//              most; Save current settings here…, Rename…, Delete…; Save
 //              current settings as new…), Framing fields (rename the five details), and Record setup in photos.
 //              One scrolling sheet; names are typed in small dialogs; replacing or deleting asks first.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
@@ -37,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
@@ -154,8 +158,20 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         m.configs.keys.forEachIndexed { i, name ->
             // Name on its own line (full width, tap to load), its actions below: fits 320 dp in every language.
             Column(Modifier.padding(vertical = 3.dp)) {
-                Text((if (name == m.configInUse) "● " else "") + name, color = Color.White, fontSize = 15.sp,
-                    modifier = Modifier.fillMaxWidth().clickable { c.loadConfig(name) }.padding(vertical = 4.dp).testTag("config-$i"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text((if (name == m.configInUse) "● " else "") + name, color = Color.White, fontSize = 15.sp,
+                        modifier = Modifier.weight(1f).clickable { c.loadConfig(name) }.padding(vertical = 4.dp).testTag("config-$i"))
+                    // Pinned ones lead the Settings button's quick choice (five at most; iPhone 0342b20).
+                    val pinned = name in m.pinned
+                    val desc = stringResource(if (pinned) R.string.unpin_from_quick else R.string.pin_to_quick, name)
+                    Text("📌", fontSize = 16.sp, color = Color.White,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (pinned) Orange else SheetDim, RoundedCornerShape(8.dp))
+                            .background(if (pinned) Orange.copy(alpha = 0.35f) else Color.Transparent)
+                            .semantics { contentDescription = desc }
+                            .clickable { c.pinConfig(name, !pinned) }
+                            .graphicsLayer { alpha = if (pinned) 1f else 0.45f }
+                            .padding(horizontal = 10.dp, vertical = 6.dp).testTag("config-pin-$i"))
+                }
                 Row {
                     SheetButton(stringResource(R.string.save), "config-save-$i") { dialog = SetupDialog.ConfirmSaveHere(name) }
                     SheetButton(stringResource(R.string.rename), "config-rename-$i") { dialog = SetupDialog.RenameConfig(name) }
@@ -164,6 +180,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
             }
         }
         SheetButton(stringResource(R.string.save_as_new), "config-new") { dialog = SetupDialog.NewConfig }
+        Text(stringResource(R.string.configs_note), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
 
         Section(stringResource(R.string.framing_fields))
         m.fieldNames.forEachIndexed { i, n ->

@@ -154,7 +154,7 @@ screen to take a photo, which shakes the scope. <b>justScope</b> is a camera mad
   <li>When it is installed, tap <span class="ui">Open</span>. You also find <b>justScope</b> among your other apps (swipe
       up from the bottom edge of the screen).</li>
 </ol>
-<p><b>A new version</b> installs exactly the same way, over the old one. Settings, saved setups and photos stay.</p>
+<p><b>A new version</b> installs exactly the same way, over the old one. Settings, saved framings and configurations and photos stay.</p>
 </div>
 <div class="only-iphone">
 <p><span class="badge i">iPhone</span> The app installs through Apple's free <b>TestFlight</b> app.</p>
@@ -283,11 +283,13 @@ for the developers. If you want to, these are the words that matter:</p>
 <section id="obrazovka-popis">
 <p>From top to bottom:</p>
 <ol>
-  <li><b>Top bar.</b> On the left three letters: <b>AF</b> (focus), <b>AE</b> (brightness, called exposure; <b>M</b>
+  <li><b>Top bar.</b> On the left three letters: <b>AF</b> (focus; it reads <b>MF</b> while the focus is held, by hand
+      or by a tap), <b>AE</b> (brightness, called exposure; <b>M</b>
       when set by hand) and <b>WB</b> (colour, called white balance). A <b>yellow</b> letter means that setting is locked
-      or set by hand and won't change by itself. Then the <span class="ui">Setups</span> button (an orange dot beside it
-      means you changed something since loading a configuration), <span class="ui">Full screen</span> (two arrows),
-      <span class="ui">Loupe</span> (a magnifier) and the <span class="ui">⋯</span> menu.</li>
+      or set by hand and won't change by itself. Then the <span class="ui">Settings</span> button: it shows the name of
+      your framing or configuration in use, and an orange dot beside it means you changed something since loading it
+      (<a href="#p-sestavy">3.10</a>). Then <span class="ui">Full screen</span> (two arrows),
+      <span class="ui">Loupe</span> (a magnifier; a yellow square while it is on) and the <span class="ui">⋯</span> menu.</li>
   <li><b>Picture.</b> The live view from the camera: exactly what the photo will show. Tap it to focus and set the
       brightness at that spot (a yellow square). The picture also shows:
     <ul>
@@ -333,7 +335,8 @@ exactly the part that explains them.</p>
       dark to see one): zoom with the slider instead.</span></li>
   <li><b>Tap your subject</b> in the picture. The app focuses on it, sets the brightness and locks both (a yellow square;
       AF and AE turn yellow at the top).</li>
-  <li>Turn on the <span class="ui">Loupe</span> (the magnifier at the top). The picture is enlarged 4×. Drag with a finger
+  <li>Turn on the <span class="ui">Loupe</span> (the magnifier at the top). The picture is enlarged 4×: a yellow frame
+      round the picture and <b>Loupe 4×</b> at the bottom right remind you that you see only part of it. Drag with a finger
       to move the loupe onto the subject. Is it sharp? If not, turn the scope's knob gently (or use
       <a href="#p-ostreni-dalekohledu">Scope focus</a>). Then turn the loupe off.</li>
   <li>On the <span class="ui">Shoot</span> tab, set the <span class="ui">Timer</span> to <span class="ui">Steady</span>.
@@ -363,7 +366,7 @@ exactly the part that explains them.</p>
 <h3>3.3 A bird in flight or moving fast</h3>
 <p>Movement blurs a photo when the <b>shutter time</b> (how long the photo collects light) is long. You need a short one.</p>
 <ol>
-  <li>Tap <span class="ui">Setups</span> and, under <span class="ui">Configurations</span>, tap <b>Action</b> (ready-made
+  <li>Tap <span class="ui">Settings</span> at the top and choose <b>Action</b> from the list (ready-made
       settings for movement). It sets a burst of 15 photos (keeping the 3 sharpest), a short time of 1/1000 s, high-speed
       burst and 1 s of <b>pre-capture</b>.</li>
   <li>Follow the bird and press as soon as it is in the picture. <b>Pre-capture</b> also saves the last second
@@ -430,7 +433,8 @@ sharp photo.</p>
 <ol>
   <li>Aim the scope at the Moon or a planet and put it in the middle of the picture. Focus
       (<a href="#p-ostreni-dalekohledu">Scope focus</a> helps).</li>
-  <li><span class="ui">Setups</span> → <span class="ui">Configurations</span> → <b>Moon</b> or <b>Planets</b>. It sets the
+  <li>Tap <span class="ui">Settings</span> at the top and choose <b>Moon</b> or <b>Planets</b> (not in the list? tap
+      <span class="ui">All settings…</span> and find it under <span class="ui">Configurations</span>). It sets the
       <span class="ui">Lucky</span> mode, a short time and a suitable ISO.</li>
   <li>Turn on <span class="ui">⋯</span> → <span class="ui">Exposure warnings</span>. If the Moon is marked <b>red</b> (blown
       out, no detail), set a shorter shutter or lower ISO on the <span class="ui">Exposure</span> tab.</li>
@@ -451,8 +455,9 @@ when the stars twinkle little (calm air).</div>
 <ol>
   <li>Turn on <span class="ui">⋯</span> → <span class="ui">Night mode (red)</span>: the screen turns red and your eyes stay
       used to the dark.</li>
-  <li><span class="ui">Setups</span> → <span class="ui">Configurations</span> → <b>Stars</b> (100 frames of 1 s) or
-      <b>Night scene</b> (50 frames of 1/4 s).</li>
+  <li>Tap <span class="ui">Settings</span> and choose <b>Stars</b> (100 frames of 1 s) or <b>Night scene</b> (50 frames
+      of 1/4 s). Both turn night mode on by themselves; the message at the top says so (and how to turn it off: the
+      <span class="ui">⋯</span> menu).</li>
   <li><b>Dark frames</b> (recommended): <b>cover the scope</b> with its cap, then in <span class="ui">Shoot</span> →
       <span class="ui">More…</span> tap <span class="ui">Take dark frames (cap the scope first)</span>. The app records
       what the sensor adds by itself (hot pixels, glow) and later subtracts it from each photo. Take the cap off.</li>
@@ -467,14 +472,15 @@ where you are aiming in the dark. It doesn't change the photos.</p>
 <section id="p-ostreni-dalekohledu">
 <h3>3.9 Focus exactly with the scope's knob</h3>
 <p>Focusing with the scope's knob is the most precise, but on a small screen it is hard to tell when it is at its best.
-<span class="ui">Scope focus</span> guides you.</p>
+The <span class="ui">Scope focus assistant</span> guides you.</p>
 <ol>
-  <li>On the <span class="ui">Focus</span> tab, tap <span class="ui">Scope focus</span> (on the iPhone:
-      <span class="ui">Start</span> by <span class="ui">Scope focus</span>). The app holds the phone's own focus so it doesn't change.</li>
+  <li>On the <span class="ui">Focus</span> tab, tap <span class="ui">Scope focus assistant</span>. The app holds the phone's
+      own focus so it doesn't change.</li>
   <li>Turn the scope's knob slowly. A bar shows the sharpness, a mark the best so far, and a hint says:
       <b>"Sharper – keep turning"</b>, <b>"Past best – turn back"</b>, <b>"At best – stop here"</b>.</li>
-  <li>With <span class="ui">Sound</span> on, a tone rises with sharpness; with <span class="ui">Haptic</span> the phone
-      taps at the best point, so you don't have to look at the screen.</li>
+  <li>While it runs, the Focus tab shows two buttons, lit when on: <span class="ui">Sound</span> (a tone rises with
+      sharpness) and <span class="ui">Vibrate</span> (the phone taps at the best point), so you don't have to look at the
+      screen.</li>
   <li>When done, tap <span class="ui">Done</span>.</li>
 </ol>
 <p>The <b>loupe</b> also shows a sharpness number (and a star's size when you aim at a star); tap the number to start the
@@ -491,12 +497,18 @@ where you are aiming in the dark. It doesn't change the photos.</p>
 </ul>
 <ol>
   <li>Set everything as you want it.</li>
-  <li>Tap <span class="ui">Setups</span> → <span class="ui">Save current settings as new…</span>, type a name,
-      <span class="ui">Save</span>.</li>
+  <li>Tap <span class="ui">Settings</span> at the top. The first time (and whenever configurations are saved) a short
+      list opens: tap <span class="ui">All settings…</span> at its bottom. Then <span class="ui">Save current settings as
+      new…</span>, type a name, <span class="ui">Save</span>.</li>
   <li>For your equipment: <span class="ui">New framing…</span>, fill in scope, eyepiece, magnification, adapter and pick
       the configuration.</li>
-  <li>Next time, just tap the framing or configuration in Setups (<span class="ui">Load</span>).</li>
+  <li>Next time, tap <span class="ui">Settings</span>: the short list (the <b>quick choice</b>) shows five configurations;
+      tap one to load it. A message at the top says it was loaded. Framings are in <span class="ui">All settings…</span>.</li>
 </ol>
+<p><b>Quick choice:</b> the five offered are your <b>pinned</b> ones first (📌), then the ones you used most recently. To
+pin one, open <span class="ui">All settings…</span> and tap the 📌 beside its name (it turns orange); tap it again to
+unpin. Up to five can be pinned. In the list, 📌 = pinned, ✓ = in use, 🕘 = recently used.</p>
+<p>If loading a configuration turns <b>night mode</b> (red screen) on or off, the message says so.</p>
 <p>The ready-made configurations <b>Action</b>, <b>Moon</b>, <b>Planets</b>, <b>Stars</b> and <b>Night scene</b> are added
 once by themselves. You can change them and save them under your own name; if you delete them, they are not added again.</p>
 <p><span class="ui">Record setup in photos</span> (on): every photo gets a caption with the framing and settings (in the
@@ -509,7 +521,8 @@ turn it off before sharing.</p>
 <p>Every photo can carry the <b>place</b> (GPS coordinates and height above sea level), the <b>direction</b> the scope
 points (as on a compass: 0° = north, 90° = east) and its <b>angle</b> above the horizon.</p>
 <ol>
-  <li><span class="ui">Setups</span> → <span class="ui">Location</span> → <span class="ui">Record location and direction</span>.</li>
+  <li><span class="ui">Settings</span> → <span class="ui">All settings…</span> → <span class="ui">Location</span> →
+      <span class="ui">Record location and direction</span>.</li>
   <li>The phone asks for your location: choose <span class="ui">While using the app</span> and keep <b>Precise</b>.</li>
   <li>Wait until the line under the switch says in green <b>Recording location, direction and elevation</b> (outdoors this
       takes a moment).</li>
@@ -520,7 +533,8 @@ down at an angle even when the scope points level.</p>
 <ol class="only-android">
   <li>Aim the scope at a distant landmark whose direction you know from a map (a tower, a mast, a summit). You can find
       the direction (bearing) on an online map.</li>
-  <li><span class="ui">Setups</span> → <span class="ui">Location</span> → <span class="ui">Calibrate aim…</span></li>
+  <li><span class="ui">Settings</span> → <span class="ui">All settings…</span> → <span class="ui">Location</span> →
+      <span class="ui">Calibrate aim…</span></li>
   <li>Enter the landmark's <span class="ui">Bearing</span> (0–360°) and its <span class="ui">Angle above the horizon</span>
       (0 for a distant point at about your height).</li>
   <li>Hold the scope still on the landmark and tap <span class="ui">Calibrate</span>.</li>
@@ -566,7 +580,8 @@ and iPhone can't talk to each other). Instead you can control the Pixel <b>from 
 <h3>3.14 Control the camera from a computer (Windows 11) <span class="badge a">Android</span></h3>
 <p>On a computer you see the live picture from the Pixel on the scope and can control it: focus by clicking the picture,
 take photos, zoom, change the mode and timer, start a video, Repeat or the motion trigger, set exposure (also by hand: ISO
-and shutter), white balance, the picture adjustments, Setups and the More… options. You never touch the phone.
+and shutter), white balance, the picture adjustments, Settings (framings and configurations) and the More… options.
+On a touch screen, two fingers on the picture zoom and three fingers focus, as on the phone. You never touch the phone.
 Nothing is installed on the computer: a browser is enough (Microsoft Edge, Chrome). It also works from a tablet or a Mac.</p>
 <ol>
   <li><b>The phone and the computer must be on the same network</b>: at home the same Wi-Fi, outdoors the <b>phone's
@@ -643,15 +658,21 @@ wrong. When an error appears, it has a <b>ref.</b> number; note it down.</p>
 <section id="ref-ostreni">
 <h3>Focus tab</h3>
 <table>
-  <tr><td><span class="ui">Distance</span> (slider)</td><td>Focus by hand: left near, right far.</td></tr>
-  <tr><td><b>−</b> / <b>+</b> / <b>∞</b></td><td>A small step nearer / further; ∞ = infinity (far away).</td></tr>
-  <tr><td><span class="ui">AF centre</span></td><td>Focuses once automatically on the centre and locks.</td></tr>
+  <tr><td><span class="ui">Auto</span> | <span class="ui">Manual</span></td><td>Focus mode, first in the row.
+      <b>Auto</b>: the camera focuses by itself (tap the picture to focus on a spot). <b>Manual</b>: the focus stays where
+      it is until you move it; the top bar then shows <b>MF</b>.</td></tr>
+  <tr><td><span class="ui">Distance</span> (slider, Manual)</td><td>Focus by hand: left near, right far.</td></tr>
+  <tr><td><b>−</b> / <b>+</b> / <b>∞</b> (Manual)</td><td>A small step nearer / further; ∞ = infinity (far away).</td></tr>
+  <tr><td><span class="ui">AF centre</span> (Auto)</td><td>Focuses once automatically on the centre and locks.</td></tr>
   <tr><td><span class="ui">All auto</span> <span class="only-iphone">(iPhone: <span class="ui">Auto</span>)</span></td><td>Focus and brightness back to automatic, locks cleared.</td></tr>
   <tr><td><span class="ui">Tap</span></td><td>What a tap on the picture sets: <span class="ui">Focus + expo</span>, only
       <span class="ui">Focus</span>, or only <span class="ui">Expo</span>.</td></tr>
   <tr><td><span class="ui">Peaking</span></td><td>Colours sharp edges red; on the screen only, never in the photo.</td></tr>
-  <tr><td><span class="ui">Scope focus</span></td><td>Guides you while you focus with the scope's knob
-      (<a href="#p-ostreni-dalekohledu">3.9</a>).</td></tr>
+  <tr><td><span class="ui">Scope focus assistant</span></td><td>Guides you while you focus with the scope's knob, with
+      <span class="ui">Sound</span> and <span class="ui">Vibrate</span> (<a href="#p-ostreni-dalekohledu">3.9</a>).</td></tr>
+  <tr><td><b>Pinch</b> on the picture</td><td><b>Two fingers</b> zoom: spread them apart to zoom in, pinch them together
+      to zoom out. <b>Three fingers</b> focus: spread = farther away, pinch = nearer (this switches focus to Manual).
+      Fine movements make fine steps. Three-finger focus does nothing while the scope focus assistant runs.</td></tr>
 </table>
 </section>
 
@@ -659,8 +680,9 @@ wrong. When an error appears, it has a <b>ref.</b> number; note it down.</p>
 <h3>Exposure tab</h3>
 <table>
   <tr><td><span class="ui">Auto</span> + <span class="ui">EV</span></td><td>The app sets the brightness; EV moves it
-      brighter (+) or darker (−). <span class="ui">EV 0</span> resets it. <span class="ui">Lock AE</span> freezes the
-      current brightness.</td></tr>
+      brighter (+) or darker (−). <span class="ui">EV 0</span> resets it. Beside it, <span class="ui">🔓 AE</span>
+      freezes the current brightness; it turns yellow and shows <span class="ui">🔒 AE</span> while locked (tap again to
+      unlock).</td></tr>
   <tr><td><span class="ui">Slowest</span></td><td>The longest time automatic exposure may use: <span class="ui">Any</span>,
       1/250, 1/500, 1/1000 s. Shorter time = less blur, more grain.</td></tr>
   <tr><td><span class="ui">Manual</span>: <span class="ui">ISO</span>, <span class="ui">Shutter</span></td><td>You set
@@ -727,7 +749,11 @@ count only the round picture. The same button is on the computer remote's Zoom t
 <h3>The ⋯ menu and top bar</h3>
 <ul>
   <li><span class="ui">Loupe</span>: 4× enlargement of part of the picture; drag = move, double-tap = back to the centre,
-      tap = focus there. A small box at the bottom left shows where in the picture the loupe is.</li>
+      tap = focus there. While it is on, the picture has a yellow frame and says <b>Loupe 4×</b> at the bottom right; a
+      small box at the bottom left shows where in the whole picture the loupe is.</li>
+  <li><span class="ui">Settings</span>: tap for the quick choice of five configurations, or <span class="ui">All
+      settings…</span> for framings, configurations, pins, location and what is recorded in photos
+      (<a href="#p-sestavy">3.10</a>).</li>
   <li><span class="ui">Full screen</span>: only the picture and the shutter.</li>
   <li><span class="ui">Grid</span>: lines for aiming, a cross in the middle.</li>
   <li><span class="ui">Exposure warnings</span>: a brightness graph (histogram) and blown-out areas in red.</li>

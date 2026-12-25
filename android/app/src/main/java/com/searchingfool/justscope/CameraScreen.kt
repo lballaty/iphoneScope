@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
@@ -173,22 +174,16 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     var menu by remember { mutableStateOf(false) }
     var brightOpen by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Indicator("AF", ui.afLocked || s.focusMode == FocusMode.MANUAL)
+        // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself (iPhone
+        // 470a70e). The test tag stays "ind-AF".
+        val focusHeld = ui.afLocked || s.focusMode == FocusMode.MANUAL
+        Indicator(if (focusHeld) "MF" else "AF", focusHeld, tag = "AF")
         Indicator(if (s.exposureMode == ExposureMode.MANUAL) "M" else "AE", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
         Indicator("WB", s.wbLocked)
-        // Setups: the framing in use (or "Setups"), with an orange dot when a setting changed since loading.
-        val setups by c.setups.collectAsStateWithLifecycle()
-        val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
-        Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onSetups).padding(horizontal = 6.dp, vertical = 6.dp)
-            .testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
-            Text(setups.framingInUse ?: stringResource(R.string.setups), color = Color.White, fontSize = 13.sp, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(Color(0xFFFF9F0A), CircleShape).testTag("setups-dot"))
-        }
+        SettingsButton(c, s, onSetups, Modifier.weight(1f))
         FullScreenIcon(enter = true, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = true) } }
             .padding(8.dp).testTag("fullscreen"))
-        Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (s.loupe) Yellow else Color.White,
-            modifier = Modifier.clickable { c.updateSettings { it.copy(loupe = !it.loupe) } }.padding(8.dp).testTag("loupe"))
+        LoupeIcon(s.loupe, "loupe") { c.updateSettings { it.copy(loupe = !it.loupe) } }
         Box {
             Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = Color.White,
                 modifier = Modifier.clickable { menu = true }.padding(8.dp).testTag("menu"))
@@ -271,9 +266,72 @@ private fun FullScreenIcon(enter: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Indicator(label: String, on: Boolean) {
+private fun Indicator(label: String, on: Boolean, tag: String = label) {
     Text(label, color = if (on) Yellow else Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(end = 12.dp).testTag("ind-$label"))
+        modifier = Modifier.padding(end = 12.dp).testTag("ind-$tag"))
+}
+
+/**
+ * The loupe button. On: a yellow tile with a dark lens, so on and off stay apart in night mode too, where the red
+ * filter turns both yellow and white into the same red (iPhone 74bd388 made Loupe visible in night mode).
+ */
+@Composable
+private fun LoupeIcon(on: Boolean, tag: String, onClick: () -> Unit) {
+    Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (on) Color.Black else Color.White,
+        modifier = Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Yellow else Color.Transparent)
+            .clickable(onClick = onClick).padding(6.dp).testTag(tag))
+}
+
+/**
+ * Settings (called Setups until 2026-12-25; code, logs and test tags keep "setups"), iPhone 0342b20 and 74bd388: shows
+ * the framing in use, else the configuration in use, else "Settings", with an orange dot when a setting changed since
+ * loading. One tap shows the quick choice (five at most: pinned first, then the most recently loaded, QuickSettings.kt)
+ * and All settings…; with nothing saved it opens the Settings screen directly.
+ */
+@Composable
+private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () -> Unit, modifier: Modifier) {
+    val setups by c.setups.collectAsStateWithLifecycle()
+    val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
+    val quick = setups.quickList
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        val hint = if (quick.isEmpty()) null else stringResource(R.string.quick_hint)
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = hint) {
+                if (quick.isEmpty()) onSetups() else open = true
+            }.padding(horizontal = 6.dp, vertical = 6.dp).testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
+            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) } ?: stringResource(R.string.setups),
+                color = Color.White, fontSize = 13.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(Color(0xFFFF9F0A), CircleShape).testTag("setups-dot"))
+        }
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            quick.forEachIndexed { i, item ->
+                // Pinned: a pin; the one in use: a tick; otherwise a clock (recent or from the list), as the iPhone.
+                val mark = when {
+                    item.source == QuickSettings.Source.PINNED -> "📌"
+                    item.name == setups.configInUse -> "✓"
+                    else -> "🕘"
+                }
+                DropdownMenuItem(text = { Text("$mark  ${item.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("quick-$i"),
+                    onClick = {
+                        open = false
+                        // Names the user typed are never logged: position in the library and why it is offered.
+                        DiagnosticsLog.info("setups.quick_choice", mapOf("index" to setups.configs.keys.indexOf(item.name), "row" to i,
+                            "why" to item.source.name.lowercase(), "count" to quick.size))
+                        c.loadConfig(item.name)
+                    })
+            }
+            androidx.compose.material3.HorizontalDivider()
+            DropdownMenuItem(text = { Text(stringResource(R.string.quick_all)) }, modifier = Modifier.testTag("quick-all"),
+                onClick = {
+                    open = false
+                    DiagnosticsLog.info("setups.quick_all")
+                    onSetups()
+                })
+        }
+    }
 }
 
 @Composable
@@ -315,6 +373,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 },
             )
             Canvas(Modifier.fillMaxSize()
+                // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
+                .pinchControls(c) { currentUi }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { p ->
@@ -371,9 +431,13 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
             if (s.exposureWarnings && !moreCard && !repeatCard) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
             if (s.loupe) {
+                // A clear frame round the magnified picture and "Loupe 4×" in words, so the loupe cannot be taken for
+                // the whole picture (the operator did on the iPhone, 2026-12-25; the iPhone gets the same fix).
+                Box(Modifier.fillMaxSize().border(3.dp, Yellow).testTag("loupe-frame"))
                 LoupeOverview(ui.frameStats, view, Modifier.align(Alignment.BottomStart).padding(6.dp))
-                Text("4×", color = Yellow, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp))
+                Text(stringResource(R.string.loupe_badge), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Yellow, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp).testTag("loupe-label"))
             }
             // Scope focus helper strip (bar, best mark, hint) over the bottom of the picture; else the loupe's focus
             // number (tap starts the best again).
@@ -403,6 +467,64 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .clickable { c.dismissMessage() }.padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("banner"))
             }
+        }
+    }
+}
+
+/**
+ * Pinch on the live picture (PinchGestures.kt, iPhone 3b23e2b and 470a70e): two fingers zoom, three fingers focus
+ * (spread = farther). Sets the same settings as the Zoom and Focus sliders; a started pinch consumes the fingers so a
+ * tap or a loupe drag does not happen as well. One log line per pinch.
+ */
+private fun Modifier.pinchControls(c: CameraController, ui: () -> CameraUiState): Modifier = pointerInput(Unit) {
+    val tracker = PinchTracker()
+    val session = PinchSession("camera phone")
+    var lastScale = 1.0
+    fun send(out: PinchSession.Out?) {
+        val caps = ui().caps ?: return
+        when (out) {
+            is PinchSession.Out.Zoom -> c.updateSettings { it.copy(zoom = out.value.toFloat()) }
+            is PinchSession.Out.Lens -> c.updateSettings {
+                it.copy(focusMode = FocusMode.MANUAL, focusDiopters = PinchMapping.dioptersFromLens(out.value, caps.minFocusDiopters))
+            }
+            null -> {}
+        }
+    }
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val down = e.changes.filter { it.pressed }.associate { it.id.value to (it.position.x to it.position.y) }
+            val now = android.os.SystemClock.uptimeMillis()
+            when (tracker.update(down)) {
+                PinchTracker.Event.BEGAN -> {
+                    val u = ui()
+                    val caps = u.caps
+                    val kind = tracker.kind ?: PinchMapping.Kind.ZOOM
+                    val why = when {
+                        caps == null -> "no camera yet"
+                        kind == PinchMapping.Kind.FOCUS && u.scopeFocusOn -> "the scope focus assistant holds the lens"
+                        kind == PinchMapping.Kind.FOCUS && !caps.manualFocus -> "this camera has no manual focus"
+                        kind == PinchMapping.Kind.ZOOM && caps.zoomMax <= 1.01f -> "this camera has no zoom"
+                        else -> null
+                    }
+                    val nearest = caps?.minFocusDiopters ?: 0f
+                    val diopters = if (u.settings.focusMode == FocusMode.MANUAL) u.settings.focusDiopters
+                        else (u.readout.focusDiopters ?: u.settings.focusDiopters)
+                    session.begin(kind, tracker.segment, u.settings.zoom.toDouble(), (caps?.zoomMax ?: 1f).toDouble(),
+                        PinchMapping.lensFromDiopters(diopters, nearest), why)
+                    DiagnosticsLog.info("touch.pinch_began", mapOf("kind" to kind.name.lowercase(), "fingers" to down.size,
+                        "phone" to "camera phone", "note" to "other touches on the picture cancelled"))
+                    lastScale = tracker.scale
+                    send(session.apply(lastScale, now, final = false))
+                }
+                PinchTracker.Event.CHANGED -> { lastScale = tracker.scale; send(session.apply(lastScale, now, final = false)) }
+                PinchTracker.Event.ENDED -> {
+                    send(session.apply(lastScale, now, final = true))
+                    session.finish()?.let { (event, details) -> DiagnosticsLog.info(event, details) }
+                }
+                PinchTracker.Event.NONE -> {}
+            }
+            if (tracker.active) e.changes.forEach { it.consume() }
         }
     }
 }
@@ -960,26 +1082,39 @@ private fun PictureNotesView(n: PictureNoteState) {
 @Composable
 private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController) {
     val s = ui.settings
-    // Scope focus helper running: the phone's own focus controls give way to Done, Sound and Haptic (as the iPhone).
+    // Scope focus assistant running: the phone's own focus controls give way to Done, Sound and Vibrate, each a button
+    // carrying its own name and symbol, lit when on (iPhone ddcb3ca: the switches' labels sat apart from them).
     if (ui.scopeFocusOn) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SmallButton(stringResource(R.string.done), "scope-focus-done") { c.stopScopeFocus("Done") }
             Spacer(Modifier.width(6.dp))
-            Toggle(stringResource(R.string.sound), ui.focusSound, "focus-sound") { c.setFocusSound(!ui.focusSound) }
+            Toggle((if (ui.focusSound) "🔊 " else "🔇 ") + stringResource(R.string.sound), ui.focusSound, "focus-sound") { c.setFocusSound(!ui.focusSound) }
             Spacer(Modifier.width(6.dp))
-            Toggle(stringResource(R.string.haptic), ui.focusHaptic, "focus-haptic") { c.setFocusHaptic(!ui.focusHaptic) }
+            Toggle((if (ui.focusHaptic) "📳 " else "📴 ") + stringResource(R.string.haptic), ui.focusHaptic, "focus-haptic") { c.setFocusHaptic(!ui.focusHaptic) }
         }
         Note(stringResource(R.string.hint_starting))
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Focus mode in the button row, as the iPhone's (5bee8c0): Auto | Manual, then − + ∞ in Manual or AF centre and
+    // All auto in Auto. Scrolls sideways when a narrow phone in Czech cannot fit every button.
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
         Choice(autoManual(caps.manualFocus), if (s.focusMode == FocusMode.AUTO) 0 else 1, "focus") { i ->
+            // Manual holds the lens where it is now (no jump); the slider, − + ∞ and a three-finger pinch then move it.
+            DiagnosticsLog.info("focus.mode", mapOf("mode" to if (i == 0) "auto" else "manual", "from" to "focus tab"))
             c.updateSettings { it.copy(focusMode = if (i == 0) FocusMode.AUTO else FocusMode.MANUAL,
                 focusDiopters = if (i == 1) (ui.readout.focusDiopters ?: it.focusDiopters) else it.focusDiopters) }
         }
         Spacer(Modifier.width(8.dp))
-        SmallButton(stringResource(R.string.af_centre), "af-centre") { c.afCentre() }
-        SmallButton(stringResource(R.string.all_auto), "all-auto") { c.allAuto() }
+        if (s.focusMode == FocusMode.MANUAL && caps.manualFocus) {
+            // A very small step: 1/400 of the focus range, about the depth of field through a scope.
+            val step = caps.minFocusDiopters / 400f
+            SmallButton("−", "focus-minus") { c.nudgeFocus(step) }   // − = nearer (more diopters)
+            SmallButton("+", "focus-plus") { c.nudgeFocus(-step) }   // + = further
+            SmallButton("∞", "focus-inf") { c.nudgeFocus(null, infinity = true) }
+        } else {
+            SmallButton(stringResource(R.string.af_centre), "af-centre") { c.afCentre() }
+            SmallButton(stringResource(R.string.all_auto), "all-auto") { c.allAuto() }
+        }
     }
     if (s.focusMode == FocusMode.MANUAL) {
         // Square-root scale: fine steps near infinity, where a scope is focused.
@@ -990,19 +1125,10 @@ private fun FocusPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController)
     } else {
         Note(stringResource(if (ui.afLocked) R.string.focus_locked_note else R.string.focus_tap_note))
     }
-    // Scrolls sideways when a narrow phone in Czech cannot fit every button.
+    // The scope focus assistant (named in full, iPhone ddcb3ca) and peaking in one row.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-        if (caps.manualFocus) {
-            // A very small step: 1/400 of the focus range, about the depth of field through a scope.
-            val step = caps.minFocusDiopters / 400f
-            SmallButton("−", "focus-minus") { c.nudgeFocus(step) }   // − = nearer (more diopters)
-            SmallButton("+", "focus-plus") { c.nudgeFocus(-step) }   // + = further
-            SmallButton("∞", "focus-inf") { c.nudgeFocus(null, infinity = true) }
-            Spacer(Modifier.width(6.dp))
-        }
-        Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
-        Spacer(Modifier.width(6.dp))
         SmallButton(stringResource(R.string.scope_focus), "scope-focus") { c.startScopeFocus() }
+        Toggle(stringResource(R.string.peaking), s.peaking, "peaking") { c.updateSettings { it.copy(peaking = !it.peaking) } }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.tap), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
@@ -1025,8 +1151,18 @@ private fun ExposurePanel(ui: CameraUiState, caps: CameraCaps, c: CameraControll
         }
         if (s.exposureMode == ExposureMode.AUTO) {
             Spacer(Modifier.width(8.dp))
-            if (caps.aeLock) SmallButton(stringResource(if (ui.aeLocked) R.string.unlock_ae else R.string.lock_ae), "ae-lock") { c.setAeLock(!ui.aeLocked) }
             if (caps.evMax > caps.evMin) SmallButton(stringResource(R.string.ev_zero), "ev-zero") { c.updateSettings { it.copy(evIndex = 0) } }
+            // AE lock shaped like EV 0 beside it: the lock symbol and "AE" in one text (iPhone 447a847; the words do not
+            // fit this row at 320 dp). Lit yellow while locked, so it shows in night mode too (iPhone 74bd388).
+            if (caps.aeLock) {
+                val desc = stringResource(if (ui.aeLocked) R.string.unlock_ae else R.string.lock_ae)
+                Text((if (ui.aeLocked) "🔒" else "🔓") + " AE", color = if (ui.aeLocked) Color.Black else Color.White, fontSize = 13.sp,
+                    textAlign = TextAlign.Center, maxLines = 1,
+                    modifier = Modifier.padding(end = 6.dp).border(1.dp, Dim, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                        .background(if (ui.aeLocked) Yellow else Color.Transparent)
+                        .semantics { contentDescription = desc }
+                        .clickable { c.setAeLock(!ui.aeLocked) }.padding(horizontal = 10.dp, vertical = 4.dp).testTag("ae-lock"))
+            }
         }
     }
     if (s.exposureMode == ExposureMode.MANUAL) {
@@ -1131,8 +1267,7 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
             if (s.fullScreen) {
                 FullScreenIcon(enter = false, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = false) } }
                     .padding(8.dp).testTag("leave-fullscreen"))
-                Icon(Icons.Default.Search, stringResource(R.string.loupe), tint = if (s.loupe) Yellow else Color.White,
-                    modifier = Modifier.clickable { c.updateSettings { it.copy(loupe = !it.loupe) } }.padding(8.dp).testTag("loupe-fs"))
+                LoupeIcon(s.loupe, "loupe-fs") { c.updateSettings { it.copy(loupe = !it.loupe) } }
             } else if (ui.afLocked || ui.aeLocked) {
                 Text(stringResource(R.string.unlock), color = Yellow, fontSize = 14.sp,
                     modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))

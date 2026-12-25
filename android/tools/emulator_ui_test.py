@@ -10,7 +10,9 @@
 #              "?" buttons, the Review module (flag, reject, 100 %, edit-save-revert, compare), video XMP, and the
 #              browser remote (sheet, pairing over adb forward, round-2 commands), shutter delay (shot.timing
 #              after a Single shot, with the timer off and after Steady), and Fit to eyepiece (button, finder running,
-#              no-ring result logged, remote fitZoomToEyepiece, Czech label). Screenshots go to --out.
+#              no-ring result logged, remote fitZoomToEyepiece, Czech label), and the iPhone feat/photonaming screens
+#              (screens_parity_checks: Settings quick choice and pins, night-mode message on loading, Focus mode row
+#              and MF badge, Scope focus assistant, AE lock beside EV 0, loupe frame and label). Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
@@ -348,7 +350,7 @@ def run(d):
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(1.0)
 
     # Setups: save a configuration, change a setting (dot), load it back (cleared), photo caption, no names in the log.
-    d.tap("setups-open"); time.sleep(0.8)
+    open_setups(d)
     d.check("Setups opens with the Action preset", d.find("setups") and d.has_text("Action"))
     d.check("Setups has the night configurations", d.has_text("Moon") and d.has_text("Planets"))
     d.tap("config-new"); time.sleep(0.6); d.tap("name-field"); d.shell("input text TestConfigA"); d.tap("name-ok"); time.sleep(0.5)
@@ -415,6 +417,7 @@ def run(d):
     d.check("restart: Steady and warnings kept", d.find("histogram") is not None and d.has_text("Steady"))
 
     parity_checks(d)
+    screens_parity_checks(d)
     review_checks(d)
     video_xmp_checks(d)
     remote_checks(d)
@@ -613,7 +616,7 @@ def parity_checks(d):
     d.tap("log-close"); time.sleep(0.5)
 
     # "?" in Setups and on the Remote sheet.
-    d.tap("setups-open"); time.sleep(0.8)
+    open_setups(d)
     help_check(d, "help-setups", "p-sestavy", "Setups")
     close_setups(d)
     d.tap("menu"); d.tap("menu-remote"); time.sleep(0.8)
@@ -876,6 +879,76 @@ def scroll_to(d, tag, tries=6):
     return bool(visible())
 
 
+def open_setups(d):
+    """The Settings button (called Setups until 2026-12-25; tags keep "setups"): with configurations saved it shows the
+    quick choice first, whose All settings… opens the Settings screen."""
+    d.tap("setups-open"); time.sleep(0.6)
+    if d.find("quick-all"):
+        d.tap("quick-all"); time.sleep(0.8)
+
+
+def screens_parity_checks(d):
+    """iPhone feat/photonaming screens (Android 2026-12-25): Settings name and quick choice with pins, loading a
+    configuration says when night mode changes, Focus mode in the button row with the MF badge, the scope focus
+    assistant named in full, AE lock beside EV 0, loupe frame and "Loupe 4×" label (also in night mode). Pinch with two
+    or three fingers cannot be driven by adb's one-finger input: PinchMappingTest covers it; try it by hand."""
+    d.tap("setups-open"); time.sleep(0.6)
+    d.check("Settings button shows the quick choice (five at most) and All settings…",
+            d.find("quick-0") and d.find("quick-all") and not d.find("quick-5"))
+    d.screenshot("40-quick-choice")
+    d.tap("quick-all"); time.sleep(0.8)
+    d.check("the screen is called Settings", d.find("setups") and d.has_text("Settings"))
+    s = d.last_seq(); d.tap("config-pin-2")
+    pin = d.wait_event("setups.pin", 5, lambda x: x.get("on") is True and x.get("index") == 2, s)
+    d.check("pin logged with positions only", pin, json.dumps(pin.get("details")) if pin else "")
+    # Stars (index 3) turns night mode on: the message and the log say so.
+    s = d.last_seq(); d.tap("config-3")
+    night = d.wait_event("setups.load_config", 5, lambda x: x.get("index") == 3, s)
+    d.check("loading Stars says night mode turned on", night and night["details"].get("nightMode") == "turned on",
+            json.dumps(night.get("details")) if night else "")
+    close_setups(d)
+    d.check("the Settings button shows the configuration in use", d.has_text("Stars"))
+    d.tap("setups-open"); time.sleep(0.6)
+    first = (d.find("quick-0") or {}).get("text", "")
+    d.check("the pinned configuration leads the quick choice", "Planets" in first, first)
+    s = d.last_seq(); d.tap("quick-0")
+    q = d.wait_event("setups.quick_choice", 5, lambda x: x.get("why") == "pinned" and x.get("index") == 2, s)
+    off = d.wait_event("setups.load_config", 5, lambda x: x.get("index") == 2, s)
+    d.check("a quick choice loads it; night mode off is said", q and off and off["details"].get("nightMode") == "turned off",
+            json.dumps(off.get("details")) if off else "")
+    open_setups(d); s = d.last_seq(); d.tap("config-pin-2")
+    d.check("unpinned again", d.wait_event("setups.pin", 5, lambda x: x.get("on") is False, s))
+    close_setups(d)
+    # Planets left Lucky mode and manual exposure on: back to Single and auto exposure for the checks after this.
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("tab-Exposure"); d.tap("exposure-0"); time.sleep(0.3)
+    # Focus tab: Auto | Manual in the button row, MF badge while manual, assistant named in full.
+    d.tap("tab-Focus"); time.sleep(0.3)
+    d.check("scope focus assistant named in full", (d.find("scope-focus") or {}).get("text") == "Scope focus assistant")
+    d.check("AF badge in Auto", (d.find("ind-AF") or {}).get("text") == "AF")
+    if d.find("focus-1"):
+        d.tap("focus-1"); time.sleep(0.5)
+        d.check("Manual: MF badge, − + ∞ in the row, AF centre gone",
+                (d.find("ind-AF") or {}).get("text") == "MF" and d.find("focus-minus") and not d.find("af-centre"))
+        d.screenshot("41-focus-manual")
+        d.tap("focus-0"); time.sleep(0.5)
+        d.check("Auto: AF badge and AF centre back", (d.find("ind-AF") or {}).get("text") == "AF" and d.find("af-centre"))
+    # Exposure tab: AE lock shaped like EV 0, right beside it.
+    d.tap("tab-Exposure"); time.sleep(0.3)
+    ev, ae = d.find("ev-zero"), d.find("ae-lock")
+    d.check("AE lock beside EV 0", ev and ae and "AE" in ae.get("text", "") and ae["bounds"][0] > ev["bounds"][0]
+            and abs(ae["bounds"][1] - ev["bounds"][1]) < 20, f"{ev} {ae}")
+    s = d.last_seq(); d.tap("ae-lock")
+    d.check("AE lock locks", d.wait_event("exposure.lock", 3, lambda x: x.get("locked") is True, s))
+    d.tap("ae-lock"); time.sleep(0.3)
+    # Loupe: frame and label, in night mode too.
+    d.tap("menu"); d.tap("menu-night"); time.sleep(0.4)
+    d.tap("loupe"); time.sleep(1.0)
+    d.check("loupe has a frame and says Loupe 4×", d.find("loupe-frame") and (d.find("loupe-label") or {}).get("text") == "Loupe 4×")
+    d.screenshot("42-night-loupe")
+    d.tap("loupe"); d.tap("menu"); d.tap("menu-night"); time.sleep(0.4)
+    d.tap("tab-Focus")
+
+
 def close_setups(d, tries=8):
     """Scrolls the Setups sheet back to the top (its Done scrolls away with a long list) and taps Done."""
     for _ in range(tries):
@@ -898,7 +971,7 @@ def latest_photo_exif(d, name):
 def location_checks(d):
     """Record location and direction: the real permission question, a fix, GPS in the photo, then revoked."""
     d.adb("emu", "geo", "fix", str(TEST_LON), str(TEST_LAT), str(TEST_ALT))
-    d.tap("setups-open"); time.sleep(0.8)
+    open_setups(d)
     d.check("Location switch in Setups", scroll_to(d, "record-location"))
     d.screenshot("16-location-off")
     s = d.last_seq(); d.tap("record-location"); time.sleep(1.5)
@@ -949,7 +1022,7 @@ def location_checks(d):
     d.check("revoked: photo saved without position", saved and "location: not allowed" in text, text)
     exif = latest_photo_exif(d, "location-revoked.jpg") if saved else {}
     d.check("revoked: no GPS position in the file", saved and exif.get("GPSLatitude") is None)
-    d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "location-status")
+    open_setups(d); scroll_to(d, "location-status")
     d.check("revoked: status says not allowed, with a settings button", d.has_text("Location not allowed") and d.find("location-settings"))
     d.screenshot("18-location-denied")
     s = d.last_seq(); d.tap("record-location"); d.wait_event("setups.record_location", 5, after_seq=s)
@@ -1137,7 +1210,7 @@ def angle_diff(a, b):
 def aim_checks(d, camera_bearing, camera_elevation):
     """Scope-aim calibration, phone held still: on a landmark (bearing 120°, 5° up), then level (tilt only), then cleared."""
     def calibrate(bearing, elevation):
-        d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "aim-calibrate")
+        open_setups(d); scroll_to(d, "aim-calibrate")
         s = d.last_seq(); d.tap("aim-calibrate"); time.sleep(0.6)
         set_field(d, "aim-bearing", bearing); set_field(d, "aim-elevation", elevation)
         d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.3)   # keyboard away
@@ -1174,7 +1247,7 @@ def aim_checks(d, camera_bearing, camera_elevation):
             and camera_bearing is not None and angle_diff(x.get("GPSImgDirection", 999), camera_bearing) < 2.0,
             f"elevation {x.get('AimElevationDeg')} (camera {camera_elevation}) direction {x.get('GPSImgDirection')} (camera {camera_bearing})")
 
-    d.tap("setups-open"); time.sleep(0.8); scroll_to(d, "aim-clear"); d.tap("aim-clear"); time.sleep(0.4)
+    open_setups(d); scroll_to(d, "aim-clear"); d.tap("aim-clear"); time.sleep(0.4)
     d.check("cleared: back to the phone camera", d.has_text("Scope aim not calibrated"))
     close_setups(d)
 

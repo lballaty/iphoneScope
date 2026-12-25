@@ -182,7 +182,7 @@
     <string name="repeat_no_video">Opakování není v režimu Video k dispozici</string>
     <string name="timelapse_making">Vytváří se časosběr z %1$d fotek…</string>
     <string name="timelapse_saved">Časosběr uložen</string>
-    <string name="scope_focus">Ostření dalekohledu</string>
+    <string name="scope_focus">Asistent ostření</string>
     <string name="sound">Zvuk</string>
     <string name="haptic">Vibrace</string>
     <string name="focus_waiting">Čeká se na údaje z kamery</string>
@@ -215,7 +215,17 @@
 
     <string name="profile_in_use">Profil kamery: %1$s</string>
 
-    <string name="setups">Sestavy</string>
+    <string name="setups">Nastavení</string>
+    <string name="quick_all">Všechna nastavení…</string>
+    <string name="quick_hint">Ukáže připnutá a nedávná nastavení</string>
+    <string name="config_loaded">Konfigurace „%1$s“ načtena</string>
+    <string name="config_loaded_night_on">Konfigurace „%1$s“ načtena – noční režim zapnut (vypnete v nabídce ⋯)</string>
+    <string name="config_loaded_night_off">Konfigurace „%1$s“ načtena – noční režim vypnut</string>
+    <string name="pin_full">Připnout lze nejvýše 5. Nejdřív jednu odepněte.</string>
+    <string name="pin_to_quick">Připnout %1$s do rychlé volby</string>
+    <string name="unpin_from_quick">Odepnout %1$s z rychlé volby</string>
+    <string name="configs_note">Klepnutím konfiguraci načtete. Pozdější změna nastavení konfiguraci nezmění. Připněte až 5 do rychlé volby tlačítka Nastavení; zbytek doplní naposledy použité.</string>
+    <string name="loupe_badge">Lupa 4×</string>
     <string name="in_use">Používá se</string>
     <string name="framings">Sestavy</string>
     <string name="configurations">Konfigurace</string>
