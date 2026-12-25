@@ -1,7 +1,7 @@
 # justScope Android: parity with the iPhone app
 
 **File:** android/PARITY.md
-**Description:** Every user-facing feature of the iPhone app's camera phone (reference: branch `release/build6`), whether the Android app has it, and for anything not there or not identical: why. Kept current with every Android change.
+**Description:** Every user-facing feature of the iPhone app's camera phone (reference: branch `release/build6`; section 0: what `feat/photonaming` added after it), whether the Android app has it, and for anything not there or not identical: why. Kept current with every Android change.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
 **Last Updated:** 2026-12-25
@@ -12,6 +12,23 @@ Operator rule (2026-12-24): *as much parity as we can with the current iPhone bu
 Status words: **Same** (works as on the iPhone), **Differs** (built, works differently, with the reason), **Not possible** (with the reason), **Out of scope** (not part of the camera phone), **Not needed now** (operator decision).
 
 As of version 0.2.0-android (2026-12-25) every camera-phone feature of `release/build6` is built and wired on Android; what remains are the differences listed below, each with its reason.
+
+## 0. iPhone changes after Build 6, not yet on Android
+
+The iPhone branch `feat/photonaming` (`3d966a3`, 42 changes after `release/build6`, 2026-12-17 to 12-20) is the likely next iPhone TestFlight build. Found 2026-12-25 through Publishing's question; none of it is on Android yet. Status **Missing** until built (operator rule: add it, or say why not).
+
+| iPhone (feat/photonaming) | Android | Status |
+|---|---|---|
+| **Eyepiece ring**: the dark ring is found in the live picture; **Fit to eyepiece** zooms to the round image; metering and exposure warnings use the picture inside the ring only | not built | **Missing**: largest item; the ring finder runs on the live frames Android already analyses, so it ports like Lucky/peaking (estimate 2–3 days with tests) |
+| Field power saver (direct and remote capture) | not built | **Missing** |
+| "Setups" called **Settings** on screen; Settings button with a quick choice of five (pinned first, then recent), pins | still "Setups" / "Sestavy", no quick choice | **Missing** |
+| Focus tab: **Auto / Manual** focus-mode switch, MF badge; scope focus assistant named in full; Sound and Vibrate as labelled buttons | Android has auto/manual focus but not this layout or the helper's sound/vibrate buttons | **Missing** |
+| **Pinch** on the live picture: two fingers zoom, three fingers focus (camera phone and remote) | not built | **Missing** |
+| Exposure tab: AE lock button beside EV 0 | separate | **Missing** (layout) |
+| **Photo names, session name, albums** | Android names photos by date/time, album = folder | **Missing** |
+| Send diagnostics asks for an optional note first | not built | **Missing** |
+| About: release history and exact build revision | version only | **Missing** |
+| Night mode: loupe, peaking, AE lock visible; controls show red; loading a configuration says when night mode changes | partly | **Missing** (check) |
 
 ## 1. Settings and ready-made configurations
 
