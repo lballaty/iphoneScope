@@ -20,6 +20,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): loupe drag and double tap on the loupe view; a heat-disabled Live view chip is a FAIL
 //               with that reason
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): Steady passes when the shot is taken at once (capture counts); the Live view chip
+//               disabled while the camera phone reports serious/critical heat is the by-design PASS
 //
 
 import XCTest
@@ -261,9 +264,12 @@ enum Sweeps {
     static func timerAndShutter(_ u: UserSimulation) {
         for (label, name) in [("2s", "2 s timer"), ("Steady", "Steady")] {
             var sawWaiting = false
+            // Captures ended on this phone before and after the tap (hidden readout, local.capturesEnded; camera role).
+            var endedBefore = -1, endedAfter = -1
             u.step("shutter with \(name)", settle: 0.5) {
                 u.segment(label, in: "5s")
                 u.pause(0.4)
+                endedBefore = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
                 u.tap("Shutter")
                 for _ in 0..<15 {
                     let s = u.state()
@@ -271,9 +277,26 @@ enum Sweeps {
                     u.pause(0.1)
                 }
                 for _ in 0..<100 where u.state()["shown.busy"] == "true" { u.pause(0.2) }
+                for _ in 0..<15 {
+                    endedAfter = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
+                    if endedBefore >= 0, endedAfter > endedBefore { break }
+                    u.pause(0.2)
+                }
             } expect: { s in
-                [Check(what: "countdown or Steady shown", expected: "true", actual: "\(sawWaiting)", ok: sawWaiting),
-                 same("camera finished", "false", s, "cam.busy")]
+                // Steady shoots at once when the phone is still (about 180 ms on the iPhone 12, build 7 device run
+                // 2026-12-25): its wait may be too short to see, so a shot taken counts. The timer must be seen. On
+                // the remote the counts are the remote's own (no capture there): the wait must be seen.
+                let counted = u.role == .camera && endedBefore >= 0
+                let shot = counted && endedAfter == endedBefore + 1
+                var checks = [Check(what: name == "Steady" && counted ? "Steady wait shown or the shot taken at once" : "countdown or Steady shown",
+                                    expected: "true", actual: "waiting seen \(sawWaiting), shot \(shot)",
+                                    ok: sawWaiting || (name == "Steady" && shot)),
+                              same("camera finished", "false", s, "cam.busy")]
+                if counted {
+                    checks.append(Check(what: "one shot taken", expected: "\(endedBefore + 1) captures ended",
+                                        actual: "\(endedAfter) captures ended", ok: shot))
+                }
+                return checks
             }
         }
         u.segment("Off", in: "5s")
@@ -298,7 +321,13 @@ enum Sweeps {
             // The app pauses the enhanced view while the camera phone is hot and disables the chip (build 7 device run
             // 2026-12-25 14:01: "thermal state: serious", "Enhanced view off, paused, phone hot"): the chip cannot be
             // tested then. Still a FAIL, with that reason, not a pass.
-            u.report("Live view chip", ok: false, "chip disabled (“\(chip.label)”): the camera phone was too hot, so its toggle was not tested")
+            // By design while the camera phone is serious or critical (lead decision 2026-12-25): a PASS only when this
+            // phone's own readout says so; disabled at any other heat is a FAIL.
+            let heat = u.state()["local.thermal"] ?? "unknown"
+            let hot = u.role == .camera && (heat == "serious" || heat == "critical")
+            u.report("Live view chip", ok: hot, hot
+                     ? "chip disabled by design (“\(chip.label)”), camera phone thermal \(heat): toggle not available while hot"
+                     : "chip disabled (“\(chip.label)”) while thermal is \(heat): not the by-design hot pause")
         } else {
             u.step("Live view chip") { u.tap("enhancedButton") } expect: { s in [same("enhanced", enhanced == "true" ? "false" : "true", s, "cam.enhanced")] }
             u.step("Live view chip back") { u.tap("enhancedButton") } expect: { s in [same("enhanced", enhanced, s, "cam.enhanced")] }

@@ -23,6 +23,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): cameraScreenDark can be put back (UI tests start with the screen on); on iPad the
 //               strip sits at the bottom left, placed again after a rotation
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): the strip's readout carries local.capturesStarted/Ended and local.thermal
 //
 
 import SwiftUI
@@ -157,6 +159,13 @@ struct UITestBridge: View {
         if let readback { parts.append(UITestSupport.keyValues(readback)) }
         if let shown { parts.append(UITestSupport.keyValues(shown, prefix: "shown.")) }
         if !extra.isEmpty { parts.append(extra) }
+        // This phone's own capture counts (meaningful on the camera phone): UC32 "shutter with Steady".
+        parts.append("local.capturesStarted=\(CaptureDiagnostics.capturesStarted);local.capturesEnded=\(CaptureDiagnostics.capturesEnded)")
+        // This phone's heat as the app sees it (simulated heat included): the Live view chip is disabled by design while
+        // the camera phone is serious or critical (UC37).
+        let heat = CaptureDiagnostics.fakeThermal ?? ProcessInfo.processInfo.thermalState
+        let heatName = [.nominal: "nominal", .fair: "fair", .serious: "serious", .critical: "critical"][heat] ?? "unknown"
+        parts.append("local.thermal=\(heatName)")
         return parts.joined(separator: ";")
     }
 

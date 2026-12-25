@@ -35,6 +35,7 @@
 //                --source Documents/Diagnostics --destination <dir>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): captures started/ended counts (UI tests' readout)
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): -diagRepeatTrails YES
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
@@ -270,6 +271,13 @@ enum CaptureDiagnostics {
 
     static var currentCapture: String? { savingCapture ?? current.withLock { $0.id } }
 
+    /// Captures ended in this launch (any outcome). With `capturesStarted`, in the UI tests' hidden readout
+    /// ("local.capturesStarted/Ended"): Steady shoots at once when the phone is still (about 180 ms on the iPhone 12,
+    /// build 7 device run 2026-12-25), too short for a test to see the wait, so the test checks the shot was taken.
+    private static let endedCount = OSAllocatedUnfairLock<Int>(initialState: 0)
+    static var capturesStarted: Int { current.withLock { $0.count } }
+    static var capturesEnded: Int { endedCount.withLock { $0 } }
+
     /// Starts a capture: a new ID ("burst-3": kind and number in this session) becomes current.
     @discardableResult
     static func beginCapture(_ kind: String, detail: String = "",
@@ -288,6 +296,7 @@ enum CaptureDiagnostics {
     static func endCapture(_ id: String, outcome: String, level: DiagLevel = .info,
                            file: String = #fileID, line: Int = #line) {
         mark("capture end: \(outcome)", level: level, capture: id, file: file, line: line)
+        endedCount.withLock { $0 += 1 }
         current.withLock { if $0.id == id { $0.id = nil } }
     }
 
