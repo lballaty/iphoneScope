@@ -1382,7 +1382,8 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
-                val stamp = PhotoSaver.fileName().removeSuffix(".jpg")
+                // Named like every other photo (PhotoNaming, iPhone pattern), with "_remote" for the frame seen.
+                val stamp = PhotoNaming.next(context, ui.settings.shootMode)
                 val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
                 val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_remote.jpg")
                 recordSetup(uri, ui.settings.shootMode, g)
