@@ -1122,10 +1122,13 @@ def screens_parity_checks(d):
     close_setups(d)
     d.check("the Settings button shows the configuration in use", d.has_text("Stars"))
     d.tap("setups-open"); time.sleep(0.6)
-    first = (d.find("quick-0") or {}).get("text", "")
-    d.check("the pinned configuration leads the quick choice", "Planets" in first, first)
+    # The menu row's name is in a child node of the tagged row (uiautomator gives the row itself no text): the pinned
+    # one is checked on screen by its words and in the log by its row.
+    d.check("the pinned configuration is in the quick choice with its pin", d.has_text("📌  Planets"))
     s = d.last_seq(); d.tap("quick-0")
     q = d.wait_event("setups.quick_choice", 5, lambda x: x.get("why") == "pinned" and x.get("index") == 2, s)
+    d.check("the pinned configuration leads the quick choice (row 0)", q and q["details"].get("row") == 0,
+            json.dumps(q.get("details")) if q else "")
     off = d.wait_event("setups.load_config", 5, lambda x: x.get("index") == 2, s)
     d.check("a quick choice loads it; night mode off is said", q and off and off["details"].get("nightMode") == "turned off",
             json.dumps(off.get("details")) if off else "")
@@ -1148,11 +1151,17 @@ def screens_parity_checks(d):
     # Exposure tab: AE lock shaped like EV 0, right beside it.
     d.tap("tab-Exposure"); time.sleep(0.3)
     ev, ae = d.find("ev-zero"), d.find("ae-lock")
-    d.check("AE lock beside EV 0", ev and ae and "AE" in ae.get("text", "") and ae["bounds"][0] > ev["bounds"][0]
-            and abs(ae["bounds"][1] - ev["bounds"][1]) < 20, f"{ev} {ae}")
-    s = d.last_seq(); d.tap("ae-lock")
-    d.check("AE lock locks", d.wait_event("exposure.lock", 3, lambda x: x.get("locked") is True, s))
-    d.tap("ae-lock"); time.sleep(0.3)
+    # The emulator's camera has no AE lock (camera.open aeLock=false): controls a camera lacks are not shown.
+    opened = [e for e in d.events() if e.get("event") == "camera.open"]
+    can_lock = bool(opened) and opened[-1]["details"].get("aeLock") is True
+    if can_lock:
+        d.check("AE lock beside EV 0", ev and ae and "AE" in ae.get("text", "") and ae["bounds"][0] > ev["bounds"][0]
+                and abs(ae["bounds"][1] - ev["bounds"][1]) < 20, f"{ev} {ae}")
+        s = d.last_seq(); d.tap("ae-lock")
+        d.check("AE lock locks", d.wait_event("exposure.lock", 3, lambda x: x.get("locked") is True, s))
+        d.tap("ae-lock"); time.sleep(0.3)
+    else:
+        d.check("no AE lock on a camera without one; EV 0 shown", ev and not ae, f"{ev} {ae}")
     # Loupe: frame and label, in night mode too.
     d.tap("menu"); d.tap("menu-night"); time.sleep(0.4)
     d.tap("loupe"); time.sleep(1.0)
