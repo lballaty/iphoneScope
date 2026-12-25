@@ -3,6 +3,7 @@
 //              (AGSL) applied to the camera view, so what you see while aiming matches the saved photo.
 //              Needs Android 13 (API 33); on older phones the live view stays Original and photos are still
 //              adjusted. Keep the maths here identical to PictureAdjust.tone / apply.
+//              Also Bright view (iPhone BrightView.swift): +1..+4 stops in linear light on the live picture only.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -24,6 +25,7 @@ object AdjustShader {
         uniform float amount;
         uniform float threshold;
         uniform float2 texel;
+        uniform float boost;
 
         half3 tone(half3 c) {
             float3 v = float3(c);
@@ -54,6 +56,11 @@ object AdjustShader {
                 half3 dd = sign(d) * max(abs(d) - half(threshold), half3(0.0));
                 v = clamp(v + half(amount) * dd, 0.0, 1.0);
             }
+            if (boost > 1.0) {
+                // Bright view: more light in linear light (+1 stop doubles it), as the iPhone's exposure filter.
+                float3 lin = pow(float3(v), float3(2.2));
+                v = half3(clamp(pow(clamp(lin * boost, 0.0, 1.0), float3(1.0 / 2.2)), 0.0, 1.0));
+            }
             return half4(v, c.a);
         }
     """
@@ -62,12 +69,16 @@ object AdjustShader {
 
     /**
      * Applies (or with null, removes) the Enhanced view on [view]. [texel] is the size of one camera pixel in
-     * view pixels, so Detail sharpens at the photo's scale.
+     * view pixels, so Detail sharpens at the photo's scale. [brightStops]: Bright view, 0..4 stops more light on the
+     * screen only (photos never pass through here).
      */
-    fun apply(view: View, a: Adjustments?, darkLevel: Float, texel: Float) {
+    fun apply(view: View, adjust: Adjustments?, darkLevel: Float, texel: Float, brightStops: Int = 0) {
         if (!supported) return
-        if (a == null || a.isNeutral) { view.setRenderEffect(null); return }
+        val stops = brightStops.coerceIn(0, CameraSettings.BRIGHT_MAX)
+        if ((adjust == null || adjust.isNeutral) && stops == 0) { view.setRenderEffect(null); return }
+        val a = if (adjust == null || adjust.isNeutral) Adjustments() else adjust
         val s = RuntimeShader(SRC)
+        s.setFloatUniform("boost", (1 shl stops).toFloat())
         s.setFloatUniform("hazeOffset", PictureAdjust.hazeOffset(a, darkLevel))
         s.setFloatUniform("hazeSat", 1f + 0.1f * a.haze)
         s.setFloatUniform("shadows", a.shadows / 10f)

@@ -66,8 +66,9 @@ object Manual {
     const val REVIEW = "p-kontrola"
     const val WARNINGS = "ref-upozorneni"
     const val DIAGNOSTICS = "p-problem"
+    const val REMOTE = "p-pocitac"
     val ALL = listOf(FIRST_PHOTO, FOCUS, EXPOSURE, COLOUR, ZOOM, SHOOT, REPEAT, TRIGGER, LUCKY, STARS, SCOPE_FOCUS,
-        SETUPS, LOCATION, REVIEW, WARNINGS, DIAGNOSTICS)
+        SETUPS, LOCATION, REVIEW, WARNINGS, DIAGNOSTICS, REMOTE)
 }
 
 @SuppressLint("SetJavaScriptEnabled")

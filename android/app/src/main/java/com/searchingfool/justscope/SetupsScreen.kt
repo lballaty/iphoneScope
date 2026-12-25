@@ -94,7 +94,7 @@ private sealed class SetupDialog {
 }
 
 @Composable
-fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
+fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: () -> Unit) {
     val m by c.setups.collectAsStateWithLifecycle()
     val ui by c.state.collectAsStateWithLifecycle()
     val geoStatus by c.geo.status.collectAsStateWithLifecycle()
@@ -116,6 +116,7 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.setups), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
+            HelpButton(Manual.SETUPS, "help-setups", onHelp)
             SheetButton(stringResource(R.string.done), "setups-done", onClose)
         }
 
@@ -133,7 +134,7 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
         if (!changes.isNullOrEmpty()) Text(stringResource(R.string.changed, changeLabels(changes)), color = Orange, fontSize = 13.sp,
             modifier = Modifier.testTag("setups-changed"))
 
-        Section(stringResource(R.string.framings))
+        Section(stringResource(R.string.framings), "help-framings") { onHelp(Manual.SETUPS) }
         m.framings.forEachIndexed { i, f ->
             Column(Modifier.padding(vertical = 3.dp)) {
                 Column(Modifier.fillMaxWidth().clickable { c.useFraming(f.name) }.testTag("framing-$i")) {
@@ -149,7 +150,7 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
         }
         SheetButton(stringResource(R.string.new_framing), "framing-new") { dialog = SetupDialog.EditFraming(null) }
 
-        Section(stringResource(R.string.configurations))
+        Section(stringResource(R.string.configurations), "help-configurations") { onHelp(Manual.SETUPS) }
         m.configs.keys.forEachIndexed { i, name ->
             // Name on its own line (full width, tap to load), its actions below: fits 320 dp in every language.
             Column(Modifier.padding(vertical = 3.dp)) {
@@ -180,7 +181,7 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
         Text(stringResource(R.string.record_note), color = SheetDim, fontSize = 12.sp)
 
         // "Record location and direction" (off by default): turning it on asks for location once.
-        Section(stringResource(R.string.location))
+        Section(stringResource(R.string.location), "help-location") { onHelp(Manual.LOCATION) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.record_location), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
             SheetButton(if (m.recordLocation) "✓" else "–", "record-location") {
@@ -265,8 +266,11 @@ fun SetupsScreen(c: CameraController, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(title, color = SheetDim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+private fun Section(title: String, helpTag: String? = null, onHelp: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)) {
+        Text(title, color = SheetDim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (helpTag != null && onHelp != null) HelpMark(helpTag, onHelp)
+    }
 }
 
 @Composable

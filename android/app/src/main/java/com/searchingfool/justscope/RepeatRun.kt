@@ -37,6 +37,32 @@ data class RepeatPlan(
         val EVERY_CHOICES = listOf(1, 2, 5, 10, 30, 60, 300, 900)
         val BATTERY_CHOICES = listOf(0, 10, 20, 30, 50)
         val FPS_CHOICES = listOf(10, 15, 30)
+        /** The iPhone's ranges (RepeatRun.swift): custom interval, photo count, minutes. */
+        val EVERY_RANGE = 1..3600
+        val COUNT_RANGE = 2..9999
+        val MINUTES_RANGE = 1..600
+
+        /** Custom interval steps, as the iPhone: 1 s below 1 min, 10 s below 10 min, then 1 min. */
+        fun step(seconds: Int, up: Boolean): Int {
+            val size = if (seconds < 60 || (!up && seconds == 60)) 1 else if (seconds < 600 || (!up && seconds == 600)) 10 else 60
+            return (if (up) seconds + size else seconds - size).coerceIn(EVERY_RANGE)
+        }
+
+        /** Photo count steps: 1, or 10 from 100 (iPhone Stepper). */
+        fun countStep(n: Int, up: Boolean): Int = (if (up) n + (if (n >= 100) 10 else 1) else n - (if (n > 100) 10 else 1)).coerceIn(COUNT_RANGE)
+
+        /** Minutes steps: 1, or 10 from 60 (iPhone Stepper). */
+        fun minutesStep(n: Int, up: Boolean): Int = (if (up) n + (if (n >= 60) 10 else 1) else n - (if (n > 60) 10 else 1)).coerceIn(MINUTES_RANGE)
+
+        /** "45 s", "1 min", "2 min 30 s", "1 h 5 min" (iPhone RepeatSettings.duration). */
+        fun durationText(seconds: Int): String {
+            val h = seconds / 3600; val m = (seconds % 3600) / 60; val s = seconds % 60
+            return when {
+                h > 0 -> if (m > 0) "$h h $m min" else "$h h"
+                m > 0 -> if (s > 0) "$m min $s s" else "$m min"
+                else -> "$s s"
+            }
+        }
     }
 }
 

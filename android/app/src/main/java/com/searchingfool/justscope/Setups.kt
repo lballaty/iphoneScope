@@ -42,7 +42,7 @@ data class SetupsModel(
         /** Settings kept per phone, never in a configuration. */
         val PER_PHONE = setOf("grid", "exposureWarnings", "loupe", "loupeX", "loupeY", "fullScreen", "tab", "colourView",
             // As on the iPhone: peaking and screen off belong to the phone, not to a configuration.
-            "peaking", "screenOff")
+            "peaking", "screenOff", "brightView")
 
         fun configOf(s: CameraSettings): Map<String, Any> = s.toMap().filterKeys { it !in PER_PHONE }
 

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_camera_extras.xml
+  Description: Czech strings for the camera screen's iPhone-parity additions (see values/strings_camera_extras.xml).
+               Wording from the iPhone app's Czech (Localizable.xcstrings, release/build6), "iPhone" as "telefon".
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
+  Created: 2026-12-25
+-->
+<resources>
+    <string name="bright_view">Jasný náhled (jen displej)</string>
+    <string name="bright_stops">+%1$d EV</string>
+    <string name="bright_chip">Jas +%1$d</string>
+    <string name="edge_protection">Ochrana hran</string>
+    <string name="note_dark">Obraz velmi tmavý – %1$s</string>
+    <string name="note_dark_ev">EV %1$s</string>
+    <string name="note_dark_manual">ručně %1$s ISO %2$d</string>
+    <string name="note_dark_locked">expozice zamčená</string>
+    <string name="note_long_shutter">Dlouhá závěrka (%1$s) – živý obraz se obnovuje pomalu</string>
+    <string name="note_slow">Živý obraz pomalý (%1$d fps) – telefon je vytížený nebo horký</string>
+    <string name="note_meter">Ruční expozice asi o %1$d EV tmavší, než obraz potřebuje (odhad)</string>
+    <string name="preflight_hot">Telefon je příliš horký – přesto spustit?</string>
+    <string name="preflight_battery">Baterie je téměř vybitá – přesto spustit?</string>
+    <string name="preflight_storage">Téměř žádné úložiště – přesto spustit?</string>
+    <string name="preflight_message">Telefon může zastavit nahrávání nebo neuložit.</string>
+    <string name="start_anyway">Přesto spustit</string>
+    <string name="view_log">Zobrazit protokol</string>
+    <string name="log_loading">Připravuji protokol…</string>
+    <string name="log_unreadable">Protokol nelze přečíst (ref. %1$s)</string>
+    <string name="custom">Vlastní</string>
+    <string name="custom_value">Vlastní: %1$s</string>
+    <string name="photos_count">%1$d fotek</string>
+    <string name="minutes_count">%1$d min</string>
+    <string name="help">Nápověda</string>
+</resources>

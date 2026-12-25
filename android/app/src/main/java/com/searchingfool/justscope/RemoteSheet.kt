@@ -66,7 +66,7 @@ private val SheetDim = Color(0xFF8E8E93)
  * sheet while it is open (RemoteControl.openSheet(), from the ⋯ menu).
  */
 @Composable
-fun RemoteHost(remote: RemoteControl) {
+fun RemoteHost(remote: RemoteControl, onHelp: (String) -> Unit = {}) {
     val open by remote.sheetOpen.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, remote) {
@@ -83,11 +83,11 @@ fun RemoteHost(remote: RemoteControl) {
             remote.setVisible(false, "camera screen closed")
         }
     }
-    if (open) RemoteSheet(remote) { remote.closeSheet() }
+    if (open) RemoteSheet(remote, onHelp) { remote.closeSheet() }
 }
 
 @Composable
-fun RemoteSheet(remote: RemoteControl, onClose: () -> Unit) {
+fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: () -> Unit) {
     val ui by remote.ui.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().background(Color(0xFF111113)).systemBarsPadding().verticalScroll(rememberScrollState())
@@ -95,6 +95,7 @@ fun RemoteSheet(remote: RemoteControl, onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.remote_menu), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f))
+            HelpButton(Manual.REMOTE, "help-remote", onHelp, Modifier.padding(end = 6.dp))
             SheetButton(stringResource(R.string.done), "remote-done", onClose)
         }
         Text(stringResource(R.string.remote_intro), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))

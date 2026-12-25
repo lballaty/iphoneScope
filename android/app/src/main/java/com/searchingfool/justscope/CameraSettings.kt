@@ -91,10 +91,39 @@ data class CameraSettings(
     val luckyTarget: LuckyImaging.Target = LuckyImaging.Target.MOON,
     /** Stack's frame count (Shoot → More…): 12 is the normal Stack, 50–300 a long astro stack (LongStack.FRAME_CHOICES). */
     val stackFrames: Int = 12,
+    /** Edge protection 0..10 (0 = off), in the picture More… card: keeps Detail and the tone curve from drawing halos. */
+    val edgeProtection: Int = 0,
+    /** Bright view: the live picture brightened by 0..4 stops (screen only, never photos); kept between launches. */
+    val brightView: Int = 0,
 ) {
     val repeatPlan get() = RepeatPlan(repeatEvery, repeatShots, repeatMinutes, repeatBattery, repeatTimelapse, repeatFps, repeatTrails).normalised()
     val burst get() = BurstSettings(burstShots, burstKeep).clamped()
-    val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights)
+    val adjustments get() = Adjustments(haze, detail, contrast, shadows, highlights, edgeProtection)
+
+    /**
+     * What in a tab's More… card is not at its usual value (iPhone ControlPanel.hiddenChanges), in English for the
+     * log; the card's button shows a yellow dot while this is not empty.
+     */
+    fun hiddenChanges(tab: String, darkKept: Boolean): List<String> = buildList {
+        val d = CameraSettings()
+        when (tab) {
+            "Shoot" -> {
+                if (raw) add("RAW on")
+                if (!videoStabilization) add("video stabilizing off")
+                if (fastShutter) add("fast shutter on")
+                if (burstShots != d.burstShots || burstKeep != d.burstKeep) add("burst size or keep count changed")
+                if (highSpeedBurst) add("high-speed burst on")
+                if (preCaptureS > 0f) add("pre-capture on")
+                if (stackFrames != d.stackFrames) add("stack frames $stackFrames")
+                if (darkKept) add("dark frames kept")
+                if (luckyTarget != d.luckyTarget) add("Lucky target ${luckyTarget.name}")
+            }
+            // (Manual white balance is on the Colour panel itself on Android, not in its More… card.)
+            "Colour" -> {
+                if (detail != 0 || contrast != 0 || shadows != 0 || highlights != 0 || edgeProtection != 0) add("picture adjustments")
+            }
+        }
+    }
 
     fun toMap(): Map<String, Any> = mapOf(
         "zoom" to zoom,
@@ -149,6 +178,8 @@ data class CameraSettings(
         "screenOff" to screenOff,
         "luckyTarget" to luckyTarget.name,
         "stackFrames" to stackFrames,
+        "edgeProtection" to edgeProtection,
+        "brightView" to brightView,
     )
 
     companion object {
@@ -157,6 +188,10 @@ data class CameraSettings(
         val SLOWEST_CHOICES = listOf(0L, 4_000_000L, 2_000_000L, 1_000_000L)
         val PRE_CAPTURE_CHOICES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
         const val LOUPE_SCALE = 4f
+        /** Bright view's most stops (iPhone BrightView.range 0...4). */
+        const val BRIGHT_MAX = 4
+        /** The Zoom tab's buttons (iPhone ControlPanel zoomPanel), shown up to the camera's limit. */
+        val ZOOM_BUTTONS = listOf(1f, 1.5f, 2f, 3f, 4f)
         /** The iPhone's timer choices: Off, 2 s, 5 s, Steady. */
         val TIMER_CHOICES = listOf(0, 2, 5, STEADY)
         /** The iPhone's tab order (ControlPanel.swift), Focus first. */
@@ -223,6 +258,8 @@ data class CameraSettings(
                 luckyTarget = get("luckyTarget", d.luckyTarget) { LuckyImaging.Target.valueOf(it as String) },
                 stackFrames = get("stackFrames", d.stackFrames) { (it as Number).toInt() }
                     .let { if (it in LongStack.FRAME_CHOICES) it else d.stackFrames },
+                edgeProtection = get("edgeProtection", d.edgeProtection) { (it as Number).toInt() }.coerceIn(0, 10),
+                brightView = get("brightView", d.brightView) { (it as Number).toInt() }.coerceIn(0, BRIGHT_MAX),
             )
         }
     }

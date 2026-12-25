@@ -126,7 +126,23 @@ data class CameraUiState(
     val helperReading: FocusHelperReading? = null,
     val focusSound: Boolean = false,
     val focusHaptic: Boolean = false,
+    /** Live-picture notes (very dark with its cause, long shutter, slow live picture, manual exposure far off). */
+    val notes: PictureNoteState = PictureNoteState(),
+    /** A press is waiting for "… start anyway?" (a red phone warning is up). */
+    val preflight: Preflight? = null,
 )
+
+/** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
+data class Preflight(val warning: WarnKind, val source: String) {
+    companion object {
+        /** In English for the log (the screen shows the phone's language). */
+        fun english(w: WarnKind) = when (w) {
+            WarnKind.HEAT -> "Phone too hot – start anyway?"
+            WarnKind.BATTERY -> "Battery very low – start anyway?"
+            WarnKind.STORAGE -> "Almost no storage left – start anyway?"
+        }
+    }
+}
 
 class CameraController(private val context: Context) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -693,7 +709,7 @@ class CameraController(private val context: Context) {
     }
 
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
-    fun shutter(source: String) {
+    fun shutter(source: String, confirmed: Boolean = false) {
         val st = _state.value
         // In Video mode a press while recording stops and saves at once (no timer).
         if (recording) {
@@ -730,6 +746,19 @@ class CameraController(private val context: Context) {
                 "busy" to (st.capturing || st.countdown != null || st.waitingSteady)))
             return
         }
+        // A video, a stack, a Lucky run or a Repeat series while a red heat, battery or storage warning is up asks
+        // first (iPhone DeviceWarnings.preflightQuestion): the phone may stop recording or fail to save.
+        if (!confirmed) {
+            val blocking = preflightWarning(st.settings)
+            if (blocking != null) {
+                DiagnosticsLog.info("preflight.asked", mapOf("source" to source, "warning" to blocking.name,
+                    "question" to Preflight.english(blocking)))
+                _state.update { it.copy(preflight = Preflight(blocking, source)) }
+                return
+            }
+        } else {
+            DiagnosticsLog.info("preflight.start_anyway", mapOf("source" to source))
+        }
         DiagnosticsLog.info("shutter", mapOf("source" to source, "timer" to st.settings.timerSeconds,
             "repeat" to (st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO)))
         val h = handler ?: return
@@ -743,6 +772,29 @@ class CameraController(private val context: Context) {
             h.postDelayed({ tick(left - 1) }, 1000)
         }
         h.postDelayed({ tick(secs - 1) }, 1000)
+    }
+
+    /** The red warning that makes a press ask "… start anyway?" first, or null (iPhone preflightKind). */
+    private fun preflightWarning(s: CameraSettings): WarnKind? {
+        val starts = s.shootMode == ShootMode.VIDEO || s.shootMode == ShootMode.STACK || s.shootMode == ShootMode.LUCKY ||
+            (s.repeatOn && s.shootMode != ShootMode.VIDEO)
+        if (!starts) return null
+        return warnings.warnings.value.firstOrNull { it.level == WarnLevel.RED }?.kind
+    }
+
+    /** Bright view 0..4 stops (screen only), logged with who changed it (menu, chip, remote). */
+    fun setBrightView(stops: Int, source: String) {
+        val n = stops.coerceIn(0, CameraSettings.BRIGHT_MAX)
+        DiagnosticsLog.info("bright_view", mapOf("stops" to n, "source" to source, "label" to if (n > 0) "Bright +$n" else "off"))
+        updateSettings { it.copy(brightView = n) }
+    }
+
+    /** The "… start anyway?" question was answered: start anyway, or cancel. */
+    fun answerPreflight(start: Boolean) {
+        val p = _state.value.preflight ?: return
+        _state.update { it.copy(preflight = null) }
+        if (start) shutter(p.source, confirmed = true)
+        else DiagnosticsLog.info("preflight.cancelled", mapOf("source" to p.source))
     }
 
     /** After the timer: a Repeat series, or one shot. */
@@ -1362,6 +1414,8 @@ class CameraController(private val context: Context) {
             lucky?.let { luckyFrame(it, image, bytes, plane.rowStride) }
             // Browser remote: ~10 frames a second, copied only while a paired browser is watching.
             remote.offerFrame(image, caps)
+            // Live-picture notes: frame rate every frame, brightness twice a second.
+            checkPicture(bytes, image.width, image.height, plane.rowStride, now, caps)
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             val hs = hsFrames
@@ -2062,6 +2116,75 @@ class CameraController(private val context: Context) {
      * Where and which way now, for one photo or video ("Record location and direction"), logged without the
      * coordinates. Null when the switch is off.
      */
+    // ---- live-picture notes (PictureNotes.kt; iPhone CameraPictureChecks.swift) --------------------
+
+    private val darkWatch = DarkPictureWatch()
+    private val rateWatch = FrameRateWatch()
+    private val meterWatch = MeterWatch()
+    private var lastLumaMs = 0L
+    private var darkCauseLogged: String? = null
+    private var longLogged = false
+
+    /** Analysis thread: one live frame's Y plane. Updates the notes and logs each change (always on). */
+    private fun checkPicture(y: ByteArray, w: Int, h: Int, stride: Int, now: Long, caps: CameraCaps) {
+        val t = now / 1000.0
+        val ui = _state.value
+        val s = ui.settings
+        val manual = s.exposureMode == ExposureMode.MANUAL
+        rateWatch.frame(t)?.let { (rate, changed) ->
+            if (changed == true) DiagnosticsLog.warn("picture.slow", mapOf("line" to String.format(java.util.Locale.US,
+                "live picture slow: %.1f fps for %d s (below %.0f); shutter %s: %s", rate, FrameRateWatch.SLOW_FOR, FrameRateWatch.SLOW_BELOW,
+                ui.readout.exposureNs?.let { CameraMath.shutterText(it) } ?: "?",
+                if (ui.readout.exposureNs?.let { LongShutter.isLong(it) } == true) "long shutter (each frame waits for the exposure)" else "phone busy")))
+            else if (changed == false) DiagnosticsLog.info("picture.rate_back", mapOf("line" to String.format(java.util.Locale.US, "live picture back to %.1f fps", rate)))
+        }
+        val shutter = if (manual) s.exposureNs else ui.readout.exposureNs
+        val long = shutter != null && LongShutter.isLong(shutter)
+        if (long != longLogged) {
+            longLogged = long
+            DiagnosticsLog.info("picture.long_shutter", mapOf("line" to if (long) "long shutter ${CameraMath.shutterText(shutter!!)}: live picture updates slowly (note shown)"
+                else "shutter back to ${shutter?.let { CameraMath.shutterText(it) } ?: "?"}: live picture at normal speed"))
+        }
+        var notes = ui.notes.copy(longShutterNs = if (long) shutter else null,
+            slowFps = if (!long && rateWatch.isSlow) rateWatch.lastRate.roundToIntSafe() else null)
+        if (now - lastLumaMs >= 500) {
+            lastLumaMs = now
+            val mean = PictureChecks.meanLuma(y, w, h, stride)
+            if (mean != null) {
+                val ev = s.evIndex * caps.evStep
+                val iso = if (manual) s.iso else ui.readout.iso ?: 0
+                val shutterNs = shutter ?: 0L
+                val cause = PictureChecks.darkCause(ev, ui.aeLocked, manual, shutterNs, iso)
+                val changed = darkWatch.update(mean, t)
+                val percent = (mean * 100).roundToIntSafe()
+                if (changed == false) {
+                    darkCauseLogged = null
+                    DiagnosticsLog.info("picture.bright_again", mapOf("line" to "picture brightness back to normal ($percent % mean)"))
+                } else if (darkWatch.isDark && (changed == true || cause.joinToString(", ") != darkCauseLogged)) {
+                    darkCauseLogged = cause.joinToString(", ")
+                    DiagnosticsLog.warn("picture.dark", mapOf("line" to "picture very dark: $percent % mean brightness" +
+                        (if (changed == true) " for ${DarkPictureWatch.DARK_FOR.toInt()} s; " else ", settings changed while dark; ") +
+                        (if (cause.isEmpty()) "no setting explains it (auto exposure, EV 0): the scene is dark" else "likely cause: ${cause.joinToString(", ")}") +
+                        "; shutter ${CameraMath.shutterText(shutterNs)}, ISO $iso, EV ${String.format(java.util.Locale.US, "%.1f", ev)}" +
+                        (if (s.screenOff) "; screen is off" else "")))
+                }
+                notes = notes.copy(darkCause = if (darkWatch.isDark && cause.isNotEmpty()) PictureNoteState.DarkCause(
+                    ev.takeIf { it <= -0.5f }, if (manual) shutterNs else null, if (manual) iso else null, !manual && ui.aeLocked) else null)
+                // Manual exposure far below what the picture needs: estimated (Android gives no meter reading in manual).
+                val offset = PictureChecks.estimatedOffsetStops(mean)
+                val m = meterWatch.update(manual, offset, t)
+                if (m.started) DiagnosticsLog.info("picture.meter_far_below", mapOf("line" to String.format(java.util.Locale.US,
+                    "manual exposure about %.1f stops darker than the picture needs (estimated from its brightness, %d %% mean; no meter on Android in manual)",
+                    -offset, percent)))
+                if (m.cleared) DiagnosticsLog.info("picture.meter_ok", mapOf("line" to "manual exposure no longer far below the picture's need"))
+                notes = notes.copy(meterStops = meterWatch.warnStops)
+            }
+        }
+        if (notes != ui.notes) _state.update { it.copy(notes = notes) }
+    }
+
+    private fun Double.roundToIntSafe(): Int = if (isFinite()) kotlin.math.round(this).toInt() else 0
+
     /** Shutter time of the shot being saved (epoch ms), for the just-taken check's log line. */
     @Volatile private var shotAtMs = 0L
 
