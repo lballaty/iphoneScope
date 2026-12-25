@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-20
-**Last Updated By:** Codex (iPhoneScope fleet lead, operator direction on 2026-12-20)
+**Last Updated By:** Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -23,6 +23,14 @@ For authorized justScope changes, work in the existing development checkout for 
 Preserve other agents' edits and commit coherent increments. Follow the shared-device schedule and agreed handback. Existing real-answer approvals and external release gates apply.
 
 Use this workflow during private use. Revisit it with the operator after public deployment and continue under the existing workflow until the operator agrees to a change.
+
+### Versions and release notes
+
+Give each distributed update a new visible version and a higher build number in `Config/Base.xcconfig`. Use a patch version for a fix-only update. Add a matching first entry in `DigiScope/ReleaseNotes.plist` in the same commit, with plain-language notes for the changes and fixes. Keep earlier entries so users can read the history offline. The build checks that the current version and build number have a matching entry.
+
+The next development candidate is 1.1.0 (8). About shows the version, build number, UTC build date and Git revision. A revision ending in `-dirty` means the app was built with local changes. Open **Release Notes** from About to read the history. Use the same version, build and revision when reporting a result from the camera or remote.
+
+On the camera phone or remote, open **⋯ → Field power saver** to switch the live view to Original without Bright view. With a remote connected, the mode also darkens the camera phone and caps the remote preview at six frames per second. Thermal protection can reduce that rate further. The camera phone display stays available in direct use. **Auto power saver at** saves a threshold on the camera phone and applies the same mode at or below that charge while unplugged. A manual override lasts for the camera app session or until the threshold is changed. After a depleted phone is charged above the threshold, automatic activation is available again. Camera commands, photo and video settings, and save destinations keep working as selected. Airplane Mode and Low Power Mode are set on the iPhone. Verify runtime gains with a matched battery test that includes recording and saving video.
 
 ## Released and in testing
 
@@ -294,6 +302,8 @@ Operator: "there should be an editing and review module so that the user doesn't
 - **Foundation (proposal):** Apple's own Core Image (RAW and DNG, all adjustments) and PhotoKit, which are available on all three platforms. Open-source parts only under MIT, BSD or Apache licences. GPL projects such as darktable, RawTherapee and Siril are used as references for methods, not as shipped code, because GPL code conflicts with App Store distribution. Licences are to be verified before any adoption.
 
 ## Later
+
+- **Battery levels on the remote.** Keep two compact circular percentage indicators visible on the remote while controlling a scope phone. Identify which is the **Scope phone** and which is the **Remote**, including for VoiceOver. Show when the scope phone's reading is unavailable instead of carrying forward a stale percentage.
 
 - **Merge Exposures** (operator request, 2026-12-12; from `docs/mergeexposures` `e61b424`). Planned after Build 5. Assign a release number once the image-quality and alignment checks pass on representative scope photos.
 

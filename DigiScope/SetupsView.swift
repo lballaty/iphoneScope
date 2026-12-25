@@ -7,38 +7,105 @@
 //              remote: they show SetupsState and send SetupAction, so every action works from both.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
 // Created: 2026-12-10
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): Location
+//              section's scope-aim status, Calibrate aim… (AimCalibrationEditor) and Clear
 //
 
 import SwiftUI
 
 /// Top-bar button: the current framing's name, or "Setups".
-struct SetupsButton: View {
+/// Equatable (used with .equatable()): drawn again only when what it shows changes, never on the screens' many redraws,
+/// which rebuilt its open menu and cancelled the finger on a row (StableMenu.swift, 2026-12-19). The closures are not
+/// compared: they call into the same camera or link every time.
+struct SetupsButton: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.state == b.state && a.maxWidth == b.maxWidth && a.timer == b.timer && a.phone == b.phone && (a.load == nil) == (b.load == nil)
+    }
+
     let state: SetupsState?
     var maxWidth: CGFloat = 120
     /// This phone's timer, compared with the configuration's for "changed".
     var timer: Int? = nil
+    /// Opens the Settings screen.
     let action: () -> Void
+    /// Loads a configuration from the quick choice (nil: the button only opens the Settings screen).
+    var load: ((String) -> Void)? = nil
+    /// "camera phone" or "remote", for the log.
+    var phone = ""
+
+    /// The quick choice (QuickSettings.swift); empty from an older camera phone or with nothing saved.
+    private var quick: [String] { load == nil ? [] : state?.quick ?? [] }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: "rectangle.stack")
-                Text(title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if state?.isChanged(timer: timer) == true {
-                    Circle().fill(.orange).frame(width: 6, height: 6)
+        // All-controls device test: the quick choice and a way to choose from it (diagnostics only).
+        let _ = ControlProbe.binding("Quick list", Binding(get: { quick }, set: { (_: [String]) in }))
+        let _ = ControlProbe.handler("Quick setting") { (name: String) in choose(name, how: "test") }
+        if quick.isEmpty {
+            Button(action: action) { label }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Settings: \(title)")
+        } else {
+            // One tap shows the top five (operator 2026-12-19: "the top 5 settings available via a quick slide out so
+            // that one can choose quickly without having to scroll through the settings screen"); the menu closes on
+            // a choice and covers the picture only while open.
+            Menu {
+                ForEach(quick, id: \.self) { name in
+                    Button { choose(name, how: "menu") } label: {
+                        Label {
+                            Text(verbatim: name)
+                        } icon: {
+                            Image(systemName: icon(for: name))
+                        }
+                    }
                 }
-            }
-            .font(.caption.bold())
-            .frame(maxWidth: maxWidth)
-            .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                Button("All settings…", systemImage: "list.bullet") {
+                    CaptureDiagnostics.mark("setups: quick choice: All settings… on the \(phone)")
+                    action()
+                }
+            } label: { label }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Settings: \(title)")
+                .accessibilityHint("Shows the pinned and recent settings")
         }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Setups: \(title)")
     }
 
-    private var title: String { state?.selectedFraming ?? "Setups" }
+    private var label: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "rectangle.stack")
+            Text(verbatim: title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if state?.isChanged(timer: timer) == true {
+                Circle().fill(.orange).frame(width: 6, height: 6)
+            }
+        }
+        .font(.caption.bold())
+        .frame(maxWidth: maxWidth)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Pinned: a pin; the one in use: a tick; otherwise a clock (recent or from the list).
+    private func icon(for name: String) -> String {
+        if state?.pinned?.contains(name) == true { return "pin.fill" }
+        if name == state?.selectedConfiguration { return "checkmark" }
+        return "clock"
+    }
+
+    private func choose(_ name: String, how: String) {
+        let why = state?.pinned?.contains(name) == true ? "pinned" : "recent or listed"
+        CaptureDiagnostics.mark("setups: quick choice: “\(name)” chosen on the \(phone) (\(why), \(how)); list [\(CaptureDiagnostics.userTextList(quick))]")
+        load?(name)
+    }
+
+    /// The user's framing name as typed, or "Settings" in the phone's language (called "Setups" until 2026-12-19; the
+    /// operator renamed it on screen; the code, logs and test hooks keep "setups").
+    /// With no framing chosen, the configuration in use: the button then shows what a choice from its menu loaded
+    /// (operator 2026-12-19: a choice from the menu looked as if nothing happened).
+    private var title: String {
+        state?.selectedFraming ?? state?.selectedConfiguration
+            ?? String(localized: "Settings", comment: "Top-bar button: saved framings and configurations, none selected")
+    }
 }
 
 /// Diagnostics only: -diagOpenSetups YES opens the sheet on launch (layout checks).
@@ -64,19 +131,30 @@ struct SetupsSheet: View {
     @State private var confirmDeleteConfiguration: String?
     @State private var confirmDeleteFraming: String?
 
+    private struct ConfigurationRowID: Hashable {
+        let name: String
+    }
+
     var body: some View {
         NavigationStack {
             Group {
                 if let state {
-                    list(state)
+                    ScrollViewReader { proxy in
+                        list(state)
+                            .onAppear {
+                                ControlProbe.handler("Scroll to configuration") { (name: String) in
+                                    proxy.scrollTo(ConfigurationRowID(name: name), anchor: .center)
+                                }
+                            }
+                    }
                 } else {
-                    Text("The camera phone runs an older version of justScope without setups. Update it to use framings and configurations.")
+                    Text("The camera phone runs an older version of justScope without saved settings. Update it to use framings and configurations.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .padding()
                 }
             }
-            .navigationTitle("Setups")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -146,11 +224,15 @@ struct SetupsSheet: View {
     private func list(_ s: SetupsState) -> some View {
         List {
             Section("In use") {
-                LabeledContent("Framing", value: s.selectedFraming ?? "None")
+                LabeledContent {
+                    if let name = s.selectedFraming { Text(verbatim: name) } else { Text("None", comment: "No framing selected") }
+                } label: {
+                    Text("Framing")
+                }
                 if let framing = s.currentFraming {
                     ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
                         if let value = framing.fields[safe: i], !value.isEmpty {
-                            LabeledContent(s.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], value: value).font(.callout)
+                            LabeledContent(SetupLibrary.shownLabel(s.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], index: i), value: value).font(.callout)
                         }
                     }
                     if let config = framing.configuration, !s.hasConfiguration(config) {
@@ -160,9 +242,10 @@ struct SetupsSheet: View {
                 }
                 LabeledContent("Configuration") {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(s.selectedConfiguration ?? "None")
+                        if let name = s.selectedConfiguration { Text(verbatim: name) } else { Text("None", comment: "No configuration selected") }
                         if s.isChanged(timer: timer) {
-                            Text("changed: \(s.changedItems(timer: timer).joined(separator: ", "))")
+                            Text("changed: \(s.changedItems(timer: timer).map(SetupsState.shownItem).joined(separator: ", "))",
+                                 comment: "Settings changed since the configuration was loaded")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                                 .multilineTextAlignment(.trailing)
@@ -170,7 +253,8 @@ struct SetupsSheet: View {
                     }
                 }
                 if let notice = s.notice {
-                    Label(notice, systemImage: "exclamationmark.triangle")
+                    // Already in the camera phone's language (CameraModel.setupsProblem).
+                    Label { Text(verbatim: notice) } icon: { Image(systemName: "exclamationmark.triangle") }
                         .foregroundStyle(.orange)
                 }
             }
@@ -191,6 +275,7 @@ struct SetupsSheet: View {
             Section {
                 ForEach(s.configurations) { config in
                     configurationRow(config, s)
+                        .id(ConfigurationRowID(name: config.name))
                 }
                 Button("Save current settings as new…", systemImage: "square.and.arrow.down") {
                     askingNewConfiguration = true
@@ -198,11 +283,15 @@ struct SetupsSheet: View {
             } header: {
                 Text("Configurations")
             } footer: {
-                Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
+                if s.pinned == nil {
+                    Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration.")
+                } else {
+                    Text("Tap a configuration to load it. Changing a setting afterwards does not change the configuration. Pin up to 5 to the Settings button's quick choice; the most recently used fill the rest.")
+                }
             }
 
             Section("Framing fields") {
-                NavigationLink("Field names: \(s.fieldLabels.joined(separator: ", "))") {
+                NavigationLink("Field names: \(s.fieldLabels.enumerated().map { SetupLibrary.shownLabel($0.element, index: $0.offset) }.joined(separator: ", "))") {
                     FieldLabelsEditor(labels: s.fieldLabels, nightMode: nightMode) { send(.setFieldLabels($0)) }
                 }
                 .font(.callout)
@@ -214,7 +303,39 @@ struct SetupsSheet: View {
                 } header: {
                     Text("Photos")
                 } footer: {
-                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. No location is recorded.")
+                    Text("Each photo and video gets a caption (framing, configuration, mode, what took it) and the full settings for photo tools. It travels with the photo when you share it. Location is recorded only with the switch below.")
+                }
+            }
+
+            if let location = s.recordLocation {
+                Section {
+                    Toggle("Record location and direction", isOn: Binding(get: { location }, set: { send(.setRecordLocation($0)) }))
+                    if location, let status = s.locationStatus, !status.isEmpty {
+                        // Already in the camera phone's language (CaptureGeoSource.shownStatusText).
+                        Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // Scope aim (port of Android's, 2026-12-25): calibrated after each mounting, so photos record the
+                    // scope's direction and elevation, not the phone camera's (on an angled eyepiece they differ).
+                    if let calibrated = s.aimCalibrated {
+                        if let aim = s.aimStatus, !aim.isEmpty {
+                            // Already in the camera phone's language (CameraModel.aimStatusText).
+                            Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .green : .orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        NavigationLink("Calibrate aim…") {
+                            AimCalibrationEditor(nightMode: nightMode) { bearing, elevation in
+                                send(.calibrateAim(bearingDeg: bearing, elevationDeg: elevation))
+                            }
+                        }
+                        if calibrated {
+                            Button("Clear aim calibration", role: .destructive) { send(.clearAimCalibration) }
+                        }
+                    }
+                } header: {
+                    Text("Location")
+                } footer: {
+                    Text("Each photo and video gets where it was taken (GPS position and GPS altitude), the compass direction the scope points and its angle above the horizon. Asks the camera phone for location access once. Anyone you share a photo with can see where it was taken. Outside temperature is not recorded: no weather source is set up.")
                 }
             }
         }
@@ -227,7 +348,7 @@ struct SetupsSheet: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(framing.name).foregroundStyle(.primary)
+                        Text(verbatim: framing.name).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         if framing.name == s.selectedFraming {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -235,7 +356,7 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration {
                         if s.hasConfiguration(config) {
-                            Text(config).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: config).font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("“\(config)” not found").font(.caption).foregroundStyle(.orange)
                         }
@@ -273,7 +394,7 @@ struct SetupsSheet: View {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(config.name).foregroundStyle(.primary)
+                        Text(verbatim: config.name).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -282,7 +403,8 @@ struct SetupsSheet: View {
                             }
                         }
                     }
-                    Text(config.summary)
+                    // Already in the camera phone's language (CameraConfiguration.shownSummary).
+                    Text(verbatim: config.summary)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
@@ -291,6 +413,22 @@ struct SetupsSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Pinned ones lead the Settings button's quick choice (five at most; QuickSettings.swift). Not shown for
+            // an older camera phone, which can't keep pins.
+            if let pinned = s.pinned {
+                let on = pinned.contains(config.name)
+                Button(action: ControlProbe.action("Pin \(config.name)") {
+                    send(.pinConfiguration(name: config.name, pinned: !on))
+                }) {
+                    Image(systemName: on ? "pin.fill" : "pin")
+                        .foregroundStyle(on ? Color.orange : Color.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(on ? "Unpin \(config.name) from the quick choice" : "Pin \(config.name) to the quick choice")
+                .accessibilityIdentifier("pin.\(config.name)")
+            }
             Menu {
                 Button("Load", systemImage: "arrow.down.circle") { send(.loadConfiguration(name: config.name)) }
                 Button("Save current settings here…", systemImage: "square.and.arrow.down") { confirmOverwrite = config.name }
@@ -344,7 +482,7 @@ struct FramingEditor: View {
             }
             Section("Details") {
                 ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
-                    let label = state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i]
+                    let label = SetupLibrary.shownLabel(state?.fieldLabels[safe: i] ?? SetupLibrary.defaultLabels[i], index: i)
                     LabeledContent(label) {
                         TextField(label, text: $framing.fields[i])
                             .multilineTextAlignment(.trailing)
@@ -356,7 +494,7 @@ struct FramingEditor: View {
                                                            set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
                     Text("None").tag("")
                     ForEach(state?.configurations ?? []) { c in
-                        Text(c.name).tag(c.name)
+                        Text(verbatim: c.name).tag(c.name)
                     }
                     // A linked configuration that no longer exists stays visible until changed.
                     if let c = framing.configuration, state?.hasConfiguration(c) != true {
@@ -385,7 +523,7 @@ struct FramingEditor: View {
     }
 
     /// Checked here as well as on the camera phone, so the sheet can say why Save is off.
-    private var nameProblem: String? {
+    private var nameProblem: LocalizedStringResource? {
         let name = framing.name == draft.original ? framing.name : SetupLibrary.clean(framing.name)
         if name.isEmpty { return "Give the framing a name" }
         let others = (state?.framings ?? []).map(\.name).filter { $0 != draft.original }
@@ -410,7 +548,7 @@ struct FieldLabelsEditor: View {
         Form {
             Section {
                 ForEach(0..<SetupLibrary.fieldCount, id: \.self) { i in
-                    TextField(SetupLibrary.defaultLabels[i], text: $labels[i])
+                    TextField(SetupLibrary.shownDefaultLabels[i], text: $labels[i])
                 }
             } footer: {
                 Text("Names of the 5 fields every framing has. Renaming keeps each framing's values; an empty name goes back to the default.")
@@ -434,4 +572,73 @@ struct FieldLabelsEditor: View {
 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// "Calibrate aim…" (port of Android's AimDialog, 2026-12-25): on a landmark (its bearing from a map, true north, and
+/// its angle above the horizon) or level (tilt only). The camera phone uses the second of readings before Calibrate,
+/// so the scope is held on the target meanwhile. Works the same from the remote.
+struct AimCalibrationEditor: View {
+    let nightMode: Bool
+    let calibrate: (Double?, Double) -> Void
+    private enum Method: Hashable { case landmark, level }
+    @State private var method = Method.landmark
+    @State private var bearing = ""
+    @State private var elevation = "0"
+    @Environment(\.dismiss) private var dismiss
+
+    private var bearingValue: Double? { ScopeAim.parseDegrees(bearing) }
+    private var elevationValue: Double? { ScopeAim.parseDegrees(elevation) }
+    private var valid: Bool {
+        guard let e = elevationValue, (-90...90).contains(e) else { return false }
+        if method == .level { return true }
+        guard let b = bearingValue else { return false }
+        return (0...360).contains(b)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("How", selection: $method) {
+                    Text("On a landmark").tag(Method.landmark)
+                    Text("Level").tag(Method.level)
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                if method == .landmark {
+                    Text("Aim the scope at a distant landmark and hold it still. Enter the landmark's compass bearing from a map (from true north) and its angle above the horizon (0 for a distant landmark at your height), then tap Calibrate.")
+                } else {
+                    Text("Aim the scope level and hold it still, then tap Calibrate. Only the tilt is calibrated: the compass direction stays the phone camera's.")
+                }
+            }
+            Section {
+                if method == .landmark {
+                    TextField("Bearing (°, from true north)", text: $bearing)
+                        .keyboardType(.decimalPad)
+                }
+                TextField("Angle above the horizon (°)", text: $elevation)
+                    .keyboardType(.numbersAndPunctuation)
+            } footer: {
+                if !valid {
+                    if method == .landmark {
+                        Text("Enter a bearing 0–360° and an angle from −90 to 90°.").foregroundStyle(.red)
+                    } else {
+                        Text("Enter an angle from −90 to 90°.").foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Calibrate scope aim")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Calibrate") {
+                    guard valid, let e = elevationValue else { return }
+                    calibrate(method == .landmark ? bearingValue : nil, e)
+                    dismiss()
+                }
+                .disabled(!valid)
+            }
+        }
+        .nightMode(nightMode)
+    }
 }

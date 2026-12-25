@@ -4,8 +4,8 @@
 **Description:** Item 4 of assignment 2026-12-11-worker-steady-01: what DigiScope writes into each saved photo and video about the framing, configuration, mode, trigger and camera state at the moment of capture. Status: **confirmed by the lead and the operator (2026-12-11 14:48 UTC); built on `feat/stabilize`, Mac-tested, device test pending.**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): as built (one ImageIO stamping path; toggle in the Setups sheet)
+**Last Updated:** 2026-12-14
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 modes (Lucky, LongStack, StarTrails) and the `target` field, added only (schema 1); earlier: location is its own switch (Design/Capture-Location-And-Direction.md); stamping shared (CaptureStamp)
 
 ## What the operator asked (2026-12-11, operator's words in quotes)
 
@@ -60,7 +60,8 @@
 | Steadiness | Shake dot at capture; motion-sensor peak during the shot; picture speed and shimmer at capture | still; 0.004 rad/s; 14 photo px/s, shimmer 0.3 px | no |
 | Phone | Thermal state, battery % (and charging) | nominal, 80% | no |
 | App | App version and build | 1.0 (4) | no |
-| Not recorded | Location, device name, remote's name, install IDs | | |
+| Name (2026-12-17) | Session name typed by the user, and the item's own name (Design: PhotoNamePattern.swift) | Session "Jupiter 17 Dec" · justScope_2026-12-17_2245_Jupiter-17-Dec_Lucky_014 | yes (both, at the end) |
+| Not recorded | Device name, remote's name, install IDs. Location and direction: only with the separate "Record location and direction" switch (Design/Capture-Location-And-Direction.md, 2026-12-13) | | |
 
 Notes on fields:
 - The **framing fields are free text the operator types**; they may name places. They travel with the photo when
@@ -86,8 +87,9 @@ Notes on fields:
 | `configurationName` | text | Daylight 1x |
 | `configurationChanged` | boolean | True |
 | `configurationChanges` | text (comma list) | exposure, zoom |
-| `mode` | closed choice: Single, Burst, Stack, Video, Timelapse | Stack |
-| `framesTaken`, `framesUsed` | integer | 12, 9 |
+| `mode` | closed choice: Single, Burst, Stack, Video, Timelapse; Build 4: HighSpeedBurst, PreCapture; Build 5: Lucky, LongStack, StarTrails | Stack |
+| `target` | Lucky only: Moon or Planet (Build 5) | Moon |
+| `framesTaken`, `framesUsed` | integer. Lucky: frames scored and used; LongStack: frames taken and combined; StarTrails: the Repeat run's photos and those lightened in | 12, 9 |
 | `keptIndex`, `keptCount` | integer (Burst: this photo's rank of the kept) | 2, 3 |
 | `trigger` | closed choice: Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat | MotionTrigger |
 | `timerSeconds`, `steadyWaitSeconds` | real | 2, 1.4 |
@@ -102,6 +104,7 @@ Notes on fields:
 | `sensorPeakRadPerSec` | real | 0.004 |
 | `pictureSpeedPhotoPxPerSec`, `shimmerPhotoPx` | real | 14.0, 0.3 |
 | `thermalState`, `batteryPercent`, `charging` | text, integer, boolean | nominal, 80, False |
+| `sessionName`, `photoName` (2026-12-17) | text, text | Jupiter 17 Dec, justScope_2026-12-17_2245_Jupiter-17-Dec_Lucky_014 |
 
 ## 3. Where it is written (one place, before saving)
 
@@ -140,7 +143,8 @@ Notes on fields:
   camera shoots). Proposal; the operator may prefer it inside configurations.
 - When it is off, nothing DigiScope-specific is written (the camera's own EXIF stays as today).
 - One line in the README: the record travels with the photo when you share it; turn the setting off before
-  sharing if the framing names say where you were. **No location is ever written by DigiScope.**
+  sharing if the framing names say where you were. **This setting writes no location**; location and direction
+  have their own switch since 2026-12-13 (Design/Capture-Location-And-Direction.md).
 
 ## 5. Logging and tests
 
