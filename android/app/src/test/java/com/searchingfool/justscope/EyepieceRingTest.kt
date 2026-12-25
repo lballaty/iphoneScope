@@ -202,6 +202,69 @@ class EyepieceRingTest {
         assertEquals(180, EyepieceRing.arcSeen(half, 0.0, 0.0))
     }
 
+    // ---- Follow-ups (iPhone on-scope 2026-12-25 10:27–10:30, the iPhone's EyepieceRingCheck cases) ----------------------
+
+    @Test fun keptRingDroppedWhenNothingIsFoundFor3sWithEnoughOfItInView() {
+        // 10:29:03: the phone turned slowly in the adapter (well under 1.5 rad/s), nothing was found, the old ring was kept.
+        val g = found(EyepieceRing.find(ring(96.0, 60.0, 0.42 * 160), w, h))
+        val plain = ByteArray(w * h) { 100 }
+        val k = RingKeeper(); val watch = RingWatch()
+        val r0 = k.next(EyepieceRing.Result.Found(g), 1.0, 0L, 0.0, plain, w, h)
+        watch.measured(r0.result, r0.frame, 1.0, 10.0, true)
+        assertTrue(EyepieceRing.arcInView(EyepieceRing.mapToZoom(k.kept!!.ring1, 1.0)) >= EyepieceRing.MIN_ARC_DEGREES)
+        val none = EyepieceRing.Result.None("edges do not lie on a circle")
+        var t = 500L; var usedUntil = 0L; var last: RingKeeper.Reading? = null
+        while (t <= 4000L) {
+            last = k.next(none, 1.0, t, 0.2, plain, w, h)
+            if (last.usedKept) usedUntil = t
+            if (last.lines.any { it.contains("dropped") }) break
+            t += 500
+        }
+        assertTrue("used until $usedUntil", usedUntil < 3500)
+        assertEquals(listOf("eyepiece ring: kept ring dropped (not seen again for 3 s at zoom 1.0)"), last!!.lines)
+        val o = watch.measured(last.result, last.frame, 1.0, 10.0, true)
+        assertNull("Fit says no ring", watch.published)
+        assertEquals(0.0, watch.bias, 0.0)
+        assertTrue(o.lines.toString(), o.lines.any { it.endsWith("; no ring") })
+        // A zoom change starts the 3 s again.
+        val k2 = RingKeeper()
+        k2.next(EyepieceRing.Result.Found(g), 1.0, 0L, 0.0, plain, w, h)
+        k2.next(none, 1.0, 500L, 0.0, plain, w, h); k2.next(none, 1.0, 2500L, 0.0, plain, w, h)
+        assertTrue(k2.next(none, 1.1, 4000L, 0.0, plain, w, h).usedKept)
+    }
+
+    @Test fun keptRingFoundAgainMovedAtTheSameZoomIsReplacedAndLogged() {
+        val g = found(EyepieceRing.find(ring(96.0, 60.0, 0.42 * 160), w, h))
+        val plain = ByteArray(w * h) { 100 }
+        val k = RingKeeper()
+        k.next(EyepieceRing.Result.Found(g), 1.0, 0L, 0.0, plain, w, h)
+        val moved = g.copy(centreX = g.centreX + 0.06)   // 0.08 of the height
+        val r = k.next(EyepieceRing.Result.Found(moved), 1.0, 1000L, 0.0, plain, w, h)
+        assertTrue(r.lines.toString(), r.lines.single().startsWith("eyepiece ring: kept ring dropped (circle moved 0.08 at zoom 1.0"))
+        assertEquals(moved.centreX, k.kept!!.ring1.centreX, 1e-9)
+        assertTrue("small move: no drop", k.next(EyepieceRing.Result.Found(moved.copy(centreX = moved.centreX + 0.01)), 1.0, 2000L, 0.0, plain, w, h).lines.isEmpty())
+    }
+
+    @Test fun keptRingStaysAtTheFitZoomWhereTooLittleOfItIsInView() {
+        val f1 = ringAtZoom(1.0)
+        val k = RingKeeper()
+        k.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
+        val fit = k.kept!!.ring1.fitFactor
+        assertTrue(EyepieceRing.arcInView(EyepieceRing.mapToZoom(k.kept!!.ring1, fit)) < EyepieceRing.MIN_ARC_DEGREES)
+        val fz = ringAtZoom(fit)
+        for (s in 1..20) assertTrue("kept at ${s}s", k.next(EyepieceRing.Result.None("x"), fit, s * 1000L, 0.0, fz, w, h).usedKept)
+    }
+
+    @Test fun hintNamesWhereTheBlackIsAndTheControl() {
+        // Operator's adapter (test plan step 2.4): turning the phone clockwise moves the round image right on the screen.
+        assertEquals(EyepieceRing.Side.RIGHT, EyepieceRing.side(0.08, 0.02))
+        assertEquals("Black on the left: turn the phone a little anticlockwise", EyepieceRing.hintEnglish(EyepieceRing.Side.RIGHT))
+        assertEquals("Black on the right: turn the phone a little clockwise", EyepieceRing.hintEnglish(EyepieceRing.Side.LEFT))
+        assertEquals("Black at the top: slide the phone in the adapter", EyepieceRing.hintEnglish(EyepieceRing.Side.LOW))
+        assertEquals("Black at the bottom: slide the phone in the adapter", EyepieceRing.hintEnglish(EyepieceRing.Side.HIGH))
+        assertEquals(EyepieceRing.Side.LOW, EyepieceRing.side(0.01, 0.10))
+    }
+
     @Test fun meteringCorrection() {
         assertEquals("no correction without a difference", 0.0, EyepieceRing.meteringCorrection(100.0, 100.0), 0.0)
         assertEquals("limited to -3 EV", -3.0, EyepieceRing.meteringCorrection(250.0, 5.0), 0.0)

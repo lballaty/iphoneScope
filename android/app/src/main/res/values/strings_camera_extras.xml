@@ -37,8 +37,10 @@
     <string name="ring_fit">Fit to eyepiece</string>
     <string name="ring_fit_zoom">Fit to eyepiece (%1$s×)</string>
     <string name="ring_none">No eyepiece ring seen</string>
-    <string name="ring_right">Circle sits right of centre: re-centre the phone on the eyepiece</string>
-    <string name="ring_left">Circle sits left of centre: re-centre the phone on the eyepiece</string>
-    <string name="ring_low">Circle sits low: re-centre the phone on the eyepiece</string>
-    <string name="ring_high">Circle sits high: re-centre the phone on the eyepiece</string>
+    <!-- Hint by where the circle sits (name) and so where the black shows; measured on the operator's adapter
+         2026-12-25: turning the phone clockwise moves the round image right. Slide direction not measured yet. -->
+    <string name="ring_right">Black on the left: turn the phone a little anticlockwise</string>
+    <string name="ring_left">Black on the right: turn the phone a little clockwise</string>
+    <string name="ring_low">Black at the top: slide the phone in the adapter</string>
+    <string name="ring_high">Black at the bottom: slide the phone in the adapter</string>
 </resources>

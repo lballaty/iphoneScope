@@ -53,13 +53,16 @@ class MainActivity : ComponentActivity() {
         hasPermission.value = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (!hasPermission.value) requestCamera.launch(Manifest.permission.CAMERA)
         setContent {
-            if (hasPermission.value) {
-                CameraScreen(controller, onKeyShutterAllowed = { keyShutterAllowed = it })
-            } else {
-                Box(Modifier.fillMaxSize().background(Color.Black).clickable { requestCamera.launch(Manifest.permission.CAMERA) },
-                    contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.permission_needed), color = Color.White, fontSize = 16.sp,
-                        textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+            // The app's own colour scheme: dialogs, text buttons and switches readable on black (operator 2026-12-25).
+            androidx.compose.material3.MaterialTheme(colorScheme = JustScopeColors.scheme) {
+                if (hasPermission.value) {
+                    CameraScreen(controller, onKeyShutterAllowed = { keyShutterAllowed = it })
+                } else {
+                    Box(Modifier.fillMaxSize().background(Color.Black).clickable { requestCamera.launch(Manifest.permission.CAMERA) },
+                        contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.permission_needed), color = Color.White, fontSize = 16.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+                    }
                 }
             }
         }
