@@ -364,6 +364,47 @@ enum EyepieceRing {
     /// scope pans stay well below, re-seating the phone in the adapter goes above). Android: MAX_KEEP_MS, MOVE_LIMIT.
     static let maxKeepSeconds = 600.0
     static let moveLimit = 1.5
+    /// A kept ring is dropped when the finder sees nothing this long at one zoom while enough of the circle should be
+    /// in view (s), or when it is found again at the zoom it was seen at with its centre moved more than keptMoveLimit
+    /// (fraction of the frame's height). Follow-up A (on-scope 2026-12-25 10:29). Android: LOST_AFTER_MS, KEPT_MOVE_LIMIT.
+    static let lostAfterSeconds = 3.0
+    static let keptMoveLimit = 0.05
+
+    /// How much of a circle's edge lies inside the frame (degrees, 10° steps): what the finder could see of it.
+    static func arcInView(_ r: Ring) -> Int {
+        var bins = Set<Int>()
+        let cx = r.centreX * r.aspect
+        for k in 0..<72 {
+            let a = Double(k) * 5 * .pi / 180
+            let x = cx + r.radius * cos(a), y = r.centreY + r.radius * sin(a)
+            if x >= 0 && x <= r.aspect && y >= 0 && y <= 1 { bins.insert(k / 2) }
+        }
+        return bins.count * 10
+    }
+
+    // MARK: Hint (follow-up B, operator's adapter, step 2.4 measured 2026-12-25: turning the phone clockwise, as seen
+    // looking at the screen, moved the round image right on the screen). Upright-screen directions.
+
+    /// Where the black shows on the upright screen when the circle sits off-centre enough to cost zoom (over 0.05).
+    enum Side: String { case blackLeft, blackRight, blackTop, blackBottom }
+
+    /// `offsetX`, `offsetY`: the circle's offset on the upright screen (x right, y down), fraction of the short side
+    /// (iPhone: of the portrait picture's height, which the finder reads upright).
+    static func side(offsetX x: Double, offsetY y: Double) -> Side? {
+        guard max(abs(x), abs(y)) > 0.05 else { return nil }
+        if abs(x) >= abs(y) { return x > 0 ? .blackLeft : .blackRight }   // circle right of centre: black on the left
+        return y > 0 ? .blackTop : .blackBottom                              // circle low: black at the top
+    }
+
+    /// The hint in English, for the log (the screen shows the localised text). Same words as Android.
+    static func hintEnglish(_ s: Side) -> String {
+        switch s {
+        case .blackLeft: return "Black on the left: turn the phone a little anticlockwise"
+        case .blackRight: return "Black on the right: turn the phone a little clockwise"
+        case .blackTop: return "Black at the top: slide the phone in the adapter"
+        case .blackBottom: return "Black at the bottom: slide the phone in the adapter"
+        }
+    }
 
     /// `(x * 10).rounded() / 10`.
     static func tenth(_ v: Double) -> Double { (v * 10).rounded() / 10 }
@@ -446,21 +487,35 @@ struct RingKeeper {
 
     var maxAge = EyepieceRing.maxKeepSeconds
     var moveLimit = EyepieceRing.moveLimit
+    var lostAfter = EyepieceRing.lostAfterSeconds
     private(set) var kept: Kept?
     private var lastKeptLogZoom = 0.0
+    /// Since when (and at which zoom) the finder has seen nothing while enough of the kept circle should be in view
+    /// for it to find one (follow-up A, 2026-12-25).
+    private var missSince: Double?
+    private var missZoom = 0.0
 
     /// `now`: seconds on any steady clock; `rotation`: the phone's largest rotation (rad/s) since the last reading.
     mutating func next(_ found: EyepieceRing.Result, frameZoom: Double, now: Double, rotation: Double,
                        luma: [UInt8], width w: Int, height h: Int) -> Reading {
         var lines: [String] = []
         func drop(_ why: String) {
-            kept = nil; lastKeptLogZoom = 0
+            kept = nil; lastKeptLogZoom = 0; missSince = nil
             lines.append("eyepiece ring: kept ring dropped (\(why))")
         }
         if kept != nil && rotation > moveLimit { drop(String(format: "phone moved, %.1f rad/s", rotation)) }
         if case .ring(let r) = found {
             let r1 = EyepieceRing.normalize(r, frameZoom: frameZoom)
-            kept = Kept(ring1: r1, zoomSeen: frameZoom, seenAt: now); lastKeptLogZoom = 0
+            // Seen at this same zoom before and now somewhere else (the phone turned in the adapter): said in the log,
+            // and the new circle replaces it.
+            if let k = kept, EyepieceRing.sameZoom(k.zoomSeen, frameZoom) {
+                let moved = hypot((r1.centreX - k.ring1.centreX) * r1.aspect, r1.centreY - k.ring1.centreY)
+                if moved > EyepieceRing.keptMoveLimit {
+                    drop(String(format: "circle moved %.2f at zoom %.1f: centre %.2f,%.2f → %.2f,%.2f", moved, frameZoom,
+                                k.ring1.centreX, k.ring1.centreY, r1.centreX, r1.centreY))
+                }
+            }
+            kept = Kept(ring1: r1, zoomSeen: frameZoom, seenAt: now); lastKeptLogZoom = 0; missSince = nil
             return Reading(result: .ring(r1), frame: r, usedKept: false, lines: lines)
         }
         guard let k = kept else { return Reading(result: found, frame: nil, usedKept: false, lines: lines) }
@@ -474,6 +529,21 @@ struct RingKeeper {
             if case .none(let w) = found { why = w }
             drop(String(format: "the whole circle would be in view at zoom %.1f but none is seen: %@", frameZoom, why))
             return Reading(result: found, frame: nil, usedKept: false, lines: lines)
+        }
+        // Enough of the kept circle should be in view for the finder (a whole or partial circle) but it finds none:
+        // after lostAfter seconds at the same zoom the ring has moved or gone (on-scope 10:29:03: the phone turned
+        // slowly in the adapter and the old ring was kept). At the fit zoom too little is in view, so it is kept.
+        if EyepieceRing.arcInView(mapped) >= EyepieceRing.minArcDegrees {
+            if let since = missSince, EyepieceRing.sameZoom(missZoom, frameZoom) {
+                if now - since >= lostAfter {
+                    drop(String(format: "not seen again for %.0f s at zoom %.1f", lostAfter, frameZoom))
+                    return Reading(result: found, frame: nil, usedKept: false, lines: lines)
+                }
+            } else {
+                missSince = now; missZoom = frameZoom
+            }
+        } else {
+            missSince = nil
         }
         let inFrame = EyepieceRing.measure(luma: luma, width: w, height: h, ring: mapped)
         if abs(frameZoom - lastKeptLogZoom) > 0.05 {

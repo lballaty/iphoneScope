@@ -76,6 +76,32 @@ Defects found, and what changed (branch `feat/photonaming`, ringfixes; Android `
 | The button was hidden while no ring was found | shown only with a ring | **Fit to eyepiece** always shown (as Android); without a ring the tap says "No eyepiece ring seen" (cs, de, pt-PT) and logs it; an older camera phone (no `fitToEyepieceSupported`) keeps the old behaviour on the remote | `eyepiece ring: Fit to eyepiece – no ring seen, zoom left at z` | iOS build; to check on the phone |
 | The operator took the loupe's enlarged picture for the whole picture | nothing on screen said it was enlarged | yellow frame round the photo and a "Loupe 4×" label (localised) above the loupe's small map, clear of the focus area; takes no touches | `loupe on (…), area …; shown with a frame round the photo and the label Loupe 4×`; `loupe check (…): label … inside photo: yes, clear of the focus area: yes` (or `loupe ERROR … label misplaced`) | to check on the phone, also at 320 × 693 pt |
 
+### On-device check of 2504432 (iPhone 12, 60×, 10:27–10:30 UTC) and follow-ups
+
+- Fix 3 works (Fit 1.00 → 2.04, corners clear); fix 2 logged `reading skipped`; fix 1 logged `kept from zoom 1.0,
+  mapped to 2.0`.
+- **Defect A:** the operator turned the phone slowly in the adapter (well under 1.5 rad/s); from 10:29:03 the finder
+  found no circle and the app kept the old ring (`kept from zoom 1.0, mapped to 1.0`) although the circle had moved
+  far. **Fix:** a kept ring is dropped when, at one zoom, nothing is found for 3 s while enough of the kept circle
+  (≥ 150° of its edge) should be in view for the finder; the correction goes back to 0 and Fit says no ring
+  (`kept ring dropped (not seen again for 3 s at zoom z)`). At the fit zoom too little of the circle is in view to
+  expect a find, so the ring stays there (a plain 3 s rule would have undone fix 1). A ring found again at the zoom it
+  was seen at, more than 0.05 from where it was, replaces it with a log line (`kept ring dropped (circle moved d at zoom
+  z: centre a → b)`). Checks: EyepieceRingCheck and Android EyepieceRingTest.
+- **Step 2.4 result (operator's adapter):** the phone slides up/down in the grippers and turns about the adapter's own
+  pivot, which is off both the eyepiece axis and the lens. Turning the phone **clockwise** (looking at the screen,
+  portrait) moved the round image to the **right** on screen (black appeared on the left). Slide direction: not yet
+  measured. **Fix B:** the hint now says where the black is on the upright screen and which control to use: "Black on
+  the left: turn the phone a little anticlockwise", "Black on the right: turn the phone a little clockwise", "Black at
+  the top / bottom: slide the phone in the adapter" (cs, de, pt-PT on the iPhone; EN + CS on Android and its browser
+  remote); logged each time it changes with the screen offset (`eyepiece ring: hint "…" (screen offset +x,+y)`).
+
+**Website note (plain words):** *When the phone sits off-centre on the eyepiece, part of the picture goes black. In the
+Zoom tab, justScope tells you where the black is and what to do: turn the phone a little in the adapter for black at
+the left or right, slide it for black at the top or bottom. "Fit to eyepiece" then zooms just enough to hide the rest,
+even when the round picture is larger than the screen (high magnifications). If you re-seat or turn the phone, the app
+notices within a few seconds and measures the circle again.*
+
 Still to do on the scope with this build: steps 2.1–2.4 again at 20×, 40× and 60× (Fit must now keep the ring, the
 60× circle must be found with its number on the button), the light measurements (step 3) and the off-centre step (2.4).
 
@@ -95,4 +121,5 @@ ready-made configurations on the phones are replaced only where the person has n
 
 - The remote's exposure warnings still count the black edge (it would need the circle and whether it shows the whole
   picture or the loupe's crop).
-- Which way to move the phone for an off-centre circle (step 2.4).
+- Which way to move the phone for an off-centre circle (step 2.4): turning measured 2026-12-25 (clockwise moves the
+  image right); which way to slide for black at the top or bottom is still to measure.

@@ -16,7 +16,8 @@
 // Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): the Shoot tab's More… becomes a
 //               "…" symbol when its text would leave the mode labels below the 75 % floor (long test language, larger text)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to
-//               eyepiece always shown (with a ring it names its zoom)
+//               eyepiece always shown (with a ring it names its zoom); hint names where the black is and the control
+//               (turn or slide), measured on the operator's adapter
 //
 
 import SwiftUI
@@ -703,14 +704,18 @@ struct ControlPanel: View {
     /// Where the circle sits when it is off the frame's centre enough to cost zoom (over 5% of the frame height). Which
     /// way the phone must move depends on the optics and is not yet measured (scope session planned), so the hint names
     /// the side and asks for re-centring rather than a direction.
+    /// Measured on the operator's adapter (test plan step 2.4, 2026-12-25): turning the phone clockwise moves the round
+    /// image right on the screen, so black on the left asks for a turn anticlockwise. Which way to slide the phone for
+    /// black at the top or bottom is not measured yet, so those name the slide only. Upright-screen directions (the
+    /// finder reads the portrait picture as shown). Same words as Android; logged by CameraModel.ringMeasured.
     static func ringHint(_ ring: EyepieceRingInfo) -> LocalizedStringResource? {
-        let x = ring.offsetX, y = ring.offsetY
-        guard max(abs(x), abs(y)) > 0.05 else { return nil }
-        if abs(x) >= abs(y) {
-            return x > 0 ? "Circle sits right of centre: re-centre the phone on the eyepiece"
-                         : "Circle sits left of centre: re-centre the phone on the eyepiece"
+        switch EyepieceRing.side(offsetX: ring.offsetX, offsetY: ring.offsetY) {
+        case .blackLeft: return "Black on the left: turn the phone a little anticlockwise"
+        case .blackRight: return "Black on the right: turn the phone a little clockwise"
+        case .blackTop: return "Black at the top: slide the phone in the adapter"
+        case .blackBottom: return "Black at the bottom: slide the phone in the adapter"
+        case nil: return nil
         }
-        return y > 0 ? "Circle sits low: re-centre the phone on the eyepiece" : "Circle sits high: re-centre the phone on the eyepiece"
     }
 
     // MARK: Shoot (capture options)

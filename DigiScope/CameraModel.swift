@@ -31,7 +31,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): timelapse writer stages
 //               logged; the screen says why without error codes; pre-capture windows claimed before the fetch
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): eyepiece
-//               ring kept while zoomed in (RingKeeper), each frame read only once its zoom has settled, Fit from zoom-1 rings
+//               ring kept while zoomed in (RingKeeper), each frame read only once its zoom has settled, Fit from zoom-1 rings;
+//               follow-ups: kept ring dropped when lost for 3 s or moved, the hint logged with the screen offset
 //
 
 import AVFoundation
@@ -308,6 +309,8 @@ final class CameraModel: NSObject, ObservableObject {
     private let ringMotionPeak = OSAllocatedUnfairLock(initialState: 0.0)
     /// Main: what is published, the metering correction and the ring's log lines (EyepieceRing.swift RingWatch).
     private var ringWatch = RingWatch()
+    /// Main: the hint last logged (EyepieceRing.Side raw value, or "none").
+    private var lastRingHint = "none"
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
     /// "Record setup in photos" (SetupRecord): on unless turned off; saved on its own, not in configurations.
     @Published var recordSetupInPhotos = UserDefaults.standard.object(forKey: SetupRecord.settingKey) as? Bool ?? true
@@ -4145,6 +4148,14 @@ extension CameraModel {
         }
         // Published (and sent to the remote) only on a real change, not on every reading.
         if out.publishedChanged || out.biasChanged { eyepieceRing = ringWatch.published }
+        // The hint the Zoom tab shows (ControlPanel.ringHint), logged with the screen offset each time it changes.
+        let side = ringWatch.published.flatMap { EyepieceRing.side(offsetX: $0.offsetX, offsetY: $0.offsetY) }
+        let hintKey = side?.rawValue ?? "none"
+        if hintKey != lastRingHint {
+            lastRingHint = hintKey
+            let offset = ringWatch.published.map { String(format: "%+.2f,%+.2f", $0.offsetX, $0.offsetY) } ?? "none"
+            CaptureDiagnostics.mark("eyepiece ring: hint \(side.map { "\"\(EyepieceRing.hintEnglish($0))\"" } ?? "none") (screen offset \(offset))")
+        }
     }
 
     /// Main: zoom just far enough to crop the ring away (the Zoom tab's and the remote's "Fit to eyepiece"). The button

@@ -428,8 +428,9 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   - Expect: the zoom changes to the number shown and no black corner is left; the button keeps the same number (the ring is remembered while zoomed in) and tapping it again changes nothing.
   4. At 60× (the round picture is larger than the screen's width, its edges cut by the frame), zoom 1×.
   - Expect: the button still shows a number (about 2×); tapping it leaves no black corner.
-  5. Shift the phone a little to one side on the adapter, zoom back to 1×.
-  - Expect: the hint names the side the circle sits on; the fit zoom is larger.
+  5. Turn the phone a little clockwise in the adapter, zoom back to 1×.
+  - Expect: black on the left and the hint "Black on the left: turn the phone a little anticlockwise"; the fit zoom is larger. Slide the phone in the adapter: "Black at the top (bottom): slide the phone in the adapter".
+  - Expect, if the finder loses the circle while you turn: within about 3 seconds the number goes from the button and a tap says "No eyepiece ring seen" until the circle is found again.
   6. On the remote: the same button (also without a ring), and it zooms the camera phone.
   - Details and the measurements to record: Design/Scope-Ring-Light-And-Presets-Test-Plan.md.
 

@@ -2030,6 +2030,94 @@
         }
       }
     },
+    "Black at the bottom: slide the phone in the adapter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Černý okraj dole: posuňte telefon v adaptéru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schwarzer Rand unten: Telefon im Adapter verschieben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preto em baixo: deslize o telemóvel no adaptador"
+          }
+        }
+      }
+    },
+    "Black at the top: slide the phone in the adapter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Černý okraj nahoře: posuňte telefon v adaptéru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schwarzer Rand oben: Telefon im Adapter verschieben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preto em cima: deslize o telemóvel no adaptador"
+          }
+        }
+      }
+    },
+    "Black on the left: turn the phone a little anticlockwise" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Černý okraj vlevo: otočte telefon trochu proti směru hodinových ručiček"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schwarzer Rand links: Telefon etwas gegen den Uhrzeigersinn drehen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preto à esquerda: rode o telemóvel um pouco no sentido contrário ao dos ponteiros do relógio"
+          }
+        }
+      }
+    },
+    "Black on the right: turn the phone a little clockwise" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Černý okraj vpravo: otočte telefon trochu po směru hodinových ručiček"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schwarzer Rand rechts: Telefon etwas im Uhrzeigersinn drehen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preto à direita: rode o telemóvel um pouco no sentido dos ponteiros do relógio"
+          }
+        }
+      }
+    },
     "Blown %@%%" : {
       "comment" : "Share of the picture that is overexposed",
       "localizations" : {
@@ -2783,6 +2871,7 @@
       }
     },
     "Circle sits high: re-centre the phone on the eyepiece" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -2805,6 +2894,7 @@
       }
     },
     "Circle sits left of centre: re-centre the phone on the eyepiece" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -2827,6 +2917,7 @@
       }
     },
     "Circle sits low: re-centre the phone on the eyepiece" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -2849,6 +2940,7 @@
       }
     },
     "Circle sits right of centre: re-centre the phone on the eyepiece" : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {

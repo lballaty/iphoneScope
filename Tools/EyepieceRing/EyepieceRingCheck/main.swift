@@ -10,7 +10,9 @@
 //              inside with the 4% margin), also with vignetting, noise and a dark branch (54 variations); too little
 //              arc, a disc at the frame's side, plain, Moon and lamp give none; zoom mapping; a frame read with a stale
 //              zoom; RingKeeper keeps the ring past the fit zoom and drops it when handled, after 10 min, or when the
-//              whole circle should be in view. Exit 1 on any failure.
+//              whole circle should be in view. Follow-ups (on-scope 10:27–10:30): a kept ring is dropped after 3 s at
+//              one zoom without a find while enough of it should be in view, and when found again moved over 0.05,
+//              but stays at the fit zoom; the hint names where the black is and the control. Exit 1 on any failure.
 //              Build: xcrun swiftc -o /tmp/EyepieceRingCheck Tools/EyepieceRing/EyepieceRingCheck/main.swift \
 //                     DigiScope/EyepieceRing.swift
 //              (run by Tools/run-mac-checks.sh).
@@ -257,6 +259,65 @@ if case .ring(let g) = sixty {
     let o = watch60.measured(.ring(g), frame: g, frameZoom: 1, maxZoom: 10, autoExposure: true)
     check("60× log line names the cut", o.lines.contains { $0.contains("frame cuts the circle, edge seen over") }, "\(o.lines)")
 }
+
+// ---- Follow-up A (on-scope 10:29:03, 2504432 on the iPhone 12 at 60×): the phone turned slowly in the adapter, the
+// finder found no circle and "kept from zoom 1.0, mapped to 1.0" went on with the old ring. ----------------------------
+if case .ring(let g60) = sixty {
+    var ka = RingKeeper(), wa = RingWatch()
+    let r0 = ka.next(.ring(g60), frameZoom: 1, now: 0, rotation: 0, luma: portrait(60, 96, 0.42 * 160), width: pw, height: ph)
+    _ = wa.measured(r0.result, frame: r0.frame, frameZoom: 1, maxZoom: 10, autoExposure: true)
+    check("60× circle at zoom 1: enough of it in view for the finder", EyepieceRing.arcInView(EyepieceRing.mapToZoom(ka.kept!.ring1, zoom: 1)) >= 150)
+    var t = 0.5, lastA = RingKeeper.Reading(result: .none(""), frame: nil, usedKept: false, lines: [])
+    var usedUntil = 0.0
+    while t <= 4.0 {
+        lastA = ka.next(.none("edges do not lie on a circle"), frameZoom: 1, now: t, rotation: 0.2, luma: plainP, width: pw, height: ph)
+        if lastA.usedKept { usedUntil = t }
+        if !lastA.lines.filter({ $0.contains("dropped") }).isEmpty { break }
+        t += 0.5
+    }
+    check("slow turn, nothing found at zoom 1: kept ring used for under 3.5 s, then dropped",
+          usedUntil < 3.5 && lastA.lines.contains("eyepiece ring: kept ring dropped (not seen again for 3 s at zoom 1.0)"), "used until \(usedUntil), \(lastA.lines)")
+    let oa = wa.measured(lastA.result, frame: lastA.frame, frameZoom: 1, maxZoom: 10, autoExposure: true)
+    check("after the drop: nothing published (Fit says no ring), correction back to 0",
+          wa.published == nil && wa.bias == 0 && oa.lines.contains { $0.hasSuffix("; no ring") }, "\(oa.lines)")
+    // Found again at the same zoom with its centre moved more than 0.05: the move is logged and the new circle used.
+    var kb = RingKeeper()
+    _ = kb.next(.ring(g60), frameZoom: 1, now: 0, rotation: 0, luma: plainP, width: pw, height: ph)
+    var movedRing = g60; movedRing.centreX += 0.1   // 0.075 of the height sideways
+    let rb = kb.next(.ring(movedRing), frameZoom: 1, now: 1, rotation: 0, luma: plainP, width: pw, height: ph)
+    check("found again at the same zoom, moved 0.075: drop logged, new circle kept",
+          rb.lines.contains { $0.hasPrefix("eyepiece ring: kept ring dropped (circle moved 0.07") && $0.contains("at zoom 1.0") } && abs(kb.kept!.ring1.centreX - movedRing.centreX) < 1e-9, "\(rb.lines)")
+    var smallMove = movedRing; smallMove.centreX += 0.02
+    check("moved 0.015: no drop", kb.next(.ring(smallMove), frameZoom: 1, now: 2, rotation: 0, luma: plainP, width: pw, height: ph).lines.isEmpty)
+    // The timer counts at one zoom: a zoom change starts it again.
+    var kc = RingKeeper()
+    _ = kc.next(.ring(g60), frameZoom: 1, now: 0, rotation: 0, luma: plainP, width: pw, height: ph)
+    _ = kc.next(.none("x"), frameZoom: 1, now: 0.5, rotation: 0, luma: plainP, width: pw, height: ph)
+    _ = kc.next(.none("x"), frameZoom: 1, now: 2.5, rotation: 0, luma: plainP, width: pw, height: ph)
+    let rc = kc.next(.none("x"), frameZoom: 1.1, now: 4.0, rotation: 0, luma: plainP, width: pw, height: ph)
+    check("zoom changed before 3 s: not dropped yet", rc.usedKept, "\(rc.lines)")
+}
+// At the fit zoom too little of the circle is in view: the kept ring stays however long nothing is found (fix 1).
+var kd = RingKeeper()
+_ = kd.next(.ring(seen20), frameZoom: 1, now: 0, rotation: 0, luma: f1, width: pw, height: ph)
+var keptAtFit = true
+for s in 1...20 { if !kd.next(foundZoomed, frameZoom: fitAt1, now: Double(s), rotation: 0, luma: fz, width: pw, height: ph).usedKept { keptAtFit = false } }
+check("at the fit zoom the kept ring stays for 20 s (too little arc in view to expect a find)",
+      keptAtFit && EyepieceRing.arcInView(EyepieceRing.mapToZoom(seen20, zoom: fitAt1)) < 150)
+
+// ---- Follow-up B: hint in upright-screen directions, naming the control (operator's adapter, step 2.4) ----------------
+check("circle right of centre: black on the left, turn anticlockwise",
+      EyepieceRing.side(offsetX: 0.08, offsetY: 0.02) == .blackLeft
+      && EyepieceRing.hintEnglish(.blackLeft) == "Black on the left: turn the phone a little anticlockwise")
+check("circle left of centre: black on the right, turn clockwise",
+      EyepieceRing.side(offsetX: -0.08, offsetY: 0) == .blackRight
+      && EyepieceRing.hintEnglish(.blackRight) == "Black on the right: turn the phone a little clockwise")
+check("circle low: black at the top, slide (no direction)", EyepieceRing.side(offsetX: 0.01, offsetY: 0.10) == .blackTop
+      && EyepieceRing.hintEnglish(.blackTop) == "Black at the top: slide the phone in the adapter")
+check("circle high: black at the bottom, slide", EyepieceRing.side(offsetX: 0, offsetY: -0.10) == .blackBottom
+      && EyepieceRing.hintEnglish(.blackBottom) == "Black at the bottom: slide the phone in the adapter")
+check("within 0.05: no hint", EyepieceRing.side(offsetX: 0.04, offsetY: -0.05) == nil)
+if case .ring(let g60) = sixty { check("today's 60× circle (0.10 low): black at the top", EyepieceRing.side(offsetX: g60.offsetX, offsetY: g60.offsetY) == .blackTop) }
 
 print(failures == 0 ? "EyepieceRingCheck: all passed" : "EyepieceRingCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)
