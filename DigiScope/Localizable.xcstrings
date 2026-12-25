@@ -4,11 +4,56 @@
     "" : {
       "shouldTranslate" : false
     },
-    "${action} Repeat" : {},
-    "${action} Repeat ${when}" : {},
-    "${action} the motion trigger" : {},
-    "${action} video" : {},
-    "${action} video ${when}" : {},
+    "${action} Repeat" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} opakování"
+          }
+        }
+      }
+    },
+    "${action} Repeat ${when}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} opakování ${when}"
+          }
+        }
+      }
+    },
+    "${action} the motion trigger" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} spoušť pohybem"
+          }
+        }
+      }
+    },
+    "${action} video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} video"
+          }
+        }
+      }
+    },
+    "${action} video ${when}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} video ${when}"
+          }
+        }
+      }
+    },
     "%@" : {
       "shouldTranslate" : false
     },
@@ -957,15 +1002,42 @@
         }
       }
     },
-    "10 second timer" : {},
+    "10 second timer" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "časovač 10 sekund"
+          }
+        }
+      }
+    },
     "100%" : {
       "shouldTranslate" : false
     },
-    "2 second timer" : {},
+    "2 second timer" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "časovač 2 sekundy"
+          }
+        }
+      }
+    },
     "2s" : {
       "shouldTranslate" : false
     },
-    "5 second timer" : {},
+    "5 second timer" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "časovač 5 sekund"
+          }
+        }
+      }
+    },
     "5s" : {
       "shouldTranslate" : false
     },
@@ -1299,7 +1371,16 @@
         }
       }
     },
-    "Action" : {},
+    "Action" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Akce"
+          }
+        }
+      }
+    },
     "Adapter" : {
       "comment" : "Framing field: the phone adapter on the eyepiece",
       "localizations" : {
@@ -1368,9 +1449,36 @@
         }
       }
     },
-    "After 10 seconds" : {},
-    "After 2 seconds" : {},
-    "After 5 seconds" : {},
+    "After 10 seconds" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Po 10 sekundách"
+          }
+        }
+      }
+    },
+    "After 2 seconds" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Po 2 sekundách"
+          }
+        }
+      }
+    },
+    "After 5 seconds" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Po 5 sekundách"
+          }
+        }
+      }
+    },
     "After a length of time" : {
       "localizations" : {
         "cs" : {
@@ -1867,9 +1975,36 @@
         }
       }
     },
-    "Arm" : {},
-    "Arm or Disarm" : {},
-    "Arm or Disarm Motion Trigger" : {},
+    "Arm" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktivovat"
+          }
+        }
+      }
+    },
+    "Arm or Disarm" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktivovat nebo deaktivovat"
+          }
+        }
+      }
+    },
+    "Arm or Disarm Motion Trigger" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktivovat nebo deaktivovat spoušť pohybem"
+          }
+        }
+      }
+    },
     "Armed" : {
       "localizations" : {
         "cs" : {
@@ -1914,7 +2049,16 @@
         }
       }
     },
-    "Arms the motion trigger (the camera shoots when something moves; sensitivity Medium if it was off) or disarms it." : {},
+    "Arms the motion trigger (the camera shoots when something moves; sensitivity Medium if it was off) or disarms it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktivuje spoušť pohybem (kamera fotí, když se něco pohne; citlivost Střední, pokud byla vypnutá), nebo ji deaktivuje."
+          }
+        }
+      }
+    },
     "Arriving" : {
       "localizations" : {
         "cs" : {
@@ -2005,7 +2149,16 @@
         }
       }
     },
-    "At infinity" : {},
+    "At infinity" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Na nekonečno"
+          }
+        }
+      }
+    },
     "Auto" : {
       "comment" : "White balance mode: the camera sets it",
       "localizations" : {
@@ -2029,8 +2182,26 @@
         }
       }
     },
-    "Auto exposure at EV 0, or auto exposure with a compensation (brighter or darker)." : {},
-    "Auto exposure with a compensation from −3 to +3 EV (0.1 steps)." : {},
+    "Auto exposure at EV 0, or auto exposure with a compensation (brighter or darker)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Automatická expozice s EV 0, nebo automatická expozice s korekcí (jasnější nebo tmavší)."
+          }
+        }
+      }
+    },
+    "Auto exposure with a compensation from −3 to +3 EV (0.1 steps)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Automatická expozice s korekcí od −3 do +3 EV (po 0,1)."
+          }
+        }
+      }
+    },
     "Auto power saver at" : {
       "localizations" : {
         "cs" : {
@@ -2626,7 +2797,16 @@
         }
       }
     },
-    "Camera Status" : {},
+    "Camera Status" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stav kamery"
+          }
+        }
+      }
+    },
     "Camera access is off.\nTurn it on in Settings → justScope." : {
       "localizations" : {
         "cs" : {
@@ -3405,7 +3585,16 @@
         }
       }
     },
-    "Configuration %@" : {},
+    "Configuration %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfigurace %@"
+          }
+        }
+      }
+    },
     "Configuration “%@” loaded" : {
       "localizations" : {
         "cs" : {
@@ -4373,7 +4562,16 @@
         }
       }
     },
-    "Disarm" : {},
+    "Disarm" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deaktivovat"
+          }
+        }
+      }
+    },
     "Dismiss warning" : {
       "localizations" : {
         "cs" : {
@@ -4554,11 +4752,56 @@
         }
       }
     },
-    "EV minus 1" : {},
-    "EV minus 2" : {},
-    "EV plus 1" : {},
-    "EV plus 2" : {},
-    "EV zero" : {},
+    "EV minus 1" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV minus 1"
+          }
+        }
+      }
+    },
+    "EV minus 2" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV minus 2"
+          }
+        }
+      }
+    },
+    "EV plus 1" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV plus 1"
+          }
+        }
+      }
+    },
+    "EV plus 2" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV plus 2"
+          }
+        }
+      }
+    },
+    "EV zero" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV nula"
+          }
+        }
+      }
+    },
     "Each live frame waits for the shutter: a shorter shutter (Expo) makes it smooth again." : {
       "localizations" : {
         "cs" : {
@@ -5517,8 +5760,26 @@
         }
       }
     },
-    "Focus ${focus}" : {},
-    "Focus %@" : {},
+    "Focus ${focus}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostřit ${focus}"
+          }
+        }
+      }
+    },
+    "Focus %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostrost %@"
+          }
+        }
+      }
+    },
     "Focus %@ · best %@" : {
       "localizations" : {
         "cs" : {
@@ -5670,7 +5931,16 @@
         }
       }
     },
-    "Focus auto (focus and exposure follow the scene), autofocus on the centre and lock, or lock at infinity." : {},
+    "Focus auto (focus and exposure follow the scene), autofocus on the centre and lock, or lock at infinity." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření auto (ostření a expozice sledují scénu), automatické ostření na střed a zamknutí, nebo zamknutí na nekonečno."
+          }
+        }
+      }
+    },
     "Focus could not be restored. Tap Done to retry." : {
       "localizations" : {
         "cs" : {
@@ -5958,7 +6228,16 @@
         }
       }
     },
-    "From -3 (darker) to +3 (brighter)" : {},
+    "From -3 (darker) to +3 (brighter)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Od -3 (tmavší) do +3 (jasnější)"
+          }
+        }
+      }
+    },
     "Full screen" : {
       "localizations" : {
         "cs" : {
@@ -5981,7 +6260,16 @@
         }
       }
     },
-    "Get the camera status" : {},
+    "Get the camera status" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zjistit stav kamery"
+          }
+        }
+      }
+    },
     "Getting the camera phone's log…" : {
       "localizations" : {
         "cs" : {
@@ -6449,7 +6737,16 @@
         }
       }
     },
-    "Jupiter" : {},
+    "Jupiter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jupiter"
+          }
+        }
+      }
+    },
     "Keep" : {
       "localizations" : {
         "cs" : {
@@ -6833,9 +7130,36 @@
         }
       }
     },
-    "Load Configuration" : {},
-    "Load the configuration ${configuration}" : {},
-    "Loads a saved configuration (camera settings) by name." : {},
+    "Load Configuration" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Načíst konfiguraci"
+          }
+        }
+      }
+    },
+    "Load the configuration ${configuration}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Načíst konfiguraci ${configuration}"
+          }
+        }
+      }
+    },
+    "Loads a saved configuration (camera settings) by name." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Načte uloženou konfiguraci (nastavení kamery) podle názvu."
+          }
+        }
+      }
+    },
     "Location" : {
       "localizations" : {
         "cs" : {
@@ -7335,7 +7659,16 @@
         }
       }
     },
-    "Lucky Target" : {},
+    "Lucky Target" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cíl Lucky"
+          }
+        }
+      }
+    },
     "Lucky failed: the frames could not be combined" : {
       "localizations" : {
         "cs" : {
@@ -7794,7 +8127,16 @@
         }
       }
     },
-    "Mars" : {},
+    "Mars" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mars"
+          }
+        }
+      }
+    },
     "Measured: %@K, tint %@" : {
       "localizations" : {
         "cs" : {
@@ -7846,9 +8188,36 @@
         }
       }
     },
-    "Minus 1" : {},
-    "Minus 2" : {},
-    "Minus half" : {},
+    "Minus 1" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minus 1"
+          }
+        }
+      }
+    },
+    "Minus 2" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minus 2"
+          }
+        }
+      }
+    },
+    "Minus half" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minus půl"
+          }
+        }
+      }
+    },
     "Mode" : {
       "localizations" : {
         "cs" : {
@@ -7894,7 +8263,16 @@
         }
       }
     },
-    "Moon mode" : {},
+    "Moon mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "režim Měsíc"
+          }
+        }
+      }
+    },
     "More" : {
       "localizations" : {
         "cs" : {
@@ -8049,7 +8427,16 @@
         }
       }
     },
-    "Motion Trigger" : {},
+    "Motion Trigger" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spoušť pohybem"
+          }
+        }
+      }
+    },
     "Motion detected" : {
       "localizations" : {
         "cs" : {
@@ -9322,7 +9709,16 @@
         }
       }
     },
-    "On the centre" : {},
+    "On the centre" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Na střed"
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "cs" : {
@@ -10433,9 +10829,36 @@
         }
       }
     },
-    "Plus 1" : {},
-    "Plus 2" : {},
-    "Plus half" : {},
+    "Plus 1" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus 1"
+          }
+        }
+      }
+    },
+    "Plus 2" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus 2"
+          }
+        }
+      }
+    },
+    "Plus half" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus půl"
+          }
+        }
+      }
+    },
     "Position" : {
       "localizations" : {
         "cs" : {
@@ -10591,7 +11014,16 @@
         }
       }
     },
-    "Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {},
+    "Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Při hlášení problému uveďte verzi, sestavení a revizi. Odeslat diagnostiku v nabídce ⋯ je obsahuje."
+          }
+        }
+      }
+    },
     "RAW" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -10794,7 +11226,16 @@
         }
       }
     },
-    "Reads the camera phone's battery, temperature, storage, the connection and the current settings. Changes nothing." : {},
+    "Reads the camera phone's battery, temperature, storage, the connection and the current settings. Changes nothing." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zjistí baterii, teplotu, úložiště a připojení iPhonu s kamerou a aktuální nastavení. Nic nemění."
+          }
+        }
+      }
+    },
     "Recent" : {
       "comment" : "Review: photos from the last 24 hours",
       "localizations" : {
@@ -11093,8 +11534,26 @@
         }
       }
     },
-    "Release Notes" : {},
-    "Release notes are unavailable." : {},
+    "Release Notes" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poznámky k vydání"
+          }
+        }
+      }
+    },
+    "Release notes are unavailable." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poznámky k vydání nejsou k dispozici."
+          }
+        }
+      }
+    },
     "Reload" : {
       "localizations" : {
         "cs" : {
@@ -11648,7 +12107,16 @@
         }
       }
     },
-    "Revision" : {},
+    "Revision" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Revize"
+          }
+        }
+      }
+    },
     "Right" : {
       "localizations" : {
         "cs" : {
@@ -11717,7 +12185,16 @@
         }
       }
     },
-    "Saturn" : {},
+    "Saturn" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Saturn"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "cs" : {
@@ -12730,9 +13207,36 @@
         }
       }
     },
-    "Select Framing" : {},
-    "Select the framing ${framing}" : {},
-    "Selects a saved framing by name and loads its configuration, if it has one." : {},
+    "Select Framing" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybrat sestavu"
+          }
+        }
+      }
+    },
+    "Select the framing ${framing}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybrat sestavu ${framing}"
+          }
+        }
+      }
+    },
+    "Selects a saved framing by name and loads its configuration, if it has one." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vybere uloženou sestavu podle názvu a načte její konfiguraci, pokud nějakou má."
+          }
+        }
+      }
+    },
     "Send" : {
       "localizations" : {
         "cs" : {
@@ -12888,16 +13392,106 @@
         }
       }
     },
-    "Set Exposure" : {},
-    "Set Exposure Compensation" : {},
-    "Set Focus" : {},
-    "Set Lucky Target" : {},
-    "Set Shooting Mode" : {},
-    "Set Zoom" : {},
-    "Set exposure compensation to ${ev} EV" : {},
-    "Set the Lucky target to ${target}" : {},
-    "Set the exposure to ${exposure}" : {},
-    "Set the mode to ${mode}" : {},
+    "Set Exposure" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit expozici"
+          }
+        }
+      }
+    },
+    "Set Exposure Compensation" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit korekci expozice"
+          }
+        }
+      }
+    },
+    "Set Focus" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit ostření"
+          }
+        }
+      }
+    },
+    "Set Lucky Target" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit cíl Lucky"
+          }
+        }
+      }
+    },
+    "Set Shooting Mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit režim focení"
+          }
+        }
+      }
+    },
+    "Set Zoom" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit zoom"
+          }
+        }
+      }
+    },
+    "Set exposure compensation to ${ev} EV" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit korekci expozice na ${ev} EV"
+          }
+        }
+      }
+    },
+    "Set the Lucky target to ${target}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit cíl Lucky na ${target}"
+          }
+        }
+      }
+    },
+    "Set the exposure to ${exposure}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit expozici na ${exposure}"
+          }
+        }
+      }
+    },
+    "Set the mode to ${mode}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit režim na ${mode}"
+          }
+        }
+      }
+    },
     "Set the view to Original – the Enhanced view uses the most power. Photos keep their adjustments." : {
       "localizations" : {
         "cs" : {
@@ -12920,7 +13514,16 @@
         }
       }
     },
-    "Set the zoom to ${zoom}×" : {},
+    "Set the zoom to ${zoom}×" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit zoom na ${zoom}×"
+          }
+        }
+      }
+    },
     "Set this phone's picture to Original – that also saves the camera phone's battery." : {
       "localizations" : {
         "cs" : {
@@ -12994,9 +13597,36 @@
         }
       }
     },
-    "Sets the digital zoom, from 1× to the camera's most." : {},
-    "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {},
-    "Sets what Lucky mode shoots: the Moon or a planet." : {},
+    "Sets the digital zoom, from 1× to the camera's most." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastaví digitální zoom od 1× po maximum kamery."
+          }
+        }
+      }
+    },
+    "Sets the mode: Single, Burst, Stack, Video or Lucky (Moon and planets)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastaví režim: Jeden, Série, Skládání, Video nebo Lucky (Měsíc a planety)."
+          }
+        }
+      }
+    },
+    "Sets what Lucky mode shoots: the Moon or a planet." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastaví, co režim Lucky fotí: Měsíc, nebo planetu."
+          }
+        }
+      }
+    },
     "Settings" : {
       "comment" : "Top-bar button: saved framings and configurations, none selected",
       "localizations" : {
@@ -13314,7 +13944,16 @@
         }
       }
     },
-    "Shooting Mode" : {},
+    "Shooting Mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Režim focení"
+          }
+        }
+      }
+    },
     "Shows the pinned and recent settings" : {
       "localizations" : {
         "cs" : {
@@ -13447,7 +14086,16 @@
         }
       }
     },
-    "Shutter Timing" : {},
+    "Shutter Timing" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Načasování spouště"
+          }
+        }
+      }
+    },
     "Single" : {
       "comment" : "Shooting mode: one photo per press",
       "localizations" : {
@@ -13858,7 +14506,16 @@
         }
       }
     },
-    "Start" : {},
+    "Start" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spustit"
+          }
+        }
+      }
+    },
     "Start anyway" : {
       "localizations" : {
         "cs" : {
@@ -13881,9 +14538,36 @@
         }
       }
     },
-    "Start or Stop" : {},
-    "Start or Stop Repeat" : {},
-    "Start or Stop Video" : {},
+    "Start or Stop" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spustit nebo zastavit"
+          }
+        }
+      }
+    },
+    "Start or Stop Repeat" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spustit nebo zastavit opakování"
+          }
+        }
+      }
+    },
+    "Start or Stop Video" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spustit nebo zastavit video"
+          }
+        }
+      }
+    },
     "Start repeat" : {
       "localizations" : {
         "cs" : {
@@ -13906,8 +14590,26 @@
         }
       }
     },
-    "Starts Repeat (interval shooting with the Repeat settings) or stops the run. Photos already taken are kept." : {},
-    "Starts a video (switching to Video mode if needed) or stops the one recording. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
+    "Starts Repeat (interval shooting with the Repeat settings) or stops the run. Photos already taken are kept." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spustí Opakovat (intervalové focení podle nastavení Opakovat), nebo běh zastaví. Už pořízené fotky zůstanou."
+          }
+        }
+      }
+    },
+    "Starts a video (switching to Video mode if needed) or stops the one recording. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spustí video (v případě potřeby přepne do režimu Video), nebo zastaví probíhající nahrávání. Nejdřív se zeptá, pokud je iPhone s kamerou příliš horký, má velmi slabou baterii nebo téměř plné úložiště."
+          }
+        }
+      }
+    },
     "Status" : {
       "comment" : "Section header on the assistants screen.",
       "localizations" : {
@@ -14294,8 +14996,26 @@
         }
       }
     },
-    "Take Photo" : {},
-    "Take a photo ${when}" : {},
+    "Take Photo" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyfotit"
+          }
+        }
+      }
+    },
+    "Take a photo ${when}" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyfotit ${when}"
+          }
+        }
+      }
+    },
     "Take dark frames (cap the scope first)" : {
       "localizations" : {
         "cs" : {
@@ -14362,7 +15082,16 @@
         }
       }
     },
-    "Takes a photo in the current mode (Single, Burst or Stack), like the shutter button. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {},
+    "Takes a photo in the current mode (Single, Burst or Stack), like the shutter button. Asks first if the camera phone is too hot, its battery is very low or its storage is almost full." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyfotí v aktuálním režimu (Jeden, Série nebo Skládání), stejně jako tlačítko spouště. Nejdřív se zeptá, pokud je iPhone s kamerou příliš horký, má velmi slabou baterii nebo téměř plné úložiště."
+          }
+        }
+      }
+    },
     "Tap" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15234,7 +15963,16 @@
         }
       }
     },
-    "Times magnification, for example 2 or 4.5" : {},
+    "Times magnification, for example 2 or 4.5" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Násobek zvětšení, například 2 nebo 4,5"
+          }
+        }
+      }
+    },
     "Tint" : {
       "localizations" : {
         "cs" : {
@@ -15633,7 +16371,16 @@
         }
       }
     },
-    "Venus" : {},
+    "Venus" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Venuše"
+          }
+        }
+      }
+    },
     "Version" : {
       "localizations" : {
         "cs" : {
@@ -16106,7 +16853,16 @@
         }
       }
     },
-    "When" : {},
+    "When" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kdy"
+          }
+        }
+      }
+    },
     "When on, the shutter starts a series in the current mode (Single, Burst or Stack) and stops it. Every photo is saved as it is taken." : {
       "localizations" : {
         "cs" : {
@@ -16129,7 +16885,16 @@
         }
       }
     },
-    "When steady" : {},
+    "When steady" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Po zklidnění"
+          }
+        }
+      }
+    },
     "When the series ends, its photos are also joined into a video and saved next to them." : {
       "localizations" : {
         "cs" : {
@@ -16374,9 +17139,36 @@
         }
       }
     },
-    "a bit brighter" : {},
-    "a bit darker" : {},
-    "a planet" : {},
+    "a bit brighter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "trochu jasnější"
+          }
+        }
+      }
+    },
+    "a bit darker" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "trochu tmavší"
+          }
+        }
+      }
+    },
+    "a planet" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "planeta"
+          }
+        }
+      }
+    },
     "all frames taken" : {
       "localizations" : {
         "cs" : {
@@ -16491,8 +17283,26 @@
         }
       }
     },
-    "autofocus" : {},
-    "automatic" : {},
+    "autofocus" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "automatické ostření"
+          }
+        }
+      }
+    },
+    "automatic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "automaticky"
+          }
+        }
+      }
+    },
     "battery at %lld%%" : {
       "localizations" : {
         "cs" : {
@@ -16544,7 +17354,16 @@
         }
       }
     },
-    "begin" : {},
+    "begin" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "začít"
+          }
+        }
+      }
+    },
     "bias %@" : {
       "comment" : "Configuration summary: exposure compensation",
       "localizations" : {
@@ -16568,7 +17387,16 @@
         }
       }
     },
-    "brighter" : {},
+    "brighter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "jasnější"
+          }
+        }
+      }
+    },
     "burst" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -16644,7 +17472,16 @@
         }
       }
     },
-    "burst mode" : {},
+    "burst mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "režim série"
+          }
+        }
+      }
+    },
     "burst size or keep count changed" : {
       "localizations" : {
         "cs" : {
@@ -16756,8 +17593,26 @@
         }
       }
     },
-    "center" : {},
-    "centre" : {},
+    "center" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "do středu"
+          }
+        }
+      }
+    },
+    "centre" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "střed"
+          }
+        }
+      }
+    },
     "changed" : {
       "localizations" : {
         "cs" : {
@@ -16825,8 +17680,26 @@
         }
       }
     },
-    "darker" : {},
-    "end" : {},
+    "darker" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "tmavší"
+          }
+        }
+      }
+    },
+    "end" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ukončit"
+          }
+        }
+      }
+    },
     "exposure" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -16971,8 +17844,26 @@
         }
       }
     },
-    "far" : {},
-    "far away" : {},
+    "far" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "daleko"
+          }
+        }
+      }
+    },
+    "far away" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "do dálky"
+          }
+        }
+      }
+    },
     "fast shutter" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -17042,8 +17933,26 @@
         }
       }
     },
-    "finish" : {},
-    "five seconds" : {},
+    "finish" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dokončit"
+          }
+        }
+      }
+    },
+    "five seconds" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "pět sekund"
+          }
+        }
+      }
+    },
     "flagged" : {
       "comment" : "VoiceOver: photo state in review",
       "localizations" : {
@@ -17210,8 +18119,26 @@
         }
       }
     },
-    "immediately" : {},
-    "infinity" : {},
+    "immediately" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "okamžitě"
+          }
+        }
+      }
+    },
+    "infinity" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "nekonečno"
+          }
+        }
+      }
+    },
     "it needs at least 2 photos" : {
       "comment" : "Why a timelapse was not made",
       "localizations" : {
@@ -17308,9 +18235,36 @@
         }
       }
     },
-    "lucky imaging" : {},
-    "lucky mode" : {},
-    "lunar" : {},
+    "lucky imaging" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "lucky imaging"
+          }
+        }
+      }
+    },
+    "lucky mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "režim Lucky"
+          }
+        }
+      }
+    },
+    "lunar" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "měsíční"
+          }
+        }
+      }
+    },
     "manual %@ ISO %lld" : {
       "comment" : "Dark picture cause: manual exposure, shutter and ISO",
       "localizations" : {
@@ -17362,7 +18316,16 @@
         }
       }
     },
-    "minus 0.5" : {},
+    "minus 0.5" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "minus 0,5"
+          }
+        }
+      }
+    },
     "mode" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -17431,7 +18394,16 @@
         }
       }
     },
-    "movie" : {},
+    "movie" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "film"
+          }
+        }
+      }
+    },
     "next %@" : {
       "comment" : "Repeat run: time to the next photo",
       "localizations" : {
@@ -17545,10 +18517,46 @@
         }
       }
     },
-    "on the center" : {},
-    "one photo" : {},
-    "one stop brighter" : {},
-    "one stop darker" : {},
+    "on the center" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "na středu"
+          }
+        }
+      }
+    },
+    "one photo" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "jedna fotka"
+          }
+        }
+      }
+    },
+    "one stop brighter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "o 1 EV jasnější"
+          }
+        }
+      }
+    },
+    "one stop darker" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "o 1 EV tmavší"
+          }
+        }
+      }
+    },
     "phone too hot" : {
       "comment" : "Why a long stack stopped\nWhy the camera paused",
       "localizations" : {
@@ -17710,9 +18718,36 @@
         }
       }
     },
-    "planet mode" : {},
-    "planets" : {},
-    "plus 0.5" : {},
+    "planet mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "režim planeta"
+          }
+        }
+      }
+    },
+    "planets" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "planety"
+          }
+        }
+      }
+    },
+    "plus 0.5" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "plus 0,5"
+          }
+        }
+      }
+    },
     "pre-capture" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -17781,7 +18816,16 @@
         }
       }
     },
-    "right now" : {},
+    "right now" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "hned"
+          }
+        }
+      }
+    },
     "shutter limit" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -17851,7 +18895,16 @@
         }
       }
     },
-    "single photo" : {},
+    "single photo" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "jednotlivá fotka"
+          }
+        }
+      }
+    },
     "stabilize off" : {
       "comment" : "Configuration summary: video stabilizing",
       "localizations" : {
@@ -17966,8 +19019,26 @@
         }
       }
     },
-    "stack mode" : {},
-    "stacking" : {},
+    "stack mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "režim skládání"
+          }
+        }
+      }
+    },
+    "stacking" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "skládání"
+          }
+        }
+      }
+    },
     "stars left the view (%lld frames in a row not matched)" : {
       "comment" : "Why a long stack stopped",
       "localizations" : {
@@ -17991,7 +19062,16 @@
         }
       }
     },
-    "start" : {},
+    "start" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "spustit"
+          }
+        }
+      }
+    },
     "steady" : {
       "localizations" : {
         "cs" : {
@@ -18014,7 +19094,16 @@
         }
       }
     },
-    "stop" : {},
+    "stop" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zastavit"
+          }
+        }
+      }
+    },
     "stopped" : {
       "localizations" : {
         "cs" : {
@@ -18172,8 +19261,26 @@
         }
       }
     },
-    "ten seconds" : {},
-    "the Moon" : {},
+    "ten seconds" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "deset sekund"
+          }
+        }
+      }
+    },
+    "the Moon" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Měsíc"
+          }
+        }
+      }
+    },
     "the scene could not be lined up (%lld frames in a row)" : {
       "comment" : "Why a long stack stopped",
       "localizations" : {
@@ -18381,11 +19488,56 @@
         }
       }
     },
-    "turn off" : {},
-    "turn on" : {},
-    "two seconds" : {},
-    "two stops brighter" : {},
-    "two stops darker" : {},
+    "turn off" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "vypnout"
+          }
+        }
+      }
+    },
+    "turn on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zapnout"
+          }
+        }
+      }
+    },
+    "two seconds" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dvě sekundy"
+          }
+        }
+      }
+    },
+    "two stops brighter" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "o 2 EV jasnější"
+          }
+        }
+      }
+    },
+    "two stops darker" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "o 2 EV tmavší"
+          }
+        }
+      }
+    },
     "video 1 of %lld" : {
       "comment" : "Sending to the remote: item 1 of N",
       "localizations" : {
@@ -18409,7 +19561,16 @@
         }
       }
     },
-    "video mode" : {},
+    "video mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "režim video"
+          }
+        }
+      }
+    },
     "video stabilizing off" : {
       "localizations" : {
         "cs" : {
@@ -18478,7 +19639,16 @@
         }
       }
     },
-    "when still" : {},
+    "when still" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "až bude v klidu"
+          }
+        }
+      }
+    },
     "white balance" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
