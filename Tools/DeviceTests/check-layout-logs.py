@@ -17,6 +17,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
 #               card's self-check; open-card layouts grouped per tab
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               open-card layouts grouped per tab and panel height (the card grows with its content)
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): a photo move right after a
 #               transfer status line ("reminder shown", "transfer banner shown") is named as such
 import json
@@ -69,7 +71,11 @@ def main():
         if parts.get("panel") == "0" or photo.endswith(" 0x0") or " 0x" in photo:
             continue
         more = parts.get("more", "off")
-        key = (phone, parts.get("screen", "?"), parts.get("full", "?") + ("" if more == "off" else f", More… open on {parts.get('tab', '?')}"))
+        # An open card is as tall as its content (MoreCardSizing): when a row appears in it the panel grows and the
+        # picture gives way (build 7 device run 2026-12-25: Shoot card panel 361 -> 377 pt). So open-card layouts are
+        # compared per tab AND panel height: the same card size must give the same picture.
+        key = (phone, parts.get("screen", "?"), parts.get("full", "?") + ("" if more == "off" else
+               f", More… open on {parts.get('tab', '?')}, panel {parts.get('panel', '?')}"))
         # The same rectangle within 1 pt (rounding: 92,47 689x919 vs 93,48 689x918 on the iPad, 2026-12-12).
         nums = [int(v) for v in re.findall(r"-?\d+", photo)]
         bucket = groups.setdefault(key, {})

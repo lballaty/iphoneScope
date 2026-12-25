@@ -8,6 +8,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): putback_json lists every
 #               found key, so the app removes keys the run created
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               putback_json includes fieldPowerThreshold (found-state FAIL: camera 30 left at 15)
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -170,7 +172,7 @@ putback_json() {
 import json, plistlib, sys
 keys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe", "cameraLoupeArea",
         "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode",
-        "linkLastCamera"]
+        "linkLastCamera", "fieldPowerThreshold"]
 with open(sys.argv[1], "rb") as f:
     p = plistlib.load(f)
 print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p],

@@ -12,10 +12,15 @@
 #              run-all.sh's restore.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+#               the camera phone's saved screen-off is put back as found before the sweeps
 source "${0:A:h}/lib.sh"
 require_unlocked
 
-FAKES=(-diagFakeThermal serious -diagFakeBattery 15 -diagFakeStorageMB 300 -diagFakeSaveFailure YES -diagAutoShoot 1)
+# -fieldPowerThreshold 0 (launch argument only, nothing saved): the simulated 15% battery would otherwise turn the field
+# power saver on (threshold 15-30), which shows its leaf in place of the Enhanced button and darkens the screen (build 7
+# device run 2026-12-25: "overlay 'Enhanced chip' never reported" on both phones; "field power saver on" in the log).
+FAKES=(-diagFakeThermal serious -diagFakeBattery 15 -diagFakeStorageMB 300 -diagFakeSaveFailure YES -diagAutoShoot 1 -fieldPowerThreshold 0)
 EXPECT="warning thermal,warning battery,warning storage,warning save,Enhanced chip,message,loupe box"
 
 wait_result() {
@@ -54,8 +59,25 @@ sweep() {
   fi
 }
 
+# The camera phone's saved screen-off before the sweeps. The in-app sweep's put-back saves it on: with the simulated
+# 15 % battery the field power saver darkens the screen, the sweep reads that as "screen off" and puts it back with
+# setScreenDark(true) (build 7 device run 2026-12-25, overlays-camera-camera.jsonl: "camera phone screen off (dark),
+# from the camera phone" at 11:49:19, never turned on again). The UI tests that followed opened on the dark cover.
+screen_dark_json='{"present":{"cameraScreenDark":false}}'
+if prefs "$C" "$OUT/overlays-before-camera.plist"; then
+  dark=$(plutil -extract cameraScreenDark raw -o - "$OUT/overlays-before-camera.plist" 2>/dev/null)
+  if [[ $dark == true ]]; then
+    screen_dark_json='{"present":{"cameraScreenDark":true}}'
+  elif [[ -z $dark ]]; then
+    screen_dark_json='{"absent":["cameraScreenDark"]}'
+  fi
+  say "camera screen-off before the sweeps: ${dark:-not saved}"
+else
+  say "camera screen-off before the sweeps: preferences not copied; it is put back off"
+fi
+
 sweep camera
 sweep remote
-# Open both once more without the simulated warnings.
-cam camera_plain 5
+# Open both once more without the simulated warnings, the camera's screen-off as found.
+cam camera_plain 5 -diagPutBackKeys "$screen_dark_json"
 rem remote_plain 5

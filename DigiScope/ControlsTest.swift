@@ -26,6 +26,9 @@
 //               focus-aid-reading asks the camera to log its reading
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): autofocus steps read back
 //               once the lens has held for 0.5 s (waitForStillLens)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): overlay walk chooses Manual focus before ∞ (shown in Manual only); the put-back no
+//               longer saves the field power saver's dark screen as the user's screen-off choice
 //
 
 import SwiftUI
@@ -575,7 +578,14 @@ final class ControlsTest {
             if initial.captureMode == .video { d.send(.setStabilizeVideo(initial.stabilizeVideo)) }
             d.send(.setMotionTrigger(initial.motionTrigger))
             d.send(.setNightMode(initial.nightMode))
-            d.send(.setScreenDark(initial.screenDark))
+            // The shown screen-off is the saved choice OR the field power saver's (with a remote): put back only a
+            // choice. Build 7 device run 2026-12-25: the simulated 15% battery turned the saver on, and sending its
+            // dark screen back saved "screen off" as the user's choice (camera dark for the UI tests that followed).
+            if initial.fieldPowerSaver == true {
+                log("screen off not put back: it was the field power saver's, not a saved choice")
+            } else {
+                d.send(.setScreenDark(initial.screenDark))
+            }
             d.send(.setPreviewEnhanced(initial.viewEnhanced))
             d.send(.setZoom(initial.zoom))
         }
@@ -1257,8 +1267,13 @@ final class ControlsTest {
         _ = await showTab(.focus)
         // Tap = Focus + exposure, so the tap below gives its message (set B leaves "Exposure only").
         if d.shown()?.tapAction != nil { _ = await chooseTap(TapAction.focusAndExposure) }
-        // A message: a tap on the photo with manual focus says "Manual focus kept…".
-        await step("overlay-setup-manual-focus") { await self.tap("Focus ∞") } expect: { c in
+        // A message: a tap on the photo with manual focus says "Manual focus kept…". ∞ is shown in Manual only (the
+        // Focus mode switch, 2026-12-18; build 7 device run 2026-12-25: "control “Focus ∞” not on screen"), so Manual
+        // is chosen first, as a user would.
+        await step("overlay-setup-manual-focus") {
+            if let err = await self.choose("Focus mode", true) { return err }
+            return await self.tap("Focus ∞")
+        } expect: { c in
             [Self.same("focus", "locked", c.rb.focus)]
         }
         await step("overlay-message") { await self.gesture("Picture tap", CGPoint(x: 0.5, y: 0.5)) } expect: { _ in [] }
@@ -1316,12 +1331,14 @@ final class ControlsTest {
             if tab == .colour {
                 for view in ControlPanel.ColourView.allCases {
                     await step("layout-colour-\(view == .picture ? "picture" : "wb")") { await self.showColourView(view) } expect: { c in same(c) }
-                    await step("layout-colour-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
+                    // With the More… card open the picture gives way on a stacked layout (MoreCardSizing, operator
+                    // 2026-12-25), so only the loupe aim is compared; "more-closed" checks the photo is back.
+                    await step("layout-colour-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c, frameToo: false) }
                     await step("layout-colour-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
                 }
             }
             if tab == .shoot {
-                await step("layout-shoot-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c) }
+                await step("layout-shoot-more-open") { _ = await self.tap("More"); await self.sleep(1.2); return nil } expect: { c in same(c, frameToo: false) }
                 await step("layout-shoot-more-closed") { _ = await self.tap("More done"); await self.sleep(1.0); return nil } expect: { c in same(c) }
             }
         }
