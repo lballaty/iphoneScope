@@ -198,6 +198,10 @@ final class CameraModel: NSObject, ObservableObject {
     /// used, so the saved choice carries over).
     @Published private(set) var nightMode = UserDefaults.standard.bool(forKey: "nightMode")
 
+    /// The AE/AF lock a press and hold on the live picture set (Design/Press-And-Hold.md); nil once a tap, Auto, Unlock
+    /// or a manual focus or exposure change ends it. Shown as a yellow "AE/AF LOCK" label on both phones.
+    @Published private(set) var aeafLock: HoldLockPlan?
+
     func setNightMode(_ on: Bool) {
         guard on != nightMode else { return }
         nightMode = on
@@ -1413,6 +1417,7 @@ final class CameraModel: NSObject, ObservableObject {
         let clamped = max(0, min(1, position))
         lensPosition = clamped
         isManualFocus = true
+        endAEAFLock("manual focus")
         let source = commandSource
         withDevice { d in
             guard d.isLockingFocusWithCustomLensPositionSupported else {
@@ -1488,6 +1493,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// tap never moves the focus: it only sets the exposure there (if the setting includes
     /// exposure and exposure isn't manual) and says focus was kept.
     func tapToFocus(atDevicePoint point: CGPoint) {
+        // A tap ends a hold's AE/AF lock, then does what a tap does today (Design/Press-And-Hold.md).
+        endAEAFLock("tap")
         if scopeFocusTicket != nil {
             let meterExposure = tapAction != .focusOnly && !isManualExposure
             CaptureDiagnostics.mark("focus helper: tap kept lens locked; exposure \(meterExposure ? "metered" : "unchanged") (asked by \(commandSource))")
@@ -1518,6 +1525,40 @@ final class CameraModel: NSObject, ObservableObject {
                                        point.x, point.y, lensPosition, isManualExposure ? "" : ", exposure set there"))
         if !isManualExposure { exposeAt(point) }
         show("Manual focus kept – tap Auto to focus by tapping")
+    }
+
+    /// Press and hold on the live picture (either phone): AE/AF lock at that point, whatever the Tap setting says. In
+    /// manual focus (or while the focus helper holds the lens) only the exposure is locked, in manual exposure only the
+    /// focus, and the message says so (HoldAEAF in PressAndHold.swift). The lock holds until a tap, Auto, Unlock or a
+    /// manual change; the yellow label shows meanwhile.
+    func lockAEAF(atDevicePoint point: CGPoint) {
+        let plan = HoldAEAF.plan(manualFocus: isManualFocus, manualExposure: isManualExposure, focusHelper: scopeFocusTicket != nil)
+        CaptureDiagnostics.mark(String(format: "%@: %@ at %.2f,%.2f (manual focus %@, manual exposure %@, focus helper %@; asked by %@)",
+                                       HoldAction.livePicture.logName, plan.rawValue, point.x, point.y,
+                                       isManualFocus ? "yes" : "no", isManualExposure ? "yes" : "no",
+                                       scopeFocusTicket != nil ? "on" : "off", commandSource))
+        switch plan {
+        case .both:
+            focusAndLock(atDevicePoint: point, exposure: true)
+            show("AE/AF lock: focus and exposure locked here")
+        case .focusOnly:
+            focusAndLock(atDevicePoint: point, exposure: false)
+            show("AF lock: focus locked here – exposure is manual")
+        case .exposureOnly:
+            exposeAt(point)
+            show(scopeFocusTicket != nil ? "AE lock: exposure locked here – the focus helper holds the focus"
+                                         : "AE lock: exposure locked here – focus is manual")
+        case .none:
+            show("Focus and exposure are both manual – nothing to lock")
+        }
+        aeafLock = plan == .none ? nil : plan
+    }
+
+    /// Ends a hold's AE/AF lock label (the lock itself is replaced by what ended it).
+    func endAEAFLock(_ why: String) {
+        guard let lock = aeafLock else { return }
+        aeafLock = nil
+        CaptureDiagnostics.mark("\(HoldAction.livePicture.logName): \(lock.rawValue) lock ended by \(why)")
     }
 
     /// Single-shot autofocus (and, with `exposure`, auto-exposure unless manual) at a point; both
@@ -1603,6 +1644,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Focus only back to continuous auto (the Focus tab's Auto); exposure is left as it is.
     func autoFocusOnly() {
         guard scopeFocusTicket == nil else { return }
+        endAEAFLock("focus Auto")
         CaptureDiagnostics.mark("focus back to continuous auto, exposure unchanged (asked by \(commandSource))")
         isManualFocus = false
         withDevice { d in
@@ -1615,6 +1657,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Back to continuous auto focus and exposure.
     func unlock() {
         guard scopeFocusTicket == nil else { return }
+        endAEAFLock("Unlock")
         CaptureDiagnostics.mark("focus and exposure back to continuous auto (asked by \(commandSource))")
         isManualFocus = false
         withDevice { d in
@@ -1795,6 +1838,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     func toggleExposureLock() {
         let lock = !isExposureLocked
+        endAEAFLock(lock ? "Lock AE" : "AE unlocked")
         withDevice { d in
             if lock, d.isExposureModeSupported(.locked) {
                 d.exposureMode = .locked
@@ -1809,6 +1853,7 @@ final class CameraModel: NSObject, ObservableObject {
         let dur = max(minDuration, min(maxDuration, duration ?? exposureDuration))
         let isoValue = max(minISO, min(maxISO, newISO ?? iso))
         isManualExposure = true
+        endAEAFLock("manual exposure")
         exposureDuration = dur
         iso = isoValue
         withDevice { d in
@@ -1819,6 +1864,7 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     func setAutoExposure() {
+        endAEAFLock("Auto exposure")
         isManualExposure = false
         withDevice { d in
             if d.isExposureModeSupported(.continuousAutoExposure) {
@@ -3466,7 +3512,10 @@ final class CameraModel: NSObject, ObservableObject {
             isLongStacking: isLongStacking,
             lastShot: lastShot,
             scopeFocusSupported: true,
-            scopeFocus: scopeFocus
+            scopeFocus: scopeFocus,
+            aeafLockSupported: true,
+            lastPhotoActionsSupported: true,
+            aeafLock: aeafLock?.rawValue
         )
     }
 
@@ -3594,6 +3643,15 @@ final class CameraModel: NSObject, ObservableObject {
             }
             handleSetup(action)
         case .controlsTestStep(let id, let check): controlsTestStep(id, check: check, source: source)
+        case .lockAEAFAt(let x, let y):
+            // Portrait picture point -> camera sensor point, as focusAt.
+            lockAEAF(atDevicePoint: CGPoint(x: y, y: 1 - x))
+        case .lastPhoto(let action):
+            let model = self
+            Task { @MainActor in
+                let shown = await LastPhotoActions.perform(action, from: source)
+                if let shown { model.show(shown) }
+            }
         }
     }
 

@@ -18,6 +18,8 @@
 //               "hit.small=" (HitCheck's tap-area size check)
 // Last Updated: 2026-12-17 by Claude Opus 5.5 (iphonescope-worker-stabilize session): the strip has its own small window
 //               above sheets and the screen-off cover (UITestBridgeModel), so steps after the Repeat sheet can run
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): shown.aeafLock and shown.pinned for the press-and-hold tests
 //
 
 import SwiftUI
@@ -108,6 +110,9 @@ enum UITestSupport {
             ("config", s.setups?.selectedConfiguration ?? "none"),
             // The Settings button's quick choice in order, "|" between names (QuickSettingsUserTests).
             ("quick", s.setups?.quick.map { $0.joined(separator: "|") } ?? "none"),
+            // Press and hold (HoldsThemesUserTests): the hold's AE/AF lock and the quick choice's pins.
+            ("aeafLock", s.aeafLock ?? "none"),
+            ("pinned", s.setups?.pinned.map { $0.joined(separator: "|") } ?? "none"),
         ]
         return items.map { "\(p)\($0.0)=\($0.1)" }.joined(separator: ";")
     }

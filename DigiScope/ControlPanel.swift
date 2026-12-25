@@ -56,6 +56,9 @@ struct ControlPanel: View {
     /// Build 6: opens the review module (a photos symbol in the same slot when there is no thumbnail).
     /// Nil where review is not allowed (ReviewRouting.swift), so the slot stays empty there.
     var onOpenReview: (() -> Void)? = nil
+    /// Press and hold on the last-photo slot: Delete / Flag / Reject / Share for the newest justScope photo
+    /// (LastPhotoHold.swift). Nil: no hold there.
+    var onHoldLastPhoto: (() -> Void)? = nil
     /// Scope focus helper (FocusHelperUI.swift): which phone runs it, and its sound and vibration switches.
     var scopeFocusOwner: ScopeFocusOwner = .camera
     var scopeFocusSound: Binding<Bool> = .constant(false)
@@ -1125,7 +1128,10 @@ struct ControlPanel: View {
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
                 if let reviewThumbnail, let onShowReview {
-                    Button(action: onShowReview) {
+                    Button {
+                        guard HoldCenter.shared.tapAllowed(.lastPhoto) else { return }
+                        onShowReview()
+                    } label: {
                         Image(uiImage: reviewThumbnail)
                             .resizable()
                             .scaledToFill()
@@ -1134,8 +1140,14 @@ struct ControlPanel: View {
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.6), lineWidth: 1))
                     }
                     .accessibilityLabel("Last photo")
+                    .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
+                        onHoldLastPhoto?()
+                    }
                 } else if let onOpenReview {
-                    Button(action: onOpenReview) {
+                    Button {
+                        guard HoldCenter.shared.tapAllowed(.lastPhoto) else { return }
+                        onOpenReview()
+                    } label: {
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.title2)
                             .frame(width: 44, height: 44)
@@ -1143,6 +1155,9 @@ struct ControlPanel: View {
                     }
                     .accessibilityLabel("Review photos")
                     .accessibilityIdentifier("shutter.review")
+                    .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
+                        onHoldLastPhoto?()
+                    }
                 } else {
                     Color.clear
                 }

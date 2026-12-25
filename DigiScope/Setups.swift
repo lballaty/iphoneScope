@@ -496,6 +496,8 @@ extension CameraModel {
                 return
             }
             setups.pinnedConfigurations = now
+            // Design/Press-And-Hold.md: "Pinned" / "Unpinned" (from the quick choice, the Settings screen or a remote).
+            show(pin ? "Pinned: \(name)" : "Unpinned: \(name)")
             CaptureDiagnostics.mark("setups: quick choice: “\(name)” \(pin ? "pinned" : "unpinned"), from the \(from); pinned [\(CaptureDiagnostics.userTextList(now))]; quick choice [\(CaptureDiagnostics.userTextList(setups.quickList.map { "\($0.name) (\($0.source.rawValue))" }))]")
         }
     }

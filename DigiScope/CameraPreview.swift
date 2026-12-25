@@ -5,6 +5,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): preview taps logged with position
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-holds-themes): press and hold (0.5 s, one finger) for AE/AF lock; the tap waits for the hold to fail
 //
 
 import AVFoundation
@@ -15,6 +17,8 @@ struct CameraPreview: UIViewRepresentable {
     /// (point in view, point in camera coordinates 0...1)
     /// The tap in the preview's own coordinates, the camera point, and where the finger was on the screen (window).
     var onTap: (CGPoint, CGPoint, CGPoint?) -> Void
+    /// Press and hold (Design/Press-And-Hold.md): AE/AF lock there. Same points as onTap.
+    var onHold: ((CGPoint, CGPoint, CGPoint?) -> Void)? = nil
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
@@ -23,6 +27,13 @@ struct CameraPreview: UIViewRepresentable {
         view.previewLayer.videoGravity = .resizeAspect
         view.backgroundColor = .black
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        // Hold: one finger, 0.5 s, moving at most 10 pt. The tap waits for it to fail, which happens the moment a short
+        // touch lifts, so a tap is not slowed; two-finger pinches are a separate view (PinchGestures.swift).
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleHold(_:)))
+        hold.minimumPressDuration = HoldTiming.minimumDuration
+        hold.numberOfTouchesRequired = 1
+        tap.require(toFail: hold)
+        view.addGestureRecognizer(hold)
         view.addGestureRecognizer(tap)
         return view
     }
@@ -49,6 +60,17 @@ struct CameraPreview: UIViewRepresentable {
                                            point.x, point.y, view.bounds.width, view.bounds.height, screen.x, screen.y,
                                            devicePoint.x, devicePoint.y))
             parent.onTap(point, devicePoint, screen)
+        }
+
+        @objc func handleHold(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began, let view = gesture.view as? PreviewView, let onHold = parent.onHold else { return }
+            let point = gesture.location(in: view)
+            let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+            let screen = gesture.location(in: nil)
+            CaptureDiagnostics.mark(String(format: "touch: camera preview hold at %.0f,%.0f pt of %.0fx%.0f, screen %.0f,%.0f (camera point %.2f,%.2f)",
+                                           point.x, point.y, view.bounds.width, view.bounds.height, screen.x, screen.y,
+                                           devicePoint.x, devicePoint.y))
+            onHold(point, devicePoint, screen)
         }
     }
 

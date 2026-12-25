@@ -16,6 +16,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): lastShot after the Astro fields
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): RemoteCommand.logFocusReading
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): RemoteState.fitToEyepieceSupported
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//               lockAEAFAt and lastPhoto commands, RemoteState aeafLockSupported / lastPhotoActionsSupported / aeafLock
 //
 
 import MultipeerConnectivity
@@ -115,6 +117,13 @@ enum RemoteCommand: Codable, Equatable {
     /// to be checked (check true: the camera reads itself back into its state). Logged with the
     /// step ID on the camera phone, so both phones' logs can be matched step by step.
     case controlsTestStep(id: String, check: Bool)
+    /// Press and hold on the live picture: AE/AF lock at that point (portrait picture 0...1, origin top-left; in manual
+    /// focus or exposure only the automatic one). Sent only to a camera phone whose state has aeafLockSupported (an
+    /// older build cannot read it; the remote then says the camera phone needs updating).
+    case lockAEAFAt(x: Double, y: Double)
+    /// Press and hold on the last-photo thumbnail: Delete / Flag / Reject the camera phone's newest justScope photo
+    /// (Share is done on the remote with its own copy). Sent only to a camera phone whose state has lastPhotoActionsSupported.
+    case lastPhoto(LastPhotoAction)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
@@ -269,6 +278,12 @@ struct RemoteState: Codable, Equatable {
     /// Scope focus helper (FocusHelper.swift). Optional so camera and remote can still pair with older builds.
     var scopeFocusSupported: Bool? = nil
     var scopeFocus: ScopeFocusState? = nil
+    /// Press and hold (Design/Press-And-Hold.md): the camera phone takes lockAEAFAt and lastPhoto. Nil from an older
+    /// build: the remote's holds on the picture and the thumbnail then say the camera phone needs updating.
+    var aeafLockSupported: Bool? = nil
+    var lastPhotoActionsSupported: Bool? = nil
+    /// The AE/AF lock a hold set and still holds (HoldLockPlan raw value; nil: none, or an older build).
+    var aeafLock: String? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

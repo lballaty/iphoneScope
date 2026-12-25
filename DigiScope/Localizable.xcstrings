@@ -1289,6 +1289,72 @@
         }
       }
     },
+    "AE lock: exposure locked here – focus is manual" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zámek AE: expozice zamčena zde – ostření je ruční"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "AE-Sperre: Belichtung hier gesperrt – Fokus ist manuell"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bloqueio AE: exposição bloqueada aqui – a focagem é manual"
+          }
+        }
+      }
+    },
+    "AE lock: exposure locked here – the focus helper holds the focus" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zámek AE: expozice zamčena zde – ostření drží pomocník ostření"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "AE-Sperre: Belichtung hier gesperrt – die Fokushilfe hält den Fokus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bloqueio AE: exposição bloqueada aqui – o assistente de focagem mantém a focagem"
+          }
+        }
+      }
+    },
+    "AE/AF lock: focus and exposure locked here" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zámek AE/AF: ostření a expozice zamčeny zde"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "AE/AF-Sperre: Fokus und Belichtung hier gesperrt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bloqueio AE/AF: focagem e exposição bloqueadas aqui"
+          }
+        }
+      }
+    },
     "AF" : {
       "localizations" : {
         "cs" : {
@@ -1329,6 +1395,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "AF centro"
+          }
+        }
+      }
+    },
+    "AF lock: focus locked here – exposure is manual" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zámek AF: ostření zamčeno zde – expozice je ruční"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "AF-Sperre: Fokus hier gesperrt – Belichtung ist manuell"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bloqueio AF: focagem bloqueada aqui – a exposição é manual"
           }
         }
       }
@@ -1624,6 +1712,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Todas as fotografias"
+          }
+        }
+      }
+    },
+    "All settings" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Všechna nastavení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Einstellungen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Todas as definições"
           }
         }
       }
@@ -4130,6 +4240,28 @@
         }
       }
     },
+    "Could not prepare the photo for sharing" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotku se nepodařilo připravit ke sdílení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Foto konnte nicht zum Teilen vorbereitet werden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não foi possível preparar a fotografia para partilhar"
+          }
+        }
+      }
+    },
     "Crop and straighten" : {
       "localizations" : {
         "cs" : {
@@ -4600,6 +4732,72 @@
         }
       }
     },
+    "Delete the last photo on the camera phone?" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Smazat poslední fotku v telefonu s kamerou?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letztes Foto auf dem Kamera-Telefon löschen?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar a última fotografia no telemóvel da câmara?"
+          }
+        }
+      }
+    },
+    "Delete, flag, reject or share" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Smazat, označit, vyřadit nebo sdílet"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Löschen, markieren, aussortieren oder teilen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar, marcar, rejeitar ou partilhar"
+          }
+        }
+      }
+    },
+    "Deleted %@ – it stays in Recently Deleted for 30 days" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Smazáno: %@ – 30 dní zůstane ve složce Nedávno smazané"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ gelöscht – bleibt 30 Tage in „Zuletzt gelöscht“"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ apagada – fica em Apagados recentemente durante 30 dias"
+          }
+        }
+      }
+    },
     "Delete…" : {
       "localizations" : {
         "cs" : {
@@ -4618,6 +4816,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Apagar…"
+          }
+        }
+      }
+    },
+    "Deleting failed (ref %@)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Smazání se nepodařilo (ref. %@)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Löschen fehlgeschlagen (Ref. %@)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A eliminação falhou (ref. %@)"
           }
         }
       }
@@ -5998,6 +6218,72 @@
         }
       }
     },
+    "Flag not changed – see the log" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označení se nezměnilo – viz záznam"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markierung nicht geändert – siehe Protokoll"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marca não alterada – ver o registo"
+          }
+        }
+      }
+    },
+    "Flag or unflag" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označit nebo zrušit označení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markieren oder Markierung entfernen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marcar ou desmarcar"
+          }
+        }
+      }
+    },
+    "Flag removed from %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označení odebráno: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markierung entfernt: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marca removida de %@"
+          }
+        }
+      }
+    },
     "Flagged" : {
       "localizations" : {
         "cs" : {
@@ -6016,6 +6302,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Assinaladas"
+          }
+        }
+      }
+    },
+    "Flagged %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Označeno: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markiert: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marcada: %@"
           }
         }
       }
@@ -6214,6 +6522,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ajuda de foco"
+          }
+        }
+      }
+    },
+    "Focus and exposure are both manual – nothing to lock" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření i expozice jsou ruční – není co zamknout"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus und Belichtung sind beide manuell – nichts zu sperren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A focagem e a exposição são ambas manuais – nada a bloquear"
+          }
+        }
+      }
+    },
+    "Focus and exposure locked" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření a expozice zamčeny"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus und Belichtung gesperrt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Focagem e exposição bloqueadas"
           }
         }
       }
@@ -7230,6 +7582,28 @@
         }
       }
     },
+    "Keep (not rejected)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponechat (nevyřazovat)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Behalten (nicht aussortiert)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manter (não rejeitada)"
+          }
+        }
+      }
+    },
     "Keep all" : {
       "localizations" : {
         "cs" : {
@@ -7380,6 +7754,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Última foto não está em Fotografias"
+          }
+        }
+      }
+    },
+    "Last photo on the camera phone" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Poslední fotka v telefonu s kamerou"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letztes Foto auf dem Kamera-Telefon"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Última fotografia no telemóvel da câmara"
           }
         }
       }
@@ -7701,6 +8097,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bloquear AE"
+          }
+        }
+      }
+    },
+    "Lock focus and exposure" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zamknout ostření a expozici"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus und Belichtung sperren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bloquear focagem e exposição"
           }
         }
       }
@@ -9292,6 +9710,72 @@
         }
       }
     },
+    "Night off" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noc vypnuta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nacht aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noite desligada"
+          }
+        }
+      }
+    },
+    "Night on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noc zapnuta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nacht an"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noite ligada"
+          }
+        }
+      }
+    },
+    "Night on or off" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zapnout nebo vypnout Noc"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nacht an oder aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ligar ou desligar Noite"
+          }
+        }
+      }
+    },
     "No" : {
       "localizations" : {
         "cs" : {
@@ -9466,6 +9950,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sem álbum justScope"
+          }
+        }
+      }
+    },
+    "No justScope photo to act on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Žádná fotka z justScope"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kein justScope-Foto vorhanden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nenhuma fotografia do justScope"
+          }
+        }
+      }
+    },
+    "No longer rejected: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Už není vyřazeno: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht mehr aussortiert: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Já não está rejeitada: %@"
           }
         }
       }
@@ -9799,6 +10327,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sem ligação ao iPhone da câmara"
+          }
+        }
+      }
+    },
+    "Not deleted" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nesmazáno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht gelöscht"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não apagada"
+          }
+        }
+      }
+    },
+    "Not deleted: a test deletes only the photos it took" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nesmazáno: test maže jen fotky, které sám pořídil"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht gelöscht: Ein Test löscht nur seine eigenen Fotos"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não apagada: um teste só apaga as fotografias que tirou"
           }
         }
       }
@@ -11434,6 +12006,28 @@
         }
       }
     },
+    "Pin %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Připnout %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ anheften"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afixar %@"
+          }
+        }
+      }
+    },
     "Pin %@ to the quick choice" : {
       "localizations" : {
         "cs" : {
@@ -11452,6 +12046,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Afixar %@ na escolha rápida"
+          }
+        }
+      }
+    },
+    "Pin or unpin…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Připnout nebo odepnout…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Anheften oder lösen…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afixar ou desafixar…"
+          }
+        }
+      }
+    },
+    "Pinned: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Připnuto: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Angeheftet: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afixada: %@"
           }
         }
       }
@@ -12183,6 +12821,28 @@
         }
       }
     },
+    "Reject or keep" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyřadit nebo ponechat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aussortieren oder behalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rejeitar ou manter"
+          }
+        }
+      }
+    },
     "Rejected" : {
       "localizations" : {
         "cs" : {
@@ -12201,6 +12861,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Rejeitadas"
+          }
+        }
+      }
+    },
+    "Rejected %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vyřazeno: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aussortiert: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rejeitada: %@"
           }
         }
       }
@@ -12336,6 +13018,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Remover imagens escuras"
+          }
+        }
+      }
+    },
+    "Remove flag" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zrušit označení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markierung entfernen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remover marca"
           }
         }
       }
@@ -16078,6 +16782,28 @@
         }
       }
     },
+    "The camera phone asks to confirm too. The photo stays in Recently Deleted for 30 days." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telefon s kamerou se také zeptá na potvrzení. Fotka zůstane 30 dní ve složce Nedávno smazané."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Kamera-Telefon fragt ebenfalls nach. Das Foto bleibt 30 Tage in „Zuletzt gelöscht“."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O telemóvel da câmara também pede confirmação. A fotografia fica em Apagados recentemente durante 30 dias."
+          }
+        }
+      }
+    },
     "The camera phone has an older version of justScope: its loupe shows the centre only.\nUpdate justScope on both devices to move it." : {
       "localizations" : {
         "cs" : {
@@ -16124,6 +16850,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O iPhone da câmara está ligado a outro comando (%1$@).\nFeche lá o justScope ou mude-o para câmara para usar este %2$@."
+          }
+        }
+      }
+    },
+    "The camera phone needs a newer justScope for this hold – update both" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telefon s kamerou potřebuje pro toto podržení novější justScope – aktualizujte oba"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Kamera-Telefon braucht für dieses Halten ein neueres justScope – beide aktualisieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O telemóvel da câmara precisa de um justScope mais recente para esta ação – atualize ambos"
           }
         }
       }
@@ -16257,6 +17005,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Os álbuns justScope estão vazios."
+          }
+        }
+      }
+    },
+    "The newest justScope photo. Delete asks to confirm; deleted photos stay in Recently Deleted for 30 days." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nejnovější fotka z justScope. Smazání vyžaduje potvrzení; smazané fotky zůstanou 30 dní ve složce Nedávno smazané."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das neueste justScope-Foto. Löschen fragt nach; gelöschte Fotos bleiben 30 Tage in „Zuletzt gelöscht“."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A fotografia mais recente do justScope. Apagar pede confirmação; as fotografias apagadas ficam em Apagados recentemente durante 30 dias."
           }
         }
       }
@@ -17301,6 +18071,28 @@
         }
       }
     },
+    "Unpin %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odepnout %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ lösen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desafixar %@"
+          }
+        }
+      }
+    },
     "Unpin %@ from the quick choice" : {
       "localizations" : {
         "cs" : {
@@ -17319,6 +18111,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Desafixar %@ da escolha rápida"
+          }
+        }
+      }
+    },
+    "Unpinned: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Odepnuto: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gelöst: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desafixada: %@"
           }
         }
       }

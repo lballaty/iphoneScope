@@ -60,5 +60,25 @@ check(HoldReset.sliderDefault("Temp") == .autoWhiteBalance && HoldReset.sliderDe
 check(HoldReset.sliderDefault("Contrast") == .pictureField("Contrast"), "adjustment slider -> its default")
 check(HoldReset.sliderDefault("Zoom") == nil, "zoom slider: no hold")
 
+// Part 2: live picture (AE/AF lock), last photo, quick-choice pin
+check(HoldAEAF.plan(manualFocus: false, manualExposure: false, focusHelper: false) == .both, "auto: AE/AF lock")
+check(HoldAEAF.plan(manualFocus: false, manualExposure: true, focusHelper: false) == .focusOnly, "manual exposure: focus only")
+check(HoldAEAF.plan(manualFocus: true, manualExposure: false, focusHelper: false) == .exposureOnly, "manual focus: exposure only")
+check(HoldAEAF.plan(manualFocus: false, manualExposure: false, focusHelper: true) == .exposureOnly, "focus helper holds the lens: exposure only")
+check(HoldAEAF.plan(manualFocus: true, manualExposure: true, focusHelper: false) == .none, "both manual: nothing to lock")
+check(HoldLockPlan.both.label == "AE/AF LOCK" && HoldLockPlan.focusOnly.label == "AF LOCK"
+      && HoldLockPlan.exposureOnly.label == "AE LOCK" && HoldLockPlan.none.label == nil, "lock labels")
+check(LastPhotoRules.deleteAllowed(isAppPhoto: true, testMode: false, recordedByTest: false), "a justScope photo may be deleted")
+check(!LastPhotoRules.deleteAllowed(isAppPhoto: false, testMode: false, recordedByTest: true), "never another app's photo")
+check(!LastPhotoRules.deleteAllowed(isAppPhoto: true, testMode: true, recordedByTest: false), "a test deletes only its own captures")
+check(LastPhotoRules.deleteAllowed(isAppPhoto: true, testMode: true, recordedByTest: true), "a test's own capture may be deleted")
+check(LastPhotoRules.target(newestFirst: ["x", "a", "b"], appIDs: ["a", "b"]) == "a", "the newest justScope photo, not a newer one from another app")
+check(LastPhotoRules.target(newestFirst: ["x"], appIDs: []) == nil, "no justScope photo: no menu target")
+check(LastPhotoAction.allCases == [.delete, .flag, .reject, .share], "menu: Delete, Flag, Reject, Share")
+check(HoldQuickPin.change("Moon", pinned: []) == true, "hold pins")
+check(HoldQuickPin.change("Moon", pinned: ["Moon"]) == false, "hold on a pinned one unpins")
+check(HoldQuickPin.change("Moon", pinned: ["a", "b", "c", "d", "e"]) == nil, "a sixth pin is refused")
+check(HoldQuickPin.change("a", pinned: ["a", "b", "c", "d", "e"]) == false, "at five, a pinned one can still be unpinned")
+
 print(failures == 0 ? "HoldRulesCheck: all passed" : "HoldRulesCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

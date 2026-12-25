@@ -70,6 +70,8 @@ struct CameraScreen: View {
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
+    /// Press and hold on the last-photo slot: the newest justScope photo's menu (LastPhotoHold.swift).
+    @StateObject private var lastPhotoHold = LastPhotoHoldModel()
 
     /// Review is allowed on the camera phone when "Save photos on" saves here (Camera phone or Both).
     private var reviewAllowedHere: Bool {
@@ -85,6 +87,7 @@ struct CameraScreen: View {
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 JustTakenCheck.seedIfRequested()
+                lastPhotoHold.show = { [weak model = camera] in model?.show($0) }
                 camera.focusAid.setLocalLoupe(on: loupe, area: loupeArea)
                 let model = camera
                 link.onCommand = { [weak model] command, source in model?.handle(command, from: source ?? "remote") }
@@ -238,6 +241,7 @@ struct CameraScreen: View {
             .sheet(isPresented: $showPhotoDestination) {
                 PhotoDestinationSheet(from: "camera phone")
             }
+            .modifier(LastPhotoHoldMenu(model: lastPhotoHold))
             .sheet(isPresented: $showAbout) {
                 AboutView(openedFrom: "camera phone")
             }
@@ -310,8 +314,26 @@ struct CameraScreen: View {
         CaptureDiagnostics.mark(String(format: "tap on the photo at %.0f,%.0f pt (photo rect %.0f,%.0f %.0fx%.0f pt): focus at photo point %.3f,%.3f",
                                        point.x, point.y, r.minX, r.minY, r.width, r.height,
                                        (point.x - r.minX) / r.width, (point.y - r.minY) / r.height))
+        guard HoldCenter.shared.tapAllowed(.livePicture) else {
+            CaptureDiagnostics.mark("tap on the photo swallowed: it ended a hold")
+            return
+        }
         tapPoint = point
         camera.tapToFocus(atDevicePoint: devicePoint)
+    }
+
+    /// Press and hold on the live preview: AE/AF lock there (Design/Press-And-Hold.md). Only on the photo itself, and
+    /// not with the loupe on (its own surface keeps drag, tap and double-tap).
+    private func previewHold(_ point: CGPoint, _ devicePoint: CGPoint, _ screen: CGPoint? = nil) {
+        let r = LoupeView.pictureRect(in: previewSize)
+        guard r.contains(point), !loupe else {
+            HoldCenter.log(.livePicture, String(format: "ignored: %@ (preview %.0f,%.0f pt)",
+                                                loupe ? "the loupe is on" : "in the margin beside the photo", point.x, point.y))
+            return
+        }
+        HoldCenter.shared.fired(.livePicture)
+        tapPoint = point
+        camera.lockAEAF(atDevicePoint: devicePoint)
     }
 
     /// All-controls device test (diagnostics only): this screen's gestures and the loupe area.
@@ -415,7 +437,7 @@ struct CameraScreen: View {
                     if camera.screenDark {
                         Color.black
                     } else {
-                        CameraPreview(session: camera.session, onTap: previewTap)
+                        CameraPreview(session: camera.session, onTap: previewTap, onHold: previewHold)
                     }
                     if showAdjusted {
                         AdjustedPreview(camera: camera).allowsHitTesting(false)
@@ -430,6 +452,11 @@ struct CameraScreen: View {
                 }
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { previewSize = $0 }
                 .uiTestPictureMarker(LoupeView.pictureRect(in: previewSize))
+                // VoiceOver: the live picture's hold, at the centre (the hold itself is the preview's UIKit gesture).
+                .accessibilityAction(named: Text("Lock focus and exposure")) {
+                    HoldCenter.shared.fired(.livePicture, voiceOver: true)
+                    camera.lockAEAF(atDevicePoint: CGPoint(x: 0.5, y: 0.5))
+                }
                 // Loupe: magnify the chosen area of the preview to judge focus (does not affect the photo).
                 // While the loupe enlarges it, the preview takes no touches at all: mask and clip below hide the enlarged
                 // part but do not limit where a UIKit view takes touches, so it lay invisibly over the top bar and the
@@ -509,6 +536,15 @@ struct CameraScreen: View {
                         .position(tapPoint)
                         .allowsHitTesting(false)
                         .photoOverlay("focus tap box", userOpened: true)
+                }
+                // Press and hold: the yellow lock label while the hold's AE/AF lock lasts (Design/Press-And-Hold.md).
+                if let lock = camera.aeafLock?.label, !camera.screenDark {
+                    // Measured as the label itself, before the full-size frame (as the message capsule).
+                    AEAFLockLabel(text: lock)
+                        .photoOverlay("AE/AF lock label", userOpened: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, fullScreen ? 30 : 6)
+                        .allowsHitTesting(false)
                 }
                 if loupe {
                     // The position box in the photo's corner, small and see-through (it sat at the preview
@@ -596,6 +632,7 @@ struct CameraScreen: View {
                                onTransfer: { showPhotoDestination = true }))
                 AnyView(ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
                              onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
+                             onHoldLastPhoto: reviewAllowedHere ? { lastPhotoHold.open() } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
                     .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
                     .padding(.horizontal)
@@ -706,8 +743,14 @@ struct CameraScreen: View {
             if withSetups {
                 SetupsButton(state: camera.snapshot.setups, timer: timerSeconds,
                              action: ControlProbe.action("Setups") { showSetups = true },
-                             load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone")
+                             load: { camera.handle(.setups(.loadConfiguration(name: $0))) }, phone: "camera phone",
+                             pin: { camera.handle(.setups(.pinConfiguration(name: $0, pinned: $1))) })
                     .equatable()
+                    // Hold: the full Settings list, skipping the quick choice (Design/Press-And-Hold.md).
+                    .holdAction(.settings, name: "All settings") {
+                        HoldCenter.log(.settings, "full Settings list opened (camera phone)")
+                        showSetups = true
+                    }
                     .hitCheckTarget("Setups")
             }
             FullScreenButton { fullScreen = true }
@@ -757,10 +800,21 @@ struct CameraScreen: View {
             }
             .accessibilityIdentifier("menu")
             .hitCheckTarget("Menu")
+            // Hold ⋯: Night on or off (Design/Press-And-Hold.md, Design/Themes.md).
+            .holdAction(.more, name: "Night on or off") { toggleNightByHold() }
             }
             .stable()
         }
         .padding(.horizontal)
+        .holdHints([.livePicture, .settings, .more] + (reviewAllowedHere ? [.lastPhoto] : []))
+    }
+
+    /// The ⋯ hold: Night ↔ the theme before it (night mode on both phones, as the menu's switch).
+    private func toggleNightByHold() {
+        let on = !camera.nightMode
+        HoldCenter.log(.more, "night \(on ? "on" : "off") (camera phone)")
+        camera.handle(.setNightMode(on))
+        camera.show(on ? "Night on" : "Night off")
     }
 
     /// View the log: what Send diagnostics would send, readable before sending.

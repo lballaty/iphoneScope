@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): holds on the picture, last photo, Settings, quick choice and ⋯ (F6). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -443,6 +443,20 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   6. Press and hold the **Zoom** and **Shoot** tabs.
   7. Repeat 1–5 on the remote.
   - Expect: a tip shows once per kind of hold ("Tip: hold a tab to set it back to automatic.", the slider's, 1×'s), never again. Each hold gives a light tick you can feel and does not switch tabs or set 1×. Expo: AE unlocked, Auto, EV 0, Slowest Any, "Exposure set to automatic". Focus: continuous AF (scope focus helper off), "Focus set to automatic". Colour: WB Auto, picture adjustments 0, "Colour set to automatic". A slider's name: that slider back to its default, "Back to default". 1×: Fit to eyepiece ("No eyepiece ring seen" without a ring). Zoom and Shoot tabs: nothing. From the remote, the camera phone changes the same way. VoiceOver: tabs offer "Set to automatic", slider names "Back to default", 1× "Fit to eyepiece". The log has "hold.tab", "hold.slider", "hold.zoomOne" lines.
+
+- [ ] **F6. Press and hold on the screen** (camera phone, then the same on the remote; at 320 pt and in Czech)
+  1. With the loupe off, press and hold a bright part of the live picture for half a second.
+  2. Tap the picture once.
+  3. Set Manual focus (Focus tab), then hold the picture again. Then set Manual exposure too and hold again. Set both back to Auto.
+  4. Try a two-finger pinch on the picture, and a plain tap, right after a hold.
+  5. Press and hold the photo symbol (or thumbnail) next to the shutter. Choose **Flag**; hold again and choose **Reject**; hold again and choose **Share**, then close the share sheet.
+  6. Take a test photo. Hold the photo symbol again and choose **Delete…**; answer iOS's question with **Delete**.
+  7. Press and hold the **Settings** button (top bar).
+  8. Tap the Settings button; choose **Pin or unpin…** and pin one item; open it again and unpin it.
+  9. Press and hold **⋯**. Then press and hold it again.
+  - Expect: 1: a light tick, a yellow "AE/AF LOCK" label at the top of the picture and "AE/AF lock: focus and exposure locked here"; the picture stops refocusing. 2: the label goes and the tap focuses as before. 3: manual focus gives "AE LOCK" and "… focus is manual"; both manual gives no label and "Focus and exposure are both manual – nothing to lock". 4: pinch zooms; a tap after the hold focuses (only the hold's own release is ignored). 5: the menu is titled with the photo's name; Flag shows "Flagged …" (a heart in Photos); Reject "Rejected …"; Share opens the share sheet with the photo. 6: iOS asks before deleting; afterwards the photo is in Photos → Recently Deleted. 7: the full Settings screen opens directly (no quick choice). 8: "Pinned: …" / "Unpinned: …"; at five pinned, "Up to 5 can be pinned". 9: Night (red) on, "Night on"; the second hold back, "Night off" — **check that the ⋯ menu does not also open** (a known risk on iOS: menus open as the finger comes down). On the remote: the same holds act on the camera phone (its label shows on both screens; Delete asks on the remote, then iOS asks on the camera phone; Share on the remote shares the remote's copy of the last photo). VoiceOver: the picture offers "Lock focus and exposure", the photo slot "Delete, flag, reject or share", Settings "All settings", ⋯ "Night on or off". Each tip shows once. The log has "hold.livePicture", "hold.lastPhoto", "hold.settings", "hold.quickPin", "hold.more" lines.
+  - With the loupe on, the picture takes no hold (the loupe's own drag, tap and double-tap are unchanged).
+  - Automated: Tools/DeviceTests/holds-themes.sh (picture lock and tap, ⋯ hold without the menu, last-photo menu closed with Cancel; never deletes).
 
 ---
 

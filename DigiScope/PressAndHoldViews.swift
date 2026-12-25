@@ -8,7 +8,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
 // Created: 2026-12-25
 // Last Updated: 2026-12-25
-// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//               the AE/AF LOCK label (part 2: live picture, last photo, Settings, quick choice, ⋯)
 //
 
 import SwiftUI
@@ -133,6 +134,22 @@ extension View {
     /// The one-time hint of the first hold possible here that has not been shown, as a line at the top.
     func holdHints(_ possible: [HoldAction]) -> some View {
         modifier(HoldHintModifier(possible: possible))
+    }
+}
+
+/// The yellow "AE/AF LOCK" label over the live picture while a hold's lock lasts (both phones). Not translated, as in
+/// Apple's Camera app; VoiceOver reads it in words.
+struct AEAFLockLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Color.black)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Color.yellow, in: RoundedRectangle(cornerRadius: 4))
+            .accessibilityLabel(Text("Focus and exposure locked"))
+            .accessibilityIdentifier("hold.aeafLock")
     }
 }
 

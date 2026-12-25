@@ -32,6 +32,8 @@ struct SetupsButton: View, Equatable {
     var load: ((String) -> Void)? = nil
     /// "camera phone" or "remote", for the log.
     var phone = ""
+    /// Pins or unpins a configuration (name, pin); nil: no pinning from the quick choice (an older camera phone).
+    var pin: ((String, Bool) -> Void)? = nil
 
     /// The quick choice (QuickSettings.swift); empty from an older camera phone or with nothing saved.
     private var quick: [String] { load == nil ? [] : state?.quick ?? [] }
@@ -40,8 +42,13 @@ struct SetupsButton: View, Equatable {
         // All-controls device test: the quick choice and a way to choose from it (diagnostics only).
         let _ = ControlProbe.binding("Quick list", Binding(get: { quick }, set: { (_: [String]) in }))
         let _ = ControlProbe.handler("Quick setting") { (name: String) in choose(name, how: "test") }
+        let _ = ControlProbe.handler("Quick pin") { (name: String) in togglePin(name, how: "test") }
         if quick.isEmpty {
-            Button(action: action) { label }
+            Button {
+                // The release that ends a hold (which opened the list already) does not tap again.
+                guard HoldCenter.shared.tapAllowed(.settings) else { return }
+                action()
+            } label: { label }
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Settings: \(title)")
         } else {
@@ -56,6 +63,25 @@ struct SetupsButton: View, Equatable {
                         } icon: {
                             Image(systemName: icon(for: name))
                         }
+                    }
+                }
+                // Pin or unpin from here (Design/Press-And-Hold.md: hold an item to pin it). iOS menus take no hold on
+                // a row, so the same is offered as this submenu, one tap away (2026-12-25).
+                if pin != nil, state?.pinned != nil {
+                    Menu {
+                        ForEach(quick, id: \.self) { name in
+                            let on = state?.pinned?.contains(name) == true
+                            Button { togglePin(name, how: "menu") } label: {
+                                Label {
+                                    Text(verbatim: name)
+                                } icon: {
+                                    Image(systemName: on ? "pin.slash" : "pin")
+                                }
+                            }
+                            .accessibilityLabel(on ? "Unpin \(name)" : "Pin \(name)")
+                        }
+                    } label: {
+                        Label("Pin or unpin…", systemImage: "pin")
                     }
                 }
                 Divider()
@@ -90,6 +116,19 @@ struct SetupsButton: View, Equatable {
         if state?.pinned?.contains(name) == true { return "pin.fill" }
         if name == state?.selectedConfiguration { return "checkmark" }
         return "clock"
+    }
+
+    /// Pin or unpin one of the quick choice (five at most, as the Settings screen's pins); logged as hold.quickPin.
+    private func togglePin(_ name: String, how: String) {
+        guard let pin else { return }
+        let pinned = state?.pinned ?? []
+        guard let on = HoldQuickPin.change(name, pinned: pinned, max: QuickSettings.count) else {
+            HoldCenter.log(.quickPin, "“\(name)” not pinned on the \(phone) (\(how)): \(pinned.count) pinned already", level: .warning)
+            pin(name, true)  // the camera phone says why ("5 are pinned already") in its message
+            return
+        }
+        HoldCenter.log(.quickPin, "“\(name)” \(on ? "pinned" : "unpinned") on the \(phone) (\(how))")
+        pin(name, on)
     }
 
     private func choose(_ name: String, how: String) {

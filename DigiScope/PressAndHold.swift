@@ -9,7 +9,9 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
 // Created: 2026-12-25
 // Last Updated: 2026-12-25
-// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
+// Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
+//               part 2 rules: what the live-picture hold locks (HoldAEAF), the last-photo menu's target and delete rule,
+//               the quick-choice pin/unpin
 //
 
 import Foundation
@@ -133,4 +135,68 @@ enum HoldReset {
 
     /// The message after a tab hold ("Focus set to automatic").
     static func tabMessageKey(_ tab: String) -> String { "\(tab) set to automatic" }
+}
+
+// MARK: - Part 2: live picture, last photo, quick choice (2026-12-25, iphone-holds-themes)
+
+/// What a hold on the live picture locks (AE/AF lock at that point, as Apple's Camera app). In manual focus or manual
+/// exposure only the automatic one is locked, and the message says so; the scope focus helper holds the lens itself.
+enum HoldLockPlan: String, Codable, Equatable {
+    case both
+    /// Exposure is manual: focus only.
+    case focusOnly
+    /// Focus is manual (or held by the focus helper): exposure only.
+    case exposureOnly
+    /// Both are set by hand: nothing to lock.
+    case none
+
+    /// The yellow label over the picture while the lock holds (nil: none).
+    var label: String? {
+        switch self {
+        case .both: return "AE/AF LOCK"
+        case .focusOnly: return "AF LOCK"
+        case .exposureOnly: return "AE LOCK"
+        case .none: return nil
+        }
+    }
+}
+
+enum HoldAEAF {
+    static func plan(manualFocus: Bool, manualExposure: Bool, focusHelper: Bool) -> HoldLockPlan {
+        let focusAuto = !manualFocus && !focusHelper
+        switch (focusAuto, !manualExposure) {
+        case (true, true): return .both
+        case (true, false): return .focusOnly
+        case (false, true): return .exposureOnly
+        case (false, false): return .none
+        }
+    }
+}
+
+/// The last-photo hold's menu (Design/Press-And-Hold.md; controller conditions 2026-12-25: justScope photos only,
+/// a confirmation, deleted photos go to Recently Deleted, device tests delete only their own captures).
+enum LastPhotoAction: String, Codable, CaseIterable, Equatable {
+    case delete, flag, reject, share
+}
+
+enum LastPhotoRules {
+    /// Whether the newest photo may be deleted from the hold's menu: only a justScope photo; in test mode only one the
+    /// test itself took (its id on the test-photo record).
+    static func deleteAllowed(isAppPhoto: Bool, testMode: Bool, recordedByTest: Bool) -> Bool {
+        isAppPhoto && (!testMode || recordedByTest)
+    }
+
+    /// The photo the menu acts on: the newest of justScope's own (ids newest first, filtered to the app's albums).
+    static func target(newestFirst ids: [String], appIDs: Set<String>) -> String? {
+        ids.first(where: appIDs.contains)
+    }
+}
+
+/// A hold on an item of the Settings quick choice: pin or unpin it (five at most, as the Settings screen's pins).
+enum HoldQuickPin {
+    /// (pin: true to pin), or nil when it cannot be pinned (five are pinned already).
+    static func change(_ name: String, pinned: [String], max: Int = 5) -> Bool? {
+        if pinned.contains(name) { return false }
+        return pinned.count < max ? true : nil
+    }
 }
