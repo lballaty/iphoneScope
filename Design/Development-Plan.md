@@ -355,3 +355,12 @@ Operator: "there should be an editing and review module so that the user doesn't
   - Delete `/tmp/tf-export/organizer.png`: a screenshot that accidentally captured a private WhatsApp window.
   - Free disk space (about 69 GB of old test output and simulators, listed by the lead on 2026-12-16).
 - **Directory submissions:** OK each one (Anthropic plugin at build 5; others at build 6).
+
+### Layout matrix before every tester build
+
+Operator, 2026-12-25: "I hate to find the same things over and over again." Layout fixes had been checked only where the defect was reported, so the same kinds of defect kept returning. Before any build is handed to a tester, run the layout matrix over every screen at every form factor in English and Czech (`Design/Layout-Matrix.md`). It must pass for the commit being handed over:
+
+- **Android tester folder:** `android/tools/layout_matrix.py` on the emulator (about 40 minutes), then `android/tools/make_tester_folder.sh`. The script refuses unless the newest layout matrix run for that commit passed, covered every form factor and language, and ran on committed Android sources. The only override is `--skip-layout-matrix "<reason>"`; the reason, who and when are written into the tester folder as `Layout-matrix.txt`, so a skip is always visible.
+- **Browser remote** (shipped inside the Android app): `android/tools/remote_layout_matrix.py` on the Mac, no phone needed.
+- **iPhone and iPad (TestFlight candidate):** `Tools/DeviceTests/layoutmatrix.sh` on the wired camera iPhone and the iPad remote. It is part of the default `Tools/DeviceTests/run-all.sh`, whose RESULT must be PASS.
+- A failure is a defect: fix it in the same build. An overlay that is intended design goes into the tool's allowlist with its reason, never to silence a real defect. A screen the tools cannot reach yet is listed as a gap in `Design/Layout-Matrix.md` and checked by hand at 320 pt / 320 dp in Czech.
