@@ -14,6 +14,11 @@
 //              Works on a 120 px wide grey copy of the analysis stream's brightness plane, in the sensor's own landscape
 //              layout, which is what the iPhone analyses too. RingWatch holds the iPhone's ringMeasured logic (publish on
 //              a real change, metering correction with hysteresis, log on a change) so it is unit-tested.
+//              Zoom (iPhone on-scope test 2026-12-25, two defects): rings are kept in zoom-1 terms, so Fit sets the same
+//              zoom from any zoom; each frame is read with the zoom it was really taken at (FrameZoomLog, from the
+//              capture results; frames not yet at the asked zoom are skipped); RingKeeper keeps a ring seen whole valid
+//              while zooming in shows only an arc (mapped through the zoom; dropped when the phone is handled, after
+//              10 minutes, or when the whole circle should be in view but is not seen).
 //              Pure Kotlin, no Android classes.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-ring)
 // Created: 2026-12-25
@@ -284,9 +289,64 @@ object EyepieceRing {
         val side get() = side(offsetX, offsetY)
     }
 
-    /** The zoom after Fit: on cameras that zoom in the app the analysed frames are not zoomed, so the factor is absolute. */
-    fun targetZoom(zoom: Double, maxZoom: Double, fitFactor: Double, framesZoomed: Boolean): Double =
-        minOf(maxZoom, if (framesZoomed) zoom * fitFactor else maxOf(1.0, fitFactor))
+    // ---- Zoom (iPhone on-scope test 2026-12-25: ring lost past ~2×, and a stale frame read with the new zoom) ----
+    //
+    // Camera zoom crops about the frame's centre, so a circle seen in a frame taken at zoom z is the zoom-1 circle
+    // scaled by z about the centre. Rings are kept in zoom-1 terms ("normalised"): their fit factor is then the zoom
+    // Fit to eyepiece sets, from any zoom, and they stay valid while the zoom changes.
+
+    /** A ring seen in a frame taken at [frameZoom], in zoom-1 terms (centre and radius scaled by 1/[frameZoom]). */
+    fun normalize(r: Ring, frameZoom: Double): Ring = atZoom(r, 1.0 / frameZoom)
+
+    /** A zoom-1 ring as it lies in a frame taken at [zoom]. Its fit factor is the further zoom from there (≥ 1). */
+    fun mapToZoom(r1: Ring, zoom: Double): Ring = atZoom(r1, zoom)
+
+    private fun atZoom(r: Ring, k: Double): Ring {
+        if (k == 1.0) return r
+        val cx = 0.5 + (r.centreX - 0.5) * k; val cy = 0.5 + (r.centreY - 0.5) * k; val rad = r.radius * k
+        val area = PI * rad * rad / r.aspect   // the frame is aspect × 1 in these units
+        return r.copy(centreX = cx, centreY = cy, radius = rad, fitFactor = fitFactor(cx * r.aspect, cy, rad, r.aspect, 1.0),
+            darkShare = (1 - minOf(area, 1.0)).coerceIn(0.0, 1.0))
+    }
+
+    /** The zoom Fit to eyepiece sets for a zoom-1 ring, within the camera's maximum. */
+    fun fitZoom(r1: Ring, maxZoom: Double): Double = minOf(maxZoom, r1.fitFactor)
+
+    /** True when the whole circle lies inside the frame (so a frame showing it should have found it). */
+    fun wholeInView(r: Ring): Boolean {
+        val x = r.centreX * r.aspect
+        return x - r.radius >= 0 && x + r.radius <= r.aspect && r.centreY - r.radius >= 0 && r.centreY + r.radius <= 1
+    }
+
+    /** A frame's zoom matches the zoom asked for (1% for crop rounding and the camera's own steps). */
+    fun sameZoom(frameZoom: Double, requested: Double): Boolean = abs(frameZoom / requested - 1) <= 0.01
+
+    /**
+     * Brightness inside [r] (0.95 of its radius, pixels in the frame only) and of the whole [w] × [h] frame, and the share
+     * of the frame outside the circle: the metering inputs for a kept ring in the current frame.
+     */
+    fun measure(luma: ByteArray, w: Int, h: Int, r: Ring): Ring {
+        val cx = r.centreX * w; val cy = r.centreY * h; val rad = r.radius * h
+        val r2 = (rad * 0.95) * (rad * 0.95); val full2 = rad * rad
+        var all = 0.0; var inSum = 0.0; var inN = 0; var outside = 0
+        for (y in 0 until h) {
+            val dy = y - cy
+            for (x in 0 until w) {
+                val v = (luma[y * w + x].toInt() and 0xFF).toDouble()
+                all += v
+                val dx = x - cx; val d2 = dx * dx + dy * dy
+                if (d2 <= r2) { inSum += v; inN++ }
+                if (d2 > full2) outside++
+            }
+        }
+        val frameMean = all / (w * h)
+        return r.copy(insideMean = if (inN > 0) inSum / inN else frameMean, frameMean = frameMean,
+            darkShare = outside.toDouble() / (w * h))
+    }
+
+    /** Longest a kept ring is used without being seen whole again, and the phone movement that ends it (rad/s). */
+    const val MAX_KEEP_MS = 10 * 60 * 1000L
+    const val MOVE_LIMIT = 1.5
 
     /** Swift's `(x * 10).rounded() / 10`. */
     fun tenth(v: Double): Double = swiftRound(v * 10).toDouble() / 10
@@ -309,8 +369,13 @@ class RingWatch {
 
     class Outcome(val publishedChanged: Boolean, val biasChanged: Boolean, val lines: List<String>)
 
-    /** [autoExposure]: auto exposure and not locked (the only case the correction applies, as on the iPhone). */
-    fun measured(result: EyepieceRing.Result, autoExposure: Boolean, zoom: Double, maxZoom: Double, framesZoomed: Boolean): Outcome {
+    /**
+     * [result]: the reading in zoom-1 terms (RingKeeper.Reading.result), so zoom changes alone are not a change; its
+     * means are the current frame's. [frame]: the same ring in the analysed frame, for the log line; [frameZoom]: the
+     * zoom that frame was taken at. [autoExposure]: auto exposure and not locked (the only case the correction applies,
+     * as on the iPhone).
+     */
+    fun measured(result: EyepieceRing.Result, frame: EyepieceRing.Ring?, frameZoom: Double, maxZoom: Double, autoExposure: Boolean): Outcome {
         val ring = (result as? EyepieceRing.Result.Found)?.ring
         val lines = ArrayList<String>()
         val a = published
@@ -331,16 +396,96 @@ class RingWatch {
             lines += String.format(Locale.US, "eyepiece ring: metering on the image only, correction %+.1f EV (was %+.1f)%s", wanted, was,
                 if (ring != null) String.format(Locale.US, "; image %.0f, whole frame %.0f of 255", ring.insideMean, ring.frameMean) else "; no ring")
         }
-        val text = if (ring != null) String.format(Locale.US,
-            "seen: circle centre %.2f,%.2f, radius %.2f of the frame height, off-centre %+.2f,%+.2f; zoom ×%.2f crops it (%.1f → %.1f); %.0f%% of the frame dark",
-            ring.centreX, ring.centreY, ring.radius, ring.offsetX, ring.offsetY, ring.fitFactor, zoom,
-            EyepieceRing.targetZoom(zoom, maxZoom, ring.fitFactor, framesZoomed), ring.darkShare * 100)
-        else "none (${(result as EyepieceRing.Result.None).why})"
+        // The iPhone's line, on the ring as it lies in the analysed frame; the zoom it crops at is the absolute one.
+        val text = if (ring != null) {
+            val f = frame ?: EyepieceRing.mapToZoom(ring, frameZoom)
+            val target = EyepieceRing.fitZoom(ring, maxZoom)
+            String.format(Locale.US,
+                "seen: circle centre %.2f,%.2f, radius %.2f of the frame height, off-centre %+.2f,%+.2f; zoom ×%.2f crops it (%.1f → %.1f); %.0f%% of the frame dark",
+                f.centreX, f.centreY, f.radius, f.offsetX, f.offsetY, target / frameZoom, frameZoom, target, f.darkShare * 100)
+        } else "none (${(result as EyepieceRing.Result.None).why})"
         val key = if (ring == null) "none" else String.format(Locale.US, "%.1f %.2f %.2f", ring.fitFactor, ring.centreX, ring.centreY)
         if (key != lastLog && (ring != null || lastLog != "none")) {
             lastLog = key
             lines += "eyepiece ring: $text"
         }
         return Outcome(changed, biasChanged, lines)
+    }
+}
+
+/**
+ * Keeps a ring seen whole valid while the zoom goes up (iPhone on-scope test 2026-12-25: past about 2× only an arc is
+ * in view, the finder says "none (edges do not lie on a circle)", the metering correction fell back to 0 and Fit had
+ * nothing to fit). Every ring found is stored in zoom-1 terms; when a later frame finds none, the kept ring is mapped
+ * to that frame's zoom and used, with its brightness measured in that frame, as long as:
+ *  - the mapped circle is not wholly in view (if it were, the finder would have seen it: the ring is gone or moved);
+ *  - the phone has not been handled (rotation over [moveLimit] rad/s, e.g. re-seating it in the adapter; slow scope
+ *    pans stay well below);
+ *  - it was last seen whole less than [maxAgeMs] ago.
+ * A ring found again replaces it. Every drop and the first use at each zoom are logged.
+ * Not thread-safe: called on one thread (the analysis thread).
+ */
+class RingKeeper(private val maxAgeMs: Long = EyepieceRing.MAX_KEEP_MS, private val moveLimit: Double = EyepieceRing.MOVE_LIMIT) {
+    class Kept(val ring1: EyepieceRing.Ring, val zoomSeen: Double, val seenAtMs: Long)
+
+    /** [result] in zoom-1 terms (for RingWatch); [frame]: the same ring in the analysed frame, for the exposure warnings. */
+    class Reading(val result: EyepieceRing.Result, val frame: EyepieceRing.Ring?, val usedKept: Boolean, val lines: List<String>)
+
+    var kept: Kept? = null
+        private set
+    private var lastKeptLogZoom = 0.0
+
+    fun next(found: EyepieceRing.Result, frameZoom: Double, nowMs: Long, rotation: Double, luma: ByteArray, w: Int, h: Int): Reading {
+        val lines = ArrayList<String>()
+        fun drop(why: String) {
+            kept = null; lastKeptLogZoom = 0.0
+            lines += "eyepiece ring: kept ring dropped ($why)"
+        }
+        if (kept != null && rotation > moveLimit) drop(String.format(Locale.US, "phone moved, %.1f rad/s", rotation))
+        if (found is EyepieceRing.Result.Found) {
+            val r1 = EyepieceRing.normalize(found.ring, frameZoom)
+            kept = Kept(r1, frameZoom, nowMs); lastKeptLogZoom = 0.0
+            return Reading(EyepieceRing.Result.Found(r1), found.ring, false, lines)
+        }
+        val k = kept ?: return Reading(found, null, false, lines)
+        if (nowMs - k.seenAtMs > maxAgeMs) {
+            drop("not seen whole for ${maxAgeMs / 1000} s")
+            return Reading(found, null, false, lines)
+        }
+        val mapped = EyepieceRing.mapToZoom(k.ring1, frameZoom)
+        if (EyepieceRing.wholeInView(mapped)) {
+            drop(String.format(Locale.US, "the whole circle would be in view at zoom %.1f but none is seen: %s", frameZoom,
+                (found as EyepieceRing.Result.None).why))
+            return Reading(found, null, false, lines)
+        }
+        val inFrame = EyepieceRing.measure(luma, w, h, mapped)
+        if (abs(frameZoom - lastKeptLogZoom) > 0.05) {
+            lastKeptLogZoom = frameZoom
+            lines += String.format(Locale.US, "eyepiece ring: kept from zoom %.1f, mapped to %.1f", k.zoomSeen, frameZoom)
+        }
+        val r1 = k.ring1.copy(insideMean = inFrame.insideMean, frameMean = inFrame.frameMean)
+        return Reading(EyepieceRing.Result.Found(r1), inFrame, true, lines)
+    }
+}
+
+/**
+ * The zoom each live frame was really taken at, by sensor timestamp (iPhone on-scope test 2026-12-25, 09:15:14: right
+ * after a zoom change from 1.5 to 2.0 a frame still taken at 1.5 was read as if at 2.0, fit ×3.4 instead of ×2.6).
+ * Filled from the capture results on the camera thread, read on the analysis thread; keeps the last [size] frames.
+ */
+class FrameZoomLog(private val size: Int = 32) {
+    private val stamps = LongArray(size) { Long.MIN_VALUE }
+    private val zooms = DoubleArray(size)
+    private var next = 0
+
+    @Synchronized fun record(timestampNs: Long, zoom: Double) {
+        stamps[next] = timestampNs; zooms[next] = zoom
+        next = (next + 1) % size
+    }
+
+    /** The zoom of the frame with this sensor timestamp, or null when its capture result has not arrived (yet). */
+    @Synchronized fun zoomOf(timestampNs: Long): Double? {
+        for (i in 0 until size) if (stamps[i] == timestampNs) return zooms[i]
+        return null
     }
 }

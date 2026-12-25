@@ -1110,6 +1110,8 @@ class CameraController(private val context: Context) {
     private val readoutCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
             val now = SystemClock.elapsedRealtime()
+            // Every frame's own zoom, by sensor timestamp, for the eyepiece ring (EyepieceRing.kt FrameZoomLog).
+            result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { frameZooms.record(it, appliedZoom(request, result)) }
             if (now - lastReadoutMs < 200) return
             lastReadoutMs = now
             val manualWb = _state.value.settings.wbManual
@@ -1469,10 +1471,9 @@ class CameraController(private val context: Context) {
             // Live-picture notes: frame rate every frame, brightness twice a second.
             checkPicture(bytes, image.width, image.height, plane.rowStride, now, caps)
             // The eyepiece ring, twice a second on a 120 px wide grey copy (EyepieceRing.kt).
-            if (now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS) {
-                lastRingCheckMs = now
-                checkRing(bytes, image.width, image.height, plane.rowStride, caps)
-            }
+            // Read only from a frame whose own zoom is known and is the zoom asked for; otherwise the next frame tries.
+            if (now - lastRingCheckMs >= EyepieceRing.CHECK_EVERY_MS &&
+                checkRing(bytes, image.width, image.height, plane.rowStride, image.timestamp, now, caps)) lastRingCheckMs = now
             // Live-frame shooting: high-speed burst takes every frame; pre-capture keeps 10 a second.
             val st0 = _state.value.settings
             val hs = hsFrames
@@ -1515,34 +1516,74 @@ class CameraController(private val context: Context) {
     // ---- Eyepiece ring (EyepieceRing.kt; the iPhone's CameraModel ringMeasured / fitZoomToEyepiece) -----
 
     private val ringWatch = RingWatch()
+    private val ringKeeper = RingKeeper()
+    /** Each live frame's own zoom by sensor timestamp, filled from the capture results (camera thread). */
+    private val frameZooms = FrameZoomLog()
     private var lastRingCheckMs = 0L
-    /** The ring last found in a frame (sensor layout), for the exposure warnings. */
+    /** Readings waiting for a frame's zoom, and the zoom asked for when a stale frame was last logged. */
+    private var ringZoomMisses = 0
+    private var ringStaleLogged = 0.0
+    private var ringStaleLogMs = 0L
+    /** The ring in the frame last read (sensor layout, at that frame's zoom), for the exposure warnings. */
     @Volatile private var frameRing: EyepieceRing.Ring? = null
-    /** The ring as published (screen, remote), what Fit to eyepiece uses. */
+    /** The ring as published (screen, remote), in zoom-1 terms: what Fit to eyepiece uses, from any zoom. */
     @Volatile private var publishedRing: EyepieceRing.Ring? = null
     /** Metering correction (EV) added to the person's EV in baseRequest; the person's EV setting is never changed. */
     @Volatile private var ringBiasEv = 0.0
 
-    /** Analysis thread: looks for the ring, keeps the metering on the image only, publishes and logs changes. */
-    private fun checkRing(y: ByteArray, w: Int, h: Int, stride: Int, caps: CameraCaps) {
-        val result = try {
+    /** Camera thread: the zoom a capture result says its frame was taken at (frames are never zoomed in the app). */
+    private fun appliedZoom(request: CaptureRequest, result: CaptureResult): Double {
+        val caps = hwCaps ?: return 1.0
+        return when (caps.zoomKind) {
+            ZoomKind.RATIO -> (result.get(CaptureResult.CONTROL_ZOOM_RATIO) ?: request.get(CaptureRequest.CONTROL_ZOOM_RATIO) ?: 1f).toDouble()
+            ZoomKind.CROP -> (result.get(CaptureResult.SCALER_CROP_REGION) ?: request.get(CaptureRequest.SCALER_CROP_REGION))
+                ?.let { if (it.width() > 0) caps.activeWidth.toDouble() / it.width() else 1.0 } ?: 1.0
+            ZoomKind.SOFTWARE -> 1.0
+        }
+    }
+
+    /**
+     * Analysis thread: looks for the ring in a frame whose zoom is known and is the zoom asked for, keeps a ring seen at
+     * a lower zoom while only an arc is in view (RingKeeper), keeps the metering on the image only, publishes and logs
+     * changes. Returns false when this frame could not be read (its zoom not known yet, or not the zoom asked for).
+     */
+    private fun checkRing(y: ByteArray, w: Int, h: Int, stride: Int, timestampNs: Long, now: Long, caps: CameraCaps): Boolean {
+        val ui = _state.value
+        val s = ui.settings
+        val frameZoom = frameZooms.zoomOf(timestampNs)
+        if (frameZoom == null) {
+            if (++ringZoomMisses == 30) DiagnosticsLog.warn("eyepiece.ring_no_zoom", mapOf("code" to "RING_NO_FRAME_ZOOM",
+                "line" to "eyepiece ring: 30 frames without their zoom in the capture results; ring not read", "zoomKind" to caps.zoomKind.name))
+            return false
+        }
+        ringZoomMisses = 0
+        // Frames are zoomed by the camera (ratio or crop); zoom in the app never reaches them.
+        val asked = if (caps.zoomKind == ZoomKind.SOFTWARE) 1.0 else s.zoom.toDouble()
+        if (!EyepieceRing.sameZoom(frameZoom, asked)) {
+            // Logged once per zoom asked, at most every 2 s (a slider drag asks many).
+            if (asked != ringStaleLogged && now - ringStaleLogMs >= 2000) {
+                ringStaleLogged = asked; ringStaleLogMs = now
+                DiagnosticsLog.info("eyepiece.ring", mapOf("line" to String.format(java.util.Locale.US,
+                    "eyepiece ring: reading skipped, frame at zoom %.2f while %.2f is asked", frameZoom, asked)))
+            }
+            return false
+        }
+        val reading = try {
             val (small, smallH) = EyepieceRing.downsample(y, w, h, stride)
-            EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, smallH)
+            val found = EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, smallH)
+            ringKeeper.next(found, frameZoom, now, motion.rotationSpeed.toDouble(), small, EyepieceRing.SEARCH_WIDTH, smallH)
         } catch (e: Exception) {
             DiagnosticsLog.warn("eyepiece.ring_failed", mapOf("code" to "RING_CHECK_FAILED",
                 "exception" to e.javaClass.simpleName, "message" to e.message, "frame" to "${w}x$h"))
-            return
+            return true
         }
-        frameRing = (result as? EyepieceRing.Result.Found)?.ring
-        val ui = _state.value
-        val s = ui.settings
-        val framesZoomed = caps.zoomKind != ZoomKind.SOFTWARE
-        val out = ringWatch.measured(result, s.exposureMode == ExposureMode.AUTO && !ui.aeLocked,
-            s.zoom.toDouble(), caps.zoomMax.toDouble(), framesZoomed)
+        frameRing = reading.frame
+        val out = ringWatch.measured(reading.result, reading.frame, frameZoom, caps.zoomMax.toDouble(),
+            s.exposureMode == ExposureMode.AUTO && !ui.aeLocked)
         val ring = ringWatch.published
         val screen = ring?.let { EyepieceRing.uprightOffset(it, caps.sensorOrientation) }
-        out.lines.forEach { line ->
-            DiagnosticsLog.info("eyepiece.ring", mapOf("line" to line, "screenOffset" to screen?.let {
+        (reading.lines + out.lines).forEach { line ->
+            DiagnosticsLog.info("eyepiece.ring", mapOf("line" to line, "frameZoom" to frameZoom, "screenOffset" to screen?.let {
                 String.format(java.util.Locale.US, "%+.2f,%+.2f", it.first, it.second) }))
         }
         if (out.biasChanged) {
@@ -1552,10 +1593,10 @@ class CameraController(private val context: Context) {
         if (out.publishedChanged || out.biasChanged) {
             publishedRing = ring
             val info = if (ring == null || screen == null) null else EyepieceRing.Info(
-                EyepieceRing.targetZoom(s.zoom.toDouble(), caps.zoomMax.toDouble(), ring.fitFactor, framesZoomed),
-                screen.first, screen.second, ringWatch.bias)
+                EyepieceRing.fitZoom(ring, caps.zoomMax.toDouble()), screen.first, screen.second, ringWatch.bias)
             _state.update { it.copy(eyepieceRing = info) }
         }
+        return true
     }
 
     /** Zoom just far enough to crop the ring away (the Zoom tab's and the remote's "Fit to eyepiece"). */
@@ -1570,10 +1611,11 @@ class CameraController(private val context: Context) {
             _state.update { it.copy(message = str(R.string.ring_none)) }
             return
         }
-        val target = EyepieceRing.targetZoom(zoom, caps.zoomMax.toDouble(), r.fitFactor, caps.zoomKind != ZoomKind.SOFTWARE)
+        // The published ring is in zoom-1 terms, so its fit factor is the zoom to set, from any zoom (in or out).
+        val target = EyepieceRing.fitZoom(r, caps.zoomMax.toDouble())
         DiagnosticsLog.info("eyepiece.fit", mapOf("source" to source, "line" to String.format(java.util.Locale.US,
             "eyepiece ring: Fit to eyepiece, zoom %.2f → %.2f (circle off-centre %+.2f,%+.2f)%s", zoom, target, r.offsetX, r.offsetY,
-            if (target >= caps.zoomMax) "; limited by the maximum zoom" else "")))
+            if (target >= caps.zoomMax) "; limited by the maximum zoom" else ""), "keptFromZoom" to ringKeeper.kept?.zoomSeen))
         updateSettings { it.copy(zoom = target.toFloat()) }
     }
 

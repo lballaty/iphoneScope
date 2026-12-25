@@ -167,28 +167,116 @@ class EyepieceRingTest {
         assertEquals(EyepieceRing.Side.HIGH, EyepieceRing.side(0.02, -0.06))
     }
 
-    @Test fun fitZoomForEachKindOfZoom() {
-        // Camera zoom: the analysed frames are already zoomed, so the factor multiplies the zoom in use.
-        assertEquals(3.0, EyepieceRing.targetZoom(2.0, 10.0, 1.5, framesZoomed = true), 1e-9)
-        assertEquals(10.0, EyepieceRing.targetZoom(4.0, 10.0, 5.0, framesZoomed = true), 1e-9)
-        // Zoom in the app: frames are never zoomed, the factor is the zoom.
-        assertEquals(1.5, EyepieceRing.targetZoom(3.0, 4.0, 1.5, framesZoomed = false), 1e-9)
-        assertEquals(4.0, EyepieceRing.targetZoom(1.0, 4.0, 6.0, framesZoomed = false), 1e-9)
+    /** The same scope picture at phone zoom [z]: the zoom-1 circle (cx1, cy1, r1) scaled by z about the frame's centre. */
+    private fun ringAtZoom(z: Double, cx1: Double = 86.0, cy1: Double = 58.0, r1: Double = 35.0) =
+        ring(80 + (cx1 - 80) * z, 60 + (cy1 - 60) * z, r1 * z)
+
+    @Test fun fitZoomIsTheSameFromAnyZoom() {
+        // Seen at 1× and at 1.5× (a whole circle both times): the zoom Fit sets is the same, and capped by the camera.
+        val at1 = EyepieceRing.normalize(found(EyepieceRing.find(ringAtZoom(1.0), w, h)), 1.0)
+        val at15 = EyepieceRing.normalize(found(EyepieceRing.find(ringAtZoom(1.5), w, h)), 1.5)
+        assertEquals(at1.fitFactor, at15.fitFactor, at1.fitFactor * 0.04)
+        assertEquals(at1.centreX, at15.centreX, 0.02)
+        assertEquals(at1.radius, at15.radius, 0.02)
+        assertEquals(2.0, EyepieceRing.fitZoom(at1, 2.0), 0.0)
+        // Mapping there and back is exact.
+        val back = EyepieceRing.normalize(EyepieceRing.mapToZoom(at1, 2.4), 2.4)
+        assertEquals(at1.centreX, back.centreX, 1e-9); assertEquals(at1.radius, back.radius, 1e-9)
+        assertEquals(at1.fitFactor, back.fitFactor, 1e-6)
+    }
+
+    @Test fun ringSeenAt1xStaysValidAt24xWithOnlyAnArcInView() {
+        // iPhone 12 on the scope, 2026-12-25: past about 2× the finder lost the circle and the correction fell to 0.
+        val keeper = RingKeeper(); val watch = RingWatch()
+        val f1 = ringAtZoom(1.0)
+        val r1 = keeper.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
+        watch.measured(r1.result, r1.frame, 1.0, 10.0, true)
+        val fit1 = EyepieceRing.fitZoom(watch.published!!, 10.0)
+        val bias1 = watch.bias
+        assertTrue("a correction at 1×: $bias1", bias1 < -0.3)
+        // At 2.4× only an arc is in view; whatever the finder makes of it, the fit stays the 1× answer.
+        val f24 = ringAtZoom(2.4)
+        assertFalse("not whole in view at 2.4×", EyepieceRing.wholeInView(EyepieceRing.mapToZoom(watch.published!!, 2.4)))
+        val real = keeper.next(EyepieceRing.find(f24, w, h), 2.4, 500L, 0.0, f24, w, h)
+        val o = watch.measured(real.result, real.frame, 2.4, 10.0, true)
+        assertEquals(fit1, EyepieceRing.fitZoom(watch.published!!, 10.0), fit1 * 0.05)
+        // The finder failing on the arc (the iPhone's case): the ring seen at 1× is used, mapped, and logged.
+        val keeper2 = RingKeeper()
+        keeper2.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
+        val kept = keeper2.next(EyepieceRing.Result.None("edges do not lie on a circle"), 2.4, 1000L, 0.0, f24, w, h)
+        assertTrue(kept.usedKept)
+        val ringNow = (kept.result as EyepieceRing.Result.Found).ring
+        assertEquals(fit1, ringNow.fitFactor, 1e-9)
+        assertEquals(listOf("eyepiece ring: kept from zoom 1.0, mapped to 2.4"), kept.lines)
+        // Logged once per zoom, not on every reading.
+        assertTrue(keeper2.next(EyepieceRing.Result.None("edges do not lie on a circle"), 2.4, 1500L, 0.0, f24, w, h).lines.isEmpty())
+        // The exposure warnings get the circle as it lies at 2.4× (radius 35/120 × 2.4 = 0.70 of the height).
+        assertEquals(0.70, kept.frame!!.radius, 0.01)
+        // Metering stays on the image: still a darkening correction, not a jump back to 0.
+        val o2 = watch.measured(kept.result, kept.frame, 2.4, 10.0, true)
+        assertTrue("correction kept (${watch.bias})", watch.bias < 0.0)
+        assertFalse("no change published while only the zoom changed", o.publishedChanged || o2.publishedChanged)
+        assertTrue("Fit still has its ring", watch.published != null)
+    }
+
+    @Test fun keptRingDroppedWhenMovedOldOrWholeInViewButUnseen() {
+        val f1 = ringAtZoom(1.0); val f24 = ringAtZoom(2.4)
+        val none = EyepieceRing.Result.None("edges do not lie on a circle")
+        // Phone handled (re-seated in the adapter).
+        var k = RingKeeper()
+        k.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
+        var r = k.next(none, 2.4, 500L, 2.0, f24, w, h)
+        assertFalse(r.usedKept); assertNull(k.kept)
+        assertTrue(r.lines.single().startsWith("eyepiece ring: kept ring dropped (phone moved, 2.0 rad/s)"))
+        // Time limit.
+        k = RingKeeper()
+        k.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
+        r = k.next(none, 2.4, EyepieceRing.MAX_KEEP_MS + 1, 0.0, f24, w, h)
+        assertFalse(r.usedKept)
+        assertEquals("eyepiece ring: kept ring dropped (not seen whole for 600 s)", r.lines.single())
+        // Back at 1× the whole circle would be in view: none seen means it is gone.
+        k = RingKeeper()
+        k.next(EyepieceRing.find(f1, w, h), 1.0, 0L, 0.0, f1, w, h)
+        r = k.next(none, 1.0, 500L, 0.0, f1, w, h)
+        assertFalse(r.usedKept); assertNull(k.kept)
+        assertTrue(r.lines.single().contains("whole circle would be in view at zoom 1.0"))
+        // Nothing kept, nothing found: no ring, no lines.
+        r = RingKeeper().next(none, 2.4, 0L, 0.0, f24, w, h)
+        assertTrue(r.result is EyepieceRing.Result.None); assertTrue(r.lines.isEmpty())
+    }
+
+    @Test fun staleFrameIsReadWithItsOwnZoom() {
+        // iPhone log 09:15:14: zoom asked 1.5 → 2.0; the next frame was still taken at 1.5 and was read as if at 2.0.
+        val zooms = FrameZoomLog(4)
+        zooms.record(1_000L, 1.5); zooms.record(2_000L, 2.0)
+        assertEquals(1.5, zooms.zoomOf(1_000L)!!, 0.0)
+        assertNull("result not arrived yet", zooms.zoomOf(3_000L))
+        // That frame does not match the zoom asked for: it is skipped.
+        assertFalse(EyepieceRing.sameZoom(zooms.zoomOf(1_000L)!!, 2.0))
+        assertTrue(EyepieceRing.sameZoom(2.006, 2.0))
+        // Read with its own zoom (1.5) the fit is the 1× answer; read with the asked zoom (2.0) it is far too much.
+        val fit1 = found(EyepieceRing.find(ringAtZoom(1.0), w, h)).fitFactor
+        val seen = found(EyepieceRing.find(ringAtZoom(1.5), w, h))
+        assertEquals(fit1, EyepieceRing.normalize(seen, 1.5).fitFactor, fit1 * 0.04)
+        assertTrue(EyepieceRing.normalize(seen, 2.0).fitFactor > fit1 * 1.2)
+        // Older entries are overwritten once the log is full.
+        for (t in 3L..6L) zooms.record(t * 1000, 1.0)
+        assertNull(zooms.zoomOf(1_000L))
     }
 
     @Test fun ringWatchPublishesCorrectsAndLogsAsTheIphone() {
         val watch = RingWatch()
         val none = EyepieceRing.find(ByteArray(w * h) { 100 }, w, h)
         // First reading, no ring: logged once as "none (why)", nothing published, no correction.
-        var o = watch.measured(none, true, 1.0, 8.0, true)
+        var o = watch.measured(none, null, 1.0, 8.0, true)
         assertFalse(o.publishedChanged); assertFalse(o.biasChanged)
         assertEquals(1, o.lines.size); assertTrue(o.lines[0], o.lines[0].startsWith("eyepiece ring: none ("))
-        o = watch.measured(none, true, 1.0, 8.0, true)
+        o = watch.measured(none, null, 1.0, 8.0, true)
         assertTrue("none again is not logged again", o.lines.isEmpty())
         // A ring appears: published, the correction set (the black edge made the frame darker than the image).
         val seen = EyepieceRing.find(ring(80.0, 60.0, 55.0), w, h)
         val r = found(seen)
-        o = watch.measured(seen, true, 1.0, 8.0, true)
+        o = watch.measured(seen, r, 1.0, 8.0, true)
         assertTrue(o.publishedChanged); assertTrue(o.biasChanged)
         val expected = EyepieceRing.tenth(EyepieceRing.meteringCorrection(r.insideMean, r.frameMean))
         assertEquals(expected, watch.bias, 1e-9)
@@ -197,16 +285,16 @@ class EyepieceRingTest {
         assertTrue(o.lines.any { it.startsWith("eyepiece ring: seen: circle centre 0.50,0.50, radius 0.46 of the frame height") &&
             it.contains("crops it (1.0 → ") })
         // The same ring again: nothing changes, nothing logged.
-        o = watch.measured(seen, true, 1.0, 8.0, true)
+        o = watch.measured(seen, r, 1.0, 8.0, true)
         assertFalse(o.publishedChanged); assertFalse(o.biasChanged); assertTrue(o.lines.isEmpty())
         // Exposure locked or manual: the correction goes back to 0 (logged), the ring stays published.
-        o = watch.measured(seen, false, 1.0, 8.0, true)
+        o = watch.measured(seen, r, 1.0, 8.0, false)
         assertTrue(o.biasChanged); assertEquals(0.0, watch.bias, 0.0)
         assertTrue(o.lines.single().contains("correction +0.0 EV"))
         assertTrue(watch.published != null)
         // Ring gone: unpublished, "none" logged again after a ring.
-        watch.measured(seen, true, 1.0, 8.0, true)
-        o = watch.measured(none, true, 1.0, 8.0, true)
+        watch.measured(seen, r, 1.0, 8.0, true)
+        o = watch.measured(none, null, 1.0, 8.0, true)
         assertTrue(o.publishedChanged); assertNull(watch.published)
         assertEquals(0.0, watch.bias, 0.0)
         assertTrue(o.lines.any { it.endsWith("; no ring") })
@@ -216,13 +304,13 @@ class EyepieceRingTest {
     @Test fun ringWatchIgnoresSmallChanges() {
         val watch = RingWatch()
         val a = EyepieceRing.Result.Found(EyepieceRing.Ring(0.5, 0.5, 0.45, 2.0, 120.0, 60.0, 0.5, 4.0 / 3))
-        watch.measured(a, true, 1.0, 8.0, true)
+        watch.measured(a, null, 1.0, 8.0, true)
         // 1% fit change, 0.01 centre move, 0.1 EV correction difference: not a real change (iPhone thresholds).
         val b = EyepieceRing.Result.Found(EyepieceRing.Ring(0.51, 0.5, 0.45, 2.02, 120.0, 64.0, 0.5, 4.0 / 3))
-        val o = watch.measured(b, true, 1.0, 8.0, true)
+        val o = watch.measured(b, null, 1.0, 8.0, true)
         assertFalse(o.publishedChanged); assertFalse(o.biasChanged)
         // 5% fit change is.
         val c = EyepieceRing.Result.Found(EyepieceRing.Ring(0.5, 0.5, 0.45, 2.1, 120.0, 60.0, 0.5, 4.0 / 3))
-        assertTrue(watch.measured(c, true, 1.0, 8.0, true).publishedChanged)
+        assertTrue(watch.measured(c, null, 1.0, 8.0, true).publishedChanged)
     }
 }
