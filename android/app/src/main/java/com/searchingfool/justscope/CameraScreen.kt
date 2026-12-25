@@ -106,8 +106,9 @@ fun CameraScreen(controller: CameraController) {
     val ui by controller.state.collectAsStateWithLifecycle()
     val s = ui.settings
     val caps = ui.caps
-    // Screen off is kept between launches (as on the iPhone).
-    val screenOff = s.screenOff
+    // Screen off is kept between launches (as on the iPhone); the field power saver also darkens it while a remote watches.
+    val saver by controller.powerSaver.state.collectAsStateWithLifecycle()
+    val screenOff = FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching)
     var moreCard by remember { mutableStateOf(false) }
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -161,7 +162,11 @@ fun CameraScreen(controller: CameraController) {
         helpAnchor?.let { a -> ManualScreen(anchor = a) { helpAnchor = null } }
         ui.preflight?.let { p -> PreflightDialog(p, controller) }
         if (screenOff) {
-            Box(Modifier.fillMaxSize().background(Color.Black).clickable { controller.updateSettings { it.copy(screenOff = false) } }.testTag("screen-off"))
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable {
+                // As the iPhone: a tap on a screen darkened by the power saver switches the saver off.
+                if (saver.on && saver.remoteWatching) controller.powerSaver.setOn(false, "phone screen tap")
+                if (s.screenOff) controller.updateSettings { it.copy(screenOff = false) }
+            }.testTag("screen-off"))
         }
     }
 }
@@ -172,6 +177,11 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     var brightOpen by remember { mutableStateOf(false) }
+    var namesOpen by remember { mutableStateOf(false) }
+    var diagnosticsOpen by remember { mutableStateOf(false) }
+    val saverOn = c.powerSaver.state.collectAsStateWithLifecycle().value.on
+    if (namesOpen) PhotoNamesDialog { namesOpen = false }
+    if (diagnosticsOpen) DiagnosticsNoteDialog(from = "menu") { diagnosticsOpen = false }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Indicator("AF", ui.afLocked || s.focusMode == FocusMode.MANUAL)
         Indicator(if (s.exposureMode == ExposureMode.MANUAL) "M" else "AE", ui.aeLocked || s.exposureMode == ExposureMode.MANUAL)
@@ -202,9 +212,11 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                 MenuToggle(stringResource(R.string.menu_night), s.nightMode, "menu-night") {
                     menu = false; c.updateSettings { it.copy(nightMode = !it.nightMode) }
                 }
+                // Field power saver and its battery level (iPhone 3d966a3); Bright view is hidden while it is on.
+                PowerSaverMenuItems(c) { menu = false }
                 // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
-                MenuToggle(stringResource(R.string.bright_view) + (if (s.brightView > 0) "  +${s.brightView}" else "") + "  ▸",
-                    s.brightView > 0, "menu-bright") { brightOpen = !brightOpen }
+                if (!saverOn) MenuToggle(stringResource(R.string.bright_view) +
+                    (if (s.brightView > 0) "  +${s.brightView}" else "") + "  ▸", s.brightView > 0, "menu-bright") { brightOpen = !brightOpen }
                 if (brightOpen) {
                     (0..CameraSettings.BRIGHT_MAX).forEach { n ->
                         DropdownMenuItem(text = { Text((if (s.brightView == n) "        ✓  " else "              ") +
@@ -216,11 +228,11 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                 val context = androidx.compose.ui.platform.LocalContext.current
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.view_log)) }, modifier = Modifier.testTag("menu-log"),
                     onClick = { menu = false; onLog() })
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.names_menu)) }, modifier = Modifier.testTag("menu-names"),
+                    onClick = { menu = false; namesOpen = true })
+                // Send diagnostics: the optional note first (iPhone 97876a4), then the share sheet.
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.send_diagnostics)) }, modifier = Modifier.testTag("menu-diagnostics"),
-                    onClick = {
-                        menu = false
-                        DiagnosticsSend.intent(context)?.let { runCatching { context.startActivity(it) } }
-                    })
+                    onClick = { menu = false; diagnosticsOpen = true })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.remote_menu)) }, modifier = Modifier.testTag("menu-remote"),
                     onClick = { menu = false; c.remote.openSheet() })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.manual_title)) }, modifier = Modifier.testTag("menu-manual"),
@@ -284,7 +296,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     val caps = ui.caps
     val view = pictureView(ui)
     // Enhanced live view: the picture adjustments on the GPU; off while the phone is hot (it heats the phone most).
-    val enhanced = s.enhancedView && !hot && !s.adjustments.isNeutral
+    // Field power saver: Original live picture without Bright view (the settings stay as chosen).
+    val saverOn = c.powerSaver.state.collectAsStateWithLifecycle().value.on
+    val enhanced = s.enhancedView && !hot && !s.adjustments.isNeutral && !saverOn
+    val brightView = if (saverOn) 0 else s.brightView
     val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
     val currentView by rememberUpdatedState(view)
     val currentUi by rememberUpdatedState(ui)
@@ -311,7 +326,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 update = { tv ->
                     val camW = caps?.previewSize?.height ?: 1080  // portrait: the camera's short side runs across
                     // The effect runs in the view's own pixels, before the zoom/loupe scaling of graphicsLayer.
-                    AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, s.brightView)
+                    AdjustShader.apply(tv, if (enhanced) s.adjustments else null, dark, tv.width.toFloat() / camW, brightView)
                 },
             )
             Canvas(Modifier.fillMaxSize()
@@ -352,7 +367,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                 }
                 if (ui.waitingSteady) Badge(stringResource(R.string.waiting_steady), Yellow)
                 // Bright view is on: say so, so nobody judges exposure from a brightened picture; a tap turns it off.
-                if (s.brightView > 0) {
+                if (saverOn) PowerSaverChip(c)
+                else if (brightView > 0) {
                     Text("☀ " + stringResource(R.string.bright_chip, s.brightView), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, modifier = Modifier.padding(top = 4.dp).background(Color(0xFF64D2FF), RoundedCornerShape(10.dp))
                             .clickable { c.setBrightView(0, "chip") }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("bright-chip"))

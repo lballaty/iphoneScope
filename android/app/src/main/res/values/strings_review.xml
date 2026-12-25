@@ -21,7 +21,7 @@
     <string name="review_no_photos">No photos</string>
     <string name="review_empty_recent">No photos taken in the last 24 hours.</string>
     <string name="review_recent_own_only">Only justScope\'s photos. Allow access to see all recent photos.</string>
-    <string name="review_empty_album">The justScope folder (Pictures/justScope) has no photos.</string>
+    <string name="review_empty_album">The justScope albums (Pictures/justScope and one folder per session) have no photos yet.</string>
     <string name="review_empty_library">The gallery has no photos.</string>
     <string name="review_no_access">No access to photos</string>
     <string name="review_no_access_text">To review all photos here, allow justScope access to photos.</string>

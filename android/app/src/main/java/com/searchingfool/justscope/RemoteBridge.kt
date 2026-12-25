@@ -103,7 +103,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             "luckyTarget" to cmd.luckyTarget?.name, "raw" to cmd.raw, "videoStabilization" to cmd.videoStabilization,
             "fastShutter" to cmd.fastShutter, "highSpeedBurst" to cmd.highSpeedBurst, "preCapture" to cmd.preCapture).filterValues { it != null }
         is RemoteCommand.Options -> mapOf("peaking" to cmd.peaking, "exposureWarnings" to cmd.exposureWarnings, "nightMode" to cmd.nightMode,
-            "tapMode" to cmd.tapMode?.name, "screenOff" to cmd.screenOff, "brightView" to cmd.brightView).filterValues { it != null }
+            "tapMode" to cmd.tapMode?.name, "screenOff" to cmd.screenOff, "brightView" to cmd.brightView,
+            "powerSaver" to cmd.powerSaver, "powerThreshold" to cmd.powerThreshold).filterValues { it != null }
         // Framing and configuration names are user text: only found/not found and the index are logged (in run()).
         is RemoteCommand.UseFraming, is RemoteCommand.LoadConfig -> emptyMap()
         else -> emptyMap()
@@ -279,10 +280,20 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                         preCaptureS = cmd.preCapture ?: it.preCaptureS)
                 }
             }
-            is RemoteCommand.Options -> c.updateSettings {
-                it.copy(peaking = cmd.peaking ?: it.peaking, exposureWarnings = cmd.exposureWarnings ?: it.exposureWarnings,
-                    nightMode = cmd.nightMode ?: it.nightMode, tapMode = cmd.tapMode ?: it.tapMode,
-                    screenOff = cmd.screenOff ?: it.screenOff, brightView = cmd.brightView ?: it.brightView)
+            is RemoteCommand.Options -> {
+                // Field power saver (iPhone 3d966a3): turning the phone's screen on while the saver darkens it
+                // switches the saver off, as on the iPhone's remote; the threshold first, then the switch.
+                cmd.powerThreshold?.let { c.powerSaver.setThreshold(it, source) }
+                cmd.powerSaver?.let { c.powerSaver.setOn(it, source) }
+                if (cmd.screenOff == false && c.powerSaver.state.value.on && c.powerSaver.state.value.remoteWatching) {
+                    c.powerSaver.setOn(false, "$source (screen on)")
+                }
+                val settingsChange = cmd.copy(powerSaver = null, powerThreshold = null)
+                if (settingsChange != RemoteCommand.Options()) c.updateSettings {
+                    it.copy(peaking = cmd.peaking ?: it.peaking, exposureWarnings = cmd.exposureWarnings ?: it.exposureWarnings,
+                        nightMode = cmd.nightMode ?: it.nightMode, tapMode = cmd.tapMode ?: it.tapMode,
+                        screenOff = cmd.screenOff ?: it.screenOff, brightView = cmd.brightView ?: it.brightView)
+                }
             }
         }
     }
@@ -383,6 +394,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("options", JSONObject().apply {
             put("peaking", s.peaking); put("exposureWarnings", s.exposureWarnings); put("nightMode", s.nightMode)
             put("tapMode", s.tapMode.name); put("screenOff", s.screenOff); put("brightView", s.brightView)
+            val saver = controller.powerSaver.state.value
+            put("powerSaver", saver.on); put("powerThreshold", saver.threshold)
+            put("screenDark", FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching))
         })
         // The phone's own choice lists, so the page offers exactly what the phone does.
         o.put("choices", JSONObject().apply {
@@ -392,6 +406,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             put("fps", JSONArray(RepeatPlan.FPS_CHOICES))
             put("burstShots", JSONArray(listOf(BurstSettings.SHOTS.first, BurstSettings.SHOTS.last)))
             put("brightMax", CameraSettings.BRIGHT_MAX)
+            put("powerThresholds", JSONArray(FieldPowerRules.THRESHOLDS))
             put("kelvin", JSONArray(listOf(WhiteBalance.KELVIN_MIN, WhiteBalance.KELVIN_MAX)))
             put("tint", WhiteBalance.TINT_RANGE)
         })

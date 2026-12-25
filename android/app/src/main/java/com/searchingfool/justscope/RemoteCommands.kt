@@ -110,7 +110,9 @@ sealed class RemoteCommand {
                             val highSpeedBurst: Boolean? = null, val preCapture: Float? = null) : RemoteCommand()
     /** Screen and tap options; null fields stay as they are. */
     data class Options(val peaking: Boolean? = null, val exposureWarnings: Boolean? = null, val nightMode: Boolean? = null,
-                       val tapMode: TapMode? = null, val screenOff: Boolean? = null, val brightView: Int? = null) : RemoteCommand()
+                       val tapMode: TapMode? = null, val screenOff: Boolean? = null, val brightView: Int? = null,
+                       /** Field power saver on/off and "Auto power saver at" (FieldPowerRules.THRESHOLDS). */
+                       val powerSaver: Boolean? = null, val powerThreshold: Int? = null) : RemoteCommand()
 
     /** Short form for the log (no free text from the browser is ever logged). */
     fun logName(): String = when (this) {
@@ -223,6 +225,8 @@ sealed class RemoteCommand {
                     tapMode = if (o.has("tapMode")) enumOf<TapMode>(o, "tapMode") else null,
                     screenOff = optBool(o, "screenOff"),
                     brightView = optRange(o, "brightView", 0..CameraSettings.BRIGHT_MAX),
+                    powerSaver = optBool(o, "powerSaver"),
+                    powerThreshold = optChoice(o, "powerThreshold", FieldPowerRules.THRESHOLDS),
                 ).also { if (it == Options()) bad("options", "nothing to change") }
                 "" -> throw CommandError("NO_COMMAND", "cmd missing")
                 else -> throw CommandError("UNKNOWN_COMMAND", "unknown command")

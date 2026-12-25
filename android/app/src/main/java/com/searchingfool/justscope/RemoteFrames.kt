@@ -13,6 +13,7 @@
 //                dark level from the frame's own histogram) on the encoder thread before the JPEG. Its cost is
 //                measured and logged; if it averages more than 55 ms the whole picture steps down to 720, then 480 px
 //                so the remote keeps ~10 frames a second.
+//              - Field power saver on (powerSaver): at most 6 frames a second and no Enhanced look (iPhone 3d966a3).
 //              - await(): the page asks for "a frame newer than N" and waits up to a moment for it, so a slow
 //                browser simply gets fewer frames and nothing queues up.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
@@ -167,6 +168,11 @@ class RemoteFrames {
 
     /** The phone's picture adjustments while its live view shows Enhanced and they are not neutral, else null. */
     @Volatile var adjustments: Adjustments? = null
+    /**
+     * Field power saver (FieldPowerSaver.kt, iPhone 3d966a3): at most 6 frames a second, Original (no adjustments).
+     * Set by RemoteControl whenever the saver switches.
+     */
+    @Volatile var powerSaver = false
     // Written on the encoder thread (reset by stop()): the measured cost of the look and the size it is applied at.
     @Volatile private var adjustMs = 0.0
     @Volatile private var adjustSizeIndex = 0
@@ -205,7 +211,8 @@ class RemoteFrames {
      */
     fun offer(image: Image, orientation: Int, softwareZoom: Float) {
         val now = SystemClock.elapsedRealtime()
-        if (now >= watchedUntilMs || encoding || now - lastOfferMs < INTERVAL_MS) return
+        val saving = powerSaver
+        if (now >= watchedUntilMs || encoding || now - lastOfferMs < FieldPowerRules.remoteIntervalMs(INTERVAL_MS, saving)) return
         lastOfferMs = now
         encoding = true
         val w = image.width; val h = image.height
@@ -218,7 +225,7 @@ class RemoteFrames {
         }
         val loupe = loupeOn
         val region = RemoteGeometry.frameRegion(softwareZoom, loupe, loupeX, loupeY)
-        val look = adjustments
+        val look = if (saving) null else adjustments
         encoder.execute {
             try {
                 val maxLong = when {

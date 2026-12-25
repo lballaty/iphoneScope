@@ -179,7 +179,9 @@ class CameraController(private val context: Context) {
     private var prevGridMs = 0L
     @Volatile private var imageShiftPxPerS: Float? = null
     private val motion = MotionMonitor(context)
-    val warnings = DeviceWarnings(context)
+    /** Field power saver (FieldPowerSaver.kt): its battery switch follows the unplugged battery level. */
+    val powerSaver = FieldPowerSaver(context)
+    val warnings = DeviceWarnings(context).apply { onUnpluggedBattery = { powerSaver.onUnpluggedBattery(it) } }
     /** "Record location and direction": position fixes and the camera's aim, while the switch is on. */
     val geo = GeoSource(context)
     /** "Remote from a computer": a browser on the same Wi-Fi controls the camera (RemoteControl.kt). */
@@ -407,6 +409,8 @@ class CameraController(private val context: Context) {
     private var pendingRawImage: android.media.Image? = null
     private var pendingRawResult: TotalCaptureResult? = null
     private var pendingRawName: String? = null
+    /** The name the photo taken with a RAW gets (the RAW's own), used once by the photo's save. */
+    @Volatile private var pairedPhotoName: String? = null
 
     private fun onRaw(r: ImageReader) {
         val img = r.acquireNextImage() ?: return
@@ -419,7 +423,7 @@ class CameraController(private val context: Context) {
     private fun maybeSaveRaw() {
         val img = pendingRawImage ?: return
         val res = pendingRawResult ?: return
-        val name = pendingRawName ?: PhotoSaver.fileName().removeSuffix(".jpg")
+        val name = pendingRawName ?: PhotoNaming.next(context, ShootMode.SINGLE)
         val caps = _state.value.caps ?: return
         pendingRawImage = null; pendingRawResult = null; pendingRawName = null
         val rawGeo = shotGeo
@@ -882,7 +886,7 @@ class CameraController(private val context: Context) {
             _state.update { it.copy(message = str(R.string.timelapse_making, photos.size)) }
             try {
                 val t0 = SystemClock.elapsedRealtime()
-                val name = PhotoSaver.fileName().removeSuffix(".jpg") + "_timelapse.mp4"
+                val name = PhotoNaming.next(context, ShootMode.VIDEO) + ".mp4"   // as the iPhone names its timelapse
                 val tg = snapshotGeo("timelapse")
                 val uri = TimelapseWriter.write(context, photos, run.plan.timelapseFps, name, tg?.position) {
                     recordSetup(it, _state.value.settings.shootMode, tg,
@@ -948,7 +952,7 @@ class CameraController(private val context: Context) {
             if (ok) DiagnosticsLog.info("trails.self_check", details) else DiagnosticsLog.warn("trails.self_check", details)
             val bmp = android.graphics.Bitmap.createBitmap(argb, trail.w, trail.h, android.graphics.Bitmap.Config.ARGB_8888)
             val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, firstBytes, 1f, Adjustments(0, 0, 0, 0, 0), 0f)
-            val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoSaver.fileName().removeSuffix(".jpg") + "_trails.jpg")
+            val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, _state.value.settings.shootMode) + ".jpg")
             recordSetup(uri, _state.value.settings.shootMode, g, "justScope Star trails of ${trail.added} photos",
                 mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true))
             DiagnosticsLog.info("trails.saved", mapOf("uri" to uri.toString(), "photos" to trail.added, "bytes" to jpeg.size,
@@ -1201,7 +1205,8 @@ class CameraController(private val context: Context) {
         val wantRaw = st.raw && raw != null && mode == ShootMode.SINGLE
         val withRaw = wantRaw && st.zoom <= 1.01f
         rawSkippedForZoom = wantRaw && !withRaw
-        if (withRaw) pendingRawName = PhotoSaver.fileName().removeSuffix(".jpg")
+        // The RAW and its photo share one name (as on the iPhone).
+        if (withRaw) pendingRawName = PhotoNaming.next(context, ShootMode.SINGLE).also { pairedPhotoName = it }
         // Pre-capture: the live frames from just before the press are saved with the shot.
         if (st.preCaptureS > 0f && (mode == ShootMode.SINGLE || mode == ShootMode.BURST)) savePreCapture(caps)
         // High-speed burst: the frames come from the live stream (collected on the analysis thread).
@@ -1337,10 +1342,9 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             try {
-                val stamp = PhotoSaver.fileName().removeSuffix(".jpg")
-                frames.forEachIndexed { i, f ->
+                frames.forEach { f ->
                     val jpeg = PhotoSaver.process(context.cacheDir, Yuv.toJpeg(f, caps.sensorOrientation, context.cacheDir), swZoom, adjust, dark)
-                    val uri = PhotoSaver.saveJpeg(context, jpeg, "${stamp}_pre${i + 1}.jpg")
+                    val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.SINGLE) + ".jpg")
                     recordSetup(uri, ShootMode.SINGLE, g)
                 }
                 DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
@@ -1413,7 +1417,7 @@ class CameraController(private val context: Context) {
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
         val adjust = ui.settings.adjustments
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
-        val name = PhotoSaver.fileName()
+        val name = (pairedPhotoName.also { pairedPhotoName = null } ?: PhotoNaming.next(context, ShootMode.SINGLE)) + ".jpg"
         val g = shotGeo
         val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
@@ -1425,7 +1429,7 @@ class CameraController(private val context: Context) {
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 run?.uris?.add(uri)
                 recordSetup(uri, ShootMode.SINGLE, g)
-                DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
+                DiagnosticsLog.info("photo.saved", mapOf("name" to PhotoNaming.logName(context, name), "bytes" to out.size, "uri" to uri.toString(),
                     "softwareZoom" to swZoom, "adjusted" to !adjust.isNeutral, "adjustments" to adjust.toString(),
                     "processMs" to SystemClock.elapsedRealtime() - t0))
                 _state.update { it.copy(message = str(when {
@@ -1848,7 +1852,7 @@ class CameraController(private val context: Context) {
                 else DiagnosticsLog.warn("lucky.self_check_brightness", details)
                 val jpeg = PhotoSaver.process(context.cacheDir, Yuv.argbToJpeg(out.argb, out.w, out.h, caps.sensorOrientation, context.cacheDir),
                     swZoom, adjust, dark)
-                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoSaver.fileName().removeSuffix(".jpg") + "_lucky.jpg")
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.LUCKY) + ".jpg")
                 val record = LuckyImaging.Record(run.target, out.result.used.size, run.measured, (state.exposureNs ?: 0L) / 1e9,
                     (state.iso ?: 0).toFloat(), state.zoom.toDouble(),
                     lensPosition = if (ui.settings.focusMode == FocusMode.MANUAL) ui.settings.focusDiopters else state.held.focusDiopters,
@@ -2040,7 +2044,7 @@ class CameraController(private val context: Context) {
                 android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
                 val jpeg = PhotoSaver.processBitmap(context.cacheDir, bmp, first, swZoom, adjust, dark)
-                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoSaver.fileName().removeSuffix(".jpg") + "_longstack.jpg")
+                val uri = PhotoSaver.saveJpeg(context, jpeg, PhotoNaming.next(context, ShootMode.STACK) + ".jpg")
                 val record = "justScope Long stack $combined of ${run.taken} frames" +
                     (run.exposureNs?.let { ", " + CameraMath.shutterText(it) } ?: "") + (run.iso?.let { ", ISO $it" } ?: "") +
                     ", aligned ${stack.alignment?.text ?: "?"}" + if (stack.darkUsed == true) ", dark frames subtracted" else ""
@@ -2394,8 +2398,10 @@ class CameraController(private val context: Context) {
         val r = _state.value.readout
         val framing = m.framings.firstOrNull { it.name == m.framingInUse }
         val changes = setupChanges()
+        val session = PhotoNaming.settings(context).sessionName.ifEmpty { null }
+        val photoName = PhotoNaming.nameOf(context, uri)
         val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
-            SetupCaption.words(context, mode))
+            SetupCaption.words(context, mode), session, photoName)
         val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
             put("app", "justScope Android ${BuildConfig.VERSION_NAME}")
@@ -2404,6 +2410,8 @@ class CameraController(private val context: Context) {
             framing?.let { f -> put("framing", f.name); put("details", org.json.JSONObject(m.fieldNames.zip(f.details).toMap())) }
             m.configInUse?.let { put("configuration", it) }
             changes?.let { put("changed", org.json.JSONArray(it)) }
+            session?.let { put("sessionName", it) }
+            photoName?.let { put("photoName", it) }
             put("settings", org.json.JSONObject(SetupsModel.configOf(_state.value.settings)))
         }
         try {
