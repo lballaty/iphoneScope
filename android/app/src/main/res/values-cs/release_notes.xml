@@ -15,6 +15,13 @@
         <item>Přizpůsobit okuláru přiblíží kulatý obraz okuláru; měření a upozornění na expozici berou jen obraz uvnitř okraje okuláru.</item>
         <item>Jedna volba jazyka pro vše (⋯ → Jazyk): aplikace, stránka na počítači i návod.</item>
         <item>Prodleva od stisku spouště k fotce se měří u každé fotky a režim Jeden používá nulovou prodlevu závěrky, pokud ji kamera má.</item>
+        <item>Podržením prstu na ovládacím prvku se spustí zkratka, na telefonu i z obou dálkových ovládání.</item>
+        <item>Kontrola: podržením prstu na fotce jich vyberete víc; filtr je v nabídce ⋯.</item>
+        <item>Stránka na počítači umí procházet fotky justScope v telefonu a zkopírovat je do počítače.</item>
+        <item>Motivy (⋯ → Vzhled…): čtyři připravené motivy a až pět vlastních, u každého se hlídá čitelnost.</item>
+        <item>Tlačítko Enter nebo prostřední tlačítko ovladače Bluetooth teď vyfotí hned při prvním stisku.</item>
+        <item>Po restartu ukazuje náhled poslední fotky vaši nejnovější fotku justScope, takže Kontrola se otevře hned.</item>
+        <item>Ovládací panel se zvětší podle karty, takže na malých displejích není žádný řádek useknutý.</item>
     </string-array>
     <string-array name="release_0_2_1">
         <item>Ovládání z počítače funguje i bez Wi-Fi: přes hotspot telefonu, kabel USB nebo sdílení připojení přes Bluetooth.</item>

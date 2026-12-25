@@ -32,6 +32,13 @@
         <item>Fit to eyepiece zooms to the eyepiece\'s round image; metering and exposure warnings use only the picture inside the ring.</item>
         <item>One language choice for everything (⋯ → Language): the app, the computer page and the manual.</item>
         <item>The delay from pressing the shutter to the photo is measured on every photo, and Single uses the camera\'s zero shutter lag where it has one.</item>
+        <item>Press and hold a control for a shortcut, on the phone and from both remotes.</item>
+        <item>Review: press and hold a photo to select several; the filter is in the ⋯ menu.</item>
+        <item>The computer page can look through justScope photos on the phone and copy them to the computer.</item>
+        <item>Themes (⋯ → Appearance…): four ready-made themes and up to five of your own, each checked to stay readable.</item>
+        <item>A Bluetooth clicker\'s Enter or centre button now takes the photo on the first press.</item>
+        <item>After a restart the last-photo thumbnail shows your newest justScope photo, so Review opens straight away.</item>
+        <item>The control panel grows to fit each tab, so no row is cut off on small screens.</item>
     </string-array>
     <string-array name="release_0_2_1">
         <item>The computer remote works without Wi-Fi: through the phone\'s hotspot, a USB cable or Bluetooth tethering.</item>
