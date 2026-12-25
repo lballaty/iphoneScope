@@ -14,6 +14,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               build7-devicefix): slider drags start on the thumb, slow with a hold, adjust() corrected too; ⋯ menu
 //               scrolled to its lower items; loupe touches on the loupe view
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               build7-devicefix): slider corrections subtract the measured overshoot and never drag too short to
+//               register; the strip waits out a notification banner before a step fails
 //
 
 import XCTest
@@ -92,7 +95,18 @@ final class UserSimulation {
 
     private func tapBridge(_ id: String) -> Bool {
         let e = app.buttons[id].firstMatch
-        guard e.waitForExistence(timeout: 3), e.isHittable else { return false }
+        guard e.waitForExistence(timeout: 3) else { return false }
+        // A system notification banner can cover the strip for a few seconds: waited out, not failed at once (camera-only
+        // run 2026-12-25 15:14: a Facebook "likes your reel" banner over the strip in the screen recording, and three
+        // Repeat-sheet steps failed with "the bridge did not advance" within 2.5 s).
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: e)
+        if !e.isHittable {
+            guard XCTWaiter.wait(for: [hittable], timeout: 10) == .completed else {
+                print("UISIM \(role.rawValue) strip: \(id) covered for 10 s at \(e.frame) (a notification banner? Do Not Disturb on the test phones avoids it)")
+                return false
+            }
+            print("UISIM \(role.rawValue) strip: \(id) was covered for a moment (notification banner?); tapped once uncovered")
+        }
         e.tap()
         return true
     }
@@ -337,27 +351,51 @@ final class UserSimulation {
         correct(s, title, to: position, from: from, aim: position)
     }
 
-    /// After a first move from `from` toward `aim`: up to 3 further drags until the slider is within sliderTolerance of
-    /// `position`. Each correction uses the gain the previous drag showed; every one is logged.
+    /// After a first move from `from` toward `aim`: up to 5 further drags until the slider is within sliderTolerance of
+    /// `position`; every one is logged. What the iOS 26 slider does with a slow, held drag (camera-only run 2026-12-25
+    /// 15:06-15:09, touch trace against the app's "slider … drag ended at" lines):
+    ///  - the thumb lands a roughly fixed distance beyond the finger in the direction of the move (Shadows: 121, 45, 14
+    ///    and 10 pt finger moves each ended about 19-23 pt further), so a correction subtracts that overshoot (measured
+    ///    from the last drag) instead of scaling by a gain;
+    ///  - a move under about 10 pt is taken as a tap and changes nothing (Temp and Tint: three 5-8 pt corrections, value
+    ///    unchanged), so a correction smaller than that first moves the thumb away and then comes back with one long drag.
     private func correct(_ s: XCUIElement, _ title: String, to position: Double, from start: Double, aim first: Double) {
+        let w = Double(s.frame.width)
+        let travel = max(w - 2 * min(14, w / 4), 1)
+        let minMove = 14 / travel                    // the shortest drag the slider takes as a drag (normalized)
         var from = start
         var aim = first
-        for attempt in 1...3 {
+        var overshoot = 0.0                          // how far beyond the finger the thumb lands (normalized)
+        for attempt in 1...5 {
             // The slider holds the finger's value up to 0.6 s, then shows the camera's.
             pause(0.8)
             let now = Double(s.normalizedSliderPosition)
+            let asked = aim - from, moved = now - from
+            if abs(asked) >= minMove, moved * asked > 0 {
+                overshoot = min(max(abs(moved) - abs(asked), -0.15), 0.3)
+            }
             let off = position - now
             if abs(off) <= Self.sliderTolerance { return }
-            let moved = now - from, asked = aim - from
-            let gain = abs(asked) > 0.02 && moved * asked > 0 ? min(max(moved / asked, 0.5), 4) : 1
-            aim = min(max(now + off / gain, 0), 1)
-            print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after drag %d (gain %.2f); dragging again to %.3f",
-                         role.rawValue, title, position, now, attempt, gain, aim))
+            let direction = off > 0 ? 1.0 : -1.0
+            let finger = off - direction * overshoot
             from = now
+            if finger * direction >= minMove {
+                aim = min(max(now + finger, 0), 1)
+                print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after drag %d (overshoot %.3f); dragging to %.3f",
+                             role.rawValue, title, position, now, attempt, overshoot, aim))
+            } else {
+                // Too short to register: away from the target first (toward the other end when there is no room).
+                let away = max(2 * minMove, 0.12)
+                var back = now - direction * away
+                if back < 0 || back > 1 { back = min(max(now + direction * (abs(off) + away), 0), 1) }
+                aim = back
+                print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after drag %d; %.3f is too short to drag, moving away to %.3f first",
+                             role.rawValue, title, position, now, attempt, abs(off), aim))
+            }
             dragThumb(s, from: now, to: aim, releaseOutside: false)
         }
         pause(0.8)
-        print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after 3 corrections", role.rawValue, title, position,
+        print(String(format: "UISIM %@ slider %@: wanted %.3f, at %.3f after 5 corrections", role.rawValue, title, position,
                      Double(s.normalizedSliderPosition)))
     }
 
