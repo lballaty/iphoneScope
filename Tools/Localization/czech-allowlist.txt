@@ -1,0 +1,24 @@
+# File: Tools/Localization/czech-allowlist.txt
+# Description: Deliberate exceptions to the Czech parity check (Tools/Localization/check-czech.py). One per line:
+#              rule<TAB>exact catalog key (\n for a line break)<TAB>reason. Rules: missing, not-reviewed,
+#              same-as-english. Every line needs a reason a reviewer agrees with; a line for a text that no longer
+#              exists fails the check. Proper nouns and units (justScope, ISO, EV, RAW, Lucky …) are already
+#              accepted by the check and need no line here.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+# Created: 2026-12-25
+same-as-english	Info	"Info" is the usual short Czech label; "Informace" is too long for the row.
+same-as-english	EV minus 1	Spoken/accessibility label: EV, "minus" and the digit read the same in Czech.
+same-as-english	EV minus 2	As above.
+same-as-english	EV plus 1	As above.
+same-as-english	EV plus 2	As above.
+same-as-english	Minus 1	"minus" and "plus" are Czech words; read the same.
+same-as-english	Minus 2	As above.
+same-as-english	Plus 1	As above.
+same-as-english	Plus 2	As above.
+same-as-english	Jupiter	Planet name, identical in Czech.
+same-as-english	Mars	Planet name, identical in Czech.
+same-as-english	Saturn	Planet name, identical in Czech.
+same-as-english	MF	Manual-focus badge; Czech camera menus use MF as well.
+same-as-english	Panel	"Panel" is the Czech word too.
+same-as-english	lucky imaging	Astronomy term used untranslated by Czech amateur astronomers (glossary: Lucky is kept).
+same-as-english	● REC %@	REC is the universal recording indicator, as in Czech camera apps.
