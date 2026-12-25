@@ -33,7 +33,8 @@ class DarkFramesTest {
     @Test fun masterAveragesAndCountsHotPixels() {
         val m = DarkFrames.make(darkFrames(6), w, h, 0.25, 800f, 0)!!
         assertEquals(DarkFrames.FRAME_COUNT, m.info.frames)
-        assertEquals(1671, m.sample(0))          // red alternates 6 and 7: 6.5 x 257 = 1670.5, rounded
+        // Red alternates 6 and 7, averaged in linear light (both in sRGB's straight segment): 6.5 x 257 = 1670.5.
+        assertTrue(m.sample(0) in 1670..1671)
         assertEquals(1, m.info.hotPixels)
         assertTrue(m.info.mean < DarkFrames.MAX_MEAN)
         assertNull(DarkFrames.problem(m.info.mean))
@@ -72,12 +73,25 @@ class DarkFramesTest {
         assertFalse(DarkFrames.matches(info, 0.25, 800f, w, h - 1))
     }
 
+    /** The iPhone subtracts in linear light: a level-10 dark from a level-100 pixel gives 99, not 90. */
+    @Test fun subtractIsInLinearLightAsTheIphone() {
+        val frames = List(DarkFrames.FRAME_COUNT) { IntArray(w * h) { px(10, 10, 10) } }
+        val m = DarkFrames.make(frames, w, h, 0.25, 800f, 0)!!
+        val p = DarkFrames.subtract(m, IntArray(w * h) { px(100, 10, 255) })[0]
+        assertEquals(99, (p shr 16) and 255)
+        assertEquals(0, (p shr 8) and 255)
+        assertEquals(255, p and 255)
+        // Averaging is in linear light too: black and white average to linear 0.5, sRGB level 188 (not 128).
+        val avg = DarkFrames.average(listOf(IntArray(1) { px(0, 0, 0) }, IntArray(1) { px(255, 255, 255) }), 1, 1)!!
+        assertEquals(188, Math.round((avg[0].toInt() and 0xFFFF) / 257.0).toInt())
+    }
+
     @Test fun subtractStopsAtBlack() {
         val m = DarkFrames.make(darkFrames(6), w, h, 0.25, 800f, 0)!!
         val frame = IntArray(w * h) { px(100, 3, 6) }
         val out = DarkFrames.subtract(m, frame)
         val p = out[0]
-        assertEquals(93, (p shr 16) and 255)      // 100 - 6.5 (stored as 1671 / 257 = 6.502) = 93.498
+        assertEquals(99, (p shr 16) and 255)      // linear light: a dark of about level 6.5 takes level 100 to 99
         assertEquals(0, (p shr 8) and 255)        // 3 - 6 clamps at black
         assertEquals(0, p and 255)                // 6 - 6
         assertEquals(0, (out[37] shr 16) and 255) // hot pixel removed, never negative
@@ -123,7 +137,7 @@ class DarkFramesTest {
         // The file holds linear light, as the iPhone's: pixel 0's red (6.5 / 255 encoded) as a linear sample.
         val stored = Tiff16.read(tiff)
         assertEquals(w, stored.w); assertEquals(h, stored.h)
-        assertEquals(LinearLight.encoded16ToLinear16(1671), stored.rgb16[0].toInt() and 0xFFFF)
+        assertEquals(LinearLight.encoded16ToLinear16(m.sample(0)), stored.rgb16[0].toInt() and 0xFFFF)
         assertEquals(Math.round(LinearLight.toLinear(6.5 / 255) * 65535).toInt(), stored.rgb16[0].toInt() and 0xFFFF)
         // The JSON has the iPhone's keys.
         val json = JSONObject(File(dir, DarkFrames.JSON_FILE).readText())

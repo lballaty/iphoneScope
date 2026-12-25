@@ -54,5 +54,21 @@ class StackerTest {
         assertTrue("stack error $stackErr should be well under single $singleErr", stackErr < singleErr * 0.5)
     }
 
+    /** The iPhone averages the stack in linear light: black and white give linear 0.5 (sRGB level 188), not 128. */
+    @Test fun stackAveragesInLinearLight() {
+        fun argb(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        val acc = StackAccumulator(2, 1)
+        acc.addBand(intArrayOf(argb(0), argb(77)), 0, 1, 0, 0); acc.frameDone()
+        acc.addBand(intArrayOf(argb(255), argb(77)), 0, 1, 0, 0); acc.frameDone()
+        val out = IntArray(2); acc.averageBand(out, 0, 1)
+        assertEquals(188, out[0] and 255)
+        assertEquals("a level averaged with itself stays", 77, out[1] and 255)
+        // Twelve frames of white still fit the 16-bit sums.
+        val full = StackAccumulator(1, 1)
+        repeat(Stacker.FRAMES) { full.addBand(intArrayOf(argb(255)), 0, 1, 0, 0); full.frameDone() }
+        val o = IntArray(1); full.averageBand(o, 0, 1)
+        assertEquals(255, o[0] and 255)
+    }
+
     private fun inner(i: Int) = i % w in 2 until w - 2 && i / w in 2 until h - 2
 }

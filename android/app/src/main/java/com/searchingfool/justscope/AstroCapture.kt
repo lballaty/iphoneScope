@@ -60,7 +60,8 @@ object LuckyCombine {
  * once; gives the same master as DarkFrames.make. Use from one thread.
  */
 class DarkAccumulator(val w: Int, val h: Int) {
-    private val sum = IntArray(w * h * 3)
+    /** Sums of linear values (as the iPhone averages in linear light), one per channel and pixel. */
+    private val sum = FloatArray(w * h * 3)
     var frames = 0; private set
 
     /** Adds one ARGB frame; false (not added) when its size differs. */
@@ -68,7 +69,9 @@ class DarkAccumulator(val w: Int, val h: Int) {
         if (argb.size != w * h) return false
         for (p in 0 until w * h) {
             val v = argb[p]
-            sum[p * 3] += (v shr 16) and 255; sum[p * 3 + 1] += (v shr 8) and 255; sum[p * 3 + 2] += v and 255
+            sum[p * 3] += LinearLight.fromLevel((v shr 16) and 255)
+            sum[p * 3 + 1] += LinearLight.fromLevel((v shr 8) and 255)
+            sum[p * 3 + 2] += LinearLight.fromLevel(v and 255)
         }
         frames++
         return true
@@ -77,7 +80,7 @@ class DarkAccumulator(val w: Int, val h: Int) {
     /** The master (not yet checked: see DarkFrames.problem); null before any frame. */
     fun master(exposureSeconds: Double, iso: Float, takenMillis: Long): DarkFrames.Master? {
         if (frames == 0) return null
-        val rgb = ShortArray(w * h * 3) { (sum[it] * 257.0 / frames).roundToInt().toShort() }
+        val rgb = ShortArray(w * h * 3) { DarkFrames.linearToEncoded16(sum[it].toDouble() / frames).toShort() }
         val (mean, hot) = DarkFrames.measure(rgb, w, h)
         return DarkFrames.Master(DarkFrames.Info(exposureSeconds, iso, w, h, frames, mean, hot, takenMillis), rgb)
     }
@@ -117,7 +120,8 @@ class TrailBuilder {
         // Every 4th pixel is plenty for a mean.
         var s = 0.0; var n = 0
         var i = 0
-        while (i < argb.size) { s += AstroPixels.luma(argb[i]); n++; i += 4 }
+        // Linear light, as the iPhone measures (a lighten keeps the brightest moment either way).
+        while (i < argb.size) { s += AstroPixels.linearLuma(argb[i]); n++; i += 4 }
         return if (n == 0) 0.0 else s / n
     }
 }
@@ -131,7 +135,7 @@ object DarkBands {
             val i = r * w + x
             val p = (y0 + r) * w + x
             val v = band[i]
-            fun ch(level: Int, c: Int) = ((level * 257 - master.sample(p * 3 + c)) / 257.0).roundToInt().coerceIn(0, 255)
+            fun ch(level: Int, c: Int) = DarkFrames.subtractLevel(level, master.sample(p * 3 + c))
             band[i] = (v and (0xFF shl 24)) or (ch((v shr 16) and 255, 0) shl 16) or (ch((v shr 8) and 255, 1) shl 8) or ch(v and 255, 2)
         }
     }

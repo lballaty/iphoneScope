@@ -4,8 +4,8 @@
 //              falls (about a quarter for 9 frames) while detail stays. Frames that moved too far are left out.
 //              - align(): whole-picture shift between two grey images, coarse on a small copy then refined
 //                (sub-pixel), the same block-matching idea as the shake meter;
-//              - StackAccumulator: adds shifted frames into 16-bit sums with a per-pixel count (12 frames of 255
-//                fit in 16 bits), so a 12-megapixel stack needs ~90 MB, not a float copy per frame; frames can be
+//              - StackAccumulator: adds shifted frames into 16-bit sums of linear light (as the iPhone averages)
+//                with a per-pixel count (12 frames of white fit in 16 bits), so a 12-megapixel stack needs ~90 MB, not a float copy per frame; frames can be
 //                added in horizontal bands so a whole decoded photo never has to be held as an int array.
 //              Pure Kotlin, unit-tested.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
@@ -70,8 +70,17 @@ object Stacker {
     fun tooFar(dx: Float, dy: Float, w: Int) = maxOf(abs(dx), abs(dy)) > w * 0.05f
 }
 
-/** Sums of shifted frames. Add frames (or bands of rows of a frame), then read the average. */
+/**
+ * Sums of shifted frames. Add frames (or bands of rows of a frame), then read the average. Averaged in linear light
+ * as the iPhone (Core Image's working space): each 8-bit level is added as its linear value scaled to [SCALE], so
+ * up to [Stacker.FRAMES] frames still fit the 16-bit sums.
+ */
 class StackAccumulator(val w: Int, val h: Int) {
+    companion object {
+        /** Linear 1.0 in the sums: 12 frames of white fit in 16 bits. */
+        const val SCALE = 65535 / Stacker.FRAMES
+        private val LIN = IntArray(256) { (LinearLight.fromLevel(it) * SCALE).roundToInt() }
+    }
     private val sum = ShortArray(w * h * 3)
     private val count = ByteArray(w * h)
     var frames = 0
@@ -90,9 +99,9 @@ class StackAccumulator(val w: Int, val h: Int) {
                 if (tx < 0 || tx >= w) continue
                 val p = band[r * w + x]
                 val i = ty * w + tx
-                sum[i * 3] = (sum[i * 3] + ((p shr 16) and 255)).toShort()
-                sum[i * 3 + 1] = (sum[i * 3 + 1] + ((p shr 8) and 255)).toShort()
-                sum[i * 3 + 2] = (sum[i * 3 + 2] + (p and 255)).toShort()
+                sum[i * 3] = (sum[i * 3] + LIN[(p shr 16) and 255]).toShort()
+                sum[i * 3 + 1] = (sum[i * 3 + 1] + LIN[(p shr 8) and 255]).toShort()
+                sum[i * 3 + 2] = (sum[i * 3 + 2] + LIN[p and 255]).toShort()
                 count[i]++
             }
         }
@@ -104,10 +113,10 @@ class StackAccumulator(val w: Int, val h: Int) {
     fun averageBand(out: IntArray, y0: Int, rows: Int) {
         for (r in 0 until rows) for (x in 0 until w) {
             val i = (y0 + r) * w + x
-            val n = count[i].toInt().coerceAtLeast(1)
-            val rr = ((sum[i * 3].toInt() and 0xFFFF) / n.toFloat()).roundToInt()
-            val g = ((sum[i * 3 + 1].toInt() and 0xFFFF) / n.toFloat()).roundToInt()
-            val b = ((sum[i * 3 + 2].toInt() and 0xFFFF) / n.toFloat()).roundToInt()
+            val d = count[i].toInt().coerceAtLeast(1) * SCALE.toFloat()
+            val rr = LinearLight.toLevel((sum[i * 3].toInt() and 0xFFFF) / d)
+            val g = LinearLight.toLevel((sum[i * 3 + 1].toInt() and 0xFFFF) / d)
+            val b = LinearLight.toLevel((sum[i * 3 + 2].toInt() and 0xFFFF) / d)
             out[r * w + x] = (0xFF shl 24) or (rr shl 16) or (g shl 8) or b
         }
     }

@@ -86,22 +86,33 @@ object DarkFrames {
 
     /**
      * Average of the dark frames (ARGB, all [w] x [h]) as 16-bit sRGB-encoded RGB; null if none or a size differs.
-     * Averaged on the 8-bit values (the iPhone averages in linear light): kept so because AstroCapture's
-     * DarkAccumulator must give the same master: the two change together.
+     * Averaged in linear light, as the iPhone (Core Image's working space). AstroCapture's DarkAccumulator gives
+     * the same master: the two change together.
      */
     fun average(frames: List<IntArray>, w: Int, h: Int): ShortArray? {
         if (frames.isEmpty() || frames.any { it.size != w * h }) return null
         val n = frames.size
         val out = ShortArray(w * h * 3)
         for (p in 0 until w * h) {
-            var r = 0; var g = 0; var b = 0
-            for (f in frames) { val v = f[p]; r += (v shr 16) and 255; g += (v shr 8) and 255; b += v and 255 }
-            out[p * 3] = (r * 257.0 / n).roundToInt().toShort()
-            out[p * 3 + 1] = (g * 257.0 / n).roundToInt().toShort()
-            out[p * 3 + 2] = (b * 257.0 / n).roundToInt().toShort()
+            // Float sums in frame order, exactly as DarkAccumulator adds them, so both give the same master.
+            var r = 0f; var g = 0f; var b = 0f
+            for (f in frames) {
+                val v = f[p]
+                r += LinearLight.fromLevel((v shr 16) and 255); g += LinearLight.fromLevel((v shr 8) and 255); b += LinearLight.fromLevel(v and 255)
+            }
+            out[p * 3] = linearToEncoded16(r.toDouble() / n).toShort()
+            out[p * 3 + 1] = linearToEncoded16(g.toDouble() / n).toShort()
+            out[p * 3 + 2] = linearToEncoded16(b.toDouble() / n).toShort()
         }
         return out
     }
+
+    /** Linear value (0..1) to a 16-bit sRGB-encoded sample, as the in-memory master holds it. */
+    fun linearToEncoded16(l: Double): Int = (LinearLight.toEncoded(l.coerceIn(0.0, 1.0)) * 65535).roundToInt().coerceIn(0, 65535)
+
+    /** One 8-bit channel minus a master sample, in linear light, never below black (iPhone: level 100 − level 10 = 99). */
+    fun subtractLevel(level: Int, masterSample: Int): Int =
+        LinearLight.toLevel((LinearLight.fromLevel(level) - LinearLight.fromEncoded16(masterSample)).coerceAtLeast(0f))
 
     /**
      * Mean brightness (0..1, linear light) and hot-pixel count of 16-bit sRGB-encoded RGB samples (the in-memory
@@ -138,15 +149,15 @@ object DarkFrames {
             abs((info.iso / max(iso, 1f)).toDouble() - 1) <= ISO_TOLERANCE + 1e-6
 
     /**
-     * Frame (ARGB, the master's size) minus master, never below black. Returns a new ARGB frame. On the
-     * sRGB-encoded values, the same as AstroCapture's DarkBands (the iPhone subtracts in linear light).
+     * Frame (ARGB, the master's size) minus master, never below black. Returns a new ARGB frame. In linear light
+     * as the iPhone, the same as AstroCapture's DarkBands.
      */
     fun subtract(master: Master, frame: IntArray): IntArray {
         val n = master.info.width * master.info.height
         require(frame.size >= n) { "frame has ${frame.size} pixels, master ${master.info.width} x ${master.info.height}" }
         return IntArray(n) { p ->
             val v = frame[p]
-            fun ch(level: Int, i: Int) = ((level * 257 - master.sample(p * 3 + i)) / 257.0).roundToInt().coerceIn(0, 255)
+            fun ch(level: Int, i: Int) = subtractLevel(level, master.sample(p * 3 + i))
             (v and (0xFF shl 24)) or (ch((v shr 16) and 255, 0) shl 16) or (ch((v shr 8) and 255, 1) shl 8) or ch(v and 255, 2)
         }
     }
