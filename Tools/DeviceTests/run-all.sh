@@ -39,7 +39,7 @@ UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overl
 # DEVICE_CAMERA_ONLY=1: the remote is out of reach. Only the parts that need just the camera phone run by default; the
 # remote's found state, install, put-back and crash reports are skipped. A partial run: a candidate still needs the full run.
 CAMERA_ONLY=${DEVICE_CAMERA_ONLY:-0}
-[[ $CAMERA_ONLY == 1 ]] && ONLY="peaking crashlog reviewselect holdsthemes ui"
+[[ $CAMERA_ONLY == 1 ]] && ONLY="peaking crashlog reviewselect holdsthemes layoutmatrix ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;

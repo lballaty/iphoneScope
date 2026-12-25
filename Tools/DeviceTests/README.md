@@ -34,7 +34,7 @@ Tools/DeviceTests/run-all.sh
 Options:
 - `--no-ui` skips the UI tests.
 - `--only "controls loupe"` runs only the named parts: `regression settings controls loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui`.
-- `DEVICE_CAMERA_ONLY=1 Tools/DeviceTests/run-all.sh` (remote out of reach): only the camera phone's parts (`peaking crashlog reviewselect holdsthemes ui`, or your `--only` list), with the camera's found state, restore and crash-report check; the remote is not touched. A partial run: a tester build still needs the full run with both devices.
+- `DEVICE_CAMERA_ONLY=1 Tools/DeviceTests/run-all.sh` (remote out of reach): only the camera phone's parts (`peaking crashlog reviewselect holdsthemes layoutmatrix ui`, or your `--only` list; the layout matrix then checks the camera role only), with the camera's found state, restore and crash-report check; the remote is not touched. A partial run: a tester build still needs the full run with both devices.
 - `--only peaking` runs the focus-peaking performance check and the usual settings restore and hand-back steps. It is part of the default run.
 
 The suite always builds the app from the checkout it is run from (Release, into `DERIVED_DATA`), so each
