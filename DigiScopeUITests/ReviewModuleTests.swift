@@ -9,6 +9,8 @@
 //              that every control it uses lies inside that frame. Lines "REVIEWUI <test> PASS|FAIL" are printed.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-14-worker-b6review-01)
 // Created: 2026-12-14
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar): the
+//              source row is a FitSegments row; testTopFitsAt320InEveryState (no overlaps, browsing and comparing)
 //
 
 #if targetEnvironment(simulator)
@@ -70,8 +72,33 @@ final class ReviewModuleTests: XCTestCase {
         XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 15), "photo shown fitted")
     }
 
+    /// The top's items must not overlap one another (operator 2026-12-25, 320 pt: "the tabs seem to overlap").
+    private func assertNoOverlap(_ ids: [String], _ state: String, file: StaticString = #filePath, line: UInt = #line) {
+        let items = ids.map { app.descendants(matching: .any)[$0].firstMatch }.filter(\.exists)
+        for i in items.indices { for j in items.indices where j > i {
+            let o = items[i].frame.intersection(items[j].frame)
+            XCTAssertTrue(o.isNull || o.width <= 0.5 || o.height <= 0.5,
+                          "\(state): \(items[i].identifier) \(items[i].frame) overlaps \(items[j].identifier) \(items[j].frame)", file: file, line: line)
+        } }
+    }
+
+    func testTopFitsAt320InEveryState() {
+        // The source row (a FitSegments row since 2026-12-25): inside the frame, each name fitting ("fit=yes").
+        let row = app.segmentRow("review.source")
+        assertInside(row, "source row")
+        for name in ["Recent", "justScope", "All"] { assertInside(row.buttons[name].firstMatch, "source \(name)") }
+        let fit = app.descendants(matching: .any)["review.source.fit"].firstMatch
+        if fit.waitForExistence(timeout: 5) { XCTAssertEqual(fit.label, "fit=yes", "source names fit") }
+        let top = ["review.close", "review.quickCheck", "review.compare", "review.compareCancel", "review.more", "review.source"]
+        assertNoOverlap(top, "browsing")
+        button("review.compare").tap()
+        assertInside(button("review.compareCancel"), "Cancel")
+        assertNoOverlap(top, "comparing")
+        button("review.compareCancel").tap()
+    }
+
     func testBrowseZoomFlagRejectAndInfo() {
-        assertInside(app.segmentedControls["review.source"], "source picker")
+        assertInside(app.segmentRow("review.source"), "source row")
         assertInside(cell(0), "first grid cell")
         assertInside(button("review.compare"), "Compare")
         openPhoto(0)

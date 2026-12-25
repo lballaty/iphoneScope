@@ -853,8 +853,8 @@ Review opens only on the device(s) that photos are saved on.
 
 - [ ] **M2. Review grid and sources** (camera phone or remote)
   1. Tap the photo button.
-  2. Tap **Recent**, **justScope album**, **All photos** in turn.
-  - Expect: Recent shows photos from the last 24 hours, newest first; the others as named. Empty sources say so ("No photos taken in the last 24 hours.", "Photos has no justScope albums yet."). **Done** at the top left closes Review.
+  2. Tap **Recent**, **justScope**, **All** in turn (short names since 2026-12-25; on a 320-point-wide phone and in Czech too).
+  - Expect: Recent shows photos from the last 24 hours, newest first; justScope the app's albums; All the whole library. Empty sources say so ("No photos taken in the last 24 hours.", "Photos has no justScope albums yet."). **Done** at the top left closes Review. Nothing at the top overlaps or is cut, also while comparing (Compare is the split-rectangle symbol; **Cancel** replaces it) and with the remote's sharpness-check button; the log has "review: review top bar check PASS …" (never "layout self-check FAILED: review top bar").
 
 - [ ] **M2b. "justScope album" with a session name** (camera phone or remote)
   1. Set a session name and take a photo (it goes to "justScope – <session>").

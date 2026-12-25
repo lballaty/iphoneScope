@@ -12,6 +12,9 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the assistants
 //               screen (More menu on the Mac, the Photo menu's command); shows a photo an assistant asks for; reloads
 //               after an assistant's change (DigiScope/Connector/ConnectorCenter.swift)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar): the
+//               source row is a FitSegments row (Recent · justScope · All), the title one line, Compare a symbol; the
+//               top's layout self-check (ReviewTopBar / ReviewTopBarCheck) logs overlaps (operator: tabs overlapped at 320 pt)
 //
 
 import Photos
@@ -37,13 +40,19 @@ struct ReviewRootView: View {
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                Picker("Photos from", selection: $source) {
-                    ForEach(ReviewSource.allCases) { Text($0.shownName).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .accessibilityIdentifier("review.source")
+                // The app's row of choices (FitSegments): widths follow the labels, long ones shrink to 75 % then wrap,
+                // a misfit is logged. The system segmented Picker cut and overlapped them at 320 pt (operator
+                // 2026-12-25, iPhone 12 Display Zoom). Short names: Recent · justScope · All.
+                FitSegments(title: "Photos from", selection: $source,
+                            segments: ReviewSource.allCases.map { FitSegment(value: $0, label: $0.shownName) },
+                            identifier: "review.source")
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .reviewTopBarItem("source row")
                 content
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ReviewTopBar.shared.screen($0) }
+            .onChange(of: comparing, initial: true) { _, c in
+                ReviewTopBar.shared.state = c ? "comparing" : (quickCheck != nil ? "browsing, with quick check" : "browsing")
             }
             .navigationTitle("Review")
             .navigationBarTitleDisplayMode(.inline)
@@ -176,6 +185,7 @@ struct ReviewRootView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Done") { ReviewLog.mark("module closed on the \(device.rawValue)"); onClose() }
                     .accessibilityIdentifier("review.close")
+                    .reviewTopBarItem("Done")
             }
         }
         if quickCheck != nil {
@@ -184,17 +194,29 @@ struct ReviewRootView: View {
                     Image(systemName: "scope").accessibilityLabel("Sharpness check")
                 }
                 .accessibilityIdentifier("review.quickCheck")
+                .reviewTopBarItem("quick check")
             }
+        }
+        // The title in one line, shrinking rather than running under the buttons at 320 pt in a long language.
+        ToolbarItem(placement: .principal) {
+            Text("Review").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                .reviewTopBarItem("title")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if comparing {
                 Button("Cancel") { comparing = false; picked = [] }
+                    .lineLimit(1)
                     .accessibilityIdentifier("review.compareCancel")
+                    .reviewTopBarItem("Cancel")
             } else {
-                Button("Compare") { comparing = true; picked = [] }
-                    .disabled(library.assets.count < 2)
-                    .accessibilityIdentifier("review.compare")
-                    .reviewKey(.compare)
+                // A symbol, named for VoiceOver: "Compare" in words ("Vergleichen") left too little room at 320 pt.
+                Button { comparing = true; picked = [] } label: {
+                    Image(systemName: "rectangle.split.2x1").accessibilityLabel("Compare")
+                }
+                .disabled(library.assets.count < 2)
+                .accessibilityIdentifier("review.compare")
+                .reviewKey(.compare)
+                .reviewTopBarItem("Compare")
             }
             Menu {
                 Button("Delete rejected (\(rejectedHere.count))", systemImage: "trash", role: .destructive) {
@@ -211,6 +233,7 @@ struct ReviewRootView: View {
                 Image(systemName: "ellipsis.circle").accessibilityLabel("More")
             }
             .accessibilityIdentifier("review.more")
+            .reviewTopBarItem("More")
         }
         if comparing {
             ToolbarItem(placement: .bottomBar) {
@@ -244,6 +267,57 @@ struct ReviewRootView: View {
         if library.isRejected(asset) { parts.append(String(localized: "rejected", comment: "VoiceOver: photo state in review")) }
         if picked.contains(asset.localIdentifier) { parts.append(String(localized: "picked", comment: "VoiceOver: photo picked for comparing")) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// The review top's layout self-check (ReviewTopBarCheck): items report their frames on screen, the check runs once the
+/// layout has settled and is logged when its result changes (operator 2026-12-25: overlapping tabs at 320 pt).
+@MainActor
+final class ReviewTopBar {
+    static let shared = ReviewTopBar()
+    private var frames: [String: CGRect] = [:]
+    private var screenFrame: CGRect = .zero
+    private var pending = false
+    private var lastLine = ""
+    /// "browsing", "comparing", "browsing, with quick check".
+    var state = "browsing" { didSet { if state != oldValue { schedule() } } }
+
+    func report(_ name: String, _ frame: CGRect?) {
+        guard frames[name] != frame else { return }
+        frames[name] = frame
+        schedule()
+    }
+
+    func screen(_ frame: CGRect) {
+        guard frame != screenFrame else { return }
+        screenFrame = frame
+        schedule()
+    }
+
+    private func schedule() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in
+            pending = false
+            run()
+        }
+    }
+
+    private func run() {
+        guard screenFrame.width > 1, !frames.isEmpty else { return }
+        let items = frames.sorted { $0.value.minX < $1.value.minX }.map { (name: $0.key, frame: $0.value) }
+        let line = ReviewTopBarCheck.line(items, screen: screenFrame, state: state, language: Locale.preferredLanguages.first ?? "?")
+        guard line != lastLine else { return }
+        lastLine = line
+        ReviewLog.mark(line, level: line.hasPrefix("layout self-check FAILED") ? .error : nil)
+    }
+}
+
+extension View {
+    /// Reports this item's frame on screen to the review top's layout self-check (ReviewTopBar).
+    func reviewTopBarItem(_ name: String) -> some View {
+        onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ReviewTopBar.shared.report(name, $0) }
+            .onDisappear { ReviewTopBar.shared.report(name, nil) }
     }
 }
 

@@ -1459,8 +1459,32 @@
         }
       }
     },
+    "All" : {
+      "comment" : "Review tab: the whole photo library (short for all photos)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Všechny"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Todas"
+          }
+        }
+      }
+    },
     "All photos" : {
       "comment" : "Review: the whole photo library",
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -12451,12 +12475,6 @@
     },
     "Scope aim calibrated %@ (landmark at %@°); phone camera to scope %@°. Calibrate again after each mounting." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Scope aim calibrated %1$@ (landmark at %2$@°); phone camera to scope %3$@°. Calibrate again after each mounting."
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -12469,6 +12487,12 @@
             "value" : "Ausrichtung des Spektivs kalibriert %1$@ (Landmarke bei %2$@°); Telefonkamera zum Spektiv %3$@°. Nach jedem Aufsetzen neu kalibrieren."
           }
         },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scope aim calibrated %1$@ (landmark at %2$@°); phone camera to scope %3$@°. Calibrate again after each mounting."
+          }
+        },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -12479,12 +12503,6 @@
     },
     "Scope aim calibrated %@ (level, tilt only); phone camera to scope %@°. Calibrate again after each mounting." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Scope aim calibrated %1$@ (level, tilt only); phone camera to scope %2$@°. Calibrate again after each mounting."
-          }
-        },
         "cs" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -12495,6 +12513,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ausrichtung des Spektivs kalibriert %1$@ (waagerecht, nur Neigung); Telefonkamera zum Spektiv %2$@°. Nach jedem Aufsetzen neu kalibrieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scope aim calibrated %1$@ (level, tilt only); phone camera to scope %2$@°. Calibrate again after each mounting."
           }
         },
         "pt-PT" : {
@@ -17211,6 +17235,10 @@
         }
       }
     },
+    "justScope" : {
+      "comment" : "Review tab: the app's own album in Photos (product name)",
+      "shouldTranslate" : false
+    },
     "justScope Remote" : {
       "localizations" : {
         "cs" : {
@@ -17235,6 +17263,7 @@
     },
     "justScope album" : {
       "comment" : "Review: the app's own album in Photos",
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {

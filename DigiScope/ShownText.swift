@@ -13,6 +13,8 @@
 //              Checked by Tools/Localization/check.sh.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
 // Created: 2026-12-15
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar): short
+//              review source names "Recent · justScope · All"
 //
 import Foundation
 
@@ -114,9 +116,10 @@ extension PhotoDestination {
 extension ReviewSource {
     var shownName: LocalizedStringResource {
         switch self {
+        // Short, so the row fits a 320 pt phone in every language (operator 2026-12-25: the review tabs overlapped).
         case .recent: LocalizedStringResource("Recent", comment: "Review: photos from the last 24 hours")
-        case .album: LocalizedStringResource("justScope album", comment: "Review: the app's own album in Photos")
-        case .library: LocalizedStringResource("All photos", comment: "Review: the whole photo library")
+        case .album: LocalizedStringResource("justScope", comment: "Review tab: the app's own album in Photos (product name)")
+        case .library: LocalizedStringResource("All", comment: "Review tab: the whole photo library (short for all photos)")
         }
     }
 }
