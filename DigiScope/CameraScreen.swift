@@ -18,6 +18,8 @@
 //               to the shutter opens the review module when "Save photos on" saves here (ReviewRouting.swift)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame
 //               and "Loupe 4×" label
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
+//               card's room (stacked under the picture) for the panel; "more on|off" in the layout log
 //
 
 import AVKit
@@ -52,6 +54,8 @@ struct CameraScreen: View {
     @State private var previewOrigin = CGPoint.zero
     @State private var screenSize = CGSize.zero
     @State private var panelHeight: CGFloat = 0
+    /// The panel's More… card is open (the picture may be smaller then, on purpose: MoreCardSizing.swift).
+    @State private var moreCardOpen = false
     /// The layout as it was before the changes not yet logged, and which change is the latest.
     @State private var layoutLogFrom: [String]?
     @State private var layoutLogToken = 0
@@ -596,11 +600,15 @@ struct CameraScreen: View {
                                onTransfer: { showPhotoDestination = true }))
                 AnyView(ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
                              onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
-                             scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
+                             scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
+                             // Under the picture: the More… card may take up to 45 % of a phone's height (55 % on an
+                             // iPad or Mac) while open; the picture above gives way and comes back on Done.
+                             moreRoom: .stacked(screenHeight: screenSize.height, large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac))
                     .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
                     .padding(.horizontal)
                     .padding(.bottom)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 })
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+                    .onPreferenceChange(MoreCardOpenKey.self) { moreCardOpen = $0 })
             }
         }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) {
@@ -624,6 +632,7 @@ struct CameraScreen: View {
         return ["tab \(panelTab)", "full screen \(fullScreen ? "on" : "off")",
                 String(format: "screen %.0fx%.0f", screenSize.width, screenSize.height),
                 fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight),
+                "more \(moreCardOpen && !fullScreen ? "on" : "off")",
                 String(format: "photo %.0f,%.0f %.0fx%.0f", r.minX, r.minY, r.width, r.height)]
     }
 
