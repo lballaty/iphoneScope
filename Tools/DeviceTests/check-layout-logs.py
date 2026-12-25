@@ -9,9 +9,14 @@
 #                - "layout ERROR (…): screen content N pt wide on a M pt display" (content off screen: 2026-12-12 02:54)
 #                - "loupe ERROR (…): box outside the photo" (box drawn over the margins or the controls: defect 23:16)
 #                - "tap ignored: outside the photo" lines are counted (defect 23:18; the sweep's own taps are inside).
+#                - "layout self-check FAILED: More… card …" (the card cut while its content fits: operator 2026-12-25).
+#                  With the More… card open ("more on") the picture may be smaller on purpose, so open-card layouts are
+#                  compared only with the same tab's open card; "more off" (or no "more" part: older builds) as before.
 #              Exit 0 = all good, 1 = a FAIL. Usage: check-layout-logs.py LOG [LOG …] [--since 2026-12-11T19:00:00Z]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 # Created: 2026-12-11
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
+#               card's self-check; open-card layouts grouped per tab
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): a photo move right after a
 #               transfer status line ("reminder shown", "transfer banner shown") is named as such
 import json
@@ -44,7 +49,7 @@ def main():
                 if e.get("stage") == "mark" and e.get("time", "") >= since:
                     lines.append(e.get("event", ""))
     problems = [x for x in lines if x.startswith("layout ERROR") or x.startswith("loupe ERROR")
-                or x.startswith("overlay ERROR")]
+                or x.startswith("overlay ERROR") or x.startswith("layout self-check FAILED: More… card")]
     overlays = [x for x in lines if x.startswith("overlays on the photo")]
     for name in expect:
         # Each named overlay (warning <id>, Enhanced chip, message, …) must have been seen, so the test
@@ -63,7 +68,8 @@ def main():
         # Start-up lines before the panel or the preview has been measured.
         if parts.get("panel") == "0" or photo.endswith(" 0x0") or " 0x" in photo:
             continue
-        key =(phone, parts.get("screen", "?"), parts.get("full", "?"))
+        more = parts.get("more", "off")
+        key = (phone, parts.get("screen", "?"), parts.get("full", "?") + ("" if more == "off" else f", More… open on {parts.get('tab', '?')}"))
         # The same rectangle within 1 pt (rounding: 92,47 689x919 vs 93,48 689x918 on the iPad, 2026-12-12).
         nums = [int(v) for v in re.findall(r"-?\d+", photo)]
         bucket = groups.setdefault(key, {})

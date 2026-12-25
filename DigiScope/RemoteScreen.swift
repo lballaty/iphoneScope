@@ -15,6 +15,9 @@
 //               photo; its status in the strip, the reminder over the panel
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo icon opens the review module when "Save photos on"
 //               saves here; the quick sharpness check stays, inside the module and on its own otherwise (ReviewRouting.swift)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
+//               card's room for the panel (the side column's free height on the iPad sideways, stacked otherwise);
+//               "more on|off" in the layout log
 //
 
 import SwiftUI
@@ -70,6 +73,13 @@ struct RemoteScreen: View {
     @AppStorage("panelTab") private var panelTab = "Focus"
     @State private var panelHeight: CGFloat = 0
     @State private var screenSize = CGSize.zero
+    /// iPad sideways: the top bar's and the column badges' heights, for the room the controls column gives the panel
+    /// (the More… card may take its free height). Measured from parts the card never changes: measuring the free space
+    /// below the panel instead could latch an oversized card (its own height fed back into its room).
+    @State private var topBarHeight: CGFloat = 0
+    @State private var columnBadgesHeight: CGFloat = 0
+    /// The panel's More… card is open (stacked, the picture may be smaller then, on purpose: MoreCardSizing.swift).
+    @State private var moreCardOpen = false
     /// Full screen only while a camera is connected: without one the remote keeps its top bar,
     /// so it can never be stuck without it. The choice resumes when the camera reconnects.
     private var fullScreen: Bool { fullScreenChoice && link.connectedPeer != nil && link.remoteState != nil }
@@ -101,6 +111,7 @@ struct RemoteScreen: View {
                 // The large parts are boxed (AnyView): unboxed, the camera screen's Debug build used up the main
                 // thread's stack on launch (StackHeadroom.swift, 2026-12-19); this screen is built the same way.
                 AnyView(topBar)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { topBarHeight = $0 }
             }
             if let state = link.remoteState, link.connectedPeer != nil {
                 if wide && !fullScreen {
@@ -108,7 +119,10 @@ struct RemoteScreen: View {
                         AnyView(picture(state))
                         VStack(spacing: 8) {
                             badges(state)
-                            AnyView(controlPanel(state))
+                                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { columnBadgesHeight = $0 }
+                            // The More… card may take the column's free height below the panel; the picture on the
+                            // left never changes (operator 2026-12-25: a tiny scrolling box on the iPad Pro).
+                            AnyView(controlPanel(state, room: .column(panelRoom: columnPanelRoom, otherParts: 0)))
                             Spacer(minLength: 0)
                         }
                         .frame(width: min(480, width * 0.4))
@@ -119,7 +133,8 @@ struct RemoteScreen: View {
                     if !fullScreen {
                         badges(state)
                             .padReadableWidth()
-                        AnyView(controlPanel(state))
+                        AnyView(controlPanel(state, room: .stacked(screenHeight: screenSize.height,
+                                                                   large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac)))
                             .padding(.horizontal)
                             .padReadableWidth()
                     }
@@ -325,14 +340,23 @@ struct RemoteScreen: View {
         }
     }
 
-    private func controlPanel(_ state: RemoteState) -> some View {
+    /// iPad sideways: the height the panel may take in the controls column: the screen less the top bar, the badges,
+    /// the spacing (8 pt between each part) and the bottom padding (8 pt).
+    private var columnPanelRoom: CGFloat {
+        guard screenSize.height > 0, columnBadgesHeight > 0 else { return 0 }
+        return screenSize.height - (fullScreen ? 0 : topBarHeight + 8) - 8 - columnBadgesHeight - 8 - 8
+    }
+
+    private func controlPanel(_ state: RemoteState, room: MoreCardSizing.Room) -> some View {
         ControlPanel(state: state, send: { link.send($0) }, timerSeconds: $timerSeconds,
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { openPhotoIcon() },
                      onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil,
-                     scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic)
+                     scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
+                     moreRoom: room)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
+        .onPreferenceChange(MoreCardOpenKey.self) { moreCardOpen = $0 }
     }
 
     /// What the photo icon next to the shutter does here (ReviewRouting.swift; the setting is the camera phone's).
@@ -356,7 +380,8 @@ struct RemoteScreen: View {
     private var layoutContext: [String] {
         ["tab \(panelTab)", "full screen \(fullScreen ? "on" : "off")",
          String(format: "screen %.0fx%.0f", screenSize.width, screenSize.height),
-         fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight)]
+         fullScreen ? "panel none" : String(format: "panel %.0f", panelHeight),
+         "more \(moreCardOpen && !fullScreen ? "on" : "off")"]
     }
 
     /// The live picture with its overlays (status, messages, countdown, histogram, full-screen controls).

@@ -18,6 +18,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to
 //               eyepiece always shown (with a ring it names its zoom); hint names where the black is and the control
 //               (turn or slide), measured on the operator's adapter
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
+//               card grows to its content within the room the screen gives it (MoreCardSizing.swift; it was a tiny
+//               scrolling box on the iPad), logs its heights on open and a "layout self-check FAILED" when cut while it fits
 //
 
 import SwiftUI
@@ -81,9 +84,18 @@ struct ControlPanel: View {
     @State private var showMore = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagShowMoreCard")
     @State private var moreClosedBy = "swipe or tap outside"
     @State private var rawNotice: LocalizedStringResource?
-    /// The card's measured content height (its detent).
-    /// The tab area's height (the tallest tab), so the More… page fits exactly in it.
+    /// The tab area's height (the tallest tab): the More… card is never smaller than this.
     @State private var tabAreaHeight: CGFloat = 200
+    /// The More… card's room (MoreCardSizing.swift), from the screen: stacked under the picture, or in a side column.
+    var moreRoom: MoreCardSizing.Room = .unknown
+    /// The More… content's natural height (title row, spacing and settings), measured while the card is open.
+    private var moreNatural: CGFloat { moreContentHeight > 0 ? moreTitleHeight + 8 + moreContentHeight : 0 }
+    /// The whole panel's height and the tab area's (tab or card) height: the rest is the tab row, shutter row and spacing.
+    @State private var panelTotalHeight: CGFloat = 0
+    @State private var tabZoneHeight: CGFloat = 0
+    /// The More… card's layout line, logged once per open and again only when it changes (self-check below).
+    @State private var moreCheckToken = 0
+    @State private var lastMoreLine = ""
 
     var body: some View {
         VStack(spacing: 10) {
@@ -118,10 +130,14 @@ struct ControlPanel: View {
                 }
             }
             .frame(minHeight: 120, alignment: .top)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabZoneHeight = $0 }
 
             shutterRow
         }
         .font(.subheadline)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelTotalHeight = $0 }
+        // The screens key their layout log on it: with the card open the picture may be smaller on purpose.
+        .preference(key: MoreCardOpenKey.self, value: showMore && !sizingCopy)
         // Always take the panel's full height; the live picture above gives way instead. Without
         // this, on a 320 x 693 pt screen (iPhone 12, Display Zoom) the Shoot tab was squeezed and
         // its note drew over the timer and shutter row.
@@ -138,7 +154,11 @@ struct ControlPanel: View {
         }
         .onChange(of: showMore) { _, open in
             if !open { CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))") }
+            lastMoreLine = ""
+            checkMoreCardSoon()
         }
+        .onChange(of: moreCheckKey) { _, _ in checkMoreCardSoon() }
+        .onAppear { checkMoreCardSoon() }  // -diagShowMoreCard opens it at launch
     }
 
     // MARK: More… card
@@ -223,21 +243,52 @@ struct ControlPanel: View {
         showMore = true
     }
 
-    /// The More… settings in the tab area: the title row with Done stays put, the rest scrolls if it needs more room.
+    /// The card's room with this panel's own measured parts filled in (the column case needs them).
+    private var effectiveMoreRoom: MoreCardSizing.Room {
+        if case let .column(room, _) = moreRoom {
+            let other = panelTotalHeight - tabZoneHeight
+            return room > 0 && panelTotalHeight > 0 && tabZoneHeight > 0 ? .column(panelRoom: room, otherParts: max(0, other)) : .unknown
+        }
+        return moreRoom
+    }
+
+    private var moreLimit: CGFloat { MoreCardSizing.limit(effectiveMoreRoom, tabArea: tabAreaHeight) }
+
+    /// The card's height: its content, within the limit, never below the tallest tab (MoreCardSizing.swift).
+    private var moreCardHeight: CGFloat {
+        guard moreNatural > 0 else { return tabAreaHeight }
+        return MoreCardSizing.height(natural: moreNatural, tabArea: tabAreaHeight, limit: moreLimit)
+    }
+
+    /// What the self-check looks at, rounded to whole points (a change re-runs it).
+    private var moreCheckKey: [Int] {
+        [showMore ? 1 : 0, Int(moreNatural.rounded()), Int(moreCardHeight.rounded()), Int(moreLimit.rounded())]
+    }
+
+    /// One line per open card, 0.6 s after it settles: content, card and limit heights and whether it scrolls; an
+    /// error "layout self-check FAILED: More… card …" when the content fits the limit but is cut all the same.
+    private func checkMoreCardSoon() {
+        guard showMore, !sizingCopy else { return }
+        moreCheckToken += 1
+        let token = moreCheckToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard token == moreCheckToken, showMore, moreNatural > 0 else { return }
+            let result = MoreCardSizing.checkLine(tab: tab.rawValue, phone: scopeFocusOwner == .remote ? "remote" : "camera phone",
+                                                  natural: moreNatural, card: moreCardHeight, limit: moreLimit,
+                                                  room: effectiveMoreRoom)
+            guard result.text != lastMoreLine else { return }
+            lastMoreLine = result.text
+            CaptureDiagnostics.mark(result.text, level: result.failed ? .error : nil)
+        }
+    }
+
+    /// The More… settings in the tab area: the title row with Done stays put. The card grows to its content within the
+    /// room the screen gives it (MoreCardSizing.swift, operator 2026-12-25: a tiny scrolling box on the iPad); only
+    /// content taller than that scrolls.
     private var morePage: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(tab == .shoot ? "More shooting settings" : tab == .focus ? "More focus settings" : "More colour settings")
-                    .font(.headline)
-                Spacer()
-                Button("Done", action: ControlProbe.action("More done", scope: probeScope) {
-                    moreClosedBy = "Done"
-                    showMore = false
-                })
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .accessibilityIdentifier("more.done")  // UI tests find it in any language
-            }
+            moreTitleRow
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreTitleHeight = $0 }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     switch tab {
@@ -247,12 +298,31 @@ struct ControlPanel: View {
                     }
                 }
                 .padding(.bottom, 4)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { moreContentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .font(.subheadline)
-        .frame(height: tabAreaHeight, alignment: .top)
+        .frame(height: moreCardHeight, alignment: .top)
         .accessibilityIdentifier("more.page")
+    }
+
+    @State private var moreTitleHeight: CGFloat = 0
+    @State private var moreContentHeight: CGFloat = 0
+
+    private var moreTitleRow: some View {
+        HStack {
+            Text(tab == .shoot ? "More shooting settings" : tab == .focus ? "More focus settings" : "More colour settings")
+                .font(.headline)
+            Spacer()
+            Button("Done", action: ControlProbe.action("More done", scope: probeScope) {
+                moreClosedBy = "Done"
+                showMore = false
+            })
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .accessibilityIdentifier("more.done")  // UI tests find it in any language
+        }
     }
 
     /// A copy of this panel used only to measure the tabs: it registers nothing with the test probe
@@ -1530,4 +1600,11 @@ private extension View {
     func tabHeight(_ name: String) -> some View {
         onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { TabHeights.record(name, $0) }
     }
+}
+
+/// Whether the control panel's More… card is open, for the screens' layout log: with the card open the picture may be
+/// smaller on purpose (MoreCardSizing.swift), so check-layout-logs.py compares it only with other open-card layouts.
+struct MoreCardOpenKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }

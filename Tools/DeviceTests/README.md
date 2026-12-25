@@ -5,8 +5,8 @@
 checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-12
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady): steadiness.sh (picture movement meter)
+**Last Updated:** 2026-12-25
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): morecard.sh (the More… card's size); "more on|off" in the layout line
 
 The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote.
 The Mac can use a wired or paired local-network connection. Confirm that Core Device can reach both test
@@ -70,6 +70,7 @@ checked as `captures-cleared-<phone>`).
 | Link connection (optional) | `link.sh [launches] [mc\|nw]` | The remote relaunched 6 times next to the running camera phone, on MultipeerConnectivity (`mc`, default) or the Network.framework prototype (`nw`, `-diagLinkTransport nw` on both): every launch connects, median time to connect within 5 s, no `link self-check FAILED`. Prints each launch's attempts, time, network state and the link used. Part 1 is not fixed yet: in the no-network case Multipeer fails today. `--only "link"` runs `mc`, `linknw` the prototype; see `Design/Link-Transports.md`. The prototype's own Mac test: `Tools/MacTests/NWLinkLoopback/run.sh`. |
 | Silent camera (optional) | `link.sh [launches] [mc\|nw] decoy` | A camera on this Mac that never answers ("Decoy Camera", `Tools/MacTests/LinkDecoy`), tried first on purpose (`-diagLinkPreferCamera`): the remote must log "camera Decoy Camera didn't answer in 2 s; trying …" and still connect with a median within 3 s, no `link self-check FAILED` (time lost on silent cameras over 5 s). **The decoy advertises on the real link: only in your own device slot.** `--only "linkdecoy linknwdecoy"` (4 launches each). |
 | Overlays on the photo | `overlays.sh` | From each phone, with the camera phone's simulated warnings (heat, battery 15%, storage 300 MB, a failed save): Haze Low (so the Enhanced button shows), a message, then every tab, More… open and closed, edge taps, the loupe and full screen with a message over the photo. `check-layout-logs.py --expect` requires every warning and the Enhanced button reported by name in the always-on "overlays on the photo" lines, and no `overlay ERROR` (nothing the user did not open covers 5% or more of the photo). |
+| More… card size | `morecard.sh` | The More… card opened at launch (`-diagShowMoreCard YES`) on the Colour, Shoot and Focus tabs, on the camera phone and then on the remote. `check-morecard-logs.py`: one `More… card layout …` line per tab and device, no `layout self-check FAILED: More… card` (content that fits but is cut), the room measured, and on an iPad or Mac no scrolling at all (operator 2026-12-25: "compressed into a tiny window that scrolls" on the iPad Pro). `check-layout-logs.py` on the same logs. Results `morecard-camera`, `morecard-remote`. Takes no photos. `--only "morecard"`. |
 | Lucky mode | `lucky.sh` | A Moon run (200 frames) and a planet run (400 frames) from the live stream: both self-checks PASS (frames handled, brightness kept), combined and saved, no failure. Prints each run's frame rate, frames scored and skipped (the video-stream measurement). Point at anything bright. Adds 2 photos. |
 | Dark frames | `dark.sh` | `-diagDarkTest YES`: manual 1/30 s ISO 400 for the launch, dark frames as the room is (refused if lit), then accepted anyway, then a Stack that must subtract them (self-check PASS) and save; the user's own dark frames put back. Adds 1 photo. |
 | Night setups | `nightsetups.sh` | `-diagNightSetupsOffer YES`: Moon, Planets, Stars and Night scene each added (read back the same) or kept as the user's own; a plain relaunch offers nothing again. The suite's restore puts the user's setups back. |
@@ -138,7 +139,7 @@ layout or loupe problem without anyone reporting it. `ERROR` lines are logged at
 
 | Line | When | Read by |
 |---|---|---|
-| `layout (<phone>): <what changed>; now tab …, full screen on\|off, screen WxH, panel N; photo x,y WxH pt; loupe on\|off x,y` | Each layout change: tab, full screen, rotation, window or panel size | `check-layout-logs.py`: same photo rectangle on every tab, per screen size and full-screen state |
+| `layout (<phone>): <what changed>; now tab …, full screen on\|off, screen WxH, panel N, more on\|off; photo x,y WxH pt; loupe on\|off x,y` | Each layout change: tab, full screen, rotation, window or panel size, the More… card | `check-layout-logs.py`: same photo rectangle on every tab, per screen size and full-screen state; with the More… card open (`more on`) the photo may be smaller on purpose and is compared per tab |
 | `layout ERROR (<phone>): loupe aim changed by layout: a -> b (…)` | A layout change moved the loupe's area in the photo | `check-layout-logs.py` (FAIL) |
 | `loupe check (<phone>): area …, box …, photo …, box inside photo: yes` / `loupe ERROR (…): box outside the photo: …` | Loupe area or display changed | `check-layout-logs.py` (FAIL on ERROR) |
 | `tap ignored: outside the photo[, loupe on] (x,y pt; photo rect …)` | A tap beside or around the photo | `check-layout-logs.py` counts them (the layout steps tap the screen edges) |
@@ -146,6 +147,7 @@ layout or loupe problem without anyone reporting it. `ERROR` lines are logged at
 | `overlays on the photo (<phone>): <name> N%[ (opened by the user)], …` | Whenever what is drawn over the photo changes | `check-layout-logs.py --expect …` (overlays part) |
 | `overlay ERROR (<phone>): <name> covers N% of the photo` | Something the user did not open covers 5% or more of the photo | `check-layout-logs.py` (FAIL) |
 | `More… card opened on the <tab> tab (<source>)[; not at default: …]` / `More… card closed … (Done\|swipe or tap outside)` | The card | Logs |
+| `More… card layout on the <tab> tab (<phone>): content N pt, card N pt, limit N pt (<room>), scrolls yes\|no` / `layout self-check FAILED: More… card … cut while it fits: …` | 0.6 s after the card opens, and when its size changes | `check-morecard-logs.py` (FAIL on FAILED, on an unmeasured room, on any scroll on an iPad or Mac); `check-layout-logs.py` (FAIL on FAILED) |
 
 ## When something fails
 

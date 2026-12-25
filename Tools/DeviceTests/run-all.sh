@@ -13,6 +13,8 @@
 # Created: 2026-12-11
 # Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): found-state notes keys the final
 #               plain launch rewrites (remote linkLastCamera) instead of counting them
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): part
+#               "morecard" (the More… card's size on both devices) in the default list
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -21,7 +23,7 @@ source "${0:A:h}/lib.sh"
 # Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
 caffeinate -i -w $$ &
 say "Mac kept awake for this run (caffeinate pid $!)"
-UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -88,6 +90,7 @@ for t in ${=ONLY}; do
     assistant) zsh "$HERE/assistant.sh" ;;
     connector) zsh "$HERE/connector.sh" ;;
     overlays) zsh "$HERE/overlays.sh" ;;
+    morecard) zsh "$HERE/morecard.sh" || result morecard FAIL "check exited before completion ($?)" ;;
     screens) zsh "$HERE/screenshots.sh" ;;
     lucky) zsh "$HERE/lucky.sh" ;;
     dark) zsh "$HERE/dark.sh" ;;
@@ -104,7 +107,7 @@ for t in ${=ONLY}; do
     script:*) zsh "${t#script:}" ;;
     # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays screens afhang assistant connector lucky dark nightsetups longstack trails transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
