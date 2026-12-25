@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -437,7 +438,9 @@ fun ReviewEditScreen(lib: ReviewLibrary, photo: ReviewPhoto, launchSender: Sende
         }
     }
     if (confirmRevert) {
-        AlertDialog(onDismissRequest = { confirmRevert = false }, modifier = Modifier.testTag("edit-revert-dialog"),
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        AlertDialog(onDismissRequest = { confirmRevert = false },
+            modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("edit-revert-dialog"),
             text = { Text(stringResource(R.string.review_revert_question)) },
             confirmButton = {
                 TextButton(onClick = {

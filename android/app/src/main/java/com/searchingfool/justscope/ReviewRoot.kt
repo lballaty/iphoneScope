@@ -102,6 +102,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -211,7 +212,10 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
             photos = list
             pendingStart?.let { u ->
                 pendingStart = null
-                val i = list.indexOfFirst { it.uri == u.toString() }
+                // By gallery id: the camera saves to .../external_primary/..., the library lists .../external/...
+                // (found 2026-12-25: matching the address text never found the last photo).
+                val startId = runCatching { android.content.ContentUris.parseId(u) }.getOrDefault(-1L)
+                val i = list.indexOfFirst { it.uri == u.toString() || (startId >= 0 && it.id == startId) }
                 if (i >= 0) route = ReviewRoute.Photo(i)
                 else DiagnosticsLog.warn("review.start_photo_missing", mapOf("photos" to list.size))
             }
@@ -415,7 +419,10 @@ private fun BrowserScreen(
             else BarTextButton(stringResource(R.string.review_compare), "review-compare", enabled = photos.size >= 2) { onCompareMode(true) }
             Box {
                 BarIconButton(Icons.Default.MoreVert, stringResource(R.string.review_more), "review-more") { menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // A popup is its own window: the test names must be switched on again inside it.
+                @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                    modifier = Modifier.semantics { testTagsAsResourceId = true }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_delete_rejected, rejected.size)) },
                         enabled = rejected.isNotEmpty(), modifier = Modifier.testTag("review-delete-rejected"),
                         onClick = { menu = false; onDeleteRejected() })
@@ -567,7 +574,10 @@ private fun PhotoScreen(
             BarTextButton(stringResource(R.string.review_edit), "review-edit", maxWidth = 84.dp) { onEdit(photo) }
             Box {
                 BarIconButton(Icons.Default.MoreVert, stringResource(R.string.review_more), "review-photo-more") { menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // A popup is its own window: the test names must be switched on again inside it.
+                @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                    modifier = Modifier.semantics { testTagsAsResourceId = true }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, modifier = Modifier.testTag("review-share"), onClick = {
                         menu = false
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
@@ -614,7 +624,9 @@ private fun PhotoScreen(
     }
     if (showInfo) InfoSheet(lib, photo) { showInfo = false }
     if (confirmRevert) {
-        AlertDialog(onDismissRequest = { confirmRevert = false }, modifier = Modifier.testTag("review-revert-dialog"),
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        AlertDialog(onDismissRequest = { confirmRevert = false },
+            modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("review-revert-dialog"),
             text = { Text(stringResource(R.string.review_revert_question)) },
             confirmButton = {
                 TextButton(onClick = {
