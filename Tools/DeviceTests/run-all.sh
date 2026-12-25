@@ -4,7 +4,8 @@
 #              found state (preferences of both devices, crash-report lists), build and install,
 #              settings backup, capture regression, settings persistence, the all-controls test both
 #              ways, the movable loupe, the fast shutter both ways (adds ~46 photos and 2 timelapses to
-#              Photos: listed for clean-up), the user-simulation UI tests (unless --no-ui), restore (checked), the
+#              Photos: listed for clean-up), the layout matrix (layoutmatrix.sh), the user-simulation UI tests (unless
+#              --no-ui), restore (checked), the
 #              found-state diff, the crash-report check, the build to hand back, and a PASS/FAIL summary.
 #              Usage: Tools/DeviceTests/run-all.sh [--no-ui] [--only "controls loupe … script:/path/extra.sh"] [--delete-test-photos]
 #                     Tools/DeviceTests/run-all.sh --framing-simulator <iPad simulator ID>
@@ -15,6 +16,9 @@
 #               plain launch rewrites (remote linkLastCamera) instead of counting them
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): part
 #               "morecard" (the More… card's size on both devices) in the default list
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix):
+#               layoutmatrix (layoutmatrix.sh: every reachable screen, card, sheet and menu checked for overlap, off-screen
+#               controls and squeezed scroll boxes, camera and remote, English and Czech) in the default run
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -23,7 +27,7 @@ source "${0:A:h}/lib.sh"
 # Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
 caffeinate -i -w $$ &
 say "Mac kept awake for this run (caffeinate pid $!)"
-UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails ui"; DELETE_PHOTOS=0
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails layoutmatrix ui"; DELETE_PHOTOS=0
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -102,12 +106,14 @@ for t in ${=ONLY}; do
     linknw) zsh "$HERE/link.sh" 6 nw ;;
     linkdecoy) zsh "$HERE/link.sh" 4 mc decoy ;;
     linknwdecoy) zsh "$HERE/link.sh" 4 nw decoy ;;
+    # Layout matrix: its own result lines (layoutmatrix-<role>-<lang>…, layoutmatrix-selfchecks-<role>).
+    layoutmatrix) zsh "$HERE/layoutmatrix.sh" ;;
     # An extra test script inside this run's backup and restore (e.g. another worker's feature on its own build,
     # which the script installs); it reports through lib.sh's result lines like the built-in parts.
     script:*) zsh "${t#script:}" ;;
     # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
