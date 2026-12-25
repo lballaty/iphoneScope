@@ -10,6 +10,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): the "Action" offer never
 //               runs on a test launch (as the night setups); -diagActionOffer YES offers it without setting the flag
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): "Action"
+//               added with its ready-made id (name shown in the phone's language)
 //
 
 import AVFoundation
@@ -172,7 +174,7 @@ extension CameraModel {
             return
         }
         let config = Self.actionConfiguration(from: currentConfiguration())
-        setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config)], \.name)
+        setups.configurations = SetupLibrary.sortedByName(setups.configurations + [NamedConfiguration(name: name, configuration: config, readyMade: "action")], \.name)
         CaptureDiagnostics.mark("setups: ready-made [\(name)] added (offered once): \(config.summary)")
     }
 }

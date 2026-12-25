@@ -1396,6 +1396,7 @@
       }
     },
     "Action" : {
+      "comment" : "Ready-made configuration name: for moving subjects (burst, fast shutter)",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -6472,29 +6473,6 @@
         }
       }
     },
-    "High" : {
-      "comment" : "Haze filter level\nMotion trigger sensitivity",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vysoký"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Hoch"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Alto"
-          }
-        }
-      }
-    },
     "High-speed burst" : {
       "localizations" : {
         "cs" : {
@@ -7633,29 +7611,6 @@
         }
       }
     },
-    "Low" : {
-      "comment" : "Haze filter level\nMotion trigger sensitivity",
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nízký"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Niedrig"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Baixo"
-          }
-        }
-      }
-    },
     "Lucky" : {
       "comment" : "Shooting mode: lucky imaging (keeps the sharpest frames)",
       "localizations" : {
@@ -8313,7 +8268,7 @@
       }
     },
     "Moon" : {
-      "comment" : "Lucky imaging target",
+      "comment" : "Lucky imaging target\nReady-made configuration name: lucky imaging of the Moon",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8835,6 +8790,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Modo noturno (vermelho)"
+          }
+        }
+      }
+    },
+    "Night scene" : {
+      "comment" : "Ready-made configuration name: long stack of a landscape at night",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noční scéna"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachtszene"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cena noturna"
           }
         }
       }
@@ -10897,6 +10875,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Planeta"
+          }
+        }
+      }
+    },
+    "Planets" : {
+      "comment" : "Ready-made configuration name: lucky imaging of planets",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planety"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Planeten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Planetas"
           }
         }
       }
@@ -14602,6 +14603,29 @@
         }
       }
     },
+    "Stars" : {
+      "comment" : "Ready-made configuration name: long stack of the night sky",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvězdy"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sterne"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Estrelas"
+          }
+        }
+      }
+    },
     "Start" : {
       "localizations" : {
         "cs" : {
@@ -18194,6 +18218,66 @@
         }
       }
     },
+    "haze.level.high" : {
+      "comment" : "Haze filter level (Czech: masculine, agrees with opar)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vysoký"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hoch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "High"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alto"
+          }
+        }
+      }
+    },
+    "haze.level.low" : {
+      "comment" : "Haze filter level (Czech: masculine, agrees with opar)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nízký"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Niedrig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Low"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Baixo"
+          }
+        }
+      }
+    },
     "high-speed burst" : {
       "comment" : "Setting changed since the configuration was loaded",
       "localizations" : {
@@ -18510,6 +18594,66 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "disparo por movimento armado"
+          }
+        }
+      }
+    },
+    "motion.sensitivity.high" : {
+      "comment" : "Motion trigger sensitivity (Czech: feminine, agrees with citlivost)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vysoká"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hoch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "High"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alta"
+          }
+        }
+      }
+    },
+    "motion.sensitivity.low" : {
+      "comment" : "Motion trigger sensitivity (Czech: feminine, agrees with citlivost)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nízká"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Niedrig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Low"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Baixa"
           }
         }
       }

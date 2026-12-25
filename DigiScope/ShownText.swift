@@ -15,6 +15,9 @@
 // Created: 2026-12-15
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar): short
 //              review source names "Recent · justScope · All"
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): haze
+//              level and motion sensitivity Low/High on their own keys (Czech gender); ready-made configuration names
+//              shown in the phone's language (ReadyMade, NamedConfiguration/SetupsState shownName)
 //
 import Foundation
 
@@ -55,8 +58,11 @@ extension HazeLevel {
     var shownName: LocalizedStringResource {
         switch self {
         case .off: LocalizedStringResource("Off", comment: "Haze filter level: none")
-        case .low: LocalizedStringResource("Low", comment: "Haze filter level")
-        case .high: LocalizedStringResource("High", comment: "Haze filter level")
+        // Own keys, not the shared "Low"/"High": Czech adjectives agree with the noun, and haze ("opar") is masculine
+        // while the motion trigger's sensitivity ("citlivost") is feminine (Design/Czech-Review-Notes.md). English
+        // shows "Low"/"High" as before.
+        case .low: LocalizedStringResource("haze.level.low", defaultValue: "Low", comment: "Haze filter level (Czech: masculine, agrees with opar)")
+        case .high: LocalizedStringResource("haze.level.high", defaultValue: "High", comment: "Haze filter level (Czech: masculine, agrees with opar)")
         }
     }
 }
@@ -75,9 +81,10 @@ extension MotionSensitivity {
     var shownName: LocalizedStringResource {
         switch self {
         case .off: LocalizedStringResource("Off", comment: "Motion trigger sensitivity: off")
-        case .low: LocalizedStringResource("Low", comment: "Motion trigger sensitivity")
+        // Own keys (see HazeLevel above): sensitivity ("citlivost") is feminine in Czech. English unchanged.
+        case .low: LocalizedStringResource("motion.sensitivity.low", defaultValue: "Low", comment: "Motion trigger sensitivity (Czech: feminine, agrees with citlivost)")
         case .medium: LocalizedStringResource("Med", comment: "Motion trigger sensitivity: medium (short, fits a segmented control)")
-        case .high: LocalizedStringResource("High", comment: "Motion trigger sensitivity")
+        case .high: LocalizedStringResource("motion.sensitivity.high", defaultValue: "High", comment: "Motion trigger sensitivity (Czech: feminine, agrees with citlivost)")
         }
     }
 }
@@ -224,6 +231,67 @@ extension SetupsState {
         default: item
         }
     }
+}
+
+extension ReadyMade {
+    /// A ready-made configuration's name (ReadyMadeConfigurations.swift); nil for an unknown id (a newer phone's).
+    static func localizedName(id: String) -> LocalizedStringResource? {
+        switch id {
+        case "action": LocalizedStringResource("Action", comment: "Ready-made configuration name: for moving subjects (burst, fast shutter)")
+        case "moon": LocalizedStringResource("Moon", comment: "Ready-made configuration name: lucky imaging of the Moon")
+        case "planets": LocalizedStringResource("Planets", comment: "Ready-made configuration name: lucky imaging of planets")
+        case "stars": LocalizedStringResource("Stars", comment: "Ready-made configuration name: long stack of the night sky")
+        case "nightScene": LocalizedStringResource("Night scene", comment: "Ready-made configuration name: long stack of a landscape at night")
+        default: nil
+        }
+    }
+
+    /// In the phone's language.
+    static func shownName(id: String) -> String? { localizedName(id: id)?.shown }
+
+    /// In every language the app has, for recognising a ready-made name typed or sent back by a remote in another
+    /// language.
+    static func shownNames(id: String) -> [String] {
+        guard let r = localizedName(id: id) else { return [] }
+        return Bundle.main.localizations.filter { $0 != "Base" }.map { lang in
+            var l = r
+            l.locale = Locale(identifier: lang)
+            return String(localized: l)
+        }
+    }
+}
+
+extension NamedConfiguration {
+    /// The name on screen: a ready-made one in the phone's language, the user's own as typed.
+    var shownName: String { ReadyMade.shownName(stored: name, readyMade: readyMade, localized: ReadyMade.shownName(id:)) }
+}
+
+extension SetupLibrary {
+    /// A configuration's name on screen, by its stored name (the stored name itself when not found).
+    func shownName(ofConfiguration name: String) -> String {
+        configuration(named: name)?.shownName ?? name
+    }
+
+    /// Names a new or renamed configuration may not take (`except`: the one being renamed).
+    func takenConfigurationNames(except: String?) -> [String] {
+        let others = configurations.filter { $0.name != except }
+        return ReadyMade.takenNames(stored: others.map(\.name), readyMade: others.map(\.readyMade), shownNames: ReadyMade.shownNames(id:))
+    }
+}
+
+extension SetupsState.ConfigurationInfo {
+    /// The name on screen, in this phone's language (the remote's own, not the camera phone's).
+    var shownName: String { ReadyMade.shownName(stored: name, readyMade: readyMade, localized: ReadyMade.shownName(id:)) }
+}
+
+extension SetupsState {
+    /// A configuration's name on screen by its stored name (as typed when not found: a framing's missing link).
+    func shownName(ofConfiguration name: String) -> String {
+        configurations.first { $0.name == name }?.shownName ?? name
+    }
+
+    /// The list in the order of the names shown (Czech names sort differently from the stored English ones).
+    var shownConfigurations: [ConfigurationInfo] { SetupLibrary.sortedByName(configurations, \.shownName) }
 }
 
 extension SetupLibrary {

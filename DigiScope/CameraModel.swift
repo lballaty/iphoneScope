@@ -33,6 +33,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): eyepiece
 //               ring kept while zoomed in (RingKeeper), each frame read only once its zoom has settled, Fit from zoom-1 rings;
 //               follow-ups: kept ring dropped when lost for 3 s or moved, the hint logged with the screen offset
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): one-time
+//               ready-made ids migration of the saved setups at start, logged and read back
 //
 
 import AVFoundation
@@ -907,6 +909,19 @@ final class CameraModel: NSObject, ObservableObject {
             }
         } else {
             CaptureDiagnostics.mark("settings restored: none saved yet, using defaults")
+        }
+        // Saved lists from before ready-made ids get them once (names shown in the phone's language; nothing else
+        // changes), before the offers, which add theirs with ids.
+        var migrated = setups
+        if let line = migrated.migrateReadyMadeIds() {
+            CaptureDiagnostics.mark(line)
+            setups = migrated   // saved by the property's didSet
+            // Self-check: the saved lists read back with the ids and everything else as before.
+            let back = SetupLibrary.load()
+            let ok = back == migrated
+            CaptureDiagnostics.mark(ok ? "setups: migration SELF-CHECK PASS: ready-made ids saved and read back"
+                                       : "setups: migration SELF-CHECK FAIL: saved lists read back different (ids \(back.configurations.compactMap(\.readyMade)), version \(back.readyMadeIds.map(String.init) ?? "none"))",
+                                    level: ok ? .info : .error)
         }
         offerActionConfigurationOnce()
         offerNightConfigurationsOnce()

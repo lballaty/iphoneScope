@@ -9,6 +9,9 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): Location
 //              section's scope-aim status, Calibrate aim… (AimCalibrationEditor) and Clear
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): ready-made
+//              configurations shown by their name in this phone's language and sorted by the names shown; commands and
+//              test hooks keep the stored name
 //
 
 import SwiftUI
@@ -52,7 +55,8 @@ struct SetupsButton: View, Equatable {
                 ForEach(quick, id: \.self) { name in
                     Button { choose(name, how: "menu") } label: {
                         Label {
-                            Text(verbatim: name)
+                            // A ready-made one in this phone's language; a stored name stays the command's key.
+                            Text(verbatim: state?.shownName(ofConfiguration: name) ?? name)
                         } icon: {
                             Image(systemName: icon(for: name))
                         }
@@ -103,7 +107,7 @@ struct SetupsButton: View, Equatable {
     /// With no framing chosen, the configuration in use: the button then shows what a choice from its menu loaded
     /// (operator 2026-12-19: a choice from the menu looked as if nothing happened).
     private var title: String {
-        state?.selectedFraming ?? state?.selectedConfiguration
+        state?.selectedFraming ?? state?.selectedConfiguration.map { state?.shownName(ofConfiguration: $0) ?? $0 }
             ?? String(localized: "Settings", comment: "Top-bar button: saved framings and configurations, none selected")
     }
 }
@@ -189,7 +193,7 @@ struct SetupsSheet: View {
         } message: {
             Text("Framings that use it follow the new name.")
         }
-        .alert("Save the current settings into “\(confirmOverwrite ?? "")”?",
+        .alert("Save the current settings into “\(confirmOverwrite.map { state?.shownName(ofConfiguration: $0) ?? $0 } ?? "")”?",
                isPresented: Binding(get: { confirmOverwrite != nil }, set: { if !$0 { confirmOverwrite = nil } })) {
             Button("Save over it", role: .destructive) {
                 if let name = confirmOverwrite { send(.overwriteConfiguration(name: name, timer: timer)) }
@@ -199,7 +203,7 @@ struct SetupsSheet: View {
         } message: {
             Text("Its saved settings are replaced by the ones in use now.")
         }
-        .alert("Delete configuration “\(confirmDeleteConfiguration ?? "")”?",
+        .alert("Delete configuration “\(confirmDeleteConfiguration.map { state?.shownName(ofConfiguration: $0) ?? $0 } ?? "")”?",
                isPresented: Binding(get: { confirmDeleteConfiguration != nil }, set: { if !$0 { confirmDeleteConfiguration = nil } })) {
             Button("Delete", role: .destructive) {
                 if let name = confirmDeleteConfiguration { send(.deleteConfiguration(name: name)) }
@@ -242,7 +246,7 @@ struct SetupsSheet: View {
                 }
                 LabeledContent("Configuration") {
                     VStack(alignment: .trailing, spacing: 2) {
-                        if let name = s.selectedConfiguration { Text(verbatim: name) } else { Text("None", comment: "No configuration selected") }
+                        if let name = s.selectedConfiguration { Text(verbatim: s.shownName(ofConfiguration: name)) } else { Text("None", comment: "No configuration selected") }
                         if s.isChanged(timer: timer) {
                             Text("changed: \(s.changedItems(timer: timer).map(SetupsState.shownItem).joined(separator: ", "))",
                                  comment: "Settings changed since the configuration was loaded")
@@ -273,7 +277,7 @@ struct SetupsSheet: View {
             }
 
             Section {
-                ForEach(s.configurations) { config in
+                ForEach(s.shownConfigurations) { config in
                     configurationRow(config, s)
                         .id(ConfigurationRowID(name: config.name))
                 }
@@ -356,7 +360,7 @@ struct SetupsSheet: View {
                     }
                     if let config = framing.configuration {
                         if s.hasConfiguration(config) {
-                            Text(verbatim: config).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: s.shownName(ofConfiguration: config)).font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("“\(config)” not found").font(.caption).foregroundStyle(.orange)
                         }
@@ -394,7 +398,7 @@ struct SetupsSheet: View {
             Button(action: ControlProbe.action("Load \(config.name)") { send(.loadConfiguration(name: config.name)) }) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(verbatim: config.name).foregroundStyle(.primary)
+                        Text(verbatim: config.shownName).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         if config.name == s.selectedConfiguration {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
@@ -426,18 +430,18 @@ struct SetupsSheet: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(on ? "Unpin \(config.name) from the quick choice" : "Pin \(config.name) to the quick choice")
+                .accessibilityLabel(on ? "Unpin \(config.shownName) from the quick choice" : "Pin \(config.shownName) to the quick choice")
                 .accessibilityIdentifier("pin.\(config.name)")
             }
             Menu {
                 Button("Load", systemImage: "arrow.down.circle") { send(.loadConfiguration(name: config.name)) }
                 Button("Save current settings here…", systemImage: "square.and.arrow.down") { confirmOverwrite = config.name }
-                Button("Rename…", systemImage: "pencil") { renameText = config.name; renaming = config.name }
+                Button("Rename…", systemImage: "pencil") { renameText = config.shownName; renaming = config.name }
                 Button("Delete…", systemImage: "trash", role: .destructive) { confirmDeleteConfiguration = config.name }
             } label: {
                 Image(systemName: "ellipsis.circle").imageScale(.large).padding(.leading, 4)
             }
-            .accessibilityLabel("More for configuration \(config.name)")
+            .accessibilityLabel("More for configuration \(config.shownName)")
         }
     }
 }
@@ -493,8 +497,8 @@ struct FramingEditor: View {
                 Picker("Configuration", selection: Binding(get: { framing.configuration ?? "" },
                                                            set: { framing.configuration = $0.isEmpty ? nil : $0 })) {
                     Text("None").tag("")
-                    ForEach(state?.configurations ?? []) { c in
-                        Text(verbatim: c.name).tag(c.name)
+                    ForEach(state?.shownConfigurations ?? []) { c in
+                        Text(verbatim: c.shownName).tag(c.name)
                     }
                     // A linked configuration that no longer exists stays visible until changed.
                     if let c = framing.configuration, state?.hasConfiguration(c) != true {

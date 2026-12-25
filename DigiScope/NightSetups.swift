@@ -17,6 +17,8 @@
 //              backup puts the user's setups back afterwards).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): added with
+//              their ready-made ids (names shown in the phone's language, ReadyMadeConfigurations.swift)
 //
 
 import Foundation
@@ -79,11 +81,12 @@ enum NightSetups {
             if let detail { c.picture.detail = detail }
             return c
         }
+        // Stored under the English name with the ready-made id, so each phone shows the name in its language.
         return [
-            NamedConfiguration(name: "Moon", configuration: night(.lucky, shutter: 1.0 / 250, iso: 200, red: false, detail: 2, lucky: .moon)),
-            NamedConfiguration(name: "Planets", configuration: night(.lucky, shutter: 1.0 / 125, iso: 800, red: false, detail: 2, lucky: .planet)),
-            NamedConfiguration(name: "Stars", configuration: night(.stack, shutter: 1, iso: 1250, red: true, detail: nil, frames: 100)),
-            NamedConfiguration(name: "Night scene", configuration: night(.stack, shutter: 1.0 / 4, iso: 800, red: true, detail: nil, frames: 50)),
+            NamedConfiguration(name: "Moon", configuration: night(.lucky, shutter: 1.0 / 250, iso: 200, red: false, detail: 2, lucky: .moon), readyMade: "moon"),
+            NamedConfiguration(name: "Planets", configuration: night(.lucky, shutter: 1.0 / 125, iso: 800, red: false, detail: 2, lucky: .planet), readyMade: "planets"),
+            NamedConfiguration(name: "Stars", configuration: night(.stack, shutter: 1, iso: 1250, red: true, detail: nil, frames: 100), readyMade: "stars"),
+            NamedConfiguration(name: "Night scene", configuration: night(.stack, shutter: 1.0 / 4, iso: 800, red: true, detail: nil, frames: 50), readyMade: "nightScene"),
         ]
     }
 
