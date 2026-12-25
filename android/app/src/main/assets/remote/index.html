@@ -10,7 +10,9 @@
                Manual with Temp and Tint; Haze, Enhanced/Original, Detail, Edge protection, Contrast, Shadows,
                Highlights), Zoom, Shoot (Repeat with free values and fps, motion trigger), More… (Lucky target, Stack
                frames, Burst, RAW, stabilization, fast shutter, high-speed burst, pre-capture, exposure warnings,
-               night mode, screen off, Bright view) and Setups (use a framing, load a configuration).
+               night mode, screen off, Bright view) and Settings (called Setups until 2026-12-25: the phone's quick
+               choice, use a framing, load a configuration). On a touch screen, two fingers on the picture zoom and
+               three fingers focus, as on the phone; the loupe has a yellow frame and says "Loupe 4×".
                Controls the phone's camera lacks are disabled. Choice lists come from the phone's state.
                English and Czech, following the browser's language, with a switch. Space = shutter.
                All text from the phone is shown with textContent (never as HTML).
@@ -53,7 +55,9 @@
   .badges { position:absolute; left:8px; top:8px; display:flex; flex-direction:column; gap:4px; align-items:flex-start; pointer-events:none; }
   .badge { font-weight:700; font-size:12px; padding:2px 6px; border-radius:4px; background:rgba(0,0,0,.6); }
   #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:110px; font-weight:700; text-shadow:0 0 12px #000; pointer-events:none; }
-  #loupetag { position:absolute; right:8px; bottom:8px; color:var(--yellow); font-weight:700; display:none; pointer-events:none; }
+  #loupetag { position:absolute; right:8px; bottom:8px; color:#000; background:var(--yellow); border-radius:4px; padding:0 5px; font-size:12px; font-weight:700; display:none; pointer-events:none; }
+  /* The loupe gets a clear frame and "Loupe 4×" in words, so it cannot be taken for the whole picture (2026-12-25). */
+  #picbox.loupe { outline:3px solid var(--yellow); outline-offset:-3px; }
   #overview { position:absolute; left:8px; bottom:8px; width:54px; height:72px; border:1px solid rgba(255,255,255,.7); display:none; pointer-events:none; }
   #overview div { position:absolute; border:1.5px solid var(--yellow); }
   #banner { position:absolute; top:10px; left:50%; transform:translateX(-50%); max-width:90%; padding:6px 12px; border-radius:8px; background:rgba(0,0,0,.75); display:none; }
@@ -134,7 +138,7 @@
           <div class="badges" id="badges"></div>
           <div id="countdown"></div>
           <div id="overview"><div></div></div>
-          <div id="loupetag">4×</div>
+          <div id="loupetag" data-t="loupe"></div>
           <div id="banner"></div>
         </div>
       </div>
@@ -267,6 +271,11 @@
 
       <div class="panel" data-panel="setups">
         <div class="card">
+          <h3 data-t="quickChoice"></h3>
+          <div class="list" id="quickList"></div>
+          <div class="note" data-t="quickNote"></div>
+        </div>
+        <div class="card">
           <h3 data-t="framings"></h3>
           <div class="list" id="framingList"></div>
         </div>
@@ -324,7 +333,7 @@ const T = {
       TIMEOUT: "The phone did not answer in time.", FAILED: "That did not work on the phone.",
       NOT_FOUND: "The phone no longer has that name. The list is updated.", BAD_VALUE: "The phone does not accept that value." },
     connected: "Connected to the phone", notConnected: "No connection to the phone",
-    tabNames: { focus: "Focus", exposure: "Exposure", colour: "Colour", zoom: "Zoom", shoot: "Shoot", more: "More…", setups: "Setups" },
+    tabNames: { focus: "Focus", exposure: "Exposure", colour: "Colour", zoom: "Zoom", shoot: "Shoot", more: "More…", setups: "Settings" },
     peaking: "Peaking", tap: "Tap", taps: { FOCUS_EXPOSURE: "Focus + expo", FOCUS: "Focus", EXPOSURE: "Expo" },
     manual: "Manual", slowest: "Slowest", any: "Any", shutterTime: "Shutter",
     expNow: (sh, iso) => `Now ${sh} · ISO ${iso}`, noManualExposure: "This camera can't set exposure by hand.",
@@ -341,6 +350,7 @@ const T = {
     brightView: "Bright view", brightNote: "Bright view and night mode change only the phone's screen, never the photos.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
+    quickChoice: "Quick choice", quickNote: "The phone's Settings button offers these five: pinned ones first (📌, pinned in Settings on the phone), then the most recently used.",
   },
   cs: {
     pairTitle: "Ovládání justScope", pairIntro: "Zadejte šestimístný kód zobrazený v telefonu (⋯ → Ovládání z počítače).",
@@ -371,7 +381,7 @@ const T = {
       TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
       NOT_FOUND: "Telefon už tento název nemá. Seznam je aktualizovaný.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá." },
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
-    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Snímání", more: "Více…", setups: "Sestavy" },
+    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Snímání", more: "Více…", setups: "Nastavení" },
     peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
     manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
     expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
@@ -388,6 +398,7 @@ const T = {
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
     framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu nic uloženého.", inUse: "používá se",
     changedSince: "Od načtení změněno.", setupsNote: "Klepnutím na sestavu ji použijete (načte svou konfiguraci), klepnutím na konfiguraci ji načtete.",
+    quickChoice: "Rychlá volba", quickNote: "Tlačítko Nastavení v telefonu nabízí těchto pět: nejdřív připnuté (📌, připínají se v Nastavení v telefonu), pak naposledy použité.",
   },
 };
 // The phone's language (the app's one choice, ⋯ → Language): the phone writes it into <html lang> when it serves
@@ -555,6 +566,60 @@ box.addEventListener("dblclick", () => {
   clearTimeout(clickTimer);
   if (state && state.loupe.on) cmd({ cmd: "loupe", on: true, x: .5, y: .5 });
 });
+// ---- pinch on the picture (touch screens): two fingers zoom, three fingers focus, as on the phone (PinchGestures.kt,
+// iPhone PinchMapping.swift). Spread twice as wide = twice the zoom; three fingers move the lens a quarter of its range per
+// doubling, spreading = farther. Starts once the spread changed by over 6 %; a lifted finger ends a focus pinch (never a
+// stray zoom); a pinch cancels the click and the loupe drag. Sends the same commands as the sliders (each logged on the phone).
+const fingers = new Map();
+let pinch = null;
+const sendPinchZoom = throttled(v => cmd({ cmd: "zoom", value: v }), 33);
+const sendPinchFocus = throttled(v => cmd({ cmd: "focusPosition", value: v }), 33);
+function spreadOf() {
+  const p = [...fingers.values()]; if (p.length < 2) return 0;
+  const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cy = p.reduce((a, q) => a + q[1], 0) / p.length;
+  return p.reduce((a, q) => a + Math.hypot(q[0] - cx, q[1] - cy), 0) / p.length;
+}
+function pinchRestart() {
+  const n = fingers.size, kind = n === 2 ? "zoom" : n >= 3 ? "focus" : null;
+  if (pinch && (pinch.spent || pinch.kind === kind)) return;
+  // Lens 0 = nearest … 1 = infinity; the page's focus position is the other way round (0 = infinity).
+  pinch = kind && state ? { kind, base: spreadOf(), active: false, spent: false, zoom0: state.zoom, zoomMax: state.zoomMax,
+    lens0: 1 - state.focus.position, last: null } : null;
+}
+box.addEventListener("pointerdown", e => {
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size >= 2) { down = null; clearTimeout(clickTimer); pinchRestart(); }
+});
+box.addEventListener("pointermove", e => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (!pinch || pinch.spent || pinch.base <= 1 || !state) return;
+  const scale = spreadOf() / pinch.base;
+  if (!pinch.active && Math.abs(scale - 1) <= 0.06) return;
+  pinch.active = true;
+  if (pinch.kind === "zoom") {
+    if (state.zoomMax <= 1.01) return;
+    const z = Math.min(Math.max(pinch.zoom0 * scale, 1), Math.max(pinch.zoomMax, 1));
+    if (pinch.last !== null && Math.abs(z - pinch.last) < 0.005) return;
+    pinch.last = z; sendPinchZoom(z);
+  } else {
+    // Not while the scope focus assistant holds the lens, nor on a camera without manual focus.
+    if (!state.focus.manualAvailable || state.focus.assistant) return;
+    const lens = Math.min(Math.max(pinch.lens0 + Math.log2(scale) * 0.25, 0), 1);
+    if (pinch.last !== null && Math.abs(lens - pinch.last) < 1 / 510) return;
+    pinch.last = lens; sendPinchFocus(1 - lens);
+  }
+});
+function liftFinger(e) {
+  fingers.delete(e.pointerId);
+  if (!pinch) return;
+  if (pinch.spent || (pinch.kind === "focus" && fingers.size < 3) || fingers.size < 2) {
+    pinch.spent = true;
+    if (fingers.size === 0) pinch = null;
+  } else pinchRestart();
+}
+box.addEventListener("pointerup", liftFinger);
+box.addEventListener("pointercancel", liftFinger);
 function tap(u, v) {
   tapMark = { u, v, region: shownRegion.slice(), at: Date.now() };
   drawOverlay();
@@ -583,6 +648,7 @@ function drawOverlay() {
 function drawOverview() {
   const on = state && state.loupe.on;
   $("overview").style.display = on ? "block" : "none"; $("loupetag").style.display = on ? "block" : "none";
+  box.classList.toggle("loupe", !!on);
   if (!on) return;
   const q = .125, x = clamp01(state.loupe.x), y = clamp01(state.loupe.y);
   const cx = Math.min(1 - q, Math.max(q, x)), cy = Math.min(1 - q, Math.max(q, y));
@@ -954,6 +1020,9 @@ function renderSetups(su) {
       e.appendChild(b);
     });
   };
+  // The phone's quick choice (pinned first, then recent); older phones send none.
+  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }));
+  (su.pinned || []).forEach(n => { $("quickList").querySelectorAll("button").forEach(b => { if (b.title === n) b.textContent = "📌 " + b.textContent; }); });
   list("framingList", su.framings, su.framingInUse, n => cmd({ cmd: "framing", name: n }));
   list("configList", su.configs, su.configInUse, n => cmd({ cmd: "config", name: n }));
   $("setupNote").textContent = (su.configInUse && su.changed ? t().changedSince + " " : "") + t().setupsNote;

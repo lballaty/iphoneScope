@@ -34,7 +34,14 @@ data class SetupsModel(
     val recordLocation: Boolean = false,
     /** The night configurations (Moon, Planets, Stars, Night scene) have been offered (once per install). */
     val nightAdded: Boolean = false,
+    /** The Settings button's quick choice (QuickSettings.kt): configurations pinned there, in pin order. */
+    val pinned: List<String> = emptyList(),
+    /** Most recently loaded configurations, newest first (QuickSettings.RECENT_KEPT at most). */
+    val recent: List<String> = emptyList(),
 ) {
+    /** The quick choice as the Settings button shows it (five at most). */
+    val quickList: List<QuickSettings.Item> get() = QuickSettings.list(pinned, recent, configs.keys.toList())
+
     companion object {
         val DEFAULT_FIELDS = listOf("Scope", "Eyepiece", "Magnification", "Adapter", "Notes")
         const val ACTION = "Action"
@@ -122,11 +129,22 @@ data class SetupsModel(
         val c = configs[old] ?: return this
         return copy(configs = configs - old + (new to c),
             framings = framings.map { if (it.config == old) it.copy(config = new) else it },
-            configInUse = if (configInUse == old) new else configInUse)
+            configInUse = if (configInUse == old) new else configInUse,
+            pinned = QuickSettings.renamed(pinned, old, new), recent = QuickSettings.renamed(recent, old, new))
     }
 
     /** Deleting a configuration keeps its framings: they show it as not found. */
-    fun deleteConfig(name: String) = copy(configs = configs - name, configInUse = if (configInUse == name) null else configInUse)
+    fun deleteConfig(name: String) = copy(configs = configs - name, configInUse = if (configInUse == name) null else configInUse,
+        pinned = pinned - name, recent = recent - name)
+
+    /** Loaded: in use, and first in the recent list (quick choice). */
+    fun loaded(name: String) = copy(configInUse = name, recent = QuickSettings.recentAfter(name, recent))
+
+    /** Pinned or unpinned; null when five are pinned already (or the configuration does not exist). */
+    fun pin(name: String, on: Boolean): SetupsModel? {
+        if (!configs.containsKey(name)) return null
+        return QuickSettings.pinned(name, on, pinned)?.let { copy(pinned = it) }
+    }
 
     fun addFraming(f: Framing) = copy(framings = framings.filter { it.name != f.name } + f)
     fun replaceFraming(oldName: String, f: Framing) = copy(framings = framings.map { if (it.name == oldName) f else it },
@@ -145,6 +163,8 @@ data class SetupsModel(
         put("actionAdded", actionAdded)
         put("recordLocation", recordLocation)
         put("nightAdded", nightAdded)
+        put("pinned", JSONArray(pinned))
+        put("recent", JSONArray(recent))
     }
 }
 
@@ -184,8 +204,12 @@ object SetupsStore {
             o.optString("framingInUse").takeIf { !o.isNull("framingInUse") && it.isNotEmpty() },
             o.optString("configInUse").takeIf { !o.isNull("configInUse") && it.isNotEmpty() },
             o.optBoolean("recordInPhotos", true), o.optBoolean("actionAdded", false), o.optBoolean("recordLocation", false),
-            o.optBoolean("nightAdded", false))
+            o.optBoolean("nightAdded", false),
+            // Optional: files saved before the quick choice (2026-12-25) have neither.
+            strings(o.optJSONArray("pinned")), strings(o.optJSONArray("recent")))
     }
+
+    private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
 
     private fun JSONObject.toMap(): Map<String, Any> = keys().asSequence().associateWith { k ->
         // Any number type (some JSON readers give BigDecimal for 2.5): whole numbers stay Int/Long, others Double.

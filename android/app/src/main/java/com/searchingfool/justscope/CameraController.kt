@@ -2246,11 +2246,40 @@ class CameraController(private val context: Context) {
     fun loadConfig(name: String): Boolean {
         val c = _setups.value.configs[name] ?: return false
         if (busyForLoad()) { _state.update { it.copy(message = str(R.string.load_waits)) }; return false }
+        val nightBefore = _state.value.settings.nightMode
         updateSettings { SetupsModel.apply(c, it) }
-        changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name))) { it.copy(configInUse = name) }
+        // Night mode changes the whole screen: the message says so (iPhone cba89ab, operator 2026-12-19: a configuration
+        // turned the screen red with nothing saying why or how to undo it).
+        val nightAfter = _state.value.settings.nightMode
+        val night = if (nightAfter != nightBefore) nightAfter else null
+        changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name),
+            "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"))) { it.loaded(name) }
+        _state.update { it.copy(message = when (night) {
+            true -> str(R.string.config_loaded_night_on, name)
+            false -> str(R.string.config_loaded_night_off, name)
+            null -> str(R.string.config_loaded, name)
+        }) }
         // Tap locks belong to the old picture.
         unlockTap()
         return true
+    }
+
+    /**
+     * Pins a configuration to the Settings button's quick choice, or unpins it (five at most, QuickSettings.kt). A
+     * sixth is refused with a message. Logged with positions only (names the user typed are never logged).
+     */
+    fun pinConfig(name: String, on: Boolean) {
+        val m = _setups.value
+        val index = m.configs.keys.indexOf(name)
+        val next = m.pin(name, on)
+        if (next == null) {
+            DiagnosticsLog.warn("setups.pin_refused", mapOf("index" to index, "found" to (index >= 0), "pinned" to m.pinned.size,
+                "why" to if (index < 0) "configuration not found" else "${QuickSettings.COUNT} are pinned already"))
+            if (index >= 0) _state.update { it.copy(message = str(R.string.pin_full)) }
+            return
+        }
+        changeSetups("setups.pin", mapOf("index" to index, "on" to on, "pinned" to next.pinned.size,
+            "quick" to next.quickList.joinToString { "${next.configs.keys.indexOf(it.name)}:${it.source.name.lowercase()}" })) { next }
     }
 
     fun useFraming(name: String) {

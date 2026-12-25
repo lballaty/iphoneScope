@@ -184,9 +184,9 @@
     <string name="repeat_no_video">Repeat isn\'t available in Video mode</string>
     <string name="timelapse_making">Making timelapse from %1$d photos…</string>
     <string name="timelapse_saved">Timelapse saved</string>
-    <string name="scope_focus">Scope focus</string>
+    <string name="scope_focus">Scope focus assistant</string>
     <string name="sound">Sound</string>
-    <string name="haptic">Haptic</string>
+    <string name="haptic">Vibrate</string>
     <string name="focus_waiting">Waiting for camera readings</string>
     <string name="hint_starting">Turn the focus slowly</string>
     <string name="hint_sharper">Sharper – keep turning</string>
@@ -217,7 +217,18 @@
 
     <string name="profile_in_use">Camera profile: %1$s</string>
 
-    <string name="setups">Setups</string>
+    <string name="setups">Settings</string>
+    <!-- Settings button's quick choice (iPhone 0342b20) and loading messages (iPhone cba89ab). -->
+    <string name="quick_all">All settings…</string>
+    <string name="quick_hint">Shows the pinned and recent settings</string>
+    <string name="config_loaded">Configuration “%1$s” loaded</string>
+    <string name="config_loaded_night_on">Configuration “%1$s” loaded – night mode on (⋯ menu to turn off)</string>
+    <string name="config_loaded_night_off">Configuration “%1$s” loaded – night mode off</string>
+    <string name="pin_full">Up to 5 can be pinned. Unpin one first.</string>
+    <string name="pin_to_quick">Pin %1$s to the quick choice</string>
+    <string name="unpin_from_quick">Unpin %1$s from the quick choice</string>
+    <string name="configs_note">Tap a configuration to load it. Changing a setting afterwards does not change the configuration. Pin up to 5 to the Settings button\'s quick choice; the most recently used fill the rest.</string>
+    <string name="loupe_badge">Loupe 4×</string>
     <string name="in_use">In use</string>
     <string name="framings">Framings</string>
     <string name="configurations">Configurations</string>
