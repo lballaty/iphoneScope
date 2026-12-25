@@ -42,8 +42,8 @@
     <string name="theme_refused">%1$s %2$s:1 – potřeba 4,5</string>
     <string name="theme_saved">Motiv „%1$s“ uložen</string>
     <string name="theme_role_background">Pozadí</string>
-    <string name="theme_role_panel">Panel</string>
-    <string name="theme_role_text">Text</string>
+    <string name="theme_role_panel">Panely a karty</string>
+    <string name="theme_role_text">Běžný text</string>
     <string name="theme_role_dim">Tlumený text</string>
     <string name="theme_role_action">Akce (na co se ťuká)</string>
     <string name="theme_role_on">Zapnuto (zamčeno, vybráno)</string>

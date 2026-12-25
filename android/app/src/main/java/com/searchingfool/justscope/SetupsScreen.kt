@@ -8,6 +8,9 @@
 //              One scrolling sheet; names are typed in small dialogs; replacing or deleting asks first.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              ready-made configurations shown in the chosen language (stored name still loaded, pinned and linked);
+//              configurations listed in the order of their shown names; Rename… starts from the shown name
 
 package com.searchingfool.justscope
 
@@ -116,6 +119,9 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
     }
     var dialog by remember { mutableStateOf<SetupDialog?>(null) }
     val changes = remember(m, ui.settings) { c.setupChanges() }
+    // Ready-made configurations by their name in the chosen language (stored name = the key, ReadyMade in Setups.kt).
+    val label = ReadyMade.label(context)
+    fun shown(name: String) = m.shownName(name, label)
 
     Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(14.dp).testTag("setups")) {
@@ -135,7 +141,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         when {
             configName == null -> Text(stringResource(R.string.no_configuration), color = SheetDim, fontSize = 13.sp)
             !m.configs.containsKey(configName) -> Text(stringResource(R.string.not_found, configName), color = Orange, fontSize = 13.sp)
-            else -> Text("${stringResource(R.string.configuration)}: $configName", color = th.text, fontSize = 13.sp)
+            else -> Text("${stringResource(R.string.configuration)}: ${shown(configName)}", color = th.text, fontSize = 13.sp)
         }
         if (!changes.isNullOrEmpty()) Text(stringResource(R.string.changed, changeLabels(changes)), color = Orange, fontSize = 13.sp,
             modifier = Modifier.testTag("setups-changed"))
@@ -145,7 +151,7 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
             Column(Modifier.padding(vertical = 3.dp)) {
                 Column(Modifier.fillMaxWidth().clickable { c.useFraming(f.name) }.testTag("framing-$i")) {
                     Text((if (f.name == m.framingInUse) "● " else "") + f.name, color = th.text, fontSize = 15.sp)
-                    Text(if (m.configs.containsKey(f.config)) f.config else stringResource(R.string.not_found, f.config),
+                    Text(if (m.configs.containsKey(f.config)) shown(f.config) else stringResource(R.string.not_found, f.config),
                         color = if (m.configs.containsKey(f.config)) SheetDim else Orange, fontSize = 12.sp)
                 }
                 Row {
@@ -157,15 +163,17 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         SheetButton(stringResource(R.string.new_framing), "framing-new") { dialog = SetupDialog.EditFraming(null) }
 
         Section(stringResource(R.string.configurations), "help-configurations") { onHelp(Manual.SETUPS) }
-        m.configs.keys.forEachIndexed { i, name ->
+        // In the order of the shown names; the test tags keep each configuration's place in the saved list.
+        m.configsByShownName(label).forEach { name ->
+            val i = m.configs.keys.indexOf(name)
             // Name on its own line (full width, tap to load), its actions below: fits 320 dp in every language.
             Column(Modifier.padding(vertical = 3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((if (name == m.configInUse) "● " else "") + name, color = th.text, fontSize = 15.sp,
+                    Text((if (name == m.configInUse) "● " else "") + shown(name), color = th.text, fontSize = 15.sp,
                         modifier = Modifier.weight(1f).clickable { c.loadConfig(name) }.padding(vertical = 4.dp).testTag("config-$i"))
                     // Pinned ones lead the Settings button's quick choice (five at most; iPhone 0342b20).
                     val pinned = name in m.pinned
-                    val desc = stringResource(if (pinned) R.string.unpin_from_quick else R.string.pin_to_quick, name)
+                    val desc = stringResource(if (pinned) R.string.unpin_from_quick else R.string.pin_to_quick, shown(name))
                     Text("📌", fontSize = 16.sp, color = th.text,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, if (pinned) Orange else SheetDim, RoundedCornerShape(8.dp))
                             .background(if (pinned) Orange.copy(alpha = 0.35f) else Color.Transparent)
@@ -269,11 +277,11 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
         null -> {}
         is SetupDialog.NewConfig -> NameDialog(stringResource(R.string.save_as_new), "", onDismiss = { dialog = null }) { n ->
             c.saveConfigNew(n); dialog = null }
-        is SetupDialog.RenameConfig -> NameDialog(stringResource(R.string.rename), d.name, onDismiss = { dialog = null }) { n ->
+        is SetupDialog.RenameConfig -> NameDialog(stringResource(R.string.rename), shown(d.name), onDismiss = { dialog = null }) { n ->
             c.renameConfig(d.name, n); dialog = null }
-        is SetupDialog.ConfirmSaveHere -> Confirm(stringResource(R.string.save_here_confirm, d.name), { dialog = null }) {
+        is SetupDialog.ConfirmSaveHere -> Confirm(stringResource(R.string.save_here_confirm, shown(d.name)), { dialog = null }) {
             c.saveConfigHere(d.name); dialog = null }
-        is SetupDialog.ConfirmDeleteConfig -> Confirm(stringResource(R.string.delete_confirm, d.name), { dialog = null }) {
+        is SetupDialog.ConfirmDeleteConfig -> Confirm(stringResource(R.string.delete_confirm, shown(d.name)), { dialog = null }) {
             c.deleteConfig(d.name); dialog = null }
         is SetupDialog.ConfirmDeleteFraming -> Confirm(stringResource(R.string.delete_confirm, d.name), { dialog = null }) {
             c.deleteFraming(d.name); dialog = null }
@@ -367,8 +375,10 @@ private fun FramingDialog(f: Framing?, m: SetupsModel, onDismiss: () -> Unit, on
                         modifier = Modifier.testTag("framing-detail-$i"))
                 }
                 Text(stringResource(R.string.configuration), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                m.configs.keys.forEachIndexed { i, cn ->
-                    Text((if (cn == config) "● " else "○ ") + cn, fontSize = 14.sp,
+                val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
+                m.configsByShownName(label).forEach { cn ->
+                    val i = m.configs.keys.indexOf(cn)
+                    Text((if (cn == config) "● " else "○ ") + m.shownName(cn, label), fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().clickable { config = cn }.padding(vertical = 4.dp).testTag("framing-config-$i"))
                 }
             }

@@ -16,6 +16,8 @@
 //              remote's live picture in step with the phone's Enhanced view (RemoteFrames.adjustments).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              setups state carries the ready-made configurations' ids (readyMade) for the page's localized names
 
 package com.searchingfool.justscope
 
@@ -495,6 +497,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         o.put("setups", JSONObject().apply {
             put("framings", JSONArray(setups.framings.map { it.name }))
             put("configs", JSONArray(setups.configs.keys.toList()))
+            // Ready-made configurations (stored name → id): the page shows their name in its language (T.readyMade)
+            // and still sends the stored name.
+            put("readyMade", JSONObject(setups.readyMade))
             put("framingInUse", setups.framingInUse ?: JSONObject.NULL)
             put("configInUse", setups.configInUse ?: JSONObject.NULL)
             // The Settings button's quick choice (five at most: pinned first, then recent, QuickSettings.kt) and which are pinned.

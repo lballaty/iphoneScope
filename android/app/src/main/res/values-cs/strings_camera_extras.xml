@@ -20,15 +20,14 @@
     <string name="note_meter">Ruční expozice asi o %1$d EV tmavší, než obraz potřebuje (odhad)</string>
     <string name="preflight_hot">Telefon je příliš horký – přesto spustit?</string>
     <string name="preflight_battery">Baterie je téměř vybitá – přesto spustit?</string>
-    <string name="preflight_storage">Téměř žádné úložiště – přesto spustit?</string>
-    <string name="preflight_message">Telefon může zastavit nahrávání nebo neuložit.</string>
+    <string name="preflight_storage">V úložišti skoro nezbývá místo – přesto spustit?</string>
+    <string name="preflight_message">Nahrávání se může zastavit nebo se záznam nemusí uložit.</string>
     <string name="start_anyway">Přesto spustit</string>
-    <string name="view_log">Zobrazit protokol</string>
-    <string name="log_loading">Připravuji protokol…</string>
-    <string name="log_unreadable">Protokol nelze přečíst (ref. %1$s)</string>
+    <string name="view_log">Zobrazit záznam</string>
+    <string name="log_loading">Připravuje se záznam…</string>
+    <string name="log_unreadable">Záznam nelze přečíst (ref. %1$s)</string>
     <string name="custom">Vlastní</string>
     <string name="custom_value">Vlastní: %1$s</string>
-    <string name="photos_count">%1$d fotek</string>
     <string name="minutes_count">%1$d min</string>
     <string name="help">Nápověda</string>
     <!-- Okraj okuláru (EyepieceRing.kt), znění jako v iPhonu -->
@@ -39,4 +38,11 @@
     <string name="ring_left">Černý okraj vpravo: otočte telefon trochu po směru hodinových ručiček</string>
     <string name="ring_low">Černý okraj nahoře: posuňte telefon v adaptéru</string>
     <string name="ring_high">Černý okraj dole: posuňte telefon v adaptéru</string>
+    <!-- Počet fotek pro zastavení Opakování (one/few/many/other). -->
+    <plurals name="photos_count">
+        <item quantity="one">%1$d fotka</item>
+        <item quantity="few">%1$d fotky</item>
+        <item quantity="many">%1$d fotky</item>
+        <item quantity="other">%1$d fotek</item>
+    </plurals>
 </resources>

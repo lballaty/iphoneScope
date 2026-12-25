@@ -20,6 +20,8 @@
 //               Colour and Shoot More… cards take the control panel's place instead of covering the picture, and grow
 //               to fit their content up to 45 % of the screen (55 % on a tablet; MoreCardSizing), with a log line and
 //               a self-check on each opening
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code): the
+//               Settings button and its quick choice show ready-made configurations in the chosen language
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               android-themes): every colour is a theme role (Design/Themes.md, ThemeUi.kt `th`); ⋯ → Appearance…;
 //               Night (menu and the ⋯ hold) is the Night theme
@@ -86,6 +88,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -385,6 +388,8 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
     val setups by c.setups.collectAsStateWithLifecycle()
     val changed = remember(setups, s) { !c.setupChanges().isNullOrEmpty() }
     val quick = setups.quickList
+    // Ready-made configurations by their name in the chosen language; the stored name is what is loaded and pinned.
+    val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         val hint = if (quick.isEmpty()) null else stringResource(R.string.quick_hint)
@@ -396,7 +401,8 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
             }.clickable(onClickLabel = hint) {
                 if (quick.isEmpty()) onSetups() else open = true
             }.padding(horizontal = 6.dp, vertical = 6.dp).testTag("setups-open"), verticalAlignment = Alignment.CenterVertically) {
-            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) } ?: stringResource(R.string.setups),
+            Text(setups.framingInUse ?: setups.configInUse?.takeIf { setups.configs.containsKey(it) }?.let { setups.shownName(it, label) }
+                    ?: stringResource(R.string.setups),
                 color = th.text, fontSize = 13.sp, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (changed) Box(Modifier.padding(start = 4.dp).size(8.dp).background(th.warning, CircleShape).testTag("setups-dot"))
@@ -412,7 +418,7 @@ private fun SettingsButton(c: CameraController, s: CameraSettings, onSetups: () 
                 }
                 // Hold an item: pin or unpin it (five at most, as the Settings screen's pins).
                 val pinned = item.name in setups.pinned
-                DropdownMenuItem(text = { Text("$mark  ${item.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                DropdownMenuItem(text = { Text("$mark  ${setups.shownName(item.name, label)}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     modifier = Modifier.pressAndHold(stringResource(if (pinned) R.string.hold_action_unpin else R.string.hold_action_pin)) {
                         c.togglePin(item.name, "screen")
                     }.testTag("quick-$i"),
@@ -1004,7 +1010,7 @@ private fun RepeatCard(s: CameraSettings, c: CameraController, onClose: () -> Un
                 change("stopAfterPhotos", on) { it.copy(repeatShots = if (on) 30 else 0, repeatMinutes = if (!on && it.repeatMinutes == 0) 10 else it.repeatMinutes) }
             }
         }
-        if (s.repeatShots > 0) Stepper(stringResource(R.string.photos_count, s.repeatShots), "shots",
+        if (s.repeatShots > 0) Stepper(pluralStringResource(R.plurals.photos_count, s.repeatShots, s.repeatShots), "shots",
             onMinus = { val v = RepeatPlan.countStep(s.repeatShots, up = false); change("shots", v) { it.copy(repeatShots = v) } },
             onPlus = { val v = RepeatPlan.countStep(s.repeatShots, up = true); change("shots", v) { it.copy(repeatShots = v) } })
         Row(verticalAlignment = Alignment.CenterVertically) {

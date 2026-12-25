@@ -8,26 +8,26 @@
 -->
 <resources>
     <string-array name="release_0_3_0">
-        <item>Fotky a videa dostávají názvy, podle kterých je rozeznáte, např. justScope_2026-12-25_0922_Single_001. Název relace drží jedno focení pohromadě: je v každém názvu, v každém popisku a má vlastní album. Album justScope v prohlížení ukazuje všechna alba.</item>
-        <item>Odeslání diagnostiky se nejdřív zeptá, co se stalo (nepovinné), a pošle vaši poznámku se záznamem.</item>
-        <item>O aplikaci ukazuje tuto historii verzí a přesnou revizi sestavení.</item>
-        <item>Úspora energie v terénu (nabídka ⋯): původní živý obraz bez jasného náhledu. Když je připojené ovládání z počítače, navíc ztmaví displej telefonu a posílá živý obraz pomaleji. Může se zapnout sama při zvolené úrovni baterie, když telefon není na nabíječce. Fotky a videa si nastavení ponechají.</item>
-        <item>Přizpůsobit okuláru přiblíží na kulatý obraz okuláru; měření a varování expozice berou jen obraz uvnitř kruhu.</item>
+        <item>Fotky a videa dostávají názvy, podle kterých je rozeznáte, např. justScope_2026-12-25_0922_Single_001. Název relace drží jedno focení pohromadě: je v každém názvu, v každém popisku a má vlastní album. Album justScope v Kontrole ukazuje všechna alba.</item>
+        <item>Odeslat diagnostiku se nejdřív zeptá, co se stalo (nepovinné), a pošle vaši poznámku spolu se záznamem.</item>
+        <item>O aplikaci zobrazuje tuto historii verzí a přesnou revizi sestavení.</item>
+        <item>Úspora energie v terénu (nabídka ⋯): původní živý obraz bez Jasného náhledu. Když je připojené ovládání z počítače, navíc ztmaví displej telefonu a posílá živý obraz pomaleji. Může se zapnout sama při zvolené úrovni baterie, když telefon není na nabíječce. Fotky a videa si nastavení ponechají.</item>
+        <item>Přizpůsobit okuláru přiblíží kulatý obraz okuláru; měření a upozornění na expozici berou jen obraz uvnitř okraje okuláru.</item>
         <item>Jedna volba jazyka pro vše (⋯ → Jazyk): aplikace, stránka na počítači i návod.</item>
-        <item>Prodleva od stisku spouště k fotce se měří u každé fotky a režim Jeden používá nulovou prodlevu závěrky, pokud ji fotoaparát má.</item>
+        <item>Prodleva od stisku spouště k fotce se měří u každé fotky a režim Jeden používá nulovou prodlevu závěrky, pokud ji kamera má.</item>
     </string-array>
     <string-array name="release_0_2_1">
         <item>Ovládání z počítače funguje i bez Wi-Fi: přes hotspot telefonu, kabel USB nebo sdílení připojení přes Bluetooth.</item>
         <item>Stránka na počítači odkazuje na návod.</item>
     </string-array>
     <string-array name="release_0_2_0">
-        <item>První testovací verze s ovládáním z počítače: prohlížeč ve stejné síti vidí živý obraz a ovládá fotoaparát.</item>
-        <item>Prohlížení: procházení, označení, porovnání a úpravy fotek z náhledu poslední fotky.</item>
-        <item>Noční obloha: režim Lucky pro Měsíc a planety, dlouhé skládání, tmavé snímky a stopy hvězd.</item>
-        <item>Úpravy obrazu i ve videu, jasný náhled, tlačítka přiblížení, ochrana hran a pomocník ostření dalekohledu.</item>
+        <item>První testovací verze s ovládáním z počítače: prohlížeč ve stejné síti vidí živý obraz a ovládá kameru.</item>
+        <item>Kontrola: procházení, označování, porovnávání a úpravy fotek z náhledu poslední fotky.</item>
+        <item>Noční obloha: režim Lucky pro Měsíc a planety, dlouhé skládání, temné snímky a stopy hvězd.</item>
+        <item>Úpravy obrazu i ve videu, Jasný náhled, tlačítka zoomu, ochrana hran a asistent ostření dalekohledu.</item>
     </string-array>
     <string-array name="release_0_1_0">
         <item>První verze justScope pro Android: ruční ostření, expozice a vyvážení bílé na jednom objektivu, s režimy Jeden, Série, Skládání a Video.</item>
-        <item>RAW, Opakovat s časosběrem, spoušť pohybem, uložené záběry a konfigurace, poloha ve fotkách, angličtina a čeština.</item>
+        <item>RAW, Opakování s časosběrem, spoušť pohybem, uložené sestavy a konfigurace, poloha ve fotkách, angličtina a čeština.</item>
     </string-array>
 </resources>

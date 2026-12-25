@@ -31,9 +31,12 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
                 opens in its own full-height side panel with Close (#moreSide), never squeezed below the controls
                 (checked by android/tools/remote_morecard_check.py)
+  Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+                ready-made configurations shown by their name in the page's language (T.readyMade, setups.readyMade),
+                configurations listed in the order of their shown names; the stored name is still what is sent
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes):
                 the page follows the camera phone's theme (Design/Themes.md): state.theme's role colours become the CSS
-                variables below (applyTheme), with its text size and weight; Settings → Theme chooses one on the phone
+                variables below (applyTheme), with its text size and weight; More… → Theme chooses one on the phone
 -->
 <html lang="en">
 <head>
@@ -501,67 +504,69 @@ const T = {
     powerSaver: "Field power saver", powerAuto: "Auto power saver at",
     powerNote: "Field power saver: Original live picture without Bright view; while this page is connected the phone's screen goes dark and this picture gets fewer frames. Photos and videos keep their settings. Auto: switches on by itself at that battery level while the phone is unplugged.",
     framings: "Framings", configurations: "Configurations", noneSaved: "None saved on the phone.", inUse: "in use",
+    readyMade: { action: "Action", moon: "Moon", planets: "Planets", stars: "Stars", nightScene: "Night scene" },
     changedSince: "Changed since it was loaded.", setupsNote: "Click a framing to use it (it loads its configuration), or a configuration to load it.",
     quickChoice: "Quick choice", quickNote: "The phone's Settings button offers these five: pinned ones first (📌, pinned in Settings on the phone), then the most recently used.",
   },
   cs: {
     pairTitle: "Ovládání justScope", pairIntro: "Zadejte šestimístný kód zobrazený v telefonu (⋯ → Ovládání z počítače).",
-    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti: stejná Wi-Fi, hotspot telefonu, nebo sdílení připojení přes USB či Bluetooth. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá do internetu.",
-    wrongCode: n => `Chybný kód. Zbývá ${n} ${n === 1 ? "pokus" : n < 5 ? "pokusy" : "pokusů"} do pauzy.`, locked: s => `Příliš mnoho chybných kódů. Zkuste to znovu za ${s} s.`,
+    connect: "Připojit", pairNote: "Počítač i telefon musí být ve stejné síti: stejná Wi-Fi, hotspot telefonu nebo sdílení připojení přes USB či Bluetooth. Stránka používá prosté http ve vaší vlastní síti; nic se neposílá na internet.",
+    wrongCode: n => `Chybný kód. ${n === 1 ? "Zbývá 1 pokus" : n >= 2 && n <= 4 ? `Zbývají ${n} pokusy` : `Zbývá ${n} pokusů`} do pauzy.`, locked: s => `Příliš mnoho chybných kódů. Zkuste to znovu za ${s} s.`,
     busy: n => `Telefon je připojen k jinému počítači (${n}). Nejdřív ho v telefonu odpojte.`,
-    disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka fotoaparátu otevřená?",
-    grid: "Mřížka", loupe: "Lupa 4×", disconnect: "Odpojit", waitingPicture: "Čekám na obraz…",
+    disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka kamery otevřená?",
+    grid: "Mřížka", loupe: "Lupa 4×", disconnect: "Odpojit", waitingPicture: "Čeká se na obraz…",
     unlock: "Odemknout", timer: "Časovač", lastPhoto: "Poslední fotka", open: "Otevřít", download: "Stáhnout", zoom: "Zoom", focus: "Ostření",
-    afCentre: "AF střed", allAuto: "Vše auto", distance: "Vzdálenost", tapNote: "Klepnutím do obrazu zaostříte a změříte expozici v tom místě (i v lupě). S lupou: tažením ji posunete, dvojklikem vrátíte na střed.",
+    afCentre: "AF střed", allAuto: "Vše auto", distance: "Vzdálenost", tapNote: "Kliknutím do obrazu zaostříte a změříte expozici v tom místě (i v lupě). S lupou: tažením ji posunete, dvojitým kliknutím ji vrátíte na střed.",
     exposure: "Expozice", lockAe: "Zamknout AE", unlockAe: "Odemknout AE", whiteBalance: "Vyvážení bílé", auto: "Auto", lock: "Zamknout",
-    repeat: "Opakovat", every: "Každých", stopShots: "Zastavit po", stopTime: "Zastavit po době", stopBattery: "Zastavit při baterii",
-    timelapse: "Časosběrné video", trails: "Stopy hvězd", repeatStart: "Spustit opakování", repeatStop: "Zastavit opakování",
+    repeat: "Opakovat", every: "Interval", stopShots: "Zastavit po", stopTime: "Zastavit po čase", stopBattery: "Zastavit při stavu baterie",
+    timelapse: "Časosběrné video", trails: "Stopy hvězd", repeatStart: "Spustit Opakování", repeatStop: "Zastavit Opakování",
     trigger: "Spoušť pohybem", armed: "Aktivní", keys: "Klávesnice: mezerník = spoušť.", close: "Zavřít", whole: "Celá fotka", full100: "100 %",
-    off: "Vyp.", steady: "✋ Klid", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} fotek`,
+    off: "Vyp.", steady: "✋ Klid", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} ${n === 1 ? "fotka" : n >= 2 && n <= 4 ? "fotky" : "fotek"}`,
     modes: { SINGLE: "Jeden", BURST: "Série", STACK: "Skládání", VIDEO: "Video", LUCKY: "Lucky" },
     sens: { OFF: "Vyp.", LOW: "Nízký", MED: "Stř.", HIGH: "Vysoký" },
     timerOff: "Časovač vyp.", timerN: n => `Časovač ${n} s`, timerSteady: "✋ Klid: čeká, až se dalekohled ustálí",
     battery: n => `Baterie ${n} %`, hot: "Telefon je horký", tooHot: "Telefon je příliš horký", storageLow: "Málo místa", storageFull: "Úložiště téměř plné",
-    rec: "REC", armedBadge: "AKTIVNÍ", pausedBadge: "POZASTAVENO", waitingSteady: "Čekám na klid", saving: n => `Ukládám ${n}`,
+    rec: "REC", armedBadge: "AKTIVNÍ", pausedBadge: "PAUZA", waitingSteady: "Čeká se na klid", saving: n => `Ukládání: ${n}`,
     repeatLine: (t, n, nx, b) => n > 0 ? `Opakování ${t} z ${n} · další ${nx} · ${b}` : `Opakování ${t} · další ${nx} · ${b}`,
-    focusLocked: "ostření zamčeno", noCamera: "Fotoaparát v telefonu není otevřený.",
+    focusLocked: "ostření zamčeno", noCamera: "Kamera v telefonu není otevřená.",
     fitEyepiece: "Přizpůsobit okuláru", fitEyepieceZoom: z => `Přizpůsobit okuláru (${z}×)`,
     ringSide: { RIGHT: "Černý okraj vlevo: otočte telefon trochu proti směru hodinových ručiček", LEFT: "Černý okraj vpravo: otočte telefon trochu po směru hodinových ručiček",
       LOW: "Černý okraj nahoře: posuňte telefon v adaptéru", HIGH: "Černý okraj dole: posuňte telefon v adaptéru" },
-    errors: { NOT_AVAILABLE: "Fotoaparát tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
-      BUSY: "Fotoaparát je zaneprázdněný.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Fotoaparát v telefonu není otevřený.",
+    errors: { NOT_AVAILABLE: "Kamera tohoto telefonu toto ovládání nemá.", NOT_IN_VIDEO: "Opakování není v režimu Video k dispozici.",
+      BUSY: "Kamera je zaneprázdněná.", TRIGGER_OFF: "Nejdřív zvolte citlivost spouště.", NO_CAMERA: "Kamera v telefonu není otevřená.",
       TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
-      NOT_FOUND: "Telefon už tento název nemá. Seznam je aktualizovaný.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá.",
+      NOT_FOUND: "Telefon už tento název nemá. Seznam byl aktualizován.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá.",
       NO_PHOTO: "Od zapnutí ovládání nebyla pořízena žádná fotka.", NOT_LAST_PHOTO: "Odsud lze měnit jen poslední fotku." },
-    holdHint: "Tip: klepněte pravým tlačítkem (nebo podržte prst) na obraz, kartu, posuvník, 1×, poslední fotku nebo položku rychlé volby – stejně jako podržení v telefonu.",
-    holdTips: { picture: "Pravé tlačítko nebo podržení: zamknout tady ostření a expozici", tab: "Pravé tlačítko nebo podržení: kartu vrátit na automatiku",
+    holdHint: "Tip: kliknutím pravým tlačítkem (nebo podržením prstu) na obraz, kartu, posuvník, 1×, poslední fotku nebo položku rychlé volby vyvoláte příslušnou zkratku, stejně jako podržením v telefonu.",
+    holdTips: { picture: "Pravé tlačítko nebo podržení: zamknout zde ostření a expozici", tab: "Pravé tlačítko nebo podržení: vrátit kartu na automatiku",
       slider: "Pravé tlačítko nebo podržení: zpět na výchozí hodnotu", zoom1: "Pravé tlačítko nebo podržení: přizpůsobit okuláru",
       more: "Pravé tlačítko nebo podržení: zapnout nebo vypnout noční režim", setups: "Pravé tlačítko nebo podržení: celý seznam Nastavení",
       quick: "Pravé tlačítko nebo podržení: připnout nebo odepnout", thumb: "Pravé tlačítko nebo podržení: smazat, označit, odmítnout nebo stáhnout" },
     menuDelete: "Smazat…", menuFlag: "Označit / zrušit", menuReject: "Odmítnout / ponechat", menuShare: "Stáhnout",
     photoN: n => `Fotka ${n} (poslední)`,
     deleteConfirm: n => `Přesunout fotku ${n} v telefonu do koše? Telefon se ještě jednou zeptá na svém displeji a fotku lze z koše galerie vrátit po dobu 30 dní.`,
-    deleteAsked: "Potvrďte v telefonu: otázku na koš ukazuje na svém displeji.",
+    deleteAsked: "Potvrďte to v telefonu: dotaz na přesun do koše je na jeho displeji.",
     connected: "Připojeno k telefonu", notConnected: "Bez spojení s telefonem",
-    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Snímání", more: "Více…", setups: "Nastavení" },
+    tabNames: { focus: "Ostření", exposure: "Expozice", colour: "Barva", zoom: "Zoom", shoot: "Focení", more: "Více…", setups: "Nastavení" },
     peaking: "Peaking", tap: "Klepnutí", taps: { FOCUS_EXPOSURE: "Ostření + expoz.", FOCUS: "Ostření", EXPOSURE: "Expoz." },
     manual: "Ručně", slowest: "Nejdelší", any: "Libovolná", shutterTime: "Závěrka",
     expNow: (sh, iso) => `Nyní ${sh} · ISO ${iso}`, noManualExposure: "Tato kamera neumí nastavit expozici ručně.",
     temp: "Tepl.", tint: "Odstín", measured: k => `Změřeno ${k} K`, noManualWb: "Tato kamera neumí nastavit vyvážení bílé ručně.",
-    picture: "Obraz", haze: "Opar", low: "Nízký", high: "Vysoký", view: "Náhled", enhanced: "Vylepšený", original: "Původní",
+    picture: "Obraz", haze: "Opar", low: "Nízký", high: "Vysoký", view: "Živý obraz", enhanced: "Vylepšený", original: "Původní",
     detail: "Detaily", edge: "Ochrana hran", contrast: "Kontrast", shadows: "Stíny", highlights: "Světla",
     pictureNote: "Fotky tyto úpravy dostanou vždy. Vylepšený je ukazuje i v živém obraze (i zde).",
-    fps: "sn./s", custom: v => `Vlastní (${v})`, repeatNote: "Vyberte předvolbu nebo zadejte hodnotu (každých 1–3600 s, až 9999 fotek, až 1440 min). Jeden limit zůstane vždy zapnutý.",
+    fps: "fps", custom: v => `Vlastní (${v})`, repeatNote: "Vyberte předvolbu nebo zadejte hodnotu (interval 1–3600 s, nejvýše 9999 fotek, nejvýše 1440 min). Jeden limit zůstane vždy zapnutý.",
     badNumber: (lo, hi) => `Zadejte celé číslo od ${lo} do ${hi}.`,
-    shootMore: "Snímání · Více…", target: "Cíl Lucky", lucky: { MOON: "Měsíc", PLANET: "Planeta" }, stackFrames: "Snímky skládání",
-    burstTaken: "Série pořídí", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
+    shootMore: "Focení · Více…", target: "Cíl Lucky", lucky: { MOON: "Měsíc", PLANET: "Planeta" }, stackFrames: "Snímky skládání",
+    burstTaken: "Snímky v sérii", burstKeep: "Ponechat", keepAll: "Vše", raw: "I RAW (DNG)", rawUnavailable: "Tato kamera nenabízí RAW.",
     stabilize: "Stabilizovat video", fastShutter: "Rychlá závěrka", highSpeed: "Rychlá série", preCapture: "Předzáznam",
-    screen: "Displej", exposureWarnings: "Varování expozice", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
+    screen: "Displej", exposureWarnings: "Upozornění na expozici", nightMode: "Noční motiv (červený)", theme: "Motiv", screenOff: "Vypnout displej",
     brightView: "Jasný náhled", brightNote: "Jasný náhled a noční režim mění jen displej telefonu, nikdy fotky.",
-    powerSaver: "Úspora energie v terénu", powerAuto: "Automatická úspora energie od",
-    powerNote: "Úspora energie v terénu: původní živý obraz bez jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
-    framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu nic uloženého.", inUse: "používá se",
-    changedSince: "Od načtení změněno.", setupsNote: "Klepnutím na sestavu ji použijete (načte svou konfiguraci), klepnutím na konfiguraci ji načtete.",
+    powerSaver: "Úspora energie v terénu", powerAuto: "Automatická úspora energie při",
+    powerNote: "Úspora energie v terénu: původní živý obraz bez Jasného náhledu; dokud je tato stránka připojená, displej telefonu ztmavne a tento obraz dostává méně snímků. Fotky a videa si nastavení ponechají. Automaticky: zapne se sama při této úrovni baterie, když telefon není na nabíječce.",
+    framings: "Sestavy", configurations: "Konfigurace", noneSaved: "V telefonu není nic uloženo.", inUse: "používá se",
+    readyMade: { action: "Akce", moon: "Měsíc", planets: "Planety", stars: "Hvězdy", nightScene: "Noční scéna" },
+    changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
     quickChoice: "Rychlá volba", quickNote: "Tlačítko Nastavení v telefonu nabízí těchto pět: nejdřív připnuté (📌, připínají se v Nastavení v telefonu), pak naposledy použité.",
   },
 };
@@ -1329,12 +1334,15 @@ function renderSetups(su) {
   const key = lang + JSON.stringify(su);
   if (key === setupsKey) return;
   setupsKey = key;
-  const list = (id, names, inUse, send) => {
+  // Ready-made configurations (su.readyMade: stored name → id) in this page's language; the stored name is what is sent.
+  const ready = su.readyMade || {};
+  const shown = n => (ready[n] && t().readyMade[ready[n]]) || n;
+  const list = (id, names, inUse, send, label = n => n) => {
     const e = $(id); e.textContent = "";
     if (!names.length) { e.appendChild(span(t().noneSaved, "note")); return; }
     names.forEach(n => {
       const b = document.createElement("button");
-      b.textContent = n === inUse ? n + "  ·  " + t().inUse : n;
+      b.textContent = n === inUse ? label(n) + "  ·  " + t().inUse : label(n);
       b.title = n;
       b.classList.toggle("on", n === inUse);
       b.addEventListener("click", () => send(n));
@@ -1342,10 +1350,11 @@ function renderSetups(su) {
     });
   };
   // The phone's quick choice (pinned first, then recent); older phones send none.
-  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }));
+  list("quickList", su.quick || [], su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
   (su.pinned || []).forEach(n => { $("quickList").querySelectorAll("button").forEach(b => { if (b.title === n) b.textContent = "📌 " + b.textContent; }); });
   list("framingList", su.framings, su.framingInUse, n => cmd({ cmd: "framing", name: n }));
-  list("configList", su.configs, su.configInUse, n => cmd({ cmd: "config", name: n }));
+  const byShown = [...su.configs].sort((a, b) => shown(a).localeCompare(shown(b), lang, { sensitivity: "accent" }));
+  list("configList", byShown, su.configInUse, n => cmd({ cmd: "config", name: n }), shown);
   $("setupNote").textContent = (su.configInUse && su.changed ? t().changedSince + " " : "") + t().setupsNote;
 }
 
@@ -1404,7 +1413,7 @@ Object.assign(T.cs, {
   phNoFsApi: "Tento prohlížeč neumí ukládat do složky; použijte Stáhnout (Edge nebo Chrome to umí).",
   phFolder: n => `Složka: ${n}`, phSavedPc: n => `Uloženo do počítače: ${n}`, phOnPc: "v počítači",
   phFiltered: (x, y) => `Filtr: ${x} z ${y}`, phShowing: (x, y) => `Zobrazeno ${x} z ${y}`,
-  phIndexing: (d, n) => `Načítám údaje fotek: ${d} z ${n}…`,
+  phIndexing: (d, n) => `Načítají se údaje fotek: ${d} z ${n}…`,
   phSelected: n => `Vybráno: ${n}`, phSelectedHidden: (n, m) => `Vybráno: ${n}, z toho filtr skrývá ${m}`,
   phConfirmPhone: n => `Přesunout fotky v telefonu do jeho koše (počet: ${n})? Telefon se zeptá ještě jednou: tam klepněte na Povolit. V koši telefonu zůstanou asi 30 dní.`,
   phConfirmPc: n => `Smazat kopie v tomto počítači (počet: ${n})? Smažou se jen kopie v počítači; fotky v telefonu zůstanou.`,
@@ -1414,10 +1423,10 @@ Object.assign(T.cs, {
   phF: { search: "Hledat", searchHint: "Název, relace, sestava, dalekohled, poznámky…", date: "Datum", today: "Dnes", week: "Tento týden",
     month: "Tento měsíc", custom: "Od – do", kind: "Druh", marked: "Značky", flagged: "Označené", rejected: "Odmítnuté",
     unmarked: "Bez značky", setup: "Nastavení", session: "Relace", framing: "Sestava", config: "Konfigurace", exposure: "Expozice",
-    shutter: "Čas závěrky", iso: "ISO", zoom: "Zoom", location: "Poloha", withLoc: "S polohou", withoutLoc: "Bez polohy",
+    shutter: "Závěrka", iso: "ISO", zoom: "Zoom", location: "Poloha", withLoc: "S polohou", withoutLoc: "Bez polohy",
     near1: "Poblíž telefonu, do 1 km", near10: "Poblíž telefonu, do 10 km", hereUnknown: "Poloha telefonu teď není známá, takže Poblíž nic nenajde.",
     direction: "Směr", compass: { N: "S", NE: "SV", E: "V", SE: "JV", S: "J", SW: "JZ", W: "Z", NW: "SZ" },
-    up: "Nahoru", level: "Vodorovně", down: "Dolů", aim: (s, p) => `Fotky se směrem dalekohledu (zkalibrováno): ${s}. Se směrem fotoaparátu telefonu: ${p}.`,
+    up: "Nahoru", level: "Vodorovně", down: "Dolů", aim: (s, p) => `Fotky se směrem dalekohledu (zkalibrováno): ${s}. Se směrem kamery telefonu: ${p}.`,
     other: "Další", edited: "Upravené", hasRaw: "S RAW", sort: "Řazení", newest: "Od nejnovějších", oldest: "Od nejstarších",
     where: "Kde", onPhone: "V telefonu", onPc: "V tomto počítači", noneYet: "Tohle zde zatím žádná fotka nemá.",
     kinds: { Single: "Jeden", Burst: "Série", Stack: "Skládání", Lucky: "Lucky", StarTrails: "Stopy hvězd", Video: "Video", Timelapse: "Časosběr" } },
