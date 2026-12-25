@@ -3,7 +3,8 @@
 //              app's foreground/background changes to the camera, and turns the volume buttons into the
 //              shutter (as on the iPhone), so the phone on the scope need not be touched. A Bluetooth shutter
 //              clicker's Android button (Camera, Enter, D-pad centre, Play/pause, …; ShutterKeys) is a shutter press
-//              too, on the camera screen with nothing open over it. Back is handled only through Compose BackHandler
+//              too, on the camera screen with nothing open over it; there a 1-pixel view holds focus so Android does
+//              not spend the first Enter / D-pad centre after a tap on leaving touch mode (holdKeyFocus). Back is handled only through Compose BackHandler
 //              (predictive back, on by default when targeting Android 16): KEYCODE_BACK is never used here.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
@@ -14,6 +15,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -56,7 +59,11 @@ class MainActivity : ComponentActivity() {
             // The app's own colour scheme: dialogs, text buttons and switches readable on black (operator 2026-12-25).
             androidx.compose.material3.MaterialTheme(colorScheme = JustScopeColors.scheme) {
                 if (hasPermission.value) {
-                    CameraScreen(controller, onKeyShutterAllowed = { keyShutterAllowed = it })
+                    CameraScreen(controller, onKeyShutterAllowed = { allowed ->
+                        val was = keyShutterAllowed
+                        keyShutterAllowed = allowed
+                        if (allowed && !was) window.decorView.post { if (keyShutterAllowed) holdKeyFocus("camera_screen") }
+                    })
                 } else {
                     Box(Modifier.fillMaxSize().background(Color.Black).clickable { requestCamera.launch(Manifest.permission.CAMERA) },
                         contentAlignment = Alignment.Center) {
@@ -66,7 +73,45 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        keyFocusHolder = View(this).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            defaultFocusHighlightEnabled = false
+        }.also { addContentView(it, ViewGroup.LayoutParams(1, 1)) }
     }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && keyShutterAllowed) holdKeyFocus("window_focus")
+    }
+
+    /**
+     * Gives View focus to [keyFocusHolder] while the camera screen is shown with nothing open over it. Without a
+     * focused view, Android spends the first Enter, D-pad centre or Space after a tap on leaving touch mode and the
+     * activity never sees it (ShutterKeys.leavesTouchMode), so a clicker's first press did nothing. With a plain view
+     * focused, Android leaves touch mode without consuming the key. (The Compose root refuses focus in touch mode when
+     * nothing in it is focusable, so it cannot be the holder.) Never called with a sheet open, so a Setups name being
+     * typed keeps its focus.
+     */
+    private fun holdKeyFocus(why: String) {
+        val holder = keyFocusHolder
+        if (holder == null) {
+            DiagnosticsLog.error("shutter.key_focus_failed", mapOf("code" to "SHUTTER_KEY_FOCUS_NO_VIEW",
+                "why" to why, "keys" to ShutterKeys.clickerKeysNeedingFocus()))
+            return
+        }
+        if (holder.isFocused) return
+        if (holder.requestFocus()) {
+            DiagnosticsLog.info("shutter.key_focus", mapOf("why" to why))
+        } else {
+            DiagnosticsLog.error("shutter.key_focus_failed", mapOf("code" to "SHUTTER_KEY_FOCUS_REFUSED",
+                "why" to why, "keys" to ShutterKeys.clickerKeysNeedingFocus()))
+        }
+    }
+
+    /** An invisible 1-pixel view that only holds focus for the clicker keys (see [holdKeyFocus]). */
+    private var keyFocusHolder: View? = null
 
     override fun onResume() {
         super.onResume()

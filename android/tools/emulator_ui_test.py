@@ -1334,9 +1334,25 @@ def clicker_and_back_checks(d):
     s = d.last_seq(); d.shell("input keyevent KEYCODE_ENTER"); time.sleep(1.5)
     took = d.wait_event("shutter", 1, lambda x: x.get("source", "").startswith("key:"), s)
     d.check("clicker key with Setups open takes no photo", not took and d.wait_event("shutter.key_ignored", 3, after_seq=s))
+    # Typing a name still works with the clicker's keys: Space and Enter go to the text field (MainActivity's focus
+    # holder for the clicker keys must not take focus from it). Not saved: Back hides the keyboard, Back closes it.
+    d.tap("config-new"); time.sleep(0.6); d.tap("name-field")
+    s = d.last_seq()
+    d.shell("input text Clk"); d.shell("input keyevent KEYCODE_SPACE"); d.shell("input text Two"); time.sleep(0.6)
+    took = d.wait_event("shutter", 1, lambda x: x.get("source", "").startswith("key:"), s)
+    d.check("Space types into a Settings name (no photo)", d.has_text("Clk Two") and not took)
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
+    if d.find("name-field"):
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
     # Back closes Setups (it has no Done-only exit any more), About and full screen; the camera stays.
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
     d.check("Back closes Setups", not d.find("setups") and d.find("shutter"))
+    # After a text field had focus, the first Enter after a tap takes a photo again.
+    d.tap("tab-Shoot"); time.sleep(0.3)
+    s = d.last_seq(); d.shell("input keyevent KEYCODE_ENTER")
+    d.check("clicker enter takes a photo after Settings closed",
+            d.wait_event("shutter", 5, lambda x: x.get("source") == "key:enter", s) and d.wait_event("photo.saved", 20, after_seq=s))
+    time.sleep(1.0)
     d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
     d.check("Back closes About", not d.find("about") and d.find("shutter"))
@@ -1975,13 +1991,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
-    p.add_argument("--only", choices=["more-card"], help="run only these checks (on the app as installed)")
+    p.add_argument("--only", choices=["more-card", "clicker"], help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)
     try:
-        if a.only == "more-card":
+        if a.only in ("more-card", "clicker"):
             d.check("camera starts", d.launch(clear=False))
-            more_card_size_checks(d)
+            more_card_size_checks(d) if a.only == "more-card" else clicker_and_back_checks(d)
             errors = [e for e in d.events() if e.get("level") == "ERROR"]
             d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
         else:
