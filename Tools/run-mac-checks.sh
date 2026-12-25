@@ -37,6 +37,7 @@ CHECKS=(
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift|"
   "ReadyMade/ReadyMadeCheck|$D/ReadyMadeConfigurations.swift|"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
+  "WhiteBalance/WhiteBalanceGainCheck|$D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "StabilizeMeasurements/CaptureGeoCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/geocheck-out"

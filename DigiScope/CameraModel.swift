@@ -805,7 +805,7 @@ final class CameraModel: NSObject, ObservableObject {
                 DispatchQueue.main.async { completion("no camera", nil) }
                 return
             }
-            let tt = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
+            let tt = CameraModel.safeTemperatureAndTint(d, d.deviceWhiteBalanceGains, at: "camera readback")
             let wb: String
             switch d.whiteBalanceMode {
             case .locked: wb = "locked"
@@ -981,11 +981,9 @@ final class CameraModel: NSObject, ObservableObject {
             whiteBalance = .locked
             withDevice { d in
                 guard d.isWhiteBalanceModeSupported(.locked) else { return }
-                let m = d.maxWhiteBalanceGain
-                let gains = AVCaptureDevice.WhiteBalanceGains(redGain: max(1, min(m, g[0])),
-                                                              greenGain: max(1, min(m, g[1])),
-                                                              blueGain: max(1, min(m, g[2])))
-                d.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+                let c = WhiteBalanceGainLimits.clamp(red: g[0], green: g[1], blue: g[2], maxGain: d.maxWhiteBalanceGain)
+                d.setWhiteBalanceModeLocked(with: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue),
+                                            completionHandler: nil)
             }
         } else if s.whiteBalance != .auto {
             setWhiteBalance(temperature: s.temperature, tint: s.tint)
@@ -1413,7 +1411,7 @@ final class CameraModel: NSObject, ObservableObject {
             },
             device.observe(\.deviceWhiteBalanceGains, options: [.new]) { dev, _ in
                 let g = dev.deviceWhiteBalanceGains
-                let tt = dev.temperatureAndTintValues(for: g)
+                let tt = CameraModel.safeTemperatureAndTint(dev, g, at: "live colour")
                 onMain {
                     $0.whiteBalanceGains = [g.redGain, g.greenGain, g.blueGain]
                     guard $0.whiteBalance != .manual else { return }
@@ -1423,6 +1421,30 @@ final class CameraModel: NSObject, ObservableObject {
             },
         ]
     }
+
+    /// Temperature and tint for the camera's gains, never crashing: AVFoundation raises an uncatchable exception for any
+    /// gain outside 1 ... maxWhiteBalanceGain, and the camera's own live gains can be outside it (build 1.1.0 (8)
+    /// aborted ~4 s after every launch on an iPhone 13, iOS 27.2.1, 2026-12-25). The gains are limited first
+    /// (WhiteBalanceGainLimits); each limiting is logged as a warning with the values the camera gave, the first time
+    /// and then every 200th time, so a phone that does it on every frame does not flood the log.
+    nonisolated static func safeTemperatureAndTint(_ d: AVCaptureDevice, _ g: AVCaptureDevice.WhiteBalanceGains,
+                                                   at site: String) -> AVCaptureDevice.WhiteBalanceTemperatureAndTintValues {
+        let m = d.maxWhiteBalanceGain
+        let c = WhiteBalanceGainLimits.clamp(red: g.redGain, green: g.greenGain, blue: g.blueGain, maxGain: m)
+        if c.adjusted {
+            gainLimitLock.lock()
+            gainLimitCount += 1
+            let n = gainLimitCount
+            gainLimitLock.unlock()
+            if n == 1 || n % 200 == 0 {
+                CaptureDiagnostics.mark(String(format: "white balance: camera gave gains outside 1...%.3f (red %.4f green %.4f blue %.4f), limited before converting (%@, time %d)",
+                                               m, g.redGain, g.greenGain, g.blueGain, site, n), level: .warning)
+            }
+        }
+        return d.temperatureAndTintValues(for: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue))
+    }
+    private nonisolated(unsafe) static var gainLimitCount = 0
+    private static let gainLimitLock = NSLock()
 
     // MARK: - Focus
 
@@ -1895,12 +1917,11 @@ final class CameraModel: NSObject, ObservableObject {
         withDevice { d in
             guard d.isWhiteBalanceModeSupported(.locked) else { return }
             let values = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: t, tint: ti)
-            var gains = d.deviceWhiteBalanceGains(for: values)
-            let maxGain = d.maxWhiteBalanceGain
-            gains.redGain = max(1, min(maxGain, gains.redGain))
-            gains.greenGain = max(1, min(maxGain, gains.greenGain))
-            gains.blueGain = max(1, min(maxGain, gains.blueGain))
-            d.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+            let g = d.deviceWhiteBalanceGains(for: values)
+            let c = WhiteBalanceGainLimits.clamp(red: g.redGain, green: g.greenGain, blue: g.blueGain,
+                                                 maxGain: d.maxWhiteBalanceGain)
+            d.setWhiteBalanceModeLocked(with: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue),
+                                        completionHandler: nil)
         }
     }
 
