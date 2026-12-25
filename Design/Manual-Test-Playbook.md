@@ -686,6 +686,21 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   4. Open it in Review and tap **Info**.
   - Expect: a status line under the switch; Info shows the position and a map. The photo also carries the compass direction and the angle above the horizon. Off by default. Outside temperature is not recorded. (also automated: capture-location-simulators.sh, on simulators only)
 
+- [ ] **J9b. Calibrate the scope's aim** (camera phone on the scope; remote)
+  1. With the phone mounted on the scope and **Record location and direction** on, open Settings. Under the switch it says "Scope aim not calibrated: the phone camera's direction is recorded…".
+  2. Tap **Calibrate aim…**, choose **On a landmark**, enter the bearing of a distant landmark from a map (from true north) and its angle above the horizon (0 if it is about at your height).
+  3. Aim the scope at the landmark, hold it still, tap **Calibrate**.
+  - Expect: the message "Scope aim calibrated"; the line under the switch turns green and names the time, the landmark's bearing and the angle between the phone camera and the scope (about the eyepiece's angle on an angled eyepiece, e.g. 45°).
+  4. Turn the scope to another known landmark and take a photo.
+  - Expect: the photo records the scope's direction and angle (close to that landmark's), not the phone camera's (on an angled eyepiece the camera looks down; the old build wrote e.g. "aim 42.5° down"). The log line says "scope aim (calibrated, landmark) …".
+  5. Try again while moving the scope.
+  - Expect: "Not calibrated: the scope moved…", and the previous calibration stays.
+  6. Repeat with **Level**: aim the scope level, tap **Calibrate**.
+  - Expect: "(level, tilt only)"; photos record the scope's angle, the direction is the phone camera's.
+  7. Take the phone off the adapter and put it back (a quick movement).
+  - Expect: the line goes back to "not calibrated" (dropped because the phone was handled). **Clear aim calibration** does the same by hand.
+  8. From the remote: the same line, **Calibrate aim…** and **Clear** work on the camera phone.
+
 - [ ] **J10. Settings from the remote with an older camera phone** (remote)
   - Only with an older build on the camera phone.
   - Expect: "The camera phone runs an older version of justScope without saved settings…".

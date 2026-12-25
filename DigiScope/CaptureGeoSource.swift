@@ -10,6 +10,8 @@
 // Created: 2026-12-13
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): the fix is held in GeoPositionCache, tied to the permission
 //              in force: revoking access or switching to approximate clears it, late callbacks are refused (lead review 14:22)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): scope-aim
+//              calibration (calibrateAim, clear, restore, dropped when the phone is handled), port of Android's GeoSource
 //
 
 import CoreLocation
@@ -53,6 +55,13 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
         manager.distanceFilter = 5
         manager.activityType = .other
         manager.pausesLocationUpdatesAutomatically = false
+        // The phone handled (re-seated in the adapter): the scope's axis in the phone's frame is no longer known.
+        motion.onCalibrationDropped = { [weak self] rotation in
+            UserDefaults.standard.removeObject(forKey: AimCalibration.settingKey)
+            CaptureDiagnostics.mark(String(format: "aim calibration dropped: phone moved %.1f rad/s (over %.1f, re-seated?); the phone camera's aim is recorded until calibrated again",
+                                           rotation, MotionMonitor.reseatRotation), level: .warning)
+            self?.onChange?()
+        }
     }
 
     var isEnabled: Bool { lock.lock(); defer { lock.unlock() }; return enabledLocked }
@@ -128,6 +137,63 @@ final class CaptureGeoSource: NSObject, CLLocationManagerDelegate {
             return "Approximate location only: turn on Precise Location in Settings › justScope › Location."
         }
         return positions.hasFix ? "Recording location, direction and elevation." : "Waiting for a position fix…"
+    }
+
+    // MARK: - Scope aim calibration (port of Android's GeoSource.calibrateAim)
+
+    enum CalibrateResult: String { case ok, noReadings, moved, noCompass }
+
+    /// The calibration in use, nil: the phone camera's aim is recorded.
+    var aimCalibration: AimCalibration? { motion.aimCalibration }
+
+    /// Restores the saved calibration at launch (main). It is kept until cleared, recalibrated or dropped when the
+    /// phone is handled.
+    func restoreAimCalibration() {
+        guard let c = AimCalibration.from(json: UserDefaults.standard.string(forKey: AimCalibration.settingKey)) else { return }
+        motion.aimCalibration = c
+        CaptureDiagnostics.mark(String(format: "aim calibration restored: %@, phone camera to scope %.1f°, made %@", c.method, c.offsetDeg,
+                                       ISO8601DateFormatter().string(from: c.time)))
+    }
+
+    /// Calibrates the scope's aim from the last second of readings (main): the scope held on a landmark at
+    /// `bearingTrueDeg` (from a map, true north) and `elevationDeg` above the horizon, or level when `bearingTrueDeg`
+    /// is nil (tilt only). With location access the attitude is true-north referenced and the bearing is used as it
+    /// is; without it the attitude is magnetic and the bearing is taken as magnetic, which is recorded (Android: the
+    /// same without a position). A landmark needs a compass-referenced attitude ("Record location and direction" on).
+    func calibrateAim(bearingTrueDeg: Double?, elevationDeg: Double) -> CalibrateResult {
+        let reference = motion.currentReference
+        if bearingTrueDeg != nil && reference == .none {
+            CaptureDiagnostics.mark("aim calibration failed: no compass direction (Record location and direction is off or the phone has no compass)", level: .warning)
+            return .noCompass
+        }
+        let samples = motion.recentMatrices()
+        guard !samples.isEmpty else {
+            CaptureDiagnostics.mark("aim calibration failed: no orientation readings (camera running: \(cameraRunning))", level: .warning)
+            return .noReadings
+        }
+        guard let v = ScopeAim.calibrate(samples, bearingDeg: bearingTrueDeg, elevationDeg: elevationDeg) else {
+            CaptureDiagnostics.mark("aim calibration failed: the scope moved during the second of readings (\(samples.count) samples)", level: .warning)
+            return .moved
+        }
+        let trueNorth = reference != .magneticNorth
+        let c = AimCalibration(x: v[0], y: v[1], z: v[2], time: Date(), method: bearingTrueDeg == nil ? "level" : "landmark",
+                               bearingDeg: bearingTrueDeg, elevationDeg: elevationDeg,
+                               offsetDeg: ScopeAim.angleBetween(v, ScopeAim.camera), trueNorth: trueNorth)
+        motion.aimCalibration = c
+        UserDefaults.standard.set(c.json, forKey: AimCalibration.settingKey)
+        CaptureDiagnostics.mark(String(format: "aim calibrated: %@%@, elevation %@°, phone camera to scope %.1f°, north reference %@, %d samples, attitude %@",
+                                       c.method, bearingTrueDeg.map { String(format: " at bearing %@°", SetupRecord.number($0)) } ?? "",
+                                       SetupRecord.number(elevationDeg), c.offsetDeg,
+                                       trueNorth ? "true" : "magnetic (no location access)", samples.count, String(describing: reference)))
+        return .ok
+    }
+
+    /// Clears the calibration (main): the phone camera's aim is recorded again. `why` goes to the log.
+    func clearAimCalibration(_ why: String) {
+        let had = motion.aimCalibration != nil
+        motion.aimCalibration = nil
+        UserDefaults.standard.removeObject(forKey: AimCalibration.settingKey)
+        CaptureDiagnostics.mark("aim calibration cleared (\(why))\(had ? "" : ", none was set"); the phone camera's aim is recorded")
     }
 
     /// The validated snapshot for a shot taken now (any queue), nil when the setting is off.

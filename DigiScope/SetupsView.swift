@@ -7,6 +7,8 @@
 //              remote: they show SetupsState and send SetupAction, so every action works from both.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
 // Created: 2026-12-10
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): Location
+//              section's scope-aim status, Calibrate aim… (AimCalibrationEditor) and Clear
 //
 
 import SwiftUI
@@ -313,6 +315,23 @@ struct SetupsSheet: View {
                         Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    // Scope aim (port of Android's, 2026-12-25): calibrated after each mounting, so photos record the
+                    // scope's direction and elevation, not the phone camera's (on an angled eyepiece they differ).
+                    if let calibrated = s.aimCalibrated {
+                        if let aim = s.aimStatus, !aim.isEmpty {
+                            // Already in the camera phone's language (CameraModel.aimStatusText).
+                            Text(verbatim: aim).font(.caption).foregroundStyle(calibrated ? .green : .orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        NavigationLink("Calibrate aim…") {
+                            AimCalibrationEditor(nightMode: nightMode) { bearing, elevation in
+                                send(.calibrateAim(bearingDeg: bearing, elevationDeg: elevation))
+                            }
+                        }
+                        if calibrated {
+                            Button("Clear aim calibration", role: .destructive) { send(.clearAimCalibration) }
+                        }
+                    }
                 } header: {
                     Text("Location")
                 } footer: {
@@ -553,4 +572,73 @@ struct FieldLabelsEditor: View {
 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// "Calibrate aim…" (port of Android's AimDialog, 2026-12-25): on a landmark (its bearing from a map, true north, and
+/// its angle above the horizon) or level (tilt only). The camera phone uses the second of readings before Calibrate,
+/// so the scope is held on the target meanwhile. Works the same from the remote.
+struct AimCalibrationEditor: View {
+    let nightMode: Bool
+    let calibrate: (Double?, Double) -> Void
+    private enum Method: Hashable { case landmark, level }
+    @State private var method = Method.landmark
+    @State private var bearing = ""
+    @State private var elevation = "0"
+    @Environment(\.dismiss) private var dismiss
+
+    private var bearingValue: Double? { ScopeAim.parseDegrees(bearing) }
+    private var elevationValue: Double? { ScopeAim.parseDegrees(elevation) }
+    private var valid: Bool {
+        guard let e = elevationValue, (-90...90).contains(e) else { return false }
+        if method == .level { return true }
+        guard let b = bearingValue else { return false }
+        return (0...360).contains(b)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("How", selection: $method) {
+                    Text("On a landmark").tag(Method.landmark)
+                    Text("Level").tag(Method.level)
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                if method == .landmark {
+                    Text("Aim the scope at a distant landmark and hold it still. Enter the landmark's compass bearing from a map (from true north) and its angle above the horizon (0 for a distant landmark at your height), then tap Calibrate.")
+                } else {
+                    Text("Aim the scope level and hold it still, then tap Calibrate. Only the tilt is calibrated: the compass direction stays the phone camera's.")
+                }
+            }
+            Section {
+                if method == .landmark {
+                    TextField("Bearing (°, from true north)", text: $bearing)
+                        .keyboardType(.decimalPad)
+                }
+                TextField("Angle above the horizon (°)", text: $elevation)
+                    .keyboardType(.numbersAndPunctuation)
+            } footer: {
+                if !valid {
+                    if method == .landmark {
+                        Text("Enter a bearing 0–360° and an angle from −90 to 90°.").foregroundStyle(.red)
+                    } else {
+                        Text("Enter an angle from −90 to 90°.").foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Calibrate scope aim")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Calibrate") {
+                    guard valid, let e = elevationValue else { return }
+                    calibrate(method == .landmark ? bearingValue : nil, e)
+                    dismiss()
+                }
+                .disabled(!valid)
+            }
+        }
+        .nightMode(nightMode)
+    }
 }

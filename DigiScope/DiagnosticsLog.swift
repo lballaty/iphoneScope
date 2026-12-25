@@ -18,6 +18,8 @@
 //              serial or per-install ID is logged; the per-launch session ID is the only identifier.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-logging, 2026-12-11-worker-logging-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): calibrateAim
+//              and clearAimCalibration in the command log text
 //
 
 import AVFoundation
@@ -543,6 +545,9 @@ extension SetupAction {
         case .setFieldLabels(let labels): return "setFieldLabels \(labels.map(q))"
         case .setRecordInPhotos(let on): return "setRecordInPhotos \(on)"
         case .setRecordLocation(let on): return "setRecordLocation \(on)"
+        case .calibrateAim(let bearing, let elevation):
+            return "calibrateAim \(bearing.map { "bearing \(SetupRecord.number($0))°" } ?? "level") elevation \(SetupRecord.number(elevation))°"
+        case .clearAimCalibration: return "clearAimCalibration"
         case .pinConfiguration(let name, let pinned): return "pinConfiguration \(q(name)) \(pinned)"
         }
     }

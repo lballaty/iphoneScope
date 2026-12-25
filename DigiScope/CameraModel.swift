@@ -342,8 +342,11 @@ final class CameraModel: NSObject, ObservableObject {
     private(set) lazy var captureGeo: CaptureGeoSource = {
         let source = CaptureGeoSource(motion: motionMonitor)
         source.onChange = { [weak self] in self?.refreshLocationStatus() }
+        source.restoreAimCalibration()
         return source
     }()
+    /// The scope-aim status line for the Setups sheet on both phones, in the camera phone's language (main).
+    @Published var aimStatus = ""
     /// "Record location and direction" (CaptureGeo): off unless the user turns it on; independent of
     /// "Record setup in photos". Saved on its own, not in configurations.
     @Published var recordLocation = UserDefaults.standard.object(forKey: CaptureGeo.settingKey) as? Bool ?? false

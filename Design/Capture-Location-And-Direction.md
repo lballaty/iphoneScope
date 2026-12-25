@@ -4,8 +4,8 @@
 **Description:** Assignment 2026-12-13-worker-d03fd7-02: what justScope records about where a photo or video was taken and which way the scope pointed, how each input is checked, where it is written, what was tested on simulators, and the physical checks still needed. Status: **built on `feat/capturelocation`; Mac and simulator tested; physical sensor checks pending (devices with the operator).**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
 **Created:** 2026-12-13
-**Last Updated:** 2026-12-13
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7): cached fix tied to the permission in force (lead review 14:22); check counts
+**Last Updated:** 2026-12-25
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): scope-aim calibration (section 1). Earlier: Claude Opus 5.5 (iphonescope worker-d03fd7): cached fix tied to the permission in force (lead review 14:22); check counts
 
 ## 1. What is recorded
 
@@ -20,6 +20,23 @@
 - **GPS altitude is not the aim.** Altitude is where the phone is; elevation is where the scope points. They are separate fields.
 - **The direction is the camera's, not the phone's travel.** It comes from the rear camera axis (−z of the phone) in the attitude frame. The phone's course and speed are never written (no `GPSTrack`, `GPSSpeed`, or `CLLocation.course`).
 - **Temperature is never inferred.** The phone's battery or body temperature (thermal state) and white balance are not air temperature, and are not used. When an approved source exists, it implements `OutsideTemperatureSource.latest()`, and the reading is recorded with its source name and measurement time.
+- **The scope's aim, after a calibration on this mounting (2026-12-25, port of Android `ScopeAim.kt`, main 21db009).**
+  The phone can sit at an angle to the scope (an angled eyepiece: the phone camera looked 42.5° down while the scope was
+  nearly level), so the camera's axis is not the scope's. Settings › Location › **Calibrate aim…**: *On a landmark*
+  (the scope held on a landmark of known true bearing and angle above the horizon) or *Level* (the scope level; tilt
+  only, the direction stays the camera's). The last second of attitudes (~30 samples) is used and refused if any lies
+  more than 3° from the mean (the scope moved). The scope's axis is stored as a fixed vector in the phone's frame
+  (v = Rᵀ·w, R the phone→world matrix in east/north/up, built from Core Motion's attitude), and each photo records
+  R·v instead of the camera axis. Kept (UserDefaults `aimCalibration`) until **Clear aim calibration**, a new
+  calibration, or the phone is handled (rotation over 1.5 rad/s, the eyepiece ring's limit: re-seated in the adapter);
+  each is logged (`aim calibrated: …`, `aim calibration cleared (…)`, `aim calibration dropped: phone moved …`). With
+  location access the attitude is true-north referenced and the map bearing is used as it is; without it the attitude
+  is magnetic, the bearing is taken as magnetic and `aimCalibrationNorth` says so. A landmark needs the compass
+  (Record location and direction on). The 75° rule for the direction and the 1 s age rule apply to the scope's axis.
+  Fields added (as Android): `aimSource` (scope / phone camera), `aimCalibrationMethod`, `aimCalibrationTime`,
+  `aimCalibrationBearingDeg`, `aimCalibrationElevationDeg`, `aimCalibrationNorth`, `aimCameraToScopeDeg`; the log says
+  `scope aim (calibrated, landmark) 1.5° up` or `aim (phone camera, not calibrated) 42.5° down`. Maths checked on a Mac:
+  `Tools/ScopeAim/ScopeAimCheck` (27 checks, Android's ScopeAimTest plus the Core Motion conversion).
 - **Snapshot time:** camera photos when the camera is asked for each photo (Single, each Burst and Stack frame, RAW pairs, Repeat shots); live-picture photos (pre-capture, high-speed burst) at the press; videos at the start of recording; timelapses when the timelapse is made.
 
 ## 2. The switch

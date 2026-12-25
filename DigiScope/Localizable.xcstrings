@@ -1415,6 +1415,50 @@
         }
       }
     },
+    "Aim the scope at a distant landmark and hold it still. Enter the landmark's compass bearing from a map (from true north) and its angle above the horizon (0 for a distant landmark at your height), then tap Calibrate." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Namiřte dalekohled na vzdálený orientační bod a držte ho v klidu. Zadejte azimut bodu z mapy (od zeměpisného severu) a jeho úhel nad obzorem (0 pro vzdálený bod ve vaší výšce) a klepněte na Kalibrovat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richten Sie das Spektiv auf eine entfernte Landmarke und halten Sie es ruhig. Geben Sie die Kompassrichtung der Landmarke aus einer Karte (ab geografisch Nord) und ihren Winkel über dem Horizont ein (0 für eine entfernte Landmarke auf Ihrer Höhe) und tippen Sie auf Kalibrieren."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aponte o telescópio para um ponto de referência distante e mantenha-o imóvel. Introduza o rumo do ponto a partir de um mapa (a partir do norte geográfico) e o seu ângulo acima do horizonte (0 para um ponto distante à sua altura) e toque em Calibrar."
+          }
+        }
+      }
+    },
+    "Aim the scope level and hold it still, then tap Calibrate. Only the tilt is calibrated: the compass direction stays the phone camera's." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Namiřte dalekohled vodorovně, držte ho v klidu a klepněte na Kalibrovat. Kalibruje se jen sklon: směr podle kompasu zůstává směrem fotoaparátu telefonu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richten Sie das Spektiv waagerecht aus, halten Sie es ruhig und tippen Sie auf Kalibrieren. Nur die Neigung wird kalibriert: die Kompassrichtung bleibt die der Telefonkamera."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aponte o telescópio na horizontal, mantenha-o imóvel e toque em Calibrar. Só a inclinação é calibrada: a direção da bússola continua a ser a da câmara do telemóvel."
+          }
+        }
+      }
+    },
     "All photos" : {
       "comment" : "Review: the whole photo library",
       "localizations" : {
@@ -1732,6 +1776,28 @@
         }
       }
     },
+    "Angle above the horizon (°)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Úhel nad obzorem (°)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Winkel über dem Horizont (°)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ângulo acima do horizonte (°)"
+          }
+        }
+      }
+    },
     "Any" : {
       "comment" : "Slowest auto shutter: no limit",
       "localizations" : {
@@ -2026,6 +2092,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bateria muito fraca – iniciar mesmo assim?"
+          }
+        }
+      }
+    },
+    "Bearing (°, from true north)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Azimut (°, od zeměpisného severu)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richtung (°, ab geografisch Nord)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rumo (°, a partir do norte geográfico)"
           }
         }
       }
@@ -2444,6 +2532,72 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O contínuo tira %lld imagens ao vivo em resolução menor e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+          }
+        }
+      }
+    },
+    "Calibrate" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kalibrovat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kalibrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Calibrar"
+          }
+        }
+      }
+    },
+    "Calibrate aim…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kalibrovat míření…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausrichtung kalibrieren…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Calibrar a pontaria…"
+          }
+        }
+      }
+    },
+    "Calibrate scope aim" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kalibrace míření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausrichtung des Spektivs kalibrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Calibrar a pontaria do telescópio"
           }
         }
       }
@@ -2958,6 +3112,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O círculo está à direita: volte a centrar o telemóvel na ocular"
+          }
+        }
+      }
+    },
+    "Clear aim calibration" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vymazat kalibraci míření"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kalibrierung der Ausrichtung löschen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apagar a calibração da pontaria"
           }
         }
       }
@@ -4646,6 +4822,50 @@
         }
       }
     },
+    "Enter a bearing 0–360° and an angle from −90 to 90°." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zadejte azimut 0–360° a úhel od −90 do 90°."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Geben Sie eine Richtung von 0–360° und einen Winkel von −90 bis 90° ein."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Introduza um rumo de 0–360° e um ângulo de −90 a 90°."
+          }
+        }
+      }
+    },
+    "Enter an angle from −90 to 90°." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zadejte úhel od −90 do 90°."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Geben Sie einen Winkel von −90 bis 90° ein."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Introduza um ângulo de −90 a 90°."
+          }
+        }
+      }
+    },
     "Every" : {
       "localizations" : {
         "cs" : {
@@ -5983,6 +6203,28 @@
         }
       }
     },
+    "How" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jak"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wie"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Como"
+          }
+        }
+      }
+    },
     "ISO" : {
       "localizations" : {
         "cs" : {
@@ -6424,6 +6666,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Permitir que os assistentes neste Mac usem o justScope"
+          }
+        }
+      }
+    },
+    "Level" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vodorovně"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Waagerecht"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Na horizontal"
           }
         }
       }
@@ -8493,6 +8757,72 @@
         }
       }
     },
+    "Not calibrated: no orientation reading yet. Keep the camera on and try again." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nekalibrováno: zatím chybí údaj o natočení. Nechte kameru zapnutou a zkuste to znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht kalibriert: noch keine Lagemessung. Lassen Sie die Kamera an und versuchen Sie es erneut."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não calibrado: ainda não há leitura de orientação. Mantenha a câmara ligada e tente novamente."
+          }
+        }
+      }
+    },
+    "Not calibrated: the scope moved. Hold it still on the landmark and try again." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nekalibrováno: dalekohled se pohnul. Držte ho v klidu na orientačním bodě a zkuste to znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht kalibriert: das Spektiv hat sich bewegt. Halten Sie es ruhig auf die Landmarke und versuchen Sie es erneut."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não calibrado: o telescópio mexeu-se. Mantenha-o imóvel no ponto de referência e tente novamente."
+          }
+        }
+      }
+    },
+    "Not calibrated: turn on Record location and direction first (a landmark needs the compass)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nekalibrováno: nejdřív zapněte Zaznamenat polohu a směr (orientační bod potřebuje kompas)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht kalibriert: schalten Sie zuerst „Ort und Richtung aufzeichnen“ ein (eine Landmarke braucht den Kompass)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não calibrado: ative primeiro Registar localização e direção (um ponto de referência precisa da bússola)."
+          }
+        }
+      }
+    },
     "Not connected to the camera phone" : {
       "localizations" : {
         "cs" : {
@@ -8942,6 +9272,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Desligado: os assistentes não podem aceder ao justScope."
+          }
+        }
+      }
+    },
+    "On a landmark" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Na orientační bod"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf eine Landmarke"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Num ponto de referência"
           }
         }
       }
@@ -12071,6 +12423,106 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Telescópio"
+          }
+        }
+      }
+    },
+    "Scope aim calibrated" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Míření dalekohledu kalibrováno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausrichtung des Spektivs kalibriert"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pontaria do telescópio calibrada"
+          }
+        }
+      }
+    },
+    "Scope aim calibrated %@ (landmark at %@°); phone camera to scope %@°. Calibrate again after each mounting." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scope aim calibrated %1$@ (landmark at %2$@°); phone camera to scope %3$@°. Calibrate again after each mounting."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Míření dalekohledu kalibrováno %1$@ (orientační bod na %2$@°); odchylka fotoaparátu od dalekohledu %3$@°. Po každém nasazení telefonu kalibrujte znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausrichtung des Spektivs kalibriert %1$@ (Landmarke bei %2$@°); Telefonkamera zum Spektiv %3$@°. Nach jedem Aufsetzen neu kalibrieren."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pontaria do telescópio calibrada %1$@ (ponto de referência a %2$@°); câmara do telemóvel em relação ao telescópio %3$@°. Calibre novamente após cada montagem."
+          }
+        }
+      }
+    },
+    "Scope aim calibrated %@ (level, tilt only); phone camera to scope %@°. Calibrate again after each mounting." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scope aim calibrated %1$@ (level, tilt only); phone camera to scope %2$@°. Calibrate again after each mounting."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Míření dalekohledu kalibrováno %1$@ (vodorovně, jen sklon); odchylka fotoaparátu od dalekohledu %2$@°. Po každém nasazení telefonu kalibrujte znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausrichtung des Spektivs kalibriert %1$@ (waagerecht, nur Neigung); Telefonkamera zum Spektiv %2$@°. Nach jedem Aufsetzen neu kalibrieren."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pontaria do telescópio calibrada %1$@ (na horizontal, só inclinação); câmara do telemóvel em relação ao telescópio %2$@°. Calibre novamente após cada montagem."
+          }
+        }
+      }
+    },
+    "Scope aim not calibrated: the phone camera's direction is recorded. After mounting the phone (especially on an angled eyepiece), calibrate the aim." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Míření dalekohledu nekalibrováno: zaznamenává se směr fotoaparátu telefonu. Po nasazení telefonu (hlavně na šikmý okulár) míření zkalibrujte."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausrichtung des Spektivs nicht kalibriert: die Richtung der Telefonkamera wird aufgezeichnet. Kalibrieren Sie die Ausrichtung nach dem Aufsetzen des Telefons (besonders auf einem Schrägeinblick)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pontaria do telescópio não calibrada: é registada a direção da câmara do telemóvel. Depois de montar o telemóvel (sobretudo numa ocular angular), calibre a pontaria."
           }
         }
       }

@@ -13,6 +13,8 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky target compared when a configuration is checked
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" reminder after loading
 // Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): "Record location and direction" setting and its status
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): calibrateAim
+//              and clearAimCalibration commands, aimCalibrated and aimStatus in SetupsState
 //
 
 import Foundation
@@ -203,6 +205,10 @@ struct SetupsState: Codable, Equatable {
     var recordLocation: Bool? = nil
     /// What that setting can record now (permission, waiting for a fix), shown under it on both phones.
     var locationStatus: String? = nil
+    /// The scope's aim is calibrated on the camera phone (nil from a camera phone without the calibration).
+    var aimCalibrated: Bool? = nil
+    /// The calibration's status line, in the camera phone's language.
+    var aimStatus: String? = nil
     /// The selected configuration's timer (nil: none saved). Each phone compares it with its own
     /// timer for the "changed" list, since the camera phone can't see the remote's timer.
     var configurationTimer: Int? = nil
@@ -261,6 +267,12 @@ enum SetupAction: Codable, Equatable {
     /// on the camera phone on its own. Turning it on asks for location permission on the camera phone (once).
     /// Sent only to a camera phone whose SetupsState has recordLocation.
     case setRecordLocation(Bool)
+    /// Scope-aim calibration (port of Android's, 2026-12-25): the scope held on a landmark at `bearingDeg` (true north,
+    /// from a map) and `elevationDeg` above the horizon, or level with `bearingDeg` nil (tilt only); the last second of
+    /// the camera phone's attitude is used. Sent only to a camera phone whose SetupsState has aimCalibrated.
+    case calibrateAim(bearingDeg: Double?, elevationDeg: Double)
+    /// Back to recording the phone camera's aim.
+    case clearAimCalibration
     /// Pin a configuration to the Settings button's quick choice, or unpin it (five at most). Sent only to a camera
     /// phone whose SetupsState has `pinned`.
     case pinConfiguration(name: String, pinned: Bool)
@@ -298,6 +310,8 @@ extension CameraModel {
             recordInPhotos: recordSetupInPhotos,
             recordLocation: recordLocation,
             locationStatus: locationStatus,
+            aimCalibrated: captureGeo.aimCalibration != nil,
+            aimStatus: aimStatus,
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
             timerLoad: setupsTimerLoad,
             quick: lib.quickList.map(\.name),
@@ -464,6 +478,10 @@ extension CameraModel {
             UserDefaults.standard.set(on, forKey: CaptureGeo.settingKey)
             captureGeo.setEnabled(on, ask: on)
             refreshLocationStatus()
+        case .calibrateAim(let bearing, let elevation):
+            handleAim(calibrate: (bearing, elevation), from: from)
+        case .clearAimCalibration:
+            handleAim(calibrate: nil, from: from)
         case .pinConfiguration(let name, let pin):
             guard setups.configuration(named: name) != nil else {
                 setupsProblem("Configuration “\(name)” not found – not pinned", from: from)
@@ -486,6 +504,47 @@ extension CameraModel {
     func refreshLocationStatus() {
         let text = captureGeo.shownStatusText
         if text != locationStatus { locationStatus = text }
+        let aim = Self.aimStatusText(captureGeo.aimCalibration).shown
+        if aim != aimStatus { aimStatus = aim }
+    }
+
+    /// The scope-aim status under "Calibrate aim…" (Android's aim_calibrated / aim_not_calibrated).
+    static func aimStatusText(_ c: AimCalibration?) -> LocalizedStringResource {
+        guard let c else {
+            return "Scope aim not calibrated: the phone camera's direction is recorded. After mounting the phone (especially on an angled eyepiece), calibrate the aim."
+        }
+        let when = c.time.formatted(date: .abbreviated, time: .shortened)
+        let offset = ShownNumber.fixed(c.offsetDeg, decimals: 0)
+        if c.method == "level" {
+            return "Scope aim calibrated \(when) (level, tilt only); phone camera to scope \(offset)°. Calibrate again after each mounting."
+        }
+        let bearing = ShownNumber.upTo(c.bearingDeg ?? 0, decimals: 1)
+        return "Scope aim calibrated \(when) (landmark at \(bearing)°); phone camera to scope \(offset)°. Calibrate again after each mounting."
+    }
+
+    /// Main. Calibrates or clears the scope's aim for a Setups command (CaptureGeoSource), with the result as a notice.
+    private func handleAim(calibrate: (bearing: Double?, elevation: Double)?, from: String) {
+        if let calibrate {
+            CaptureDiagnostics.mark(String(format: "aim calibration asked by the %@: %@, elevation %@°", from,
+                                           calibrate.bearing.map { "landmark at \(SetupRecord.number($0))°" } ?? "level",
+                                           SetupRecord.number(calibrate.elevation)))
+            let notice: LocalizedStringResource?
+            switch captureGeo.calibrateAim(bearingTrueDeg: calibrate.bearing, elevationDeg: calibrate.elevation) {
+            case .ok: notice = nil
+            case .noReadings: notice = "Not calibrated: no orientation reading yet. Keep the camera on and try again."
+            case .moved: notice = "Not calibrated: the scope moved. Hold it still on the landmark and try again."
+            case .noCompass: notice = "Not calibrated: turn on Record location and direction first (a landmark needs the compass)."
+            }
+            if let notice {
+                setupsNotice = notice.shown
+                show(notice)
+            } else {
+                show("Scope aim calibrated")
+            }
+        } else {
+            captureGeo.clearAimCalibration("cleared by the \(from)")
+        }
+        refreshLocationStatus()
     }
 
     /// Main. Applies a configuration through the start-up restore path, then reads the camera

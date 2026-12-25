@@ -12,6 +12,9 @@
 //              (Tools/StabilizeMeasurements/CaptureGeoCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-13-worker-d03fd7-02)
 // Created: 2026-12-13
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): the
+//              scope's aim after a calibration on this mounting (AimCalibration, ScopeAim; port of Android's ScopeAim.kt),
+//              aimSource and calibration fields, the log says whose axis
 //
 
 import AVFoundation
@@ -47,6 +50,8 @@ struct CaptureGeo: Equatable {
         /// Compass calibration as Core Motion reports it: high, medium, low.
         var headingCalibration: String? = nil
         var time: Date
+        /// Whose axis: the scope's (aim calibrated after mounting, see ScopeAim) or, nil, the phone camera's.
+        var scopeCalibration: AimCalibration? = nil
     }
 
     /// Outside air temperature from an authorised source (a weather service, an external sensor). Never the
@@ -172,7 +177,9 @@ struct CaptureGeo: Equatable {
                                 p.altitudeM != nil ? String(format: ", GPS altitude ±%.0f m", p.verticalAccuracyM ?? 0) : ", no GPS altitude"))
         }
         if let a = aim {
-            parts.append(String(format: "aim %.1f° %@", abs(a.elevationDeg), a.elevationDeg >= 0 ? "up" : "down"))
+            // Android's wording (CaptureGeo.kt): whose axis it is.
+            parts.append(String(format: "%@ %.1f° %@", a.scopeCalibration.map { "scope aim (calibrated, \($0.method))" } ?? "aim (phone camera, not calibrated)",
+                                abs(a.elevationDeg), a.elevationDeg >= 0 ? "up" : "down"))
             if let h = a.headingDeg {
                 parts.append(String(format: "direction %.0f° %@ (%@ calibration)", h, a.headingReference == "T" ? "true" : "magnetic",
                                     a.headingCalibration ?? "?"))
@@ -253,6 +260,18 @@ struct CaptureGeo: Equatable {
                 if let c = a.headingCalibration { f.append(("aimHeadingCalibration", c)) }
             }
             f.append(("aimTime", iso.string(from: a.time)))
+            // Whose axis the aim is: the scope's after a calibration on this mounting, else the phone camera's
+            // (the same fields as Android).
+            let c = a.scopeCalibration
+            f.append(("aimSource", c != nil ? "scope" : "phone camera"))
+            if let c {
+                f.append(("aimCalibrationMethod", c.method))
+                f.append(("aimCalibrationTime", iso.string(from: c.time)))
+                if let b = c.bearingDeg { f.append(("aimCalibrationBearingDeg", SetupRecord.number(b))) }
+                f.append(("aimCalibrationElevationDeg", SetupRecord.number(c.elevationDeg)))
+                f.append(("aimCalibrationNorth", c.trueNorth ? "true" : "magnetic"))
+                f.append(("aimCameraToScopeDeg", SetupRecord.number((c.offsetDeg * 10).rounded() / 10)))
+            }
         }
         if let t = temperature {
             f.append(("outsideTemperatureC", SetupRecord.number(t.celsius)))
@@ -420,5 +439,118 @@ enum CaptureStamp {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
         return props[kCGImagePropertyGPSDictionary] as? [CFString: Any]
+    }
+}
+
+// MARK: - Scope aim calibration (port of Android's ScopeAim.kt, main 21db009)
+
+/// The scope's axis in the phone's frame, and how and when it was found (operator 2026-12-24/25: the phone can sit at
+/// an angle to the scope's main lens, e.g. on an angled eyepiece, so it is calibrated after each mounting). Saved as
+/// JSON in UserDefaults (`settingKey`), like Android's preference.
+struct AimCalibration: Codable, Equatable {
+    static let settingKey = "aimCalibration"
+    var x: Double
+    var y: Double
+    var z: Double
+    var time: Date
+    /// "landmark" or "level".
+    var method: String
+    /// The landmark's bearing as entered (true north), nil for "level".
+    var bearingDeg: Double?
+    var elevationDeg: Double
+    /// Angle between the phone camera's axis and the scope's axis (degrees).
+    var offsetDeg: Double
+    /// False when the bearing had to be taken as magnetic (no location access, so the attitude is magnetic).
+    var trueNorth: Bool = true
+
+    var json: String? { (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } }
+    static func from(json: String?) -> AimCalibration? {
+        guard let json, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(AimCalibration.self, from: data)
+    }
+}
+
+/// The vector maths, as Android's ScopeAim: world directions are (east, north, up); a phone→world rotation matrix R is
+/// row-major (9 values) and maps phone-frame vectors to world ones (w = R·v); the phone's frame is x right, y up the
+/// screen, z out of the screen, so the rear camera looks along −z. Once clamped, the scope's axis is a fixed vector in
+/// the phone's frame, so one sighting finds it (v = Rᵀ·w) and every later attitude turns it back (w = R·v).
+enum ScopeAim {
+    /// The phone camera looks along the phone's −z.
+    static let camera = [0.0, 0.0, -1.0]
+    /// Samples must all lie within this of their mean (degrees): the scope held still.
+    static let maxSpreadDeg = 3.0
+    /// Readings used for a calibration: the last second.
+    static let window: TimeInterval = 1
+
+    /// Unit direction (east, north, up) for a compass bearing and an angle above the horizon.
+    static func worldDirection(bearingDeg: Double, elevationDeg: Double) -> [Double] {
+        let b = bearingDeg * .pi / 180, e = elevationDeg * .pi / 180
+        return [sin(b) * cos(e), cos(b) * cos(e), sin(e)]
+    }
+
+    /// Elevation and bearing (0–360) of a world direction.
+    static func angles(_ w: [Double]) -> (elevationDeg: Double, bearingDeg: Double) {
+        let n = norm(w)
+        return (asin(max(-1, min(1, w[2] / n))) * 180 / .pi, CaptureGeo.normalisedDegrees(atan2(w[0], w[1]) * 180 / .pi))
+    }
+
+    /// World → phone frame (Rᵀ·w).
+    static func toPhone(_ r: [Double], _ w: [Double]) -> [Double] {
+        (0..<3).map { i in r[i] * w[0] + r[3 + i] * w[1] + r[6 + i] * w[2] }
+    }
+
+    /// Phone frame → world (R·v).
+    static func toWorld(_ r: [Double], _ v: [Double]) -> [Double] {
+        (0..<3).map { i in r[3 * i] * v[0] + r[3 * i + 1] * v[1] + r[3 * i + 2] * v[2] }
+    }
+
+    static func norm(_ v: [Double]) -> Double { (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).squareRoot() }
+
+    static func angleBetween(_ a: [Double], _ b: [Double]) -> Double {
+        acos(max(-1, min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (norm(a) * norm(b))))) * 180 / .pi
+    }
+
+    /// Core Motion's attitude rotation matrix (m11…m33; reference frame x north, y west, z up; it maps reference
+    /// coordinates to the phone's, so its rows are the phone's axes in the reference frame) as a phone→world matrix
+    /// in (east, north, up). Checked against CaptureGeo.cameraAxis: R·(0,0,−1) gives east m32, north −m31, up −m33.
+    static func phoneToWorld(m11: Double, m12: Double, m13: Double, m21: Double, m22: Double, m23: Double,
+                             m31: Double, m32: Double, m33: Double) -> [Double] {
+        // east = −west = −(Mᵀ row y), north = Mᵀ row x, up = Mᵀ row z.
+        [-m12, -m22, -m32,
+         m11, m21, m31,
+         m13, m23, m33]
+    }
+
+    /// The scope's axis in the phone's frame, averaged over `samples` (phone→world matrices taken while the scope was
+    /// held on the target). `bearingDeg` is the target's bearing in the attitude's north (true or magnetic); nil
+    /// calibrates the tilt only, taking each sample's camera bearing as the scope's. Nil when there are no samples or
+    /// they disagree by more than maxSpreadDeg (the scope moved).
+    static func calibrate(_ samples: [[Double]], bearingDeg: Double?, elevationDeg: Double) -> [Double]? {
+        guard !samples.isEmpty else { return nil }
+        let each = samples.map { r -> [Double] in
+            let bearing = bearingDeg ?? angles(toWorld(r, camera)).bearingDeg
+            return toPhone(r, worldDirection(bearingDeg: bearing, elevationDeg: elevationDeg))
+        }
+        var sum = [0.0, 0.0, 0.0]
+        for v in each { for i in 0..<3 { sum[i] += v[i] } }
+        let n = norm(sum)
+        guard n > 1e-9 else { return nil }
+        let mean = sum.map { $0 / n }
+        // Held still: every sample within 3° of the mean.
+        guard !each.contains(where: { angleBetween($0, mean) > maxSpreadDeg }) else { return nil }
+        return mean
+    }
+
+    /// A number as typed, with a comma or a point (Czech uses a comma), "−" accepted; nil if empty or not a number.
+    static func parseDegrees(_ s: String) -> Double? {
+        let t = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: "°", with: "")
+        guard !t.isEmpty, let v = Double(t), v.isFinite else { return nil }
+        return v
+    }
+
+    /// The scope's elevation and bearing (in the attitude's north) now, from the phone→world matrix `r`.
+    static func scopeAngles(_ r: [Double], _ c: AimCalibration) -> (elevationDeg: Double, bearingDeg: Double) {
+        angles(toWorld(r, [c.x, c.y, c.z]))
     }
 }
