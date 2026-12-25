@@ -17,6 +17,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): whole picture peaked at 512 px long (about 0.2 Mpx) for the 5 ms target
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): whole picture reads every k-th row only (k = 3 on the iPhone 12)
 //
 
 import Accelerate
@@ -111,7 +112,14 @@ enum FocusPeaking {
             let ok = work.binned.withUnsafeMutableBytes { out -> Bool in
                 var dest = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(bh),
                                          width: vImagePixelCount(bw), rowBytes: bw)
-                return vImageScale_Planar8(&source, &dest, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+                // Read only every k-th row of the camera's frame (k = source rows per output row, rounded: 3 for the
+                // iPhone 12's 1128 rows -> 376, scaled to 384): reading the frame was the largest step (grey 2.84 of
+                // 5.38 ms a frame at 512 px, build 7 device run 2026-12-25; lead decision: fewer rows read, same 512 px
+                // output). Every 2nd row measured 5.10 ms (grey 2.26), still over the 5 ms target.
+                let k = max(1, Int((Double(sh) / Double(bh)).rounded()))
+                var rows = vImage_Buffer(data: source.data, height: vImagePixelCount(sh / k), width: source.width,
+                                         rowBytes: source.rowBytes * k)
+                return vImageScale_Planar8(&rows, &dest, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
             }
             guard ok else { return nil }
         }
