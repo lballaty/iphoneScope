@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -220,7 +221,11 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                         else -> ShootCard(s, caps, ui.darkInfo, controller, { moreCard = false }, onHelp, limit)
                     }
                 } else {
-                    Box(Modifier.fillMaxWidth().height(MoreCardSizing.PANEL_DP.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    // At least the normal panel height, and taller when a tab's controls need it (the Focus tab's four
+                    // rows did not fit 136 dp: centred, they ran under the tab row and the Tap row was cut off at the
+                    // bottom on every phone; layout matrix 2026-12-25). The picture above gives way, as for More….
+                    Box(Modifier.fillMaxWidth().heightIn(min = MoreCardSizing.PANEL_DP.dp).background(Panel)
+                        .padding(horizontal = 12.dp, vertical = 4.dp).testTag("control-panel"), contentAlignment = Alignment.Center) {
                         if (caps != null) ControlPanel(ui, caps, controller, onMore = { repeatCard = false; moreCard = !moreCard },
                             onRepeat = { moreCard = false; repeatCard = !repeatCard })
                     }
@@ -798,7 +803,7 @@ private fun PreflightDialog(p: Preflight, c: CameraController) {
 @Composable
 private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraController, onMore: () -> Unit, onRepeat: () -> Unit) {
     val s = ui.settings
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
         when (CameraSettings.TABS[s.tab]) {
             "Zoom" -> {
                 if (caps.zoomMax <= 1.01f) Note(stringResource(R.string.no_zoom))

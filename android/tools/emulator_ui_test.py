@@ -442,6 +442,7 @@ def run(d):
     review_checks(d)
     review_select_filter_checks(d)
     review_czech_checks(d)
+    panel_fit_checks(d)
     more_card_size_checks(d)
     theme_checks(d)
     video_xmp_checks(d)
@@ -841,6 +842,38 @@ def review_select_filter_checks(d):
     d.check("message says moved to the trash", msg and "trash" in msg["text"], msg["text"] if msg else "")
     d.check("select mode ended after the delete", not d.find("review-select-bar"))
     d.tap("review-close"); time.sleep(0.6)
+
+
+def panel_fit_checks(d):
+    """The control panel grows to fit its tab (layout matrix 2026-12-25: at a fixed 136 dp the Focus tab's rows ran
+    under the tab row and its Tap row was cut off). At 320 dp wide in Czech, each tab's last row lies inside the
+    panel, the panel ends above the shutter row, and its first row starts below the tabs."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    last_rows = {"Focus": "tap-0", "Exposure": "exposure-0", "Colour": "wb-0", "Zoom": "fit-eyepiece", "Shoot": "trigger"}
+    first_rows = {"Focus": "focus-0", "Shoot": "mode-0"}
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        d.launch(locale="cs-CZ"); time.sleep(1.5)
+        for tab, tag in last_rows.items():
+            d.tap(f"tab-{tab}"); time.sleep(0.5)
+            nodes = d.nodes()
+            get = lambda t: next((n for n in nodes if n["id"] == t and n["bounds"]), None)
+            panel, last, shutter, tabn = get("control-panel"), get(tag), get("shutter"), get(f"tab-{tab}")
+            ok = panel and last and shutter and tabn
+            if ok:
+                py0, py1 = panel["bounds"][1], panel["bounds"][3]
+                cy = (last["bounds"][1] + last["bounds"][3]) // 2
+                ok = py0 <= cy <= py1 and py1 <= shutter["bounds"][1] and py0 >= tabn["bounds"][3] - 2
+                first = get(first_rows[tab]) if tab in first_rows else None
+                if ok and first:
+                    ok = (first["bounds"][1] + first["bounds"][3]) // 2 > tabn["bounds"][3]
+            d.check(f"panel 320dp cs: {tab} tab fits its panel", ok,
+                    f"panel {panel['bounds'] if panel else None} {tag} {last['bounds'] if last else None}")
+        d.screenshot("57-panel-focus-320-cs")
+    finally:
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
 
 
 def review_czech_checks(d):
@@ -2087,7 +2120,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
-    only = {"more-card": more_card_size_checks, "themes": theme_checks, "clicker": clicker_and_back_checks}
+    only = {"more-card": more_card_size_checks, "themes": theme_checks, "clicker": clicker_and_back_checks,
+            "panel": panel_fit_checks}
     p.add_argument("--only", choices=list(only), help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)

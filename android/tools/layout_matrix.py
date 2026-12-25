@@ -271,6 +271,23 @@ class Matrix(Device):
         xml = self.adb("exec-out", "cat /sdcard/justscope-layout.xml")
         return xml, parse_dump(xml)
 
+    # The camera settings (night theme, full screen, loupe, warnings, bright view, shoot mode, …) and the power saver
+    # persist across restarts, so an entry that turns one on changed every entry after it (run 2026-12-25: after
+    # AND-STATE-FULLSCREEN 220 screens could not be reached). They are saved once after the first clean start and put
+    # back, with the app stopped, before every entry: each entry starts from the same camera screen.
+    SETTINGS_FILES = ("shared_prefs/camera-settings.xml", "shared_prefs/field_power.xml")
+
+    def save_settings_baseline(self):
+        files = " ".join(self.SETTINGS_FILES)
+        self.shell(f"run-as {PKG} sh -c 'rm -rf lm-baseline; mkdir -p lm-baseline; "
+                   f"for f in {files}; do [ -f $f ] && cp $f lm-baseline/; done; true'")
+
+    def restore_settings_baseline(self):
+        self.shell(f"am force-stop {PKG}")
+        cmds = "; ".join(f"rm -f {f}; [ -f lm-baseline/{os.path.basename(f)} ] && cp lm-baseline/{os.path.basename(f)} {f}"
+                         for f in self.SETTINGS_FILES)
+        self.shell(f"run-as {PKG} sh -c '[ -d lm-baseline ] && {{ {cmds}; }}; true'")
+
     def screen(self):
         size = self.shell("wm size").strip().splitlines()[-1].split()[-1]
         w, h = map(int, size.split("x"))
@@ -369,6 +386,18 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
         out.append({"check": check, "level": level, "detail": detail, "boxes": boxes})
 
     app = [n for n in nodes if n.pkg == PKG and area(n.bounds) > 0 and not n.hidden]
+    # Compose reports a clickable smaller than 48 dp with bounds widened to the 48 dp touch target (its accessibility
+    # bounds), so neighbouring chips seemed to overlap, to reach outside their row and their text to be cut short
+    # (run 2026-12-25: hundreds of such findings on screens that look right). The checks use what is drawn.
+    touch = {n.i: n.bounds for n in app}   # (d) judges the touch target, which is the reported bounds
+    try:
+        from PIL import Image
+        _img = Image.open(shot_path).convert("RGB")
+        for n in app:
+            if n.clickable:
+                n.bounds = drawn_bounds(_img, n.bounds, dp)
+    except Exception:
+        pass   # the text checks below report an unreadable screenshot
     # Background layers (the picture) take part in no overlap; opaque covers hide what was drawn before them.
     covers = [n for n in app if n.tag in allow["covering"]]
     for n in app:
@@ -425,8 +454,10 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
                 add("b", "FAIL", f"{n.label()} {b} reaches outside its parent {p.label()} {pb}", [b, pb])
     # (d) small controls
     for n in cand:
-        if n.clickable and n.enabled and (n.w < 44 * dp - 1 or n.h < 44 * dp - 1):
-            add("d", "WARN", f"{n.label()} is {n.w / dp:.0f} x {n.h / dp:.0f} dp (under 44 dp)", [n.bounds])
+        tb = touch.get(n.i, n.bounds)
+        tw, th_ = tb[2] - tb[0], tb[3] - tb[1]
+        if n.clickable and n.enabled and (tw < 44 * dp - 1 or th_ < 44 * dp - 1):
+            add("d", "WARN", f"{n.label()} is {tw / dp:.0f} x {th_ / dp:.0f} dp (under 44 dp)", [tb])
     # Text measurement: cut-short text (b) and contrast (f), from the screenshot.
     try:
         from PIL import Image, ImageFont
@@ -442,7 +473,7 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             continue
         if any(c.text for c in n.children):
             continue
-        m = measure_text(img, n.bounds, s, font_path, dp)
+        m = measure_text(img, n.bounds, s, font_path, dp, framed=n.clickable)
         key = text_key(n)
         if m is None:
             continue
@@ -463,6 +494,54 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     return out, texts
 
 
+def drawn_bounds(img, b, dp):
+    """The drawn part of a clickable whose reported bounds may be widened to the 48 dp touch target: along a side
+    that measures 48 dp, rows (columns) at the ends that are one flat colour, the same as the outermost one, are the
+    widening and are trimmed (at most 16 dp per end). Anything else is returned unchanged."""
+    x0, y0, x1, y1 = b
+    x0c, y0c, x1c, y1c = max(0, x0), max(0, y0), min(img.width, x1), min(img.height, y1)
+    if x1c - x0c < 4 or y1c - y0c < 4:
+        return b
+    target, cap = 48 * dp, int(16 * dp)
+
+    def flat(pixels, ref):
+        return all(abs(p[0] - ref[0]) + abs(p[1] - ref[1]) + abs(p[2] - ref[2]) <= 24 for p in pixels)
+
+    def row(y):
+        step = max(1, (x1c - x0c) // 40)
+        return [img.getpixel((x, y)) for x in range(x0c, x1c, step)]
+
+    def col(x):
+        step = max(1, (y1c - y0c) // 40)
+        return [img.getpixel((x, y)) for y in range(y0c, y1c, step)]
+
+    if abs((y1 - y0) - target) <= 1.5 * dp:
+        ref = img.getpixel(((x0c + x1c) // 2, y0c))
+        t = 0
+        while t < cap and y0c + t < y1c - 1 and flat(row(y0c + t), ref):
+            t += 1
+        ref = img.getpixel(((x0c + x1c) // 2, y1c - 1))
+        u = 0
+        while u < cap and y1c - 1 - u > y0c + t and flat(row(y1c - 1 - u), ref):
+            u += 1
+        # The widening is the same on both ends (the drawn part is centred in the touch target): one end may show a
+        # neighbour drawn in it, so the larger flat end gives both.
+        t = u = max(t, u)
+        y0, y1 = y0c + t, y1c - u
+    if abs((x1 - x0) - target) <= 1.5 * dp:
+        ref = img.getpixel((x0c, (y0 + y1) // 2))
+        t = 0
+        while t < cap and x0c + t < x1c - 1 and flat(col(x0c + t), ref):
+            t += 1
+        ref = img.getpixel((x1c - 1, (y0 + y1) // 2))
+        u = 0
+        while u < cap and x1c - 1 - u > x0c + t and flat(col(x1c - 1 - u), ref):
+            u += 1
+        t = u = max(t, u)
+        x0, x1 = x0c + t, x1c - u
+    return (x0, y0, x1, y1)
+
+
 def text_key(n):
     """The same text in English and Czech: nearest tagged ancestor + the path of child indexes below it."""
     path = []
@@ -474,9 +553,13 @@ def text_key(n):
     return (x.tag if x is not None else "") + "/" + ".".join(reversed(path))
 
 
-def measure_text(img, bounds, s, font_path, dp):
+def measure_text(img, bounds, s, font_path, dp, framed=False):
     """Ink of the text in the screenshot: background colour, the text colour, contrast, and (with the device font)
-    how wide the whole text would be at the size seen on screen compared with the room it has."""
+    how wide the whole text would be at the size seen on screen compared with the room it has.
+    [framed]: the text is a button drawn with a border or a filled, rounded box. The frame is not text: ink within
+    3 dp of the box's edge is left out (it made a 13 sp label measure as tall as its button: "needs 388 %"), and the
+    text is compared with the width its ink takes (padding inside the box is not room for the text), so text cut or
+    ellipsised inside its button still shows as needing more than it has."""
     x0, y0, x1, y1 = bounds
     x0, y0 = max(0, x0), max(0, y0)
     x1, y1 = min(img.width, x1), min(img.height, y1)
@@ -498,7 +581,13 @@ def measure_text(img, bounds, s, font_path, dp):
         return ((p[0] - bg[0]) ** 2 + (p[1] - bg[1]) ** 2 + (p[2] - bg[2]) ** 2) ** 0.5
 
     w = x1 - x0
+    hh = y1 - y0
     alld = [(i % w, i // w, dist(p), p) for i, p in enumerate(px)]
+    if framed:
+        m3 = 3 * dp
+        alld = [t for t in alld if m3 <= t[0] < w - m3 and m3 <= t[1] < hh - m3]
+        if not alld:
+            return None
     # Ink: clearly apart from the background, relative to the strongest pixel, so dim text is still found.
     top = max(t[2] for t in alld)
     ink = [t for t in alld if t[2] > max(14.0, 0.4 * top)]
@@ -531,6 +620,10 @@ def measure_text(img, bounds, s, font_path, dp):
     if rh <= 0 or rw <= 0:
         return res
     need = rw * ink_h / rh
+    if framed:
+        res["ratio"] = need / max(1, ink_r - ink_l + 1)
+        res["edge"] = True
+        return res
     res["ratio"] = need / w
     res["edge"] = ink_r >= w - 3 * dp or ink_l <= 3 * dp and ink_r >= w - 6 * dp
     return res
@@ -899,9 +992,13 @@ def main():
                     cap = {"form": form, "lang": lang, "entry": e["id"], "title": e["title"]}
                     d.captures.append(cap)
                     try:
+                        if not first:
+                            d.restore_settings_baseline()
                         ready = d.launch(clear=first and not a.no_clear, locale=LANGS[lang])
                         if first and not a.no_clear:
                             time.sleep(2.0)   # first launch after clearing: the night configurations are added
+                        if first:
+                            d.save_settings_baseline()
                         first = False
                         if not ready:
                             raise RuntimeError("camera did not start")
