@@ -40,6 +40,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
+import com.searchingfool.justscope.Hold as PressHold   // this file has its own private Hold (focus held for a shot)
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -94,6 +95,8 @@ data class CameraUiState(
     val ready: Boolean = false,
     val afLocked: Boolean = false,
     val aeLocked: Boolean = false,
+    /** The locks came from a hold on the picture (PressHold.kt): the yellow "AE/AF LOCK" label shows while they last. */
+    val holdLock: Boolean = false,
     val tapPoint: Pair<Float, Float>? = null,
     val countdown: Int? = null,
     val capturing: Boolean = false,
@@ -621,7 +624,7 @@ class CameraController(private val context: Context) {
      * Tap at (nx, ny) on the camera's picture (upright, 0..1; the screen has already undone in-app zoom and the
      * loupe): focus and/or meter there as the Tap setting says, then lock. Focus set by hand is never moved.
      */
-    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null) {
+    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null, fromHold: Boolean = false) {
         val caps = _state.value.caps ?: return
         val s = session ?: return
         val st0 = _state.value.settings
@@ -637,7 +640,8 @@ class CameraController(private val context: Context) {
         val region = arrayOf(MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1))
         if (wantsFocus) afRegion = region
         if (wantsExposure) aeRegion = region
-        _state.update { it.copy(tapPoint = nx to ny,
+        // A plain tap after a hold re-focuses as today's tap does, and the hold's "AE/AF LOCK" label goes.
+        _state.update { it.copy(tapPoint = nx to ny, holdLock = fromHold,
             afLocked = if (wantsFocus) false else it.afLocked, aeLocked = if (wantsExposure) false else it.aeLocked) }
         DiagnosticsLog.info("tap.focus", mapOf("x" to nx, "y" to ny, "mode" to mode.name, "focus" to wantsFocus,
             "exposure" to wantsExposure, "sensorRect" to r.flattenToString()))
@@ -705,7 +709,7 @@ class CameraController(private val context: Context) {
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
     fun unlockTap() {
         afRegion = null; aeRegion = null
-        _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false) }
+        _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
         DiagnosticsLog.info("tap.unlock")
         val h = handler ?: return
@@ -721,6 +725,135 @@ class CameraController(private val context: Context) {
             updateRepeating()
         }
     }
+
+    // ---- press and hold (Design/Press-And-Hold.md, PressHold.kt) -------------------------------------------------
+    // Each hold does what a button already does, says so in a message and logs hold.<name> with its source
+    // ("screen" or "remote: …"); counts and values only.
+
+    /**
+     * Hold on the live picture: focus and meter at (nx, ny) and lock both (whatever the Tap setting says), with the
+     * yellow "AE/AF LOCK" label. Manual focus or exposure is kept, and the message says which one stays manual.
+     */
+    fun holdLockAt(nx: Float, ny: Float, source: String) {
+        val st = _state.value
+        val caps = st.caps ?: return
+        val plan = HoldLock.plan(st.settings.focusMode == FocusMode.MANUAL, st.settings.exposureMode == ExposureMode.MANUAL, caps.aeLock)
+        DiagnosticsLog.info(PressHold.PICTURE.event, mapOf("x" to nx, "y" to ny, "focus" to plan.focus, "exposure" to plan.exposure,
+            "kept" to plan.kept.name.lowercase(), "source" to source))
+        plan.tapMode?.let { tapToFocus(nx, ny, forceMode = it, fromHold = true) }
+        _state.update { it.copy(message = str(when (plan.kept) {
+            HoldLock.Kept.NONE -> R.string.hold_locked_both
+            HoldLock.Kept.MANUAL_FOCUS -> R.string.hold_locked_ae_only
+            HoldLock.Kept.MANUAL_EXPOSURE -> R.string.hold_locked_af_only
+            HoldLock.Kept.NO_AE_LOCK -> R.string.hold_locked_af_no_ae
+            HoldLock.Kept.NOTHING_TO_LOCK -> R.string.hold_lock_nothing
+        })) }
+    }
+
+    /** The values the Colour tab and the adjustment sliders go back to: the configuration in use, else the defaults. */
+    private fun resetBase(s: CameraSettings): CameraSettings {
+        val m = _setups.value
+        val config = m.configInUse?.let { m.configs[it] } ?: return CameraSettings()
+        return SetupsModel.apply(config, s)
+    }
+
+    /** Hold on a tab (Focus, Exposure, Colour): that tab back to automatic, with a message. */
+    fun resetTab(tab: ResetTab, source: String) {
+        val before = _state.value.settings
+        if (tab == ResetTab.FOCUS && _state.value.scopeFocusOn) stopScopeFocus("hold on Focus tab")
+        updateSettings { HoldResets.tab(tab, it, resetBase(it)) }
+        when (tab) {
+            ResetTab.FOCUS -> clearAfLock()
+            ResetTab.EXPOSURE -> { aeRegion = null; _state.update { it.copy(aeLocked = false) }; handler?.post { updateRepeating() } }
+            ResetTab.COLOUR -> {}
+        }
+        DiagnosticsLog.info(PressHold.TAB.event, mapOf("tab" to tab.name.lowercase(), "source" to source,
+            "changed" to HoldResets.changedKeys(before, _state.value.settings).joinToString(",")))
+        _state.update { it.copy(message = str(when (tab) {
+            ResetTab.FOCUS -> R.string.hold_reset_focus
+            ResetTab.EXPOSURE -> R.string.hold_reset_exposure
+            ResetTab.COLOUR -> R.string.hold_reset_colour
+        })) }
+    }
+
+    /** Hold on a slider's name or knob (or EV): that one back to its default, with a message. */
+    fun resetControl(control: ResetControl, source: String) {
+        val before = _state.value.settings
+        val base = resetBase(before)
+        updateSettings { HoldResets.control(control, it, base) }
+        if (control == ResetControl.FOCUS) clearAfLock()
+        DiagnosticsLog.info(PressHold.SLIDER.event, mapOf("slider" to control.tag, "source" to source,
+            "changed" to HoldResets.changedKeys(before, _state.value.settings).joinToString(","),
+            "evIndex" to _state.value.settings.evIndex))
+        val adjust = HoldResets.adjustmentDefault(control, base)
+        _state.update { it.copy(message = when (control) {
+            ResetControl.EV -> str(R.string.hold_ev_zero)
+            ResetControl.ISO, ResetControl.SHUTTER -> str(R.string.hold_exposure_auto)
+            ResetControl.FOCUS -> str(R.string.hold_focus_auto)
+            ResetControl.TEMP, ResetControl.TINT -> str(R.string.hold_wb_auto)
+            else -> str(R.string.hold_adjust_back, str(when (control) {
+                ResetControl.DETAIL -> R.string.detail
+                ResetControl.EDGE -> R.string.edge_protection
+                ResetControl.CONTRAST -> R.string.contrast
+                ResetControl.SHADOWS -> R.string.shadows
+                else -> R.string.highlights
+            }), if (adjust == 0 && control == ResetControl.EDGE) str(R.string.off) else "$adjust")
+        }) }
+    }
+
+    /** Auto focus without a tap lock (as the Unlock button, for focus only). */
+    private fun clearAfLock() {
+        afRegion = null
+        _state.update { it.copy(afLocked = false, holdLock = it.holdLock && it.aeLocked) }
+        val h = handler ?: return
+        h.post {
+            try {
+                val b = baseRequest(CameraDevice.TEMPLATE_PREVIEW) ?: return@post
+                b.addTarget(previewSurface!!)
+                b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
+                session?.capture(b.build(), null, h)
+            } catch (e: Exception) {
+                DiagnosticsLog.warn("hold.af_cancel_failed", mapOf("code" to "HOLD_AF_CANCEL_FAILED", "message" to e.message))
+            }
+            updateRepeating()
+        }
+    }
+
+    /** Hold on ⋯: night mode on or off, with a message naming the new state. */
+    fun toggleNightMode(source: String) {
+        val on = !_state.value.settings.nightMode
+        updateSettings { it.copy(nightMode = on) }
+        DiagnosticsLog.info(PressHold.MORE.event, mapOf("nightMode" to on, "source" to source))
+        _state.update { it.copy(message = str(if (on) R.string.hold_night_on else R.string.hold_night_off)) }
+    }
+
+    /** Hold on 1×: Fit to eyepiece (its own message when no ring is seen). */
+    fun holdFitToEyepiece(source: String) {
+        DiagnosticsLog.info(PressHold.ZOOM_1X.event, mapOf("ring" to (_state.value.eyepieceRing != null), "source" to source))
+        fitToEyepiece("hold ($source)")
+    }
+
+    /** Hold on a quick-choice item: pin or unpin it (five at most; pinConfig says when five are pinned already). */
+    fun togglePin(name: String, source: String) {
+        val m = _setups.value
+        val pin = name !in m.pinned
+        DiagnosticsLog.info(PressHold.QUICK_ITEM.event, mapOf("index" to m.configs.keys.indexOf(name), "pin" to pin,
+            "pinned" to m.pinned.size, "source" to source))
+        pinConfig(name, pin)
+        if ((name in _setups.value.pinned) == pin) _state.update { it.copy(message = str(if (pin) R.string.hold_pinned else R.string.hold_unpinned)) }
+    }
+
+    /** The last-photo hold menu's actions (LastPhotoActions.kt), shared by the thumbnail and the browser remote. */
+    val lastPhotoActions by lazy { LastPhotoActions(context) }
+
+    /** The last photo was deleted (from the thumbnail's hold menu): the thumbnail goes. */
+    fun forgetLastPhoto(uri: android.net.Uri) {
+        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null) else it }
+    }
+
+    /** A message from the hold menus (Flagged, Deleted, …). */
+    fun say(message: String) = _state.update { it.copy(message = message) }
+    fun sayRes(id: Int) = say(str(id))
 
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
     fun shutter(source: String, confirmed: Boolean = false) {

@@ -539,6 +539,7 @@ private fun PhotoScreen(
     val photo = photos[index]
     var fullSize by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var holdDetails by remember { mutableStateOf(false) }   // press and hold: setup details while held
     var menu by remember { mutableStateOf(false) }
     var confirmRevert by remember { mutableStateOf(false) }
     var reloadToken by remember { mutableIntStateOf(0) }
@@ -602,8 +603,16 @@ private fun PhotoScreen(
             Text(problem!!, color = ReviewRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
                 .testTag("review-photo-problem"))
         }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !fullSize, key = { photos[it].id }) { page ->
-            ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
+        // Press and hold the photo (this view only; in the grid a hold selects): how it was taken, while held
+        // (ReviewHoldOverlay.kt). TalkBack's action opens Info.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            HorizontalPager(pager, Modifier.fillMaxSize().pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
+                onRelease = { holdDetails = false }, accessibilityAction = { showInfo = true }) { logReviewHold(photo); holdDetails = true },
+                userScrollEnabled = !fullSize, key = { photos[it].id }) { page ->
+                ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
+            }
+            if (holdDetails) ReviewSetupOverlay(lib, photo, Modifier.align(Alignment.Center))
+            HoldHintChip(setOf(Hold.REVIEW_PHOTO), "review", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
         // Previous, Flag, Reject, Info, Delete, Next: six equal slots (labels shrink to fit 320 dp in Czech).
         Row(Modifier.fillMaxWidth().background(ReviewBar).padding(vertical = 4.dp)) {
