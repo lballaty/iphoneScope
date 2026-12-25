@@ -40,6 +40,11 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 - Filters combine with AND across sections, OR within a multi-choice section. They persist until cleared (also across app restarts), per device.
 - Every text in the app's languages (Android EN + CS; iPhone all its languages, natural Czech); fits 320 pt/dp wide.
 
+## 2b. From the remotes
+
+- **iPhone/iPad remote**: Review runs on whichever device "Save photos on" saves to (existing rule); where it runs, it has all of the above.
+- **Android browser remote**: the remote's safety condition 3 ("serve only the last photo", controller/operator 2026-12-24) is kept for now (operator to choose: A keep / B allow justScope photos only after pairing). Under A the browser gets the last-photo hold menu (Delete / Flag / Reject / Share) but not the library, selection or filter.
+
 ## 3. Where the metadata comes from
 
 - justScope writes the setup into each photo (XMP: caption + full settings JSON + location/aim fields; video: XMP uuid box on Android, QuickTime/XMP on iPhone). Review reads it once per photo and keeps a small **index** (photo id → fields), updated incrementally when photos are added, edited or deleted; rebuilt on demand from ⋯ → "Rebuild photo index". Photos without a setup record are still listed (date, kind from the name, Marked) and match only those filters.

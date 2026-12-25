@@ -15,7 +15,7 @@ Operator, 2026-12-25: "we should probably think about where else we can make use
 - **Never on the shutter** (the most shake-sensitive moment); the shutter stays a tap, the volume keys or a clicker.
 - Every hold action is also reachable without a hold (button, menu) — nothing hidden-only; VoiceOver / TalkBack expose it as a named action.
 - First time each hold is possible, a one-line hint (once per hold, dismissable; "Tip: hold … to …"); a "Press and hold" section in both manuals.
-- Browser remote: right-click (or a touch hold on a tablet) does the same.
+- **Every hold works from the remotes too** (operator 2026-12-25: "of course this all needs to work also from the remote"): the Android **browser remote** — right-click, or a touch hold on a tablet, on the same element of the page does the same; the iPhone/iPad **remote** — a hold on the remote's control does the same on the camera phone. Last-photo hold on the browser remote acts on the last photo the remote already shows (within the remote's safety rule "only the last photo").
 - Logged: `hold.<name>` with the result (counts and values only).
 - Every text in the app's languages (Android EN + CS; iPhone all its languages, natural Czech).
 
