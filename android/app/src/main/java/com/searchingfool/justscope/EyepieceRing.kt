@@ -4,10 +4,14 @@
 //              log wording:
 //                1. dark and bright are split by the frame's own histogram (Otsu), never a fixed level;
 //                2. the rays start from the middle of the bright area, wherever it is, not from the frame's centre;
-//                3. along each of 72 rays the edge is where the picture turns dark for good (3 px); a circle is fitted
-//                   to the edges (Kåsa least squares, outliers dropped, refitted);
+//                3. along each of 72 rays the edge is where the picture turns dark for good (dark from there to the
+//                   frame's edge, 3 px at least); the circle is chosen by consensus (the circle through three edges
+//                   that most edges agree with) and fitted by least squares (Kåsa) to the edges on it;
 //                4. a ring counts only when it is large (radius ≥ 0.2 of the height), holds the bright area, the
-//                   corners are dark and a zoom of at most ×8 crops it.
+//                   corners are dark, its centre is in the frame, its edge is seen over at least 150° (a circle cut by
+//                   the frame's edges is found from its visible arcs) and a zoom of at most ×8 crops it.
+//              Partial circles (2026-12-25, ringfixes): designed on the iPhone (feat/photonaming EyepieceRing.swift) and
+//              ported with the same algorithm, thresholds and log wording.
 //              From the circle: the zoom factor that just crops the ring away (4% margin; digital zoom crops around
 //              the frame's centre, so an off-centre circle needs more), the offset from the centre, and the mean
 //              brightness inside the circle for metering on the image only.
@@ -22,12 +26,15 @@
 //              Pure Kotlin, no Android classes.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-ring)
 // Created: 2026-12-25
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes):
+//              partial circles (port of the iPhone's design)
 
 package com.searchingfool.justscope
 
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -41,10 +48,12 @@ object EyepieceRing {
      * A ring seen in the frame (sensor layout, as analysed). [centreX]/[centreY]: circle centre as a fraction of the
      * frame (x right, y down); [radius]: fraction of the frame's height; [fitFactor]: how much more zoom crops the ring
      * away (1 = none); [insideMean]/[frameMean]: mean brightness inside the circle / of the whole frame (0..255);
-     * [darkShare]: share of the frame outside the circle; [aspect]: width / height.
+     * [darkShare]: share of the frame outside the circle; [aspect]: width / height; [arcDegrees]: how much of the
+     * circle's edge was seen (10° steps), under 360 when the frame cuts the circle.
      */
     data class Ring(val centreX: Double, val centreY: Double, val radius: Double, val fitFactor: Double,
-                    val insideMean: Double, val frameMean: Double, val darkShare: Double, val aspect: Double) {
+                    val insideMean: Double, val frameMean: Double, val darkShare: Double, val aspect: Double,
+                    val arcDegrees: Int = 360) {
         /** Circle centre's offset from the frame's centre, fraction of the frame's height (x right, y down). */
         val offsetX get() = (centreX - 0.5) * aspect
         val offsetY get() = centreY - 0.5
@@ -108,42 +117,63 @@ object EyepieceRing {
         if (n <= total * 0.07) return Result.None("bright area too small")
         cx /= n; cy /= n
 
-        // 3. Rays: the edge is where the picture turns dark and stays dark for 3 px.
+        // 3. Rays: the edge is where the picture turns dark for good, dark from there to the frame's edge (3 px at
+        //    least). A ray still bright at the frame's edge has none (the frame cuts the circle there). A dark subject
+        //    inside the circle (a branch) is crossed, not taken for the edge.
         val edges = ArrayList<DoubleArray>()
         val rays = 72
         for (k in 0 until rays) {
             val a = k * 2 * PI / rays
             val dx = cos(a); val dy = sin(a)
             var r = 1.0
-            var edge: DoubleArray? = null
+            var lastBright = -1.0
             var darkRun = 0
             while (true) {
                 val x = swiftRound(cx + dx * r); val y = swiftRound(cy + dy * r)
                 if (x < 0 || y < 0 || x >= w || y >= h) break
-                if (at(x, y) <= threshold) {
-                    darkRun += 1
-                    if (darkRun == 3) { edge = doubleArrayOf(cx + dx * (r - 2.5), cy + dy * (r - 2.5)); break }
-                } else darkRun = 0
+                if (at(x, y) <= threshold) darkRun += 1 else { darkRun = 0; lastBright = r }
                 r += 1
             }
-            if (edge != null) edges += edge
+            if (lastBright >= 0 && darkRun >= 3) edges += doubleArrayOf(cx + dx * (lastBright + 0.5), cy + dy * (lastBright + 0.5))
         }
         if (edges.size < 12) return Result.None("edge found on ${edges.size} of $rays rays")
 
-        var c = fit(edges) ?: return Result.None("no circle fits the edges")
-        val kept = edges.filter { abs(hypot(it[0] - c[0], it[1] - c[1]) - c[2]) < maxOf(2.0, c[2] * 0.06) }
-        val refit = if (kept.size >= 12) fit(kept) else null
-        if (refit == null) return Result.None("edges do not lie on a circle")
-        c = refit
+        // Which edges lie on a circle: within 6% of its radius (2 px at least).
+        fun onCircle(c: DoubleArray) = edges.filter { abs(hypot(it[0] - c[0], it[1] - c[1]) - c[2]) < maxOf(2.0, c[2] * 0.06) }
+        // Partial circles (iPhone on-scope test 2026-12-25, 60×: the frame's edges cut the circle, and one least-squares
+        // fit over every edge, stray ones included, gave "edges do not lie on a circle"): the circle is first chosen by
+        // consensus, then fitted by least squares to the edges on it, twice.
+        var c = consensus(edges, 4.0 * maxOf(w, h)) { onCircle(it).size } ?: return Result.None("no circle fits the edges")
+        var kept = onCircle(c)
+        for (pass in 0 until 2) {
+            val refit = if (kept.size >= 12) fit(kept) else null
+            if (refit == null) break
+            c = refit
+            kept = onCircle(c)
+        }
+        if (kept.size < 12) return Result.None("edges do not lie on a circle")
         val spread = kept.sumOf { abs(hypot(it[0] - c[0], it[1] - c[1]) - c[2]) } / kept.size
         if (spread >= maxOf(1.5, c[2] * 0.04)) return Result.None(f("edges spread %.1f px from a circle", spread))
+        // The circle's centre must be in the frame, and its edge seen over at least MIN_ARC_DEGREES (150°): on an arc of
+        // θ an edge error of 1 px moves the radius by about 1 / (1 − cos(θ/2)) px (1 at 180°, 1.35 at 150°, 2 at 120°,
+        // 3.4 at 90°); at 150° that is 2% of a 60× circle's radius, half the 4% margin Fit keeps.
+        if (c[0] < 0 || c[0] > w || c[1] < 0 || c[1] > h) {
+            return Result.None(f("circle centre outside the frame (%.2f,%.2f)", c[0] / w, c[1] / h))
+        }
+        val arc = arcSeen(kept, c[0], c[1])
+        if (arc < MIN_ARC_DEGREES) return Result.None("only $arc° of the circle's edge seen (needs $MIN_ARC_DEGREES°)")
 
         // A real eyepiece circle is large, holds most of the bright area, and can be cropped by a sensible zoom
         // (iPhone 12 indoors without a scope, 2026-12-19: a dark room gave "circles" of 1% of the height, fit ×64).
         val radiusShare = c[2] / h
         if (radiusShare < MIN_RADIUS) return Result.None(f("circle too small (%.2f of the height)", radiusShare))
-        val circlePixels = PI * c[2] * c[2]
-        if (!(n >= 0.5 * minOf(circlePixels, total.toDouble()) && n <= 1.6 * circlePixels)) {
+        // The circle's area inside the frame (a circle cut by the frame's edges has less there than π r²).
+        var circlePixels = 0.0
+        for (y in 0 until h) {
+            val ddy = y - c[1]
+            for (x in 0 until w) { val ddx = x - c[0]; if (ddx * ddx + ddy * ddy <= c[2] * c[2]) circlePixels += 1 }
+        }
+        if (!(n >= 0.5 * circlePixels && n <= 1.6 * circlePixels)) {
             return Result.None(f("bright area (%.0f px) is not the circle (%.0f px)", n, circlePixels))
         }
 
@@ -168,10 +198,55 @@ object EyepieceRing {
             }
         }
         val insideMean = if (inN > 0) inSum / inN else frameMean
-        val darkShare = (1 - minOf(circlePixels, total.toDouble()) / total).coerceIn(0.0, 1.0)
+        val darkShare = (1 - circlePixels / total).coerceIn(0.0, 1.0)
         val factor = fitFactor(c[0], c[1], c[2], w.toDouble(), h.toDouble())
         if (factor > MAX_FIT) return Result.None(f("no sensible zoom crops it (×%.1f)", factor))
-        return Result.Found(Ring(c[0] / w, c[1] / h, c[2] / h, factor, insideMean, frameMean, darkShare, w.toDouble() / h))
+        return Result.Found(Ring(c[0] / w, c[1] / h, c[2] / h, factor, insideMean, frameMean, darkShare, w.toDouble() / h, arc))
+    }
+
+    /** The least edge arc a circle is taken from (degrees; see find). The iPhone's minArcDegrees. */
+    const val MIN_ARC_DEGREES = 150
+
+    /**
+     * The circle most edges agree with ([agree]), among those through three edges a third and then a quarter of the
+     * edges apart (deterministic, the same as the iPhone): centre x, y and radius in px. Circles larger than [limit] are
+     * skipped; on a tie the first wins.
+     */
+    fun consensus(p: List<DoubleArray>, limit: Double, agree: (DoubleArray) -> Int): DoubleArray? {
+        val n = p.size
+        var best: DoubleArray? = null
+        var bestCount = 0
+        for (step in intArrayOf(n / 3, n / 4)) {
+            if (step < 1) continue
+            for (i in 0 until n) {
+                val c = through(p[i], p[(i + step) % n], p[(i + 2 * step) % n]) ?: continue
+                if (c[2] > limit) continue
+                val count = agree(c)
+                if (count > bestCount) { bestCount = count; best = c }
+            }
+        }
+        return best
+    }
+
+    /** The circle through three points, or null when they (nearly) lie on a line. */
+    fun through(a: DoubleArray, b: DoubleArray, c: DoubleArray): DoubleArray? {
+        val d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+        if (abs(d) <= 1e-6) return null
+        val a2 = a[0] * a[0] + a[1] * a[1]; val b2 = b[0] * b[0] + b[1] * b[1]; val c2 = c[0] * c[0] + c[1] * c[1]
+        val x = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d
+        val y = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d
+        return doubleArrayOf(x, y, hypot(a[0] - x, a[1] - y))
+    }
+
+    /** How much of the circle's edge the points cover, in degrees, in 10° steps around the centre. */
+    fun arcSeen(p: List<DoubleArray>, centreX: Double, centreY: Double): Int {
+        val bins = HashSet<Int>()
+        for (q in p) {
+            var deg = atan2(q[1] - centreY, q[0] - centreX) * 180 / PI
+            if (deg < 0) deg += 360
+            bins += minOf(35, (deg / 10).toInt())
+        }
+        return bins.size * 10
     }
 
     /** Swift's `rounded()`: half away from zero. */
@@ -402,7 +477,8 @@ class RingWatch {
             val target = EyepieceRing.fitZoom(ring, maxZoom)
             String.format(Locale.US,
                 "seen: circle centre %.2f,%.2f, radius %.2f of the frame height, off-centre %+.2f,%+.2f; zoom ×%.2f crops it (%.1f → %.1f); %.0f%% of the frame dark",
-                f.centreX, f.centreY, f.radius, f.offsetX, f.offsetY, target / frameZoom, frameZoom, target, f.darkShare * 100)
+                f.centreX, f.centreY, f.radius, f.offsetX, f.offsetY, target / frameZoom, frameZoom, target, f.darkShare * 100) +
+                (if (f.arcDegrees < 360) "; frame cuts the circle, edge seen over ${f.arcDegrees}°" else "")
         } else "none (${(result as EyepieceRing.Result.None).why})"
         val key = if (ring == null) "none" else String.format(Locale.US, "%.1f %.2f %.2f", ring.fitFactor, ring.centreX, ring.centreY)
         if (key != lastLog && (ring != null || lastLog != "none")) {
