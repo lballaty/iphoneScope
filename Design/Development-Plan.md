@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-20
-**Last Updated By:** Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
+**Last Updated:** 2026-12-25
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix): the layout matrix before every tester build
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -15,6 +15,16 @@ Rules for every build:
 - Devices are returned to the state they were found in.
 - Defects found are fixed right away.
 - Every TestFlight or App Store upload, and every directory submission, needs the operator's explicit OK.
+- No tester build without a passing layout matrix for its commit (see below).
+
+### Layout matrix before every tester build
+
+Operator, 2026-12-25: "I hate to find the same things over and over again." Layout fixes had been checked only where the defect was reported, so the same kinds of defect kept returning. Before any build is handed to a tester, run the layout matrix over every screen at every form factor in English and Czech (`Design/Layout-Matrix.md`). It must pass for the commit being handed over:
+
+- **Android tester folder:** `android/tools/layout_matrix.py` on the emulator (about 40 minutes), then `android/tools/make_tester_folder.sh`. The script refuses unless the newest layout matrix run for that commit passed, covered every form factor and language, and ran on committed Android sources. The only override is `--skip-layout-matrix "<reason>"`; the reason, who and when are written into the tester folder as `Layout-matrix.txt`, so a skip is always visible.
+- **Browser remote** (shipped inside the Android app): `android/tools/remote_layout_matrix.py` on the Mac, no phone needed.
+- **iPhone and iPad (TestFlight candidate):** `Tools/DeviceTests/layoutmatrix.sh` on the wired camera iPhone and the iPad remote. It is part of the default `Tools/DeviceTests/run-all.sh`, whose RESULT must be PASS.
+- A failure is a defect: fix it in the same build. An overlay that is intended design goes into the tool's allowlist with its reason, never to silence a real defect. A screen the tools cannot reach yet is listed as a gap in `Design/Layout-Matrix.md` and checked by hand at 320 pt / 320 dp in Czech.
 
 ### Working on the installed app
 
