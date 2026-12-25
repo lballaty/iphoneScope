@@ -37,6 +37,7 @@ import signal
 import subprocess
 import sys
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -76,13 +77,13 @@ def entry(eid, title, steps, cleanup=(), wait=0.8):
 for t in ("Focus", "Exposure", "Colour", "Zoom", "Shoot"):
     entry(f"AND-TAB-{t.upper()}", f"Camera screen, {t} tab", [("tap", f"tab-{t}")])
 # More… cards and the Repeat card.
-entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open", [("tap", "tab-Colour"), ("tap", "adjust-more")])
+entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open", [("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
 entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("tap", "shoot-more")])
 entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("tap", "repeat")])
 entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the Shoot More… card open",
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("tap", "shoot-more")])
 entry("AND-CARD-COLOUR-MORE-WARNINGS", "Exposure warnings (histogram) on with the Colour More… card open",
-      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "adjust-more")])
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
 # The ⋯ menu and its sub-lists.
 entry("AND-MENU", "⋯ menu open", [("tap", "menu")])
 entry("AND-MENU-BRIGHT", "⋯ menu, Bright view choices open", [("tap", "menu"), ("tap", "menu-bright")])
@@ -97,9 +98,12 @@ entry("AND-STATE-FULLSCREEN", "Full screen (shutter, loupe, leave)", [("tap", "f
 entry("AND-STATE-BRIGHT", "Bright view +2 (chip shown)", [("tap", "menu"), ("tap", "menu-bright"), ("tap", "bright-2")])
 entry("AND-STATE-POWER-SAVER", "Field power saver on (chip shown)", [("tap", "menu"), ("tap", "menu-power-saver")])
 entry("AND-STATE-PHONE-WARNINGS", "Phone warnings shown: battery 8 % and heat",
-      [("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 8"),
-       ("shell", "cmd thermalservice override-status 2"), ("sleep", 1.5)],
-      cleanup=[("shell", "dumpsys battery reset"), ("shell", "cmd thermalservice reset")])
+      # The system's own "8% battery left" heads-up notice would cover the app's top bar: off while this runs.
+      [("shell", "settings put global heads_up_notifications_enabled 0"),
+       ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 8"),
+       ("shell", "cmd thermalservice override-status 2"), ("sleep", 1.5), ("shell", "cmd statusbar collapse")],
+      cleanup=[("shell", "dumpsys battery reset"), ("shell", "cmd thermalservice reset"),
+               ("shell", "settings put global heads_up_notifications_enabled 1")])
 entry("AND-STATE-SCOPE-FOCUS", "Scope focus assistant running (strip, bar, hint)", [("tap", "tab-Focus"), ("tap", "scope-focus"), ("sleep", 1.5)])
 entry("AND-STATE-RECORDING", "Video recording (REC, stop square)", [("tap", "tab-Shoot"), ("tap", "mode-3"), ("sleep", 1.0),
                                                                    ("tap", "shutter"), ("sleep", 2.0)],
@@ -107,9 +111,11 @@ entry("AND-STATE-RECORDING", "Video recording (REC, stop square)", [("tap", "tab
 entry("AND-STATE-TRIGGER-ARMED", "Motion trigger armed (ARMED badge)", [("tap", "tab-Shoot"), ("tap", "trigger"), ("tap", "trigger"),
                                                                       ("tap", "armed"), ("sleep", 1.5)])
 entry("AND-DIALOG-START-ANYWAY", "“Start anyway?” before a video on a red battery",
-      [("tap", "tab-Shoot"), ("tap", "mode-3"), ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 3"),
-       ("sleep", 1.5), ("tap", "shutter"), ("sleep", 1.0)],
-      cleanup=[("tap_if", "preflight-cancel"), ("shell", "dumpsys battery reset")])
+      [("shell", "settings put global heads_up_notifications_enabled 0"),
+       ("tap", "tab-Shoot"), ("tap", "mode-3"), ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 3"),
+       ("sleep", 1.5), ("shell", "cmd statusbar collapse"), ("tap", "shutter"), ("sleep", 1.0)],
+      cleanup=[("tap_if", "preflight-cancel"), ("shell", "dumpsys battery reset"),
+               ("shell", "settings put global heads_up_notifications_enabled 1")])
 # Settings (Setups), its quick choice and dialogs.
 entry("AND-SETUPS-QUICK", "Settings button: quick choice list", [("tap", "setups-open")])
 entry("AND-SETUPS", "Settings screen (framings, configurations, fields)", [("setups",)])
@@ -424,7 +430,15 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     def meaningful(n):
         return (n.clickable or n.text or n.desc) and n.w >= dp and n.h >= dp
 
-    cand = [n for n in vis if meaningful(n) and n.tag not in bg and not (n.w >= sw * 0.95 and n.h >= sh * 0.9)]
+    # Web content (the manual) is laid out by the browser engine: an inline link or bold run reports a box that
+    # spans the lines it wraps over, so overlap and outside-parent are not judged inside it (allowlist).
+    web = set(allow.get("background_classes", {}))
+
+    def in_web(n):
+        return any(a.cls in web for a in n.ancestors())
+
+    cand = [n for n in vis if meaningful(n) and n.tag not in bg and not in_web(n)
+            and not (n.w >= sw * 0.95 and n.h >= sh * 0.9)]
     pairs_ok = {tuple(sorted(p[:2])) for p in allow.get("overlap_pairs", [])}
     # (a) overlap
     for i, a in enumerate(cand):
@@ -482,18 +496,29 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             continue
         if any(c.text for c in n.children):
             continue
-        m = measure_text(img, n.bounds, s, font_path, dp, framed=n.clickable)
+        mb = n.bounds
+        if n.clickable and n.i in touch:
+            # Across, the laid-out width (a tab cell's flat sides are its room, not a widening); down, the drawn part.
+            tb = touch[n.i]
+            mb = (tb[0], n.bounds[1], tb[2], n.bounds[3])
+        if partly_hidden(n, mb, sh, dp):
+            continue
+        m = measure_text(img, mb, s, font_path, dp, framed=n.clickable)
         key = text_key(n)
         if m is None:
             continue
         texts[key] = {"label": n.label(), "ratio": m.get("ratio"), "bounds": n.bounds}
-        if m.get("contrast") is not None and n.enabled:
+        # An emoji alone (📌) is drawn in its own colours, not a text colour: no contrast to judge.
+        only_symbols = all(unicodedata.category(ch) in ("So", "Sk", "Zs", "Mn", "Cf") for ch in s.strip())
+        if m.get("contrast") is not None and n.enabled and not only_symbols:
             c = m["contrast"]
             if c < 3.0:
                 add("f", "WARN" if relaxed else "FAIL", f"{n.label()} contrast {c:.2f}:1 (text {m['fg']} on {m['bg']})", [n.bounds])
             elif c < 4.5:
                 add("f", "WARN", f"{n.label()} contrast {c:.2f}:1 (under 4.5:1)", [n.bounds])
         r = m.get("ratio")
+        if n.tag in allow.get("cut_short_ok", {}):
+            r = None   # checked by eye on every form factor; the pixel estimate cannot read it (allowlist reason)
         if r is not None and m.get("edge"):
             texts[key]["cut"] = r >= 1.12
             if r >= 1.12:
@@ -503,20 +528,35 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     return out, texts
 
 
+def partly_hidden(n, b, sh, dp):
+    """Text not fully on show, so its width and colour cannot be read from the screenshot: an item partly scrolled
+    out of its scrolling row or list (the next chip at the edge of a sideways row), or one reaching into the bottom
+    24 dp, where the system draws its gesture handle over the app."""
+    if b[3] > sh - 24 * dp:
+        return True
+    sc = next((a for a in n.ancestors() if a.scrollable), None)
+    if sc is not None:
+        sb = sc.bounds
+        if b[0] < sb[0] - 1 or b[2] > sb[2] + 1 or b[1] < sb[1] - 1 or b[3] > sb[3] + 1:
+            return True
+    return False
+
+
 def touch_overlap(a, b, ov, touch, dp):
-    """The overlap [ov] of [a] and [b] is no more than the touch widening of one of them (a clickable whose touch
-    target is at most 48 dp across that side; drawn_bounds may have trimmed only part of the widening when the rows
-    around it are drawn tight)."""
+    """The overlap [ov] of [a] and [b] is no more than the touch widening of the two (each a clickable whose touch
+    target is at most 48 dp across that side widens by up to 12 dp; drawn_bounds may have trimmed only part of it
+    when the rows around it are drawn tight)."""
     oh, ow = ov[3] - ov[1], ov[2] - ov[0]
+    allow_h = allow_w = 0.0
     for n in (a, b):
         tb = touch.get(n.i)
         if not n.clickable or tb is None:
             continue
-        if tb[3] - tb[1] <= 49.5 * dp and oh <= 12 * dp:
-            return True
-        if tb[2] - tb[0] <= 49.5 * dp and ow <= 12 * dp:
-            return True
-    return False
+        if tb[3] - tb[1] <= 49.5 * dp:
+            allow_h += 12 * dp
+        if tb[2] - tb[0] <= 49.5 * dp:
+            allow_w += 12 * dp
+    return (allow_h > 0 and oh <= allow_h) or (allow_w > 0 and ow <= allow_w)
 
 
 def drawn_bounds(img, b, dp):
@@ -616,8 +656,9 @@ def measure_text(img, bounds, s, font_path, dp, framed=False):
     hh = y1 - y0
     alld = [(i % w, i // w, dist(p), p) for i, p in enumerate(px)]
     if framed:
-        m3 = 3 * dp
-        alld = [t for t in alld if m3 <= t[0] < w - m3 and m3 <= t[1] < hh - m3]
+        # 3 dp top and bottom (the border); 5 dp at the sides, where a neighbouring segment's fill can reach in.
+        m3, m5 = 3 * dp, 5 * dp
+        alld = [t for t in alld if m5 <= t[0] < w - m5 and m3 <= t[1] < hh - m3]
         if not alld:
             return None
     # Ink: clearly apart from the background, relative to the strongest pixel, so dim text is still found.
@@ -838,17 +879,18 @@ def self_test():
     dr.text((35, 130), cut + "…", font=f42, fill=(255, 255, 255))                   # cut short, ink to the edge
     dr.text((40, 220), "Dim", font=f42, fill=(52, 52, 56))                          # low contrast
     dr.text((420, 330), "Outside the parent", font=f42, fill=(255, 255, 255))
-    # The two overlapping buttons are drawn (outlined boxes): the checks judge what is drawn (drawn_bounds).
-    dr.rectangle((400, 30, 699, 159), outline=(150, 150, 155), width=3)
-    dr.rectangle((600, 100, 899, 229), outline=(150, 150, 155), width=3)
+    # The two overlapping buttons are drawn (outlined boxes, 50 dp tall: no touch widening): the checks judge what
+    # is drawn (drawn_bounds), and a widened target's overlap of up to 12 dp per side is allowed (touch_overlap).
+    dr.rectangle((400, 30, 699, 179), outline=(150, 150, 155), width=3)
+    dr.rectangle((600, 150, 899, 299), outline=(150, 150, 155), width=3)
     path = os.path.join(tmp, "screen.png")
     img.save(path)
     nodes_xml = [
         ("focus-label", "Focus", "false", (30, 30, 330, 100)),
         ("long-label", long, "false", (30, 120, 330, 190)),
         ("dim-label", "Dim", "false", (30, 210, 330, 280)),
-        ("btn-1", "One", "true", (400, 30, 700, 160)),
-        ("btn-2", "Two", "true", (600, 100, 900, 230)),
+        ("btn-1", "One", "true", (400, 30, 700, 180)),
+        ("btn-2", "Two", "true", (600, 150, 900, 300)),
         ("small", "", "true", (900, 500, 960, 560)),
     ]
     xml = ['<?xml version="1.0"?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" '

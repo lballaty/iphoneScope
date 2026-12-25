@@ -26,9 +26,19 @@
     "review-info-sheet": "the Details sheet is opaque and drawn over the photo",
     "review-edit": "the editor is opaque and drawn over Review"
   },
+  "background_classes": {
+    "android.webkit.WebView": "the in-app manual is HTML laid out by the browser engine: an inline link or bold run reports one box spanning every line it wraps over, so its boxes overlap the text around it by construction (overlap and outside-parent are not judged inside it; contrast and the screen still are). Added 2026-12-25 by android-integration after tablet manual runs: 46 such findings, none visible."
+  },
+  "cut_short_ok": {
+    "tab-Shoot": "Focení (Czech) reads in full on every form factor (checked by eye at 320 dp, the narrowest: /tmp/justscope-lm-probe7 tab crop). Its reported box ends about 3 dp before the drawn label because the ? help mark's 48 dp touch target overlaps it, so the estimate sees the last letter outside the box. Added 2026-12-25 by android-integration.",
+    "pre-1": "\"0.5 s\" in the pre-capture choice reads in full at 320 dp Czech (checked by eye); the segment's reported box is offset about 7 dp from the drawn label, so the estimate sees the label run out of it. Added 2026-12-25 by android-integration.",
+    "pre-3": "\"1.5 s\" in the pre-capture choice: as pre-1 (checked by eye at 320 dp Czech). Added 2026-12-25 by android-integration."
+  },
   "overlap_pairs": [],
   "contrast_relaxed_entries": {
     "AND-STATE-NIGHT": "night mode is deliberately dim red on black to keep the eyes dark-adapted (Design/Night-and-Astro.md); contrast is reported as WARN only"
   },
-  "tiny_scroll_ok": {}
+  "tiny_scroll_ok": {
+    "edit-controls": "Review → Edit: the photo being edited stays in view while its sliders scroll below it (as the iPhone's Edit); at 320 dp the list shows about a third of the controls with the photo above. The free space counted is the photo, which is the point of the screen. Added 2026-12-25 by android-integration."
+  }
 }
