@@ -21,6 +21,12 @@ struct DigiScopeApp: App {
     init() {
         // First thing: the always-on log, so the start and the previous session's end are recorded.
         DiagnosticsLog.shared.start()
+        // Buttons, menus, top-bar items and segmented controls drawn by UIKit take the window's tint, not SwiftUI's
+        // .tint(): without this they stayed iOS's default blue (operator 2026-12-25: "it's the same as it was").
+        let action = UIColor(red: 0x7C / 255.0, green: 0xB4 / 255.0, blue: 0xFF / 255.0, alpha: 1)
+        UIView.appearance().tintColor = action
+        UIWindow.appearance().tintColor = action
+        CaptureDiagnostics.mark("accent colour #7CB4FF set for UIKit and SwiftUI (buttons, menus, top bars, segments)")
         // Every real touch, one line each (TouchTrace.swift; operator 2026-12-19: taps on menus unreliable).
         MainActor.assumeIsolated { TouchTrace.start() }
         // Diagnostics only (-diagTransferTest YES): self-test of the photo transfer queue.
