@@ -962,9 +962,13 @@ def theme_checks(d):
         d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.5)
         d.tap("theme-new"); time.sleep(0.6)
         d.check("themes: editor opens", d.find("theme-editor"))
+        # The colour rows come after the preview and the readability list: below the fold at 320 dp.
+        d.check("themes: Action colour row reachable", scroll_to(d, "theme-role-action"))
         d.tap("theme-role-action"); time.sleep(0.5)
         set_field(d, "colour-hex", "1C1C1E")   # the Standard panel's own colour
-        d.tap("colour-done"); time.sleep(0.4)
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)   # keyboard away (with it up, Done is not reached)
+        if d.find("colour-done"):
+            d.tap("colour-done"); time.sleep(0.4)
         s = d.last_seq(); d.tap("theme-save"); time.sleep(0.6)
         e = d.wait_event("theme.refused", 5, after_seq=s)
         pairs = (e or {}).get("details", {}).get("pairs", "")

@@ -53,6 +53,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+
+/** A dialog is its own window: its test tags are exposed to adb/uiautomator only with this (as SetupsScreen's). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private val appearanceDialogTags = Modifier.semantics { testTagsAsResourceId = true }
 
 /** A ready-made theme's name in the app's language; the user's own as they named it. */
 @Composable
@@ -148,7 +154,7 @@ fun AppearanceScreen(c: CameraController, onClose: () -> Unit) {
         }
     }
     deleting?.let { t ->
-        AlertDialog(onDismissRequest = { deleting = null },
+        AlertDialog(onDismissRequest = { deleting = null }, modifier = appearanceDialogTags,
             title = { Text(stringResource(R.string.theme_delete_title, t.name)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -217,6 +223,10 @@ private fun ThemeEditor(c: CameraController, start: ThemeDefinition, onDone: (St
     var t by remember { mutableStateOf(start) }
     var picking by remember { mutableStateOf<ThemeRole?>(null) }
     var refusal by remember { mutableStateOf<List<String>>(emptyList()) }
+    // The refusal is shown at the top of the editor; Save is usually pressed while scrolled down to the colours, so
+    // the editor scrolls up to it (it was off screen: Save seemed to do nothing; emulator run 2026-12-25, 320 dp).
+    val editorScroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(refusal) { if (refusal.isNotEmpty()) editorScroll.animateScrollTo(0) }
     val emptyName = stringResource(R.string.theme_name_empty)
     val savedMsg = stringResource(R.string.theme_saved, t.name)
     val tooMany = stringResource(R.string.theme_too_many)
@@ -241,7 +251,7 @@ private fun ThemeEditor(c: CameraController, start: ThemeDefinition, onDone: (St
                     }
                 }.padding(8.dp).testTag("theme-save"))
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(editorScroll).padding(horizontal = 12.dp)) {
             if (refusal.isNotEmpty()) Column(Modifier.fillMaxWidth().border(1.5.dp, th.error, RoundedCornerShape(8.dp)).padding(8.dp)
                 .testTag("theme-refusal")) {
                 refusal.forEach { Text(it, color = th.error, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
@@ -334,7 +344,7 @@ private fun ColourPicker(title: String, start: ThemeColor, onPick: (ThemeColor) 
     var hex by remember { mutableStateOf(start.hex) }
     fun set(c: ThemeColor) { val x = c.toHsv(); h = x[0]; s = x[1]; v = x[2]; hex = c.hex; onPick(c) }
     fun fromSliders() { val c = ThemeColor.fromHsv(h, s, v); hex = c.hex; onPick(c) }
-    AlertDialog(onDismissRequest = onClose,
+    AlertDialog(onDismissRequest = onClose, modifier = appearanceDialogTags,
         title = { Text(stringResource(R.string.colour_pick_title, title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("colour-picker")) {
