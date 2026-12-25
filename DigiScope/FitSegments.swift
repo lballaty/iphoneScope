@@ -16,6 +16,8 @@
 //               first gets the width its longest word needs at 75 % (the long test language's mode row broke words
 //               mid-word: "Šîñglé·" / "ŵ" in 28 pt); the row's ideal width is that least width, so a parent can choose
 //               a more compact neighbour; UI-test launches read "<identifier>.fit" for labels that do not fit.
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-review-hold): optional press-and-hold per segment (onHold / canHold; the panel tabs' reset)
 //
 import SwiftUI
 import UIKit
@@ -39,6 +41,10 @@ struct FitSegments<Value: Hashable>: View {
     /// When set, each segment registers for HitCheck as "<English label> <suffix>" ("Expo tab"), so the always-on
     /// hit check confirms that the segment itself takes its taps (the loupe once covered the panel tabs, 2026-12-15).
     var hitCheckSuffix: String? = nil
+    /// A 0.5 s hold on a segment (the panel tabs: back to automatic, Design/Press-And-Hold.md); nil: no hold.
+    var onHold: ((Value) -> Void)? = nil
+    /// Which segments take the hold (Zoom and Shoot tabs do not).
+    var canHold: (Value) -> Bool = { _ in true }
 
     @Environment(\.isEnabled) private var isEnabled
     /// Labels that do not fit at the floor (FitSegmentCheck), for the UI-test readback.
@@ -78,7 +84,10 @@ struct FitSegments<Value: Hashable>: View {
         let selected = segment.value == selection
         // Typed here so the translatability check sees it is translatable ("label" is also a String elsewhere).
         let spoken: LocalizedStringResource = segment.label
+        let holdable = onHold != nil && canHold(segment.value)
         return Button {
+            // The release that ends a hold is not also a tap (Design/Press-And-Hold.md).
+            if holdable, !HoldCenter.shared.tapAllowed(.tab, key: segment.label.key) { return }
             selection = segment.value
         } label: {
             FitLabel(segment: segment, selected: selected) { text, fits in
@@ -97,6 +106,7 @@ struct FitSegments<Value: Hashable>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue(Text("\(index + 1) of \(segments.count)", comment: "VoiceOver: position of a choice in a row of choices"))
         .accessibilityIdentifier(segment.label.key)
+        .holdAction(.tab, key: segment.label.key, name: "Set to automatic", enabled: holdable) { onHold?(segment.value) }
         .modifier(HitCheckName(name: hitCheckSuffix.map { "\(segment.label.key) \($0)" }))
         .layoutValue(key: SegmentFloorWidth.self, value: FitSegmentCheck.floorWidth(of: segment))
     }

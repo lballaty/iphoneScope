@@ -92,6 +92,11 @@ final class HoldCenter: ObservableObject {
     }
 }
 
+extension EnvironmentValues {
+    /// The control panel's reset for a slider hold (step, the slider's English name); nil: sliders take no hold.
+    @Entry var holdReset: ((HoldResetStep, String) -> Void)? = nil
+}
+
 struct HoldModifier: ViewModifier {
     let action: HoldAction
     let key: String?
@@ -99,20 +104,21 @@ struct HoldModifier: ViewModifier {
     let enabled: Bool
     let perform: () -> Void
 
-    func body(content: Content) -> some View {
-        content
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: HoldTiming.minimumDuration).onEnded { _ in
-                    guard enabled else { return }
-                    HoldCenter.shared.fired(action, key: key)
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: HoldTiming.minimumDuration).onEnded { _ in
+                        HoldCenter.shared.fired(action, key: key)
+                        perform()
+                    })
+                .accessibilityAction(named: Text(name)) {
+                    HoldCenter.shared.fired(action, key: key, voiceOver: true)
                     perform()
-                },
-                including: enabled ? .all : .subviews)
-            .accessibilityAction(named: Text(name)) {
-                guard enabled else { return }
-                HoldCenter.shared.fired(action, key: key, voiceOver: true)
-                perform()
-            }
+                }
+        } else {
+            content
+        }
     }
 }
 

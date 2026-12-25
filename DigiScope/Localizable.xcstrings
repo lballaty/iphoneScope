@@ -2197,6 +2197,28 @@
         }
       }
     },
+    "Back to default" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zpět na výchozí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zurück zum Standard"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repor predefinição"
+          }
+        }
+      }
+    },
     "Back to defaults" : {
       "localizations" : {
         "cs" : {
@@ -3435,6 +3457,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Franja de cor"
+          }
+        }
+      }
+    },
+    "Colour set to automatic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Barva nastavena na automatiku"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Farbe auf Automatik gestellt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cor em automático"
           }
         }
       }
@@ -5123,6 +5167,28 @@
         }
       }
     },
+    "Elevation" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Výška nad obzorem"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Höhenwinkel"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elevação"
+          }
+        }
+      }
+    },
     "Enhanced view off" : {
       "localizations" : {
         "cs" : {
@@ -5432,6 +5498,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Só exposição"
+          }
+        }
+      }
+    },
+    "Exposure set to automatic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Expozice nastavena na automatiku"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtung auf Automatik gestellt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição em automático"
           }
         }
       }
@@ -6194,6 +6282,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Só foco"
+          }
+        }
+      }
+    },
+    "Focus set to automatic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ostření nastaveno na automatiku"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus auf Automatik gestellt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Focagem em automático"
           }
         }
       }
@@ -14099,6 +14209,28 @@
         }
       }
     },
+    "Set to automatic" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nastavit na automatiku"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf Automatik stellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repor em automático"
+          }
+        }
+      }
+    },
     "Set up an assistant" : {
       "comment" : "Section header on the assistants screen.",
       "localizations" : {
@@ -14239,6 +14371,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Configuração"
+          }
+        }
+      }
+    },
+    "Setup details" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Podrobnosti nastavení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufnahmedetails"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Detalhes da configuração"
           }
         }
       }

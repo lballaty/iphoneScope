@@ -9,6 +9,9 @@
 // Created: 2026-12-14
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): Mac "Photo"
 //               menu actions (ReviewCommands.swift), Compare with Next, Revert to Original with confirmation
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-review-hold): press and hold the photo shows its setup details while held (ReviewSetupOverlay);
+//               Compare moved to ReviewSelectViews.swift (2–4 photos)
 //
 
 import MapKit
@@ -25,6 +28,9 @@ struct ReviewPhotoView: View {
     @State private var showInfo = false
     @State private var editing = false
     @State private var reloadToken = 0
+    /// Press and hold: the setup details shown while held, and the wait before they show.
+    @State private var heldInfo: ReviewPhotoInfo?
+    @State private var holdTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
@@ -33,6 +39,17 @@ struct ReviewPhotoView: View {
         Group {
             if let asset {
                 ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken)
+                    // Press and hold (fitted view): the setup details while held (Design/Press-And-Hold.md). At 100 %
+                    // the finger scrolls the photo, so no hold there; Info shows the same at any time.
+                    .simultaneousGesture(DragGesture(minimumDistance: 0)
+                        .onChanged { g in
+                            if hypot(g.translation.width, g.translation.height) > 12 { endHold(moved: true) } else { startHold(asset) }
+                        }
+                        .onEnded { _ in endHold(moved: false) },
+                        including: fullSize ? .subviews : .all)
+                    .overlay { if let heldInfo { ReviewSetupOverlay(info: heldInfo).allowsHitTesting(false) } }
+                    .accessibilityAction(named: Text("Setup details")) { showInfo = true; HoldCenter.shared.fired(.reviewDetails, voiceOver: true) }
+                    .holdHints(fullSize ? [] : [.reviewDetails])
                     .safeAreaInset(edge: .bottom) { actions(asset) }
             } else {
                 ContentUnavailableView("Photo not available", systemImage: "photo")
@@ -136,6 +153,28 @@ struct ReviewPhotoView: View {
         .reviewKey(key)
     }
 
+    private func startHold(_ asset: PHAsset) {
+        guard holdTask == nil, heldInfo == nil else { return }
+        holdTask = Task {
+            try? await Task.sleep(for: .seconds(HoldTiming.minimumDuration))
+            guard !Task.isCancelled else { return }
+            let info = await library.info(for: asset)
+            guard !Task.isCancelled else { return }
+            HoldCenter.shared.fired(.reviewDetails)
+            heldInfo = info
+            HoldCenter.log(.reviewDetails, "setup details shown: \(info.fields.count) field(s), location \(info.location == nil ? "no" : "yes")")
+        }
+    }
+
+    private func endHold(moved: Bool) {
+        holdTask?.cancel()
+        holdTask = nil
+        if heldInfo != nil {
+            heldInfo = nil
+            HoldCenter.log(.reviewDetails, "setup details hidden (\(moved ? "finger moved" : "released"))")
+        }
+    }
+
     private func log(_ what: String) {
         guard let asset else { return }
         ReviewLog.mark("photo \(ReviewLog.ref(asset)) \(what): \(index + 1) of \(library.assets.count), \(asset.pixelWidth)x\(asset.pixelHeight), flagged \(asset.isFavorite), rejected \(library.isRejected(asset))")
@@ -188,6 +227,53 @@ struct ReviewImageView: View {
                     fitted = await library.image(for: asset, fitting: px)
                     failed = fitted == nil
                 }
+            }
+        }
+    }
+}
+
+/// The photo's setup in a compact card over it, while the photo is held: setup, mode, exposure, zoom, focus, white
+/// balance, location yes/no, direction and elevation (the scope's or the phone camera's), date and time.
+struct ReviewSetupOverlay: View {
+    let info: ReviewPhotoInfo
+
+    var body: some View {
+        let f = info.fields
+        VStack(alignment: .leading, spacing: 3) {
+            if f.isEmpty {
+                Text("This photo carries no setup record.")
+            } else {
+                ForEach(info.framing, id: \.self) { Text(verbatim: $0) }
+                row("Framing", f["framingName"])
+                row("Configuration", f["configurationName"])
+                row("Mode", f["mode"])
+                row("Shutter", f["exposureSeconds"].flatMap(Double.init).map { $0 >= 1 ? "\(SetupRecord.number($0)) s" : "1/\(Int((1 / $0).rounded())) s" })
+                row("ISO", f["iso"].flatMap(Double.init).map { "\(Int($0.rounded()))" })
+                row("EV", f["exposureBiasEV"].flatMap(Double.init).map { ShownNumber.signed($0, decimals: 1) })
+                row("Zoom", f["zoom"].flatMap(Double.init).map { "\(ShownNumber.fixed($0, decimals: 1))×" })
+                row("Focus", [f["focusMode"], f["lensPosition"]].compactMap { $0 }.joined(separator: " "))
+                row("White balance", [f["whiteBalanceMode"], f["temperatureK"].map { "\($0) K" }].compactMap { $0 }.joined(separator: " "))
+                row("Direction", f["aimHeadingDeg"].map { "\($0)°" + (f["aimSource"].map { " (\($0))" } ?? "") })
+                row("Elevation", f["aimElevationDeg"].map { "\($0)°" })
+            }
+            row("Location", info.location == nil ? String(localized: "No") : String(localized: "Yes"))
+            row("Taken", info.taken?.formatted(date: .abbreviated, time: .standard))
+        }
+        .font(.caption)
+        .foregroundStyle(.white)
+        .padding(10)
+        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("review.setupOverlay")
+    }
+
+    @ViewBuilder private func row(_ name: LocalizedStringResource, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(name).foregroundStyle(.white.opacity(0.75))
+                Text(verbatim: value)
             }
         }
     }

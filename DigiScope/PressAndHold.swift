@@ -82,3 +82,55 @@ struct HoldHints: Equatable {
     /// The first hint still to show among the holds possible on the screen now (one at a time, in this order).
     func next(among possible: [HoldAction]) -> HoldAction? { possible.first(where: shouldShow) }
 }
+
+/// One step of a reset (the panel turns each into the camera command; the same commands go over the remote link).
+enum HoldResetStep: Equatable {
+    /// Focus back to continuous AF.
+    case autoFocus
+    case scopeFocusOff
+    /// Unlock AE (only sent when it is locked: the command toggles).
+    case unlockExposure
+    case autoExposure
+    case exposureBiasZero
+    /// "Slowest" back to Any.
+    case shutterLimitAny
+    case autoWhiteBalance
+    /// Every picture adjustment back to its default.
+    case pictureDefaults
+    /// One picture adjustment (its English slider name) back to its default.
+    case pictureField(String)
+}
+
+/// What a hold on a tab or a slider resets (Design/Press-And-Hold.md, the first four).
+enum HoldReset {
+    /// The panel's tabs by their saved raw values (ControlPanel.Tab).
+    static func steps(tab: String, exposureLocked: Bool, scopeFocusOn: Bool) -> [HoldResetStep]? {
+        switch tab {
+        case "Focus":
+            return [.autoFocus] + (scopeFocusOn ? [.scopeFocusOff] : [])
+        case "Expo":
+            // Unlock first: Auto exposure after it, so the toggle cannot lock it again.
+            return (exposureLocked ? [.unlockExposure] : []) + [.autoExposure, .exposureBiasZero, .shutterLimitAny]
+        case "Colour":
+            return [.autoWhiteBalance, .pictureDefaults]
+        default:
+            // Zoom and Shoot: no hold.
+            return nil
+        }
+    }
+
+    /// The default a hold on a slider (by its English title) returns to; nil: that slider has no hold.
+    static func sliderDefault(_ title: String) -> HoldResetStep? {
+        switch title {
+        case "Focus": return .autoFocus
+        case "Shutter", "ISO": return .autoExposure
+        case "EV": return .exposureBiasZero
+        case "Temp", "Tint": return .autoWhiteBalance
+        case "Detail", "Contrast", "Shadows", "Highlights", "Edge protection": return .pictureField(title)
+        default: return nil
+        }
+    }
+
+    /// The message after a tab hold ("Focus set to automatic").
+    static func tabMessageKey(_ tab: String) -> String { "\(tab) set to automatic" }
+}

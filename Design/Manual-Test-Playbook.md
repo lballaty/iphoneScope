@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
 **Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold): Review select mode, delete several, search and filter (M9–M9d); holds in the panel (F5) and on a Review photo (M9e). Before that, Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -433,6 +433,16 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   - Expect, if the finder loses the circle while you turn: within about 3 seconds the number goes from the button and a tap says "No eyepiece ring seen" until the circle is found again.
   6. On the remote: the same button (also without a ring), and it zooms the camera phone.
   - Details and the measurements to record: Design/Scope-Ring-Light-And-Presets-Test-Plan.md.
+
+- [ ] **F5. Press and hold in the panel** (camera phone, and the same from the remote; at 320 pt and in Czech)
+  1. On the **Focus** tab set Manual focus; on **Expo** lock AE and set EV +1; on **Colour** choose Manual white balance and move Contrast.
+  2. Press and hold the **Expo** tab for half a second.
+  3. Press and hold the **Focus** tab, then the **Colour** tab.
+  4. Move EV again; press and hold the word **EV** beside its slider. Do the same with **Contrast** and **Temp**.
+  5. On the **Zoom** tab, press and hold **1×**.
+  6. Press and hold the **Zoom** and **Shoot** tabs.
+  7. Repeat 1–5 on the remote.
+  - Expect: a tip shows once per kind of hold ("Tip: hold a tab to set it back to automatic.", the slider's, 1×'s), never again. Each hold gives a light tick you can feel and does not switch tabs or set 1×. Expo: AE unlocked, Auto, EV 0, Slowest Any, "Exposure set to automatic". Focus: continuous AF (scope focus helper off), "Focus set to automatic". Colour: WB Auto, picture adjustments 0, "Colour set to automatic". A slider's name: that slider back to its default, "Back to default". 1×: Fit to eyepiece ("No eyepiece ring seen" without a ring). Zoom and Shoot tabs: nothing. From the remote, the camera phone changes the same way. VoiceOver: tabs offer "Set to automatic", slider names "Back to default", 1× "Fit to eyepiece". The log has "hold.tab", "hold.slider", "hold.zoomOne" lines.
 
 ---
 
@@ -927,6 +937,12 @@ Review opens only on the device(s) that photos are saved on.
   6. Quit justScope, open Review again.
   7. Tap ✕ on the "Filtered" line.
   - Expect: the panel slides in from the right (about 85 % wide on a phone; a column beside the grid on iPad and Mac). "Indexing X of Y…" shows while it reads photos the first time, and the grid never waits. Only values present are offered, with counts; the exposure sliders snap to the values present; Direction says whether it uses the scope's aim or the phone camera's. Accents and capitals do not matter in the search. "Filtered: X of Y ✕" shows above the grid while any filter is set; tapping it reopens the panel. The filter and sort are still there after quitting. ✕ clears every filter (the sort stays). ⋯ → **Rebuild photo index** reads every photo again. Photos from other apps are listed and match only date, Marked and Location.
+
+- [ ] **M9e. Hold a photo for its setup** (camera phone or remote)
+  1. Open a justScope photo (fitted, not 100 %).
+  2. Press and hold the photo; keep holding.
+  3. Let go.
+  - Expect: the first time, a tip "Tip: hold the photo to see how it was taken." After half a second a dark card shows the framing, configuration, mode, shutter, ISO, EV, zoom, focus, white balance, direction and elevation (with "scope" or "phone camera"), location yes/no and the date; it disappears on release or when the finger moves. At 100 % the finger scrolls instead. **Info** shows the same at any time; VoiceOver offers "Setup details".
 
 - [ ] **M10. Edit a photo** (camera phone or remote)
   1. Open a photo and tap **Edit**.

@@ -18,6 +18,10 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to
 //               eyepiece always shown (with a ring it names its zoom); hint names where the black is and the control
 //               (turn or slide), measured on the operator's adapter
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               iphone-review-hold): press and hold (Design/Press-And-Hold.md): a tab back to automatic (Focus, Expo,
+//               Colour), a slider's name back to its default, 1× to Fit to eyepiece; the same commands, so the remote's
+//               holds act on the camera phone; one-time hints and a short message
 //
 
 import SwiftUI
@@ -84,6 +88,9 @@ struct ControlPanel: View {
     /// The card's measured content height (its detent).
     /// The tab area's height (the tallest tab), so the More… page fits exactly in it.
     @State private var tabAreaHeight: CGFloat = 200
+    /// The short line after a hold ("Focus set to automatic"), and which one is showing.
+    @State private var holdMessage: LocalizedStringResource?
+    @State private var holdMessageToken = 0
 
     var body: some View {
         VStack(spacing: 10) {
@@ -92,7 +99,21 @@ struct ControlPanel: View {
             FitSegments(title: "Panel", selection: ControlProbe.binding("Panel", $tab),
                         segments: Tab.allCases.map { FitSegment(value: $0, label: $0.shownName) }, identifier: "panelTabs",
                         // Each tab registers for HitCheck (the loupe once covered them, 2026-12-15); not the sizing copies.
-                        hitCheckSuffix: sizingCopy ? nil : "tab")
+                        hitCheckSuffix: sizingCopy ? nil : "tab",
+                        // Hold a tab: that tab back to automatic (Focus, Expo, Colour; Design/Press-And-Hold.md).
+                        onHold: sizingCopy ? nil : { resetTab($0) },
+                        canHold: { HoldReset.steps(tab: $0.rawValue, exposureLocked: false, scopeFocusOn: false) != nil })
+                .overlay(alignment: .top) {
+                    if let holdMessage {
+                        Text(holdMessage)
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.regularMaterial, in: Capsule())
+                            .offset(y: -34)
+                            .accessibilityIdentifier("hold.message")
+                            .allowsHitTesting(false)
+                    }
+                }
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -122,6 +143,8 @@ struct ControlPanel: View {
             shutterRow
         }
         .font(.subheadline)
+        .environment(\.holdReset, sizingCopy ? nil : { step, name in resetSlider(step, name) })
+        .holdHints(sizingCopy ? [] : panelHolds)
         // Always take the panel's full height; the live picture above gives way instead. Without
         // this, on a 320 x 693 pt screen (iPhone 12, Display Zoom) the Shoot tab was squeezed and
         // its note drew over the timer and shutter row.
@@ -139,6 +162,72 @@ struct ControlPanel: View {
         .onChange(of: showMore) { _, open in
             if !open { CaptureDiagnostics.mark("More… card closed on the \(tab.rawValue) tab (\(moreClosedBy))") }
         }
+    }
+
+    // MARK: Press and hold (Design/Press-And-Hold.md)
+
+    /// The holds this panel offers now, for the one-time hints.
+    private var panelHolds: [HoldAction] {
+        var holds: [HoldAction] = [.tab, .slider]
+        if tab == .zoom && canFitToEyepiece { holds.append(.zoomOne) }
+        return holds
+    }
+
+    private var canFitToEyepiece: Bool { state.eyepieceRing != nil || state.fitToEyepieceSupported == true }
+
+    /// Hold on a tab: that tab back to automatic. The same commands as its buttons, so the remote's hold does the
+    /// same on the camera phone.
+    private func resetTab(_ t: Tab) {
+        guard let steps = HoldReset.steps(tab: t.rawValue, exposureLocked: state.isExposureLocked,
+                                          scopeFocusOn: state.scopeFocus != nil) else { return }
+        steps.forEach(perform)
+        HoldCenter.log(.tab, "\(t.rawValue) tab reset: \(steps.count) step(s)")
+        switch t {
+        case .focus: showHoldMessage("Focus set to automatic")
+        case .exposure: showHoldMessage("Exposure set to automatic")
+        case .colour: showHoldMessage("Colour set to automatic")
+        case .zoom, .shoot: break
+        }
+    }
+
+    /// Hold on a slider's name: back to its default.
+    private func resetSlider(_ step: HoldResetStep, _ name: String) {
+        perform(step)
+        HoldCenter.log(.slider, "\(name) back to default (\(step))")
+        showHoldMessage("Back to default")
+    }
+
+    private func perform(_ step: HoldResetStep) {
+        switch step {
+        case .autoFocus: send(focusAuto)
+        case .scopeFocusOff: send(.setScopeFocus(false))
+        case .unlockExposure: if state.isExposureLocked { send(.toggleExposureLock) }
+        case .autoExposure: send(.autoExposure)
+        case .exposureBiasZero: send(.setExposureBias(0))
+        // An older camera phone has no Slowest setting (no fastShooting in its state).
+        case .shutterLimitAny: if state.fastShooting != nil { send(.setShutterLimit(nil)) }
+        case .autoWhiteBalance: send(.autoWhiteBalance)
+        case .pictureDefaults: if state.picture != PictureSettings() { send(.setPicture(PictureSettings())) }
+        case .pictureField(let name):
+            var p = state.picture
+            let d = PictureSettings()
+            switch name {
+            case "Detail": p.detail = d.detail
+            case "Contrast": p.contrast = d.contrast
+            case "Shadows": p.shadows = d.shadows
+            case "Highlights": p.highlights = d.highlights
+            case "Edge protection": p.edgeProtection = d.edgeProtection
+            default: break
+            }
+            if p != state.picture { send(.setPicture(p)) }
+        }
+    }
+
+    private func showHoldMessage(_ text: LocalizedStringResource) {
+        holdMessage = text
+        holdMessageToken += 1
+        let token = holdMessageToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if holdMessageToken == token { holdMessage = nil } }
     }
 
     // MARK: More… card
@@ -660,8 +749,17 @@ struct ControlPanel: View {
             HStack {
                 ForEach([1.0, 1.5, 2.0, 3.0, 4.0], id: \.self) { z in
                     let label = String(format: z == z.rounded() ? "%.0f×" : "%.1f×", z)
-                    Button(action: ControlProbe.action("Zoom \(label)", scope: probeScope) { send(.setZoom(z)) }) {
+                    Button(action: ControlProbe.action("Zoom \(label)", scope: probeScope) {
+                        // The release that ends the 1× hold is not also a tap to 1×.
+                        if z == 1, canFitToEyepiece, !HoldCenter.shared.tapAllowed(.zoomOne) { return }
+                        send(.setZoom(z))
+                    }) {
                         Text(verbatim: "\(ShownNumber.upTo(z, decimals: 1))×")
+                    }
+                    // Hold 1×: Fit to eyepiece (the camera phone says "No eyepiece ring seen" when there is none).
+                    .holdAction(.zoomOne, name: "Fit to eyepiece", enabled: z == 1 && canFitToEyepiece && !sizingCopy) {
+                        send(.fitZoomToEyepiece)
+                        HoldCenter.log(.zoomOne, "fit to eyepiece sent, ring \(state.eyepieceRing == nil ? "not seen" : "seen")")
                     }
                 }
                 Spacer(minLength: 0)
@@ -1443,9 +1541,12 @@ struct ValueSlider: View {
     @State private var dragging = false
     @State private var activity = 0
     @Environment(\.controlProbeOff) private var probeOff
+    /// Press and hold on the name: back to the default (Design/Press-And-Hold.md; ControlPanel.holdReset).
+    @Environment(\.holdReset) private var holdReset
 
     var body: some View {
         let shown = min(max(local ?? value, range.lowerBound), range.upperBound)
+        let resetStep = HoldReset.sliderDefault(name)
         // All-controls device test: what this slider shows, and its own drag path (diagnostics only).
         // Not from the panel's invisible sizing copies.
         let _ = probeOff ? () : ControlProbe.slider(name, shown: shown,
@@ -1459,6 +1560,11 @@ struct ValueSlider: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(width: titleWidth, alignment: .leading)
+                .contentShape(Rectangle())
+                .holdAction(.slider, key: "slider.\(name)", name: "Back to default",
+                            enabled: holdReset != nil && resetStep != nil && !probeOff) {
+                    if let resetStep { local = nil; holdReset?(resetStep, name) }
+                }
             Slider(
                 value: Binding(get: { shown }, set: { moved(to: $0) }),
                 in: range,
