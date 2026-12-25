@@ -97,6 +97,21 @@ extension CameraModel {
                                 manual: isManualExposure, duration: exposureDuration, iso: iso).joined(separator: ", ")
     }
 
+    /// PictureChecks.darkCause on screen, in the phone's language and number format (the log keeps darkCause).
+    private func shownDarkCause() -> LocalizedStringResource {
+        var parts: [String] = []
+        if exposureBias <= -0.5 {
+            parts.append(String(localized: "EV \(ShownNumber.signed(Double(exposureBias), decimals: 1))", comment: "Dark picture cause: exposure compensation"))
+        }
+        if isManualExposure {
+            parts.append(String(localized: "manual \(PictureChecks.shutterText(exposureDuration)) ISO \(Int(iso.rounded()))",
+                                comment: "Dark picture cause: manual exposure, shutter and ISO"))
+        } else if isExposureLocked {
+            parts.append(String(localized: "exposure locked", comment: "Dark picture cause"))
+        }
+        return "\(parts.joined(separator: ", "))"
+    }
+
     private func logDark(mean: Double, changed: Bool) {
         let percent = Int((mean * 100).rounded())
         let cause = PictureChecks.darkCause(bias: exposureBias, exposureLocked: isExposureLocked,
@@ -109,7 +124,8 @@ extension CameraModel {
                                                  : "likely cause: \(cause.joined(separator: ", "))")
                                 + "; \(exposure)\(screenDark ? "; camera phone screen is off" : "")",
                                 level: .warning)
-        MainActor.assumeIsolated { warningMonitor.pictureDark(cause.isEmpty ? nil : cause.joined(separator: ", ")) }
+        let shown = shownDarkCause()
+        MainActor.assumeIsolated { warningMonitor.pictureDark(cause.isEmpty ? nil : shown) }
     }
 
     private func liveFrameRateChanged(slow: Bool, rate: Double) {
@@ -148,11 +164,11 @@ extension CameraModel {
     /// One note for a slow live picture: the long shutter if that is the reason, else the frame rate.
     private func updateSlowNote() {
         let shutter = deviceExposure.withLock { $0 }
-        let text: String?
+        let text: LocalizedStringResource?
         if LongShutter.isLong(shutter) {
             text = "Long shutter (\(PictureChecks.shutterText(shutter))) – live picture updates slowly"
         } else if liveSlow.slow {
-            text = String(format: "Live picture slow (%.0f fps) – phone busy or hot", liveSlow.rate)
+            text = "Live picture slow (\(Int(liveSlow.rate.rounded())) fps) – phone busy or hot"
         } else {
             text = nil
         }

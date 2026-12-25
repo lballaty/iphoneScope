@@ -166,6 +166,16 @@ extension CameraModel {
         r(setups.framing(named: "Test framing")?.configuration == "Test A2" && setups.selectedConfiguration == "Test A2",
           "rename A -> A2: framing and selection follow (framing has \(setups.framing(named: "Test framing")?.configuration ?? "none"))")
 
+        // Quick choice (QuickSettings.swift, 2026-12-19): the last loaded leads; a pin goes first and lasts; a rename
+        // follows in both lists.
+        let quick1 = setupsState.quick ?? []
+        r(quick1.first == "Test A2" && quick1.contains("Test B"), "quick choice: the most recently loaded first, renamed name followed (\(quick1))")
+        handle(.setups(.pinConfiguration(name: "Test B", pinned: true)))
+        let quick2 = setupsState.quick ?? []
+        r(quick2.first == "Test B" && setupsState.pinned == ["Test B"], "quick choice: pinned B leads (\(quick2), pinned \(setupsState.pinned ?? []))")
+        handle(.setups(.pinConfiguration(name: "No such", pinned: true)))
+        r(setupsState.pinned == ["Test B"] && (setupsNotice ?? "").contains("not found"), "quick choice: pinning a missing name is refused (\(setupsNotice ?? "no notice"))")
+
         // Overwrite (the phones ask first; here the action itself).
         handle(.setZoom(3.0))
         await SetupsTest.wait(0.6)
@@ -183,6 +193,8 @@ extension CameraModel {
         handle(.setups(.deleteConfiguration(name: "Test A2")))
         r(setups.framing(named: "Test framing")?.configuration == "Test A2" && setups.configuration(named: "Test A2") == nil
           && setups.selectedConfiguration == nil, "delete A2: framing kept with a missing link, selection cleared")
+        r(!(setups.recentConfigurations ?? []).contains("Test A2") && setupsState.quick == ["Test B"],
+          "delete A2: gone from the quick choice too (\(setupsState.quick ?? []))")
         let zoomBefore = zoom
         handle(.setups(.selectFraming(name: "Test framing")))
         await SetupsTest.wait(1)
@@ -195,7 +207,7 @@ extension CameraModel {
           && setups.framing(named: "Test framing")?.fields == SetupsTest.sampleFields,
           "field labels renamed (blank back to default), framing values kept: \(setups.fieldLabels)")
 
-        // Kept for the relaunch / update check: B, the framing, the labels, framing selected.
+        // Kept for the relaunch / update check: B (pinned), the framing, the labels, framing selected.
         if let data = try? JSONEncoder().encode(setups) {
             UserDefaults.standard.set(data, forKey: SetupsTest.expectedKey)
         }
@@ -246,6 +258,10 @@ enum SetupsRemoteTest {
 
         link.send(.setups(.loadConfiguration(name: "Remote C")))
         r(await waitFor(link, 6) { $0.selectedConfiguration == "Remote C" } != nil, "remote: load selects it on the camera")
+        r(await waitFor(link, 6) { $0.quick?.first == "Remote C" } != nil,
+          "remote: the quick choice starts with the configuration just loaded (\(link.remoteState?.setups?.quick ?? []))")
+        link.send(.setups(.pinConfiguration(name: "Remote C", pinned: true)))
+        r(await waitFor(link, 6) { $0.pinned?.contains("Remote C") == true } != nil, "remote: pin reaches the camera")
         await SetupsTest.wait(4)
         let afterLoad = link.remoteState?.setups
         r(afterLoad?.configurationChanged == false && afterLoad?.notice == nil,
@@ -262,10 +278,12 @@ enum SetupsRemoteTest {
         link.send(.setups(.renameConfiguration(from: "Remote C", to: "Remote C2")))
         r(await waitFor(link, 6) { s in s.framings.first { $0.name == "Remote framing" }?.configuration == "Remote C2" } != nil,
           "remote: rename, the framing follows")
+        r(await waitFor(link, 6) { $0.pinned?.contains("Remote C2") == true } != nil, "remote: rename, the pin follows")
         link.send(.setups(.deleteConfiguration(name: "Remote C2")))
         let missing = await waitFor(link, 6) { s in !s.hasConfiguration("Remote C2") }
         r(missing?.framings.first { $0.name == "Remote framing" }?.configuration == "Remote C2",
           "remote: delete, the framing shows the configuration as missing")
+        r(link.remoteState?.setups?.pinned?.contains("Remote C2") == false, "remote: delete, the pin is gone")
         link.send(.setups(.deleteFraming(name: "Remote framing")))
         r(await waitFor(link, 6) { s in !s.framings.contains { $0.name == "Remote framing" } } != nil, "remote: framing deleted")
         CaptureDiagnostics.mark("setups test: remote done")

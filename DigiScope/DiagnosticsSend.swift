@@ -37,7 +37,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
     static let shared = DiagnosticsSender()
 
     /// What is being prepared, shown over the screen; nil when idle.
-    @Published private(set) var progress: String?
+    @Published private(set) var progress: LocalizedStringResource?
 
     /// Packs and sends. `summary` describes this phone's settings; `cameraLog` (remote only) fetches
     /// the camera phone's package over the link.
@@ -48,6 +48,48 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             return
         }
         CaptureDiagnostics.mark("diagnostics: Send diagnostics tapped (\(DiagnosticsLog.shared.role))")
+        askForNote { note in self.prepare(note: note, summary: summary, cameraLog: cameraLog) }
+    }
+
+    /// The note screen is on screen; a second tap is ignored.
+    private var askingForNote = false
+
+    /// Step 1 (2026-12-17): the optional note, before anything is packed. The log keeps its length only.
+    private func askForNote(then proceed: @escaping @MainActor (String) -> Void) {
+        guard !askingForNote else {
+            CaptureDiagnostics.mark("diagnostics: Send diagnostics tapped again while the note screen is open; ignored")
+            return
+        }
+        guard let top = Self.topViewController() else {
+            CaptureDiagnostics.mark("diagnostics: nothing on screen to present the note screen from", level: .error)
+            return
+        }
+        let mail = MFMailComposeViewController.canSendMail()
+        let test = CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagSendDiagnostics")
+        let testNote = test ? (UserDefaults.standard.string(forKey: "diagSendNote") ?? "Test note from -diagSendDiagnostics") : nil
+        askingForNote = true
+        var host: UIViewController?
+        let sheet = DiagnosticsNoteSheet(mailAvailable: mail, testNote: testNote, send: { note in
+            let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            CaptureDiagnostics.mark("diagnostics: note screen Send, note of \(text.count) characters")
+            self.askingForNote = false
+            host?.dismiss(animated: true) { proceed(text) }
+        }, cancel: {
+            CaptureDiagnostics.mark("diagnostics: note screen cancelled; nothing sent")
+            self.askingForNote = false
+            host?.dismiss(animated: true)
+        })
+        let controller = UIHostingController(rootView: sheet)
+        controller.modalPresentationStyle = .formSheet
+        controller.isModalInPresentation = true
+        host = controller
+        CaptureDiagnostics.mark("diagnostics: note screen shown (Mail \(mail ? "set up" : "not set up"))")
+        top.present(controller, animated: true)
+    }
+
+    private func prepare(note: String, summary: @escaping @MainActor () -> String,
+                         cameraLog: (@MainActor () async -> (url: URL?, note: String))?) {
+        guard progress == nil else { return }
         progress = "Preparing diagnostics…"
         Task { @MainActor in
             var extra: [URL] = []
@@ -61,9 +103,10 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             progress = "Preparing diagnostics…"
             var text = summary()
             if let cameraNote { text += "\nCamera phone's log: \(cameraNote)\n" }
+            text += note.isEmpty ? "\nUser's note: none\n" : "\nUser's note: in note.txt (\(note.count) characters)\n"
             let name = Self.packageName()
             let package = await Task.detached(priority: .userInitiated) {
-                Self.makePackage(name: name, summary: text, extra: extra)
+                Self.makePackage(name: name, summary: text, extra: extra, note: note)
             }.value
             extra.forEach { try? FileManager.default.removeItem(at: $0) }
             progress = nil
@@ -72,7 +115,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                 return
             }
             Self.keepTestCopy(package)
-            present(package)
+            present(package, note: note)
         }
     }
 
@@ -173,8 +216,9 @@ final class DiagnosticsSender: NSObject, ObservableObject {
         return "\(app)-diagnostics-\(role)-\(f.string(from: Date()))Z"
     }
 
-    /// Background. A folder with the log files, MetricKit reports, summary.txt and `extra`, zipped.
-    nonisolated static func makePackage(name: String, summary: String, extra: [URL]) -> URL? {
+    /// Background. A folder with the log files, MetricKit reports, summary.txt, the user's note.txt (when
+    /// one was written) and `extra`, zipped.
+    nonisolated static func makePackage(name: String, summary: String, extra: [URL], note: String = "") -> URL? {
         let fm = FileManager.default
         let base = fm.temporaryDirectory.appendingPathComponent("diagnostics-\(UUID().uuidString)", isDirectory: true)
         let folder = base.appendingPathComponent(name, isDirectory: true)
@@ -188,6 +232,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
                 try fm.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
             }
             try Data(summary.utf8).write(to: folder.appendingPathComponent("summary.txt"))
+            if !note.isEmpty { try Data((note + "\n").utf8).write(to: folder.appendingPathComponent("note.txt")) }
         } catch {
             CaptureDiagnostics.mark("diagnostics: packing failed: \(error.localizedDescription)", level: .error)
             return nil
@@ -275,7 +320,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
 
     // MARK: - Presenting
 
-    private func present(_ package: URL) {
+    private func present(_ package: URL, note: String) {
         guard let top = Self.topViewController() else {
             CaptureDiagnostics.mark("diagnostics: nothing on screen to present from", level: .error)
             return
@@ -292,7 +337,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             }
             mail.setMessageBody("""
                 What happened, and roughly when:
-
+                \(note.isEmpty ? "\n" : note)
 
                 ---
                 Diagnostics from \(DiagnosticsSupport.appName) \(log.appVersion) on \(log.deviceModel), iOS \(log.systemVersion) (\(log.role)).
@@ -304,7 +349,11 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: package)
         } else {
             CaptureDiagnostics.mark("diagnostics: Mail not set up; share sheet opened with \(package.lastPathComponent)")
-            let share = UIActivityViewController(activityItems: [package], applicationActivities: nil)
+            let log = DiagnosticsLog.shared
+            let message = DiagnosticsShareMessage(
+                subject: "\(DiagnosticsSupport.appName) diagnostics – \(log.appVersion) – \(log.deviceModel)",
+                body: "To: \(DiagnosticsSupport.supportAddress)\n\nWhat happened, and roughly when:\n\(note.isEmpty ? "(no note)" : note)\n")
+            let share = UIActivityViewController(activityItems: [message, package], applicationActivities: nil)
             share.completionWithItemsHandler = { activity, completed, _, error in
                 CaptureDiagnostics.mark("diagnostics: share sheet closed: \(completed ? "sent via \(activity?.rawValue ?? "?")" : "not sent")\(error.map { ", error \($0.localizedDescription)" } ?? "")",
                                         level: error == nil ? .info : .error)
@@ -425,4 +474,25 @@ extension RemoteLink {
         }
         return lines.joined(separator: "\n")
     }
+}
+
+/// The text beside the package in the share sheet (Mail not set up): the support address, the user's note and a
+/// subject, for mail and message apps. AirDrop, Files and copying get the package alone.
+final class DiagnosticsShareMessage: NSObject, UIActivityItemSource {
+    let subject: String
+    let body: String
+    init(subject: String, body: String) { self.subject = subject; self.body = body }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { body }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType type: UIActivity.ActivityType?) -> Any? {
+        guard let type else { return body }
+        return [.airDrop, .saveToCameraRoll, .copyToPasteboard, .print, .assignToContact].contains(type)
+            || ["com.apple.CloudDocsUI.AddToiCloudDrive", "com.apple.DocumentManagerUICore.SaveToFiles"].contains(type.rawValue)
+            ? nil : body
+    }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                subjectForActivityType type: UIActivity.ActivityType?) -> String { subject }
 }

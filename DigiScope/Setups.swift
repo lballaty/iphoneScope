@@ -10,6 +10,11 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-setups)
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): user text in log lines marked for redaction
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Lucky target compared when a configuration is checked
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" reminder after loading
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): "Record location and direction" setting and its status
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): calibrateAim
+//              and clearAimCalibration commands, aimCalibrated and aimStatus in SetupsState
 //
 
 import Foundation
@@ -68,6 +73,8 @@ struct CameraConfiguration: Codable, Equatable {
         }
         if a.raw != b.raw { out.append("RAW") }
         if a.captureMode != b.captureMode { out.append("mode") }
+        if (a.luckyTarget ?? .moon) != (b.luckyTarget ?? .moon) { out.append("Lucky target") }
+        if (a.stackFrames ?? 12) != (b.stackFrames ?? 12) { out.append("stack frames") }
         if a.motionTrigger != b.motionTrigger { out.append("trigger") }
         if (a.armed == true) != (b.armed == true) { out.append("armed") }
         if (a.tapAction ?? .focusAndExposure) != (b.tapAction ?? .focusAndExposure) { out.append("tap") }
@@ -113,6 +120,15 @@ struct SetupLibrary: Codable, Equatable {
     var fieldLabels: [String] = SetupLibrary.defaultLabels
     var selectedFraming: String?
     var selectedConfiguration: String?
+    /// The Settings button's quick choice (QuickSettings.swift): configurations pinned there, in pin order, and the
+    /// most recently loaded first. Optional, so lists saved before 2026-12-19 still read.
+    var pinnedConfigurations: [String]?
+    var recentConfigurations: [String]?
+
+    /// The quick choice as the Settings button shows it.
+    var quickList: [(name: String, source: QuickSettings.Source)] {
+        QuickSettings.list(pinned: pinnedConfigurations ?? [], recent: recentConfigurations ?? [], all: configurations.map(\.name))
+    }
 
     static func load() -> SetupLibrary {
         guard let data = UserDefaults.standard.data(forKey: key) else { return SetupLibrary() }
@@ -185,6 +201,14 @@ struct SetupsState: Codable, Equatable {
     var notice: String?
     /// "Record setup in photos" on the camera phone; nil from a camera phone that doesn't have it.
     var recordInPhotos: Bool? = nil
+    /// "Record location and direction" on the camera phone (CaptureGeo); nil from a camera phone without it.
+    var recordLocation: Bool? = nil
+    /// What that setting can record now (permission, waiting for a fix), shown under it on both phones.
+    var locationStatus: String? = nil
+    /// The scope's aim is calibrated on the camera phone (nil from a camera phone without the calibration).
+    var aimCalibrated: Bool? = nil
+    /// The calibration's status line, in the camera phone's language.
+    var aimStatus: String? = nil
     /// The selected configuration's timer (nil: none saved). Each phone compares it with its own
     /// timer for the "changed" list, since the camera phone can't see the remote's timer.
     var configurationTimer: Int? = nil
@@ -196,6 +220,10 @@ struct SetupsState: Codable, Equatable {
         var id: String
         var seconds: Int
     }
+    /// The Settings button's quick choice (five at most, QuickSettings.swift) and which of them are pinned. Nil from a
+    /// camera phone before 2026-12-19: the remote then opens the Settings screen directly and offers no pins.
+    var quick: [String]? = nil
+    var pinned: [String]? = nil
 
     /// The camera's changed list plus "timer" when this phone's timer differs from the configuration's.
     func changedItems(timer: Int?) -> [String] {
@@ -235,6 +263,19 @@ enum SetupAction: Codable, Equatable {
     /// phone on its own, not in configurations. Sent only to a camera phone whose SetupsState has
     /// recordInPhotos (an older one can't read it).
     case setRecordInPhotos(Bool)
+    /// "Record location and direction" (CaptureGeo): off by default, independent of setRecordInPhotos, saved
+    /// on the camera phone on its own. Turning it on asks for location permission on the camera phone (once).
+    /// Sent only to a camera phone whose SetupsState has recordLocation.
+    case setRecordLocation(Bool)
+    /// Scope-aim calibration (port of Android's, 2026-12-25): the scope held on a landmark at `bearingDeg` (true north,
+    /// from a map) and `elevationDeg` above the horizon, or level with `bearingDeg` nil (tilt only); the last second of
+    /// the camera phone's attitude is used. Sent only to a camera phone whose SetupsState has aimCalibrated.
+    case calibrateAim(bearingDeg: Double?, elevationDeg: Double)
+    /// Back to recording the phone camera's aim.
+    case clearAimCalibration
+    /// Pin a configuration to the Settings button's quick choice, or unpin it (five at most). Sent only to a camera
+    /// phone whose SetupsState has `pinned`.
+    case pinConfiguration(name: String, pinned: Bool)
 }
 
 extension CameraModel {
@@ -257,17 +298,24 @@ extension CameraModel {
         if changedKey != lastLoggedChanged {
             lastLoggedChanged = changedKey
             if let name = lib.selectedConfiguration {
-                CaptureDiagnostics.mark("setups: \"\(name)\" \(changed.isEmpty ? "matches the settings in use" : "changed: \(changed.joined(separator: ", "))")")
+                CaptureDiagnostics.mark("setups: \(DiagnosticsText.userText(name)) \(changed.isEmpty ? "matches the settings in use" : "changed: \(changed.joined(separator: ", "))")")
             }
         }
         return SetupsState(
-            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.summary) },
+            // The list line in the camera phone's language (sent as text, as before).
+            configurations: lib.configurations.map { .init(name: $0.name, summary: $0.configuration.shownSummary) },
             framings: lib.framings, fieldLabels: lib.fieldLabels,
             selectedFraming: lib.selectedFraming, selectedConfiguration: lib.selectedConfiguration,
             configurationChanged: !changed.isEmpty, changedItems: changed, notice: setupsNotice,
             recordInPhotos: recordSetupInPhotos,
+            recordLocation: recordLocation,
+            locationStatus: locationStatus,
+            aimCalibrated: captureGeo.aimCalibration != nil,
+            aimStatus: aimStatus,
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
-            timerLoad: setupsTimerLoad)
+            timerLoad: setupsTimerLoad,
+            quick: lib.quickList.map(\.name),
+            pinned: (lib.pinnedConfigurations ?? []).filter { lib.configuration(named: $0) != nil })
     }
 
     /// The camera phone's own timer (CameraScreen keeps it in UserDefaults).
@@ -344,6 +392,8 @@ extension CameraModel {
                 linked.append(lib.framings[j].name)
             }
             if lib.selectedConfiguration == oldName { lib.selectedConfiguration = name }
+            lib.pinnedConfigurations = lib.pinnedConfigurations.map { QuickSettings.renamed($0, from: oldName, to: name) }
+            lib.recentConfigurations = lib.recentConfigurations.map { QuickSettings.renamed($0, from: oldName, to: name) }
             setups = lib
             CaptureDiagnostics.mark("setups: configuration “\(oldName)” renamed “\(name)”, from the \(from); framings updated: \(linked.isEmpty ? "none" : linked.map { "“\($0)”" }.joined(separator: ", "))")
 
@@ -355,6 +405,8 @@ extension CameraModel {
             var lib = setups
             lib.configurations.removeAll { $0.name == name }
             if lib.selectedConfiguration == name { lib.selectedConfiguration = nil }
+            lib.pinnedConfigurations?.removeAll { $0 == name }
+            lib.recentConfigurations?.removeAll { $0 == name }
             setups = lib
             // Framings keep the name and show it as missing.
             let orphaned = lib.framings.filter { $0.configuration == name }.map(\.name)
@@ -393,8 +445,9 @@ extension CameraModel {
             }
             guard setups.configuration(named: config) != nil else {
                 CaptureDiagnostics.mark("setups: link not found – framing “\(name)” selected, from the \(from); its configuration “\(config)” does not exist, nothing loaded")
-                setupsNotice = "Configuration “\(config)” not found – nothing loaded"
-                show(setupsNotice!)
+                let notice: LocalizedStringResource = "Configuration “\(config)” not found – nothing loaded"
+                setupsNotice = notice.shown
+                show(notice)
                 return
             }
             CaptureDiagnostics.mark("setups: framing “\(name)” selected, from the \(from); loading its configuration “\(config)”")
@@ -419,7 +472,79 @@ extension CameraModel {
             CaptureDiagnostics.mark("record setup in photos: \(recordSetupInPhotos ? "on" : "off") -> \(on ? "on" : "off"), from the \(from)")
             recordSetupInPhotos = on
             UserDefaults.standard.set(on, forKey: SetupRecord.settingKey)
+        case .setRecordLocation(let on):
+            CaptureDiagnostics.mark("record location and direction: \(recordLocation ? "on" : "off") -> \(on ? "on" : "off"), from the \(from)")
+            recordLocation = on
+            UserDefaults.standard.set(on, forKey: CaptureGeo.settingKey)
+            captureGeo.setEnabled(on, ask: on)
+            refreshLocationStatus()
+        case .calibrateAim(let bearing, let elevation):
+            handleAim(calibrate: (bearing, elevation), from: from)
+        case .clearAimCalibration:
+            handleAim(calibrate: nil, from: from)
+        case .pinConfiguration(let name, let pin):
+            guard setups.configuration(named: name) != nil else {
+                setupsProblem("Configuration “\(name)” not found – not pinned", from: from)
+                return
+            }
+            let was = setups.pinnedConfigurations ?? []
+            guard let now = QuickSettings.pinned(name, pin: pin, in: was) else {
+                CaptureDiagnostics.mark("setups: quick choice: “\(name)” not pinned, from the \(from): \(QuickSettings.count) are pinned already [\(CaptureDiagnostics.userTextList(was))]", level: .warning)
+                let notice: LocalizedStringResource = "Up to 5 can be pinned. Unpin one first."
+                setupsNotice = notice.shown
+                show(notice)
+                return
+            }
+            setups.pinnedConfigurations = now
+            CaptureDiagnostics.mark("setups: quick choice: “\(name)” \(pin ? "pinned" : "unpinned"), from the \(from); pinned [\(CaptureDiagnostics.userTextList(now))]; quick choice [\(CaptureDiagnostics.userTextList(setups.quickList.map { "\($0.name) (\($0.source.rawValue))" }))]")
         }
+    }
+
+    /// Main. Updates the location status shown in the Setups sheet (published, so the remote gets it too).
+    func refreshLocationStatus() {
+        let text = captureGeo.shownStatusText
+        if text != locationStatus { locationStatus = text }
+        let aim = Self.aimStatusText(captureGeo.aimCalibration).shown
+        if aim != aimStatus { aimStatus = aim }
+    }
+
+    /// The scope-aim status under "Calibrate aim…" (Android's aim_calibrated / aim_not_calibrated).
+    static func aimStatusText(_ c: AimCalibration?) -> LocalizedStringResource {
+        guard let c else {
+            return "Scope aim not calibrated: the phone camera's direction is recorded. After mounting the phone (especially on an angled eyepiece), calibrate the aim."
+        }
+        let when = c.time.formatted(date: .abbreviated, time: .shortened)
+        let offset = ShownNumber.fixed(c.offsetDeg, decimals: 0)
+        if c.method == "level" {
+            return "Scope aim calibrated \(when) (level, tilt only); phone camera to scope \(offset)°. Calibrate again after each mounting."
+        }
+        let bearing = ShownNumber.upTo(c.bearingDeg ?? 0, decimals: 1)
+        return "Scope aim calibrated \(when) (landmark at \(bearing)°); phone camera to scope \(offset)°. Calibrate again after each mounting."
+    }
+
+    /// Main. Calibrates or clears the scope's aim for a Setups command (CaptureGeoSource), with the result as a notice.
+    private func handleAim(calibrate: (bearing: Double?, elevation: Double)?, from: String) {
+        if let calibrate {
+            CaptureDiagnostics.mark(String(format: "aim calibration asked by the %@: %@, elevation %@°", from,
+                                           calibrate.bearing.map { "landmark at \(SetupRecord.number($0))°" } ?? "level",
+                                           SetupRecord.number(calibrate.elevation)))
+            let notice: LocalizedStringResource?
+            switch captureGeo.calibrateAim(bearingTrueDeg: calibrate.bearing, elevationDeg: calibrate.elevation) {
+            case .ok: notice = nil
+            case .noReadings: notice = "Not calibrated: no orientation reading yet. Keep the camera on and try again."
+            case .moved: notice = "Not calibrated: the scope moved. Hold it still on the landmark and try again."
+            case .noCompass: notice = "Not calibrated: turn on Record location and direction first (a landmark needs the compass)."
+            }
+            if let notice {
+                setupsNotice = notice.shown
+                show(notice)
+            } else {
+                show("Scope aim calibrated")
+            }
+        } else {
+            captureGeo.clearAimCalibration("cleared by the \(from)")
+        }
+        refreshLocationStatus()
     }
 
     /// Main. Applies a configuration through the start-up restore path, then reads the camera
@@ -431,11 +556,15 @@ extension CameraModel {
             return
         }
         if isCapturing || isRecording || isRepeating || countdown != nil {
-            let what = isRecording ? "recording" : (isRepeating ? "Repeat is running" : "taking a photo")
-            setupsProblem("Not loaded while \(what) – try again after it", from: from)
+            setupsProblem(isRecording ? "Not loaded while recording – try again after it"
+                          : isRepeating ? "Not loaded while Repeat is running – try again after it"
+                          : "Not loaded while taking a photo – try again after it", from: from)
             return
         }
         let c = named.configuration
+        // Night mode changes the whole screen: the message says so (operator 2026-12-19: a configuration turned the
+        // screen red with nothing saying why or how to undo it).
+        let nightChange: Bool? = c.nightMode != nightMode ? c.nightMode : nil
         configurationSettleUntil = Date().addingTimeInterval(3)
         holdSettingsSave()
         applySavedSettings(c.camera, resetOthers: true)
@@ -445,12 +574,23 @@ extension CameraModel {
         setViewEnhanced(c.viewEnhanced)
         setNightMode(c.nightMode)
         setups.selectedConfiguration = name
+        // Most recent first, for the Settings button's quick choice (QuickSettings.swift).
+        setups.recentConfigurations = QuickSettings.recent(after: name, in: setups.recentConfigurations ?? [])
         CaptureDiagnostics.mark("setups: configuration “\(name)” \(reason), from the \(from): \(c.summary)")
         applyConfigurationTimer(c.timer, name: name, from: from)
+        // "Save photos on" is not part of configurations: remind both screens (operator, 2026-12-11).
+        PhotoTransferService.shared.remindAfterSetupLoaded(name)
         if c.camera.raw && !rawSupported {
             CaptureDiagnostics.mark("setups: configuration “\(name)” has RAW on but this camera has no RAW")
         }
-        show("Configuration “\(name)” loaded")
+        switch nightChange {
+        case true?: show("Configuration “\(name)” loaded – night mode on (⋯ menu to turn off)")
+        case false?: show("Configuration “\(name)” loaded – night mode off")
+        case nil: show("Configuration “\(name)” loaded")
+        }
+        if let nightChange {
+            CaptureDiagnostics.mark("setups: configuration “\(name)” turned night mode \(nightChange ? "on" : "off"), said in the message")
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
             self?.checkLoadedConfiguration(named: name, expected: c) { _ in }
         }
@@ -497,8 +637,10 @@ extension CameraModel {
                 // "camera: exposure manual 0.01 s ISO 80" -> "exposure"
                 let items = failed.map { $0.split(separator: ":").last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? $0 }
                     .map { $0.split(separator: " ").first.map(String.init) ?? $0 }
-                self.setupsNotice = "“\(name)”: the camera did not take \(Array(Set(items)).sorted().joined(separator: ", ")) – load it again"
-                self.show(self.setupsNotice!)
+                // The items are the camera's own setting names (exposure, focus, …), in English.
+                let notice: LocalizedStringResource = "“\(name)”: the camera did not take \(Array(Set(items)).sorted().joined(separator: ", ")) – load it again"
+                self.setupsNotice = notice.shown
+                self.show(notice)
             }
             completion(failed)
         }
@@ -506,19 +648,20 @@ extension CameraModel {
 
     private func validNewName(_ name: String, existing: [String], kind: String) -> Bool {
         if name.isEmpty {
-            setupsProblem("Give the \(kind) a name", from: commandSource)
+            setupsProblem(kind == "framing" ? "Give the framing a name" : "Give the configuration a name", from: commandSource)
             return false
         }
         if existing.contains(where: { SetupLibrary.sameName($0, name) }) {
-            setupsProblem("A \(kind) called “\(name)” already exists", from: commandSource)
+            setupsProblem(kind == "framing" ? "A framing called “\(name)” already exists"
+                          : "A configuration called “\(name)” already exists", from: commandSource)
             return false
         }
         return true
     }
 
-    private func setupsProblem(_ text: String, from: String) {
-        CaptureDiagnostics.mark("setups: refused, from the \(from): \(text)")
-        setupsNotice = text
+    private func setupsProblem(_ text: LocalizedStringResource, from: String) {
+        CaptureDiagnostics.mark("setups: refused, from the \(from): \(text.english)")
+        setupsNotice = text.shown
         show(text)
     }
 }

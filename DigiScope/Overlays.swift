@@ -6,9 +6,25 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): status row, warnings and messages in a strip below the photo; on it only in full screen (icons); overlay reports
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-astro): Bright view chip in the status row
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Bright view chip with the other chips, in the strip and in full screen
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-07): the "Save photos on" line in the strip
 //
 
 import SwiftUI
+
+struct FieldPowerThresholdPicker: View {
+    @Binding var percent: Int
+
+    var body: some View {
+        Picker("Auto power saver at", selection: $percent) {
+            Text("Off").tag(0)
+            ForEach(CameraModel.fieldPowerThresholds.dropFirst(), id: \.self) { value in
+                Text(verbatim: (Double(value) / 100).formatted(.percent)).tag(value)
+            }
+        }
+    }
+}
 
 /// The status row (warnings, shake dot, REC, ARMED, Enhanced/Original chip, Repeat progress), the same
 /// on the camera and the remote phone. Normally it sits in the strip **below** the photo, one line
@@ -27,6 +43,8 @@ struct PictureStatusRow: View {
     var inline = false
     /// Full screen, over the photo: warnings as icons only, no Enhanced chip.
     var overPhoto = false
+    /// Turns Bright view off (sends .setViewBoost(0) on either phone).
+    var onBrightOff: () -> Void = {}
 
     var body: some View {
         let warnings = state.warnings + ownWarnings
@@ -36,7 +54,7 @@ struct PictureStatusRow: View {
                     WarningStrip(warnings: warnings, onDismiss: onDismissWarning, inline: true)
                 }
                 chips(showEnhanced: true)
-                if let text = state.repeatStatusText {
+                if let text = state.repeatStatus {
                     RepeatLabel(text: text).lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
@@ -48,7 +66,7 @@ struct PictureStatusRow: View {
                 HStack(spacing: 6) { chips(showEnhanced: !overPhoto) }
                     .photoOverlay("status (shake, REC, ARMED)")
                 // Own line: "Repeat 3 of 30 · next 0:07 · 82%" doesn't fit beside the chips at 320 pt.
-                if let text = state.repeatStatusText {
+                if let text = state.repeatStatus {
                     RepeatLabel(text: text).photoOverlay("Repeat progress")
                 }
             }
@@ -78,10 +96,20 @@ struct PictureStatusRow: View {
                        : "Motion trigger paused: whole picture moved")
                     : "Motion trigger armed")
         }
-        if showEnhanced && !state.picture.isNeutral {
+        if state.fieldPowerSaver == true {
+            Image(systemName: "leaf.fill")
+                .accessibilityLabel("Field power saver")
+                .accessibilityIdentifier("fieldPowerSaver.active")
+        } else if showEnhanced && !state.picture.isNeutral {
             EnhancedViewChip(enhanced: state.viewEnhanced, paused: state.viewEnhancementPaused,
                              onToggle: onToggleEnhanced)
                 .photoOverlay("Enhanced chip")
+        }
+        // Bright view (build 5): shown wherever the chips are, so a brightened live picture is never
+        // mistaken for the photo; tap turns it off.
+        if let stops = state.viewBoost, stops > 0 {
+            BrightViewChip(stops: stops, onOff: onBrightOff)
+                .photoOverlay("Bright view chip", userOpened: true)
         }
     }
 }
@@ -93,8 +121,13 @@ struct PhotoInfoStrip: View {
     let onToggleEnhanced: () -> Void
     var onDismissWarning: (String) -> Void = { _ in }
     var ownWarnings: [DeviceWarning] = []
+    var onBrightOff: () -> Void = {}
     /// A message ("Saved to Photos", …) or progress ("Combining…"), if any.
     var text: String?
+    /// "Save photos on" status (PhotoTransferService.stripLine), shown when there is no message; a tap opens the
+    /// setting. Here, below the photo, it never moves the photo (it did from the column above, 2026-12-15).
+    var transfer: (text: LocalizedStringResource, level: PhotoTransferService.StripLevel)? = nil
+    var onTransfer: () -> Void = {}
 
     static let height: CGFloat = 30
 
@@ -106,16 +139,19 @@ struct PhotoInfoStrip: View {
         GeometryReader { geo in
             HStack(spacing: 6) {
                 PictureStatusRow(state: state, onToggleEnhanced: onToggleEnhanced, onDismissWarning: onDismissWarning,
-                                 ownWarnings: ownWarnings, inline: true)
+                                 ownWarnings: ownWarnings, inline: true, onBrightOff: onBrightOff)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
                 if let text {
-                    Text(text)
+                    // Already in the phone's language (CameraModel.show).
+                    Text(verbatim: text)
                         .font(.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(.secondary)
                         .photoOverlay("message")
+                } else if let transfer {
+                    TransferStripLine(text: transfer.text, level: transfer.level, open: onTransfer)
                 }
             }
             .padding(.horizontal, 8)
@@ -135,7 +171,8 @@ struct TipsBox: View {
             ForEach(tips, id: \.self) { tip in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("•")
-                    Text(tip).fixedSize(horizontal: false, vertical: true)
+                    // Already in the camera phone's language (DeviceWarning).
+                    Text(verbatim: tip).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -144,7 +181,7 @@ struct TipsBox: View {
         .padding(8)
         .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Tips: " + tips.joined(separator: " "))
+        .accessibilityLabel(Text("Tips: \(tips.joined(separator: " "))", comment: "VoiceOver: the tips of a warning"))
     }
 }
 
@@ -265,7 +302,8 @@ struct WarningStrip: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(red ? "Warning" : "Caution"): \(warning.text)")
+        .accessibilityLabel(red ? Text("Warning: \(warning.text)", comment: "VoiceOver: a red warning")
+                                : Text("Caution: \(warning.text)", comment: "VoiceOver: an amber warning"))
         .accessibilityHint("Shows the warning text")
     }
 
@@ -308,7 +346,7 @@ struct WarningStrip: View {
             Image(systemName: warning.symbol)
                 .accessibilityHidden(true)
             // Two lines: the hot-phone warning explains that the Enhanced view is off.
-            Text(warning.text)
+            Text(verbatim: warning.text)
                 .lineLimit(inline ? 1 : 2)
                 .minimumScaleFactor(inline ? 0.6 : 0.7)
                 .fixedSize(horizontal: false, vertical: true)
@@ -335,13 +373,14 @@ struct WarningStrip: View {
         .foregroundStyle(red ? Color.white : Color.black)
         .background(red ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(red ? "Warning" : "Caution"): \(warning.text)")
+        .accessibilityLabel(red ? Text("Warning: \(warning.text)", comment: "VoiceOver: a red warning")
+                                : Text("Caution: \(warning.text)", comment: "VoiceOver: an amber warning"))
     }
 }
 
 /// Blue "Repeat 3 of 30 · next 0:07 · 82%" while a Repeat run is going.
 struct RepeatLabel: View {
-    let text: String
+    let text: LocalizedStringResource
 
     var body: some View {
         Label(text, systemImage: "repeat")
@@ -349,8 +388,8 @@ struct RepeatLabel: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .foregroundStyle(.white)
-            .background(Color.blue, in: Capsule())
+            .foregroundStyle(.black)
+            .background(Color.justScopeAction, in: Capsule())
     }
 }
 
@@ -359,7 +398,7 @@ struct RecordingLabel: View {
     let seconds: Int
 
     var body: some View {
-        Text(String(format: "● REC %d:%02d", seconds / 60, seconds % 60))
+        Text("● REC \(String(format: "%d:%02d", seconds / 60, seconds % 60))", comment: "Recording a video: minutes and seconds")
             .font(.caption.bold().monospacedDigit())
             .lineLimit(1)
             .fixedSize()
@@ -394,11 +433,11 @@ struct ShakeDot: View {
         }
     }
 
-    private var label: String {
+    private var label: Text {
         switch level {
-        case .still: return "Still"
-        case .settling: return "Settling"
-        case .shaking: return "Shaking"
+        case .still: return Text("Still", comment: "Steadiness of the phone")
+        case .settling: return Text("Settling", comment: "Steadiness of the phone")
+        case .shaking: return Text("Shaking", comment: "Steadiness of the phone")
         }
     }
 }
@@ -429,7 +468,7 @@ struct HistogramView: View {
             }
             .frame(width: 120, height: 44)
             if analysis.clippedFraction > 0.002 {
-                Text(String(format: "Blown %.1f%%", analysis.clippedFraction * 100))
+                Text("Blown \(ShownNumber.fixed(Double(analysis.clippedFraction) * 100, decimals: 1))%", comment: "Share of the picture that is overexposed")
                     .font(.caption2.bold())
                     .foregroundStyle(.red)
             }
@@ -454,8 +493,13 @@ struct ClipMaskView: View {
 
 extension View {
     /// Night mode: everything shown in dim red, so eyes stay adapted to the dark.
+    /// Controls are tinted white while it is on: the system's blue under the red multiply came out black, so the ⋯
+    /// button (where night mode is switched off) and every tinted control disappeared (operator 2026-12-19: "the
+    /// three dots are invisible in nightmode"). White under the filter shows as clear red.
     func nightMode(_ on: Bool) -> some View {
-        overlay {
+        tint(on ? Color.white : nil)
+        .environment(\.nightModeOn, on)
+        .overlay {
             if on {
                 ZStack {
                     Color.red.blendMode(.multiply)
@@ -548,4 +592,29 @@ struct ScreenOffOverlay: View {
     private static var currentScreen: UIScreen? {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
     }
+}
+
+private struct NightModeOnKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set by .nightMode(_:) for everything under it.
+    var nightModeOn: Bool {
+        get { self[NightModeOnKey.self] }
+        set { self[NightModeOnKey.self] = newValue }
+    }
+}
+
+/// A control's own colour when it has one (on: yellow, red …); otherwise, in night mode, white like every other control.
+/// `.tint(nil)` brought back the system blue, which the night filter turns black (Loupe and Peaking were invisible in
+/// night mode, screenshot 2026-12-19).
+private struct NightAwareTint: ViewModifier {
+    let color: Color?
+    @Environment(\.nightModeOn) private var night
+    func body(content: Content) -> some View {
+        content.tint(color ?? (night ? Color.white : nil))
+    }
+}
+
+extension View {
+    func nightAwareTint(_ color: Color?) -> some View { modifier(NightAwareTint(color: color)) }
 }

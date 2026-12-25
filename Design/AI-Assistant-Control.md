@@ -4,8 +4,8 @@
 **Description:** How Claude, ChatGPT, Gemini, Copilot, Siri and other assistants can control the justScope camera: architecture, adapters, security, directory submissions, and phasing. Status: **direction agreed by the operator (2026-12-11); details to be confirmed per phase.**
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-7fdc9f)
+**Last Updated:** 2026-12-14
+**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): Decisions — the 10 App Shortcut phrases stay; Set Lucky Target has none
 
 ## What the operator asked for (2026-12-11, operator's words in quotes)
 
@@ -81,6 +81,10 @@ Claude Code / Desktop on a Mac → (2) local MCP ─→ Mac remote ────�
    - Optional Windows LAN server.
    - Submit to Anthropic's Connectors Directory, OpenAI's app directory, Google Connected Apps and others as each requires.
    - Needs: hosting and its running cost, accounts, the website's privacy, terms and support pages, reviewer test accounts, and the operator's go for each live deployment and each submission.
+
+## Decisions
+
+- **Siri phrases stay at the existing 10 App Shortcuts** (lead-f0f2ba, 2026-12-14 21:51 UTC, on the operator's autonomous-work authorisation). Apple allows 10 App Shortcuts per app and justScope has 10. Later actions are App Intents without a built-in phrase. "Set Lucky Target" (Moon or Planet, build 5) is one: it runs from the Shortcuts app and Spotlight, and from Siri through a shortcut the user makes. A built-in phrase for it would mean replacing one of the 10.
 
 ## Open points
 

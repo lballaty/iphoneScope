@@ -36,14 +36,14 @@ final class FramingEditTests: XCTestCase {
         XCTAssertTrue(changed.contains("fixture"))
         let editor = app.navigationBars["Edit framing"]
         editor.buttons["Save"].tap()
-        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         let reopened = openEditor(for: selected)
         XCTAssertEqual(reopened.value as? String, changed,
                        "The remote must receive the changed framing from the sample camera")
         reopened.tap()
         reopened.typeText(" cancelled")
         app.navigationBars["Edit framing"].buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertEqual(openEditor(for: selected).value as? String, changed)
     }
 
@@ -58,7 +58,7 @@ final class FramingEditTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["New framing"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["New framing"].buttons["Save"].isEnabled)
         app.navigationBars["New framing"].buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
     func testRemoteFramingDeletionConfirmation() {
@@ -108,7 +108,7 @@ final class FramingEditTests: XCTestCase {
     #endif
 
     private func deleteFixture(named name: String) -> Bool {
-        guard app.navigationBars["Setups"].exists else { return false }
+        guard app.navigationBars["Settings"].exists else { return false }
         let edit = app.buttons["Edit framing \(name)"].firstMatch
         let delete = app.buttons["Delete framing \(name)"].firstMatch
         guard reveal(delete) else { return false }
@@ -125,11 +125,11 @@ final class FramingEditTests: XCTestCase {
 
     private func launchAndOpenSetups() {
         app.launch()
-        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Setups:")).firstMatch
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Settings:")).firstMatch
         let connected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: button)
         XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: 30), .completed, "Setups requires a connected camera")
         button.tap()
-        XCTAssertTrue(app.navigationBars["Setups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
     private func reveal(_ element: XCUIElement) -> Bool {

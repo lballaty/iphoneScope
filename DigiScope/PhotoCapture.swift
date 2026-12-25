@@ -8,9 +8,15 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): save results and Photos access logged with capture IDs
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-steady): picture speed and shutter per shot; "moved" includes the picture
+// Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-fieldlink): "Save photos on" routing (PhotoRouting.swift)
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): location and direction (CaptureGeo) in the camera's file
+// Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): photo save hands the new items to JustTakenCheck
+//              (EXIF GPS via the photo customiser, RAW untouched) and as the Photos item's location, photos and videos
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7): Build 5 integration of feat/assist and feat/capturelocation
 //
 
 import AVFoundation
+import CoreLocation
 import ImageIO
 import Photos
 import UniformTypeIdentifiers
@@ -26,6 +32,10 @@ struct CapturedPhoto {
     var exposureSeconds: Double = 0
     /// Shimmer (photo px) at the latest picture check before it was taken, for the setup record.
     var shimmer: Float?
+    /// Where and which way when it was taken ("Record location and direction" on), validated; nil when off.
+    var geo: CaptureGeo?
+    /// Its name in Photos (PhotoNamePattern), given when its setup is stamped, else when it is saved.
+    var photoName: String?
 
     /// Expected blur (photo px) from the picture's movement during the exposure.
     var pictureBlur: Float? { pictureSpeed.map { $0 * Float(exposureSeconds) } }
@@ -61,8 +71,11 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     /// Guards the two one-time calls, which can come from iOS's queue or from abandon().
     private let lock = NSLock()
     private var finished = false
+    /// Written into the processed photo by the camera's own file writer (no re-encode); never into RAW.
+    private let geo: CaptureGeo?
 
-    init(onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+    init(geo: CaptureGeo? = nil, onCaptured: (() -> Void)? = nil, completion: @escaping (Result<CapturedPhoto, Error>) -> Void) {
+        self.geo = geo
         self.onCaptured = onCaptured
         self.completion = completion
     }
@@ -108,7 +121,21 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
             firstError = firstError ?? error
             return
         }
-        let data = photo.fileDataRepresentation()
+        // RAW: the camera's bytes exactly. Processed photo: the camera's file with EXIF GPS added through
+        // AVFoundation's customiser (replacement metadata), so the image is not re-encoded.
+        var data: Data?
+        if !photo.isRawPhoto, let gps = geo?.gpsDictionary {
+            data = photo.fileDataRepresentation(with: GPSCustomizer(gps: gps))
+            if data == nil {
+                // Never lose the photo for its location: the camera's plain file, logged (the Photos item
+                // still gets the location when saved).
+                data = photo.fileDataRepresentation()
+                CaptureDiagnostics.mark("capture \(photo.resolvedSettings.uniqueID): EXIF GPS could not be added by the camera's writer; photo kept without it",
+                                        level: .warning)
+            }
+        } else {
+            data = photo.fileDataRepresentation()
+        }
         if photo.isRawPhoto {
             result.raw = data
         } else {
@@ -131,29 +158,63 @@ final class PhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate {
     }
 }
 
+/// Adds the EXIF GPS dictionary to the camera's own metadata for the file it writes.
+private final class GPSCustomizer: NSObject, AVCapturePhotoFileDataRepresentationCustomizer {
+    let gps: [CFString: Any]
+    init(gps: [CFString: Any]) { self.gps = gps }
+    func replacementMetadata(for photo: AVCapturePhoto) -> [String: Any]? {
+        var metadata = photo.metadata
+        metadata[kCGImagePropertyGPSDictionary as String] = Dictionary(uniqueKeysWithValues: gps.map { ($0.key as String, $0.value) })
+        return metadata
+    }
+}
+
+extension CaptureGeo {
+    /// The Photos item's location (position, GPS altitude, fix time); nil without a position. The camera's
+    /// direction is in the file, not here: CLLocation's course is the phone's travel, not the scope's.
+    var photosLocation: CLLocation? {
+        guard let p = position else { return nil }
+        return CLLocation(coordinate: CLLocationCoordinate2D(latitude: p.latitude, longitude: p.longitude),
+                          altitude: p.altitudeM ?? 0, horizontalAccuracy: p.horizontalAccuracyM,
+                          verticalAccuracy: p.altitudeM != nil ? (p.verticalAccuracyM ?? -1) : -1, timestamp: p.time)
+    }
+}
+
 enum PhotoLibrary {
     /// Saves a recorded video file to Photos (the file is moved into the library; deleted if saving
     /// fails). Returns nil on success, or a message for the user.
     /// `capture` names the capture in the log lines (default: the one running now).
-    static func saveVideo(_ url: URL, capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
+    /// `geo`: the recording's location, set as the Photos item's location (the file carries it too).
+    static func saveVideo(_ url: URL, capture: String? = CaptureDiagnostics.currentCapture, geo: CaptureGeo? = nil) async -> String? {
         if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
             try? FileManager.default.removeItem(at: url)
             CaptureDiagnostics.mark("video save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
+        // "Save photos on" (PhotoRouting.swift): queued for the remote when video is sent.
+        if PhotoRouting.video(url) == .remoteOnly { return nil }
         let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
             try? FileManager.default.removeItem(at: url)
             CaptureDiagnostics.mark("video save FAILED: no Photos access (\(DiagnosticsLog.photosName(status)))", capture: capture)
             return "Allow Photos access in Settings to save videos"
         }
+        let settings = TransferSettings.load()
+        let name = PhotoNaming.next(mode: "Video", settings: settings)
         do {
+            let created = CreatedAssets()
             try await PHPhotoLibrary.shared().performChanges {
                 let options = PHAssetResourceCreationOptions()
                 options.shouldMoveFile = true
-                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: options)
+                options.originalFilename = name + "." + (url.pathExtension.isEmpty ? "mov" : url.pathExtension)
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .video, fileURL: url, options: options)
+                if let location = geo?.photosLocation { request.location = location }
+                created.add(request.placeholderForCreatedAsset?.localIdentifier)
             }
-            CaptureDiagnostics.mark("video saved to Photos", capture: capture)
+            CaptureDiagnostics.mark("video saved to Photos\(geo?.position != nil ? " with its location" : "")", capture: capture)
+            recordTestPhotos(created.ids, capture: capture)
+            await PhotoAlbums.file(created.ids, name: name, settings: settings, capture: capture)
             return nil
         } catch {
             try? FileManager.default.removeItem(at: url)
@@ -166,11 +227,20 @@ enum PhotoLibrary {
     /// Saves each shot as one Photos item (RAW attached as the alternate when present).
     /// Returns nil on success, or a message for the user.
     /// `capture` names the capture in the log lines (default: the one running now).
-    static func save(_ shots: [CapturedPhoto], capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
+    static func save(_ allShots: [CapturedPhoto], capture: String? = CaptureDiagnostics.currentCapture) async -> String? {
         if let fake = CaptureDiagnostics.consumeFakeSaveFailure() {
             CaptureDiagnostics.mark("photo save FAILED: \(fake)", capture: capture)
             return "Save failed: \(fake)"
         }
+        // Items saved without a setup record (setting off, or a path that does not stamp) get their name here.
+        let settings = TransferSettings.load()
+        var named = allShots
+        for i in named.indices where named[i].photoName == nil {
+            named[i].photoName = PhotoNaming.next(mode: PhotoNaming.cameraMode, settings: settings)
+        }
+        // "Save photos on" (PhotoRouting.swift): queue for the remote; save here what stays here.
+        let shots = PhotoRouting.photos(named)
+        guard !shots.isEmpty else { return nil }
         let status = await photosAccess(capture: capture)
         guard status == .authorized || status == .limited else {
             CaptureDiagnostics.mark("photo save FAILED: no Photos access (\(DiagnosticsLog.photosName(status)))", capture: capture)
@@ -205,14 +275,24 @@ enum PhotoLibrary {
             // Moved into the library on success; anything left over is removed.
             rawFiles.compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
         }
+        // The new items' identifiers, for "a photo just taken must already be there" (JustTakenCheck.swift).
+        let newIDs = JustTakenCheck.IDBox()
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 for (shot, rawFile) in zip(shots, rawFiles) {
                     let request = PHAssetCreationRequest.forAsset()
+                    // One list serves both the just-taken check and the test-photo record.
+                    newIDs.add(request.placeholderForCreatedAsset?.localIdentifier)
+                    // The Photos item's location matches the file's EXIF GPS (and covers the RAW, which is
+                    // kept exactly as the camera made it).
+                    if let location = shot.geo?.photosLocation { request.location = location }
                     let rawOptions = PHAssetResourceCreationOptions()
                     rawOptions.shouldMoveFile = true
+                    if let name = shot.photoName { rawOptions.originalFilename = name + ".dng" }
                     if let processed = shot.processed {
-                        request.addResource(with: .photo, data: processed, options: nil)
+                        let photoOptions = PHAssetResourceCreationOptions()
+                        if let name = shot.photoName { photoOptions.originalFilename = name + "." + PhotoRouting.fileExtension(processed) }
+                        request.addResource(with: .photo, data: processed, options: photoOptions)
                         if let rawFile {
                             request.addResource(with: .alternatePhoto, fileURL: rawFile, options: rawOptions)
                         }
@@ -221,7 +301,11 @@ enum PhotoLibrary {
                     }
                 }
             }
-            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW", capture: capture)
+            CaptureDiagnostics.mark("photos saved: \(shots.count) item(s), \(rawCount) with RAW, \(shots.filter { $0.geo?.position != nil }.count) with location", capture: capture)
+            JustTakenCheck.saved(ids: newIDs.values, photo: shots.first?.processed ?? shots.first?.raw, device: .cameraPhone, capture: capture)
+            recordTestPhotos(newIDs.values, capture: capture)
+            // Album (2026-12-17) after the save, so an album problem can never cost the photo.
+            await PhotoAlbums.file(newIDs.values, name: shots.first?.photoName, settings: settings, capture: capture)
             return nil
         } catch {
             let nsError = error as NSError
@@ -248,5 +332,72 @@ enum PhotoLibrary {
     /// Uniform type of image data, read from the data itself.
     private static func imageType(_ data: Data) -> String? {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceGetType($0) as String? }
+    }
+}
+
+// MARK: - Test photos (test mode only; TestPhotoRecord.swift)
+
+/// Local identifiers of the assets made in one Photos change block (which runs on its own thread).
+final class CreatedAssets: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+    func add(_ id: String?) {
+        guard let id else { return }
+        lock.lock(); list.append(id); lock.unlock()
+    }
+    var ids: [String] { lock.lock(); defer { lock.unlock() }; return list }
+}
+
+extension PhotoLibrary {
+    /// Test mode: remembers what was just saved, so a device test can remove exactly that afterwards.
+    static func recordTestPhotos(_ ids: [String], capture: String?) {
+        guard CaptureDiagnostics.isEnabled, !ids.isEmpty else { return }
+        do {
+            let total = try TestPhotoRecord.add(ids, in: DiagnosticsLog.folder())
+            CaptureDiagnostics.mark("test photos recorded: +\(ids.count) (\(total) on record)", capture: capture)
+        } catch {
+            CaptureDiagnostics.mark("test photos not recorded: \(error.localizedDescription)", level: .error, capture: capture)
+        }
+    }
+
+    /// Test mode, at launch: -diagDeleteTestPhotos YES deletes exactly the recorded assets (iOS asks the person at the
+    /// phone to confirm), logs "test photos deleted: N (M not found)", and clears the record. Deleting needs read/write
+    /// access to the library: the app normally has add-only access, so the first use shows iOS's access question
+    /// (logged before and after).
+    static func deleteTestPhotosIfRequested() {
+        guard CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagDeleteTestPhotos") else { return }
+        Task {
+            guard let dir = try? DiagnosticsLog.folder() else { return }
+            let ids = TestPhotoRecord.read(in: dir)
+            guard !ids.isEmpty else {
+                CaptureDiagnostics.mark(TestPhotoRecord.deletedText(deleted: 0, notFound: 0) + "; none on record")
+                return
+            }
+            let before = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            let after = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            CaptureDiagnostics.mark("permission Photos (read/write) for deleting test photos: was \(DiagnosticsLog.photosName(before)), now \(DiagnosticsLog.photosName(after))",
+                                    level: after == .authorized || after == .limited ? .info : .warning)
+            guard after == .authorized || after == .limited else {
+                CaptureDiagnostics.mark("test photos not deleted: no read/write access (\(ids.count) stay on record)", level: .error)
+                return
+            }
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            var found: [PHAsset] = []
+            assets.enumerateObjects { asset, _, _ in found.append(asset) }
+            let notFound = ids.count - found.count
+            do {
+                if !found.isEmpty {
+                    try await PHPhotoLibrary.shared().performChanges {
+                        PHAssetChangeRequest.deleteAssets(found as NSArray)
+                    }
+                }
+                try TestPhotoRecord.keepOnly([], in: dir)
+                CaptureDiagnostics.mark(TestPhotoRecord.deletedText(deleted: found.count, notFound: notFound))
+            } catch {
+                let nsError = error as NSError
+                CaptureDiagnostics.mark("test photos not deleted: \(nsError.domain) \(nsError.code) \(error.localizedDescription) (\(ids.count) stay on record)",
+                                        level: .error)
+            }
+        }
     }
 }

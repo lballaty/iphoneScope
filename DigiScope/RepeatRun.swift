@@ -5,6 +5,7 @@
 //              applies to Single, Burst and Stack (not Video). The run itself lives in CameraModel.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): Star trails option (trails)
 //
 
 import Foundation
@@ -26,6 +27,9 @@ struct RepeatSettings: Codable, Equatable {
     var timelapse = true
     /// Timelapse playback rate, photos per second.
     var timelapseFPS = 15
+    /// Star trails (build 5): the run's photos lightened into one more photo; the timelapse then shows the trail
+    /// building. Optional, so settings saved by an older version still load (nil = off).
+    var trails: Bool?
 
     static let intervalPresets = [1, 2, 5, 10, 30, 60, 300, 900]
     static let intervalRange = 1...3600
@@ -52,7 +56,26 @@ struct RepeatSettings: Codable, Equatable {
         var parts = ["Every \(Self.duration(interval))"]
         if limitCount { parts.append("\(count) photos") }
         if limitTime { parts.append("\(minutes) min") }
+        if trails == true { parts.append("trails") }
         return parts.joined(separator: " · ")
+    }
+
+    /// The Shoot tab row on screen, in the phone's language (`summary` stays English for the log).
+    var shownSummary: LocalizedStringResource {
+        guard enabled else { return LocalizedStringResource("Off", comment: "Repeat: off") }
+        var parts = [String(localized: "Every \(Self.shownDuration(interval))", comment: "Repeat: interval, e.g. Every 10 s")]
+        if limitCount { parts.append(String(localized: "\(count) photos", comment: "Repeat: stop after this many photos")) }
+        if limitTime { parts.append(String(localized: "\(minutes) min", comment: "Repeat: stop after this many minutes")) }
+        if trails == true { parts.append(String(localized: "trails", comment: "Repeat: star trails are made")) }
+        return "\(parts.joined(separator: " · "))"
+    }
+
+    /// A duration on screen: 1 s, 30 s, 1 min, 1 min 30 s.
+    static func shownDuration(_ seconds: Int) -> LocalizedStringResource {
+        if seconds < 60 { return LocalizedStringResource("\(seconds) s", comment: "A duration in seconds") }
+        let m = seconds / 60, s = seconds % 60
+        return s == 0 ? LocalizedStringResource("\(m) min", comment: "A duration in minutes")
+            : LocalizedStringResource("\(m) min \(s) s", comment: "A duration in minutes and seconds")
     }
 
     /// 1 s, 30 s, 1 min, 1 min 30 s, 15 min.

@@ -8,6 +8,9 @@
 //              can be tested on a Mac.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-13 by Claude Opus 5.5 (iphonescope worker-d03fd7): stamping shared with the location detail (CaptureStamp)
+// Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): Build 5 modes Lucky,
+//               LongStack and StarTrails, and the Lucky target (fields added only; schema 1 unchanged)
 //
 
 import AVFoundation
@@ -39,6 +42,9 @@ struct SetupRecord: Equatable {
         case single = "Single", burst = "Burst", stack = "Stack", video = "Video", timelapse = "Timelapse"
         /// Build 4: frames from the live picture: a high-speed burst, and the moments before a press.
         case highSpeedBurst = "HighSpeedBurst", preCapture = "PreCapture"
+        /// Build 5 Astro: Lucky (Moon/planet from the live stream), a long stack (more frames than Stack's 12,
+        /// combined as they come), and star trails (a Repeat run's photos lightened into one).
+        case lucky = "Lucky", longStack = "LongStack", starTrails = "StarTrails"
         /// Photos ranked or numbered among several kept from one press.
         var numbersKept: Bool { self == .burst || self == .highSpeedBurst || self == .preCapture }
     }
@@ -56,6 +62,8 @@ struct SetupRecord: Equatable {
     var configurationChanged = false
     var configurationChanges: [String] = []
     var mode = Mode.single
+    /// Lucky mode's target ("Moon", "Planet"); nil in other modes.
+    var target: String?
     var framesTaken: Int?
     var framesUsed: Int?
     var keptIndex: Int?
@@ -91,6 +99,10 @@ struct SetupRecord: Equatable {
     var thermalState = ""
     var batteryPercent: Int?
     var charging: Bool?
+    /// The session name the user typed (TransferSettings.sessionName), and this item's name (PhotoNamePattern),
+    /// 2026-12-17: both in the caption, so Photos search finds them.
+    var sessionName: String?
+    var photoName: String?
 
     // MARK: - Caption
 
@@ -123,6 +135,13 @@ struct SetupRecord: Equatable {
             parts.append(keptIndex.flatMap { i in keptCount.map { "Before the press \(i) of \($0)" } } ?? "Before the press")
         case .timelapse:
             parts.append(framesUsed.map { "Timelapse of \($0)" } ?? "Timelapse")
+        case .lucky:
+            let name = ["Lucky", target].compactMap { $0 }.joined(separator: " ")
+            parts.append(framesUsed.flatMap { u in framesTaken.map { "\(name) best \(u) of \($0)" } } ?? name)
+        case .longStack:
+            parts.append(framesUsed.flatMap { u in framesTaken.map { "Long stack \(u) of \($0)" } } ?? "Long stack")
+        case .starTrails:
+            parts.append(framesUsed.map { "Star trails of \($0)" } ?? "Star trails")
         default:
             parts.append(mode.rawValue)
         }
@@ -144,6 +163,11 @@ struct SetupRecord: Equatable {
             parts.append(shutter + (iso.map { " ISO \(Int($0.rounded()))" } ?? ""))
         }
         parts.append(String(format: "zoom %.1f×", zoom))
+        if let sessionName, !sessionName.isEmpty { parts.append("Session \"\(name(sessionName))\"") }
+        if let photoName, !photoName.isEmpty {
+            // In the photo the whole name; in the log (`name` hides typed text) the session part as ‹session›.
+            parts.append(sessionName.map { name($0) == $0 ? photoName : PhotoNamePattern.logText(photoName, session: $0) } ?? photoName)
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -163,6 +187,7 @@ struct SetupRecord: Equatable {
         if configurationName != nil { add("configurationChanged", configurationChanged) }
         add("configurationChanges", configurationChanges.joined(separator: ", "))
         add("mode", mode.rawValue)
+        add("target", target)
         add("framesTaken", framesTaken)
         add("framesUsed", framesUsed)
         add("keptIndex", keptIndex)
@@ -198,6 +223,8 @@ struct SetupRecord: Equatable {
         add("thermalState", thermalState)
         add("batteryPercent", batteryPercent)
         add("charging", charging)
+        add("sessionName", sessionName)
+        add("photoName", photoName)
         return f
     }
 
@@ -284,20 +311,9 @@ struct SetupRecord: Equatable {
     /// The photo with this record added, without re-encoding the image (ImageIO lossless metadata
     /// rewrite, merged into the photo's own metadata; Mac check 2026-12-11: decoded pixels identical).
     /// Returns the new bytes, or nil and the reason (the photo is then saved without a record).
+    /// (One rewrite path for the setup record and the location detail: CaptureStamp, CaptureGeo.swift.)
     func stamped(_ data: Data) -> (data: Data?, problem: String?) {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source)
-        else { return (nil, "the photo could not be read") }
-        guard let xmp = xmp() else { return (nil, "the DigiScope namespace was refused") }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, type, 1, nil)
-        else { return (nil, "no writer for \(type)") }
-        let options: [CFString: Any] = [kCGImageDestinationMetadata: xmp, kCGImageDestinationMergeMetadata: true]
-        var error: Unmanaged<CFError>?
-        guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, &error) else {
-            let reason = error.map { String(describing: $0.takeRetainedValue()) } ?? "no reason given"
-            return (nil, "metadata rewrite failed (\(type)): \(reason)")
-        }
-        return (output as Data, nil)
+        CaptureStamp.stamped(data, setup: self, geo: nil)
     }
 
     // MARK: - Videos (AVFoundation)
