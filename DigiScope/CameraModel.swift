@@ -30,6 +30,8 @@
 //               ShutterRules.swift; pre-capture's live frames never hold the shutter and are taken once each
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-06): timelapse writer stages
 //               logged; the screen says why without error codes; pre-capture windows claimed before the fetch
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): eyepiece
+//               ring kept while zoomed in (RingKeeper), each frame read only once its zoom has settled, Fit from zoom-1 rings
 //
 
 import AVFoundation
@@ -291,11 +293,21 @@ final class CameraModel: NSObject, ObservableObject {
     /// Exposure correction added to the person's EV while a ring is seen, so the phone meters on the image only and
     /// not on the black edge (operator 2026-12-19: "the phone should not use the black on the edges"). Main.
     private(set) var ringBias: Float = 0
-    /// Frame queue: when the ring was last looked for, and the ring last found (for the exposure warnings).
+    /// Frame queue: when the ring was last looked for, and the ring in the frame last read (for the exposure warnings).
     private var lastRingCheck = Date.distantPast
     private var frameRing: EyepieceRing.Ring?
-    /// Main: what the log said last about the ring, so it speaks only on a change.
-    private var lastRingLog = ""
+    /// Frame queue: keeps a ring seen at a lower zoom while zooming in shows too little of it (EyepieceRing.swift).
+    private var ringKeeper = RingKeeper()
+    /// Frame queue: the zoom the device last reported and when it changed (host seconds, as frame times), so frames
+    /// taken before a zoom change had reached the picture are skipped (on-scope test 2026-12-25: a frame taken at 1.5
+    /// was read as if at 2.0); and the change last logged as skipped.
+    private var ringDeviceZoom = 1.0
+    private var ringZoomChangedAt = 0.0
+    private var ringSkipLogged = -1.0
+    /// The phone's largest rotation (rad/s) since the ring was last looked for: handling the phone drops a kept ring.
+    private let ringMotionPeak = OSAllocatedUnfairLock(initialState: 0.0)
+    /// Main: what is published, the metering correction and the ring's log lines (EyepieceRing.swift RingWatch).
+    private var ringWatch = RingWatch()
     /// Saved framings and configurations (Setups.swift), held here and shown on both phones.
     /// "Record setup in photos" (SetupRecord): on unless turned off; saved on its own, not in configurations.
     @Published var recordSetupInPhotos = UserDefaults.standard.object(forKey: SetupRecord.settingKey) as? Bool ?? true
@@ -1037,6 +1049,7 @@ final class CameraModel: NSObject, ObservableObject {
         checkExposureAgainstMeter(now)
         recentRotation.append((now, rotation))
         recentRotation.removeAll { now.timeIntervalSince($0.0) > 0.3 }
+        ringMotionPeak.withLock { $0 = max($0, rotation) }
         // Level from the largest rotation over the last 0.3 s, so the dot doesn't flicker.
         let peak = recentRotation.map(\.1).max() ?? rotation
         sensorLevel = peak < MotionMonitor.stillRotation && acceleration < MotionMonitor.stillAcceleration
@@ -1866,7 +1879,13 @@ final class CameraModel: NSObject, ObservableObject {
         }
         withDevice { d in
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
-            self.frameQueue.async { self.scopeFocusTracker.reset() }
+            // Frames taken before this moment (and just after) still have the old zoom: the ring is not read in them.
+            let applied = Double(d.videoZoomFactor), at = CACurrentMediaTime()
+            self.frameQueue.async {
+                self.scopeFocusTracker.reset()
+                self.ringDeviceZoom = applied
+                self.ringZoomChangedAt = at
+            }
         }
     }
 
@@ -3423,9 +3442,10 @@ final class CameraModel: NSObject, ObservableObject {
             tapAction: tapAction,
             focusAutoOnly: true,
             eyepieceRing: eyepieceRing.map { r in
-                EyepieceRingInfo(fitZoom: min(Double(maxZoom), Double(zoom) * r.fitFactor), offsetX: r.offsetX,
+                EyepieceRingInfo(fitZoom: EyepieceRing.fitZoom(r, maxZoom: Double(maxZoom)), offsetX: r.offsetX,
                                  offsetY: r.offsetY, meteringCorrection: Double(ringBias))
             },
+            fitToEyepieceSupported: true,
             diagnosticsSupported: true,
             fastShooting: FastShootingState(burst: burst, fastShutter: fastShutter, shutterLimit: shutterLimit,
                                             preCaptureSeconds: FrameBurstSettings.preCaptureSeconds,
@@ -3804,8 +3824,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             && frameTime - lastPeaking >= 1 / (FocusPeaking.rate / (hot ? 2 : 1)) - 0.005
         // Scope focus helper: 5 readings a second while it runs (ScopeFocus / FocusHelper.swift).
         let wantScopeFocus = scopeFocusFrames != nil && now.timeIntervalSince(scopeFocusFrameAt) >= 0.2
+        let wantRing = now.timeIntervalSince(lastRingCheck) >= 0.5
         guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil || wantPeaking
-                || wantScopeFocus,
+                || wantScopeFocus || wantRing,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
@@ -3913,11 +3934,9 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         }
 
         // The eyepiece ring, twice a second (EyepieceRing.swift): cheap (a 120 px wide grey copy).
-        if now.timeIntervalSince(lastRingCheck) >= 0.5 {
+        if wantRing {
             lastRingCheck = now
-            let result = Self.findEyepieceRing(frame, context: ciContext)
-            if case .ring(let r) = result { frameRing = r } else { frameRing = nil }
-            DispatchQueue.main.async { self.ringMeasured(result) }
+            checkRing(frame, frameTime: frameTime)
         }
 
         if wantAnalysis {
@@ -4049,10 +4068,52 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 // MARK: - Eyepiece ring (EyepieceRing.swift)
 
 extension CameraModel {
-    /// Frame queue: a small grey copy of the frame, searched for the ring.
+    /// Frame queue: looks for the ring in a frame whose zoom has settled, keeps a ring seen at a lower zoom while too
+    /// little of it is in view (RingKeeper), and hands the reading to the main queue.
+    private func checkRing(_ frame: CIImage, frameTime: Double) {
+        // The zoom this frame was taken at: the device's, once a change has had time to reach the picture. Frame times
+        // are host seconds (CACurrentMediaTime's clock); an unreadable one counts as now.
+        let host = CACurrentMediaTime()
+        let taken = frameTime.isFinite && abs(frameTime - host) < 5 ? frameTime : host
+        let ramping = device?.isRampingVideoZoom ?? false
+        let deviceZoom = Double(device?.videoZoomFactor ?? 1)
+        if abs(deviceZoom - ringDeviceZoom) > 0.001 {
+            // Changed without setZoom (or before its note arrived): counted from now.
+            ringDeviceZoom = deviceZoom
+            ringZoomChangedAt = host
+        }
+        if !EyepieceRing.zoomSettled(frameTime: taken, changedAt: ringZoomChangedAt, ramping: ramping) {
+            // Logged once per zoom change.
+            if ringSkipLogged != ringZoomChangedAt {
+                ringSkipLogged = ringZoomChangedAt
+                CaptureDiagnostics.mark(String(format: "eyepiece ring: reading skipped, frame taken %.2f s after the zoom changed to %.2f%@",
+                                               taken - ringZoomChangedAt, deviceZoom, ramping ? " (zoom still moving)" : ""))
+            }
+            return
+        }
+        let rotation = ringMotionPeak.withLock { peak -> Double in
+            let v = peak
+            peak = 0
+            return v
+        }
+        guard let small = Self.eyepieceLuma(frame, context: ciContext) else { return }
+        let found = EyepieceRing.find(luma: small.luma, width: small.width, height: small.height)
+        let reading = ringKeeper.next(found, frameZoom: deviceZoom, now: host, rotation: rotation,
+                                      luma: small.luma, width: small.width, height: small.height)
+        frameRing = reading.frame
+        DispatchQueue.main.async { self.ringMeasured(reading, frameZoom: deviceZoom) }
+    }
+
+    /// Frame queue: the frame searched for the ring (EyepieceRing.find).
     nonisolated static func findEyepieceRing(_ image: CIImage, context: CIContext, width: Int = 120) -> EyepieceRing.Result {
+        guard let small = eyepieceLuma(image, context: context, width: width) else { return .none("no frame") }
+        return EyepieceRing.find(luma: small.luma, width: small.width, height: small.height)
+    }
+
+    /// Frame queue: a small grey copy of the frame, `width` px wide.
+    nonisolated static func eyepieceLuma(_ image: CIImage, context: CIContext, width: Int = 120) -> (luma: [UInt8], width: Int, height: Int)? {
         let extent = image.extent
-        guard extent.width > 1, extent.height > 1 else { return .none("no frame") }
+        guard extent.width > 1, extent.height > 1 else { return nil }
         let scale = CGFloat(width) / extent.width
         let height = max(1, Int((extent.height * scale).rounded()))
         let small = image
@@ -4067,62 +4128,35 @@ extension CameraModel {
             let r = Int(pixels[i * 4]), g = Int(pixels[i * 4 + 1]), b = Int(pixels[i * 4 + 2])
             luma[i] = UInt8((r * 54 + g * 183 + b * 19) >> 8)
         }
-        return EyepieceRing.find(luma: luma, width: width, height: height)
+        return (luma, width, height)
     }
 
-    /// Main: publishes the ring when it changes noticeably, logs it, and keeps the metering on the image only.
-    func ringMeasured(_ result: EyepieceRing.Result) {
-        let ring: EyepieceRing.Ring?
-        switch result {
-        case .ring(let r): ring = r
-        case .none: ring = nil
-        }
-        // Published (and sent to the remote) only on a real change, not on every reading.
-        let changed: Bool = {
-            switch (eyepieceRing, ring) {
-            case (nil, nil): return false
-            case let (a?, b?): return abs(a.fitFactor - b.fitFactor) > 0.04 * a.fitFactor || abs(a.centreX - b.centreX) > 0.02
-                || abs(a.centreY - b.centreY) > 0.02
-            default: return true
-            }
-        }()
-        if changed { eyepieceRing = ring }
+    /// Main: publishes the ring (in zoom-1 terms) when it changes noticeably, logs it, and keeps the metering on the
+    /// image only (RingWatch). `frameZoom`: the zoom the frame read was taken at.
+    func ringMeasured(_ reading: RingKeeper.Reading, frameZoom: Double) {
         // Metering on the image only: with auto exposure and a ring seen, the phone is told the difference between the
         // whole frame and the image; otherwise no correction.
-        var wanted: Float = 0
-        if let r = ring, !isManualExposure, !isExposureLocked {
-            wanted = Float((EyepieceRing.meteringCorrection(insideMean: r.insideMean, frameMean: r.frameMean) * 10).rounded() / 10)
-        }
-        if abs(wanted - ringBias) >= 0.15 || (wanted == 0 && ringBias != 0) {
-            let was = ringBias
-            ringBias = wanted
+        let out = ringWatch.measured(reading.result, frame: reading.frame, frameZoom: frameZoom, maxZoom: Double(maxZoom),
+                                     autoExposure: !isManualExposure && !isExposureLocked)
+        for line in reading.lines + out.lines { CaptureDiagnostics.mark(line) }
+        if out.biasChanged {
+            ringBias = Float(ringWatch.bias)
             setExposureBias(exposureBias)
-            CaptureDiagnostics.mark(String(format: "eyepiece ring: metering on the image only, correction %+.1f EV (was %+.1f)%@",
-                                           wanted, was, ring.map { String(format: "; image %.0f, whole frame %.0f of 255", $0.insideMean, $0.frameMean) } ?? "; no ring"))
         }
-        let text: String
-        if let r = ring {
-            text = String(format: "seen: circle centre %.2f,%.2f, radius %.2f of the frame height, off-centre %+.2f,%+.2f; zoom ×%.2f crops it (%.1f → %.1f); %.0f%% of the frame dark",
-                          r.centreX, r.centreY, r.radius, r.offsetX, r.offsetY, r.fitFactor, zoom, min(maxZoom, zoom * r.fitFactor), r.darkShare * 100)
-        } else if case .none(let why) = result {
-            text = "none (\(why))"
-        } else { text = "none" }
-        // Logged when it appears, goes, or its fit changes noticeably.
-        let key = ring == nil ? "none" : String(format: "%.1f %.2f %.2f", ring!.fitFactor, ring!.centreX, ring!.centreY)
-        if key != lastRingLog, ring != nil || lastRingLog != "none" {
-            lastRingLog = key
-            CaptureDiagnostics.mark("eyepiece ring: \(text)")
-        }
+        // Published (and sent to the remote) only on a real change, not on every reading.
+        if out.publishedChanged || out.biasChanged { eyepieceRing = ringWatch.published }
     }
 
-    /// Main: zoom just far enough to crop the ring away (the Zoom tab's "Fit to eyepiece").
+    /// Main: zoom just far enough to crop the ring away (the Zoom tab's and the remote's "Fit to eyepiece"). The button
+    /// is always shown (as on Android); without a ring it says so.
     func fitZoomToEyepiece() {
         guard let r = eyepieceRing else {
             CaptureDiagnostics.mark("eyepiece ring: Fit to eyepiece – no ring seen, zoom left at \(String(format: "%.2f", zoom))")
             show("No eyepiece ring seen")
             return
         }
-        let target = min(maxZoom, zoom * CGFloat(r.fitFactor))
+        // The published ring is in zoom-1 terms, so its fit factor is the zoom to set, from any zoom (in or out).
+        let target = CGFloat(EyepieceRing.fitZoom(r, maxZoom: Double(maxZoom)))
         CaptureDiagnostics.mark(String(format: "eyepiece ring: Fit to eyepiece, zoom %.2f → %.2f (circle off-centre %+.2f,%+.2f)%@",
                                        zoom, target, r.offsetX, r.offsetY, target >= maxZoom ? "; limited by the maximum zoom" : ""))
         setZoom(target)

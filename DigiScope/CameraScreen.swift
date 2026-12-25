@@ -16,6 +16,8 @@
 //               photo; its status in the strip, the reminder over the panel
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): photo icon next
 //               to the shutter opens the review module when "Save photos on" saves here (ReviewRouting.swift)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame
+//               and "Loupe 4×" label
 //
 
 import AVKit
@@ -514,7 +516,12 @@ struct CameraScreen: View {
                     // magnifier button shows the loupe is on (operator 23:34).
                     let r = LoupeView.pictureRect(in: previewSize)
                     let mapW = LoupeMiniMap.phoneWidth, mapHeight = mapW * 4 / 3
-                    LoupeMiniMap(area: loupeArea)
+                    // A frame round the photo and "Loupe 4×" over the box: the enlarged picture was taken for the
+                    // whole one (on-scope test 2026-12-25).
+                    LoupeFrame()
+                        .frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY)
+                    LoupeMiniMap(area: loupeArea, phone: "camera phone")
                         .position(x: r.minX + 6 + mapW / 2,
                                   y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapHeight / 2)
                         .allowsHitTesting(false)

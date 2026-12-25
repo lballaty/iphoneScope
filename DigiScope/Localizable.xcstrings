@@ -5092,6 +5092,28 @@
         }
       }
     },
+    "Fit to eyepiece" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Přizpůsobit okuláru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "An Okular anpassen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ajustar à ocular"
+          }
+        }
+      }
+    },
     "Fit to eyepiece (%@×)" : {
       "localizations" : {
         "cs" : {
@@ -6789,6 +6811,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lupa"
+          }
+        }
+      }
+    },
+    "Loupe %lld×" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupa %lld×"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupe %lld×"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupa %lld×"
           }
         }
       }

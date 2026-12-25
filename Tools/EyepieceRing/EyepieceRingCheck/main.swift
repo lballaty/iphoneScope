@@ -5,12 +5,18 @@
 //              exactly on center"); the zoom that crops the ring leaves every corner inside the circle and an
 //              off-centre circle needs more; no ring in a plain or textured picture; a dark subject (night) is not a
 //              ring; a soft (blurred) edge still fits; the metering correction darkens when the black edge made the
-//              phone brighten, and is 0 when there is no edge. Exit 1 on any failure.
+//              phone brighten, and is 0 when there is no edge.
+//              On-scope test 2026-12-25: a 60× circle cut by the frame is found from its arcs (fit ×1.9–2.2, corners
+//              inside with the 4% margin), also with vignetting, noise and a dark branch (54 variations); too little
+//              arc, a disc at the frame's side, plain, Moon and lamp give none; zoom mapping; a frame read with a stale
+//              zoom; RingKeeper keeps the ring past the fit zoom and drops it when handled, after 10 min, or when the
+//              whole circle should be in view. Exit 1 on any failure.
 //              Build: xcrun swiftc -o /tmp/EyepieceRingCheck Tools/EyepieceRing/EyepieceRingCheck/main.swift \
 //                     DigiScope/EyepieceRing.swift
 //              (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 // Created: 2026-12-19
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): on-scope cases
 //
 
 import Foundation
@@ -107,6 +113,150 @@ if case .ring = EyepieceRing.find(luma: ring(cx: 80, cy: 60, r: 26), width: w, h
 
 check("no correction without a difference", EyepieceRing.meteringCorrection(insideMean: 100, frameMean: 100) == 0)
 check("correction limited to -3 EV", EyepieceRing.meteringCorrection(insideMean: 250, frameMean: 5) == -3)
+
+// ---- On-scope test 2026-12-25 (iPhone 12, build 9ec3895): partial circles, zoom, kept ring -------------------------
+// The iPhone reads a portrait frame: 120 × 160 px.
+let pw = 120, ph = 160
+/// A portrait frame like the scope's: vignetting to the rim, noise, an optional dark branch across the picture.
+func scopeFrame(cx: Double, cy: Double, r: Double, branch: Bool = false, seed start: UInt64 = 7) -> [UInt8] {
+    var seed = start
+    func rnd() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 11) / Double(1 << 53) }
+    var p = [UInt8](repeating: 0, count: pw * ph)
+    for y in 0..<ph { for x in 0..<pw {
+        let d = hypot(Double(x) - cx, Double(y) - cy)
+        let t = max(0, min(1, (r - d) / 4 + 0.5))
+        var inside = 170 * (1 - 0.45 * pow(d / r, 2)) + 25 * sin(Double(x) * 0.3 + Double(y) * 0.11)
+        if branch && abs(Double(y) - (0.3 * Double(x) + 70)) < 4 { inside = 25 }
+        p[y * pw + x] = UInt8(max(0, min(255, 8 + t * (inside - 8) + (rnd() - 0.5) * 12)))
+    } }
+    return p
+}
+func portrait(_ cx: Double, _ cy: Double, _ r: Double, inside: Double = 150) -> [UInt8] {
+    var p = [UInt8](repeating: 0, count: pw * ph)
+    for y in 0..<ph { for x in 0..<pw {
+        let t = max(0, min(1, (r - hypot(Double(x) - cx, Double(y) - cy)) / 1.5 + 0.5))
+        p[y * pw + x] = UInt8(max(0, min(255, 6 + t * (inside + 20 * sin(Double(x) * 0.7) * cos(Double(y) * 0.5) - 6))))
+    } }
+    return p
+}
+
+// 60×: radius 0.42 of the height, 0.10 below the centre: the frame's sides and bottom cut the circle. Measured on the
+// scope at zoom 1: radius 0.40–0.42, offset +0.08…+0.11, fit 2.0–2.1 when it was found.
+let sixty = EyepieceRing.find(luma: portrait(60, 96, 0.42 * 160), width: pw, height: ph)
+if case .ring(let g) = sixty {
+    check("60× cut circle found from its arcs", abs(g.radius - 0.42) < 0.02 && abs(g.offsetY - 0.10) < 0.02, describe(sixty))
+    check("60× fit ×1.9–2.2 (measured on the scope ×2.0–2.1)", (1.9...2.2).contains(g.fitFactor), describe(sixty))
+    check("60× arc under 360° and at least 150°", g.arcDegrees < 360 && g.arcDegrees >= EyepieceRing.minArcDegrees, "\(g.arcDegrees)°")
+    // Fit still crops the ring: every corner of the zoomed frame inside the circle, with the 4% margin.
+    let z = g.fitFactor, hw = Double(pw) / (2 * z), hh = Double(ph) / (2 * z)
+    let cx = g.centreX * Double(pw), cy = g.centreY * Double(ph), r = g.radius * Double(ph)
+    let worst = [(-1.0, -1.0), (1, -1), (-1, 1), (1, 1)].map { hypot(60 + $0.0 * hw - cx, 80 + $0.1 * hh - cy) }.max()!
+    check("60× fit keeps every corner inside the circle less the 4% margin", worst <= r * (1 - EyepieceRing.edgeMargin) + 0.01, "\(worst) vs \(r)")
+} else { check("60× cut circle found from its arcs", false, describe(sixty)) }
+
+// The same with vignetting, noise and a dark branch across the picture: 54 variations (radius 0.40–0.42, offset
+// 0.08–0.11, ±0.02 sideways, with and without the branch). Up to 2026-12-24 half were "none" (the branch was taken
+// for the edge).
+var foundNoisy = 0, noisyFits: [Double] = []
+for r in [0.40, 0.41, 0.42] { for oy in [0.08, 0.10, 0.11] { for ox in [-0.02, 0.0, 0.02] { for b in [false, true] {
+    if case .ring(let g) = EyepieceRing.find(luma: scopeFrame(cx: 60 + ox * 160, cy: 160 * (0.5 + oy), r: r * 160, branch: b), width: pw, height: ph) {
+        foundNoisy += 1; noisyFits.append(g.fitFactor)
+    }
+} } } }
+check("60× with vignetting, noise and a branch: found in all 54", foundNoisy == 54, "\(foundNoisy) of 54")
+check("their fit ×1.8–2.4", (noisyFits.min() ?? 0) >= 1.8 && (noisyFits.max() ?? 99) <= 2.4, "\(noisyFits.min() ?? 0)–\(noisyFits.max() ?? 0)")
+// 20×: the whole circle, with the branch: still found at its size.
+let twenty = EyepieceRing.find(luma: scopeFrame(cx: 64, cy: 80, r: 0.28 * 160, branch: true), width: pw, height: ph)
+if case .ring(let g) = twenty {
+    check("20× whole circle with a branch across it found at its size", abs(g.radius - 0.28) < 0.02 && g.arcDegrees >= 300, describe(twenty))
+} else { check("20× whole circle with a branch across it found", false, describe(twenty)) }
+
+// Too little of the circle: a circle as tall as the frame, cut on all four sides, gives none (its radius could not be
+// trusted); a bright disc at the frame's side (a lamp half in view) gives none; the plain picture and the Moon stay none.
+let tooBig = EyepieceRing.find(luma: portrait(60, 96, 0.55 * 160), width: pw, height: ph)
+if case .none(let why) = tooBig { check("circle cut on every side: none", why.contains("of the circle's edge seen") || why.contains("corners"), why) }
+else { check("circle cut on every side: none", false, describe(tooBig)) }
+let sideLamp = EyepieceRing.find(luma: portrait(115, 60, 0.35 * 160, inside: 220), width: pw, height: ph)
+if case .ring = sideLamp { check("bright disc at the frame's side: none", false, describe(sideLamp)) } else { check("bright disc at the frame's side: none", true) }
+var plainP = [UInt8](repeating: 0, count: pw * ph)
+for y in 0..<ph { for x in 0..<pw { plainP[y * pw + x] = UInt8(110 + 40 * sin(Double(x) * 0.3) * cos(Double(y) * 0.2)) } }
+if case .ring = EyepieceRing.find(luma: plainP, width: pw, height: ph) { check("plain portrait picture: none", false) } else { check("plain portrait picture: none", true) }
+if case .ring = EyepieceRing.find(luma: portrait(60, 80, 16, inside: 230), width: pw, height: ph) { check("the Moon alone (portrait): none", false) } else { check("the Moon alone (portrait): none", true) }
+var lampP = [UInt8](repeating: 12, count: pw * ph)
+for y in 0..<ph { for x in 0..<pw { let d = hypot(Double(x) - 90, Double(y) - 40); if d < 30 { lampP[y * pw + x] = UInt8(max(12, 240 - d * 6)) } } }
+if case .ring = EyepieceRing.find(luma: lampP, width: pw, height: ph) { check("a lamp's glow (portrait): none", false) } else { check("a lamp's glow (portrait): none", true) }
+
+// Zoom: a ring seen at zoom 1 in zoom-1 terms maps to a frame at zoom z by scaling about the centre; normalising undoes it.
+let seen20: EyepieceRing.Ring = { if case .ring(let g) = EyepieceRing.find(luma: portrait(64, 80, 0.28 * 160), width: pw, height: ph) { return g }; fatalError("20× ring") }()
+let at2 = EyepieceRing.mapToZoom(seen20, zoom: 2.0)
+check("mapped to zoom 2: radius doubles", abs(at2.radius - 2 * seen20.radius) < 1e-9)
+check("mapped to zoom 2 and back: the same circle", abs(EyepieceRing.normalize(at2, frameZoom: 2).centreX - seen20.centreX) < 1e-9
+      && abs(EyepieceRing.normalize(at2, frameZoom: 2).radius - seen20.radius) < 1e-9)
+check("fit from zoom 2 is the rest of the way (×fit/2)", abs(at2.fitFactor - seen20.fitFactor / 2) < 0.02, "\(at2.fitFactor) vs \(seen20.fitFactor / 2)")
+check("whole circle in view at zoom 1, not at zoom 3", EyepieceRing.wholeInView(seen20) && !EyepieceRing.wholeInView(EyepieceRing.mapToZoom(seen20, zoom: 3)))
+
+// Stale frame (on-scope 09:15:14: a frame still taken at 1.5 read as if at 2.0, fit 3.4 instead of 2.6): the zoom-1 fit
+// from a frame read with the wrong zoom is wrong, so frames are read only once the zoom has settled.
+let takenAt15 = EyepieceRing.mapToZoom(seen20, zoom: 1.5)
+let right = EyepieceRing.normalize(takenAt15, frameZoom: 1.5).fitFactor, wrong = EyepieceRing.normalize(takenAt15, frameZoom: 2.0).fitFactor
+check("a frame read with its own zoom gives the zoom-1 fit", abs(right - seen20.fitFactor) < 0.02, "\(right) vs \(seen20.fitFactor)")
+check("read with the newer zoom it would be wrong by over 20%", wrong > seen20.fitFactor * 1.2, "\(wrong)")
+check("frame taken 0.05 s after a zoom change: not read", !EyepieceRing.zoomSettled(frameTime: 10.05, changedAt: 10, ramping: false))
+check("frame taken 0.2 s after: read", EyepieceRing.zoomSettled(frameTime: 10.2, changedAt: 10, ramping: false))
+check("zoom still moving: not read", !EyepieceRing.zoomSettled(frameTime: 20, changedAt: 10, ramping: true))
+
+// Kept ring (on-scope: at 20× Fit went 1.0 → 2.74, then "none (edges do not lie on a circle)", correction back to 0).
+var keeper = RingKeeper()
+var watch = RingWatch()
+let f1 = portrait(64, 80, 0.28 * 160)
+let k1 = keeper.next(.ring(seen20), frameZoom: 1, now: 0, rotation: 0, luma: f1, width: pw, height: ph)
+_ = watch.measured(k1.result, frame: k1.frame, frameZoom: 1, maxZoom: 10, autoExposure: true)
+let fitAt1 = watch.published?.fitFactor ?? 0
+// At the fit zoom the frame is nearly all picture: the finder sees no ring.
+let zoomed = EyepieceRing.mapToZoom(seen20, zoom: fitAt1)
+let fz = portrait(zoomed.centreX * Double(pw), zoomed.centreY * Double(ph), zoomed.radius * Double(ph))
+let foundZoomed = EyepieceRing.find(luma: fz, width: pw, height: ph)
+if case .ring = foundZoomed { check("at the fit zoom the finder sees no ring (as on the scope)", false, describe(foundZoomed)) }
+let k2 = keeper.next(foundZoomed, frameZoom: fitAt1, now: 1, rotation: 0.1, luma: fz, width: pw, height: ph)
+check("kept ring used at the fit zoom", k2.usedKept, "\(k2.lines)")
+check("logged 'kept from zoom 1.0, mapped to …'", k2.lines.contains { $0.hasPrefix("eyepiece ring: kept from zoom 1.0, mapped to") }, "\(k2.lines)")
+let o2 = watch.measured(k2.result, frame: k2.frame, frameZoom: fitAt1, maxZoom: 10, autoExposure: true)
+check("Fit from the fit zoom sets the same zoom", abs(EyepieceRing.fitZoom(watch.published!, maxZoom: 10) - fitAt1) < 0.01,
+      "\(watch.published.map { EyepieceRing.fitZoom($0, maxZoom: 10) } ?? 0) vs \(fitAt1)")
+check("ring stays published (no 'none' at the fit zoom)", !o2.lines.contains { $0.contains("none (") }, "\(o2.lines)")
+// Half way (zoom 2): only arcs of the circle in view, a little black in the corners: the correction follows the image
+// and the frame measured with the kept circle, never "no ring" (the on-scope defect).
+var keeperHalf = RingKeeper(), watchHalf = RingWatch()
+let kh1 = keeperHalf.next(.ring(seen20), frameZoom: 1, now: 0, rotation: 0, luma: f1, width: pw, height: ph)
+let oh1 = watchHalf.measured(kh1.result, frame: kh1.frame, frameZoom: 1, maxZoom: 10, autoExposure: true)
+let half = EyepieceRing.mapToZoom(seen20, zoom: 2.0)
+let fh = portrait(half.centreX * Double(pw), half.centreY * Double(ph), half.radius * Double(ph))
+let foundHalf = EyepieceRing.find(luma: fh, width: pw, height: ph)
+let kh2 = keeperHalf.next(foundHalf, frameZoom: 2.0, now: 1, rotation: 0, luma: fh, width: pw, height: ph)
+let oh2 = watchHalf.measured(kh2.result, frame: kh2.frame, frameZoom: 2.0, maxZoom: 10, autoExposure: true)
+check("at zoom 2 a ring is still read (found or kept)", watchHalf.published != nil, describe(foundHalf))
+let expectedHalf = EyepieceRing.tenth(EyepieceRing.meteringCorrection(insideMean: kh2.frame?.insideMean ?? 0, frameMean: kh2.frame?.frameMean ?? 0))
+check("at zoom 2 the metering correction is measured with the circle (not dropped for 'no ring')",
+      kh2.frame != nil && abs(watchHalf.bias - expectedHalf) < 0.15 && !oh2.lines.contains { $0.contains("; no ring") },
+      "bias \(watchHalf.bias) vs \(expectedHalf), was \(oh1.lines), now \(oh2.lines)")
+check("at the fit zoom no black is left, so the correction goes to 0 for that reason (image = whole frame)",
+      watch.bias == 0 && o2.lines.contains { $0.contains("image 150, whole frame 150") }, "\(o2.lines)")
+let k3 = keeper.next(foundZoomed, frameZoom: fitAt1, now: 2, rotation: 2.0, luma: fz, width: pw, height: ph)
+check("phone handled (2 rad/s): kept ring dropped and logged", !k3.usedKept && k3.lines.contains { $0.contains("kept ring dropped (phone moved") }, "\(k3.lines)")
+var keeper2 = RingKeeper()
+_ = keeper2.next(.ring(seen20), frameZoom: 1, now: 0, rotation: 0, luma: f1, width: pw, height: ph)
+let k4 = keeper2.next(foundZoomed, frameZoom: fitAt1, now: 601, rotation: 0, luma: fz, width: pw, height: ph)
+check("after 10 min without a sighting: dropped", !k4.usedKept && k4.lines.contains { $0.contains("not seen whole for 600 s") }, "\(k4.lines)")
+var keeper3 = RingKeeper()
+_ = keeper3.next(.ring(seen20), frameZoom: 1, now: 0, rotation: 0, luma: f1, width: pw, height: ph)
+let k5 = keeper3.next(.none("bright area too small"), frameZoom: 1, now: 1, rotation: 0, luma: plainP, width: pw, height: ph)
+check("whole circle should be in view but none is found: dropped", !k5.usedKept && k5.lines.contains { $0.contains("the whole circle would be in view at zoom 1.0") }, "\(k5.lines)")
+// The 60× log line names the cut.
+var watch60 = RingWatch()
+if case .ring(let g) = sixty {
+    let o = watch60.measured(.ring(g), frame: g, frameZoom: 1, maxZoom: 10, autoExposure: true)
+    check("60× log line names the cut", o.lines.contains { $0.contains("frame cuts the circle, edge seen over") }, "\(o.lines)")
+}
 
 print(failures == 0 ? "EyepieceRingCheck: all passed" : "EyepieceRingCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -6,8 +6,8 @@
 scope with the operator, the order of the steps and what each step records.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 **Created:** 2026-12-19
-**Last Updated:** 2026-12-19
-**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session)
+**Last Updated:** 2026-12-25
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): on-scope results 2026-12-25, defects and fixes
 
 ## What was asked (operator, 2026-12-19)
 
@@ -22,8 +22,8 @@ scope with the operator, the order of the steps and what each step records.
 
 | Part | Where | What it does |
 |---|---|---|
-| Ring finder | `DigiScope/EyepieceRing.swift` | Twice a second on a 120 px grey copy of the frame: dark/bright split by the frame's own histogram, rays from the middle of the bright area (not the frame's centre), circle fitted to the edges. Gives centre, radius, off-centre offset, the zoom factor that crops the ring, and the brightness inside the circle. |
-| Fit to eyepiece | Zoom tab (camera phone and remote), command `fitZoomToEyepiece` | Shown only while a ring is seen, with the zoom it will set; one tap sets it. Names the side when the circle sits off-centre. |
+| Ring finder | `DigiScope/EyepieceRing.swift` | Twice a second on a 120 px grey copy of the frame: dark/bright split by the frame's own histogram, rays from the middle of the bright area (not the frame's centre), the edge where the picture turns dark for good, circle chosen by consensus and fitted to the edges on it; a circle cut by the frame is found from its arcs (≥ 150° of edge, centre in the frame; 2026-12-25). Gives centre, radius, off-centre offset, the zoom factor that crops the ring, and the brightness inside the circle. A ring is kept while zooming in shows too little of it (RingKeeper, 2026-12-25). |
+| Fit to eyepiece | Zoom tab (camera phone and remote), command `fitZoomToEyepiece` | Always shown (2026-12-25); with a ring it shows the zoom it will set and one tap sets it (the same zoom from any zoom); without one the tap says "No eyepiece ring seen". Names the side when the circle sits off-centre. |
 | Metering on the image only | `CameraModel.ringMeasured` | With auto exposure and a ring seen, the exposure correction (log2 of whole-frame brightness ÷ image brightness, −3…+1 EV) is added to the person's EV. The EV shown and the readbacks stay the person's. Off with manual or locked exposure (Moon, Planets) and when no ring is seen. |
 | Exposure warnings | `ExposureAnalysis.analyze(circle:)` | Histogram and blown-highlight share count only pixels inside the circle (camera phone). The remote's own warnings still count the whole frame: follow-up. |
 | Log | app log | `eyepiece ring: seen: … zoom ×f crops it (a → b)`, `eyepiece ring: none (why)`, `eyepiece ring: metering on the image only, correction … EV`, `eyepiece ring: Fit to eyepiece, zoom a → b`. |
@@ -32,7 +32,7 @@ scope with the operator, the order of the steps and what each step records.
 
 | Check | How | Status |
 |---|---|---|
-| Ring finder on drawn frames: centred, off-centre, soft edge, small circle, no ring, night scene, the Moon alone, a window in a dark room, a lamp, a dim room; fit zoom keeps every corner inside the circle and 3% less would not; metering correction | `Tools/EyepieceRing/EyepieceRingCheck` (run-mac-checks.sh) | 26 of 26 pass (2026-12-19) |
+| Ring finder on drawn frames: centred, off-centre, soft edge, small circle, no ring, night scene, the Moon alone, a window in a dark room, a lamp, a dim room; fit zoom keeps every corner inside the circle and 3% less would not; metering correction | `Tools/EyepieceRing/EyepieceRingCheck` (run-mac-checks.sh) | 26 of 26 pass (2026-12-19); with the on-scope cases (60× cut circle, noisy variations, zoom, stale frame, kept ring): 57 of 57 (2026-12-25) |
 | No ring indoors without a scope: no false "seen", no correction, no Fit button | iPhone 12, app log during the 6 on-screen tests (about 7 min) | first run FAILED: tiny "circles" in a dark room (radius 0.01, fit ×64) and a −0.4 EV correction; the finder now requires a circle of at least 0.2 of the height, close to the bright area, fit ≤ ×8; second run: no ring, no correction (7 × "none (circle too small …)") |
 | Controls, menus and buttons unchanged | menus, buttons, quick choice, night mode, pinch UI tests | 6 of 6 pass, 85 touches, 0 cancelled (2026-12-19); controls part needs the iPad (remote) |
 
@@ -60,9 +60,24 @@ Results go into the table below and set the presets' zoom, slowest shutter and I
 
 | Magnification | Fit zoom | Circle offset | Metering correction | Shutter × ISO | Light vs 20× |
 |---|---|---|---|---|---|
-| 20× | | | | | 0 stops |
-| 40× | | | | | |
-| 60× | | | | | |
+| 20× | ×2.61 (2.55–2.94 over 40 s); radius 0.28 of the height | +0.04, 0.00 | −1.3 … −1.5 EV | not recorded | 0 stops |
+| 40× | ×2.44 (Fit 1.00 → 2.43 and → 2.44); radius 0.33 | −0.01 … +0.01, +0.05 | −0.5 … −1.0 EV | not recorded | not measured |
+| 60× | about ×2.0–2.1 when found; radius 0.40–0.42 | up to +0.10 down (0.08–0.11) | not recorded | not recorded | not measured |
+
+### Results 2026-12-25 (iPhone 12, build 9ec3895, operator on the scope; logs `/tmp/ring-test-2026-12-25/now*.jsonl`)
+
+Defects found, and what changed (branch `feat/photonaming`, ringfixes; Android `feat/android-partial-ring`):
+
+| Seen on the scope | Cause | Fix | Log line | Check |
+|---|---|---|---|---|
+| 20× and 40×: after **Fit to eyepiece** the ring was "gone" (`none (edges do not lie on a circle)`), the correction fell back to 0 and Fit had nothing left to fit | past about 2× too little of the circle is in view for the finder | a ring is kept in zoom-1 terms and mapped through the zoom (RingKeeper, as Android); metering measured with the kept circle; Fit sets the zoom-1 fit from any zoom; dropped when the phone is handled (over 1.5 rad/s), after 10 min without a sighting, or when the whole circle should be in view but is not seen | `eyepiece ring: kept from zoom a, mapped to b`; `eyepiece ring: kept ring dropped (why)` | EyepieceRingCheck: kept at the fit zoom, Fit gives the same zoom, correction measured with the circle at 2×, the three drops |
+| A frame still taken at the old zoom was read with the new one (09:15:14: fit ×3.4 instead of ×2.6) | the ring was read with `zoom` (the zoom asked), not the frame's | a frame is read with the device's zoom only when the zoom is not moving and the frame was taken ≥ 0.15 s after the last zoom change (frame time vs. the moment `videoZoomFactor` was set) | `eyepiece ring: reading skipped, frame taken t s after the zoom changed to z` (once per change) | EyepieceRingCheck: stale-zoom fit is over 20% wrong, settle rule |
+| 60×: the circle (radius 0.40–0.42, up to 0.10 off-centre) is cut by the frame's sides and bottom; often `none (edges do not lie on a circle)`, so the button disappeared and the operator zoomed to 2.0× by hand | the first dark pixel on a ray was taken as the edge (a dark subject inside stopped rays early) and one least-squares fit over every edge was pulled off by the stray ones | edge = where the picture turns dark *for good*; circle chosen by consensus of three-edge circles, then least squares on the edges that agree; centre must be in the frame and the edge seen over ≥ 150° (on an arc of θ a 1 px edge error moves the radius by about 1/(1−cos θ/2) px: 1.35 px at 150°, 2% of the 60× radius, half the 4% margin) | `seen: …; frame cuts the circle, edge seen over N°`; `none (only N° of the circle's edge seen (needs 150°))`; `none (circle centre outside the frame …)` | EyepieceRingCheck: 60× case found, fit ×1.96 (1.9–2.2), corners inside with the margin; 54 noisy variations with a branch all found (27 of 54 before); plain, Moon, lamp, disc at the side, too little arc: none. Android: the same cases in `EyepieceRingTest` |
+| The button was hidden while no ring was found | shown only with a ring | **Fit to eyepiece** always shown (as Android); without a ring the tap says "No eyepiece ring seen" (cs, de, pt-PT) and logs it; an older camera phone (no `fitToEyepieceSupported`) keeps the old behaviour on the remote | `eyepiece ring: Fit to eyepiece – no ring seen, zoom left at z` | iOS build; to check on the phone |
+| The operator took the loupe's enlarged picture for the whole picture | nothing on screen said it was enlarged | yellow frame round the photo and a "Loupe 4×" label (localised) above the loupe's small map, clear of the focus area; takes no touches | `loupe on (…), area …; shown with a frame round the photo and the label Loupe 4×`; `loupe check (…): label … inside photo: yes, clear of the focus area: yes` (or `loupe ERROR … label misplaced`) | to check on the phone, also at 320 × 693 pt |
+
+Still to do on the scope with this build: steps 2.1–2.4 again at 20×, 40× and 60× (Fit must now keep the ring, the
+60× circle must be found with its number on the button), the light measurements (step 3) and the off-centre step (2.4).
 
 ## 3. The ten configurations (after section 2)
 

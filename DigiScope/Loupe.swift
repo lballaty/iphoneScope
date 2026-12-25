@@ -8,6 +8,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe shown and mapped within the photo's rectangle; always-on LayoutLog checks
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): frame round
+//              the photo and a "Loupe 4×" label while the loupe is on (it was taken for the whole picture), label place checked
 //
 
 import CoreGraphics
@@ -115,6 +117,8 @@ struct LoupeMiniMap: View {
     static let phoneWidth: CGFloat = 36
     static let padWidth: CGFloat = 56
     var width: CGFloat = LoupeMiniMap.phoneWidth
+    /// Which screen it is on, for the label's layout check ("camera phone", "remote").
+    var phone = "camera phone"
 
     var body: some View {
         let height = width * 4 / 3
@@ -129,6 +133,10 @@ struct LoupeMiniMap: View {
                 .offset(x: area.x * width - width / m / 2, y: area.y * height - height / m / 2)
         }
         .frame(width: width, height: height)
+        // "Loupe 4×" just above the box, left-aligned with it: away from the focus area in the middle.
+        .overlay(alignment: .topLeading) {
+            LoupeLabel(phone: phone).alignmentGuide(.top) { $0[.bottom] + 3 }
+        }
         .opacity(0.8)
         .allowsHitTesting(false)
         // The loupe is turned on by the user: its box counts as user-opened.
@@ -137,6 +145,36 @@ struct LoupeMiniMap: View {
         .accessibilityLabel("Loupe position")
         .accessibilityValue(Text("\(Int((area.x * 100).rounded()))% across, \(Int((area.y * 100).rounded()))% down",
                                  comment: "VoiceOver: where the loupe box is on the picture"))
+    }
+}
+
+/// While the loupe is on, a frame round the photo, so the enlarged area is not taken for the whole picture (on-scope
+/// test 2026-12-25: the operator did). Drawn only, takes no touches.
+struct LoupeFrame: View {
+    var body: some View {
+        Rectangle()
+            .strokeBorder(Color.yellow.opacity(0.9), lineWidth: 3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// "Loupe 4×" next to the loupe's position box (with LoupeFrame, 2026-12-25). Its place is checked: inside the photo
+/// and clear of the focus area in the photo's middle (LayoutLog.loupeLabel).
+struct LoupeLabel: View {
+    var phone: String
+
+    var body: some View {
+        Text("Loupe \(Int(LoupeArea.magnification))×")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Color.yellow, in: Capsule())
+            .fixedSize()
+            .allowsHitTesting(false)
+            .photoOverlay("loupe label", userOpened: true)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { LayoutLog.loupeLabel(phone: phone, label: $0) }
     }
 }
 
@@ -249,6 +287,21 @@ enum LayoutLog {
         lastLoupeCheck[key(phone)] = text
         CaptureDiagnostics.mark(inside ? "loupe check (\(phone)): \(text)" : "loupe ERROR (\(phone)): box outside the photo: \(text)")
     }
+
+    private static var lastLabelCheck: [String: String] = [:]
+
+    /// The "Loupe 4×" label must lie inside the photo and clear of the focus area (the middle half of the photo each
+    /// way). Logged when its place changes; "loupe ERROR" at error level.
+    static func loupeLabel(phone: String, label: CGRect) {
+        let photo = ControlProbe.photoFrame
+        guard photo.width > 1, label.width > 0 else { return }
+        let inside = photo.insetBy(dx: -0.5, dy: -0.5).contains(label)
+        let clear = !label.intersects(photo.insetBy(dx: photo.width / 4, dy: photo.height / 4))
+        let text = "label \(rectText(label)), photo \(rectText(photo)), inside photo: \(inside ? "yes" : "NO"), clear of the focus area: \(clear ? "yes" : "NO")"
+        guard lastLabelCheck[key(phone)] != text else { return }
+        lastLabelCheck[key(phone)] = text
+        CaptureDiagnostics.mark(inside && clear ? "loupe check (\(phone)): \(text)" : "loupe ERROR (\(phone)): label misplaced: \(text)")
+    }
 }
 
 /// What is drawn over the photo, and how much of it each thing covers (operator 2026-12-11 23:34–23:36:
@@ -311,7 +364,7 @@ enum LoupeLog {
 
     static func toggled(_ on: Bool, area: LoupeArea, phone: String) {
         LayoutLog.userSet(area, phone: phone)
-        CaptureDiagnostics.mark("loupe \(on ? "on" : "off") (\(phone)), area \(area.logText)")
+        CaptureDiagnostics.mark("loupe \(on ? "on" : "off") (\(phone)), area \(area.logText)\(on ? "; shown with a frame round the photo and the label Loupe \(Int(LoupeArea.magnification))×" : "")")
     }
 
     static func moving(_ area: LoupeArea, phone: String) {

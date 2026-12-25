@@ -15,6 +15,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review): review icon next to the shutter where review is allowed
 // Last Updated: 2026-12-16 by Claude Opus 5.5 (iphonescope worker-3e75cc, 2026-12-16-worker-3e75cc-02): the Shoot tab's More… becomes a
 //               "…" symbol when its text would leave the mode labels below the 75 % floor (long test language, larger text)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to
+//               eyepiece always shown (with a ring it names its zoom)
 //
 
 import SwiftUI
@@ -665,21 +667,31 @@ struct ControlPanel: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            // The eyepiece's black ring (EyepieceRing.swift): one tap zooms just far enough to crop it away; shown only
-            // while a ring is seen. A circle well off the frame's centre needs extra zoom: the hint says which way to
-            // move the phone on the adapter instead.
-            if let ring = state.eyepieceRing {
+            // The eyepiece's black ring (EyepieceRing.swift): one tap zooms just far enough to crop it away. Always shown
+            // (as on Android; on-scope test 2026-12-25: at 60× it was hidden while the ring was not found, and the
+            // operator had to guess with the slider); with a ring seen it shows the zoom it will set, without one the
+            // tap says "No eyepiece ring seen". A circle well off the frame's centre needs extra zoom: the hint says
+            // which way to move the phone on the adapter instead. An older camera phone: shown only with a ring.
+            if state.eyepieceRing != nil || state.fitToEyepieceSupported == true {
                 HStack {
                     Button(action: ControlProbe.action("Fit to eyepiece", scope: probeScope) { send(.fitZoomToEyepiece) }) {
-                        Label("Fit to eyepiece (\(ShownNumber.fixed(ring.fitZoom, decimals: 1))×)", systemImage: "circle.dashed.inset.filled")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                        Group {
+                            if let ring = state.eyepieceRing {
+                                Label("Fit to eyepiece (\(ShownNumber.fixed(ring.fitZoom, decimals: 1))×)", systemImage: "circle.dashed.inset.filled")
+                            } else {
+                                Label("Fit to eyepiece", systemImage: "circle.dashed.inset.filled")
+                            }
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     }
                     .accessibilityIdentifier("fitToEyepiece")
                     Spacer(minLength: 4)
-                    if let hint = Self.ringHint(ring) {
-                        Text(hint).font(.caption2).foregroundStyle(.secondary)
-                            .lineLimit(2).minimumScaleFactor(0.7)
+                    if let ring = state.eyepieceRing {
+                        if let hint = Self.ringHint(ring) {
+                            Text(hint).font(.caption2).foregroundStyle(.secondary)
+                                .lineLimit(2).minimumScaleFactor(0.7)
+                        }
                     }
                 }
                 .buttonStyle(.bordered)

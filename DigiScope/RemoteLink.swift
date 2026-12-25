@@ -15,6 +15,7 @@
 //               Network.framework prototype (NWLink.swift), last camera first
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): lastShot after the Astro fields
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-05): RemoteCommand.logFocusReading
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): RemoteState.fitToEyepieceSupported
 //
 
 import MultipeerConnectivity
@@ -52,7 +53,7 @@ enum RemoteCommand: Codable, Equatable {
     /// camera phone whose state has focusAutoOnly (an older one gets unlock).
     case autoFocusOnly
     /// Zoom just far enough that the eyepiece's black ring is cropped away (EyepieceRing.swift). Sent only to a camera
-    /// phone whose state has eyepieceRing.
+    /// phone whose state has eyepieceRing or fitToEyepieceSupported.
     case fitZoomToEyepiece
     case toggleExposureLock
     case setExposureBias(Float)
@@ -238,6 +239,9 @@ struct RemoteState: Codable, Equatable {
     var focusAutoOnly: Bool? = nil
     /// The eyepiece's image circle as the camera phone sees it now (nil: no ring seen, or an older build).
     var eyepieceRing: EyepieceRingInfo? = nil
+    /// The camera phone takes fitZoomToEyepiece with or without a ring (it says "No eyepiece ring seen"), so the remote
+    /// always shows the button, as Android does (2026-12-25). Nil from an older build: shown only while a ring is seen.
+    var fitToEyepieceSupported: Bool? = nil
     /// The camera phone sends its diagnostics log when the remote asks (Send diagnostics). Nil
     /// from an older build: the remote then sends its own log only and says why.
     var diagnosticsSupported: Bool? = nil

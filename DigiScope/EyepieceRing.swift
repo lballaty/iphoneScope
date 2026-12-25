@@ -5,16 +5,24 @@
 //              should not have that be a criteria"). Works on a small greyscale copy of the frame:
 //                1. dark and bright are split by the frame's own histogram (Otsu), never a fixed level;
 //                2. the rays start from the middle of the bright area, wherever it is, not from the frame's centre;
-//                3. along each of 72 rays the edge is where the picture turns dark for good; a circle is fitted to the
-//                   edges (least squares, outliers dropped, refitted);
-//                4. a ring counts only when the corners are dark, enough rays found an edge and the edges lie on a
-//                   circle; a dark subject or a picture with no ring gives "none".
+//                3. along each of 72 rays the edge is where the picture turns dark for good (dark from there to the
+//                   frame's edge); the circle is chosen by consensus (the circle through three edges that most edges
+//                   agree with) and fitted by least squares to the edges on it;
+//                4. a ring counts only when the corners are dark, enough rays found an edge, the edges lie on a
+//                   circle whose centre is in the frame and they cover at least 150° of it (a circle cut by the
+//                   frame's edges is found from its visible arcs); a dark subject or a picture with no ring gives "none".
 //              From the circle: the zoom factor that just crops the ring away (digital zoom crops around the frame's
 //              centre, so an off-centre circle needs more, and the offset is reported so the adapter can be nudged),
 //              and the mean brightness inside the circle only, for metering on the image alone.
+//              Zoom (on-scope test 2026-12-25, the same rules as Android's EyepieceRing.kt): rings are kept in zoom-1
+//              terms, so Fit sets the same zoom from any zoom; RingKeeper keeps a ring seen at a lower zoom while
+//              zooming in shows too little of it; RingWatch decides what is published, the metering correction and the
+//              log lines (CameraModel.ringMeasured).
 //              Pure (no camera), checked on a Mac: Tools/EyepieceRing/EyepieceRingCheck.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 // Created: 2026-12-19
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes):
+//              partial circles, ring kept while zoomed in, each frame read with its own zoom
 //
 
 import Foundation
@@ -38,6 +46,8 @@ enum EyepieceRing {
         var offsetX: Double { (centreX - 0.5) * aspect }
         var offsetY: Double { centreY - 0.5 }
         var aspect: Double
+        /// How much of the circle's edge was seen (degrees, 10° steps): under 360 when the frame cuts the circle.
+        var arcDegrees: Int = 360
     }
 
     enum Result: Equatable {
@@ -89,25 +99,24 @@ enum EyepieceRing {
         guard n > Double(total) * 0.07 else { return .none("bright area too small") }
         cx /= n; cy /= n
 
-        // 3. Rays: the edge is where the picture turns dark and stays dark for 3 px.
+        // 3. Rays: the edge is where the picture turns dark for good, dark from there to the frame's edge (3 px at
+        //    least). A ray still bright at the frame's edge has none (the frame cuts the circle there). A dark subject
+        //    inside the circle (a branch) is crossed, not taken for the edge (2026-12-25: it was, up to 2026-12-24).
         var edges: [(Double, Double)] = []
-        var open = 0
         let rays = 72
         for k in 0..<rays {
             let a = Double(k) * 2 * .pi / Double(rays)
             let dx = cos(a), dy = sin(a)
-            var r = 1.0, edge: (Double, Double)?
+            var r = 1.0
+            var lastBright: Double?
             var darkRun = 0
             while true {
                 let x = Int((cx + dx * r).rounded()), y = Int((cy + dy * r).rounded())
                 if x < 0 || y < 0 || x >= w || y >= h { break }
-                if at(x, y) <= threshold {
-                    darkRun += 1
-                    if darkRun == 3 { edge = (cx + dx * (r - 2.5), cy + dy * (r - 2.5)); break }
-                } else { darkRun = 0 }
+                if at(x, y) <= threshold { darkRun += 1 } else { darkRun = 0; lastBright = r }
                 r += 1
             }
-            if let edge { edges.append(edge) } else { open += 1 }
+            if let lastBright, darkRun >= 3 { edges.append((cx + dx * (lastBright + 0.5), cy + dy * (lastBright + 0.5))) }
         }
         guard edges.count >= 12 else { return .none("edge found on \(edges.count) of \(rays) rays") }
 
@@ -138,19 +147,49 @@ enum EyepieceRing {
             guard rr > 0 else { return nil }
             return (ccx, ccy, rr.squareRoot())
         }
-        guard var c = fit(edges) else { return .none("no circle fits the edges") }
-        let kept = edges.filter { abs(hypot($0.0 - c.0, $0.1 - c.1) - c.2) < max(2, c.2 * 0.06) }
-        guard kept.count >= 12, let refit = fit(kept) else { return .none("edges do not lie on a circle") }
-        c = refit
+        // Which edges lie on a circle: within 6% of its radius (2 px at least).
+        func onCircle(_ c: (Double, Double, Double)) -> [(Double, Double)] {
+            edges.filter { abs(hypot($0.0 - c.0, $0.1 - c.1) - c.2) < max(2, c.2 * 0.06) }
+        }
+        // Partial circles (on-scope test 2026-12-25, 60×: the frame's edges cut the circle, and one least-squares fit
+        // over every edge, stray ones included, gave "edges do not lie on a circle"): the circle is first chosen by
+        // consensus, the circle through three edges a third (then a quarter) of the edges apart that most edges agree
+        // with, then fitted by least squares to the edges on it, twice.
+        guard let first = consensus(edges, limit: 4 * Double(max(w, h)), agree: { onCircle($0).count }) else {
+            return .none("no circle fits the edges")
+        }
+        var c = first
+        var kept = onCircle(c)
+        for _ in 0..<2 {
+            guard kept.count >= 12, let refit = fit(kept) else { break }
+            c = refit
+            kept = onCircle(c)
+        }
+        guard kept.count >= 12 else { return .none("edges do not lie on a circle") }
         let spread = kept.map { abs(hypot($0.0 - c.0, $0.1 - c.1) - c.2) }.reduce(0, +) / Double(kept.count)
         guard spread < max(1.5, c.2 * 0.04) else { return .none(String(format: "edges spread %.1f px from a circle", spread)) }
+        // The circle's centre must be in the frame, and its edge seen over at least minArcDegrees (150°). On an arc of
+        // θ an edge error of 1 px moves the radius by about 1 / (1 − cos(θ/2)) px: 1 px at 180°, 1.35 at 150°, 2 at
+        // 120°, 3.4 at 90°. At 150° that is 2% of a 60× circle's radius (67 px of 160), half the 4% margin Fit keeps,
+        // so Fit still crops the ring; a shorter arc could leave black corners. Measured in 10° steps of the edges
+        // found, which read 20°–30° under the true arc where the frame cuts it (the 60× circle: 200° of 219°).
+        guard c.0 >= 0, c.0 <= Double(w), c.1 >= 0, c.1 <= Double(h) else {
+            return .none(String(format: "circle centre outside the frame (%.2f,%.2f)", c.0 / Double(w), c.1 / Double(h)))
+        }
+        let arc = arcSeen(kept, centreX: c.0, centreY: c.1)
+        guard arc >= minArcDegrees else { return .none("only \(arc)° of the circle's edge seen (needs \(minArcDegrees)°)") }
 
         // A real eyepiece circle is large, holds most of the bright area, and can be cropped by a sensible zoom: indoors
         // without a scope (iPhone 12, 2026-12-19) a dark room gave "circles" of 1% of the frame height, fit ×64.
         let radiusShare = c.2 / Double(h)
         guard radiusShare >= minRadius else { return .none(String(format: "circle too small (%.2f of the height)", radiusShare)) }
-        let circlePixels = Double.pi * c.2 * c.2
-        guard n >= 0.5 * min(circlePixels, Double(total)), n <= 1.6 * circlePixels else {
+        // The circle's area inside the frame (a circle cut by the frame's edges has less there than π r²).
+        var circlePixels = 0.0
+        for y in 0..<h {
+            let ddy = Double(y) - c.1
+            for x in 0..<w { let ddx = Double(x) - c.0; if ddx * ddx + ddy * ddy <= c.2 * c.2 { circlePixels += 1 } }
+        }
+        guard n >= 0.5 * circlePixels, n <= 1.6 * circlePixels else {
             return .none(String(format: "bright area (%.0f px) is not the circle (%.0f px)", n, circlePixels))
         }
 
@@ -175,13 +214,54 @@ enum EyepieceRing {
             }
         }
         let insideMean = inN > 0 ? inSum / inN : frameMean
-        let circleArea = Double.pi * c.2 * c.2
-        let darkShare = max(0, min(1, 1 - min(circleArea, Double(total)) / Double(total)))
+        let darkShare = max(0, min(1, 1 - circlePixels / Double(total)))
         let factor = fitFactor(centreX: c.0, centreY: c.1, radius: c.2, width: Double(w), height: Double(h))
         guard factor <= maxFit else { return .none(String(format: "no sensible zoom crops it (×%.1f)", factor)) }
         return .ring(Ring(centreX: c.0 / Double(w), centreY: c.1 / Double(h), radius: c.2 / Double(h),
                           fitFactor: factor, insideMean: insideMean, frameMean: frameMean, darkShare: darkShare,
-                          aspect: Double(w) / Double(h)))
+                          aspect: Double(w) / Double(h), arcDegrees: arc))
+    }
+
+    /// The least edge arc a circle is taken from (degrees, see find).
+    static let minArcDegrees = 150
+
+    /// The circle most edges agree with, among those through three edges a third and then a quarter of the edges apart
+    /// (deterministic, the same on Android): centre x, y and radius in px. Circles larger than `limit` are skipped; on a
+    /// tie the first wins.
+    static func consensus(_ p: [(Double, Double)], limit: Double,
+                          agree: ((Double, Double, Double)) -> Int) -> (Double, Double, Double)? {
+        let n = p.count
+        var best: (Double, Double, Double)?
+        var bestCount = 0
+        for step in [n / 3, n / 4] where step >= 1 {
+            for i in 0..<n {
+                guard let c = through(p[i], p[(i + step) % n], p[(i + 2 * step) % n]), c.2 <= limit else { continue }
+                let count = agree(c)
+                if count > bestCount { bestCount = count; best = c }
+            }
+        }
+        return best
+    }
+
+    /// The circle through three points, or nil when they (nearly) lie on a line.
+    static func through(_ a: (Double, Double), _ b: (Double, Double), _ c: (Double, Double)) -> (Double, Double, Double)? {
+        let d = 2 * (a.0 * (b.1 - c.1) + b.0 * (c.1 - a.1) + c.0 * (a.1 - b.1))
+        guard abs(d) > 1e-6 else { return nil }
+        let a2 = a.0 * a.0 + a.1 * a.1, b2 = b.0 * b.0 + b.1 * b.1, c2 = c.0 * c.0 + c.1 * c.1
+        let x = (a2 * (b.1 - c.1) + b2 * (c.1 - a.1) + c2 * (a.1 - b.1)) / d
+        let y = (a2 * (c.0 - b.0) + b2 * (a.0 - c.0) + c2 * (b.0 - a.0)) / d
+        return (x, y, hypot(a.0 - x, a.1 - y))
+    }
+
+    /// How much of the circle's edge the points cover, in degrees, in 10° steps around the centre.
+    static func arcSeen(_ p: [(Double, Double)], centreX: Double, centreY: Double) -> Int {
+        var bins = Set<Int>()
+        for (x, y) in p {
+            var deg = atan2(y - centreY, x - centreX) * 180 / .pi
+            if deg < 0 { deg += 360 }
+            bins.insert(min(35, Int(deg / 10)))
+        }
+        return bins.count * 10
     }
 
     /// The smallest zoom factor ≥ 1 after which the frame (cropped around its centre) lies inside the circle, less a
@@ -210,5 +290,199 @@ enum EyepieceRing {
     static func meteringCorrection(insideMean: Double, frameMean: Double) -> Double {
         guard insideMean > 1, frameMean > 1 else { return 0 }
         return max(-3, min(1, log2(frameMean / insideMean)))
+    }
+
+    // MARK: Zoom (on-scope test 2026-12-25: ring lost past about 2×, and a stale frame read with the new zoom)
+    //
+    // The phone's zoom crops about the frame's centre, so a circle seen in a frame taken at zoom z is the zoom-1 circle
+    // scaled by z about the centre. Rings are kept in zoom-1 terms ("normalised"): their fit factor is then the zoom Fit
+    // to eyepiece sets, from any zoom, and they stay valid while the zoom changes. Same as Android (EyepieceRing.kt).
+
+    /// A ring seen in a frame taken at `frameZoom`, in zoom-1 terms.
+    static func normalize(_ r: Ring, frameZoom: Double) -> Ring { atZoom(r, 1 / frameZoom) }
+
+    /// A zoom-1 ring as it lies in a frame taken at `zoom`. Its fit factor is the further zoom from there (≥ 1).
+    static func mapToZoom(_ r1: Ring, zoom: Double) -> Ring { atZoom(r1, zoom) }
+
+    private static func atZoom(_ r: Ring, _ k: Double) -> Ring {
+        if k == 1 { return r }
+        var o = r
+        o.centreX = 0.5 + (r.centreX - 0.5) * k
+        o.centreY = 0.5 + (r.centreY - 0.5) * k
+        o.radius = r.radius * k
+        o.fitFactor = fitFactor(centreX: o.centreX * r.aspect, centreY: o.centreY, radius: o.radius, width: r.aspect, height: 1)
+        let area = Double.pi * o.radius * o.radius / r.aspect   // the frame is aspect × 1 in these units
+        o.darkShare = max(0, min(1, 1 - min(area, 1)))
+        return o
+    }
+
+    /// The zoom Fit to eyepiece sets for a zoom-1 ring, within the camera's maximum.
+    static func fitZoom(_ r1: Ring, maxZoom: Double) -> Double { min(maxZoom, r1.fitFactor) }
+
+    /// True when the whole circle lies inside the frame (so a frame showing it should have found it).
+    static func wholeInView(_ r: Ring) -> Bool {
+        let x = r.centreX * r.aspect
+        return x - r.radius >= 0 && x + r.radius <= r.aspect && r.centreY - r.radius >= 0 && r.centreY + r.radius <= 1
+    }
+
+    /// Frames taken this soon after a zoom change are not read (the change reaches the picture 1–3 frames later).
+    static let zoomSettleSeconds = 0.15
+
+    /// iPhone: a frame can be read with the device's current zoom when the zoom is not moving and the frame was taken
+    /// (`frameTime`) at least zoomSettleSeconds after the zoom last changed (`changedAt`, same clock).
+    static func zoomSettled(frameTime: Double, changedAt: Double, ramping: Bool) -> Bool {
+        !ramping && frameTime - changedAt >= zoomSettleSeconds
+    }
+
+    /// A frame's zoom matches the zoom asked for (1% for rounding and the camera's own steps).
+    static func sameZoom(_ frameZoom: Double, _ requested: Double) -> Bool { abs(frameZoom / requested - 1) <= 0.01 }
+
+    /// Brightness inside `r` (0.95 of its radius, pixels in the frame only) and of the whole frame, and the share of the
+    /// frame outside the circle: the metering inputs for a kept ring in the current frame.
+    static func measure(luma: [UInt8], width w: Int, height h: Int, ring r: Ring) -> Ring {
+        let cx = r.centreX * Double(w), cy = r.centreY * Double(h), rad = r.radius * Double(h)
+        let r2 = (rad * 0.95) * (rad * 0.95), full2 = rad * rad
+        var all = 0.0, inSum = 0.0, inN = 0, outside = 0
+        for y in 0..<h {
+            let dy = Double(y) - cy
+            for x in 0..<w {
+                let v = Double(luma[y * w + x])
+                all += v
+                let dx = Double(x) - cx, d2 = dx * dx + dy * dy
+                if d2 <= r2 { inSum += v; inN += 1 }
+                if d2 > full2 { outside += 1 }
+            }
+        }
+        var o = r
+        o.frameMean = all / Double(w * h)
+        o.insideMean = inN > 0 ? inSum / Double(inN) : o.frameMean
+        o.darkShare = Double(outside) / Double(w * h)
+        return o
+    }
+
+    /// Longest a kept ring is used without being seen again (s), and the phone movement that ends it (rad/s; slow
+    /// scope pans stay well below, re-seating the phone in the adapter goes above). Android: MAX_KEEP_MS, MOVE_LIMIT.
+    static let maxKeepSeconds = 600.0
+    static let moveLimit = 1.5
+
+    /// `(x * 10).rounded() / 10`.
+    static func tenth(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+}
+
+/// CameraModel.ringMeasured without the camera (Android: RingWatch): given each reading, decides what is published
+/// (only on a real change), the metering correction (auto exposure, not locked, ring seen; changed only by ≥ 0.15 EV,
+/// or back to 0) and which log lines to write (the ring when it appears, goes or its fit changes; the correction when
+/// it changes). Used on one queue (main).
+struct RingWatch {
+    /// The ring as published (screen, remote, Fit), in zoom-1 terms, or nil.
+    private(set) var published: EyepieceRing.Ring?
+    /// The metering correction in use (EV, 0 = none).
+    private(set) var bias: Double = 0
+    private var lastLog = ""
+
+    struct Outcome { var publishedChanged: Bool; var biasChanged: Bool; var lines: [String] }
+
+    /// `result`: the reading in zoom-1 terms (RingKeeper.Reading.result), so zoom changes alone are not a change; its
+    /// means are the current frame's. `frame`: the same ring in the analysed frame, for the log line; `frameZoom`: the
+    /// zoom that frame was taken at. `autoExposure`: auto exposure and not locked (the only case the correction applies).
+    mutating func measured(_ result: EyepieceRing.Result, frame: EyepieceRing.Ring?, frameZoom: Double, maxZoom: Double,
+                           autoExposure: Bool) -> Outcome {
+        var ring: EyepieceRing.Ring?
+        var why = ""
+        switch result {
+        case .ring(let r): ring = r
+        case .none(let w): why = w
+        }
+        var lines: [String] = []
+        let changed: Bool
+        switch (published, ring) {
+        case (nil, nil): changed = false
+        case let (a?, b?): changed = abs(a.fitFactor - b.fitFactor) > 0.04 * a.fitFactor || abs(a.centreX - b.centreX) > 0.02
+            || abs(a.centreY - b.centreY) > 0.02
+        default: changed = true
+        }
+        if changed { published = ring }
+        var wanted = 0.0
+        if let r = ring, autoExposure { wanted = EyepieceRing.tenth(EyepieceRing.meteringCorrection(insideMean: r.insideMean, frameMean: r.frameMean)) }
+        var biasChanged = false
+        if abs(wanted - bias) >= 0.15 || (wanted == 0 && bias != 0) {
+            let was = bias
+            bias = wanted
+            biasChanged = true
+            lines.append(String(format: "eyepiece ring: metering on the image only, correction %+.1f EV (was %+.1f)%@", wanted, was,
+                                ring.map { String(format: "; image %.0f, whole frame %.0f of 255", $0.insideMean, $0.frameMean) } ?? "; no ring"))
+        }
+        // The ring as it lies in the analysed frame; the zoom it crops at is the absolute one.
+        let text: String
+        if let r = ring {
+            let f = frame ?? EyepieceRing.mapToZoom(r, zoom: frameZoom)
+            let target = EyepieceRing.fitZoom(r, maxZoom: maxZoom)
+            text = String(format: "seen: circle centre %.2f,%.2f, radius %.2f of the frame height, off-centre %+.2f,%+.2f; zoom ×%.2f crops it (%.1f → %.1f); %.0f%% of the frame dark",
+                          f.centreX, f.centreY, f.radius, f.offsetX, f.offsetY, target / frameZoom, frameZoom, target, f.darkShare * 100)
+                + (f.arcDegrees < 360 ? "; frame cuts the circle, edge seen over \(f.arcDegrees)°" : "")
+        } else { text = "none (\(why))" }
+        let key = ring.map { String(format: "%.1f %.2f %.2f", $0.fitFactor, $0.centreX, $0.centreY) } ?? "none"
+        if key != lastLog, ring != nil || lastLog != "none" {
+            lastLog = key
+            lines.append("eyepiece ring: \(text)")
+        }
+        return Outcome(publishedChanged: changed, biasChanged: biasChanged, lines: lines)
+    }
+}
+
+/// Keeps a ring seen valid while the zoom goes up (on-scope test 2026-12-25: past about 2× too little of the circle is
+/// in view, the finder says "none", the metering correction fell back to 0 and Fit had nothing to fit). Every ring
+/// found is stored in zoom-1 terms; when a later frame finds none, the kept ring is mapped to that frame's zoom and
+/// used, with its brightness measured in that frame, as long as:
+///  - the mapped circle is not wholly in view (if it were, the finder would have seen it: the ring is gone or moved);
+///  - the phone has not been handled (rotation over `moveLimit` rad/s, e.g. re-seating it in the adapter);
+///  - it was last seen less than `maxAge` seconds ago.
+/// A ring found again replaces it. Every drop and the first use at each zoom are logged. Android: RingKeeper.
+/// Used on one queue (the frame queue).
+struct RingKeeper {
+    struct Kept { var ring1: EyepieceRing.Ring; var zoomSeen: Double; var seenAt: Double }
+    /// `result` in zoom-1 terms (for RingWatch); `frame`: the same ring in the analysed frame (exposure warnings).
+    struct Reading { var result: EyepieceRing.Result; var frame: EyepieceRing.Ring?; var usedKept: Bool; var lines: [String] }
+
+    var maxAge = EyepieceRing.maxKeepSeconds
+    var moveLimit = EyepieceRing.moveLimit
+    private(set) var kept: Kept?
+    private var lastKeptLogZoom = 0.0
+
+    /// `now`: seconds on any steady clock; `rotation`: the phone's largest rotation (rad/s) since the last reading.
+    mutating func next(_ found: EyepieceRing.Result, frameZoom: Double, now: Double, rotation: Double,
+                       luma: [UInt8], width w: Int, height h: Int) -> Reading {
+        var lines: [String] = []
+        func drop(_ why: String) {
+            kept = nil; lastKeptLogZoom = 0
+            lines.append("eyepiece ring: kept ring dropped (\(why))")
+        }
+        if kept != nil && rotation > moveLimit { drop(String(format: "phone moved, %.1f rad/s", rotation)) }
+        if case .ring(let r) = found {
+            let r1 = EyepieceRing.normalize(r, frameZoom: frameZoom)
+            kept = Kept(ring1: r1, zoomSeen: frameZoom, seenAt: now); lastKeptLogZoom = 0
+            return Reading(result: .ring(r1), frame: r, usedKept: false, lines: lines)
+        }
+        guard let k = kept else { return Reading(result: found, frame: nil, usedKept: false, lines: lines) }
+        if now - k.seenAt > maxAge {
+            drop("not seen whole for \(Int(maxAge)) s")
+            return Reading(result: found, frame: nil, usedKept: false, lines: lines)
+        }
+        let mapped = EyepieceRing.mapToZoom(k.ring1, zoom: frameZoom)
+        if EyepieceRing.wholeInView(mapped) {
+            var why = ""
+            if case .none(let w) = found { why = w }
+            drop(String(format: "the whole circle would be in view at zoom %.1f but none is seen: %@", frameZoom, why))
+            return Reading(result: found, frame: nil, usedKept: false, lines: lines)
+        }
+        let inFrame = EyepieceRing.measure(luma: luma, width: w, height: h, ring: mapped)
+        if abs(frameZoom - lastKeptLogZoom) > 0.05 {
+            lastKeptLogZoom = frameZoom
+            lines.append(String(format: "eyepiece ring: kept from zoom %.1f, mapped to %.1f", k.zoomSeen, frameZoom))
+        }
+        var r1 = k.ring1
+        r1.insideMean = inFrame.insideMean
+        r1.frameMean = inFrame.frameMean
+        return Reading(result: .ring(r1), frame: inFrame, usedKept: true, lines: lines)
     }
 }

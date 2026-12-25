@@ -4,8 +4,8 @@
 **Description:** A hands-on checklist of every user-facing feature of justScope as it is in the code on 2026-12-17 (branch feat/photonaming): camera phone, remote iPhone, remote iPad and Mac. Walk through it and tick each item off. Items that a device test also covers are marked "(also automated: …)".
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 **Created:** 2026-12-17
-**Last Updated:** 2026-12-17
-**Last Updated By:** Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
+**Last Updated:** 2026-12-25
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): Fit to eyepiece always shown, kept while zoomed in, 60× (F4); loupe frame and label (C5). Earlier: Claude Opus 5.5 (iphonescope-worker-stabilize session): defects L4b and M2b fixed; L5 known limit; 2026-12-18 pinch to zoom and focus (F2, F3), Scope focus assistant name and its Sound/Vibrate buttons (C8)
 
 ---
 
@@ -292,7 +292,7 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   3. Double-tap it.
   4. Tap a spot inside it.
   5. Switch to another tab and back.
-  - Expect: 4× enlargement; the small map at the bottom left shows the area; drag moves it; double-tap centres it; a tap focuses there. The loupe and its place are kept across tabs and after relaunching. Every other button still responds while it is on. (also automated: loupe.sh)
+  - Expect: 4× enlargement, with a yellow frame round the picture and a small yellow **Loupe 4×** label just above the small map at the bottom left, so it is clear this is not the whole picture; the map shows the area; drag moves it; double-tap centres it; a tap focuses there. The loupe and its place are kept across tabs and after relaunching. Every other button still responds while it is on. On a 320-point-wide phone (Display Zoom) the label stays inside the picture. (also automated: loupe.sh)
 
 - [ ] **C6. Loupe from the remote** (remote)
   1. Tap the magnifying-glass button.
@@ -420,15 +420,17 @@ Do this first on every new build. If any step fails, stop and send diagnostics.
   - Expect: spreading focuses farther and pinching focuses nearer, in fine steps; the Focus slider follows. Adding the third finger switches from zoom to focus. While the scope focus assistant runs, a three-finger pinch does nothing (the assistant holds the lens). On the iPad, check that iPadOS does not show its copy/paste bar for the three-finger pinch.
 
 - [ ] **F4. Eyepiece ring: Fit to eyepiece and metering on the picture only** (camera phone on the scope, remote)
-  1. Without the scope: use the app indoors for a few minutes.
-  - Expect: no **Fit to eyepiece** button in the Zoom tab; the picture's brightness is as before.
+  1. Without the scope: use the app indoors for a few minutes, then tap **Fit to eyepiece** in the Zoom tab.
+  - Expect: the button is there and reads **Fit to eyepiece** (no number); the tap shows "No eyepiece ring seen" and the zoom stays; the picture's brightness is as before.
   2. On the scope at 20×, phone zoom 1×, Expo on Auto: open the Zoom tab.
-  - Expect: **Fit to eyepiece (n×)** appears while the black ring is visible; the picture inside the ring is not overexposed (the black edge no longer brightens it).
+  - Expect: the button reads **Fit to eyepiece (n×)** while the black ring is visible; the picture inside the ring is not overexposed (the black edge no longer brightens it).
   3. Tap **Fit to eyepiece**.
-  - Expect: the zoom changes to the number shown and no black corner is left; the button goes away.
-  4. Shift the phone a little to one side on the adapter, zoom back to 1×.
+  - Expect: the zoom changes to the number shown and no black corner is left; the button keeps the same number (the ring is remembered while zoomed in) and tapping it again changes nothing.
+  4. At 60× (the round picture is larger than the screen's width, its edges cut by the frame), zoom 1×.
+  - Expect: the button still shows a number (about 2×); tapping it leaves no black corner.
+  5. Shift the phone a little to one side on the adapter, zoom back to 1×.
   - Expect: the hint names the side the circle sits on; the fit zoom is larger.
-  5. On the remote: the same button, and it zooms the camera phone.
+  6. On the remote: the same button (also without a ring), and it zooms the camera phone.
   - Details and the measurements to record: Design/Scope-Ring-Light-And-Presets-Test-Plan.md.
 
 ---
