@@ -1,0 +1,34 @@
+{
+  "_comment": "android/tools/layout_matrix.py allowlist. Every entry carries the reason it is intended design. Keep it short: an entry here hides a finding on every form factor and language. Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix), 2026-12-25.",
+  "background": {
+    "picture": "the live camera picture: badges, readout, loupe overview, shake dot and hints are drawn over it on purpose",
+    "preview": "the camera preview surface under the picture overlays",
+    "review-image-fitted": "the photo in Review: the bars and action row float over it on purpose",
+    "review-image-full": "the photo at 100 % in Review: the bars float over it on purpose",
+    "review-compare-view": "the compare view's two photos: the bars float over them on purpose",
+    "review-compare-0": "a compared photo: the bars float over it on purpose",
+    "review-compare-1": "a compared photo: the bars float over it on purpose",
+    "edit-preview": "the photo being edited: the edit controls sit over its lower part on purpose",
+    "screen-off": "screen off is a black cover over everything by design (tap to show)"
+  },
+  "covering": {
+    "adjust-card": "the Colour More… card is opaque and drawn over the tab panel",
+    "shoot-card": "the Shoot More… card is opaque and drawn over the tab panel",
+    "repeat-card": "the Repeat card is opaque and drawn over the tab panel",
+    "setups": "the Settings screen is opaque and drawn over the camera screen",
+    "remote-sheet": "the Remote from a computer sheet is opaque and drawn over the camera screen",
+    "log-screen": "the log screen is opaque and drawn over the camera screen",
+    "manual": "the manual is opaque and drawn over the camera screen",
+    "about": "About is opaque and drawn over the camera screen",
+    "review-root": "Review is opaque and drawn over the camera screen",
+    "review-filter-panel": "the filter panel is opaque and drawn over the grid (its scrim covers the rest)",
+    "review-filter-scrim": "the scrim dims and blocks the grid behind the filter panel",
+    "review-info-sheet": "the Details sheet is opaque and drawn over the photo",
+    "review-edit": "the editor is opaque and drawn over Review"
+  },
+  "overlap_pairs": [],
+  "contrast_relaxed_entries": {
+    "AND-STATE-NIGHT": "night mode is deliberately dim red on black to keep the eyes dark-adapted (Design/Night-and-Astro.md); contrast is reported as WARN only"
+  },
+  "tiny_scroll_ok": {}
+}
