@@ -19,12 +19,20 @@
 #              Also (android-photos) photo names, session and album folder, caption, Review's every-album source,
 #              the note before Send diagnostics, About's revision and release notes, and the field power saver
 #              (menu, chip, Bright view hidden, battery switch, remote). Photos are found newest-first by time.
+#              Also (android-hold) press and hold (press_hold_checks, remote_hold_checks): hint, picture lock, thumbnail
+#              menu, tab and slider resets, 1×, Settings, quick-choice pin, ⋯ night mode, Review details, and the
+#              browser remote's hold commands; held with `input swipe x y x y 800`. Nothing of the gallery is deleted
+#              (Delete is cancelled at the app's own question).
 #              Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
-#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
+#              Also (morecard) the Colour and Shoot More… cards at 320 dp in Czech and at tablet size (more_card_size_checks:
+#              "more card 320dp cs: …", "more card tablet: …"); alone with --only more-card.
+#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test] [--only more-card]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 # Created: 2026-12-24
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
+#               card checks at 320 dp Czech and tablet size, and --only more-card
 
 import argparse
 import json
@@ -425,10 +433,15 @@ def run(d):
     parity_checks(d)
     screens_parity_checks(d)
     review_checks(d)
+    review_select_filter_checks(d)
+    review_czech_checks(d)
+    more_card_size_checks(d)
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
+    remote_photos_checks(d)
     photos_power_checks(d)
+    press_hold_checks(d)
 
     # Czech.
     d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
@@ -673,18 +686,236 @@ def review_checks(d):
             d.check("Revert to Original", rv, json.dumps(rv.get("details")) if rv else "")
         else:
             d.shell("input keyevent KEYCODE_BACK"); d.check("Revert to Original offered after an edit", False)
-    # Compare: back to the grid, Compare, two photos.
+    # Compare (2026-12-25: inside the selection): back to the grid, long-press one, tick another, Compare.
     d.tap("review-back"); time.sleep(1.0)
-    s = d.last_seq(); d.tap("review-compare"); time.sleep(0.5)
-    d.tap("review-cell-0"); d.tap("review-cell-1"); time.sleep(1.5)
+    d.check("no Compare button on the grid any more", not d.find("review-compare"))
+    s = d.last_seq(); long_press(d, "review-cell-0"); d.tap("review-cell-1"); d.tap("review-sel-compare"); time.sleep(1.5)
     cmp = d.wait_event("review.compare_shown", 6, after_seq=s)
     d.check("Compare shows two photos side by side", cmp and d.find("review-compare-view"), json.dumps(cmp.get("details")) if cmp else "")
     d.screenshot("39-review-compare")
     d.tap("review-back"); time.sleep(0.6)
-    if d.find("review-compare-cancel"):
-        d.tap("review-compare-cancel")
+    if d.find("review-select-done"):
+        d.tap("review-select-done")
     s = d.last_seq(); d.tap("review-close"); time.sleep(0.8)
     d.check("Review closes", d.wait_event("review.module_closed", 4, after_seq=s) and not d.find("review-root"))
+
+
+def long_press(d, tag, ms=800):
+    """Long-press (touch and hold) a control: a swipe that does not move."""
+    n = d.find(tag)
+    if not n:
+        raise RuntimeError(f"control '{tag}' not on screen")
+    x0, y0, x1, y1 = n["bounds"]
+    x, y = (x0 + x1) // 2, (y0 + y1) // 2
+    d.shell(f"input swipe {x} {y} {x} {y} {ms}")
+    time.sleep(0.8)
+    return n
+
+
+def accept_system_dialog(d):
+    """The system's trash / delete / favourite confirmation: its button by text, else by resource id."""
+    if tap_text(d, "Allow", "ALLOW", "Move to trash", "MOVE TO TRASH", "Delete", "DELETE", "OK"):
+        return True
+    for n in d.nodes():
+        if n["bounds"] and (n["id"].endswith(":id/button1") or n["id"].endswith("allow") or n["id"].endswith("button_allow")):
+            x0, y0, x1, y1 = n["bounds"]
+            d.shell(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}"); time.sleep(1.0)
+            return True
+    return False
+
+
+def review_select_filter_checks(d):
+    """Review: choose several, search and filter (Design/Review-Select-And-Filter.md). Takes three photos of its own
+    and deletes only those (controller condition 2026-12-25): long-press starts select mode, Select all/none, Flag the
+    three, filter by Kind + Marked + Search, "Filtered: X of Y", Clear all (panel and the line's ✕), then Delete the
+    three with one system confirmation (trash) and check the counts."""
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.3)
+    mine = set()
+    for _ in range(3):
+        s = d.last_seq(); d.tap("shutter")
+        ev = d.wait_event("photo.saved", 10, after_seq=s)
+        if ev:
+            mine.add("#" + ev["details"].get("uri", "").rstrip("/").split("/")[-1])
+        time.sleep(0.8)
+    d.check("three test photos taken", len(mine) == 3, ",".join(sorted(mine)))
+    d.wait_event("review.just_taken", 12, lambda x: x.get("result") == "found")
+    d.tap("last-photo"); time.sleep(2.0)
+    d.tap("review-back"); time.sleep(1.0)
+    if d.find("review-filtered-clear"):   # a filter left from an earlier run
+        d.tap("review-filtered-clear"); time.sleep(0.5)
+    d.check("grid has nothing new: no Select or Filter button", not d.find("review-select") and not d.find("review-filter") and not d.find("review-filtered"))
+    # The three newest cells must be the test's own photos before anything is deleted.
+    shown = set()
+    for i in range(3):
+        s = d.last_seq(); d.tap(f"review-cell-{i}"); time.sleep(1.0)
+        ev = d.wait_event("review.photo_shown", 4, after_seq=s)
+        if ev:
+            shown.add(ev["details"].get("photo"))
+        d.tap("review-back"); time.sleep(0.8)
+    ours = shown == mine
+    d.check("the three newest cells are the test's photos", ours, f"cells {sorted(shown)} vs taken {sorted(mine)}")
+
+    # Long-press starts select mode with that photo ticked; tap ticks more.
+    s = d.last_seq(); long_press(d, "review-cell-0")
+    d.check("long-press starts select mode", d.find("review-select-bar") and d.wait_event("review.select_mode", 3, lambda x: x.get("on") is True, s))
+    d.check("that photo is ticked", d.find("review-cell-tick-0"))
+    d.tap("review-cell-1"); d.tap("review-cell-2")
+    cnt = d.find("review-selected-count")
+    d.check("3 selected", cnt and cnt["text"].startswith("3"), cnt["text"] if cnt else "")
+    d.screenshot("52-review-select-3")
+    d.tap("review-select-none"); cnt = d.find("review-selected-count")
+    d.check("Select none", cnt and cnt["text"].startswith("0"), cnt["text"] if cnt else "")
+    for i in range(3):
+        d.tap(f"review-cell-{i}")
+    # Flag the three (own photos: no system question).
+    s = d.last_seq(); d.tap("review-sel-flag"); time.sleep(1.5)
+    if not d.find("review-select-bar"):   # a system question covers the screen
+        accept_system_dialog(d)
+    fl =d.wait_event("review.flag_many", 6, lambda x: x.get("photos") == 3, s)
+    d.check("Flag on 3 selected", fl, json.dumps(fl.get("details")) if fl else "")
+    time.sleep(1.0)
+    d.tap("review-select-done")
+    d.check("Done ends select mode", not d.find("review-select-bar"))
+
+    # Search and filter from the ⋯ menu: Kind Single + Marked Flagged + Search "single".
+    d.tap("review-more"); time.sleep(0.4)
+    s = d.last_seq(); d.tap("review-search-filter"); time.sleep(1.0)
+    d.check("⋯ → Search and filter opens the panel", d.find("review-filter-panel") and d.wait_event("review.filter_open", 3, after_seq=s))
+    d.wait_event("review.index", 10, after_seq=s)
+    if d.find("review-filter-kind-single"):
+        d.tap("review-filter-kind-single")
+    d.check("Kind offers Single", d.find("review-filter-kind-single"))
+    d.tap("review-filter-mark-flagged")
+    d.tap("review-filter-search"); d.shell("input text single"); time.sleep(0.8)
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)   # hide the keyboard only
+    sh = d.find("review-filter-showing")
+    d.check("panel shows Showing X of Y", sh and re.match(r"Showing \d+ of \d+", sh["text"]), sh["text"] if sh else "")
+    d.screenshot("53-review-filter-panel")
+    s = d.last_seq(); d.tap("review-filter-done"); time.sleep(0.8)
+    fe = d.wait_event("review.filter", 4, after_seq=s)
+    d.check("filter logged with sections only (no search text)", fe and "single" not in json.dumps(fe.get("details")).lower().replace("search", ""),
+            json.dumps(fe.get("details")) if fe else "")
+    line = d.find("review-filtered-text")
+    m = re.match(r"Filtered: (\d+) of (\d+)", line["text"]) if line else None
+    d.check("Filtered: X of Y line with the 3 flagged singles", m and int(m.group(1)) >= 3 and int(m.group(1)) <= int(m.group(2)),
+            line["text"] if line else "")
+    d.screenshot("54-review-filtered")
+    # The filter is kept across a restart.
+    d.tap("review-close"); time.sleep(0.6)
+    d.launch()
+    d.tap("last-photo"); time.sleep(2.0); d.tap("review-back"); time.sleep(1.0)
+    d.check("filter kept across a restart", d.find("review-filtered"))
+    # Clear all from the panel, then again from the line's ✕.
+    d.tap("review-filtered"); time.sleep(0.8)
+    d.tap("review-filter-clear"); time.sleep(0.4); d.tap("review-filter-done"); time.sleep(0.6)
+    d.check("Clear all (panel) removes the line", not d.find("review-filtered"))
+    d.tap("review-more"); d.tap("review-search-filter"); time.sleep(0.8)
+    d.tap("review-filter-mark-flagged"); d.tap("review-filter-done"); time.sleep(0.6)
+    s = d.last_seq(); d.tap("review-filtered-clear"); time.sleep(0.6)
+    d.check("✕ on the line clears all", not d.find("review-filtered") and d.wait_event("review.filter_cleared", 3, after_seq=s))
+
+    # Delete the three test photos: one system confirmation (trash), counts update.
+    if not ours:
+        d.check("delete skipped: the newest cells were not the test's photos", False)
+        d.tap("review-close"); return
+    long_press(d, "review-cell-0"); d.tap("review-cell-1"); d.tap("review-cell-2")
+    s = d.last_seq(); d.tap("review-sel-delete"); time.sleep(1.5)
+    rq = d.wait_event("review.delete_request", 4, after_seq=s)
+    ids = set((rq or {}).get("details", {}).get("ids", "").split(","))
+    d.check("one trash request for exactly the 3 test photos", rq and ids == mine and rq["details"].get("how") == "trash",
+            json.dumps(rq.get("details")) if rq else "")
+    d.screenshot("55-review-trash-dialog")
+    d.check("system confirmation accepted", accept_system_dialog(d))
+    ok = d.wait_event("review.delete_confirmed", 8, after_seq=s)
+    d.check("3 moved to the trash", ok and ok["details"].get("moved") == 3 and ok["details"].get("left") == 0,
+            json.dumps(ok.get("details")) if ok else "")
+    msg = d.find("review-message")
+    d.check("message says moved to the trash", msg and "trash" in msg["text"], msg["text"] if msg else "")
+    d.check("select mode ended after the delete", not d.find("review-select-bar"))
+    d.tap("review-close"); time.sleep(0.6)
+
+
+def review_czech_checks(d):
+    """Review's new labels in Czech at 320 dp wide (density raised so the screen is 320 dp across)."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    d.shell(f"wm density {width_px * 160 // 320}")
+    try:
+        d.launch(locale="cs-CZ"); time.sleep(1.0)
+        d.tap("last-photo"); time.sleep(2.0); d.tap("review-back"); time.sleep(1.0)
+        long_press(d, "review-cell-0")
+        d.check("Czech select bar: Vybrat vše, Zrušit výběr, Hotovo", d.has_text("Vybrat vše") and d.has_text("Zrušit výběr") and d.has_text("Hotovo"))
+        d.check("Czech actions: Smazat, Označit, Odmítnout, Sdílet, Porovnat",
+                all(d.has_text(t) for t in ("Smazat", "Označit", "Odmítnout", "Sdílet", "Porovnat")))
+        d.screenshot("56-review-select-cs-320")
+        d.tap("review-select-done")
+        d.tap("review-more"); time.sleep(0.4)
+        d.check("Czech menu: Hledat a filtrovat…", d.has_text("Hledat a filtrovat…"))
+        d.tap("review-search-filter"); time.sleep(0.8)
+        d.check("Czech panel: Zrušit vše, HLEDAT, DRUH, ZNAČKY", all(d.has_text(t) for t in ("Zrušit vše", "HLEDAT", "DRUH", "ZNAČKY")))
+        d.screenshot("57-review-filter-cs-320")
+        d.tap("review-filter-done"); d.tap("review-close")
+    finally:
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
+
+
+def more_card_checks(d, name, expect_no_scroll):
+    """The Colour and Shoot More… cards (operator 2026-12-25: "compressed into a tiny window that scrolls"; Android has
+    no Focus More… card). Each card takes the control panel's place: opened, measured ("layout.more_card"), no
+    "layout.self_check" FAILED for it, Done on screen, the picture still whole above it, and back at its size after
+    Done. `expect_no_scroll`: the cards must not scroll at all (a tablet)."""
+    def picture():
+        n = d.find("picture")
+        return n["bounds"] if n else None
+
+    def one(tab, open_steps, more_tag, done_tag, shot):
+        d.tap(f"tab-{tab}")
+        for t in open_steps:
+            d.tap(t)
+        time.sleep(0.4)
+        before = picture()
+        s = d.last_seq(); d.tap(more_tag); time.sleep(1.4)
+        e = d.wait_event("layout.more_card", 6, lambda x: x.get("tab") == tab and x.get("scrolls") in ("yes", "no"), s)
+        info = e.get("details", {}) if e else {}
+        d.check(f"more card {name}: {tab} card opened and measured", e, json.dumps(info) if e else "no layout.more_card line")
+        fails = [x for x in d.events() if x.get("event") == "layout.self_check" and x.get("seq", 0) > s
+                 and x.get("details", {}).get("check") == "More… card"]
+        d.check(f"more card {name}: {tab} card self-check", not fails, json.dumps(fails[:1]))
+        if expect_no_scroll:
+            d.check(f"more card {name}: {tab} card does not scroll", info.get("scrolls") == "no", json.dumps(info))
+        d.check(f"more card {name}: {tab} Done on screen", d.find(done_tag))
+        during = picture()
+        d.check(f"more card {name}: {tab} picture whole above the card", during and during[1] >= 0 and during[3] > during[1]
+                and (not before or during[3] - during[1] <= before[3] - before[1]), f"{before} -> {during}")
+        d.screenshot(shot)
+        d.tap(done_tag); time.sleep(0.8)
+        after = picture()
+        d.check(f"more card {name}: {tab} picture back after Done", before and after and abs((after[3] - after[1]) - (before[3] - before[1])) <= 2,
+                f"{before} -> {after}")
+
+    one("Colour", ["colour-view-1"], "adjust-more", "adjust-done", f"70-more-colour-{name}")
+    d.tap("colour-view-0")
+    one("Shoot", ["mode-0"], "shoot-more", "shoot-done", f"71-more-shoot-{name}")
+
+
+def more_card_size_checks(d):
+    """"more card 320dp cs": a 320 dp wide phone in Czech; "more card tablet": 800 x 1280 dp (wm size 1600x2560,
+    density 320). The screen size and density are put back afterwards, also when a step fails."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        d.launch(locale="cs-CZ"); time.sleep(1.5)
+        more_card_checks(d, "320dp cs", expect_no_scroll=False)
+        d.shell("wm density reset")
+        d.shell("wm size 1600x2560"); d.shell("wm density 320")
+        d.launch(locale="en-US"); time.sleep(1.5)
+        more_card_checks(d, "tablet", expect_no_scroll=True)
+    finally:
+        d.shell("wm size reset")
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
 
 
 def video_xmp_checks(d):
@@ -805,6 +1036,7 @@ def remote_checks(d):
     d.check("remote photo thumbnail is upright (portrait)", len(wh) == 2 and wh[1] > wh[0], f"{st} {wh}")
     seen_frame_checks(d, op, base, post)
     remote_power_saver_checks(d, post, get)
+    remote_hold_checks(d, post, get)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
@@ -812,8 +1044,268 @@ def remote_checks(d):
     d.adb("forward", "--remove", "tcp:8766", check=False)
 
 
+def hold(d, tag, ms=800):
+    """Press and hold a control (adb's swipe that does not move); returns the control's node."""
+    n = d.find(tag)
+    if not n:
+        raise RuntimeError(f"control '{tag}' not on screen")
+    x0, y0, x1, y1 = n["bounds"]
+    x, y = (x0 + x1) // 2, (y0 + y1) // 2
+    d.shell(f"input swipe {x} {y} {x} {y} {ms}")
+    time.sleep(0.6)
+    return n
+
+
+def press_hold_checks(d):
+    """Press and hold (Design/Press-And-Hold.md, android-hold 2026-12-25): the one-time hint, picture → AE/AF lock with
+    its label, last-photo thumbnail → menu → Flag (Delete only as far as the questions, cancelled: nothing of the
+    gallery is deleted), Exposure tab → automatic, EV slider → 0, 1× → Fit to eyepiece, Settings → full list,
+    quick-choice item → pin, ⋯ → night mode on and off, a short tap still a tap, Review photo → setup details while held."""
+    d.launch(clear=True); time.sleep(2.0)
+    hint = d.wait_event("hold.hint_shown", 8, lambda x: x.get("hold") == "picture")
+    d.check("hold: one-time hint for the picture shown and logged", hint and d.find("hold-hint"),
+            json.dumps(hint.get("details")) if hint else "")
+    d.screenshot("60-hold-hint")
+
+    # Picture: lock at the point, yellow label; a tap afterwards is an ordinary tap again (label gone).
+    s = d.last_seq(); hold(d, "picture")
+    held = d.wait_event("hold.picture", 5, after_seq=s)
+    locked = d.wait_event("tap.locked", 5, after_seq=s)
+    d.check("hold: picture lock logged (focus and exposure)", held and held["details"].get("source") == "screen",
+            json.dumps(held.get("details")) if held else "")
+    d.check("hold: picture shows the lock label", locked and d.find("hold-lock-label"))
+    # The hold focuses once (its own tap.focus); a plain tap on release would log a second one.
+    taps = [e for e in d.events() if e.get("event") == "tap.focus" and e.get("seq", 0) > s]
+    d.check("hold: no plain tap on release as well", len(taps) == 1, f"{len(taps)} tap.focus")
+    d.screenshot("61-hold-picture-lock")
+    s = d.last_seq(); d.tap("picture"); time.sleep(1.5)
+    d.check("hold: a short tap afterwards is a tap (label gone)", d.wait_event("tap.focus", 5, after_seq=s) and not d.find("hold-lock-label"))
+
+    # A photo of the test's own, for the thumbnail.
+    d.tap("tab-Shoot"); d.tap("timer-0")
+    s = d.last_seq(); d.tap("shutter"); d.wait_event("photo.saved", 10, after_seq=s); time.sleep(1.5)
+    s = d.last_seq(); hold(d, "last-photo")
+    d.check("hold: thumbnail opens its menu", d.wait_event("hold.thumbnail", 5, lambda x: x.get("action") == "menu", s)
+            and d.find("last-menu-flag") and d.find("last-menu-delete"))
+    d.screenshot("62-hold-thumbnail-menu")
+    s = d.last_seq(); d.tap("last-menu-flag")
+    flag = d.wait_event("hold.thumbnail", 8, lambda x: x.get("action") == "flag", s)
+    d.check("hold: Flag from the thumbnail menu logged", flag and flag["details"].get("result") == "done",
+            json.dumps(flag.get("details")) if flag else "")
+    # Delete asks in the app, naming the photo; Cancel deletes nothing.
+    hold(d, "last-photo"); d.tap("last-menu-delete"); time.sleep(0.6)
+    d.check("hold: Delete asks first", d.find("last-trash-dialog") or d.find("last-trash-yes"))
+    s = d.last_seq(); d.tap("last-trash-no")
+    d.check("hold: Delete cancelled in the app, logged", d.wait_event("hold.thumbnail", 5, lambda x: x.get("result") == "cancelled in the app", s))
+
+    # Exposure tab back to automatic (EV moved first).
+    d.tap("tab-Exposure"); tap_slider(d, "slider-ev", 0.85)
+    s = d.last_seq(); hold(d, "tab-Exposure")
+    tab = d.wait_event("hold.tab", 5, lambda x: x.get("tab") == "exposure", s)
+    d.check("hold: Exposure tab reset logged (EV back)", tab and "evIndex" in str(tab["details"].get("changed")),
+            json.dumps(tab.get("details")) if tab else "")
+    # EV slider (its name) back to 0.
+    tap_slider(d, "slider-ev", 0.85)
+    s = d.last_seq(); hold(d, "slider-ev-label")
+    ev = d.wait_event("hold.slider", 5, lambda x: x.get("slider") == "ev", s)
+    d.check("hold: EV slider back to 0", ev and ev["details"].get("evIndex") == 0, json.dumps(ev.get("details")) if ev else "")
+
+    # 1× → Fit to eyepiece (the emulator has no ring: "No eyepiece ring seen").
+    d.tap("tab-Zoom")
+    if d.find("zoom-btn-1"):
+        s = d.last_seq(); hold(d, "zoom-btn-1")
+        d.check("hold: 1× runs Fit to eyepiece", d.wait_event("hold.zoom_1x", 5, after_seq=s) and d.wait_event("eyepiece.fit", 5, after_seq=s))
+    # Settings → the full list; a quick-choice item → pin.
+    s = d.last_seq(); hold(d, "setups-open")
+    d.check("hold: Settings opens the full list", d.wait_event("hold.settings", 5, after_seq=s) and d.find("setups"))
+    close_setups(d)
+    d.tap("setups-open"); time.sleep(0.6)
+    if d.find("quick-0"):
+        s = d.last_seq(); hold(d, "quick-0")
+        d.check("hold: quick-choice item pinned or unpinned", d.wait_event("hold.quick_item", 5, after_seq=s)
+                and d.wait_event("setups.pin", 5, after_seq=s))
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+    # ⋯ → night mode on, and off again.
+    s = d.last_seq(); hold(d, "menu")
+    on = d.wait_event("hold.more", 5, lambda x: x.get("nightMode") is True, s)
+    d.check("hold: ⋯ turns night mode on, menu not opened", on and not d.find("menu-night"))
+    s = d.last_seq(); hold(d, "menu")
+    d.check("hold: ⋯ again turns night mode off", d.wait_event("hold.more", 5, lambda x: x.get("nightMode") is False, s))
+    # A short tap on ⋯ still opens the menu.
+    d.tap("menu"); d.check("hold: a short tap on ⋯ still opens the menu", d.find("menu-night"))
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
+
+    # Review: hold the photo → its setup details while held, gone on release.
+    d.tap("last-photo"); time.sleep(2.0)
+    root = d.find("review-root")
+    if root:
+        x0, y0, x1, y1 = root["bounds"]
+        x, y = (x0 + x1) // 2, (y0 + y1) // 2
+        s = d.last_seq()
+        p = subprocess.Popen([ADB] + (["-s", d.serial] if d.serial else []) + ["shell", f"input swipe {x} {y} {x} {y} 4000"])
+        time.sleep(1.8)
+        shown = d.find("review-hold-details")
+        d.screenshot("63-hold-review-details")
+        p.wait(timeout=15); time.sleep(0.8)
+        d.check("hold: Review photo shows its setup details while held", shown and d.wait_event("hold.review_photo", 5, after_seq=s))
+        d.check("hold: details gone on release", not d.find("review-hold-details"))
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+
+
+def remote_hold_checks(d, post, get):
+    """The browser remote's holds (right-click / touch hold on the page), as commands: picture lock, Exposure reset,
+    EV default, 1×, ⋯ night mode, Settings, last photo Flag (the remote's own last photo only; a wrong number refused).
+    Delete is not posted: it would put the trash question on the phone, covered on the phone's screen above."""
+    def logged(event, cmd, where=lambda x: True):
+        s = d.last_seq()
+        st, body = post("/api/cmd", cmd)
+        e = d.wait_event(event, 5, lambda x: str(x.get("source", "")).startswith("remote") and where(x), s)
+        return st == 200 and e, f"{st} {body[:120]}"
+    ok, info = logged("hold.picture", {"cmd": "tap", "x": 0.5, "y": 0.5, "lock": True})
+    d.check("remote hold: picture lock", ok, info)
+    post("/api/cmd", {"cmd": "ev", "value": 2})
+    ok, info = logged("hold.tab", {"cmd": "resetTab", "value": "EXPOSURE"}, lambda x: x.get("tab") == "exposure")
+    d.check("remote hold: Exposure tab back to automatic", ok, info)
+    post("/api/cmd", {"cmd": "ev", "value": 2})
+    ok, info = logged("hold.slider", {"cmd": "resetControl", "value": "ev"}, lambda x: x.get("evIndex") == 0)
+    d.check("remote hold: EV back to 0", ok, info)
+    ok, info = logged("hold.zoom_1x", {"cmd": "hold", "value": "zoom_1x"})
+    d.check("remote hold: 1× Fit to eyepiece", ok, info)
+    ok, info = logged("hold.more", {"cmd": "hold", "value": "more"}, lambda x: x.get("nightMode") is True)
+    d.check("remote hold: ⋯ night mode on", ok, info)
+    post("/api/cmd", {"cmd": "hold", "value": "more"})
+    ok, info = logged("hold.settings", {"cmd": "hold", "value": "settings"})
+    d.check("remote hold: Settings logged", ok, info)
+    st, body = get("/api/state")
+    try:
+        n = json.loads(body).get("photo")
+    except (ValueError, TypeError):
+        n = None
+    if n:
+        ok, info = logged("hold.thumbnail", {"cmd": "lastPhoto", "action": "FLAG", "photo": n}, lambda x: x.get("action") == "flag")
+        d.check("remote hold: last photo Flag", ok, info)
+        st, body = post("/api/cmd", {"cmd": "lastPhoto", "action": "FLAG", "photo": n + 1})
+        d.check("remote hold: another photo refused", st == 409 and "NOT_LAST_PHOTO" in body, f"{st} {body[:120]}")
+    else:
+        d.check("remote hold: a photo taken while the remote is on", False, "state has no photo")
+
+
 CLICKER_KEYS = [("KEYCODE_CAMERA", "camera"), ("KEYCODE_ENTER", "enter"), ("KEYCODE_DPAD_CENTER", "dpad_center"),
                 ("KEYCODE_MEDIA_PLAY_PAUSE", "media_play_pause"), ("KEYCODE_HEADSETHOOK", "headsethook")]
+
+
+def remote_photos_checks(d):
+    """The browser remote's Photos view, phone side (RemotePhotos.kt; operator 2026-12-25, controller safeguards):
+    paired session only (no cookie, a made-up cookie and the cookie after Disconnect are refused and logged with the
+    reason); only justScope photos (a foreign gallery item the test adds and a path-like id are refused); list,
+    thumbnail, download; delete of one photo the test itself took, as a trash request confirmed on the phone."""
+    import http.cookiejar
+    import urllib.request
+    # A photo of the test's own, and a foreign gallery item (not justScope) the test adds and removes again.
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.3)
+    s = d.last_seq(); d.tap("shutter"); ev = d.wait_event("photo.saved", 10, after_seq=s)
+    mine = ev["details"].get("uri", "").rstrip("/").split("/")[-1] if ev else None
+    d.check("remote photos: test photo taken", mine and mine.isdigit(), str(mine))
+    foreign = "/sdcard/DCIM/test-repo-remote-photos-foreign.png"
+    d.shell(f"screencap -p {foreign}")   # a real picture outside the justScope folders
+    d.shell(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{foreign} >/dev/null"); time.sleep(2.0)
+    out = d.shell("content query --uri content://media/external/images/media --projection _id:_display_name "
+                  "--where \"_display_name='test-repo-remote-photos-foreign.png'\"")
+    m = re.search(r"_id=(\d+)", out)
+    foreign_id = m.group(1) if m else "999999999"
+
+    d.tap("menu"); s = d.last_seq(); d.tap("menu-remote"); time.sleep(0.8)
+    d.tap("remote-switch"); time.sleep(2.0)
+    code_node = d.find("remote-code")
+    if not code_node:
+        d.check("remote photos: remote listening", False); return
+    code = code_node["text"].replace(" ", "")
+    d.adb("forward", "tcp:8766", "tcp:8766")
+    base = "http://127.0.0.1:8766"
+
+    def opener(cookie=None):
+        jar = http.cookiejar.CookieJar()
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        if cookie:
+            op.addheaders = [("Cookie", f"js_session={cookie}")]
+        return op, jar
+
+    def call(op, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"} if data else {})
+        try:
+            with op.open(req, timeout=15) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    def refused(name, op, path, reason, body=None):
+        s2 = d.last_seq()
+        st, _, _ = call(op, path, body)
+        ev = d.wait_event("remote.photos_refused", 4, lambda x: reason in str(x.get("reason", "")), s2)
+        d.check(f"refused: {name}", st in (401, 404) and ev, f"{st} {json.dumps(ev.get('details')) if ev else 'no log line'}")
+
+    anon, _ = opener()
+    st, page, _ = call(anon, "/")
+    d.check("page has the Photos view and the not-encrypted note", st == 200 and b'id="photos"' in page and b"not encrypted" in page
+            and "není šifrované".encode() in page, str(st))
+    refused("direct URL with no session", anon, "/api/photos", "no session cookie")
+    refused("thumbnail with no session", anon, f"/api/photos/thumb?id={mine}", "no session cookie")
+    refused("a cookie that was never paired (no browser paired yet)", opener("made-up-token")[0], "/api/photos", "not paired")
+    op, jar = opener()
+    st, _, _ = call(op, "/api/pair", {"code": "000000" if code != "000000" else "111111"})
+    d.check("wrong code does not pair", st == 401, str(st))
+    refused("after a wrong code", op, "/api/photos", "no session cookie")
+    st, _, _ = call(op, "/api/pair", {"code": code})
+    d.check("browser pairs for Photos", st == 200, str(st))
+    refused("a second browser's made-up cookie", opener("another-browser-token")[0], "/api/photos", "not the paired browser")
+
+    s2 = d.last_seq()
+    st, body, _ = call(op, "/api/photos")
+    lst = json.loads(body) if st == 200 else {}
+    ids = [str(p["id"]) for p in lst.get("photos", [])]
+    d.check("list of justScope photos", st == 200 and mine in ids and d.wait_event("remote.photos_list", 4, after_seq=s2),
+            f"{st} {len(ids)} photos")
+    d.check("the foreign gallery item is not listed", foreign_id not in ids, foreign_id)
+    d.check("the list carries no coordinates", b"latitude" not in body and b'"lat"' not in body)
+    st, body, _ = call(op, f"/api/photos/thumb?id={mine}")
+    d.check("thumbnail is a JPEG", st == 200 and body[:2] == b"\xff\xd8", str(st))
+    s2 = d.last_seq()
+    st, body, hdr = call(op, f"/api/photos/file?id={mine}&download=1")
+    disp = hdr.get("Content-Disposition", "")
+    d.check("download one: the photo as a justScope file", st == 200 and body[:2] == b"\xff\xd8" and "justScope" in disp
+            and d.wait_event("remote.photos_file", 4, lambda x: x.get("download") is True, s2), disp)
+    refused("an id of another app's gallery item", op, f"/api/photos/file?id={foreign_id}", "not a justScope photo")
+    refused("a path instead of an id", op, "/api/photos/file?id=../../sdcard/DCIM/x.jpg", "not a justScope photo")
+    refused("delete of another app's item", op, "/api/photos/delete", "not a justScope photo", {"ids": [int(foreign_id)]})
+    refused("delete with a path", op, "/api/photos/delete", "not plain numbers", {"ids": ["/sdcard/DCIM/x.jpg"]})
+
+    # Delete the test's own photo: one trash request on the phone, accepted there.
+    s2 = d.last_seq()
+    st, body, _ = call(op, "/api/photos/delete", {"ids": [int(mine)]})
+    d.check("delete asks on the phone", st == 202 and d.wait_event("remote.photos_delete", 4,
+            lambda x: x.get("step") == "asked on the phone" and x.get("ids") == f"#{mine}", s2), f"{st} {body[:80]}")
+    time.sleep(1.5)
+    d.screenshot("58-remote-photos-trash-dialog")
+    d.check("phone's trash confirmation accepted", accept_system_dialog(d))
+    done = d.wait_event("remote.photos_delete", 8, lambda x: x.get("step") == "confirmed on the phone", s2)
+    d.check("one photo moved to the trash, logged with id and browser", done and done["details"].get("moved") == 1
+            and done["details"].get("ip"), json.dumps(done.get("details")) if done else "")
+    st, body, _ = call(op, "/api/photos")
+    d.check("deleted photo no longer listed", st == 200 and mine not in [str(p["id"]) for p in json.loads(body).get("photos", [])])
+
+    # After Disconnect (the browser's own here) the old cookie no longer works.
+    cookie = next((c.value for c in jar if c.name == "js_session"), None)
+    call(op, "/api/logout", {})
+    refused("the old cookie after Disconnect", opener(cookie)[0], "/api/photos", "not paired")
+    d.adb("forward", "--remove", "tcp:8766", check=False)
+    if d.find("remote-switch"):
+        d.tap("remote-switch"); time.sleep(0.6)
+    if d.find("remote-done"):
+        d.tap("remote-done")
+    d.shell(f"rm -f {foreign}")
+    d.shell(f"content delete --uri content://media/external/images/media/{foreign_id} 2>/dev/null; true")
 
 
 def clicker_and_back_checks(d):
@@ -1122,10 +1614,13 @@ def screens_parity_checks(d):
     close_setups(d)
     d.check("the Settings button shows the configuration in use", d.has_text("Stars"))
     d.tap("setups-open"); time.sleep(0.6)
-    first = (d.find("quick-0") or {}).get("text", "")
-    d.check("the pinned configuration leads the quick choice", "Planets" in first, first)
+    # The menu row's name is in a child node of the tagged row (uiautomator gives the row itself no text): the pinned
+    # one is checked on screen by its words and in the log by its row.
+    d.check("the pinned configuration is in the quick choice with its pin", d.has_text("📌  Planets"))
     s = d.last_seq(); d.tap("quick-0")
     q = d.wait_event("setups.quick_choice", 5, lambda x: x.get("why") == "pinned" and x.get("index") == 2, s)
+    d.check("the pinned configuration leads the quick choice (row 0)", q and q["details"].get("row") == 0,
+            json.dumps(q.get("details")) if q else "")
     off = d.wait_event("setups.load_config", 5, lambda x: x.get("index") == 2, s)
     d.check("a quick choice loads it; night mode off is said", q and off and off["details"].get("nightMode") == "turned off",
             json.dumps(off.get("details")) if off else "")
@@ -1148,11 +1643,17 @@ def screens_parity_checks(d):
     # Exposure tab: AE lock shaped like EV 0, right beside it.
     d.tap("tab-Exposure"); time.sleep(0.3)
     ev, ae = d.find("ev-zero"), d.find("ae-lock")
-    d.check("AE lock beside EV 0", ev and ae and "AE" in ae.get("text", "") and ae["bounds"][0] > ev["bounds"][0]
-            and abs(ae["bounds"][1] - ev["bounds"][1]) < 20, f"{ev} {ae}")
-    s = d.last_seq(); d.tap("ae-lock")
-    d.check("AE lock locks", d.wait_event("exposure.lock", 3, lambda x: x.get("locked") is True, s))
-    d.tap("ae-lock"); time.sleep(0.3)
+    # The emulator's camera has no AE lock (camera.open aeLock=false): controls a camera lacks are not shown.
+    opened = [e for e in d.events() if e.get("event") == "camera.open"]
+    can_lock = bool(opened) and opened[-1]["details"].get("aeLock") is True
+    if can_lock:
+        d.check("AE lock beside EV 0", ev and ae and "AE" in ae.get("text", "") and ae["bounds"][0] > ev["bounds"][0]
+                and abs(ae["bounds"][1] - ev["bounds"][1]) < 20, f"{ev} {ae}")
+        s = d.last_seq(); d.tap("ae-lock")
+        d.check("AE lock locks", d.wait_event("exposure.lock", 3, lambda x: x.get("locked") is True, s))
+        d.tap("ae-lock"); time.sleep(0.3)
+    else:
+        d.check("no AE lock on a camera without one; EV 0 shown", ev and not ae, f"{ev} {ae}")
     # Loupe: frame and label, in night mode too.
     d.tap("menu"); d.tap("menu-night"); time.sleep(0.4)
     d.tap("loupe"); time.sleep(1.0)
@@ -1474,10 +1975,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
+    p.add_argument("--only", choices=["more-card"], help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)
     try:
-        run(d)
+        if a.only == "more-card":
+            d.check("camera starts", d.launch(clear=False))
+            more_card_size_checks(d)
+            errors = [e for e in d.events() if e.get("level") == "ERROR"]
+            d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
+        else:
+            run(d)
     except Exception as e:  # report the failing step instead of a bare traceback
         d.check("run completed", False, f"{type(e).__name__}: {e}")
     failed = [r for r in d.results if not r[1]]

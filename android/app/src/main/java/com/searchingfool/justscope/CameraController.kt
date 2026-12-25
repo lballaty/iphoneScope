@@ -15,6 +15,9 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ring follow-ups):
 //              the eyepiece hint logged with the screen offset each time it changes
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
+//              ready-made configurations: ids migrated on load, shown names in messages and the photo caption, a
+//              ready-made configuration's name in any language refused for a new or renamed one
 
 package com.searchingfool.justscope
 
@@ -40,6 +43,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
+import com.searchingfool.justscope.Hold as PressHold   // this file has its own private Hold (focus held for a shot)
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -94,6 +98,8 @@ data class CameraUiState(
     val ready: Boolean = false,
     val afLocked: Boolean = false,
     val aeLocked: Boolean = false,
+    /** The locks came from a hold on the picture (PressHold.kt): the yellow "AE/AF LOCK" label shows while they last. */
+    val holdLock: Boolean = false,
     val tapPoint: Pair<Float, Float>? = null,
     val countdown: Int? = null,
     val capturing: Boolean = false,
@@ -621,7 +627,7 @@ class CameraController(private val context: Context) {
      * Tap at (nx, ny) on the camera's picture (upright, 0..1; the screen has already undone in-app zoom and the
      * loupe): focus and/or meter there as the Tap setting says, then lock. Focus set by hand is never moved.
      */
-    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null) {
+    fun tapToFocus(nx: Float, ny: Float, forceMode: TapMode? = null, fromHold: Boolean = false) {
         val caps = _state.value.caps ?: return
         val s = session ?: return
         val st0 = _state.value.settings
@@ -637,7 +643,8 @@ class CameraController(private val context: Context) {
         val region = arrayOf(MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1))
         if (wantsFocus) afRegion = region
         if (wantsExposure) aeRegion = region
-        _state.update { it.copy(tapPoint = nx to ny,
+        // A plain tap after a hold re-focuses as today's tap does, and the hold's "AE/AF LOCK" label goes.
+        _state.update { it.copy(tapPoint = nx to ny, holdLock = fromHold,
             afLocked = if (wantsFocus) false else it.afLocked, aeLocked = if (wantsExposure) false else it.aeLocked) }
         DiagnosticsLog.info("tap.focus", mapOf("x" to nx, "y" to ny, "mode" to mode.name, "focus" to wantsFocus,
             "exposure" to wantsExposure, "sensorRect" to r.flattenToString()))
@@ -705,7 +712,7 @@ class CameraController(private val context: Context) {
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
     fun unlockTap() {
         afRegion = null; aeRegion = null
-        _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false) }
+        _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
         DiagnosticsLog.info("tap.unlock")
         val h = handler ?: return
@@ -721,6 +728,135 @@ class CameraController(private val context: Context) {
             updateRepeating()
         }
     }
+
+    // ---- press and hold (Design/Press-And-Hold.md, PressHold.kt) -------------------------------------------------
+    // Each hold does what a button already does, says so in a message and logs hold.<name> with its source
+    // ("screen" or "remote: …"); counts and values only.
+
+    /**
+     * Hold on the live picture: focus and meter at (nx, ny) and lock both (whatever the Tap setting says), with the
+     * yellow "AE/AF LOCK" label. Manual focus or exposure is kept, and the message says which one stays manual.
+     */
+    fun holdLockAt(nx: Float, ny: Float, source: String) {
+        val st = _state.value
+        val caps = st.caps ?: return
+        val plan = HoldLock.plan(st.settings.focusMode == FocusMode.MANUAL, st.settings.exposureMode == ExposureMode.MANUAL, caps.aeLock)
+        DiagnosticsLog.info(PressHold.PICTURE.event, mapOf("x" to nx, "y" to ny, "focus" to plan.focus, "exposure" to plan.exposure,
+            "kept" to plan.kept.name.lowercase(), "source" to source))
+        plan.tapMode?.let { tapToFocus(nx, ny, forceMode = it, fromHold = true) }
+        _state.update { it.copy(message = str(when (plan.kept) {
+            HoldLock.Kept.NONE -> R.string.hold_locked_both
+            HoldLock.Kept.MANUAL_FOCUS -> R.string.hold_locked_ae_only
+            HoldLock.Kept.MANUAL_EXPOSURE -> R.string.hold_locked_af_only
+            HoldLock.Kept.NO_AE_LOCK -> R.string.hold_locked_af_no_ae
+            HoldLock.Kept.NOTHING_TO_LOCK -> R.string.hold_lock_nothing
+        })) }
+    }
+
+    /** The values the Colour tab and the adjustment sliders go back to: the configuration in use, else the defaults. */
+    private fun resetBase(s: CameraSettings): CameraSettings {
+        val m = _setups.value
+        val config = m.configInUse?.let { m.configs[it] } ?: return CameraSettings()
+        return SetupsModel.apply(config, s)
+    }
+
+    /** Hold on a tab (Focus, Exposure, Colour): that tab back to automatic, with a message. */
+    fun resetTab(tab: ResetTab, source: String) {
+        val before = _state.value.settings
+        if (tab == ResetTab.FOCUS && _state.value.scopeFocusOn) stopScopeFocus("hold on Focus tab")
+        updateSettings { HoldResets.tab(tab, it, resetBase(it)) }
+        when (tab) {
+            ResetTab.FOCUS -> clearAfLock()
+            ResetTab.EXPOSURE -> { aeRegion = null; _state.update { it.copy(aeLocked = false) }; handler?.post { updateRepeating() } }
+            ResetTab.COLOUR -> {}
+        }
+        DiagnosticsLog.info(PressHold.TAB.event, mapOf("tab" to tab.name.lowercase(), "source" to source,
+            "changed" to HoldResets.changedKeys(before, _state.value.settings).joinToString(",")))
+        _state.update { it.copy(message = str(when (tab) {
+            ResetTab.FOCUS -> R.string.hold_reset_focus
+            ResetTab.EXPOSURE -> R.string.hold_reset_exposure
+            ResetTab.COLOUR -> R.string.hold_reset_colour
+        })) }
+    }
+
+    /** Hold on a slider's name or knob (or EV): that one back to its default, with a message. */
+    fun resetControl(control: ResetControl, source: String) {
+        val before = _state.value.settings
+        val base = resetBase(before)
+        updateSettings { HoldResets.control(control, it, base) }
+        if (control == ResetControl.FOCUS) clearAfLock()
+        DiagnosticsLog.info(PressHold.SLIDER.event, mapOf("slider" to control.tag, "source" to source,
+            "changed" to HoldResets.changedKeys(before, _state.value.settings).joinToString(","),
+            "evIndex" to _state.value.settings.evIndex))
+        val adjust = HoldResets.adjustmentDefault(control, base)
+        _state.update { it.copy(message = when (control) {
+            ResetControl.EV -> str(R.string.hold_ev_zero)
+            ResetControl.ISO, ResetControl.SHUTTER -> str(R.string.hold_exposure_auto)
+            ResetControl.FOCUS -> str(R.string.hold_focus_auto)
+            ResetControl.TEMP, ResetControl.TINT -> str(R.string.hold_wb_auto)
+            else -> str(R.string.hold_adjust_back, str(when (control) {
+                ResetControl.DETAIL -> R.string.detail
+                ResetControl.EDGE -> R.string.edge_protection
+                ResetControl.CONTRAST -> R.string.contrast
+                ResetControl.SHADOWS -> R.string.shadows
+                else -> R.string.highlights
+            }), if (adjust == 0 && control == ResetControl.EDGE) str(R.string.off) else "$adjust")
+        }) }
+    }
+
+    /** Auto focus without a tap lock (as the Unlock button, for focus only). */
+    private fun clearAfLock() {
+        afRegion = null
+        _state.update { it.copy(afLocked = false, holdLock = it.holdLock && it.aeLocked) }
+        val h = handler ?: return
+        h.post {
+            try {
+                val b = baseRequest(CameraDevice.TEMPLATE_PREVIEW) ?: return@post
+                b.addTarget(previewSurface!!)
+                b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
+                session?.capture(b.build(), null, h)
+            } catch (e: Exception) {
+                DiagnosticsLog.warn("hold.af_cancel_failed", mapOf("code" to "HOLD_AF_CANCEL_FAILED", "message" to e.message))
+            }
+            updateRepeating()
+        }
+    }
+
+    /** Hold on ⋯: night mode on or off, with a message naming the new state. */
+    fun toggleNightMode(source: String) {
+        val on = !_state.value.settings.nightMode
+        updateSettings { it.copy(nightMode = on) }
+        DiagnosticsLog.info(PressHold.MORE.event, mapOf("nightMode" to on, "source" to source))
+        _state.update { it.copy(message = str(if (on) R.string.hold_night_on else R.string.hold_night_off)) }
+    }
+
+    /** Hold on 1×: Fit to eyepiece (its own message when no ring is seen). */
+    fun holdFitToEyepiece(source: String) {
+        DiagnosticsLog.info(PressHold.ZOOM_1X.event, mapOf("ring" to (_state.value.eyepieceRing != null), "source" to source))
+        fitToEyepiece("hold ($source)")
+    }
+
+    /** Hold on a quick-choice item: pin or unpin it (five at most; pinConfig says when five are pinned already). */
+    fun togglePin(name: String, source: String) {
+        val m = _setups.value
+        val pin = name !in m.pinned
+        DiagnosticsLog.info(PressHold.QUICK_ITEM.event, mapOf("index" to m.configs.keys.indexOf(name), "pin" to pin,
+            "pinned" to m.pinned.size, "source" to source))
+        pinConfig(name, pin)
+        if ((name in _setups.value.pinned) == pin) _state.update { it.copy(message = str(if (pin) R.string.hold_pinned else R.string.hold_unpinned)) }
+    }
+
+    /** The last-photo hold menu's actions (LastPhotoActions.kt), shared by the thumbnail and the browser remote. */
+    val lastPhotoActions by lazy { LastPhotoActions(context) }
+
+    /** The last photo was deleted (from the thumbnail's hold menu): the thumbnail goes. */
+    fun forgetLastPhoto(uri: android.net.Uri) {
+        _state.update { if (it.lastPhoto == uri) it.copy(lastPhoto = null) else it }
+    }
+
+    /** A message from the hold menus (Flagged, Deleted, …). */
+    fun say(message: String) = _state.update { it.copy(message = message) }
+    fun sayRes(id: Int) = say(str(id))
 
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
     fun shutter(source: String, confirmed: Boolean = false) {
@@ -885,7 +1021,7 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.warn("timelapse.skipped", mapOf("photos" to photos.size))
                 return@execute
             }
-            _state.update { it.copy(message = str(R.string.timelapse_making, photos.size)) }
+            _state.update { it.copy(message = qty(R.plurals.timelapse_making, photos.size)) }
             try {
                 val t0 = SystemClock.elapsedRealtime()
                 val name = PhotoNaming.next(context, ShootMode.VIDEO) + ".mp4"   // as the iPhone names its timelapse
@@ -959,7 +1095,7 @@ class CameraController(private val context: Context) {
                 mapOf("framesTaken" to shots, "framesUsed" to trail.added, "starTrails" to true))
             DiagnosticsLog.info("trails.saved", mapOf("uri" to uri.toString(), "photos" to trail.added, "bytes" to jpeg.size,
                 "ms" to SystemClock.elapsedRealtime() - t0))
-            _state.update { it.copy(message = str(R.string.trails_saved, trail.added), lastPhoto = uri, photosSaved = it.photosSaved + 1) }
+            _state.update { it.copy(message = qty(R.plurals.trails_saved, trail.added), lastPhoto = uri, photosSaved = it.photosSaved + 1) }
             return if (snapshots && frames.size >= 2) frames else null
         } catch (e: Throwable) {
             frames.forEach { it.path?.let { p -> java.io.File(p).delete() } }
@@ -1351,7 +1487,7 @@ class CameraController(private val context: Context) {
                     recordSetup(uri, ShootMode.SINGLE, g)
                 }
                 DiagnosticsLog.info("precapture.saved", mapOf("frames" to frames.size, "spanMs" to frames.last().atMs - frames.first().atMs))
-                _state.update { it.copy(message = str(R.string.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
+                _state.update { it.copy(message = qty(R.plurals.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
                 fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
@@ -2104,7 +2240,7 @@ class CameraController(private val context: Context) {
                 val details = mapOf("result" to if (kept) "PASS" else "FAIL", "stack" to "%.4f".format(java.util.Locale.US, mean),
                     "frames" to "%.4f".format(java.util.Locale.US, stack.frameMeans.average()))
                 if (kept) DiagnosticsLog.info("longstack.self_check_brightness", details) else DiagnosticsLog.warn("longstack.self_check_brightness", details)
-                _state.update { it.copy(message = str(R.string.stack_combining_n, combined)) }
+                _state.update { it.copy(message = qty(R.plurals.stack_combining_n, combined)) }
                 val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(first, 0, first.size, opts)
                 val bmp = android.graphics.Bitmap.createBitmap(argb, opts.outWidth, opts.outHeight, android.graphics.Bitmap.Config.ARGB_8888)
@@ -2259,8 +2395,25 @@ class CameraController(private val context: Context) {
     // ---- Setups (framings and configurations) ----------------------------------------------------
 
     // Ready-made configurations are built from the user's current settings, as on the iPhone.
-    private val _setups = MutableStateFlow(SetupsStore.load(context).withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
+    // Lists saved before 2026-12-25 first get their ready-made ids (once, logged), so the offers below see them.
+    private val _setups = MutableStateFlow(SetupsStore.migrateReadyMadeIds(SetupsStore.load(context))
+        .withActionOnce(_state.value.settings).also { SetupsStore.save(context, it) })
     val setups: StateFlow<SetupsModel> = _setups
+
+    /** A configuration's name as shown now: a ready-made one in the app's language, a user's as typed. */
+    fun shownConfigName(name: String): String = _setups.value.shownName(name, ReadyMade.label(context))
+
+    /** Refuses (message, log) a new or renamed configuration's name that a ready-made configuration shows or stores. */
+    private fun readyMadeNameTaken(name: String, self: String?, event: String): Boolean {
+        val m = _setups.value
+        if (!m.takenByReadyMade(name, ReadyMade.allLabels(context), self)) return false
+        // The ready-made one is named (the app's own name); the typed name is not logged.
+        val clash = m.readyMade.entries.firstOrNull { (stored, id) -> stored != self &&
+            (ReadyMade.allLabels(context)(id) + stored).any { it.equals(name.trim(), ignoreCase = true) } }?.value
+        DiagnosticsLog.warn(event, mapOf("code" to "CONFIG_NAME_TAKEN", "readyMade" to clash, "renaming" to (self != null)))
+        _state.update { it.copy(message = str(R.string.config_name_taken, name.trim())) }
+        return true
+    }
 
     init {
         geo.setEnabled(_setups.value.recordLocation)
@@ -2323,10 +2476,11 @@ class CameraController(private val context: Context) {
         val night = if (nightAfter != nightBefore) nightAfter else null
         changeSetups("setups.load_config", mapOf("index" to _setups.value.configs.keys.indexOf(name),
             "nightMode" to (night?.let { if (it) "turned on" else "turned off" } ?: "unchanged"))) { it.loaded(name) }
+        val shown = shownConfigName(name)
         _state.update { it.copy(message = when (night) {
-            true -> str(R.string.config_loaded_night_on, name)
-            false -> str(R.string.config_loaded_night_off, name)
-            null -> str(R.string.config_loaded, name)
+            true -> str(R.string.config_loaded_night_on, shown)
+            false -> str(R.string.config_loaded_night_off, shown)
+            null -> str(R.string.config_loaded, shown)
         }) }
         // Tap locks belong to the old picture.
         unlockTap()
@@ -2358,9 +2512,19 @@ class CameraController(private val context: Context) {
         else _state.update { it.copy(message = str(R.string.config_not_found)) }
     }
 
-    fun saveConfigNew(name: String) = changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings) }
+    fun saveConfigNew(name: String) {
+        if (readyMadeNameTaken(name, null, "setups.save_new_refused")) return
+        changeSetups("setups.save_new") { it.saveNew(name, _state.value.settings) }
+    }
     fun saveConfigHere(name: String) = changeSetups("setups.save_here") { it.saveHere(name, _state.value.settings) }
-    fun renameConfig(old: String, new: String) = changeSetups("setups.rename_config") { it.renameConfig(old, new) }
+    fun renameConfig(old: String, new: String) {
+        if (readyMadeNameTaken(new, old, "setups.rename_refused")) return
+        val wasReadyMade = _setups.value.readyMade[old]
+        changeSetups("setups.rename_config", mapOf("readyMade" to wasReadyMade)) { it.renameConfig(old, new, ReadyMade.allLabels(context)) }
+        // A ready-made one renamed to a name of its own keeps its id (no rename); otherwise it is now the user's name.
+        if (wasReadyMade != null) DiagnosticsLog.info("setups.ready_made_renamed", mapOf("id" to wasReadyMade,
+            "keptReadyMade" to (_setups.value.readyMade[old] == wasReadyMade)))
+    }
     fun deleteConfig(name: String) = changeSetups("setups.delete_config") { it.deleteConfig(name) }
     fun saveFraming(oldName: String?, f: Framing) = changeSetups("setups.save_framing", mapOf("new" to (oldName == null))) {
         if (oldName == null) it.addFraming(f) else it.replaceFraming(oldName, f)
@@ -2494,7 +2658,9 @@ class CameraController(private val context: Context) {
         val changes = setupChanges()
         val session = PhotoNaming.settings(context).sessionName.ifEmpty { null }
         val photoName = PhotoNaming.nameOf(context, uri)
-        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
+        // The caption is read by people (the app's language, a ready-made configuration's shown name); the settings
+        // record below keeps the stored name.
+        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse?.let { m.shownName(it, ReadyMade.label(context)) }, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
             SetupCaption.words(context, mode), session, photoName)
         val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
@@ -2570,4 +2736,7 @@ class CameraController(private val context: Context) {
 
     /** A user-visible string in the phone's (or the app's chosen) language. */
     private fun str(id: Int, vararg args: Any): String = context.getString(id, *args)
+
+    /** A counted text (R.plurals) whose words agree with [count]: Czech has one, few and other forms. */
+    private fun qty(id: Int, count: Int): String = context.resources.getQuantityString(id, count, count)
 }

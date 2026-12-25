@@ -1,0 +1,9 @@
+# File: android/app/src/test/resources/czech-allowlist.txt
+# Description: Deliberate exceptions to the Czech parity checks in LanguageTest. One per line:
+#              surface<TAB>name<TAB>reason. Surface: android (a string resource name; for plurals the name without
+#              #quantity), remote (a key path of the remote page's T, e.g. err.BUSY), manual (a section id).
+#              Product names and units (justScope, ISO, EV, RAW, Lucky, Zoom …) are already accepted and need no line.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+# Created: 2026-12-25
+android	err_suffix	"ref." is the support reference tag quoted to support; it reads the same in Czech and matches the iPhone and the diagnostics.
+remote	rec	REC is the universal recording indicator, as in Czech camera apps.

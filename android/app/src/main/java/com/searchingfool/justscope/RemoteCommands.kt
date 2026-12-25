@@ -9,7 +9,9 @@
 //              (every 1..3600 s, shots 0..9999, minutes 0..1440, fps). Limits that depend on the camera (ISO and
 //              shutter range, RAW, manual white balance) are checked by RemoteBridge. RemoteGeometry maps a click on the
 //              remote's picture (whole picture, or the 4x loupe area) back to the upright camera picture, which is
-//              what the camera's tap focus takes. Pure JVM code (org.json), unit-tested.
+//              what the camera's tap focus takes. Press and hold from the page (2026-12-25, Design/Press-And-Hold.md):
+//              tap with "lock", resetTab, resetControl, lastPhoto (DELETE/FLAG/REJECT with the remote's photo number),
+//              pin (name never logged) and hold (zoom_1x, more, settings). Pure JVM code (org.json), unit-tested.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
 
@@ -72,8 +74,21 @@ sealed class RemoteCommand {
     object FitZoomToEyepiece : RemoteCommand()
     object AllAuto : RemoteCommand()
     object Unlock : RemoteCommand()
-    /** Tap focus at ([u], [v]) on the frame the page was showing, which covered [region]. */
-    data class Tap(val u: Float, val v: Float, val region: FrameRegion) : RemoteCommand()
+    /** Tap focus at ([u], [v]) on the frame the page was showing, which covered [region]. [lock]: a hold (right-click
+     *  or touch hold on the page's picture) — focus and expose there and lock both, as a hold on the phone's picture. */
+    data class Tap(val u: Float, val v: Float, val region: FrameRegion, val lock: Boolean = false) : RemoteCommand()
+    // Press and hold from the page (Design/Press-And-Hold.md): the same as the holds on the phone.
+    /** Hold on a tab: that tab back to automatic. */
+    data class ResetTabCmd(val tab: ResetTab) : RemoteCommand()
+    /** Hold on a slider or EV: back to its default. */
+    data class ResetControlCmd(val control: ResetControl) : RemoteCommand()
+    /** Hold on the page's last photo: Delete (to the trash, asked on the phone), Flag or Reject, for photo number [photo]
+     *  (the remote's own numbering: only the last photo taken while the remote is on). */
+    data class LastPhoto(val action: LastPhotoAction, val photo: Int) : RemoteCommand()
+    /** Hold on a quick-choice configuration: pin or unpin it (exact name: user text, never logged). */
+    data class Pin(val name: String) : RemoteCommand() { override fun toString() = "Pin(…)" }
+    /** Hold on 1× (Fit to eyepiece), ⋯ (night mode on/off) or Settings (the page opens its full list; logged here). */
+    data class HoldShortcut(val hold: Hold) : RemoteCommand()
     data class Ev(val index: Int) : RemoteCommand()
     data class AeLock(val locked: Boolean) : RemoteCommand()
     data class WbLock(val locked: Boolean) : RemoteCommand()
@@ -126,6 +141,8 @@ sealed class RemoteCommand {
         is Exposure -> "exposureMode"; is Iso -> "iso"; is ExposureTime -> "exposureTime"; is Slowest -> "slowest"
         is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is Picture -> "picture"
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
+        is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
+        is HoldShortcut -> "hold"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -145,6 +162,8 @@ sealed class RemoteCommand {
         const val SHOWN_LIMIT_MS = 3_600_000L
         /** A setup name longer than this cannot be one of the phone's. */
         const val NAME_MAX = 200
+        /** The holds sent as {"cmd":"hold"} (the others have their own commands: tap with lock, resetTab, …). */
+        val REMOTE_SHORTCUTS = setOf(Hold.ZOOM_1X, Hold.MORE, Hold.SETTINGS)
 
         fun parse(text: String): RemoteCommand {
             val o = try { JSONObject(text) } catch (e: Exception) { throw CommandError("BAD_JSON", "not a JSON object") }
@@ -171,8 +190,14 @@ sealed class RemoteCommand {
                         FrameRegion(v[0].toFloat(), v[1].toFloat(), v[2].toFloat(), v[3].toFloat())
                     } ?: FrameRegion.FULL
                     if (r.x1 <= r.x0 || r.y1 <= r.y0) bad("region", "empty")
-                    Tap(num(o, "x", 0.0, 1.0).toFloat(), num(o, "y", 0.0, 1.0).toFloat(), r)
+                    Tap(num(o, "x", 0.0, 1.0).toFloat(), num(o, "y", 0.0, 1.0).toFloat(), r, lock = optBool(o, "lock") ?: false)
                 }
+                "resetTab" -> ResetTabCmd(enumOf<ResetTab>(o, "value"))
+                "resetControl" -> ResetControlCmd((o.opt("value") as? String)?.let { ResetControl.byTag(it) } ?: bad("value", "unknown slider"))
+                "lastPhoto" -> LastPhoto(enumOf<LastPhotoAction>(o, "action"), range(o, "photo", 1..Int.MAX_VALUE))
+                "pin" -> Pin(name(o))
+                "hold" -> HoldShortcut((o.opt("value") as? String)?.let { Hold.byLogName(it) }
+                    ?.takeIf { it in REMOTE_SHORTCUTS } ?: bad("value", "not a hold the page can send"))
                 "ev" -> Ev(int(o, "value").also { if (it !in -100..100) bad("value", "out of range") })
                 "aeLock" -> AeLock(bool(o, "value"))
                 "wbLock" -> WbLock(bool(o, "value"))

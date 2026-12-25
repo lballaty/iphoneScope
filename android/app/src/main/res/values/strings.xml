@@ -139,7 +139,6 @@
     <string name="stack_note">Stack combines the 9 sharpest of 12 photos into one with much less grain. Still subjects only. No RAW.</string>
     <string name="long_stack_note">Long stack: %1$d frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: %2$s.</string>
     <string name="long_stack_note_no_dark">Long stack: %1$d frames combined as they arrive, lined up on the stars (or the scene). The shutter stops it and keeps what was combined. Dark: none kept.</string>
-    <string name="stack_combining_n">Combining %1$d frames…</string>
     <string name="stack_saved_of">Saved stack of %1$d</string>
     <string name="stack_saved_stopped">Saved stack of %1$d – stopped: %2$s</string>
     <string name="stack_nothing">Stack: nothing combined (%1$s)</string>
@@ -182,7 +181,6 @@
     <string name="repeat_reason_user">stopped</string>
     <string name="repeat_reason_interrupted">camera interrupted</string>
     <string name="repeat_no_video">Repeat isn\'t available in Video mode</string>
-    <string name="timelapse_making">Making timelapse from %1$d photos…</string>
     <string name="timelapse_saved">Timelapse saved</string>
     <string name="scope_focus">Scope focus assistant</string>
     <string name="sound">Sound</string>
@@ -200,7 +198,6 @@
     <string name="finish_scope_focus">Finish Scope focus before shooting</string>
     <string name="star_trails">Star trails (lighten)</string>
     <string name="star_trails_note">The series is also combined into one photo that keeps each spot\'s brightest moment, so stars draw trails. With a timelapse, the video shows the trails growing.</string>
-    <string name="trails_saved">Star trails saved from %1$d photos</string>
     <string name="trails_not_saved">Star trails not saved – %1$s</string>
     <string name="minutes">%1$d min</string>
     <string name="hours">%1$d h</string>
@@ -285,6 +282,14 @@
     <string name="load_waits">Loading waits until the photo, video or Repeat run is over</string>
     <string name="save_here_confirm">Replace “%1$s” with the current settings?</string>
     <string name="delete_confirm">Delete “%1$s”?</string>
+    <!-- Names of the ready-made configurations (Setups.kt ReadyMade), shown in the chosen language; stored in English. -->
+    <string name="ready_made_action">Action</string>
+    <string name="ready_made_moon">Moon</string>
+    <string name="ready_made_planets">Planets</string>
+    <string name="ready_made_stars">Stars</string>
+    <string name="ready_made_night_scene">Night scene</string>
+    <!-- A new or renamed configuration's name is a ready-made configuration's name (in any language). -->
+    <string name="config_name_taken">A configuration called “%1$s” already exists</string>
 
     <string name="slowest">Slowest</string>
     <string name="any">Any</string>
@@ -297,7 +302,6 @@
 
     <string name="high_speed_burst">High-speed burst</string>
     <string name="pre_capture">Pre-capture</string>
-    <string name="pre_saved">Saved %1$d photos from before the press</string>
 
     <string name="photo_saved">Photo saved</string>
     <string name="camera_paused_other_app">Camera paused: another app is using the camera</string>
@@ -328,4 +332,22 @@
     <string name="caption_config">Configuration</string>
     <string name="caption_changed">changed</string>
     <string name="caption_zoom">zoom</string>
+
+    <!-- Counts (one/other); Czech has one/few/many/other in values-cs/strings.xml. -->
+    <plurals name="stack_combining_n">
+        <item quantity="one">Combining %1$d frame…</item>
+        <item quantity="other">Combining %1$d frames…</item>
+    </plurals>
+    <plurals name="timelapse_making">
+        <item quantity="one">Making timelapse from %1$d photo…</item>
+        <item quantity="other">Making timelapse from %1$d photos…</item>
+    </plurals>
+    <plurals name="trails_saved">
+        <item quantity="one">Star trails saved from %1$d photo</item>
+        <item quantity="other">Star trails saved from %1$d photos</item>
+    </plurals>
+    <plurals name="pre_saved">
+        <item quantity="one">Saved %1$d photo from before the press</item>
+        <item quantity="other">Saved %1$d photos from before the press</item>
+    </plurals>
 </resources>

@@ -3,16 +3,22 @@
 //              ReviewPhotoView.swift, branch release/build6), fitting a 320 dp wide phone in Czech:
 //              - ReviewRoot: the entry point. A grid of thumbnails from Recent (as the iPhone: photos taken in the
 //                last 24 hours; asks once for photo access, without it only the app's own), the justScope album
-//                (Pictures/justScope) or All photos. Tap a photo to open it; "Compare" picks two; rejected photos are marked and
+//                (Pictures/justScope) or All photos. Tap a photo to open it; rejected photos are marked and
 //                "Delete rejected (n)" deletes them together (the system asks to confirm). Done closes it.
+//                Long-press a photo to choose several (Design/Review-Select-And-Filter.md): Select all / none / Done,
+//                and Delete (one system confirmation for all), Flag, Reject, Share, Compare (2 to 4) for the chosen.
+//                ⋯ → "Search and filter…" opens the slide-out panel (ReviewFilterPanel.kt); while a filter is on, one
+//                line "Filtered: X of Y ✕" above the grid. Nothing else is added to the grid's screen.
 //              - The photo view: whole or 100 % (one photo pixel per screen pixel, scrollable, opening on the
 //                centre, decoded region by region so any photo size fits in memory), previous/next by swipe or
 //                buttons, Flag (the gallery's Favourite), Reject (kept by the app), Info (setup record, location
 //                and direction, with a small OpenStreetMap map, ReviewMap.kt), Delete, Edit, Share, Open in Gallery, Compare with next, Revert to Original.
-//              - Compare: two photos side by side (stacked on a tall screen), each fitted or at 100 %.
+//              - Compare: two to four photos side by side (stacked on a tall screen, four as 2 by 2), each fitted or at 100 %.
 //              Every step logs a "review.*" line (DiagnosticsLog); failures are shown with their log reference.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb review worker, android-review)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Claude Opus 5.5 (iphonescope lead-f11abb, android-review-filter): choose several
+//               (long-press), search and filter (⋯ menu), Compare 2 to 4 from the selection
 
 package com.searchingfool.justscope
 
@@ -31,6 +37,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,8 +69,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
@@ -123,7 +133,8 @@ internal val ReviewRed = Color(0xFFFF453A)
 private sealed class ReviewRoute {
     object Grid : ReviewRoute()
     data class Photo(val index: Int) : ReviewRoute()
-    data class Compare(val a: Long, val b: Long) : ReviewRoute()
+    /** Two to four photos side by side. */
+    data class Compare(val ids: List<Long>) : ReviewRoute()
     data class Edit(val photo: ReviewPhoto) : ReviewRoute()
 }
 
@@ -169,10 +180,50 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
     var reload by remember { mutableIntStateOf(0) }
     var rejectVersion by remember { mutableIntStateOf(0) }
     var route by remember { mutableStateOf<ReviewRoute>(ReviewRoute.Grid) }
-    var comparing by remember { mutableStateOf(ComparePick()) }
-    var compareMode by remember { mutableStateOf(false) }
     var pendingStart by remember { mutableStateOf(startUri) }
     val arrivals by ReviewSession.arrivals.collectAsState()
+    // Choosing several, search and filter (Design/Review-Select-And-Filter.md).
+    var selection by remember { mutableStateOf(ReviewSelection()) }
+    var filter by remember { mutableStateOf(ReviewFilterStore.load(context)) }
+    var panelOpen by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var editedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var here by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val index by ReviewIndex.entries.collectAsState()
+    val indexProgress by ReviewIndex.progress.collectAsState()
+    val rawKeys = remember(photos) {
+        photos.filter { ReviewNames.isRaw(it.name, it.mime) }.mapTo(HashSet()) { ReviewNames.pairKey(it.relativePath, it.name) }
+    }
+    val subjects = remember(photos, index, editedIds, rawKeys, rejectVersion) {
+        photos.map { p ->
+            FilterSubject(p, index[p.id], lib.rejects.isRejected(p.id), p.id in editedIds,
+                !ReviewNames.isRaw(p.name, p.mime) && ReviewNames.pairKey(p.relativePath, p.name) in rawKeys)
+        }
+    }
+    val shown = remember(subjects, filter, here) {
+        filter.apply(subjects, FilterContext(System.currentTimeMillis(), here = here)).map { it.photo }
+    }
+    val options = remember(subjects) { FilterOptions.from(subjects) }
+
+    fun setFilter(f: ReviewFilter) {
+        filter = f
+        ReviewFilterStore.save(context, f)
+    }
+
+    // The index is read only while it is needed: the panel is open or a filter is on.
+    LaunchedEffect(photos, panelOpen || filter.isActive) {
+        if (photos.isNotEmpty() && (panelOpen || filter.isActive)) ReviewIndex.update(context, lib, photos)
+    }
+    LaunchedEffect(photos) {
+        editedIds = withContext(Dispatchers.IO) { runCatching { lib.originals.keptIds() }.getOrDefault(emptySet()) }
+        selection = selection.prune(photos.map { it.id })
+    }
+    LaunchedEffect(panelOpen, filter.nearKm) {
+        if (panelOpen || filter.nearKm != null) here = withContext(Dispatchers.IO) { ReviewHere.lastKnown(context) }
+    }
+    LaunchedEffect(message) {
+        if (message != null) { kotlinx.coroutines.delay(5_000); message = null }
+    }
 
     val askAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val before = access
@@ -232,8 +283,17 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
         onClose()
     }
 
-    /** Deletes [list] through the system's confirmation; [after] runs when they were deleted. */
-    fun delete(list: List<ReviewPhoto>, after: () -> Unit = {}) {
+    /**
+     * Moves the justScope photos of [chosen] to the trash through one system confirmation (others are left alone and
+     * counted in the message); [after] runs when some were moved. Then checks which are really gone, so a partial
+     * result is reported with its count and log reference.
+     */
+    fun delete(chosen: List<ReviewPhoto>, after: () -> Unit = {}) {
+        val (list, others) = ReviewRules.deletable(chosen)
+        if (others > 0) {
+            DiagnosticsLog.info("review.delete_skipped", mapOf("photos" to chosen.size, "not_justscope" to others))
+            message = context.getString(R.string.review_delete_only_own, others)
+        }
         if (list.isEmpty()) return
         val sender = try { lib.deleteRequest(list) } catch (e: Exception) {
             problem = context.getString(R.string.review_delete_failed,
@@ -241,16 +301,85 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
             return
         }
         launchSender(sender) { ok ->
-            if (ok) {
-                lib.deleted(list)
-                val gone = list.map { it.id }.toSet()
+            if (!ok) DiagnosticsLog.info("review.delete_cancelled", mapOf("photos" to list.size))
+            else scope.launch {
+                val left = withContext(Dispatchers.IO) { runCatching { lib.stillThere(list.map { it.id }) }.getOrDefault(emptySet()) }
+                val goneList = list.filter { it.id !in left }
+                lib.deleted(goneList)
+                ReviewIndex.remove(context, goneList.map { it.id })
+                val gone = goneList.map { it.id }.toSet()
                 photos = photos.filter { it.id !in gone }
+                selection = selection.prune(photos.map { it.id })
                 rejectVersion++
-                after()
-            } else {
-                DiagnosticsLog.info("review.delete_cancelled", mapOf("photos" to list.size))
+                DiagnosticsLog.info("review.delete_confirmed", mapOf("photos" to list.size, "moved" to goneList.size, "left" to left.size))
+                message = if (left.isEmpty()) context.getString(R.string.review_deleted_count, goneList.size)
+                else context.getString(R.string.review_delete_partial, goneList.size, left.size,
+                    DiagnosticsLog.error("review.delete_partial", mapOf("code" to "REVIEW_DELETE_PARTIAL", "photos" to list.size, "left" to left.size)))
+                if (goneList.isNotEmpty()) after()
             }
         }
+    }
+
+    fun endSelection(why: String) {
+        if (!selection.active) return
+        DiagnosticsLog.info("review.select_mode", mapOf("on" to false, "selected" to selection.count, "why" to why))
+        selection = selection.end()
+    }
+
+    fun chosen() = photos.filter { it.id in selection.ids }
+
+    fun logAction(action: String, n: Int) = DiagnosticsLog.info("review.selection_action", mapOf("action" to action, "photos" to n,
+        "hidden_by_filter" to selection.hiddenCount(shown.map { it.id })))
+
+    fun flagChosen() {
+        val list = chosen(); if (list.isEmpty()) return
+        val want = ReviewSelection.markAll(list.map { it.favorite })
+        logAction(if (want) "flag" else "unflag", list.size)
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { lib.setFlaggedMany(list, want) } }
+            r.onSuccess { sender ->
+                if (sender == null) reload++ else launchSender(sender) { ok ->
+                    DiagnosticsLog.info("review.flag_many", mapOf("photos" to list.size, "flagged" to want, "how" to "system request", "allowed" to ok))
+                    if (ok) reload++
+                }
+            }.onFailure { e ->
+                problem = context.getString(R.string.review_flag_failed,
+                    DiagnosticsLog.error("review.flag_failed", mapOf("code" to "REVIEW_FLAG_FAILED", "photos" to list.size), e))
+            }
+        }
+    }
+
+    fun rejectChosen() {
+        val list = chosen(); if (list.isEmpty()) return
+        val want = ReviewSelection.markAll(list.map { lib.rejects.isRejected(it.id) })
+        logAction(if (want) "reject" else "keep", list.size)
+        lib.setRejectedMany(list, want)
+        rejectVersion++
+    }
+
+    fun shareChosen() {
+        val list = chosen(); if (list.isEmpty()) return
+        logAction("share", list.size)
+        val uris = ArrayList(list.map { Uri.parse(it.uri) })
+        val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        send.setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        try {
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            // No app to share with, or too many photos for one hand-over.
+            problem = context.getString(R.string.review_open_failed,
+                DiagnosticsLog.error("review.share_failed", mapOf("code" to "REVIEW_SHARE_FAILED", "photos" to list.size), e))
+        }
+    }
+
+    fun compareChosen() {
+        if (!selection.canCompare) { message = context.getString(R.string.review_compare_two_to_four); return }
+        val inGrid = shown.map { it.id }.filter { it in selection.ids }
+        val ids = inGrid + selection.ids.filter { it !in inGrid }
+        logAction("compare", ids.size)
+        route = ReviewRoute.Compare(ids)
     }
 
     /** Reads [p] from the gallery again; [again] also once more after the gallery's rescan of a rewritten file. */
@@ -281,10 +410,21 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
         }
     }
 
+    fun closePanel() {
+        if (!panelOpen) return
+        panelOpen = false
+        DiagnosticsLog.info("review.filter", mapOf("active" to filter.activeCount, "sections" to filter.logSummary(),
+            "shown" to shown.size, "of" to photos.size, "indexed" to photos.count { it.id in index }))
+    }
+
     BackHandler {
         when (val r = route) {
-            ReviewRoute.Grid -> if (compareMode) { compareMode = false; comparing = ComparePick() } else close()
-            is ReviewRoute.Edit -> route = ReviewRoute.Photo(photos.indexOfFirst { it.id == r.photo.id }.coerceAtLeast(0))
+            ReviewRoute.Grid -> when {
+                panelOpen -> closePanel()
+                selection.active -> endSelection("back")
+                else -> close()
+            }
+            is ReviewRoute.Edit -> route = ReviewRoute.Photo(shown.indexOfFirst { it.id == r.photo.id }.coerceAtLeast(0))
             else -> route = ReviewRoute.Grid
         }
     }
@@ -293,22 +433,36 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
         when (val r = route) {
             ReviewRoute.Grid -> BrowserScreen(
                 lib = lib, source = source, onSource = {
+                    endSelection("source")
                     source = it; photos = emptyList(); loaded = false
                     DiagnosticsLog.info("review.source", mapOf("source" to it.logName))
                 },
-                photos = photos, loaded = loaded, access = access, problem = problem, rejectVersion = rejectVersion,
-                compareMode = compareMode, picked = comparing.picked,
+                photos = shown, total = photos.size, filterActive = filter.isActive, loaded = loaded, access = access, problem = problem,
+                rejectVersion = rejectVersion, selection = selection,
                 onClose = ::close,
-                onCompareMode = { on -> compareMode = on; comparing = ComparePick() },
                 onTap = { i, p ->
-                    if (!compareMode) route = ReviewRoute.Photo(i) else {
-                        val (next, pair) = comparing.tap(p.id)
-                        comparing = next
-                        if (pair != null) {
-                            DiagnosticsLog.info("review.compare", mapOf("a" to ReviewRules.ref(pair.first), "b" to ReviewRules.ref(pair.second)))
-                            compareMode = false
-                            route = ReviewRoute.Compare(pair.first, pair.second)
-                        }
+                    if (!selection.active) route = ReviewRoute.Photo(i) else selection = selection.toggle(p.id)
+                },
+                onLongPress = { p ->
+                    if (!selection.active) {
+                        selection = selection.start(p.id)
+                        DiagnosticsLog.info("review.select_mode", mapOf("on" to true, "how" to "long-press"))
+                    } else selection = selection.toggle(p.id)
+                },
+                onSelectAll = { selection = selection.selectAll(shown.map { it.id }); DiagnosticsLog.info("review.select_all", mapOf("selected" to selection.count)) },
+                onSelectNone = { selection = selection.selectNone(); DiagnosticsLog.info("review.select_none", emptyMap()) },
+                onSelectDone = { endSelection("done") },
+                onDeleteChosen = { logAction("delete", selection.count); delete(chosen()) { endSelection("deleted") } },
+                onFlagChosen = ::flagChosen, onRejectChosen = ::rejectChosen, onShareChosen = ::shareChosen, onCompareChosen = ::compareChosen,
+                onOpenFilter = { panelOpen = true; DiagnosticsLog.info("review.filter_open", mapOf("active" to filter.activeCount)) },
+                onClearFilter = {
+                    DiagnosticsLog.info("review.filter_cleared", mapOf("active_before" to filter.activeCount, "how" to "line"))
+                    setFilter(filter.cleared())
+                },
+                onRebuildIndex = {
+                    scope.launch {
+                        ReviewIndex.clear(context)
+                        if (panelOpen || filter.isActive) ReviewIndex.update(context, lib, photos)
                     }
                 },
                 onDeleteRejected = { delete(lib.rejects.rejectedAmong(photos)) },
@@ -322,28 +476,40 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
                 },
             )
             is ReviewRoute.Photo -> PhotoScreen(
-                lib = lib, photos = photos, start = r.index, rejectVersion = rejectVersion, launchSender = launchSender,
+                lib = lib, photos = shown, start = r.index, rejectVersion = rejectVersion, launchSender = launchSender,
                 onBack = { route = ReviewRoute.Grid },
                 onFlag = ::flag,
                 onReject = { p -> lib.setRejected(p, !lib.rejects.isRejected(p.id)); rejectVersion++ },
                 onDelete = { p, index ->
+                    val before = shown.size
                     delete(listOf(p)) {
-                        val next = ReviewRules.indexAfterDelete(index, photos.size)
+                        val next = ReviewRules.indexAfterDelete(index, before - 1)
                         route = if (next == null) ReviewRoute.Grid else ReviewRoute.Photo(next)
                     }
                 },
                 onEdit = { p -> route = ReviewRoute.Edit(p) },
                 onCompare = { a, b ->
                     DiagnosticsLog.info("review.compare", mapOf("a" to ReviewRules.ref(a), "b" to ReviewRules.ref(b), "with" to "next"))
-                    route = ReviewRoute.Compare(a, b)
+                    route = ReviewRoute.Compare(listOf(a, b))
                 },
                 onChanged = { p -> refresh(p, again = true) },
             )
-            is ReviewRoute.Compare -> CompareScreen(lib, photos.filter { it.id == r.a } + photos.filter { it.id == r.b }) { route = ReviewRoute.Grid }
+            is ReviewRoute.Compare -> CompareScreen(lib, r.ids.mapNotNull { id -> photos.firstOrNull { it.id == id } }) { route = ReviewRoute.Grid }
             is ReviewRoute.Edit -> ReviewEditScreen(lib, r.photo, launchSender) { saved ->
                 if (saved) refresh(r.photo, again = true)
-                route = ReviewRoute.Photo(photos.indexOfFirst { it.id == r.photo.id }.coerceAtLeast(0))
+                route = ReviewRoute.Photo(shown.indexOfFirst { it.id == r.photo.id }.coerceAtLeast(0))
             }
+        }
+        if (route == ReviewRoute.Grid) {
+            ReviewFilterPanel(visible = panelOpen, filter = filter, onFilter = ::setFilter, options = options, shown = shown.size,
+                total = photos.size, progress = indexProgress, hereKnown = here != null, onClose = ::closePanel)
+        }
+        // A result ("Moved to the trash: 3"), shown for a few seconds below the top bar on any screen.
+        message?.let {
+            Text(it, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 52.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(Color(0xE6303033)).clickable { message = null }
+                    .padding(horizontal = 12.dp, vertical = 8.dp).testTag("review-message"))
         }
     }
 }
@@ -403,31 +569,47 @@ private fun ReviewMessage(title: String, text: String?, tag: String, buttons: @C
 
 @Composable
 private fun BrowserScreen(
-    lib: ReviewLibrary, source: ReviewSource, onSource: (ReviewSource) -> Unit, photos: List<ReviewPhoto>, loaded: Boolean,
-    access: ReviewAccess, problem: String?, rejectVersion: Int, compareMode: Boolean, picked: List<Long>,
-    onClose: () -> Unit, onCompareMode: (Boolean) -> Unit, onTap: (Int, ReviewPhoto) -> Unit, onDeleteRejected: () -> Unit,
-    onReload: () -> Unit, onAllowAccess: () -> Unit, onOpenSettings: () -> Unit,
+    lib: ReviewLibrary, source: ReviewSource, onSource: (ReviewSource) -> Unit,
+    /** The photos shown (after the filter, in its order); [total]: all of the source. */
+    photos: List<ReviewPhoto>, total: Int, filterActive: Boolean, loaded: Boolean,
+    access: ReviewAccess, problem: String?, rejectVersion: Int, selection: ReviewSelection,
+    onClose: () -> Unit, onTap: (Int, ReviewPhoto) -> Unit, onLongPress: (ReviewPhoto) -> Unit,
+    onSelectAll: () -> Unit, onSelectNone: () -> Unit, onSelectDone: () -> Unit,
+    onDeleteChosen: () -> Unit, onFlagChosen: () -> Unit, onRejectChosen: () -> Unit, onShareChosen: () -> Unit, onCompareChosen: () -> Unit,
+    onOpenFilter: () -> Unit, onClearFilter: () -> Unit, onRebuildIndex: () -> Unit,
+    onDeleteRejected: () -> Unit, onReload: () -> Unit, onAllowAccess: () -> Unit, onOpenSettings: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     @Suppress("UNUSED_EXPRESSION") rejectVersion   // read so a reject change redraws the marks
     val rejected = lib.rejects.rejectedAmong(photos)
     Column(Modifier.fillMaxSize()) {
-        ReviewTopBar(stringResource(R.string.review_title), left = {
+        if (selection.active) {
+            // Select mode (long-press started it): Select all / Select none / Done; no title, so it fits 320 dp in Czech.
+            ReviewTopBar("", left = {
+                BarTextButton(stringResource(R.string.review_select_all), "review-select-all", maxWidth = 104.dp, onClick = onSelectAll)
+            }, right = {
+                BarTextButton(stringResource(R.string.review_select_none), "review-select-none", enabled = selection.count > 0, maxWidth = 112.dp,
+                    onClick = onSelectNone)
+                BarTextButton(stringResource(R.string.done), "review-select-done", maxWidth = 88.dp, onClick = onSelectDone)
+            })
+        } else ReviewTopBar(stringResource(R.string.review_title), left = {
             BarTextButton(stringResource(R.string.done), "review-close", onClick = onClose)
         }, right = {
-            if (compareMode) BarTextButton(stringResource(R.string.cancel), "review-compare-cancel") { onCompareMode(false) }
-            else BarTextButton(stringResource(R.string.review_compare), "review-compare", enabled = photos.size >= 2) { onCompareMode(true) }
             Box {
                 BarIconButton(Icons.Default.MoreVert, stringResource(R.string.review_more), "review-more") { menu = true }
                 // A popup is its own window: the test names must be switched on again inside it.
                 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
                     modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.review_search_filter)) }, modifier = Modifier.testTag("review-search-filter"),
+                        onClick = { menu = false; onOpenFilter() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_delete_rejected, rejected.size)) },
                         enabled = rejected.isNotEmpty(), modifier = Modifier.testTag("review-delete-rejected"),
                         onClick = { menu = false; onDeleteRejected() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.review_reload)) }, modifier = Modifier.testTag("review-reload"),
                         onClick = { menu = false; onReload() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.review_rebuild_index)) }, modifier = Modifier.testTag("review-rebuild-index"),
+                        onClick = { menu = false; onRebuildIndex() })
                 }
             }
         })
@@ -460,6 +642,17 @@ private fun BrowserScreen(
                 BarTextButton(stringResource(R.string.review_allow_access), "review-recent-allow", onClick = onAllowAccess)
             }
         }
+        // While a filter is on: one slim line "Filtered: X of Y ✕" (tap: the panel; ✕: clear all). Nothing otherwise.
+        if (filterActive && loaded) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(onClick = onOpenFilter).padding(start = 12.dp).testTag("review-filtered"),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.review_filtered, photos.size, total), color = ReviewAccent, fontSize = 13.sp,
+                    modifier = Modifier.weight(1f).testTag("review-filtered-text"))
+                Box(Modifier.size(40.dp).clickable(onClick = onClearFilter).testTag("review-filtered-clear"), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.review_clear_filter), tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
         if (problem != null) {
             Text(problem, color = ReviewRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
                 .testTag("review-problem"))
@@ -472,6 +665,7 @@ private fun BrowserScreen(
                         BarTextButton(stringResource(R.string.review_open_settings), "review-open-settings", onClick = onOpenSettings)
                     }
                 !loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                photos.isEmpty() && filterActive && total > 0 -> ReviewMessage(stringResource(R.string.review_no_photos), null, "review-empty-filtered")
                 photos.isEmpty() && problem == null -> ReviewMessage(stringResource(R.string.review_no_photos), stringResource(when (source) {
                     ReviewSource.RECENT -> R.string.review_empty_recent
                     ReviewSource.ALBUM -> R.string.review_empty_album
@@ -480,40 +674,65 @@ private fun BrowserScreen(
                 else -> LazyVerticalGrid(GridCells.Adaptive(92.dp), Modifier.fillMaxSize().padding(3.dp).testTag("review-grid"),
                     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     itemsIndexed(photos, key = { _, p -> p.id }) { i, p ->
-                        Thumbnail(lib, p, i, rejected = lib.rejects.isRejected(p.id), picked = p.id in picked) { onTap(i, p) }
+                        Thumbnail(lib, p, i, rejected = lib.rejects.isRejected(p.id), selecting = selection.active, selected = p.id in selection.ids,
+                            onClick = { onTap(i, p) }, onLongClick = { onLongPress(p) })
                     }
                 }
             }
         }
-        if (compareMode) {
-            Text(stringResource(if (picked.size == 1) R.string.review_pick_one_more else R.string.review_pick_two), color = Color.White,
-                fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().background(ReviewBar).padding(10.dp).testTag("review-compare-hint"))
+        if (selection.active) {
+            // "N selected" (and how many the filter hides), then Delete, Flag, Reject, Share, Compare (2 to 4).
+            val hidden = selection.hiddenCount(photos.map { it.id })
+            Column(Modifier.fillMaxWidth().background(ReviewBar).testTag("review-select-bar")) {
+                Text(if (hidden > 0) stringResource(R.string.review_selected_hidden, selection.count, hidden)
+                    else stringResource(R.string.review_selected, selection.count),
+                    color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("review-selected-count"))
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    val any = selection.count > 0
+                    ActionSlot(Icons.Filled.Delete, stringResource(R.string.review_delete), "review-sel-delete", enabled = any, onClick = onDeleteChosen)
+                    ActionSlot(Icons.Outlined.Star, stringResource(R.string.review_flag), "review-sel-flag", enabled = any, onClick = onFlagChosen)
+                    ActionSlot(Icons.Filled.Close, stringResource(R.string.review_reject), "review-sel-reject", enabled = any, onClick = onRejectChosen)
+                    ActionSlot(Icons.Filled.Share, stringResource(R.string.share), "review-sel-share", enabled = any, onClick = onShareChosen)
+                    ActionSlot(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.review_compare), "review-sel-compare",
+                        enabled = selection.canCompare, onClick = onCompareChosen)
+                }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: Boolean, picked: Boolean, onClick: () -> Unit) {
+private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: Boolean, selecting: Boolean, selected: Boolean,
+                      onClick: () -> Unit, onLongClick: () -> Unit) {
     var bmp by remember(p.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(p.id) { bmp = withContext(Dispatchers.IO) { lib.thumbnail(p, 256) } }
     val states = listOfNotNull(
         stringResource(R.string.review_cell, index + 1),
         if (p.favorite) stringResource(R.string.review_state_flagged) else null,
         if (rejected) stringResource(R.string.review_state_rejected) else null,
-        if (picked) stringResource(R.string.review_state_picked) else null,
+        if (selected) stringResource(R.string.review_state_selected) else null,
     ).joinToString(", ")
-    Box(Modifier.aspectRatio(1f).background(Color(0x26FFFFFF)).clickable(onClick = onClick)
+    Box(Modifier.aspectRatio(1f).background(Color(0x26FFFFFF)).combinedClickable(onClick = onClick, onLongClick = onLongClick)
         .semantics { contentDescription = states }.testTag("review-cell-$index")) {
         bmp?.let {
             Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (rejected) 0.55f else 1f))
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(3.dp)) {
+        // In select mode the tick sits top-right, so the flag and reject marks move to the bottom.
+        Row(Modifier.align(if (selecting) Alignment.BottomEnd else Alignment.TopEnd).padding(3.dp)) {
             if (p.favorite) Icon(Icons.Filled.Star, null, tint = ReviewAccent, modifier = Modifier.size(16.dp))
             if (rejected) Icon(Icons.Filled.Close, null, tint = Color.White,
                 modifier = Modifier.size(16.dp).clip(RoundedCornerShape(8.dp)).background(ReviewRed))
         }
-        if (picked) Box(Modifier.fillMaxSize().border(4.dp, ReviewAccent))
+        if (selected) {
+            Box(Modifier.fillMaxSize().background(Color(0x66000000)).border(3.dp, ReviewAccent))
+            Icon(Icons.Filled.CheckCircle, null, tint = ReviewAccent,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.Black)
+                    .testTag("review-cell-tick-$index"))
+        } else if (selecting) {
+            Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).border(2.dp, Color.White, RoundedCornerShape(10.dp)))
+        }
     }
 }
 
@@ -539,6 +758,7 @@ private fun PhotoScreen(
     val photo = photos[index]
     var fullSize by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var holdDetails by remember { mutableStateOf(false) }   // press and hold: setup details while held
     var menu by remember { mutableStateOf(false) }
     var confirmRevert by remember { mutableStateOf(false) }
     var reloadToken by remember { mutableIntStateOf(0) }
@@ -602,8 +822,16 @@ private fun PhotoScreen(
             Text(problem!!, color = ReviewRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
                 .testTag("review-photo-problem"))
         }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !fullSize, key = { photos[it].id }) { page ->
-            ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
+        // Press and hold the photo (this view only; in the grid a hold selects): how it was taken, while held
+        // (ReviewHoldOverlay.kt). TalkBack's action opens Info.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            HorizontalPager(pager, Modifier.fillMaxSize().pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
+                onRelease = { holdDetails = false }, accessibilityAction = { showInfo = true }) { logReviewHold(photo); holdDetails = true },
+                userScrollEnabled = !fullSize, key = { photos[it].id }) { page ->
+                ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
+            }
+            if (holdDetails) ReviewSetupOverlay(lib, photo, Modifier.align(Alignment.Center))
+            HoldHintChip(setOf(Hold.REVIEW_PHOTO), "review", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
         // Previous, Flag, Reject, Info, Delete, Next: six equal slots (labels shrink to fit 320 dp in Czech).
         Row(Modifier.fillMaxWidth().background(ReviewBar).padding(vertical = 4.dp)) {
@@ -778,15 +1006,21 @@ private fun CompareScreen(lib: ReviewLibrary, pair: List<ReviewPhoto>, onBack: (
         })
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth >= maxHeight
+            val layout = when { pair.size == 4 -> "2 by 2"; wide -> "side by side"; else -> "stacked" }
             LaunchedEffect(Unit) {
-                if (pair.size == 2) DiagnosticsLog.info("review.compare_shown", mapOf("photos" to 2, "layout" to if (wide) "side by side" else "stacked",
+                if (pair.size in 2..4) DiagnosticsLog.info("review.compare_shown", mapOf("photos" to pair.size, "layout" to layout,
                     "a" to ReviewRules.ref(pair[0].id), "b" to ReviewRules.ref(pair[1].id)))
                 else DiagnosticsLog.error("review.compare_shown", mapOf("code" to "REVIEW_COMPARE_MISSING", "photos" to pair.size))
             }
-            if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                pair.forEachIndexed { i, p -> ReviewImage(lib, p, fullSize, modifier = Modifier.weight(1f).fillMaxSize().testTag("review-compare-$i")) }
+            @Composable fun cell(i: Int, m: Modifier) = ReviewImage(lib, pair[i], fullSize, modifier = m.fillMaxSize().testTag("review-compare-$i"))
+            if (pair.size == 4) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (row in 0..1) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    cell(row * 2, Modifier.weight(1f)); cell(row * 2 + 1, Modifier.weight(1f))
+                }
+            } else if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                pair.indices.forEach { i -> cell(i, Modifier.weight(1f)) }
             } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                pair.forEachIndexed { i, p -> ReviewImage(lib, p, fullSize, modifier = Modifier.weight(1f).fillMaxSize().testTag("review-compare-$i")) }
+                pair.indices.forEach { i -> cell(i, Modifier.weight(1f)) }
             }
         }
     }

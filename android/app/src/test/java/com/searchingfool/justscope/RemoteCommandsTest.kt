@@ -238,4 +238,53 @@ class RemoteCommandsTest {
     @Test fun clicksOutsideAreClamped() {
         near(1f to 0f, RemoteGeometry.toPicture(1.5f, -0.2f, FrameRegion.FULL))
     }
+
+    // ---- press and hold from the page (Design/Press-And-Hold.md; right-click or a touch hold) ----
+
+    @Test fun pictureHoldIsATapThatLocks() {
+        assertEquals(RemoteCommand.Tap(0.3f, 0.6f, FrameRegion.FULL, lock = true),
+            RemoteCommand.parse("""{"cmd":"tap","x":0.3,"y":0.6,"lock":true}"""))
+        // A plain click stays a plain tap.
+        assertEquals(RemoteCommand.Tap(0.3f, 0.6f, FrameRegion.FULL, lock = false), RemoteCommand.parse("""{"cmd":"tap","x":0.3,"y":0.6}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"tap","x":0.3,"y":0.6,"lock":"yes"}"""))
+    }
+
+    @Test fun tabAndSliderResets() {
+        assertEquals(RemoteCommand.ResetTabCmd(ResetTab.EXPOSURE), RemoteCommand.parse("""{"cmd":"resetTab","value":"EXPOSURE"}"""))
+        assertEquals(RemoteCommand.ResetTabCmd(ResetTab.COLOUR), RemoteCommand.parse("""{"cmd":"resetTab","value":"COLOUR"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"resetTab","value":"ZOOM"}"""))   // Zoom and Shoot have no hold
+        assertEquals("BAD_VALUE", refused("""{"cmd":"resetTab"}"""))
+        assertEquals(RemoteCommand.ResetControlCmd(ResetControl.EV), RemoteCommand.parse("""{"cmd":"resetControl","value":"ev"}"""))
+        assertEquals(RemoteCommand.ResetControlCmd(ResetControl.HIGHLIGHTS), RemoteCommand.parse("""{"cmd":"resetControl","value":"highlights"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"resetControl","value":"zoom"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"resetControl","value":3}"""))
+        assertEquals("resetTab", RemoteCommand.ResetTabCmd(ResetTab.FOCUS).logName())
+        assertEquals("resetControl", RemoteCommand.ResetControlCmd(ResetControl.EV).logName())
+    }
+
+    @Test fun lastPhotoActionsNameThePhoto() {
+        assertEquals(RemoteCommand.LastPhoto(LastPhotoAction.DELETE, 2), RemoteCommand.parse("""{"cmd":"lastPhoto","action":"DELETE","photo":2}"""))
+        assertEquals(RemoteCommand.LastPhoto(LastPhotoAction.FLAG, 1), RemoteCommand.parse("""{"cmd":"lastPhoto","action":"FLAG","photo":1}"""))
+        assertEquals(RemoteCommand.LastPhoto(LastPhotoAction.REJECT, 7), RemoteCommand.parse("""{"cmd":"lastPhoto","action":"REJECT","photo":7}"""))
+        // Share is the page's download; the photo number is required (the remote's safety rule: only the last photo).
+        assertEquals("BAD_VALUE", refused("""{"cmd":"lastPhoto","action":"SHARE","photo":1}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"lastPhoto","action":"DELETE"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"lastPhoto","action":"DELETE","photo":0}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"lastPhoto","action":"DELETE","photo":1.5}"""))
+    }
+
+    @Test fun pinAndShortcutHolds() {
+        val p = RemoteCommand.parse("""{"cmd":"pin","name":"Moon 60x"}""")
+        assertEquals(RemoteCommand.Pin("Moon 60x"), p)
+        assertEquals("Pin(…)", p.toString())   // user text is never logged
+        assertEquals("BAD_VALUE", refused("""{"cmd":"pin","name":""}"""))
+        assertEquals(RemoteCommand.HoldShortcut(Hold.ZOOM_1X), RemoteCommand.parse("""{"cmd":"hold","value":"zoom_1x"}"""))
+        assertEquals(RemoteCommand.HoldShortcut(Hold.MORE), RemoteCommand.parse("""{"cmd":"hold","value":"more"}"""))
+        assertEquals(RemoteCommand.HoldShortcut(Hold.SETTINGS), RemoteCommand.parse("""{"cmd":"hold","value":"settings"}"""))
+        // Holds with their own commands (and unknown names) are refused here.
+        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"picture"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"thumbnail"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"shutter"}"""))   // never on the shutter
+        assertEquals("hold", RemoteCommand.HoldShortcut(Hold.MORE).logName())
+    }
 }

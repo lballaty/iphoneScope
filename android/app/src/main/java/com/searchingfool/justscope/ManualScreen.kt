@@ -67,8 +67,10 @@ object Manual {
     const val WARNINGS = "ref-upozorneni"
     const val DIAGNOSTICS = "p-problem"
     const val REMOTE = "p-pocitac"
+    /** Press and hold: the shortcuts (Design/Press-And-Hold.md), linked from the tab references. */
+    const val HOLD = "podrzeni"
     val ALL = listOf(FIRST_PHOTO, FOCUS, EXPOSURE, COLOUR, ZOOM, SHOOT, REPEAT, TRIGGER, LUCKY, STARS, SCOPE_FOCUS,
-        SETUPS, LOCATION, REVIEW, WARNINGS, DIAGNOSTICS, REMOTE)
+        SETUPS, LOCATION, REVIEW, WARNINGS, DIAGNOSTICS, REMOTE, HOLD)
 }
 
 @SuppressLint("SetJavaScriptEnabled")

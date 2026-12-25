@@ -11,6 +11,7 @@
 //                GET  /api/frame     newest live JPEG after ?after=N         (paired only)
 //                GET  /api/photo     the last photo taken while the remote is on (?size=thumb|full, &download=1)
 //                POST /api/logout    the browser disconnects itself
+//                /api/photos…        the Photos view: the phone's justScope photos (RemotePhotos.kt, paired only)
 //              Nothing else is served. The server runs only while the switch is on, the camera screen is shown and
 //              the app is in the foreground, and stops by itself after 10 minutes without a connected browser.
 //              Every start, stop (with the reason), pairing, refusal and command is logged; codes and tokens never.
@@ -106,6 +107,8 @@ class RemoteControl(private val context: Context, private val controller: Camera
 
     private val bridge = RemoteBridge(controller, frames) { _seenFrameOn.value }
     private val pairing = RemotePairing({ SystemClock.elapsedRealtime() }, SecureRandom())
+    /** The Photos view's endpoints (RemotePhotos.kt). */
+    private val photos by lazy { RemotePhotos(context) }
     private val allowLoopback = BuildConfig.DEBUG
 
     @Volatile private var server: RemoteServer? = null
@@ -312,6 +315,8 @@ class RemoteControl(private val context: Context, private val controller: Camera
             "/api/cmd" -> only("POST") { authed(req) { s -> command(req, s) } }
             "/api/frame" -> only("GET") { authed(req) { frame(req) } }
             "/api/photo" -> only("GET") { authed(req) { photo(req) } }
+            // The Photos view (RemotePhotos.kt, operator 2026-12-25): the phone's justScope photos, paired session only.
+            "/api/photos", "/api/photos/thumb", "/api/photos/file", "/api/photos/delete", "/api/photos/mark" -> photosAuthed(req, from)
             "/api/logout" -> only("POST") { authed(req) { s ->
                 pairing.revoke(); frames.stop()
                 DiagnosticsLog.info("remote.disconnect", mapOf("by" to "browser", "client" to s.name))
@@ -325,6 +330,17 @@ class RemoteControl(private val context: Context, private val controller: Camera
         val token = RemoteHttp.parseCookies(req.header("cookie"))[COOKIE]
         val s = pairing.check(token) ?: return HttpResponse.json(401, """{"error":"PAIR"}""")
         return f(s)
+    }
+
+    /** Photos endpoints: the same session check as the controls, and every refusal logged with its reason. */
+    private fun photosAuthed(req: HttpRequest, from: InetAddress): HttpResponse {
+        val (s, why) = RemotePhotoGate.check(pairing, RemoteHttp.parseCookies(req.header("cookie"))[COOKIE])
+        if (s == null) {
+            DiagnosticsLog.warn("remote.photos_refused", mapOf("code" to "REMOTE_NOT_PAIRED", "reason" to why, "path" to req.path,
+                "ip" to from.hostAddress, "client" to RemoteAccess.browserName(req.header("user-agent"))))
+            return HttpResponse.json(401, """{"error":"PAIR"}""")
+        }
+        return photos.handle(req, s)
     }
 
     private fun pair(req: HttpRequest, from: InetAddress): HttpResponse {
