@@ -47,6 +47,8 @@ object CameraReport {
             .put("sdk", Build.VERSION.SDK_INT)
             .put("cameraIdList", JSONArray(manager.cameraIdList.toList()))
             .put("cameras", cams)
+        // Shutter delay of the latest photo this run (shot.timing), so a tester's report carries the real number.
+        ShutterTiming.last?.let { root.put("lastShotTiming", JSONObject(it)) }
         val f = file(context)
         f.parentFile?.mkdirs()
         f.writeText(root.toString(1))

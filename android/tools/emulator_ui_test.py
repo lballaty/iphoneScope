@@ -8,7 +8,8 @@
 #              settings kept after a restart, Czech, and no crash; also (2026-12-25) zoom buttons, Bright view,
 #              Edge protection, More… dots, Repeat custom values, live-picture notes, start anyway, View the log,
 #              "?" buttons, the Review module (flag, reject, 100 %, edit-save-revert, compare), video XMP, and the
-#              browser remote (sheet, pairing over adb forward, round-2 commands). Screenshots go to --out.
+#              browser remote (sheet, pairing over adb forward, round-2 commands), and shutter delay (shot.timing
+#              after a Single shot, with the timer off and after Steady). Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
@@ -205,6 +206,7 @@ def run(d):
     d.check("Steady fires", done, json.dumps(done.get("details")) if done else "")
     saved = d.wait_event("photo.saved", 10, after_seq=s)
     d.check("photo saved", saved, json.dumps(saved.get("details")) if saved else "")
+    shot_timing_check(d, s, "shot start")
     d.screenshot("06-after-photo")
 
     # Burst (10 taken, 3 kept) and Stack (12 taken, 9 combined).
@@ -398,6 +400,7 @@ def run(d):
     d.tap("tab-Shoot"); d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done")
     s = d.last_seq(); d.tap("timer-0"); d.tap("shutter")
     d.check("photo with Fast shutter", d.wait_event("photo.saved", 15, after_seq=s))
+    shot_timing_check(d, s, "press")
     d.tap("shoot-more"); time.sleep(0.4); d.tap("fast-shutter"); d.tap("shoot-done"); d.tap(STEADY)
 
     location_checks(d)
@@ -427,6 +430,20 @@ def run(d):
     d.check("no crash", "FATAL" not in crash)
     errors = [e for e in d.events() if e.get("level") == "ERROR"]
     d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
+
+
+def shot_timing_check(d, after_seq, reference):
+    """Shutter delay (2026-12-25): a Single shot logs shot.timing with numeric press-to-sensor and press-to-saved
+    times, the reference ("press" with the timer off, "shot start" after Steady), and the ZSL decision with a reason
+    when it is off."""
+    t = d.wait_event("shot.timing", 10, after_seq=after_seq)
+    x = t.get("details", {}) if t else {}
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    ok = (t and x.get("mode") == "SINGLE" and x.get("reference") == reference and num(x.get("pressToSensorMs"))
+          and num(x.get("pressToSavedMs")) and x.get("pressToSavedMs") >= x.get("pressToSensorMs")
+          and isinstance(x.get("zsl"), bool) and (x.get("zsl") or x.get("zslOff"))
+          and x.get("timestampSource") and x.get("sensorBasis") in ("sensor", "callback") and x.get("source"))
+    d.check(f"shot.timing logged ({reference})", ok, json.dumps(x))
 
 
 def tap_repeat(d, tag, n):

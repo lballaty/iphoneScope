@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
 **Last Updated:** 2026-12-25
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
+**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, android-shutter)
 
 Operator rule (2026-12-24): *as much parity as we can with the current iPhone build; if a feature is missing it must be added, and if it cannot be, the reason must be understood and documented.*
 
@@ -58,6 +58,7 @@ The iPhone branch `feat/photonaming` (`3d966a3`, 42 changes after `release/build
 | **Star trails** (Repeat option) | **Same**, brightness measured in linear light. **Differs**: the trail is built from the saved photos after the run ends (the iPhone builds it as the photos come in); the result is the same photo |
 | Picture adjustments applied to **video** frames | **Same** in effect: with adjustments on, the camera draws into an OpenGL ES step that applies the same maths as photos to every frame, then into the recorder; 15 too-slow frames in a row switch the rest of the recording to unadjusted frames (as the iPhone); frame rate, missed, slow and unadjusted frames are logged (`video.gpu_frames`). **Differs**: Edge protection is not applied to video frames, and Detail sharpens at the video's scale; on some phones the camera only stabilizes streams it sees going to a video encoder, which the GPU step's input is not (not checkable on the emulator) |
 | Setup record written into **videos** and timelapses | **Same** content. **Differs**: written as XMP in a top-level `uuid` box (Adobe's XMP UUID), because Android's recorders cannot write the QuickTime metadata items the iPhone uses; exiftool shows both, Android gallery apps generally show neither. The caption's exposure and ISO are those at the end of the recording (the iPhone takes them at the start) |
+| **Shutter delay** (time from the press to the photo; the most repeated complaint against camera apps, user research §1) | **Differs**: Android **measures** it on every photo (`shot.timing` in View the log: press to exposure start, press to saved, whether zero shutter lag was used and why not; the latest also in the camera report sent with Send diagnostics). Android uses the camera's **zero shutter lag** (a frame already taken with the live picture) for Single when the camera offers it, and switches it off per photo for Burst, Stack, RAW, manual exposure and when Slowest changes the exposure (the log names the reason). The iPhone uses Apple's zero shutter lag and responsive capture; its delay is **not measured** yet. Without zero shutter lag on the camera, Android takes a normal still capture: using the newest live frame instead was not built, because live frames are at most 1280 × 960, far below the full photo (pre-capture and high-speed burst already use them). Real-phone numbers not yet collected (emulator only) |
 | Video carries the scope's **direction** | **Same** fields in the XMP (`justscope:aimHeadingDeg`, elevation, accuracy, calibration); the position in the standard `©xyz` atom. **Differs**: the iPhone also writes the QuickTime `direction.facing` key; no MP4 field that Android tools read exists for it |
 
 ## 3. Focus and screen
@@ -116,6 +117,7 @@ The iPhone branch `feat/photonaming` (`3d966a3`, 42 changes after `release/build
 
 ## 7. Change log
 
+- 2026-12-25 (android-shutter): shutter delay measured on every still photo (`shot.timing`, ShutterTiming.kt) and zero shutter lag for Single where the camera offers it, decided per photo (ZslDecision); emulator check added for the lead's run.
 - 2026-12-25 (android-integration, 0.2.0-android): wired the browser remote, video adjustments and XMP, Review module and just-taken check; dark frames, star trails and Stack in linear light; upright timelapse; Bright view, zoom buttons, Edge protection slider, live-picture notes, start anyway, View the log, Repeat custom values, More… dot, "?" buttons; remote round 2; manual updated. Every row above is now Same or Differs with its reason.
 - 2026-12-24 23:18 UTC (android-video): video adjustments on the GPU (VideoGl), setup record and location/direction as XMP in videos and timelapses (Mp4Xmp, CaptureMetadata).
 - 2026-12-24 22:07 UTC: created from the parity audit of `release/build6` (defaults, presets, 18 feature gaps); defaults and Action fixed; Lucky, long Stack, dark frames, star trails, focus helper, focus meter, edge protection and photo edits ported and tested.

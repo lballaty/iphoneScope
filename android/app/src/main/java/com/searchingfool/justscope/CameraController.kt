@@ -74,6 +74,10 @@ data class CameraCaps(
     /** RAW (DNG) can be saved alongside: RAW capability and full four-stream support (hardware level 3). */
     val raw: Boolean = false,
     val rawSize: Size? = null,
+    /** Zero shutter lag can be asked for on a still request (CONTROL_ENABLE_ZSL among the capture request keys). */
+    val zsl: Boolean = false,
+    /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
+    val timestampSource: Int? = null,
 )
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
@@ -526,6 +530,8 @@ class CameraController(private val context: Context) {
             awbLock = c.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true,
             previewSize = preview,
             jpegSize = jpeg,
+            zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
+            timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
         )
     }
 
@@ -710,6 +716,7 @@ class CameraController(private val context: Context) {
 
     /** Shutter: starts the timer, or takes the photo at once when the timer is off. Ignored while busy. */
     fun shutter(source: String, confirmed: Boolean = false) {
+        val pressNs = SystemClock.elapsedRealtimeNanos()   // shutter delay is measured from here (shot.timing)
         val st = _state.value
         // In Video mode a press while recording stops and saves at once (no timer).
         if (recording) {
@@ -763,6 +770,7 @@ class CameraController(private val context: Context) {
             "repeat" to (st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO)))
         val h = handler ?: return
         val secs = st.settings.timerSeconds
+        pendingPress = PressMark(source, pressNs, immediate = secs == 0 && !(st.settings.repeatOn && st.settings.shootMode != ShootMode.VIDEO))
         if (secs <= 0) { h.post { fire(h) }; return }   // off or Steady (Steady waits inside shootOnce)
         _state.update { it.copy(countdown = secs) }
         fun tick(left: Int) {
@@ -1147,7 +1155,30 @@ class CameraController(private val context: Context) {
     @Volatile private var lastShotMoved = false
     @Volatile private var rawSkippedForZoom = false
 
+    // Shutter delay (shot.timing, ShutterTiming.kt): the press, and the still shot in flight with its timestamps.
+    // [immediate]: timer off and no Repeat, so the photo should follow the press at once.
+    private class PressMark(val source: String, val ns: Long, val immediate: Boolean)
+    @Volatile private var pendingPress: PressMark? = null
+    private class ShotClock(val source: String, val mode: ShootMode, val reference: String, val refNs: Long, val zsl: Boolean,
+                            val zslOff: String?, val exposureMode: String, val timestampSource: Int?) {
+        @Volatile var sensorNs: Long? = null
+        @Volatile var startedNs: Long? = null
+        @Volatile var zslResult: Boolean? = null
+    }
+    @Volatile private var shotClock: ShotClock? = null
+
+    /** Logs shot.timing for a still shot once its photo is saved (on the save thread). */
+    private fun logShotTiming(c: ShotClock?, savedNs: Long?) {
+        c ?: return
+        val details = ShutterTiming.event(c.source, c.mode.name, c.reference, c.refNs, c.sensorNs, c.timestampSource, c.startedNs,
+            savedNs, c.zsl, c.zslOff, c.zslResult, c.exposureMode)
+        ShutterTiming.last = details
+        DiagnosticsLog.info("shot.timing", details)
+    }
+
     private fun takePhoto() {
+        val nowNs = SystemClock.elapsedRealtimeNanos()
+        val press = pendingPress.also { pendingPress = null }
         val s = session ?: return
         val reader = jpegReader ?: return
         val caps = hwCaps ?: _state.value.caps ?: return
@@ -1176,6 +1207,16 @@ class CameraController(private val context: Context) {
             return
         }
         _state.update { it.copy(capturing = true, progress = if (count > 1) "0/$count" else null) }
+        // Slowest: auto exposure slower than the limit is taken at the limit with ISO raised (same
+        // brightness); the live picture keeps normal auto exposure, which keeps metering.
+        val r = _state.value.readout
+        val slowest = if (st.exposureMode == ExposureMode.AUTO && st.slowestNs > 0 && caps.manualExposure && r.exposureNs != null && r.iso != null)
+            CameraMath.slowestLimit(r.exposureNs, r.iso, st.slowestNs, caps.isoMin, caps.isoMax) else null
+        // Zero shutter lag: a frame the camera already took, when this photo needs nothing the live picture lacks.
+        val zsl = ZslDecision.decide(caps.zsl, mode, withRaw, st.exposureMode == ExposureMode.MANUAL && caps.manualExposure, slowest != null)
+        val clock = ShotClock(press?.source ?: "auto", mode, if (press?.immediate == true) "press" else "shot start",
+            if (press?.immediate == true) press.ns else nowNs, zsl.on, zsl.reason, st.exposureMode.name, caps.timestampSource)
+        shotClock = clock
         try {
             val requests = (0 until count).map {
                 val b = baseRequest(CameraDevice.TEMPLATE_STILL_CAPTURE) ?: return
@@ -1183,18 +1224,14 @@ class CameraController(private val context: Context) {
                 if (withRaw) b.addTarget(raw!!.surface)
                 b.set(CaptureRequest.JPEG_ORIENTATION, caps.sensorOrientation)
                 b.set(CaptureRequest.JPEG_QUALITY, 95.toByte())
-                // Slowest: auto exposure slower than the limit is taken at the limit with ISO raised (same
-                // brightness); the live picture keeps normal auto exposure, which keeps metering.
-                val r = _state.value.readout
-                if (st.exposureMode == ExposureMode.AUTO && st.slowestNs > 0 && caps.manualExposure && r.exposureNs != null && r.iso != null) {
-                    CameraMath.slowestLimit(r.exposureNs, r.iso, st.slowestNs, caps.isoMin, caps.isoMax)?.let { (e, iso) ->
-                        b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                        b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, e)
-                        b.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
-                        b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(e, 33_333_333L))
-                        if (it == 0) DiagnosticsLog.info("slowest.applied", mapOf("autoExposureNs" to r.exposureNs, "autoIso" to r.iso,
-                            "exposureNs" to e, "iso" to iso))
-                    }
+                if (caps.zsl) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, zsl.on)
+                slowest?.let { (e, iso) ->
+                    b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                    b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, e)
+                    b.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
+                    b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(e, 33_333_333L))
+                    if (it == 0) DiagnosticsLog.info("slowest.applied", mapOf("autoExposureNs" to r.exposureNs, "autoIso" to r.iso,
+                        "exposureNs" to e, "iso" to iso))
                 }
                 // Fast shutter (Single): less noise reduction and sharpening per photo, so the next follows sooner.
                 if (st.fastShutter && mode == ShootMode.SINGLE) {
@@ -1212,11 +1249,16 @@ class CameraController(private val context: Context) {
             if (count > 1) { collector = ArrayList(); collectTarget = count; collectMode = mode }
             val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
+                    if (clock.startedNs == null) clock.startedNs = SystemClock.elapsedRealtimeNanos()   // first frame only
                     synchronized(startRotations) { startRotations.add(motion.rotationSpeed) }
                 }
 
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     val expNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L
+                    if (clock.sensorNs == null) {   // the first frame's exposure start; ZSL as the camera actually applied it
+                        clock.sensorNs = result.get(CaptureResult.SENSOR_TIMESTAMP)
+                        if (caps.zsl) clock.zslResult = result.get(CaptureResult.CONTROL_ENABLE_ZSL)
+                    }
                     if (withRaw) { pendingRawResult = result; maybeSaveRaw() }
                     if (count == 1) {
                         // Single: warn when the phone turned enough during the exposure to blur it.
@@ -1231,14 +1273,16 @@ class CameraController(private val context: Context) {
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
                     collector = null
+                    if (shotClock === clock) shotClock = null
                     _state.update { it.copy(capturing = false, progress = null) }
                     fail("CAPTURE_FAILED", str(R.string.err_capture_reason, failure.reason), fatal = false)
                 }
             }
             if (count == 1) s.capture(requests[0], callback, handler) else s.captureBurst(requests, callback, handler)
-            DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count))
+            DiagnosticsLog.info("shot.start", mapOf("mode" to mode.name, "frames" to count, "zsl" to zsl.on, "zslOff" to zsl.reason))
         } catch (e: Exception) {
             collector = null
+            shotClock = null
             _state.update { it.copy(capturing = false, progress = null) }
             fail("CAPTURE_FAILED", str(R.string.err_capture), e, fatal = false)
         }
@@ -1310,6 +1354,7 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(progress = "${list.size}/$collectTarget") }
         if (list.size < collectTarget) return
         collector = null
+        val clock = shotClock.also { shotClock = null }
         val mode = collectMode
         val ui = _state.value
         val swZoom = if (ui.caps?.zoomKind == ZoomKind.SOFTWARE) ui.settings.zoom else 1f
@@ -1329,6 +1374,7 @@ class CameraController(private val context: Context) {
                         if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()))
                     else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
                 saved.forEach { recordSetup(it, mode, g) }
+                logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 val last = saved.firstOrNull()
                 last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
                 _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
@@ -1363,12 +1409,14 @@ class CameraController(private val context: Context) {
         val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
         val name = PhotoSaver.fileName()
         val g = shotGeo
+        val clock = shotClock.also { shotClock = null }
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1) }
         saver.execute {
             val t0 = SystemClock.elapsedRealtime()
             try {
                 val out = PhotoSaver.process(context.cacheDir, bytes, swZoom, adjust, dark)
                 val uri = PhotoSaver.saveJpeg(context, out, name)
+                logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 run?.uris?.add(uri)
                 recordSetup(uri, ShootMode.SINGLE, g)
                 DiagnosticsLog.info("photo.saved", mapOf("name" to name, "bytes" to out.size, "uri" to uri.toString(),
