@@ -365,14 +365,14 @@ class CameraController(private val context: Context) {
                 } catch (e: Exception) {
                     video.cancel()
                     _state.update { it.copy(capturing = false, recordingSince = null) }
-                    fail("VIDEO_START_FAILED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                    fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
                     configureSession(camera, caps, null)
                 }
             }
         } catch (e: Exception) {
             video.cancel()
             _state.update { it.copy(capturing = false, recordingSince = null) }
-            fail("VIDEO_START_FAILED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            fail("VIDEO_START_FAILED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
         }
     }
 
@@ -390,7 +390,7 @@ class CameraController(private val context: Context) {
             _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved), lastVideo = uri) }
         } catch (e: Exception) {
             _state.update { it.copy(recordingSince = null) }
-            fail("VIDEO_NOT_SAVED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            fail("VIDEO_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
         }
         val camera = device; val caps = _state.value.caps
         if (reconfigure && camera != null && caps != null) configureSession(camera, caps, null)
@@ -424,7 +424,7 @@ class CameraController(private val context: Context) {
                 DiagnosticsLog.info("raw.saved", mapOf("uri" to uri.toString(), "size" to "${img.width}x${img.height}"))
                 _state.update { it.copy(message = str(R.string.raw_saved)) }
             } catch (e: Throwable) {
-                fail("RAW_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("RAW_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             } finally {
                 img.close()
             }
@@ -885,7 +885,7 @@ class CameraController(private val context: Context) {
                     "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0, "trail" to (trailFrames != null)))
                 _state.update { it.copy(message = str(R.string.timelapse_saved), lastVideo = uri) }
             } catch (e: Throwable) {
-                fail("TIMELAPSE_NOT_SAVED", str(R.string.err_video, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("TIMELAPSE_NOT_SAVED", str(R.string.err_video, AppLanguage.cause(context, e)), e, fatal = false)
             } finally {
                 trailFrames?.forEach { it.path?.let { p -> java.io.File(p).delete() } }
             }
@@ -947,7 +947,7 @@ class CameraController(private val context: Context) {
             return if (snapshots && frames.size >= 2) frames else null
         } catch (e: Throwable) {
             frames.forEach { it.path?.let { p -> java.io.File(p).delete() } }
-            fail("TRAILS_NOT_SAVED", str(R.string.trails_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            fail("TRAILS_NOT_SAVED", str(R.string.trails_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             return null
         }
     }
@@ -1271,7 +1271,7 @@ class CameraController(private val context: Context) {
                     lastPhoto = saved.firstOrNull() ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
-                fail("BURST_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("BURST_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1297,7 +1297,7 @@ class CameraController(private val context: Context) {
                 _state.update { it.copy(message = str(R.string.pre_saved, frames.size), pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
-                fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("PRECAPTURE_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1336,7 +1336,7 @@ class CameraController(private val context: Context) {
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1, progress = null) }
                 fail(if (mode == ShootMode.STACK) "STACK_NOT_SAVED" else "BURST_NOT_SAVED",
-                    str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                    str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1383,7 +1383,7 @@ class CameraController(private val context: Context) {
                     pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {   // includes OutOfMemoryError: a failed save must be reported, never lost silently
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
-                fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("PHOTO_NOT_SAVED", str(R.string.err_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1697,7 +1697,7 @@ class CameraController(private val context: Context) {
                     photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
-                fail("LUCKY_NOT_SAVED", str(R.string.lucky_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("LUCKY_NOT_SAVED", str(R.string.lucky_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1887,7 +1887,7 @@ class CameraController(private val context: Context) {
                     message = if (shown == null) str(R.string.stack_saved_of, combined) else str(R.string.stack_saved_stopped, combined, shown)) }
             } catch (e: Throwable) {
                 _state.update { it.copy(progress = null, pendingSaves = it.pendingSaves - 1) }
-                fail("LONG_STACK_NOT_SAVED", str(R.string.stack_not_saved, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("LONG_STACK_NOT_SAVED", str(R.string.stack_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1944,7 +1944,7 @@ class CameraController(private val context: Context) {
                 darkCollect = null
                 releaseCameraSettings()
                 _state.update { it.copy(capturing = false, progress = null) }
-                fail("DARK_FAILED", str(R.string.dark_failed, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                fail("DARK_FAILED", str(R.string.dark_failed, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }
     }
@@ -1972,7 +1972,7 @@ class CameraController(private val context: Context) {
                 } else DiagnosticsLog.warn("dark.frame_skipped", mapOf("frame" to n, "why" to "could not be read"))
                 if (last) keepDarkMaster(run)
             } catch (e: Throwable) {
-                if (last) fail("DARK_FAILED", str(R.string.dark_failed, e.message ?: e.javaClass.simpleName), e, fatal = false)
+                if (last) fail("DARK_FAILED", str(R.string.dark_failed, AppLanguage.cause(context, e)), e, fatal = false)
                 else DiagnosticsLog.warn("dark.frame_failed", mapOf("frame" to n, "exception" to e.javaClass.simpleName))
             }
         }
@@ -2000,7 +2000,7 @@ class CameraController(private val context: Context) {
                 "mean" to "%.4f".format(java.util.Locale.US, info.mean)))
             _state.update { it.copy(darkInfo = info, message = str(R.string.dark_kept, darkSummary(info))) }
         } catch (e: Exception) {
-            fail("DARK_NOT_KEPT", str(R.string.dark_not_kept, e.message ?: e.javaClass.simpleName), e, fatal = false)
+            fail("DARK_NOT_KEPT", str(R.string.dark_not_kept, AppLanguage.cause(context, e)), e, fatal = false)
         }
     }
 
@@ -2228,7 +2228,8 @@ class CameraController(private val context: Context) {
         val r = _state.value.readout
         val framing = m.framings.firstOrNull { it.name == m.framingInUse }
         val changes = setupChanges()
-        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom)
+        val setupCaption = SetupCaption.caption(mode, framing?.name, m.configInUse, !changes.isNullOrEmpty(), r.exposureNs, r.iso, _state.value.settings.zoom,
+            SetupCaption.words(context, mode))
         val caption = if (record != null) record + " · " + setupCaption.removePrefix("justScope · ") else setupCaption
         val full = org.json.JSONObject().apply {
             put("app", "justScope Android ${BuildConfig.VERSION_NAME}")

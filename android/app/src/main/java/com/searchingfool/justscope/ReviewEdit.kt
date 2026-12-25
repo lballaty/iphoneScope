@@ -270,7 +270,7 @@ internal object EditFlow {
             DiagnosticsLog.error(event, mapOf("code" to "REVIEW_WRITE_REFUSED", "photo" to ReviewRules.ref(p.id)), t)
             context.getString(R.string.review_write_refused)
         }
-        else -> context.getString(message, t.message ?: t.javaClass.simpleName,
+        else -> context.getString(message, AppLanguage.cause(context, t),
             DiagnosticsLog.error(event, mapOf("code" to "REVIEW_WRITE_FAILED", "photo" to ReviewRules.ref(p.id)), t))
     }
 

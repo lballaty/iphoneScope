@@ -91,7 +91,10 @@ class RemoteControl(private val context: Context, private val controller: Camera
     @Volatile private var ifacePrefix = 0
     private var visible = false
     private var lastConnected: String? = null
-    private val page: ByteArray by lazy { context.assets.open("remote/index.html").use { it.readBytes() } }
+    private val page: String by lazy { context.assets.open("remote/index.html").use { it.readBytes().toString(Charsets.UTF_8) } }
+
+    /** The page in the app's language ("cs"/"en"): it starts in it, before pairing too. */
+    private fun pageIn(language: String): ByteArray = page.replaceFirst("<html lang=\"en\">", "<html lang=\"$language\">").toByteArray()
 
     // ---- camera side ------------------------------------------------------------------------------
 
@@ -269,7 +272,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         }
         fun only(method: String, f: () -> HttpResponse) = if (req.method == method) f() else HttpResponse.text(405, "method not allowed")
         return when (req.path) {
-            "/", "/index.html" -> only("GET") { HttpResponse(200, "text/html; charset=utf-8", page) }
+            "/", "/index.html" -> only("GET") { HttpResponse(200, "text/html; charset=utf-8", pageIn(AppLanguage.current(context))) }
             "/favicon.ico" -> HttpResponse(204)
             // The beginner manual, so it can be read on the computer too (static, no photos or settings in it).
             "/manual-en.html", "/manual-cs.html" -> only("GET") {
@@ -323,6 +326,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
     private fun stateResponse(status: Int, extra: JSONObject? = null): HttpResponse {
         val w = controller.warnings
         val json = JSONObject(bridge.state(w.warnings.value, w.batteryPercent))
+        json.put("lang", AppLanguage.current(context))
         extra?.keys()?.forEach { k -> json.put(k, extra.get(k)) }
         return HttpResponse.json(status, json.toString())
     }

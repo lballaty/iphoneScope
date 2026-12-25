@@ -110,7 +110,7 @@
   <button id="pairbtn" data-t="connect"></button>
   <div id="pairmsg" role="status"></div>
   <p class="note" data-t="pairNote"></p>
-  <div class="row"><button class="lang"></button> <a class="manualLink" target="_blank" rel="noopener"></a></div>
+  <div class="row"><a class="manualLink" target="_blank" rel="noopener"></a></div>
 </div>
 
 <div id="app" class="hidden" style="height:100%">
@@ -122,7 +122,6 @@
     <button id="gridBtn" data-t="grid"></button>
     <button id="loupeBtn" data-t="loupe"></button>
     <a class="manualLink" target="_blank" rel="noopener"></a>
-    <button class="lang"></button>
     <button id="logoutBtn" data-t="disconnect"></button>
   </header>
   <main>
@@ -382,7 +381,9 @@ const T = {
     changedSince: "Od načtení změněno.", setupsNote: "Klepnutím na sestavu ji použijete (načte svou konfiguraci), klepnutím na konfiguraci ji načtete.",
   },
 };
-let lang = localStorage.getItem("js-lang") || ((navigator.language || "en").toLowerCase().startsWith("cs") ? "cs" : "en");
+// The phone's language (the app's one choice, ⋯ → Language): the phone writes it into <html lang> when it serves
+// the page, and sends it with every state, so the page changes with the phone (operator 2026-12-25).
+let lang = document.documentElement.lang === "cs" ? "cs" : "en";
 const t = () => T[lang];
 const $ = id => document.getElementById(id);
 
@@ -395,14 +396,10 @@ const dragging = new Set();   // sliders being dragged: state updates leave them
 function applyTexts() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach(e => { const v = t()[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
-  document.querySelectorAll(".lang").forEach(b => b.textContent = lang === "cs" ? "English" : "Česky");
   document.querySelectorAll(".manualLink").forEach(a => { a.textContent = lang === "cs" ? "Návod" : "Manual"; a.href = `/manual-${lang}.html?p=android#p-pocitac`; });
   buildChoices();
   if (state) render(state);
 }
-document.querySelectorAll(".lang").forEach(b => b.addEventListener("click", () => {
-  lang = lang === "cs" ? "en" : "cs"; localStorage.setItem("js-lang", lang); applyTexts();
-}));
 
 function toast(msg) {
   const e = $("toast"); e.textContent = msg; e.style.display = "block";
@@ -774,6 +771,7 @@ function span(text, cls) { const s = document.createElement("span"); s.textConte
 function setSlider(id, min, max, value) { const e = $(id); if (dragging.has(id)) return; e.min = min; e.max = max; e.value = value; }
 
 function render(s) {
+  if ((s.lang === "cs" || s.lang === "en") && s.lang !== lang) { lang = s.lang; state = s; applyTexts(); return; }
   state = s;
   // header indicators
   $("indAF").classList.toggle("on", s.focus.locked); $("indAE").classList.toggle("on", s.exposure.locked); $("indWB").classList.toggle("on", s.wb.locked);

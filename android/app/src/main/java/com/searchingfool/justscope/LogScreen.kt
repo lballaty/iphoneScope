@@ -65,7 +65,9 @@ fun LogScreen(onClose: () -> Unit) {
         try {
             val dir = File(context.filesDir, "diagnostics")
             val loaded = withContext(Dispatchers.IO) {
-                DiagnosticsSend.summary().trimEnd().lines() + "" +
+                // The heading in the app's language; the record below is technical (it is what is sent to us).
+                listOf(context.getString(R.string.log_technical_note), "") +
+                    DiagnosticsSend.summary(context).trimEnd().lines().drop(2) + "" +
                     LogText.lastLines(listOf(File(dir, "app-log.1.jsonl"), File(dir, "app-log.jsonl")))
             }
             lines = loaded

@@ -17,10 +17,13 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 object DiagnosticsSend {
-    fun summary(): String = buildString {
+    /** The message's text, in the app's language (the attached log stays a technical record). */
+    fun summary(context: Context): String = buildString {
+        appendLine(context.getString(R.string.diag_mail_ask))
+        appendLine()
         appendLine("justScope ${BuildConfig.VERSION_NAME} (Android)")
-        appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-        appendLine("Session: ${DiagnosticsLog.sessionId}")
+        appendLine(context.getString(R.string.diag_mail_phone, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, Build.VERSION.SDK_INT))
+        appendLine(context.getString(R.string.diag_mail_session, DiagnosticsLog.sessionId))
     }
 
     /** Builds the share intent; returns null (and logs) if there is nothing to send. */
@@ -39,8 +42,8 @@ object DiagnosticsSend {
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "application/octet-stream"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            putExtra(Intent.EXTRA_SUBJECT, "justScope Android diagnostics")
-            putExtra(Intent.EXTRA_TEXT, summary())
+            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.diag_mail_subject))
+            putExtra(Intent.EXTRA_TEXT, summary(context))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

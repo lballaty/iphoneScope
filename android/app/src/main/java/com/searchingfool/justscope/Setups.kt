@@ -262,15 +262,36 @@ object Captions {
             "</rdf:Description></rdf:RDF></x:xmpmeta>"
 }
 
-/** The caption written into each photo when "Record setup in photos" is on. */
+/**
+ * The caption written into each photo when "Record setup in photos" is on, in the app's language (gallery apps show
+ * it). The settings record beside it (JSON) stays machine-readable.
+ */
 object SetupCaption {
-    fun caption(mode: ShootMode, framing: String?, config: String?, changed: Boolean, exposureNs: Long?, iso: Int?, zoom: Float): String =
+    /** The caption's words; [EN] for tests and as the reference. */
+    data class Words(val mode: String, val framing: String, val config: String, val changed: String, val zoom: String) {
+        companion object { val EN = Words("", "Framing", "Config", "changed", "zoom") }
+    }
+
+    fun caption(mode: ShootMode, framing: String?, config: String?, changed: Boolean, exposureNs: Long?, iso: Int?, zoom: Float,
+                w: Words = Words.EN): String =
         listOfNotNull(
             "justScope",
-            mode.name.lowercase().replaceFirstChar { it.uppercase() },
-            framing?.let { "Framing \"$it\"" },
-            config?.let { "Config \"$it\"" + if (changed) " (changed)" else "" },
+            w.mode.ifEmpty { mode.name.lowercase().replaceFirstChar { it.uppercase() } },
+            framing?.let { "${w.framing} \"$it\"" },
+            config?.let { "${w.config} \"$it\"" + if (changed) " (${w.changed})" else "" },
             if (exposureNs != null && iso != null) "${CameraMath.shutterText(exposureNs)} ISO $iso" else null,
-            "zoom ${"%.1f".format(java.util.Locale.US, zoom)}×",
+            "${w.zoom} ${"%.1f".format(java.util.Locale.US, zoom)}×",
         ).joinToString(" · ")
+
+    /** The words in the app's language now. */
+    fun words(context: android.content.Context, mode: ShootMode) = Words(
+        context.getString(when (mode) {
+            ShootMode.SINGLE -> R.string.mode_single
+            ShootMode.BURST -> R.string.mode_burst
+            ShootMode.STACK -> R.string.mode_stack
+            ShootMode.VIDEO -> R.string.mode_video
+            ShootMode.LUCKY -> R.string.mode_lucky
+        }),
+        context.getString(R.string.caption_framing), context.getString(R.string.caption_config),
+        context.getString(R.string.caption_changed), context.getString(R.string.caption_zoom))
 }

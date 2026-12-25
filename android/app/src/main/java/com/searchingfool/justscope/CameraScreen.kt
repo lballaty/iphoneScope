@@ -225,6 +225,20 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                     onClick = { menu = false; c.remote.openSheet() })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.manual_title)) }, modifier = Modifier.testTag("menu-manual"),
                     onClick = { menu = false; onManual() })
+                // Language: one choice for everything shown (app, remote page, manual); Android 13 and later.
+                if (AppLanguage.canChoose) {
+                    var langOpen by remember { mutableStateOf(false) }
+                    val chosen = AppLanguage.chosen(context)
+                    DropdownMenuItem(text = { Text("     " + stringResource(R.string.language) + "  ▸") }, modifier = Modifier.testTag("menu-language"),
+                        onClick = { langOpen = !langOpen })
+                    if (langOpen) {
+                        listOf(null to stringResource(R.string.language_phone), "en" to "English", "cs" to "Čeština").forEach { (code, label) ->
+                            DropdownMenuItem(text = { Text((if (chosen == code) "        ✓  " else "              ") + label) },
+                                modifier = Modifier.testTag("language-${code ?: "phone"}"),
+                                onClick = { menu = false; langOpen = false; AppLanguage.choose(context, code) })
+                        }
+                    }
+                }
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.about)) }, modifier = Modifier.testTag("menu-about"),
                     onClick = { menu = false; onAbout() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.menu_screen_off)) },

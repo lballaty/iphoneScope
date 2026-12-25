@@ -420,6 +420,7 @@ def run(d):
     d.check("Czech labels", d.has_text("Ostření") and d.has_text("Expozice"))
     d.screenshot("08-czech")
     d.launch(clear=False, locale="en-US")
+    language_checks(d)
 
     # No crash anywhere in the run.
     crash = d.adb("logcat", "-d", "-s", "AndroidRuntime:E")
@@ -775,6 +776,43 @@ REMOTE_ROUND2_COMMANDS = [
 STEADY = "timer-3"   # timer choices are the iPhone's: Off, 2 s, 5 s, Steady
 
 TEST_LAT, TEST_LON, TEST_ALT = 50.0755, 14.4378, 245   # a test position (Prague), set as the emulator's GPS
+
+
+def language_checks(d):
+    """One language choice for everything (operator 2026-12-25): ⋯ → Language → Čeština turns the app Czech without
+    restarting the camera, and the remote page then starts in Czech, says so in every state, and links the Czech
+    manual. Back to English at the end."""
+    import urllib.request
+    s = d.last_seq()
+    d.tap("menu"); d.tap("menu-language"); d.tap("language-cs"); time.sleep(2.5)
+    d.check("Language → Čeština turns the app Czech", d.has_text("Ostření") and d.wait_event("language.chosen", 5, after_seq=s))
+    d.check("the camera keeps running when the language changes", not d.wait_event("camera.open", 1, after_seq=s))
+    d.screenshot("41-language-czech")
+    d.tap("menu"); time.sleep(0.4)
+    d.check("menu shows Czech (Jazyk)", d.has_text("Jazyk"))
+    d.tap("menu-remote"); time.sleep(0.8)
+    d.tap("remote-switch"); time.sleep(2.0)
+    code_node = d.find("remote-code")
+    d.check("remote sheet in Czech", d.has_text("Ovládání z počítače") or d.has_text("Párovací kód"))
+    if code_node:
+        d.adb("forward", "tcp:8766", "tcp:8766")
+        base = "http://127.0.0.1:8766"
+        with urllib.request.urlopen(base + "/", timeout=10) as r:
+            page = r.read().decode("utf-8", "replace")
+        d.check("remote page starts in the phone's language (Czech)", '<html lang="cs">' in page and 'class="lang"' not in page)
+        import http.cookiejar
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        req = urllib.request.Request(base + "/api/pair", data=json.dumps({"code": code_node["text"].replace(" ", "")}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        op.open(req, timeout=10).read()
+        with op.open(base + "/api/state", timeout=10) as r:
+            st = json.loads(r.read())
+        d.check("remote state carries the phone's language", st.get("lang") == "cs", str(st.get("lang")))
+        op.open(urllib.request.Request(base + "/api/logout", data=b"{}", headers={"Content-Type": "application/json"}), timeout=10).read()
+        d.adb("forward", "--remove", "tcp:8766", check=False)
+    d.tap("remote-switch"); time.sleep(0.6); d.tap("remote-done"); time.sleep(0.4)
+    d.tap("menu"); d.tap("menu-language"); d.tap("language-en"); time.sleep(2.5)
+    d.check("Language → English turns the app back", d.has_text("Focus") and not d.has_text("Ostření"))
 
 
 def scroll_to(d, tag, tries=6):

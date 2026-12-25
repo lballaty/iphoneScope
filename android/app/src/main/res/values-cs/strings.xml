@@ -297,5 +297,22 @@
     <string name="err_capture_reason">Fotka nepořízena (důvod kamery %1$d)</string>
     <string name="err_capture">Fotka nepořízena</string>
     <string name="err_not_saved">Fotka neuložena – %1$s</string>
-    <string name="err_suffix">%1$s (%2$s, ref. %3$s)</string>
+    <string name="err_suffix">%1$s (ref. %3$s)</string>
+    <string name="cause_storage_full">úložiště telefonu je plné</string>
+    <string name="cause_permission">chybí oprávnění</string>
+    <string name="cause_camera">fotoaparát se zastavil</string>
+    <string name="cause_write">soubor nešel zapsat</string>
+    <string name="cause_memory">nedostatek paměti</string>
+    <string name="cause_unexpected">neočekávaná chyba</string>
+    <string name="language">Jazyk</string>
+    <string name="log_technical_note">Toto je technický záznam aplikace, ten, který posílá Odeslat diagnostiku. Je psaný technickou angličtinou pro vývojáře; nejsou v něm fotky, poloha ani názvy, které jste napsali.</string>
+    <string name="diag_mail_subject">Diagnostika justScope (Android)</string>
+    <string name="diag_mail_ask">Napište prosím, co jste dělali, přibližně kdy, a číslo ref., pokud ho chyba ukázala.</string>
+    <string name="diag_mail_phone">Telefon: %1$s, Android %2$s (SDK %3$d)</string>
+    <string name="diag_mail_session">Relace: %1$s</string>
+    <string name="language_phone">Jazyk telefonu</string>
+    <string name="caption_framing">Sestava</string>
+    <string name="caption_config">Konfigurace</string>
+    <string name="caption_changed">změněno</string>
+    <string name="caption_zoom">zoom</string>
 </resources>

@@ -27,7 +27,7 @@ As of version 0.2.0-android (2026-12-25) every camera-phone feature of `release/
 | Peaking, Screen off and Bright view belong to the phone, not to configurations | yes | yes | **Same** |
 | "Action" configuration (offered once) | Burst 15 keep 3, Fast shutter, Slowest 1/1000, high-speed burst, 1 s pre-capture | same | **Same** |
 | Night configurations Moon, Planets, Stars, Night scene (offered once) | Lucky / long Stack presets | same, read back and self-checked at first launch | **Same** |
-| Languages | English, Czech, German | English and Czech (app, Windows remote page, manual) | **Not needed now** (operator 2026-12-24: "the only language i need in android and windows is english and czech right now") |
+| Languages | English, Czech, German | English and Czech (app, Windows remote page, manual). **One choice for everything** (operator 2026-12-25): ⋯ → Language (Android 13+, the phone's language by default); the remote page, its manual link, warnings, error causes, photo captions and the diagnostics e-mail follow it; only Android's own dialogs stay in the phone's language, and View the log is technical English with a translated note | **Not needed now** (operator 2026-12-24: "the only language i need in android and windows is english and czech right now") |
 
 ## 2. Shooting
 

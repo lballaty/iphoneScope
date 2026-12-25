@@ -299,5 +299,22 @@
     <string name="err_capture_reason">Photo not taken (camera reason %1$d)</string>
     <string name="err_capture">Photo not taken</string>
     <string name="err_not_saved">Photo not saved – %1$s</string>
-    <string name="err_suffix">%1$s (%2$s, ref %3$s)</string>
+    <string name="err_suffix">%1$s (ref. %3$s)</string>
+    <string name="cause_storage_full">the phone\'s storage is full</string>
+    <string name="cause_permission">permission is missing</string>
+    <string name="cause_camera">the camera stopped</string>
+    <string name="cause_write">the file could not be written</string>
+    <string name="cause_memory">not enough memory</string>
+    <string name="cause_unexpected">unexpected error</string>
+    <string name="language">Language</string>
+    <string name="log_technical_note">This is the app\'s technical record, the one Send diagnostics sends. It is written in technical English for the developers; it holds no photos, no location and no names you typed.</string>
+    <string name="diag_mail_subject">justScope diagnostics (Android)</string>
+    <string name="diag_mail_ask">Please write what you were doing, roughly when, and the ref. number if an error showed one.</string>
+    <string name="diag_mail_phone">Phone: %1$s, Android %2$s (SDK %3$d)</string>
+    <string name="diag_mail_session">Session: %1$s</string>
+    <string name="language_phone">Phone\'s language</string>
+    <string name="caption_framing">Framing</string>
+    <string name="caption_config">Configuration</string>
+    <string name="caption_changed">changed</string>
+    <string name="caption_zoom">zoom</string>
 </resources>
