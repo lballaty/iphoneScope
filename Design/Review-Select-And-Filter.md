@@ -11,9 +11,12 @@ Operator, 2026-12-25: "for the photo review when i look at the justscope tab whi
 
 Today (both phones): delete one photo, or Reject several then "Delete rejected". No multi-select, no search, no filter.
 
+Operator, same day: "maybe a long press can be used here rather than adding a bunch of stuff on the main screen of the photo management part". So: **nothing new on the grid's main screen**; selection starts with a long-press, search and filter live in the existing ⋯ menu.
+
 ## 1. Choosing several photos
 
-- Grid of the justScope album: a **Select** button in the top bar; on Android also long-press a thumbnail to start. In select mode a tap ticks/unticks (tick mark top-right, dimmed tile), the top bar shows **Select all / Select none / Done**.
+- Grid (any tab): **long-press a thumbnail** starts select mode with that photo ticked (no Select button). In select mode a tap ticks/unticks (tick mark top-right, dimmed tile); the top bar shows **Select all / Select none / Done**; Back (Android) or Done ends select mode. Outside select mode a tap opens the photo as today.
+- **Compare** moves into selection (tick 2–4, tap Compare); the separate Compare button in the iPhone's top bar is removed (also frees width at 320 pt).
 - Bottom bar: "**N selected**" with **Delete**, **Flag**, **Reject**, **Share**, **Compare** (enabled for 2–4).
 - **Delete**: one system confirmation for all (iPhone: PhotoKit's own; Android: `MediaStore.createDeleteRequest`/trash request as Review already uses). Items go to Recently deleted / trash where the system has it. Result message "N photos deleted"; partial failures name the count and carry a log ref.
 - Leaving select mode or opening a photo keeps the selection only while in the grid. Selection survives scrolling and filter changes (hidden items stay selected; the bar says "N selected, M hidden by the filter").
@@ -21,7 +24,8 @@ Today (both phones): delete one photo, or Reject several then "Delete rejected".
 
 ## 2. Search and filter (slide-out panel)
 
-- **Filter** button in the grid's top bar, with a badge of the number of active filters; the panel slides in from the trailing edge (full height; on narrow phones it covers ~85% of the width; on iPad/Mac a side column). The grid shows "**Showing X of Y**" and a one-tap **Clear all**.
+- Opened from the existing **⋯** menu: **Search and filter…** (no new button on the grid). The panel slides in from the trailing edge (full height; on narrow phones it covers ~85% of the width; on iPad/Mac a side column).
+- While any filter is active, one slim line above the grid: "**Filtered: X of Y  ✕**" — tap the line to reopen the panel, ✕ clears all. With no filter nothing is shown.
 - Panel sections (each collapsible; only values that exist in the photos are offered):
   1. **Search** text: matches photo name, session name, framing name, configuration name and the setup fields' text (scope, eyepiece, magnification, adapter, notes). Accent- and case-insensitive (Czech: "zabradli" finds "Zábradlí").
   2. **Date**: Today, This week, This month, Custom from–to.
