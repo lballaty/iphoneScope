@@ -367,7 +367,8 @@ class CameraController(private val context: Context) {
         val since = _state.value.recordingSince
         try { session?.stopRepeating() } catch (_: Exception) {}
         try {
-            val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo) }
+            val uri = video.stop { recordSetup(it, ShootMode.VIDEO, video.geo, published = false) }
+            checkJustTaken(uri)
             DiagnosticsLog.info("video.saved", mapOf("uri" to uri.toString(),
                 "seconds" to since?.let { (SystemClock.elapsedRealtime() - it) / 1000.0 }))
             _state.update { it.copy(recordingSince = null, message = str(R.string.video_saved), lastVideo = uri) }
@@ -752,6 +753,7 @@ class CameraController(private val context: Context) {
 
     /** One shot in the current mode; with Steady, after the scope has been still. */
     private fun shootOnce(h: Handler) {
+        shotAtMs = System.currentTimeMillis()
         if (_state.value.settings.timerSeconds == CameraSettings.STEADY) waitForSteady(h) else takePhoto()
     }
 
@@ -824,8 +826,9 @@ class CameraController(private val context: Context) {
                     recordSetup(it, _state.value.settings.shootMode, tg,
                         "justScope Timelapse of ${photos.size} photos at ${run.plan.timelapseFps} fps",
                         mapOf("timelapseFrames" to photos.size, "timelapseFps" to run.plan.timelapseFps,
-                            "repeatEverySeconds" to run.plan.everySeconds, "repeatTaken" to run.taken))
+                            "repeatEverySeconds" to run.plan.everySeconds, "repeatTaken" to run.taken), published = false)
                 }
+                checkJustTaken(uri)
                 DiagnosticsLog.info("timelapse.saved", mapOf("uri" to uri.toString(), "photos" to photos.size,
                     "fps" to run.plan.timelapseFps, "ms" to SystemClock.elapsedRealtime() - t0, "trail" to (trailFrames != null)))
                 _state.update { it.copy(message = str(R.string.timelapse_saved), lastVideo = uri) }
@@ -2059,6 +2062,19 @@ class CameraController(private val context: Context) {
      * Where and which way now, for one photo or video ("Record location and direction"), logged without the
      * coordinates. Null when the switch is off.
      */
+    /** Shutter time of the shot being saved (epoch ms), for the just-taken check's log line. */
+    @Volatile private var shotAtMs = 0L
+
+    /**
+     * "A photo just taken must already be there" (JustTaken.kt): looks the saved item up in the gallery for up to
+     * 10 s; if it never appears, the user sees the warning with its log reference.
+     */
+    private fun checkJustTaken(uri: android.net.Uri) {
+        JustTaken.checkInBackground(context, uri, shotAtMs) { result ->
+            result.warning(context)?.let { w -> _state.update { it.copy(message = w) } }
+        }
+    }
+
     private fun snapshotGeo(what: String): CaptureGeo? {
         val g = geo.snapshot() ?: return null
         DiagnosticsLog.info("location.snapshot", mapOf("for" to what, "recorded" to g.logText))
@@ -2072,7 +2088,10 @@ class CameraController(private val context: Context) {
      * description (as the iPhone does), ahead of the setup caption; [extra] goes into the full setup record.
      */
     private fun recordSetup(uri: android.net.Uri, mode: ShootMode, g: CaptureGeo? = null, record: String? = null,
-                            extra: Map<String, Any?> = emptyMap()) {
+                            extra: Map<String, Any?> = emptyMap(), published: Boolean = true) {
+        // Every saved photo: check it really is in the gallery (as on the iPhone). Videos and timelapses are
+        // checked by their callers once published (this runs before they appear in the gallery).
+        if (published) checkJustTaken(uri)
         val m = _setups.value
         val geoPart = g?.takeIf { !it.isEmpty }
         if (!m.recordInPhotos) {

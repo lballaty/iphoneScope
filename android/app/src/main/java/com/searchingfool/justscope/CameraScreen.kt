@@ -146,7 +146,7 @@ fun CameraScreen(controller: CameraController) {
             }
             ShutterRow(ui, controller, onReview = { review = it })
         }
-        review?.let { uri -> ReviewScreen(uri) { review = null } }
+        review?.let { uri -> ReviewRoot(startUri = uri, onClose = { review = null }) }
         if (setupsOpen) SetupsScreen(controller) { setupsOpen = false }
         if (aboutOpen) AboutScreen { aboutOpen = false }
         if (manualOpen) ManualScreen { manualOpen = false }
