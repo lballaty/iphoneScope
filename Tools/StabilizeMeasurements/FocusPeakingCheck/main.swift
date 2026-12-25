@@ -14,6 +14,7 @@
 //              Exits 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): size check names wholeLongSide
 //
 
 import CoreGraphics
@@ -136,7 +137,7 @@ check("self-check: remote 10.3 ms × 7.5 a second is within budget",
       PeakingTally.problem(who: "remote", count: 75, failed: 0, total: 75 * 0.0103) == nil, "")
 // The whole picture is peaked at most 1024 px on its long side (a guard for formats with large live frames).
 if let g = grey([UInt8](repeating: 128, count: 4032 * 3024), 4032, 3024, crop: nil) {
-    check("whole 4032 × 3024 frame peaked at most 1024 px long", max(g.width, g.height) <= FocusPeaking.wholeLongSide,
+    check("whole 4032 × 3024 frame peaked at most \(FocusPeaking.wholeLongSide) px long", max(g.width, g.height) <= FocusPeaking.wholeLongSide,
           "\(g.width) × \(g.height)")
 }
 check("self-check: normal run is fine", PeakingTally.problem(who: "camera phone", count: 150, failed: 0, total: 0.3) == nil, "")

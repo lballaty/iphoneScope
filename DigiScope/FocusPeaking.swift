@@ -5,7 +5,8 @@
 //              the photo. Each phone computes its own: the camera phone from the camera's frames (the Y plane, as the
 //              picture steadiness does: no Core Image, about a millisecond), the remote from the frames it receives,
 //              so the camera phone pays nothing for the remote's peaking.
-//              - Whole picture: the frame binned to half size (less noise, fewer pixels).
+//              - Whole picture: the frame scaled to at most half size and at most `wholeLongSide` (512) on its long
+//                side (less noise, fewer pixels).
 //              - Loupe: the loupe's area at the frame's full resolution, so the 4× view gets fine outlines.
 //              Edge strength = |left - right| + |up - down| (fine detail, which is what blur removes first).
 //              A pixel is marked when its edge strength is near the sharpest in the picture (55% of the 99.9th
@@ -15,6 +16,7 @@
 //              Tools/StabilizeMeasurements/FocusPeakingCheck tests orientation, the response and timing on a Mac.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): whole picture peaked at 512 px long (about 0.2 Mpx) for the 5 ms target
 //
 
 import Accelerate
@@ -27,8 +29,11 @@ enum FocusPeaking {
     static let defaultsKey = "focusPeaking"
     /// Peaking updates per second on the camera phone (halved when the phone is hot).
     static let rate = 15.0
-    /// Longest side of the whole picture that is peaked (pixels): about what the phone's screen shows.
-    static let wholeLongSide = 1024
+    /// Longest side of the whole picture that is peaked (pixels). 512 (about 0.2 Mpx from the iPhone 12's 1504 × 1128
+    /// live frames, a third of their size) by lead decision 2026-12-25: at half size (0.42 Mpx) peaking cost 9.9 ms a
+    /// frame on a cool iPhone 12 (build 7 device run), over the 5 ms target and the self-check's 12 % of a core. The
+    /// marks are coarser; the loupe still peaks at the frame's full resolution.
+    static let wholeLongSide = 512
     /// Marked when the edge strength is at least this share of the picture's 99.9th percentile ...
     static let shareOfSharpest = 0.55
     /// ... and at least noiseFactor × the median edge strength + noiseFloor (the median is mostly noise).
@@ -80,7 +85,7 @@ enum FocusPeaking {
 
     /// From the camera's luma plane: `y` points at a sensor-orientation (landscape) plane of `width` × `height`
     /// with `rowBytes`. The app shows it rotated a quarter turn clockwise (portrait). `crop` is the part to use,
-    /// in portrait picture coordinates (0...1, origin top-left); nil = the whole picture, binned to half size.
+    /// in portrait picture coordinates (0...1, origin top-left); nil = the whole picture, scaled down (`wholeLongSide`).
     static func grey(y: UnsafeRawPointer, width: Int, height: Int, rowBytes: Int, crop: CGRect?,
                      buffers: Buffers? = nil) -> Grey? {
         // Portrait (px, py) <-> sensor (sx, sy) = (py × W, (1 - px) × H); see LoupeArea.devicePoint.
@@ -95,8 +100,8 @@ enum FocusPeaking {
         var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: y.advanced(by: sy0 * rowBytes + sx0)),
                                    height: vImagePixelCount(sh), width: vImagePixelCount(sw), rowBytes: rowBytes)
         // Whole picture: at most half size and at most `wholeLongSide` on the long side (averaging also lowers the
-        // noise). The cap only matters for formats whose live frames are larger than the screen needs; the iPhone
-        // 12's live frames are 1504 × 1128 (device test 2026-12-12: 0.42 Mpx peaked), so there it is half size.
+        // noise). The iPhone 12's live frames are 1504 × 1128: 512 × 384 peaked (about 0.2 Mpx, since 2026-12-25; it
+        // was half size, 0.42 Mpx, at 9.9 ms a frame).
         let work = buffers ?? Buffers()
         var bw = sw, bh = sh
         if crop == nil {
