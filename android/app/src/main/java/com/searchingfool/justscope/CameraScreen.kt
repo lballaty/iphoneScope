@@ -16,6 +16,10 @@
 //              Sized for narrow phones (320 dp wide); nothing scrolls.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the
+//               Colour and Shoot More… cards take the control panel's place instead of covering the picture, and grow
+//               to fit their content up to 45 % of the screen (55 % on a tablet; MoreCardSizing), with a log line and
+//               a self-check on each opening
 
 package com.searchingfool.justscope
 
@@ -194,9 +198,22 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                     onHold = { i -> HoldResets.tabFor(CameraSettings.TABS[i])?.let { controller.resetTab(it, "screen") } }) { t ->
                     moreCard = false; repeatCard = false; controller.updateSettings { it.copy(tab = t) }
                 }
-                Box(Modifier.fillMaxWidth().height(136.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    if (caps != null) ControlPanel(ui, caps, controller, onMore = { repeatCard = false; moreCard = !moreCard },
-                        onRepeat = { moreCard = false; repeatCard = !repeatCard })
+                // The More… card takes the panel's place, never the picture's (operator 2026-12-18), and grows to fit
+                // its content up to 45 % of the screen (55 % on a tablet): the picture above shrinks while it is open
+                // and comes back on Done (operator 2026-12-25: the card was "compressed into a tiny window that scrolls").
+                val moreTab = CameraSettings.TABS[s.tab]
+                if (moreCard && caps != null && (moreTab == "Colour" || moreTab == "Shoot")) {
+                    val config = androidx.compose.ui.platform.LocalConfiguration.current
+                    val limit = MoreCardSizing.limit(config.screenHeightDp.toFloat(), MoreCardSizing.isTablet(config.smallestScreenWidthDp))
+                    when (moreTab) {
+                        "Colour" -> AdjustCard(s, controller, { moreCard = false }, onHelp, limit)
+                        else -> ShootCard(s, caps, ui.darkInfo, controller, { moreCard = false }, onHelp, limit)
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().height(MoreCardSizing.PANEL_DP.dp).background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        if (caps != null) ControlPanel(ui, caps, controller, onMore = { repeatCard = false; moreCard = !moreCard },
+                            onRepeat = { moreCard = false; repeatCard = !repeatCard })
+                    }
                 }
             }
             ShutterRow(ui, controller, onReview = { review = it })
@@ -527,12 +544,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             }
             if (repeatCard) RepeatCard(s, c, onCloseRepeat, onHelp, Modifier.align(Alignment.BottomCenter))
             ui.repeatStatus?.let { RepeatLine(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
-            if (moreCard && caps != null) {
-                when (CameraSettings.TABS[s.tab]) {
-                    "Colour" -> AdjustCard(s, c, onCloseMore, onHelp, Modifier.align(Alignment.BottomCenter))
-                    "Shoot" -> ShootCard(s, caps, ui.darkInfo, c, onCloseMore, onHelp, Modifier.align(Alignment.BottomCenter))
-                }
-            }
+            // The More… cards are no longer drawn here, over the picture: they take the control panel's place
+            // (MoreCardFrame, 2026-12-25).
             // Not over an open card (it covered the Stack card's frame choices at 320 dp).
             if (s.exposureWarnings && !moreCard && !repeatCard) ui.frameStats?.let { Histogram(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
             if (s.loupe) {
@@ -1019,11 +1032,21 @@ private fun RepeatLine(r: RepeatStatus, modifier: Modifier) {
 /** The Shoot tab's More… card: Burst shots and keep, RAW too, video stabilization. */
 @Composable
 private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.Info?, c: CameraController, onClose: () -> Unit,
-                      onHelp: (String) -> Unit, modifier: Modifier) {
-    // Scrolls when taller than the picture (Stack's dark-frame rows in Czech at 320 dp).
-    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp))
-        .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(10.dp)
-        .testTag("shoot-card")) {
+                      onHelp: (String) -> Unit, limitDp: Float) {
+    // In the panel's place, as tall as its content up to the limit (MoreCardSizing); scrolls only above it (Stack's
+    // dark-frame rows in Czech at 320 dp). The note, "?" and Done stay below the scrolling part, always visible.
+    MoreCardFrame("Shoot", "shoot-card", limitDp, footer = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // The note takes what is left, so "?" and Done always fit (Czech at 320 dp pushed Done off the card).
+            Box(Modifier.weight(1f)) { Note(stringResource(R.string.volume_note)) }
+            HelpButton(when (s.shootMode) {
+                ShootMode.LUCKY -> Manual.LUCKY
+                ShootMode.STACK -> if (s.stackFrames > Stacker.FRAMES) Manual.STARS else Manual.SHOOT
+                else -> Manual.SHOOT
+            }, "help-shoot", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "shoot-done", onClose)
+        }
+    }) {
         // The chosen mode's own settings first, as on the iPhone: Lucky's target.
         if (s.shootMode == ShootMode.LUCKY) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1097,24 +1120,58 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
                 c.updateSettings { it.copy(preCaptureS = CameraSettings.PRE_CAPTURE_CHOICES[i]) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            // The note takes what is left, so "?" and Done always fit (Czech at 320 dp pushed Done off the card).
-            Box(Modifier.weight(1f)) { Note(stringResource(R.string.volume_note)) }
-            HelpButton(when (s.shootMode) {
-                ShootMode.LUCKY -> Manual.LUCKY
-                ShootMode.STACK -> if (s.stackFrames > Stacker.FRAMES) Manual.STARS else Manual.SHOOT
-                else -> Manual.SHOOT
-            }, "help-shoot", onHelp, Modifier.padding(end = 6.dp))
-            SmallButton(stringResource(R.string.done), "shoot-done", onClose)
+    }
+}
+
+/**
+ * A More… card in the control panel's place (operator 2026-12-18: never over the picture; 2026-12-25: not a tiny
+ * scrolling window). As tall as its content, between the panel's own height and [limitDp] (MoreCardSizing); the body
+ * scrolls only above the limit; [footer] (note, "?", Done) stays below it, always visible. Logs one line per opening
+ * ("layout.more_card": content, card and limit in dp, scrolls yes/no) and the self-check "layout.self_check" FAILED at
+ * error level when the content would fit the limit but the card still scrolls.
+ */
+@Composable
+private fun MoreCardFrame(tab: String, tag: String, limitDp: Float, footer: @Composable () -> Unit,
+                          body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var bodyPx by remember { mutableStateOf(0) }
+    var footerPx by remember { mutableStateOf(0) }
+    // Paddings round the content: 6 dp outside and 10 dp inside the rounded card, top and bottom; 4 dp above the footer.
+    val chromeDp = 2 * 6f + 2 * 10f + 4f
+    val natural = if (bodyPx > 0 && footerPx > 0) with(density) { bodyPx.toDp().value + footerPx.toDp().value } + chromeDp else 0f
+    val card = MoreCardSizing.cardHeight(natural, MoreCardSizing.PANEL_DP, limitDp)
+    Column(Modifier.fillMaxWidth().height(card.dp).background(Panel).padding(6.dp)
+        .background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp).testTag(tag)) {
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { bodyPx = it.height }, content = body)
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).onSizeChanged { footerPx = it.height }) { footer() }
+    }
+    // Once the sizes have settled (each change restarts the wait): one line, and the self-check.
+    LaunchedEffect(natural.roundToInt(), card.roundToInt(), limitDp.roundToInt()) {
+        delay(600)
+        val scrolls = MoreCardSizing.scrolls(natural, card)
+        val details = mapOf("tab" to tab, "contentDp" to natural.roundToInt(), "cardDp" to card.roundToInt(),
+            "limitDp" to limitDp.roundToInt(), "scrolls" to if (natural <= 0f) "unmeasured" else if (scrolls) "yes" else "no")
+        DiagnosticsLog.info("layout.more_card", details)
+        if (natural > 0f && MoreCardSizing.clipped(natural, card, limitDp)) {
+            DiagnosticsLog.error("layout.self_check", details + mapOf("result" to "FAILED", "check" to "More… card",
+                "message" to "layout self-check FAILED: More… card on the $tab tab scrolls although its content fits: " +
+                    "content ${natural.roundToInt()} dp in a ${card.roundToInt()} dp card, limit ${limitDp.roundToInt()} dp"))
         }
     }
 }
 
-/** The More… card for the picture adjustments, over the bottom of the picture. */
+/** The More… card for the picture adjustments, in the control panel's place. */
 @Composable
-private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxWidth().padding(6.dp).background(Color(0xEE1C1C1E), RoundedCornerShape(12.dp)).padding(10.dp)
-        .testTag("adjust-card")) {
+private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Unit, onHelp: (String) -> Unit, limitDp: Float) {
+    MoreCardFrame("Colour", "adjust-card", limitDp, footer = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Note(stringResource(R.string.adjust_note)) }
+            HelpButton(Manual.COLOUR, "help-adjust", onHelp, Modifier.padding(end = 6.dp))
+            SmallButton(stringResource(R.string.done), "adjust-done", onClose)
+        }
+    }) {
         LabeledSlider(stringResource(R.string.detail), "${s.detail}", s.detail.toFloat(), 0f..10f, "detail", steps = 9,
             onReset = { c.resetControl(ResetControl.DETAIL, "screen") }) { v ->
             c.updateSettings { it.copy(detail = v.roundToInt()) } }
@@ -1132,11 +1189,6 @@ private fun AdjustCard(s: CameraSettings, c: CameraController, onClose: () -> Un
         LabeledSlider(stringResource(R.string.highlights), "${s.highlights}", s.highlights.toFloat(), 0f..10f, "highlights", steps = 9,
             onReset = { c.resetControl(ResetControl.HIGHLIGHTS, "screen") }) { v ->
             c.updateSettings { it.copy(highlights = v.roundToInt()) } }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Note(stringResource(R.string.adjust_note)) }
-            HelpButton(Manual.COLOUR, "help-adjust", onHelp, Modifier.padding(end = 6.dp))
-            SmallButton(stringResource(R.string.done), "adjust-done", onClose)
-        }
     }
 }
 
