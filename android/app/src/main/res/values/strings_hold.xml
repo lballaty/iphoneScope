@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_hold.xml
+  Description: English strings for press and hold (Design/Press-And-Hold.md): the one-time hints, the TalkBack names
+               of the holds, the lock label on the picture, the messages each hold shows, and the last-photo menu.
+               Czech in values-cs/strings_hold.xml (StringsTest keeps the two in step).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
+  Created: 2026-12-25
+-->
+<resources>
+    <!-- One-time hints, once per hold. -->
+    <string name="hold_hint_picture">Tip: hold the picture to lock focus and exposure there</string>
+    <string name="hold_hint_thumbnail">Tip: hold the last photo to delete, flag, reject or share it</string>
+    <string name="hold_hint_tab">Tip: hold a tab to set it back to automatic</string>
+    <string name="hold_hint_slider">Tip: hold a slider to set it back to its default</string>
+    <string name="hold_hint_zoom1">Tip: hold 1× to fit the picture to the eyepiece</string>
+    <string name="hold_hint_settings">Tip: hold Settings to open the full list</string>
+    <string name="hold_hint_quick">Tip: hold an item to pin or unpin it</string>
+    <string name="hold_hint_more">Tip: hold ⋯ to switch night mode on or off</string>
+    <string name="hold_hint_review">Tip: hold the photo to see how it was taken</string>
+
+    <!-- TalkBack names of the holds (custom actions). -->
+    <string name="hold_action_lock">Lock focus and exposure here</string>
+    <string name="hold_action_menu">Photo actions</string>
+    <string name="hold_action_reset_tab">Set %1$s to automatic</string>
+    <string name="hold_action_default">%1$s back to default</string>
+    <string name="hold_action_all_settings">All settings</string>
+    <string name="hold_action_pin">Pin</string>
+    <string name="hold_action_unpin">Unpin</string>
+    <string name="hold_action_night">Night mode on or off</string>
+    <string name="hold_action_details">Show how it was taken</string>
+
+    <!-- Hold on the live picture. -->
+    <string name="hold_lock_label_both">AE/AF LOCK</string>
+    <string name="hold_lock_label_af">AF LOCK</string>
+    <string name="hold_lock_label_ae">AE LOCK</string>
+    <string name="hold_locked_both">Focus and exposure locked there. Tap the picture to unlock.</string>
+    <string name="hold_locked_ae_only">Exposure locked there; focus stays manual.</string>
+    <string name="hold_locked_af_only">Focus locked there; exposure stays manual.</string>
+    <string name="hold_locked_af_no_ae">Focus locked there; this camera cannot lock exposure.</string>
+    <string name="hold_lock_nothing">Focus and exposure are both manual: nothing to lock.</string>
+
+    <!-- Hold on a tab or a slider. -->
+    <string name="hold_reset_focus">Focus set to automatic</string>
+    <string name="hold_reset_exposure">Exposure set to automatic</string>
+    <string name="hold_reset_colour">Colour set to automatic</string>
+    <string name="hold_ev_zero">EV back to 0</string>
+    <string name="hold_exposure_auto">Exposure back to automatic</string>
+    <string name="hold_focus_auto">Focus back to automatic</string>
+    <string name="hold_wb_auto">White balance back to automatic</string>
+    <string name="hold_adjust_back">%1$s back to %2$s</string>
+
+    <!-- Hold on ⋯ and on the quick choice. -->
+    <string name="hold_night_on">Night mode on (red screen). Hold ⋯ again to switch it off.</string>
+    <string name="hold_night_off">Night mode off</string>
+    <string name="hold_pinned">Pinned</string>
+    <string name="hold_unpinned">Unpinned</string>
+
+    <!-- Hold on the last photo. -->
+    <string name="hold_photo_gone">The photo is no longer in the gallery.</string>
+    <string name="hold_flagged">Flagged</string>
+    <string name="hold_unflagged">Flag removed</string>
+    <string name="hold_rejected">Marked as rejected</string>
+    <string name="hold_unrejected">Kept</string>
+    <string name="hold_trash">Move to trash</string>
+    <string name="hold_trash_confirm">Move %1$s to the trash? The gallery keeps it in its trash for 30 days, so it can be put back.</string>
+    <string name="hold_trashed">Moved to the trash</string>
+    <string name="hold_delete_not_ours">Only justScope photos can be deleted here.</string>
+    <string name="hold_share_failed">The photo couldn\'t be shared (ref %1$s).</string>
+
+    <!-- Hold on a photo in Review. -->
+    <string name="hold_details_title">How it was taken</string>
+    <string name="hold_details_when">Taken</string>
+    <string name="hold_details_location">Location recorded</string>
+</resources>

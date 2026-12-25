@@ -19,6 +19,10 @@
 #              Also (android-photos) photo names, session and album folder, caption, Review's every-album source,
 #              the note before Send diagnostics, About's revision and release notes, and the field power saver
 #              (menu, chip, Bright view hidden, battery switch, remote). Photos are found newest-first by time.
+#              Also (android-hold) press and hold (press_hold_checks, remote_hold_checks): hint, picture lock, thumbnail
+#              menu, tab and slider resets, 1×, Settings, quick-choice pin, ⋯ night mode, Review details, and the
+#              browser remote's hold commands; held with `input swipe x y x y 800`. Nothing of the gallery is deleted
+#              (Delete is cancelled at the app's own question).
 #              Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
@@ -429,6 +433,7 @@ def run(d):
     clicker_and_back_checks(d)
     remote_checks(d)
     photos_power_checks(d)
+    press_hold_checks(d)
 
     # Czech.
     d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
@@ -805,11 +810,159 @@ def remote_checks(d):
     d.check("remote photo thumbnail is upright (portrait)", len(wh) == 2 and wh[1] > wh[0], f"{st} {wh}")
     seen_frame_checks(d, op, base, post)
     remote_power_saver_checks(d, post, get)
+    remote_hold_checks(d, post, get)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
     d.tap("remote-done"); time.sleep(0.4)
     d.adb("forward", "--remove", "tcp:8766", check=False)
+
+
+def hold(d, tag, ms=800):
+    """Press and hold a control (adb's swipe that does not move); returns the control's node."""
+    n = d.find(tag)
+    if not n:
+        raise RuntimeError(f"control '{tag}' not on screen")
+    x0, y0, x1, y1 = n["bounds"]
+    x, y = (x0 + x1) // 2, (y0 + y1) // 2
+    d.shell(f"input swipe {x} {y} {x} {y} {ms}")
+    time.sleep(0.6)
+    return n
+
+
+def press_hold_checks(d):
+    """Press and hold (Design/Press-And-Hold.md, android-hold 2026-12-25): the one-time hint, picture → AE/AF lock with
+    its label, last-photo thumbnail → menu → Flag (Delete only as far as the questions, cancelled: nothing of the
+    gallery is deleted), Exposure tab → automatic, EV slider → 0, 1× → Fit to eyepiece, Settings → full list,
+    quick-choice item → pin, ⋯ → night mode on and off, a short tap still a tap, Review photo → setup details while held."""
+    d.launch(clear=True); time.sleep(2.0)
+    hint = d.wait_event("hold.hint_shown", 8, lambda x: x.get("hold") == "picture")
+    d.check("hold: one-time hint for the picture shown and logged", hint and d.find("hold-hint"),
+            json.dumps(hint.get("details")) if hint else "")
+    d.screenshot("60-hold-hint")
+
+    # Picture: lock at the point, yellow label; a tap afterwards is an ordinary tap again (label gone).
+    s = d.last_seq(); hold(d, "picture")
+    held = d.wait_event("hold.picture", 5, after_seq=s)
+    locked = d.wait_event("tap.locked", 5, after_seq=s)
+    d.check("hold: picture lock logged (focus and exposure)", held and held["details"].get("source") == "screen",
+            json.dumps(held.get("details")) if held else "")
+    d.check("hold: picture shows the lock label", locked and d.find("hold-lock-label"))
+    # The hold focuses once (its own tap.focus); a plain tap on release would log a second one.
+    taps = [e for e in d.events() if e.get("event") == "tap.focus" and e.get("seq", 0) > s]
+    d.check("hold: no plain tap on release as well", len(taps) == 1, f"{len(taps)} tap.focus")
+    d.screenshot("61-hold-picture-lock")
+    s = d.last_seq(); d.tap("picture"); time.sleep(1.5)
+    d.check("hold: a short tap afterwards is a tap (label gone)", d.wait_event("tap.focus", 5, after_seq=s) and not d.find("hold-lock-label"))
+
+    # A photo of the test's own, for the thumbnail.
+    d.tap("tab-Shoot"); d.tap("timer-0")
+    s = d.last_seq(); d.tap("shutter"); d.wait_event("photo.saved", 10, after_seq=s); time.sleep(1.5)
+    s = d.last_seq(); hold(d, "last-photo")
+    d.check("hold: thumbnail opens its menu", d.wait_event("hold.thumbnail", 5, lambda x: x.get("action") == "menu", s)
+            and d.find("last-menu-flag") and d.find("last-menu-delete"))
+    d.screenshot("62-hold-thumbnail-menu")
+    s = d.last_seq(); d.tap("last-menu-flag")
+    flag = d.wait_event("hold.thumbnail", 8, lambda x: x.get("action") == "flag", s)
+    d.check("hold: Flag from the thumbnail menu logged", flag and flag["details"].get("result") == "done",
+            json.dumps(flag.get("details")) if flag else "")
+    # Delete asks in the app, naming the photo; Cancel deletes nothing.
+    hold(d, "last-photo"); d.tap("last-menu-delete"); time.sleep(0.6)
+    d.check("hold: Delete asks first", d.find("last-trash-dialog") or d.find("last-trash-yes"))
+    s = d.last_seq(); d.tap("last-trash-no")
+    d.check("hold: Delete cancelled in the app, logged", d.wait_event("hold.thumbnail", 5, lambda x: x.get("result") == "cancelled in the app", s))
+
+    # Exposure tab back to automatic (EV moved first).
+    d.tap("tab-Exposure"); tap_slider(d, "slider-ev", 0.85)
+    s = d.last_seq(); hold(d, "tab-Exposure")
+    tab = d.wait_event("hold.tab", 5, lambda x: x.get("tab") == "exposure", s)
+    d.check("hold: Exposure tab reset logged (EV back)", tab and "evIndex" in str(tab["details"].get("changed")),
+            json.dumps(tab.get("details")) if tab else "")
+    # EV slider (its name) back to 0.
+    tap_slider(d, "slider-ev", 0.85)
+    s = d.last_seq(); hold(d, "slider-ev-label")
+    ev = d.wait_event("hold.slider", 5, lambda x: x.get("slider") == "ev", s)
+    d.check("hold: EV slider back to 0", ev and ev["details"].get("evIndex") == 0, json.dumps(ev.get("details")) if ev else "")
+
+    # 1× → Fit to eyepiece (the emulator has no ring: "No eyepiece ring seen").
+    d.tap("tab-Zoom")
+    if d.find("zoom-btn-1"):
+        s = d.last_seq(); hold(d, "zoom-btn-1")
+        d.check("hold: 1× runs Fit to eyepiece", d.wait_event("hold.zoom_1x", 5, after_seq=s) and d.wait_event("eyepiece.fit", 5, after_seq=s))
+    # Settings → the full list; a quick-choice item → pin.
+    s = d.last_seq(); hold(d, "setups-open")
+    d.check("hold: Settings opens the full list", d.wait_event("hold.settings", 5, after_seq=s) and d.find("setups"))
+    close_setups(d)
+    d.tap("setups-open"); time.sleep(0.6)
+    if d.find("quick-0"):
+        s = d.last_seq(); hold(d, "quick-0")
+        d.check("hold: quick-choice item pinned or unpinned", d.wait_event("hold.quick_item", 5, after_seq=s)
+                and d.wait_event("setups.pin", 5, after_seq=s))
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+    # ⋯ → night mode on, and off again.
+    s = d.last_seq(); hold(d, "menu")
+    on = d.wait_event("hold.more", 5, lambda x: x.get("nightMode") is True, s)
+    d.check("hold: ⋯ turns night mode on, menu not opened", on and not d.find("menu-night"))
+    s = d.last_seq(); hold(d, "menu")
+    d.check("hold: ⋯ again turns night mode off", d.wait_event("hold.more", 5, lambda x: x.get("nightMode") is False, s))
+    # A short tap on ⋯ still opens the menu.
+    d.tap("menu"); d.check("hold: a short tap on ⋯ still opens the menu", d.find("menu-night"))
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
+
+    # Review: hold the photo → its setup details while held, gone on release.
+    d.tap("last-photo"); time.sleep(2.0)
+    root = d.find("review-root")
+    if root:
+        x0, y0, x1, y1 = root["bounds"]
+        x, y = (x0 + x1) // 2, (y0 + y1) // 2
+        s = d.last_seq()
+        p = subprocess.Popen([ADB] + (["-s", d.serial] if d.serial else []) + ["shell", f"input swipe {x} {y} {x} {y} 4000"])
+        time.sleep(1.8)
+        shown = d.find("review-hold-details")
+        d.screenshot("63-hold-review-details")
+        p.wait(timeout=15); time.sleep(0.8)
+        d.check("hold: Review photo shows its setup details while held", shown and d.wait_event("hold.review_photo", 5, after_seq=s))
+        d.check("hold: details gone on release", not d.find("review-hold-details"))
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+
+
+def remote_hold_checks(d, post, get):
+    """The browser remote's holds (right-click / touch hold on the page), as commands: picture lock, Exposure reset,
+    EV default, 1×, ⋯ night mode, Settings, last photo Flag (the remote's own last photo only; a wrong number refused).
+    Delete is not posted: it would put the trash question on the phone, covered on the phone's screen above."""
+    def logged(event, cmd, where=lambda x: True):
+        s = d.last_seq()
+        st, body = post("/api/cmd", cmd)
+        e = d.wait_event(event, 5, lambda x: str(x.get("source", "")).startswith("remote") and where(x), s)
+        return st == 200 and e, f"{st} {body[:120]}"
+    ok, info = logged("hold.picture", {"cmd": "tap", "x": 0.5, "y": 0.5, "lock": True})
+    d.check("remote hold: picture lock", ok, info)
+    post("/api/cmd", {"cmd": "ev", "value": 2})
+    ok, info = logged("hold.tab", {"cmd": "resetTab", "value": "EXPOSURE"}, lambda x: x.get("tab") == "exposure")
+    d.check("remote hold: Exposure tab back to automatic", ok, info)
+    post("/api/cmd", {"cmd": "ev", "value": 2})
+    ok, info = logged("hold.slider", {"cmd": "resetControl", "value": "ev"}, lambda x: x.get("evIndex") == 0)
+    d.check("remote hold: EV back to 0", ok, info)
+    ok, info = logged("hold.zoom_1x", {"cmd": "hold", "value": "zoom_1x"})
+    d.check("remote hold: 1× Fit to eyepiece", ok, info)
+    ok, info = logged("hold.more", {"cmd": "hold", "value": "more"}, lambda x: x.get("nightMode") is True)
+    d.check("remote hold: ⋯ night mode on", ok, info)
+    post("/api/cmd", {"cmd": "hold", "value": "more"})
+    ok, info = logged("hold.settings", {"cmd": "hold", "value": "settings"})
+    d.check("remote hold: Settings logged", ok, info)
+    st, body = get("/api/state")
+    try:
+        n = json.loads(body).get("photo")
+    except (ValueError, TypeError):
+        n = None
+    if n:
+        ok, info = logged("hold.thumbnail", {"cmd": "lastPhoto", "action": "FLAG", "photo": n}, lambda x: x.get("action") == "flag")
+        d.check("remote hold: last photo Flag", ok, info)
+        st, body = post("/api/cmd", {"cmd": "lastPhoto", "action": "FLAG", "photo": n + 1})
+        d.check("remote hold: another photo refused", st == 409 and "NOT_LAST_PHOTO" in body, f"{st} {body[:120]}")
+    else:
+        d.check("remote hold: a photo taken while the remote is on", False, "state has no photo")
 
 
 CLICKER_KEYS = [("KEYCODE_CAMERA", "camera"), ("KEYCODE_ENTER", "enter"), ("KEYCODE_DPAD_CENTER", "dpad_center"),
