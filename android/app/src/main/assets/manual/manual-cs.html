@@ -62,7 +62,7 @@
 </head>
 <body class="p-both">
 <header>
-  <h1>justScope – návod</h1>
+  <h1>justScope – návod <a id="otherLang" lang="en" style="font-size:15px;font-weight:normal;margin-left:10px">English</a></h1>
   <input id="search" type="search" placeholder="Hledat v návodu (např. ostření, Měsíc, poloha)…" aria-label="Hledat v návodu">
   <div class="platform">Můj telefon:
     <button data-p="android">Android</button><button data-p="iphone">iPhone</button><button data-p="both">Oba</button>
@@ -78,7 +78,7 @@ telefonu, jsou označené <span class="badge a">Android</span> nebo <span class=
 <nav>
 <h2>Obsah</h2>
 <ol>
-  <li><a href="#zacatek">Začínáme</a>: co je justScope, co budete potřebovat, instalace, první spuštění, jak se ovládá dotykem</li>
+  <li><a href="#zacatek">Začínáme</a>: co je justScope, co budete potřebovat, instalace, první spuštění, jak se ovládá dotykem, <a href="#jazyk">jazyk (čeština nebo angličtina)</a></li>
   <li><a href="#obrazovka">Co je na obrazovce</a></li>
   <li><b>Postupy krok za krokem</b>
     <ol>
@@ -205,6 +205,26 @@ Nejrychleji: klepněte na malý náhled poslední fotky vpravo vedle spouště.<
 </table>
 <p>Fotit můžete i <b>tlačítky hlasitosti</b> na boku telefonu (kterýmkoli z nich). Je to šetrnější než klepnout na displej,
 protože dalekohled tolik nerozkmitáte.</p>
+</section>
+
+<section id="jazyk">
+<h3>Jazyk: čeština nebo angličtina</h3>
+<p>justScope mluví česky a anglicky. Řídí se <b>jazykem telefonu</b>: v telefonu nastaveném česky je česky, v jakémkoli
+jiném jazyce anglicky.</p>
+<ul>
+  <li><span class="only-android"><b>Jen justScope v jiném jazyce</b> (Android 13 a novější):
+      <span class="ui">Nastavení › Aplikace › justScope › Jazyk</span> a vyberte Čeština nebo English. Zbytek telefonu
+      zůstane, jak je. Pokud tam Jazyk nevidíte: <span class="ui">Nastavení › Systém › Jazyky › Jazyky aplikací ›
+      justScope</span>.</span>
+      <span class="only-iphone"><b>Jen justScope v jiném jazyce</b> (iPhone): <span class="ui">Nastavení › Aplikace ›
+      justScope › Jazyk</span>. (Aplikace pro iPhone umí i německy.)</span></li>
+  <li><b>Tento návod</b>: odkaz <span class="ui">English</span> nahoře (vedle názvu) přepne na anglický návod; tam ho
+      odkaz <span class="ui">Česky</span> vrátí. V aplikaci má návod nahoře i tlačítko <span class="ui">Česky /
+      English</span>.</li>
+  <li><b>Stránka v počítači</b> (<a href="#p-pocitac">3.14</a>): začne v jazyce prohlížeče v počítači; tlačítko
+      <span class="ui">Česky / English</span> nahoře ji přepne a počítač si volbu zapamatuje. Zprávy, které přicházejí
+      přímo z telefonu (například varování před přehřátím), jsou v jazyce telefonu.</li>
+</ul>
 </section>
 
 <h2 id="obrazovka">2. Co je na obrazovce</h2>
@@ -785,6 +805,18 @@ co se pokazilo. Když se objeví chyba, má číslo <b>ref.</b>; to si poznamene
   var p = params.get("p");
   setPlatform(p === "android" || p === "iphone" ? p : (saved || "both"));
   if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+
+// The other language's manual, at the same section, keeping ?p=. Works in the app, from the remote page and in the
+// tester folder (there the files are called Navod-cs.html and Manual-en.html).
+(function () {
+  const a = document.getElementById("otherLang"); if (!a) return;
+  const file = decodeURIComponent(location.pathname.split("/").pop() || "");
+  const pairs = {"manual-cs.html": "manual-en.html", "manual-en.html": "manual-cs.html",
+                 "Navod-cs.html": "Manual-en.html", "Manual-en.html": "Navod-cs.html"};
+  const target = pairs[file] || (document.documentElement.lang === "cs" ? "manual-en.html" : "manual-cs.html");
+  a.href = target + location.search;
+  a.addEventListener("click", () => { a.href = target + location.search + location.hash; });
 })();
 </script>
 </body>

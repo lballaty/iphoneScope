@@ -61,7 +61,7 @@
 </head>
 <body class="p-both">
 <header>
-  <h1>justScope – manual</h1>
+  <h1>justScope – manual <a id="otherLang" lang="cs" style="font-size:15px;font-weight:normal;margin-left:10px">Česky</a></h1>
   <input id="search" type="search" placeholder="Search the manual (e.g. focus, Moon, location)…" aria-label="Search the manual">
   <div class="platform">My phone:
     <button data-p="android">Android</button><button data-p="iphone">iPhone</button><button data-p="both">Both</button>
@@ -77,7 +77,7 @@ switch at the top shows only what applies to yours.</p>
 <nav>
 <h2>Contents</h2>
 <ol>
-  <li><a href="#zacatek">Getting started</a>: what justScope is, what you need, installing, first start, using the touch screen</li>
+  <li><a href="#zacatek">Getting started</a>: what justScope is, what you need, installing, first start, using the touch screen, <a href="#jazyk">language (English or Czech)</a></li>
   <li><a href="#obrazovka">What is on the screen</a></li>
   <li><b>Step by step</b>
     <ol>
@@ -202,6 +202,26 @@ Quickest: tap the small picture of the last photo, right of the shutter.</p>
 </table>
 <p>You can also take photos with the phone's <b>volume buttons</b> on its side (either one). That is gentler than tapping
 the screen, because it shakes the scope less.</p>
+</section>
+
+<section id="jazyk">
+<h3>Language: English or Czech</h3>
+<p>justScope speaks English and Czech. It uses <b>your phone's language</b>: on a phone set to Czech it is in Czech, on
+any other language in English.</p>
+<ul>
+  <li><span class="only-android"><b>Only justScope in another language</b> (Android 13 or later):
+      <span class="ui">Settings › Apps › justScope › Language</span>, then choose English or Čeština. The rest of the
+      phone stays as it is. If you don't see Language there: <span class="ui">Settings › System › Languages › App
+      languages › justScope</span>.</span>
+      <span class="only-iphone"><b>Only justScope in another language</b> (iPhone): <span class="ui">Settings › Apps ›
+      justScope › Language</span>. (The iPhone app also speaks German.)</span></li>
+  <li><b>This manual</b>: the <span class="ui">Česky</span> link at the top (next to the title) switches to the Czech
+      manual; there, <span class="ui">English</span> switches back. In the app, the manual also has a
+      <span class="ui">Česky / English</span> button at the top.</li>
+  <li><b>The page on the computer</b> (<a href="#p-pocitac">3.14</a>): it starts in the computer's browser language; the
+      <span class="ui">Česky / English</span> button at the top switches it, and the computer remembers the choice.
+      Messages that come from the phone itself (for example a warning about heat) are in the phone's language.</li>
+</ul>
 </section>
 
 <h2 id="obrazovka">2. What is on the screen</h2>
@@ -781,6 +801,18 @@ wrong. When an error appears, it has a <b>ref.</b> number; note it down.</p>
   var p = params.get("p");
   setPlatform(p === "android" || p === "iphone" ? p : (saved || "both"));
   if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+
+// The other language's manual, at the same section, keeping ?p=. Works in the app, from the remote page and in the
+// tester folder (there the files are called Navod-cs.html and Manual-en.html).
+(function () {
+  const a = document.getElementById("otherLang"); if (!a) return;
+  const file = decodeURIComponent(location.pathname.split("/").pop() || "");
+  const pairs = {"manual-cs.html": "manual-en.html", "manual-en.html": "manual-cs.html",
+                 "Navod-cs.html": "Manual-en.html", "Manual-en.html": "Navod-cs.html"};
+  const target = pairs[file] || (document.documentElement.lang === "cs" ? "manual-en.html" : "manual-cs.html");
+  a.href = target + location.search;
+  a.addEventListener("click", () => { a.href = target + location.search + location.hash; });
 })();
 </script>
 </body>
