@@ -21,6 +21,8 @@
 //               build7-devicefix2): setSlider sets a value directly through the test strip's diag.set (the slider's own
 //               drag path) and logs the value the app applied; adjustSlider uses it. Drag-and-correct stays for the human-mistake drags.
 //               Taps, segments, tabs, sliders and the More… card wait out a notification banner (waitUncovered).
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               sendCommand types a named test command into diag.set (CrashLoggingTests)
 //
 
 import XCTest
@@ -507,6 +509,22 @@ final class UserSimulation {
         print(String(format: "UISIM %@ slider %@: set to %.3f through the test strip: slider at %.3f, value shown \"%@\"%@",
                      role.rawValue, title, position, now, (s.value as? String) ?? "?",
                      abs(position - now) <= Self.sliderTolerance ? "" : " (the camera's value differs from the one set)"))
+    }
+
+    /// Types a named test command into the strip's diag.set ("wbcheck", "raise:<token>"; UITestBridgeModel.commands in
+    /// the app, UI-test launches only). False (and a FAIL) when the field is not on screen.
+    @discardableResult
+    func sendCommand(_ text: String) -> Bool {
+        let field = app.textFields["diag.set"].firstMatch
+        guard waitFor(field, 3) else {
+            report(stepName.isEmpty ? "command \(text)" : stepName, ok: false, "the test strip's diag.set field is not on screen")
+            return false
+        }
+        waitUncovered(field, "the strip's diag.set")
+        field.tap()
+        field.typeText(text + "\n")
+        print("UISIM \(role.rawValue) command \(text) typed into the test strip")
+        return true
     }
 
     func tapSliderTrack(_ title: String, at position: Double) {

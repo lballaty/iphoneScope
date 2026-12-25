@@ -32,6 +32,9 @@
 //               iphone-holds-themes): shown.aeafLock and shown.pinned for the press-and-hold tests
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): the diagnostics test strip on the theme's chip
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               named diag.set commands: "wbcheck" (white-balance self-check on the real camera) and "raise:<token>"
+//               (a deliberate exception for the crash-logging test)
 //
 
 import SwiftUI
@@ -221,13 +224,40 @@ final class UITestBridgeModel: ObservableObject {
 
     func forgetSlider(_ name: String) { sliders[name] = nil }
 
+    /// Named test commands typed into diag.set (UI-test launches only; this strip exists only then): "wbcheck" (the
+    /// camera's white-balance self-check, CameraModel) and "raise:<token>" (built in, below).
+    private(set) var commands: [String: () -> Void] = [:]
+
+    func registerCommand(_ name: String, _ run: @escaping () -> Void) { commands[name] = run }
+
+    /// A named command's verdict ("wbcheck" → "PASS"/"FAIL"), shown in diag.state as test.<name>=<verdict>.
+    @Published var testResults: [String: String] = [:]
+
+    /// "raise:<token>": raises an Objective-C exception on purpose, so the crash-logging test can check that the
+    /// uncaught-exception record (DiagnosticsLog.installExceptionHandler) is written and named by the next launch's
+    /// "previous session … ended UNEXPECTEDLY" line. The app ends; UITestSupport.enabled guards it (-diagCapture YES
+    /// and -diagUITest YES), so no normal launch can reach it.
+    private func raiseForCrashLogTest(_ token: String) {
+        guard UITestSupport.enabled else { return }
+        CaptureDiagnostics.mark("ui test step \(id) raising a test exception (\(token)): the app ends now on purpose", level: .warning)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            NSException(name: NSExceptionName("JustScopeUITestException"),
+                        reason: "crash-log test \(token) (UI test only)", userInfo: nil).raise()
+        }
+    }
+
     /// Runs diag.set's command through the slider's own drag path (drag to the value, then end), logs what was set,
-    /// and gives the keyboard and key status back to the app's own window.
+    /// and gives the keyboard and key status back to the app's own window. Named commands (above) run instead.
     func applyCommand() {
         let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
         command = ""
         let parts = text.split(separator: "=", maxSplits: 1).map(String.init)
-        if parts.count == 2, let position = Double(parts[1]), let s = sliders[parts[0]] {
+        if let run = commands[text] {
+            CaptureDiagnostics.mark("ui test step \(id) command \(text)")
+            run()
+        } else if text.hasPrefix("raise:") {
+            raiseForCrashLogTest(String(text.dropFirst("raise:".count)))
+        } else if parts.count == 2, let position = Double(parts[1]), let s = sliders[parts[0]] {
             let p = min(max(position, 0), 1)
             let v = s.range.lowerBound + p * (s.range.upperBound - s.range.lowerBound)
             s.drag(v)
@@ -353,6 +383,10 @@ private struct UITestBridgeStrip: View {
         // HitCheck's size check: the controls held to 44 × 44 pt that are smaller ("none" when all reach it).
         let small = HitCheckReport.shared.undersized
         parts.append("hit.small=\(small.isEmpty ? "none" : small.joined(separator: ","))")
+        // How the previous launch ended, as the always-on log reported it (crash-logging test, CrashLoggingTests).
+        let previousEnd = DiagnosticsLog.shared.previousSessionEnd.replacingOccurrences(of: ";", with: ",")
+        parts.append("log.previousEnd=\(previousEnd)")
+        for (name, verdict) in model.testResults.sorted(by: { $0.key < $1.key }) { parts.append("test.\(name)=\(verdict)") }
         return parts.joined(separator: ";")
     }
 }

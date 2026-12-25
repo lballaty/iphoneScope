@@ -1,0 +1,137 @@
+//
+// File: DigiScopeUITests/ReviewSelectDeviceTests.swift
+// Description: Review multi-select and filter on a real iPhone (Design/Review-Select-And-Filter.md), on the photos of
+//              the phone's own justScope albums:
+//              - testLongPressSelectsAndFilterNarrows: a long-press on a photo starts select mode ("N selected"),
+//                Select all / Select none, Done; ⋯ → Search and filter… → Marked: Unmarked shows "Filtered: X of Y",
+//                ✕ clears it.
+//              - testDeleteSeveralTakesOnlyTheTwoJustTaken: takes two photos on the camera screen (the shutter, counted by
+//                the test strip's local.capturesEnded), checks the justScope total grew by two, selects the two newest
+//                by long-press and tap, deletes them through the app's confirmation and the system's, and checks the
+//                total is back. It deletes nothing unless both new photos arrived in this phone's albums.
+//              Run by Tools/DeviceTests/reviewselect.sh on the camera phone (an iPad is always the remote: skipped).
+//              The simulator tests (ReviewModuleTests) cover the same controls at 320 pt with synthetic photos.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
+// Created: 2026-12-25
+//
+
+#if !targetEnvironment(simulator)
+import XCTest
+import UIKit
+
+final class ReviewSelectDeviceTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        let ok = (testRun?.failureCount ?? 1) == 0 && (testRun?.unexpectedExceptionCount ?? 1) == 0
+        print("REVIEWSELECT \(name) \(ok ? "PASS" : "FAIL")")
+        app.terminate()
+    }
+
+    private func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+    private func cell(_ i: Int) -> XCUIElement { app.buttons["review.cell.\(i)"] }
+
+    /// Review as the app's root (-diagReviewModule YES), the justScope source chosen.
+    private func openReview() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "An iPad is always the remote")
+        app.launchArguments = ["-diagCapture", "YES", "-diagReviewModule", "YES", "-isRemoteMode", "NO",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow Full Access"]
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        let row = app.segmentRow("review.source")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "Review's source row")
+        row.buttons["justScope"].firstMatch.tap()
+        XCTAssertTrue(cell(0).waitForExistence(timeout: 20), "at least one justScope photo on this phone (the suite takes some first)")
+    }
+
+    /// The justScope total, read as "N selected" after Select all (the grid shows only what fits on screen).
+    private func total() -> Int {
+        cell(0).press(forDuration: 0.8)
+        let count = app.staticTexts["review.select.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "select mode by long-press (N selected)")
+        button("review.select.all").tap()
+        Thread.sleep(forTimeInterval: 0.5)
+        let n = Int(count.label.split(separator: " ").first ?? "") ?? -1
+        button("review.select.done").tap()
+        XCTAssertFalse(count.waitForExistence(timeout: 1.5), "Done leaves select mode")
+        return n
+    }
+
+    func testLongPressSelectsAndFilterNarrows() throws {
+        try openReview()
+        cell(0).press(forDuration: 0.8)
+        let count = app.staticTexts["review.select.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "select mode by long-press")
+        XCTAssertEqual(count.label, "1 selected", "the long-pressed photo is ticked")
+        button("review.select.all").tap()
+        let all = Int(count.label.split(separator: " ").first ?? "") ?? 0
+        XCTAssertGreaterThanOrEqual(all, 1, "Select all")
+        button("review.select.all").tap()   // now "Select none"
+        XCTAssertEqual(count.label, "0 selected", "Select none")
+        for id in ["review.select.delete", "review.select.flag", "review.select.reject", "review.select.share", "review.select.compare"] {
+            XCTAssertTrue(button(id).exists, "\(id) in the select bar")
+        }
+        button("review.select.done").tap()
+        print("REVIEWSELECT justScope total \(all)")
+        button("review.more").tap()
+        button("review.searchFilter").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["review.filter.panel"].waitForExistence(timeout: 5), "search and filter panel")
+        button("review.filter.marked.unmarked").tap()
+        button("review.filter.close").tap()
+        XCTAssertTrue(button("review.filtered").waitForExistence(timeout: 5), "Filtered: X of Y")
+        print("REVIEWSELECT filtered line: \(button("review.filtered").label)")
+        button("review.filtered.clear").tap()
+        XCTAssertFalse(button("review.filtered").waitForExistence(timeout: 2), "✕ clears the filter")
+    }
+
+    func testDeleteSeveralTakesOnlyTheTwoJustTaken() throws {
+        try openReview()
+        let before = total()
+        app.terminate()
+        // Two photos on the camera screen, each counted by the strip (local.capturesEnded).
+        let u = UserSimulation(role: .camera)
+        try u.launch()
+        for i in 1...2 {
+            let ended = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
+            u.tap("Shutter")
+            let deadline = Date().addingTimeInterval(15)
+            while Date() < deadline, (Int(u.state()["local.capturesEnded"] ?? "") ?? -1) <= ended { u.pause(0.3) }
+            let now = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
+            XCTAssertGreaterThan(now, ended, "photo \(i) taken (captures ended \(ended) → \(now))")
+        }
+        u.pause(2)
+        u.app.terminate()
+        try openReview()
+        let grown = total()
+        print("REVIEWSELECT justScope total \(before) before, \(grown) after two photos")
+        // Safety: delete only when exactly the two new photos are in this phone's albums (newest first).
+        try XCTSkipUnless(grown == before + 2, "the two photos did not both arrive in this phone's justScope albums (\(before) → \(grown)); nothing deleted")
+        cell(0).press(forDuration: 0.8)
+        cell(1).tap()
+        XCTAssertEqual(app.staticTexts["review.select.count"].label, "2 selected", "the two newest ticked")
+        button("review.select.delete").tap()
+        let confirm = button("review.select.deleteConfirm")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the app's own confirmation")
+        confirm.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let system = springboard.alerts.firstMatch
+        if system.waitForExistence(timeout: 10) {
+            system.buttons["Delete"].firstMatch.tap()
+        } else if app.alerts.firstMatch.waitForExistence(timeout: 3) {
+            app.alerts.firstMatch.buttons["Delete"].firstMatch.tap()
+        } else {
+            XCTFail("no system confirmation for deleting 2 photos")
+        }
+        Thread.sleep(forTimeInterval: 2)
+        let after = total()
+        XCTAssertEqual(after, before, "two deleted: the total is back to \(before) (got \(after))")
+    }
+}
+#endif

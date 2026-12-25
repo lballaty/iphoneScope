@@ -20,6 +20,9 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): calibrateAim
 //              and clearAimCalibration in the command log text
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//              uncaught Objective-C exceptions recorded before the app ends (error line flushed to disk, os_log, a record
+//              file) and named in the next launch's "previous session … ended UNEXPECTEDLY" line (iPhone 13 crash, build 8)
 //
 
 import AVFoundation
@@ -109,6 +112,85 @@ final class DiagnosticsLog: NSObject {
         #endif
         systemVersion = UIDevice.current.systemVersion
         super.init()
+        queue.setSpecific(key: Self.onLogQueue, value: true)
+    }
+
+    // MARK: - Uncaught Objective-C exceptions
+
+    /// Build 1.1.0 (8) aborted on an iPhone 13 with an NSException from AVFoundation (white-balance gains out of range,
+    /// 2026-12-25); this log said only "previous session … ended UNEXPECTEDLY" and the reason needed Apple's crash report.
+    /// Now an uncaught exception's name, reason and first 30 stack frames are written before the app ends: one error
+    /// line in this log (flushed to disk), os_log, and a small record the next launch reads back into its
+    /// "previous session" line (exceptionFileName).
+    static let exceptionFileName = "last-uncaught-exception.json"
+    private static let onLogQueue = DispatchSpecificKey<Bool>()
+    private nonisolated(unsafe) static var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
+    private nonisolated(unsafe) static var exceptionHandlerInstalled = false
+
+    /// First thing at launch (DigiScopeApp.init, main). Keeps any handler already installed and calls it afterwards.
+    static func installExceptionHandler() {
+        guard !exceptionHandlerInstalled else { return }
+        exceptionHandlerInstalled = true
+        previousExceptionHandler = NSGetUncaughtExceptionHandler()
+        NSSetUncaughtExceptionHandler { exception in
+            DiagnosticsLog.shared.recordUncaughtException(exception)
+            DiagnosticsLog.previousExceptionHandler?(exception)
+        }
+    }
+
+    /// The crashing thread, just before the process aborts: everything is written synchronously. The record file goes
+    /// first (the next launch needs it most); the log line is written on the log queue and waited for (at most 2 s), so
+    /// its sequence number and file handle stay the queue's own; if the exception was raised on the log queue itself,
+    /// the line is written directly (waiting would deadlock).
+    func recordUncaughtException(_ exception: NSException) {
+        let now = Date()
+        let name = exception.name.rawValue
+        let reason = exception.reason ?? "no reason given"
+        let frames = exception.callStackSymbols.prefix(30).map { $0.split(separator: " ").joined(separator: " ") }
+        let stamp = timeFormatter.string(from: now)
+        osLog.fault("uncaught exception \(name, privacy: .public): \(reason, privacy: .public)")
+        let record: [String: Any] = ["sess": sessionID, "t": stamp, "app": appVersion, "name": name,
+                                     "reason": String(reason.prefix(600)), "frames": Array(frames.prefix(8))]
+        do {
+            let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
+            try data.write(to: try Self.folder().appendingPathComponent(Self.exceptionFileName), options: .atomic)
+        } catch {
+            osLog.fault("uncaught exception record not written: \(error.localizedDescription, privacy: .public)")
+        }
+        let event = "uncaught exception \(name): \(reason) – the app ends now. Stack (first \(frames.count) frames): "
+            + frames.joined(separator: " | ")
+        let writeNow = {
+            self.writeLine(event, level: .error, capture: nil, source: "DiagnosticsLog", time: now)
+            try? self.handle?.synchronize()
+        }
+        if DispatchQueue.getSpecific(key: Self.onLogQueue) == true {
+            writeNow()
+        } else {
+            let done = DispatchSemaphore(value: 0)
+            queue.async { writeNow(); done.signal() }
+            if done.wait(timeout: .now() + 2) == .timedOut {
+                osLog.fault("uncaught exception: the log queue did not answer in 2 s; only the record file was written")
+            }
+        }
+    }
+
+    /// Log queue: the uncaught exception recorded by the given session, if any ("name: reason, at <time>"). The record
+    /// is removed once read, whichever session wrote it, so it is reported once.
+    private func takeRecordedException(session: String) -> String? {
+        guard let url = try? Self.folder().appendingPathComponent(Self.exceptionFileName),
+              let data = try? Data(contentsOf: url) else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            writeOnQueue("previous session: an uncaught-exception record was there but unreadable (\(data.count) bytes), removed",
+                         level: .warning, capture: nil, source: "DiagnosticsLog", time: Date())
+            return nil
+        }
+        guard json["sess"] as? String == session else {
+            writeOnQueue("previous session: an older uncaught-exception record (session \(json["sess"] as? String ?? "?"), \(json["name"] as? String ?? "?")) removed",
+                         level: .info, capture: nil, source: "DiagnosticsLog", time: Date())
+            return nil
+        }
+        return "\(json["name"] as? String ?? "?"): \(json["reason"] as? String ?? "?"), at \(json["t"] as? String ?? "?")"
     }
 
     private static func initialRole() -> String {
@@ -237,10 +319,17 @@ final class DiagnosticsLog: NSObject {
     /// Warns when the previous session ended while the app was on screen or starting: iOS only
     /// ends an app that is on screen when it crashes, freezes (watchdog) or runs out of memory.
     /// Ended in the background is normal (iOS closes suspended apps, or the user swiped it away).
+    /// How the previous session ended, as this launch reported it ("pending" until then; "none", "normal",
+    /// "unexpected, no exception recorded" or "unexpected, uncaught exception <name>: <reason>, at <time>"). Any thread;
+    /// the UI-test strip shows it (log.previousEnd) for the crash-logging test.
+    private let previousEndLock = OSAllocatedUnfairLock(initialState: "pending")
+    var previousSessionEnd: String { previousEndLock.withLock { $0 } }
+
     private func reportPreviousSession(_ previous: [String: Any]?) {
         guard let previous, let id = previous["id"] as? String else {
             write("previous session: none recorded (first launch of this build of the log)", level: .info,
                   capture: nil, source: "DiagnosticsLog")
+            previousEndLock.withLock { $0 = "none" }
             return
         }
         let phase = previous["phase"] as? String ?? "?"
@@ -249,13 +338,22 @@ final class DiagnosticsLog: NSObject {
         queue.async {
             let last = self.lastLineOfPreviousLog(session: id)
             let lastText = last.map { " Its last line: \($0)." } ?? ""
+            // An uncaught exception recorded by that session names the reason, whatever phase it was in.
+            if let exception = self.takeRecordedException(session: id) {
+                self.writeOnQueue("previous session \(id) (\(app), started \(startedAt)) ended UNEXPECTEDLY while \(phase): uncaught exception \(exception). Its stack is in that session's \"uncaught exception\" line.\(lastText)",
+                                  level: .error, capture: nil, source: "DiagnosticsLog", time: Date())
+                self.previousEndLock.withLock { $0 = "unexpected, uncaught exception \(exception)" }
+                return
+            }
             switch phase {
             case "in the background", "terminating":
                 self.writeOnQueue("previous session \(id) (\(app), started \(startedAt)) ended normally (\(phase)).\(lastText)",
                                   level: .info, capture: nil, source: "DiagnosticsLog", time: Date())
+                self.previousEndLock.withLock { $0 = "normal" }
             default:
                 self.writeOnQueue("previous session \(id) (\(app), started \(startedAt)) ended UNEXPECTEDLY while \(phase): crash, freeze, out of memory, or stopped by Xcode or an install. Look for a MetricKit report or a crash report.\(lastText)",
                                   level: .warning, capture: nil, source: "DiagnosticsLog", time: Date())
+                self.previousEndLock.withLock { $0 = "unexpected, no exception recorded" }
             }
         }
     }

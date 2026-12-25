@@ -13,6 +13,8 @@
 //               iphone-holds-themes): the fixed accent replaced by the theme's Action colour (ThemeStore, ThemeRoot)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): Color.justScopeAction removed (the screens use .themeAction)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               uncaught-exception handler installed first (DiagnosticsLog.installExceptionHandler)
 //
 
 import SwiftUI
@@ -23,6 +25,9 @@ struct DigiScopeApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // Before anything else can raise: an uncaught Objective-C exception (build 8's iPhone 13 crash) is written to
+        // the always-on log, flushed, and named by the next launch (DiagnosticsLog.installExceptionHandler).
+        DiagnosticsLog.installExceptionHandler()
         // First thing: the always-on log, so the start and the previous session's end are recorded.
         DiagnosticsLog.shared.start()
         // Buttons, menus, top-bar items and segmented controls drawn by UIKit take the window's tint, not SwiftUI's

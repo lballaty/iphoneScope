@@ -21,6 +21,12 @@
 #               controls and squeezed scroll boxes, camera and remote, English and Czech) in the default run
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               found-state notes the one-time ready-made migration of setupLibrary (ids added, nothing else changed)
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+#               parts crashlog (white-balance self-check on the real camera, deliberate exception named by the next
+#               launch), reviewselect (Review long-press select, filter, delete two test photos) and holdsthemes in the
+#               default run; DEVICE_CAMERA_ONLY=1 runs the camera phone's parts only (found state, restore and crash
+#               reports for the camera; the remote is not touched); the crash-log test's deliberate crash report is not
+#               counted as a new crash
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -29,7 +35,11 @@ source "${0:A:h}/lib.sh"
 # Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
 caffeinate -i -w $$ &
 say "Mac kept awake for this run (caffeinate pid $!)"
-UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails layoutmatrix ui"; DELETE_PHOTOS=0
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails layoutmatrix crashlog reviewselect holdsthemes ui"; DELETE_PHOTOS=0
+# DEVICE_CAMERA_ONLY=1: the remote is out of reach. Only the parts that need just the camera phone run by default; the
+# remote's found state, install, put-back and crash reports are skipped. A partial run: a candidate still needs the full run.
+CAMERA_ONLY=${DEVICE_CAMERA_ONLY:-0}
+[[ $CAMERA_ONLY == 1 ]] && ONLY="peaking crashlog reviewselect holdsthemes ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -46,7 +56,12 @@ require_unlocked
 
 # Found state, before anything is installed or launched.
 prefs "$C" "$OUT/found-camera.plist" || { say "STOP: could not read the camera settings before installation"; exit 1; }
-prefs "$R" "$OUT/found-remote.plist" || { say "STOP: could not read the remote settings before installation"; exit 1; }
+if [[ $CAMERA_ONLY == 1 ]]; then
+  say "camera-only run (DEVICE_CAMERA_ONLY=1): the remote is not touched"
+  cp "$OUT/found-camera.plist" "$OUT/found-remote.plist"   # placeholder: the remote's comparison below is then empty
+else
+  prefs "$R" "$OUT/found-remote.plist" || { say "STOP: could not read the remote settings before installation"; exit 1; }
+fi
 if [[ -n ${JUSTSCOPE_TEST_CAMERA_BASELINE:-} ]]; then
   # A previous run may have left a setting changed even after its restore.
   if plutil -extract diagSettingsBackup xml1 -o - "$OUT/found-camera.plist" >/dev/null 2>&1; then
@@ -58,7 +73,7 @@ if [[ -n ${JUSTSCOPE_TEST_CAMERA_BASELINE:-} ]]; then
   cp "$JUSTSCOPE_TEST_CAMERA_BASELINE" "$OUT/found-camera.plist" || exit 1
   plutil -p "$OUT/found-camera.plist" > "$OUT/found-camera.plist.txt"
 fi
-crashes "$C" > "$OUT/crashes-camera-before.txt"; crashes "$R" > "$OUT/crashes-remote-before.txt"
+crashes "$C" > "$OUT/crashes-camera-before.txt"; [[ $CAMERA_ONLY == 1 ]] && : > "$OUT/crashes-remote-before.txt" || crashes "$R" > "$OUT/crashes-remote-before.txt"
 if grep -q diagSettingsBackup "$OUT/found-camera.plist.txt"; then
   say "NOTE: the camera phone already holds a settings backup from an earlier test: that backup is the user's"
   say "      settings and is what the restore below puts back (diff checked against it)"
@@ -70,7 +85,7 @@ say "build (Release) at $(git -C "$HERE/../.." log --oneline -1)"
 xcodebuild -project "$HERE/../../DigiScope.xcodeproj" -scheme DigiScope -configuration Release \
   -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" build > "$OUT/build.txt" 2>&1 || { say "STOP: build failed"; exit 1; }
 install_app "$C" "$APP" camera
-install_app "$R" "$APP" remote
+[[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$APP" remote
 backup_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cam settings_backup 8 -diagSettingsTest backup -diagSettingsFoundState "$(base64 < "$OUT/found-camera.plist")"
 if ! pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-backup.jsonl" ||
@@ -115,7 +130,11 @@ for t in ${=ONLY}; do
     script:*) zsh "${t#script:}" ;;
     # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    # Build 9 regressions, camera phone only (also in camera-only runs).
+    crashlog) zsh "$HERE/crashlog.sh" || result crashlog FAIL "check exited before completion ($?)" ;;
+    reviewselect) zsh "$HERE/reviewselect.sh" || result reviewselect FAIL "check exited before completion ($?)" ;;
+    holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
@@ -127,10 +146,12 @@ restore_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # -diagPutBackSetups: the setups lists and "offered" flags as found (build 5; a test launch once added configurations).
 cam settings_restore 10 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES \
   -diagPutBackSetups "$(putback_setups_json "$OUT/found-camera.plist")"
-rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
+SIDES="camera remote"; [[ $CAMERA_ONLY == 1 ]] && SIDES=camera
+[[ $CAMERA_ONLY == 1 ]] || rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
 # The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
-pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"; pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
-for side in camera remote; do
+pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"
+[[ $CAMERA_ONLY == 1 ]] || pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
+for side in ${=SIDES}; do
   line=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"put back keys[^"]*"' | tail -1)
   if [[ -n $line && $line != *FAIL* ]]; then result "put-back-$side" PASS "${line#*: }"; else result "put-back-$side" FAIL "${line:-no put back keys line}"; fi
   cleared=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"test captures cleared[^"]*"' | tail -1)
@@ -148,9 +169,14 @@ if [[ $DELETE_PHOTOS == 1 ]]; then
 fi
 # Once more without arguments, as the user opens it.
 cam camera_plain 5
-rem remote_plain 5
-prefs "$C" "$OUT/after-camera.plist"; prefs "$R" "$OUT/after-remote.plist"
-crashes "$C" > "$OUT/crashes-camera-after.txt"; crashes "$R" > "$OUT/crashes-remote-after.txt"
+if [[ $CAMERA_ONLY == 1 ]]; then
+  prefs "$C" "$OUT/after-camera.plist"; cp "$OUT/found-remote.plist" "$OUT/after-remote.plist"
+  crashes "$C" > "$OUT/crashes-camera-after.txt"; : > "$OUT/crashes-remote-after.txt"
+else
+  rem remote_plain 5
+  prefs "$C" "$OUT/after-camera.plist"; prefs "$R" "$OUT/after-remote.plist"
+  crashes "$C" > "$OUT/crashes-camera-after.txt"; crashes "$R" > "$OUT/crashes-remote-after.txt"
+fi
 
 # Settings: the camera's saved settings must equal the found ones (or the found backup, if one was pending).
 python3 -I - "$OUT/found-camera.plist" "$OUT/after-camera.plist" "$OUT/found-remote.plist" "$OUT/after-remote.plist" > "$OUT/prefs-diff.txt" <<'EOF'
@@ -197,13 +223,16 @@ EOF
 diffs=$(tail -1 "$OUT/prefs-diff.txt")
 if [[ $diffs == "settings differences: 0" ]]; then result found-state PASS "both devices' settings as found"; else result found-state FAIL "$diffs (see $OUT/prefs-diff.txt)"; fi
 
-newc=$(comm -13 <(sort "$OUT/crashes-camera-before.txt") <(sort "$OUT/crashes-camera-after.txt") | wc -l | tr -d ' ')
+# The crash-log part's deliberate crash (crashlog.sh lists it in expected-crashes-camera.txt) is not a new crash.
+touch "$OUT/expected-crashes-camera.txt"
+newc=$(comm -13 <(sort "$OUT/crashes-camera-before.txt") <(sort "$OUT/crashes-camera-after.txt") | grep -vxF -f "$OUT/expected-crashes-camera.txt" | wc -l | tr -d ' ')
+expc=$(grep -c . "$OUT/expected-crashes-camera.txt")
 newr=$(comm -13 <(sort "$OUT/crashes-remote-before.txt") <(sort "$OUT/crashes-remote-after.txt") | wc -l | tr -d ' ')
-if [[ $newc -eq 0 && $newr -eq 0 ]]; then result crash-reports PASS "none new"; else result crash-reports FAIL "$newc new on the camera phone, $newr on the remote"; fi
+if [[ $newc -eq 0 && $newr -eq 0 ]]; then result crash-reports PASS "none new$( (( expc > 0 )) && echo " (besides the crash-log test's deliberate one)")"; else result crash-reports FAIL "$newc new on the camera phone, $newr on the remote"; fi
 
 if [[ -n $HANDBACK_APP && -d $HANDBACK_APP ]]; then
   install_app "$C" "$HANDBACK_APP" camera
-  install_app "$R" "$HANDBACK_APP" remote
+  [[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$HANDBACK_APP" remote
   say "handed back with $HANDBACK_APP on both"
 fi
 

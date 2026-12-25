@@ -20,6 +20,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-logging): brought to main for build 3 (live brightness from
 //              the picture checks; the warning shares one note with the very-dark check, DeviceWarnings.swift)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//              the camera's live white-balance gains and max in the exposure line (out-of-range gains crashed build 8)
 //
 
 import AVFoundation
@@ -63,11 +65,13 @@ extension CameraModel {
         case .custom: mode = "manual"
         @unknown default: mode = "unknown"
         }
-        return String(format: "exposure %@: %@, shutter %@, ISO %.0f, EV %+.1f, off target %+.2f EV, AE ceiling %@, frame duration %@-%@, low-light boost %@, live brightness %@",
+        return String(format: "exposure %@: %@, shutter %@, ISO %.0f, EV %+.1f, off target %+.2f EV, AE ceiling %@, frame duration %@-%@, low-light boost %@, live brightness %@, white balance gains red %.4f green %.4f blue %.4f of max %.3f",
                       why, mode, seconds(d.exposureDuration), d.iso, d.exposureTargetBias, d.exposureTargetOffset,
                       seconds(d.activeMaxExposureDuration), seconds(d.activeVideoMinFrameDuration), seconds(d.activeVideoMaxFrameDuration),
                       d.isLowLightBoostSupported ? (d.isLowLightBoostEnabled ? "on" : (d.automaticallyEnablesLowLightBoostWhenAvailable ? "allowed, off" : "off")) : "n/a",
-                      brightness.map { String(format: "%.3f", $0) } ?? "n/a")
+                      brightness.map { String(format: "%.3f", $0) } ?? "n/a",
+                      d.deviceWhiteBalanceGains.redGain, d.deviceWhiteBalanceGains.greenGain, d.deviceWhiteBalanceGains.blueGain,
+                      d.maxWhiteBalanceGain)
     }
 
     /// Logs the exposure line now (any thread; diagnostics only).
