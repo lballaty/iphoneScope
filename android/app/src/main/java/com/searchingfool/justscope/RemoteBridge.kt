@@ -24,7 +24,8 @@ import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-class RemoteBridge(private val controller: CameraController, private val frames: RemoteFrames) {
+class RemoteBridge(private val controller: CameraController, private val frames: RemoteFrames,
+                   private val seenFrameOn: () -> Boolean = { false }) {
     private val main = Handler(Looper.getMainLooper())
 
     // The last photo the remote may fetch: only one taken since the remote was switched on.
@@ -74,7 +75,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
 
     /** Values worth logging (numbers and choices only; never text from the browser). */
     private fun details(cmd: RemoteCommand): Map<String, Any?> = when (cmd) {
-        is RemoteCommand.Shutter -> mapOf("expectRunning" to cmd.expectRunning)
+        is RemoteCommand.Shutter -> mapOf("expectRunning" to cmd.expectRunning, "seenSeq" to cmd.seenSeq, "shownForMs" to cmd.shownForMs)
         is RemoteCommand.Mode -> mapOf("value" to cmd.mode.name)
         is RemoteCommand.Timer -> mapOf("value" to cmd.seconds)
         is RemoteCommand.Zoom -> mapOf("value" to cmd.value)
@@ -114,6 +115,20 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         frames.adjustments = if (s.enhancedView && !s.adjustments.isNeutral) s.adjustments else null
     }
 
+    /** A press that starts an immediate photo (no timer, not video, camera free): only then is the seen frame saved. */
+    private fun seenFrameApplies(ui: CameraUiState): Boolean =
+        ui.ready && !ui.capturing && ui.progress == null && ui.settings.timerSeconds == 0 && ui.settings.shootMode != ShootMode.VIDEO &&
+            !ui.scopeFocusOn
+
+    private fun saveSeenFrame(seq: Long, shownForMs: Long?) {
+        val e = frames.seen.find(seq)
+        if (e == null) {
+            DiagnosticsLog.info("remote.seen_frame_missing", mapOf("seq" to seq, "shownForMs" to shownForMs, "why" to "frame number no longer known"))
+            return
+        }
+        controller.saveSeenFrame(seq, e.sensorNs, e.capturedMs, shownForMs)
+    }
+
     private fun run(cmd: RemoteCommand, source: String) {
         val c = controller
         val ui = c.state.value
@@ -125,7 +140,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
                 val isRunning = running(ui)
                 if (cmd.expectRunning != null && cmd.expectRunning != isRunning) return   // stale click: already done
                 // As the phone's own shutter button: during a countdown or the Steady wait, a press cancels it.
-                if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter(source)
+                if (ui.countdown != null || ui.waitingSteady) { c.cancelTimer(); return }
+                // "Also save the frame seen on the remote": before the shot, which may empty the live-frame ring.
+                if (seenFrameOn() && cmd.seenSeq != null && !isRunning && seenFrameApplies(ui)) saveSeenFrame(cmd.seenSeq, cmd.shownForMs)
+                c.shutter(source)
             }
             RemoteCommand.CancelTimer -> c.cancelTimer()
             is RemoteCommand.Mode -> c.updateSettings { it.copy(shootMode = cmd.mode) }

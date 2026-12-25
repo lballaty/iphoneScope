@@ -69,6 +69,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         const val IDLE_OFF_MS = 10 * 60_000L
         const val FRAME_WAIT_MS = 1_500L
         const val THUMB_SIDE = 480
+        const val SEEN_FRAME_KEY = "seenFrame"
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -82,7 +83,24 @@ class RemoteControl(private val context: Context, private val controller: Camera
     fun closeSheet() { _sheetOpen.value = false }
 
     val frames = RemoteFrames()
-    private val bridge = RemoteBridge(controller, frames)
+
+    /**
+     * "Also save the frame seen on the remote" (sheet switch, off by default, kept between launches): a shutter click
+     * on the page also saves the live frame the page showed (RemoteSeenFrame.kt).
+     */
+    private val prefs = context.getSharedPreferences("remote", Context.MODE_PRIVATE)
+    private val _seenFrameOn = MutableStateFlow(prefs.getBoolean(SEEN_FRAME_KEY, false))
+    val seenFrameOn: StateFlow<Boolean> = _seenFrameOn
+    fun setSeenFrame(on: Boolean) {
+        _seenFrameOn.value = on
+        prefs.edit().putBoolean(SEEN_FRAME_KEY, on).apply()
+        DiagnosticsLog.info("remote.seen_frame_switch", mapOf("on" to on))
+    }
+
+    /** The camera keeps the last SeenFrame.KEEP_S seconds of live frames: switch on and a browser watching. */
+    val seenFrameWanted: Boolean get() = _seenFrameOn.value && server != null && frames.watching
+
+    private val bridge = RemoteBridge(controller, frames) { _seenFrameOn.value }
     private val pairing = RemotePairing({ SystemClock.elapsedRealtime() }, SecureRandom())
     private val allowLoopback = BuildConfig.DEBUG
 
@@ -98,11 +116,14 @@ class RemoteControl(private val context: Context, private val controller: Camera
 
     // ---- camera side ------------------------------------------------------------------------------
 
-    /** From the camera's analysis thread, for every live frame: cheap unless a paired browser is watching. */
-    fun offerFrame(image: Image, caps: CameraCaps) {
-        if (server == null) return
+    /**
+     * From the camera's analysis thread, for every live frame: cheap unless a paired browser is watching. True when
+     * the frame was taken for the browser.
+     */
+    fun offerFrame(image: Image, caps: CameraCaps): Boolean {
+        if (server == null) return false
         val zoom = if (caps.zoomKind == ZoomKind.SOFTWARE) controller.state.value.settings.zoom else 1f
-        frames.offer(image, caps.sensorOrientation, zoom)
+        return frames.offer(image, caps.sensorOrientation, zoom)
     }
 
     // ---- switch and lifecycle (main thread) -------------------------------------------------------

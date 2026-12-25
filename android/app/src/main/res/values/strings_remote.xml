@@ -28,4 +28,6 @@
     <string name="remote_starting">Starting…</string>
     <string name="remote_off_note">The remote works only while this screen is open. It stops when you leave the app, and switches itself off after 10 minutes without a connected computer.</string>
     <string name="remote_qr">QR code of the address</string>
+    <string name="remote_seen_frame">Also save the picture seen in the browser</string>
+    <string name="remote_seen_frame_note">A click on the computer\'s shutter also saves the live picture the browser was showing at that moment, as an extra photo (lower resolution, name ending in _remote). The photo itself comes a little later, because the picture takes time to reach the computer.</string>
 </resources>

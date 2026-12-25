@@ -27,7 +27,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
+    <!-- Android 16 (targetSdk 36): predictive back is on (Back reaches only Compose BackHandler; KEYCODE_BACK and
+         onBackPressed are not used anywhere), declared explicitly so it also animates on Android 13-15. -->
     <application
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="false"
         android:largeHeap="true"
         android:label="@string/app_name"
@@ -49,6 +52,14 @@
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:windowSoftInputMode="adjustNothing">
+            <!-- Android 16 ignores screenOrientation="portrait" on large screens (smallest width 600 dp and more:
+                 tablets, unfolded foldables). The camera picture and its controls assume portrait, so this keeps the
+                 previous behaviour there (portrait, letterboxed) for now. Temporary: it no longer applies when the
+                 app targets API 37; by then the camera screen must follow the display's rotation. Phones are not
+                 affected. -->
+            <property
+                android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+                android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

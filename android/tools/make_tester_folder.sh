@@ -6,6 +6,9 @@
 #              Czech and English as HTML (opens in any browser, e.g. on Windows 11) and as PDF (printed by headless
 #              Chrome), and short install steps in both languages. Never overwrites: refuses if the folder exists.
 #              Sends nothing anywhere.
+#              Google Play takes an App Bundle, not this APK: `./gradlew bundleRelease` in android/ makes
+#              app/build/outputs/bundle/release/app-release.aab, signed with the same key (android-play, 2026-12-25);
+#              it is deliberately not put in the tester folder.
 # Usage: android/tools/make_tester_folder.sh
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 # Created: 2026-12-24

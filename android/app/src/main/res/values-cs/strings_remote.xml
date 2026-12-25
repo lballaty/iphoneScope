@@ -27,4 +27,6 @@
     <string name="remote_starting">Spouštím…</string>
     <string name="remote_off_note">Ovládání funguje jen při otevřené obrazovce fotoaparátu. Zastaví se, když aplikaci opustíte, a samo se vypne po 10 minutách bez připojeného počítače.</string>
     <string name="remote_qr">QR kód adresy</string>
+    <string name="remote_seen_frame">Uložit i obraz viděný v prohlížeči</string>
+    <string name="remote_seen_frame_note">Klepnutí na spoušť v počítači uloží navíc i živý obraz, který prohlížeč právě ukazoval, jako další fotku (v menším rozlišení, název končí na _remote). Samotná fotka vznikne o chvilku později, protože obraz do počítače nějakou dobu putuje.</string>
 </resources>

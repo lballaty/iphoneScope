@@ -1,7 +1,10 @@
 // File: android/app/src/main/java/com/searchingfool/justscope/MainActivity.kt
 // Description: Entry point of justScope Android. Asks for camera access, keeps the screen on, passes the
 //              app's foreground/background changes to the camera, and turns the volume buttons into the
-//              shutter (as on the iPhone), so the phone on the scope need not be touched.
+//              shutter (as on the iPhone), so the phone on the scope need not be touched. A Bluetooth shutter
+//              clicker's Android button (Camera, Enter, D-pad centre, Play/pause, …; ShutterKeys) is a shutter press
+//              too, on the camera screen with nothing open over it. Back is handled only through Compose BackHandler
+//              (predictive back, on by default when targeting Android 16): KEYCODE_BACK is never used here.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
 
@@ -33,6 +36,8 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity() {
     private lateinit var controller: CameraController
     private val hasPermission = mutableStateOf(false)
+    /** The camera screen is shown with nothing open over it (set by CameraScreen): clicker keys take photos. */
+    @Volatile private var keyShutterAllowed = false
 
     private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         DiagnosticsLog.info("permission.camera", mapOf("granted" to granted))
@@ -49,7 +54,7 @@ class MainActivity : ComponentActivity() {
         if (!hasPermission.value) requestCamera.launch(Manifest.permission.CAMERA)
         setContent {
             if (hasPermission.value) {
-                CameraScreen(controller)
+                CameraScreen(controller, onKeyShutterAllowed = { keyShutterAllowed = it })
             } else {
                 Box(Modifier.fillMaxSize().background(Color.Black).clickable { requestCamera.launch(Manifest.permission.CAMERA) },
                     contentAlignment = Alignment.Center) {
@@ -70,6 +75,26 @@ class MainActivity : ComponentActivity() {
         DiagnosticsLog.info("app.background")
         controller.onPause()
         super.onPause()
+    }
+
+    /**
+     * Bluetooth shutter clickers, before the screen's views see the key (so a focused button is not pressed too).
+     * The volume keys stay in onKeyDown below, unchanged.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        when (ShutterKeys.action(event.keyCode, down, event.repeatCount, keyShutterAllowed)) {
+            ShutterKeys.Action.SHUTTER -> { controller.shutter("key:${ShutterKeys.clickerKeyName(event.keyCode)}"); return true }
+            ShutterKeys.Action.CONSUME -> return true
+            ShutterKeys.Action.PASS -> {
+                val name = ShutterKeys.clickerKeyName(event.keyCode)
+                // Space is typed in names (Setups): not logged, it would flood the log.
+                if (name != null && name != "space" && down && event.repeatCount == 0) {
+                    DiagnosticsLog.info("shutter.key_ignored", mapOf("key" to name, "why" to "camera screen not shown or something open over it"))
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

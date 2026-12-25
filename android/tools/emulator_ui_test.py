@@ -12,7 +12,10 @@
 #              after a Single shot, with the timer off and after Steady), and Fit to eyepiece (button, finder running,
 #              no-ring result logged, remote fitZoomToEyepiece, Czech label), and the iPhone feat/photonaming screens
 #              (screens_parity_checks: Settings quick choice and pins, night-mode message on loading, Focus mode row
-#              and MF badge, Scope focus assistant, AE lock beside EV 0, loupe frame and label). Screenshots go to --out.
+#              and MF badge, Scope focus assistant, AE lock beside EV 0, loupe frame and label).
+#              Also (android-play) Bluetooth shutter clicker keys (Camera, Enter, D-pad centre, Play/pause, headset
+#              hook → a photo; nothing with Setups open), Back closing Setups / About / full screen (API 36), and the
+#              remote's "picture seen in the browser" photo. Screenshots go to --out.
 #              Starts from a clean app (pm clear) so the run does not depend on earlier state; the emulator is a
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
@@ -420,6 +423,7 @@ def run(d):
     screens_parity_checks(d)
     review_checks(d)
     video_xmp_checks(d)
+    clicker_and_back_checks(d)
     remote_checks(d)
 
     # Czech.
@@ -795,11 +799,88 @@ def remote_checks(d):
     r = subprocess.run(["exiftool", "-s3", "-ImageWidth", "-ImageHeight", thumb], capture_output=True, text=True)
     wh = [int(x) for x in r.stdout.split()] if st == 200 else []
     d.check("remote photo thumbnail is upright (portrait)", len(wh) == 2 and wh[1] > wh[0], f"{st} {wh}")
+    seen_frame_checks(d, op, base, post)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
     d.tap("remote-done"); time.sleep(0.4)
     d.adb("forward", "--remove", "tcp:8766", check=False)
+
+
+CLICKER_KEYS = [("KEYCODE_CAMERA", "camera"), ("KEYCODE_ENTER", "enter"), ("KEYCODE_DPAD_CENTER", "dpad_center"),
+                ("KEYCODE_MEDIA_PLAY_PAUSE", "media_play_pause"), ("KEYCODE_HEADSETHOOK", "headsethook")]
+
+
+def clicker_and_back_checks(d):
+    """android-play: Bluetooth shutter clicker keys and Back on Android 16. Each clicker key, sent right after a tap
+    (the screen is in touch mode, as after real use), takes one Single photo logged as shutter source "key:<name>";
+    with Setups open Enter takes no photo (shutter.key_ignored). Back (adb KEYCODE_BACK goes through predictive
+    back) closes Setups, About and full screen and leaves the app running."""
+    d.tap("tab-Shoot"); d.tap("mode-0"); d.tap("timer-0"); time.sleep(0.6)
+    for key, name in CLICKER_KEYS:
+        d.tap("tab-Shoot"); time.sleep(0.3)   # touch mode first: a first Enter must not only leave touch mode
+        s = d.last_seq()
+        d.shell(f"input keyevent {key}")
+        sh = d.wait_event("shutter", 5, lambda x, n=name: x.get("source") == f"key:{n}", s)
+        st = d.wait_event("shot.start", 10, after_seq=s)
+        saved = d.wait_event("photo.saved", 20, after_seq=s)
+        d.check(f"clicker {name} takes a photo", sh and st and saved, json.dumps(sh.get("details")) if sh else "no shutter event")
+        time.sleep(1.0)
+    # Held key: one photo only (repeatCount > 0 ignored).
+    s = d.last_seq()
+    d.shell("input keyevent --longpress KEYCODE_CAMERA"); time.sleep(3.0)
+    shots = [e for e in d.events() if e.get("event") == "shutter" and e.get("seq", 0) > s
+             and e.get("details", {}).get("source") == "key:camera"]
+    d.check("held clicker key takes one photo", len(shots) == 1, str(len(shots)))
+    # With Setups open the key is not a shutter.
+    open_setups(d)
+    s = d.last_seq(); d.shell("input keyevent KEYCODE_ENTER"); time.sleep(1.5)
+    took = d.wait_event("shutter", 1, lambda x: x.get("source", "").startswith("key:"), s)
+    d.check("clicker key with Setups open takes no photo", not took and d.wait_event("shutter.key_ignored", 3, after_seq=s))
+    # Back closes Setups (it has no Done-only exit any more), About and full screen; the camera stays.
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
+    d.check("Back closes Setups", not d.find("setups") and d.find("shutter"))
+    d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
+    d.check("Back closes About", not d.find("about") and d.find("shutter"))
+    d.tap("fullscreen"); time.sleep(0.6)
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
+    d.check("Back leaves full screen", d.find("menu") and d.find("shutter"))
+    d.check("app still in front after Back", PKG in d.shell("dumpsys activity activities | grep -m1 ResumedActivity"))
+    d.tap(STEADY)
+
+
+def seen_frame_checks(d, op, base, post):
+    """android-play: "Also save the picture seen in the browser". With the switch on and the browser watching, a
+    remote shutter click carrying the frame number it showed saves an extra photo "_remote.jpg" (logged
+    remote.seen_frame_saved with the frame's age at the click), next to the normal photo. Off again afterwards."""
+    if not scroll_to(d, "remote-seen-frame"):
+        d.check("seen-frame switch on the Remote sheet", False)
+        return
+    d.tap("remote-seen-frame")
+
+    def frame_seq():
+        with op.open(base + "/api/frame?after=0", timeout=10) as r:
+            r.read()
+            return int(r.headers.get("X-Frame-Seq", "0"))
+
+    frame_seq(); time.sleep(1.5)            # watching: the phone keeps the frames it sends
+    seq = frame_seq()
+    s = d.last_seq()
+    st, body = post("/api/cmd", {"cmd": "shutter", "expectRunning": False, "seenSeq": seq, "shownForMs": 120})
+    ev = d.wait_event("remote.seen_frame_saved", 10, after_seq=s)
+    x = ev.get("details", {}) if ev else {}
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    d.check("remote shutter saves the picture seen in the browser", st == 200 and ev and x.get("seq") == seq
+            and num(x.get("frameAgeMs")) and x.get("shownForMs") == 120, json.dumps(x) or f"{st} {body[:120]}")
+    d.check("normal photo too, after the seen frame", d.wait_event("photo.saved", 15, after_seq=s))
+    time.sleep(1.0)
+    d.check("seen-frame photo in the gallery", any(l.endswith("_remote.jpg") for l in d.shell("ls /sdcard/Pictures/justScope/").split()))
+    scroll_to(d, "remote-seen-frame"); d.tap("remote-seen-frame")
+    for _ in range(6):   # back to the top of the sheet, where the remote's own switch is
+        if d.find("remote-switch"):
+            break
+        d.shell("input swipe 540 700 540 1900 250"); time.sleep(0.4)
 
 
 # Round-2 remote commands exercised end to end (shapes from RemoteCommands.parse); each must be accepted.

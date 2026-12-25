@@ -53,8 +53,10 @@ class CommandError(val code: String, message: String) : Exception(message)
 
 sealed class RemoteCommand {
     /** Shutter press. [expectRunning], when sent, is what the page showed: a press meant to start does nothing if
-     *  something is already running (and the other way round), so a repeated or late click cannot flip it back. */
-    data class Shutter(val expectRunning: Boolean?) : RemoteCommand()
+     *  something is already running (and the other way round), so a repeated or late click cannot flip it back.
+     *  [seenSeq]: the number of the live frame the page showed at the click (X-Frame-Seq), [shownForMs]: how long it
+     *  had been shown; both only for the "frame seen on the remote" photo (RemoteSeenFrame.kt). */
+    data class Shutter(val expectRunning: Boolean?, val seenSeq: Long? = null, val shownForMs: Long? = null) : RemoteCommand()
     object CancelTimer : RemoteCommand()
     data class Mode(val mode: ShootMode) : RemoteCommand()
     data class Timer(val seconds: Int) : RemoteCommand()
@@ -137,6 +139,8 @@ sealed class RemoteCommand {
         /** Sanity limits before the camera's own: ISO and shutter time (2 minutes). */
         const val ISO_LIMIT = 1_000_000
         const val EXPOSURE_LIMIT_NS = 120_000_000_000L
+        /** The longest a page can say it showed one live frame (a frozen picture is ignored, not trusted). */
+        const val SHOWN_LIMIT_MS = 3_600_000L
         /** A setup name longer than this cannot be one of the phone's. */
         const val NAME_MAX = 200
 
@@ -144,7 +148,9 @@ sealed class RemoteCommand {
             val o = try { JSONObject(text) } catch (e: Exception) { throw CommandError("BAD_JSON", "not a JSON object") }
             val cmd = o.optString("cmd", "")
             return when (cmd) {
-                "shutter" -> Shutter(if (o.has("expectRunning")) bool(o, "expectRunning") else null)
+                "shutter" -> Shutter(if (o.has("expectRunning")) bool(o, "expectRunning") else null,
+                    // Extras for the seen-frame photo only: a bad value is dropped, it never refuses the shutter.
+                    seenSeq = optWhole(o, "seenSeq", 1L..Long.MAX_VALUE), shownForMs = optWhole(o, "shownForMs", 0L..SHOWN_LIMIT_MS))
                 "cancelTimer" -> CancelTimer
                 "mode" -> Mode(enumOf<ShootMode>(o, "value"))
                 "timer" -> Timer(int(o, "value").also { if (it !in CameraSettings.TIMER_CHOICES) bad("value", "not a timer choice") })
@@ -255,6 +261,10 @@ sealed class RemoteCommand {
         private fun bool(o: JSONObject, k: String): Boolean = o.opt(k) as? Boolean ?: bad(k, "true or false needed")
 
         private fun optBool(o: JSONObject, k: String): Boolean? = if (o.has(k)) bool(o, k) else null
+
+        /** A whole number in [r], or null when missing or not one (for optional extras that must not refuse a command). */
+        private fun optWhole(o: JSONObject, k: String, r: LongRange): Long? =
+            if (!o.has(k)) null else runCatching { long(o, k) }.getOrNull()?.takeIf { it in r }
 
         private fun range(o: JSONObject, k: String, r: IntRange): Int = int(o, k).also { if (it !in r) bad(k, "out of range") }
 

@@ -205,6 +205,12 @@ Nejrychleji: klepněte na malý náhled poslední fotky vpravo vedle spouště.<
 </table>
 <p>Fotit můžete i <b>tlačítky hlasitosti</b> na boku telefonu (kterýmkoli z nich). Je to šetrnější než klepnout na displej,
 protože dalekohled tolik nerozkmitáte.</p>
+<p class="only-android" id="bt-clicker"><span class="badge a">Android</span> <b>Bluetooth spoušť:</b> fotit umí i malá
+bluetoothová ovladačka (levná „selfie“ spoušť, často prodávaná jako AB Shutter3), a to bez dotyku telefonu. Jednou ji
+spárujte v <span class="ui">Nastavení › Připojená zařízení</span>. Fungují obě její tlačítka: to s nápisem iOS posílá
+„zesílit hlasitost“, to pro Android posílá klávesu, kterou aplikace bere také jako spoušť. Funguje jen na obrazovce
+fotoaparátu, ne když je otevřený panel, třeba Sestavy, a podržené tlačítko udělá jednu fotku, ne sérii.
+<i>Se skutečnou ovladačkou to zatím nebylo vyzkoušeno; dejte nám vědět, pokud ta vaše nic nedělá.</i></p>
 </section>
 
 <section id="jazyk">
@@ -638,6 +644,13 @@ ne spojení. Na delší pozorování připojte powerbanku (nebo kabel USB, viz v
       zkontrolujte v telefonu, že je ovládání zapnuté (adresa se může po přepojení Wi-Fi změnit).</li>
   <li>Připojit se může jen <b>jeden počítač</b> najednou; telefon ukazuje, který. Další počítač uvidí, že je ovládání obsazené.</li>
 </ul></div>
+<p class="only-android" id="remote-seen"><span class="badge a">Android</span> <b>Obraz, který jste viděli při klepnutí:</b>
+obraz v počítači se za fotoaparátem o zlomek sekundy opožďuje, takže fotka vznikne o chvilku později než okamžik, který
+jste viděli. V telefonu v <span class="ui">Ovládání z počítače</span> zapněte <span class="ui">Uložit i obraz viděný
+v prohlížeči</span> (na začátku vypnuto): každé klepnutí na spoušť na stránce pak uloží navíc i živý obraz, který stránka
+v tu chvíli ukazovala, jako další fotku s názvem končícím na <b>_remote</b>. Má menší rozlišení živého obrazu a ukládá se
+jen u fotky pořízené hned (bez časovače, ne ve Videu). Záznam uvádí, jak starý ten obraz při klepnutí byl
+(<code>remote.seen_frame_saved</code>, <code>frameAgeMs</code>).</p>
 <p class="small">Na skutečném počítači s Windows 11 a přes hotspot, kabel USB či Bluetooth to zatím nebylo vyzkoušeno
 (jen v prohlížeči na Macu); vaše zkušenost pomůže.</p>
 </section>

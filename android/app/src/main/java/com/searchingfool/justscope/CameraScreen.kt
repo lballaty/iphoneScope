@@ -103,7 +103,7 @@ private fun pictureView(ui: CameraUiState): PictureView {
 }
 
 @Composable
-fun CameraScreen(controller: CameraController) {
+fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) -> Unit = {}) {
     val ui by controller.state.collectAsStateWithLifecycle()
     val s = ui.settings
     val caps = ui.caps
@@ -125,6 +125,22 @@ fun CameraScreen(controller: CameraController) {
     LaunchedEffect(ui.message) {
         if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
     }
+
+    // ---- Back and Bluetooth clicker keys (android-play, Android 16) ----
+    // Bluetooth shutter clicker keys (ShutterKeys) take photos only while nothing is open over the camera picture.
+    val remoteSheetOpen by controller.remote.sheetOpen.collectAsStateWithLifecycle()
+    val cameraOnly = review == null && !setupsOpen && !aboutOpen && !manualOpen && !logOpen && helpAnchor == null &&
+        !remoteSheetOpen && ui.preflight == null && !moreCard && !repeatCard
+    androidx.compose.runtime.SideEffect { onKeyShutterAllowed(cameraOnly) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onKeyShutterAllowed(false) } }
+    // Predictive back (default when targeting Android 16; KEYCODE_BACK is no longer delivered): Back closes what is
+    // open over the picture. These are registered first, so the screens' own handlers (Review, Manual, Log, Remote)
+    // win while shown; among these the last one wins.
+    androidx.activity.compose.BackHandler(enabled = s.fullScreen) { controller.updateSettings { it.copy(fullScreen = false) } }
+    androidx.activity.compose.BackHandler(enabled = moreCard || repeatCard) { moreCard = false; repeatCard = false }
+    androidx.activity.compose.BackHandler(enabled = aboutOpen) { aboutOpen = false }
+    androidx.activity.compose.BackHandler(enabled = setupsOpen) { setupsOpen = false }
+    androidx.activity.compose.BackHandler(enabled = screenOff) { controller.updateSettings { it.copy(screenOff = false) } }
 
     // testTagsAsResourceId: device tests find controls by name (adb uiautomator), not by screen position.
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)

@@ -2,7 +2,8 @@
 // Description: The phone's side of "Remote from a computer" (⋯ menu): the on/off switch, the address to open on the
 //              computer (as text and as a QR code for a tablet), the 6-digit pairing code, which computer is
 //              connected (browser and address) with Disconnect, and why the remote is not listening when it cannot
-//              (no Wi-Fi, port in use, wrong codes). RemoteHost is placed once on the camera screen: it tells the
+//              (no Wi-Fi, port in use, wrong codes), and the "Also save the picture seen in the browser" switch
+//              (android-play, RemoteSeenFrame.kt). RemoteHost is placed once on the camera screen: it tells the
 //              remote when the screen is shown and when the app goes to the background (the server then stops),
 //              and shows the sheet when asked.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
@@ -151,6 +152,15 @@ fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: (
                 }
             }
         }
+        // Also save the picture seen in the browser (off by default; RemoteSeenFrame.kt).
+        val seenOn by remote.seenFrameOn.collectAsStateWithLifecycle()
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+            Text(stringResource(R.string.remote_seen_frame), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Switch(checked = seenOn, onCheckedChange = { remote.setSeenFrame(it) },
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ScopeYellow),
+                modifier = Modifier.testTag("remote-seen-frame"))
+        }
+        Text(stringResource(R.string.remote_seen_frame_note), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.size(12.dp))
         Text(stringResource(R.string.remote_off_note), color = SheetDim, fontSize = 12.sp)
     }
