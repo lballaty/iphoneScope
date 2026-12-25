@@ -10,6 +10,9 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): loupe shown and mapped within the photo's rectangle; always-on LayoutLog checks
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): frame round
 //              the photo and a "Loupe 4×" label while the loupe is on (it was taken for the whole picture), label place checked
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
+//              label beside the box (above it, it reached the focus area on a small photo); its place is checked once the
+//              layout has settled, against the photo of the same layout
 //
 
 import CoreGraphics
@@ -119,6 +122,16 @@ struct LoupeMiniMap: View {
     var width: CGFloat = LoupeMiniMap.phoneWidth
     /// Which screen it is on, for the label's layout check ("camera phone", "remote").
     var phone = "camera phone"
+    /// "Loupe 4×" beside the box; off when the photo is too narrow for it (see `labelFits`).
+    var showsLabel = true
+
+    /// Room the label needs beside a box `mapWidth` wide placed `inset` from the photo's left edge (the longest
+    /// translation of "Loupe 4×" at caption2 is under 80 pt). With the More… card open on a 320 pt iPhone the photo
+    /// is 78 pt wide (build 7 device run 2026-12-25: label 166,201 outside photo 121,118 78×104): the label is left
+    /// out there; the yellow frame round the photo still says the loupe is on.
+    static func labelFits(photoWidth: CGFloat, mapWidth: CGFloat, inset: CGFloat) -> Bool {
+        photoWidth >= inset + mapWidth + 3 + 80 + inset
+    }
 
     var body: some View {
         let height = width * 4 / 3
@@ -133,9 +146,15 @@ struct LoupeMiniMap: View {
                 .offset(x: area.x * width - width / m / 2, y: area.y * height - height / m / 2)
         }
         .frame(width: width, height: height)
-        // "Loupe 4×" just above the box, left-aligned with it: away from the focus area in the middle.
-        .overlay(alignment: .topLeading) {
-            LoupeLabel(phone: phone).alignmentGuide(.top) { $0[.bottom] + 3 }
+        // "Loupe 4×" beside the box, level with its bottom edge: away from the focus area in the middle. Above the
+        // box it reached into the focus area on a small photo (iPhone 12, Shoot tab, photo 198×265 pt: build 7
+        // device run 2026-12-25, "clear of the focus area: NO").
+        // Bottom-left corners together, then moved right past the box: an alignment guide on the trailing edge was not
+        // applied (device run 2026-12-25, second pass: label 41,362 left of a box at 67,...).
+        .overlay(alignment: .bottomLeading) {
+            if showsLabel {
+                LoupeLabel(phone: phone).offset(x: width + 3)
+            }
         }
         .opacity(0.8)
         .allowsHitTesting(false)
@@ -175,6 +194,7 @@ struct LoupeLabel: View {
             .allowsHitTesting(false)
             .photoOverlay("loupe label", userOpened: true)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { LayoutLog.loupeLabel(phone: phone, label: $0) }
+            .onDisappear { LayoutLog.loupeLabelGone(phone: phone) }
     }
 }
 
@@ -276,6 +296,8 @@ enum LayoutLog {
             CaptureDiagnostics.mark("layout ERROR (\(phone)): loupe aim changed by layout: \(before.logText) -> \(area.logText) (\(reason))")
         }
         userArea[key(phone)] = area
+        // The photo moved: the label is checked again against it once the layout has settled.
+        scheduleLabelCheck(phone: phone)
     }
 
     /// The loupe box (its position marker) must lie inside the photo as shown. Logged when the area or
@@ -289,10 +311,41 @@ enum LayoutLog {
     }
 
     private static var lastLabelCheck: [String: String] = [:]
+    /// The label's latest place per phone (nil while the loupe is off), and a counter so only the last of a burst of
+    /// layout reports is checked.
+    private static var labelPlace: [String: CGRect] = [:]
+    private static var labelGeneration = 0
+    /// How long a layout change has to settle before the label is checked against the photo.
+    static let labelSettleSeconds = 0.4
+
+    /// The label moved: checked once the layout has settled. The label and the photo report their new places in
+    /// separate callbacks, in either order; checked at once, a label could be paired with the previous layout's photo
+    /// (build 7 device run 2026-12-25: remote label 134,777 read against the full-screen photo 338,0 697×929 as "inside
+    /// photo: NO" while it was inside the photo it belonged to).
+    static func loupeLabel(phone: String, label: CGRect) {
+        labelPlace[key(phone)] = label
+        scheduleLabelCheck(phone: phone)
+    }
+
+    /// The label is gone (loupe off): nothing to check until it is shown again.
+    static func loupeLabelGone(phone: String) {
+        labelPlace[key(phone)] = nil
+        lastLabelCheck[key(phone)] = nil
+    }
+
+    private static func scheduleLabelCheck(phone: String) {
+        guard labelPlace[key(phone)] != nil else { return }
+        labelGeneration += 1
+        let generation = labelGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + labelSettleSeconds) {
+            guard generation == labelGeneration, let label = labelPlace[key(phone)] else { return }
+            checkLabel(phone: phone, label: label)
+        }
+    }
 
     /// The "Loupe 4×" label must lie inside the photo and clear of the focus area (the middle half of the photo each
     /// way). Logged when its place changes; "loupe ERROR" at error level.
-    static func loupeLabel(phone: String, label: CGRect) {
+    private static func checkLabel(phone: String, label: CGRect) {
         let photo = ControlProbe.photoFrame
         guard photo.width > 1, label.width > 0 else { return }
         let inside = photo.insetBy(dx: -0.5, dy: -0.5).contains(label)

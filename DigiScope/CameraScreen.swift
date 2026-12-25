@@ -20,6 +20,8 @@
 //               and "Loupe 4×" label
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): the More…
 //               card's room (stacked under the picture) for the panel; "more on|off" in the layout log
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): loupe
+//               label left out when the photo is too narrow for it (LoupeMiniMap.labelFits)
 //
 
 import AVKit
@@ -525,7 +527,8 @@ struct CameraScreen: View {
                     LoupeFrame()
                         .frame(width: r.width, height: r.height)
                         .position(x: r.midX, y: r.midY)
-                    LoupeMiniMap(area: loupeArea, phone: "camera phone")
+                    LoupeMiniMap(area: loupeArea, phone: "camera phone",
+                                 showsLabel: LoupeMiniMap.labelFits(photoWidth: r.width, mapWidth: mapW, inset: 6))
                         .position(x: r.minX + 6 + mapW / 2,
                                   y: min(r.maxY, previewSize.height - (fullScreen ? 88 : 0)) - 6 - mapHeight / 2)
                         .allowsHitTesting(false)

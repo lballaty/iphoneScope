@@ -8,6 +8,7 @@
 // Created: 2026-12-09
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): taps outside the photo ignored and logged; layout and loupe-box log checks
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): loupe frame and "Loupe 4×" label
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix): loupe label left out when the photo is too narrow for it
 //
 
 import SwiftUI
@@ -113,7 +114,8 @@ struct RemotePreview: View {
                     LoupeFrame()
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
-                    LoupeMiniMap(area: loupeArea, width: Self.miniMapWidth, phone: "remote")
+                    LoupeMiniMap(area: loupeArea, width: Self.miniMapWidth, phone: "remote",
+                                 showsLabel: LoupeMiniMap.labelFits(photoWidth: rect.width, mapWidth: Self.miniMapWidth, inset: 8))
                         .position(x: rect.minX + 8 + Self.miniMapWidth / 2,
                                   y: min(rect.maxY, geo.size.height - bottomInset) - 8 - Self.miniMapWidth * 2 / 3)
                 }
