@@ -11,6 +11,7 @@
 # Created: 2026-12-16
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): ScopeAimCheck; ReviewTopBarCheck
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): MoreCardSizingCheck
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): CzechParity
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -67,6 +68,12 @@ if wanted AppName; then
 print(" ".join(l["stringUnit"]["value"] for k in ("CFBundleName","CFBundleDisplayName") for l in d[k]["localizations"].values()))' DigiScope/InfoPlist.xcstrings 2>&1)
   if [[ -n $names && -z ${${names//justScope/}// /} ]]; then report AppName 1
   else report AppName 0 "app names are '$names', not all justScope (DigiScope/InfoPlist.xcstrings)"; fi
+fi
+# CzechParity: every text has reviewed Czech with the English placeholders and plural forms (operator 2026-12-25;
+# Tools/Localization/check-czech.py, exceptions in Tools/Localization/czech-allowlist.txt).
+if wanted CzechParity; then
+  if python3 -I Tools/Localization/check-czech.py "$ROOT" > "$OUT/CzechParity.log" 2>&1; then report CzechParity 1
+  else report CzechParity 0 "$(tail -1 "$OUT/CzechParity.log") ($OUT/CzechParity.log)"; sed -n '1,15p' "$OUT/CzechParity.log"; fi
 fi
 echo "Mac checks: $pass passed, $fail failed${failed:+ (${failed[*]})}; output $OUT"
 [[ $fail -eq 0 ]]

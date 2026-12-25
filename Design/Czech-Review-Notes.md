@@ -1,0 +1,43 @@
+# Czech Review Notes: entries for the operator to confirm
+
+**File:** Design/Czech-Review-Notes.md
+**Description:** The Czech entries the 2026-12-25 parity review was genuinely unsure about, on every surface (iPhone/iPad/Mac catalogs, Android strings, the browser remote, the Android manual): the English, the Czech now shipped, and why it is uncertain. Everything else was reviewed against the English and `Design/Czech-Glossary.md` and marked translated. Change an entry here and in the strings together.
+**Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+**Created:** 2026-12-25
+**Last Updated:** 2026-12-25
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+
+Form of address everywhere: polite "vy" ("Klepněte…"), buttons in the infinitive, status lines as participles.
+
+## Needs a decision (not only wording)
+
+| English | Czech now | Why |
+|---|---|---|
+| High / Low (iPhone: one text for both the haze filter level and the motion-trigger sensitivity) | Vysoký / Nízký | Czech adjectives agree with the noun: haze "opar" is masculine, sensitivity "citlivost" feminine ("Vysoká"). One shared English key cannot be right for both. Fix: give the two uses separate keys in `ShownText.swift` (lines 59 and 80). Android already has separate strings. |
+| Ready-made configurations Moon, Planets, Stars, Night scene, Action (both apps) | shown in English | They are stored as saved names (`NightSetups.swift`, Android `Setups.kt`), so a Czech user sees English names. The manual explains them in brackets. Translating them needs a code change (show a localized name for the built-in ones, keep the stored key). |
+| Settings (top-bar button for framings and configurations) | Nastavení | Same word as the system Settings app. Chosen to match the English and Android; the alternative "Předvolby" (presets) would avoid the clash. |
+
+## Wording to confirm
+
+| English | Czech now | Why |
+|---|---|---|
+| %@ – setup not recorded: %@ | %1$@ – údaje o nastavení nezaznamenány: %2$@ | "setup" here is the caption data (framing, configuration) written into the photo. |
+| Setup record / This photo carries no setup record. | Záznam nastavení / Tato fotka nemá záznam nastavení. | Same "setup" question; now the same words as Android. |
+| … on this %@ (iPhone/iPad filled in) | … na tomto zařízení (%@) / Povolit Fotky na zařízení %@ | "na tomto iPhone" would be the wrong case; the device name is put in brackets instead. Correct but a little formal. |
+| Colour view | Zobrazení barev | Picker in the Colour tab; the exact meaning of its choices was not checked on a device. |
+| Level (scope aim calibration method) | Vodováha | Next to "On a landmark" (Na orientační bod). |
+| Every (Repeat interval) | Interval | Not literal; "Každých 1 min" reads wrongly. Same on both apps. |
+| Detail (picture slider) | Detaily | As Snapseed's Czech; "Kresba" is the photographic alternative. Same on both apps. |
+| Arriving (Review, a photo still being received) | Přichází | "Přenáší se" may read better. |
+| Burst taken (Android slider 5–30) | Snímky v sérii | |
+| Lucky %1$s saved: best %2$d of %3$d (Android) / Saved Lucky %@: best %lld of %lld (iPhone) | Lucky (%1$s) uloženo: nejlepší snímky %2$d z %3$d / Uloženo: Lucky %1$@ (nejlepší snímky: %2$lld z %3$lld) | Grammatical for any count, a little stiff; the two apps differ slightly. |
+| Bright +%1$d (Android) | Jas +%1$d | Possibly vague. |
+| Fit (Android last-photo viewer) | Přizpůsobit | May need "obrazovce". |
+| Shoot (tab) | Focení | The remote page said "Snímání" before; now "Focení" everywhere. |
+| Record location and direction (switch, quoted in the location permission text) | Zaznamenat polohu a směr | The permission text must keep quoting the switch's exact label. |
+| Manual: Windows "Network profile type › Private network" | Typ síťového profilu › Privátní síť | Believed to be Windows 11's Czech wording; not seen on a real system. |
+| Manual: Google Photos "Collections" | Fotky Google → Sbírky | Not checked on a phone. |
+
+## Glossary items still marked ⚑ in `Design/Translation-Glossary.md`
+
+Jeden (Single), Série (Burst), Skládání (Stack), Spoušť (Trigger), Sestava (Framing), Jasný náhled (Bright view), Kontrola (Review), Ostření dalekohledu (Scope focus), Temné snímky (Dark frames), Opar (Haze), Klid (Steady), Ovladač (remote), Sestavení (Build). They are used consistently everywhere; a change is one glossary line plus a search across the four surfaces.

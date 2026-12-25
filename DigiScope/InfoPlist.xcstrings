@@ -32,8 +32,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "justScope používá kameru k fotografování přes váš spotting scope nebo dalekohled."
+            "state" : "translated",
+            "value" : "justScope používá kameru k fotografování přes váš dalekohled."
           }
         },
         "de" : {
@@ -62,7 +62,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "justScope se připojí k blízkému iPhonu nebo iPadu, aby ho šlo použít jako dálkový ovladač."
           }
         },
@@ -92,8 +92,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Se zapnutým Zaznamenat polohu a směr zapisuje justScope do fotky a do vaší knihovny, kde byla každá fotka a video pořízena a kam dalekohled mířil."
+            "state" : "translated",
+            "value" : "Když je zapnuto „Zaznamenat polohu a směr“, zapisuje justScope do fotky i do vaší knihovny, kde byla každá fotka a video pořízena a kam mířil dalekohled."
           }
         },
         "de" : {
@@ -122,7 +122,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "justScope ukládá pořízené fotky do vaší knihovny fotek."
           }
         },
@@ -152,8 +152,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "justScope zobrazuje vaše fotky, abyste je mohli kontrolovat, porovnávat, označovat a upravovat. Úpravy se ukládají ve Fotkách, které je mohou kdykoli vrátit."
+            "state" : "translated",
+            "value" : "justScope zobrazuje vaše fotky, abyste je mohli kontrolovat, porovnávat, označovat a upravovat. Úpravy se ukládají ve Fotkách, kde je lze kdykoli vrátit."
           }
         },
         "de" : {
