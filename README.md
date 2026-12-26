@@ -4,8 +4,8 @@
 **Description:** User guide and build instructions for justScope, an iPhone camera app for digiscoping (taking photos through a spotting scope or telescope).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-364b67)
 **Created:** 2026-12-09
-**Last Updated:** 2026-12-14
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Record location and direction (Setups › Location), merged with worker-assist's Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): Using a Mac as the remote (English and Czech); earlier Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): Record location and direction (Setups › Location), merged with worker-assist's Siri and Shortcuts, Mac connector (after worker-loupe: one panel height, More… card, loupe only on the picture; worker-fieldlink: choosing where photos are saved; connecting notes)
 
 *justScope by SearchingFool Publishing (formerly DigiScope).*
 
@@ -38,6 +38,7 @@ If you'd rather build it yourself, see [Building and installing](#building-and-i
 - [Framings and configurations (Setups)](#framings-and-configurations-setups)
 - [Using a second iPhone as a remote](#using-a-second-iphone-as-a-remote)
 - [Using an iPad as the remote](#using-an-ipad-as-the-remote)
+- [Using a Mac as the remote](#using-a-mac-as-the-remote)
 - [Siri and Shortcuts](#siri-and-shortcuts)
 - [Choosing where photos are saved](#choosing-where-photos-are-saved)
 - [Digiscoping tips](#digiscoping-tips)
@@ -356,6 +357,77 @@ An iPad works as the **remote only**: its larger screen gives a big live picture
 - Everything on the remote works the same: live picture, tap to focus, loupe, full screen, the control panel, Setups (framings and configurations), video, Stack, Repeat and the motion trigger. On the iPad the picture fills the screen and the controls keep a comfortable width in the middle.
 - The iPad works **upright or on its side**, full screen. Upright, the picture is above the controls; on its side, the picture is on the left and the controls on the right. Both devices must run the **same version** of justScope.
 
+## Using a Mac as the remote
+
+A Mac with an Apple chip can be the **remote** of the iPhone on the scope, with a large live picture in a window you can resize. It never uses the Mac's own camera. The same Mac app also reviews and edits your photos.
+
+**Choosing Remote or Review**
+
+- The first time you open justScope on the Mac, it asks **How do you want to use justScope on this Mac?** Click **Remote** to control an iPhone camera, or **Review** to look through and edit photos.
+- The Mac remembers your choice. To switch later, use the **View** menu: **Remote: Control an iPhone Camera** (⌘1) or **Review and Edit Photos** (⌘2). On the remote screen, **⋯ → Review and edit photos** switches too.
+
+**Connecting**
+
+1. Open justScope on the camera iPhone and leave it on the camera screen.
+2. On the Mac, choose **Remote**. Keep the iPhone close, with **Wi-Fi and Bluetooth on** on both.
+3. The first time, macOS asks whether justScope may find devices on your local network: click **Allow**. If you clicked **Don't Allow**, the remote says **Local network access is off for justScope**: open **System Settings**, click **Privacy & Security**, click **Local Network**, switch **justScope** on, then quit and reopen justScope.
+4. The top bar shows **Camera: iPhone 12** (the camera's model). On the iPhone the remote shows by the Mac's model, for example **MacBook Pro 16-inch**.
+
+**On the Mac remote**
+
+- Everything works as on the [iPad remote](#using-an-ipad-as-the-remote): live picture, the control panel, Setups, loupe, full screen, video, Stack, Repeat and the motion trigger. The picture is on the left and the controls on the right; make the window larger for a larger picture, or use the green button for full screen.
+- **Mouse or trackpad:** click the picture to focus there. With the loupe on, drag to move it, double-click to centre it, click to focus at that spot. Press and hold works with the mouse button held down. Sliders are dragged as usual.
+- **Keyboard** (also in the **Remote** menu):
+
+  | Key | Does |
+  |---|---|
+  | **Space** | Take a photo (as the shutter button; the remote's timer applies) |
+  | **L** | Loupe on or off |
+  | **←** / **→** | Focus one step closer / farther (as **−** / **+** in the Focus tab) |
+  | **⇧⌘F** | Full-screen picture on or off |
+  | **Esc** | Close the open sheet |
+  | **⌘1** / **⌘2** | Remote / Review |
+
+- **Photos saved on the remote** (⋯ → **Save photos on: Remote** or **Both**) go into the **Mac's Photos library**. macOS asks once for permission to add photos; if it was refused, the remote says so with **Open System Settings** (**Privacy & Security › Photos › justScope**).
+- The Mac's display stays on while the remote is open. A battery warning shows only when the Mac runs on its battery and it is low, never on mains power.
+
+<details>
+<summary><strong>Česky: Mac jako ovladač</strong></summary>
+
+Mac s čipem Apple může být **ovladačem** iPhonu na dalekohledu, s velkým živým obrazem v okně, jehož velikost můžete měnit. Vlastní kameru Macu nikdy nepoužívá. Stejná aplikace pro Mac také slouží ke kontrole a úpravám fotek.
+
+**Volba Ovladač nebo Kontrola**
+
+- Při prvním otevření justScope na Macu se aplikace zeptá **Jak chcete justScope na tomto Macu používat?** Klikněte na **Ovladač** pro ovládání iPhonu s kamerou, nebo na **Kontrola** pro procházení a úpravy fotek.
+- Mac si volbu zapamatuje. Přepnout ji můžete v nabídce **Zobrazení**: **Ovladač: ovládat iPhone s kamerou** (⌘1) nebo **Kontrola a úprava fotek** (⌘2). Na obrazovce ovladače přepíná také **⋯ → Kontrola a úprava fotek**.
+
+**Připojení**
+
+1. Otevřete justScope na iPhonu s kamerou a nechte ho na obrazovce kamery.
+2. Na Macu zvolte **Ovladač**. Mějte iPhone blízko, se zapnutou **Wi-Fi a Bluetooth** na obou zařízeních.
+3. Poprvé se macOS zeptá, zda smí justScope hledat zařízení v místní síti: klikněte na **Povolit**. Pokud jste klikli na **Nepovolit**, ovladač ukáže **Přístup k místní síti je pro justScope vypnutý**: otevřete **Nastavení systému**, klikněte na **Soukromí a zabezpečení**, pak na **Místní síť**, zapněte **justScope** a justScope ukončete a znovu otevřete.
+4. Horní lišta ukáže **Kamera: iPhone 12** (model iPhonu s kamerou). Na iPhonu se ovladač zobrazí podle modelu Macu, například **MacBook Pro 16-inch**.
+
+**Na ovladači v Macu**
+
+- Vše funguje jako na [iPadu jako ovladači](#using-an-ipad-as-the-remote): živý obraz, ovládací panel, Nastavení (záběry a konfigurace), lupa, celá obrazovka, video, Stack, Repeat i spouštění pohybem. Obraz je vlevo a ovládání vpravo; větší okno dá větší obraz, zelené tlačítko přepne na celou obrazovku.
+- **Myš nebo trackpad:** kliknutím do obrazu zaostříte na dané místo. Se zapnutou lupou ji tažením posunete, dvojklikem vrátíte do středu a kliknutím zaostříte na dané místo. Podržení funguje s podrženým tlačítkem myši. Posuvníky se táhnou jako obvykle.
+- **Klávesnice** (také v nabídce **Ovladač**):
+
+  | Klávesa | Funkce |
+  |---|---|
+  | **Mezerník** | Vyfotit (jako spoušť; platí časovač ovladače) |
+  | **L** | Zapnout nebo vypnout lupu |
+  | **←** / **→** | Zaostřit o jeden krok blíž / dál (jako **−** / **+** na kartě Ostření) |
+  | **⇧⌘F** | Obraz přes celou obrazovku |
+  | **Esc** | Zavřít otevřený panel |
+  | **⌘1** / **⌘2** | Ovladač / Kontrola |
+
+- **Fotky ukládané na ovladači** (⋯ → **Ukládat fotky na: Ovladač** nebo **Obojí**) se ukládají do **knihovny Fotek v Macu**. macOS se jednou zeptá na povolení přidávat fotky; pokud bylo odmítnuto, ovladač to oznámí s tlačítkem **Otevřít Nastavení systému** (**Soukromí a zabezpečení › Fotky › justScope**).
+- Displej Macu zůstává zapnutý, dokud je ovladač otevřený. Upozornění na baterii se ukáže jen tehdy, když Mac běží z baterie a ta je téměř vybitá, nikdy při napájení ze sítě.
+
+</details>
+
 ## Siri and Shortcuts
 
 *Build 5, in development.* You can control the camera by voice with Siri, from the Shortcuts app, and from Spotlight. Say the command to **either phone**: on the camera phone it acts directly; on the remote (iPhone or iPad) it goes to the camera phone over the link, exactly like a tap on the remote.
@@ -493,7 +565,7 @@ What each test build brings. Plans change as testing shows what matters most; th
 - **A shake meter that sees what the motion sensors can't:** movement measured from the picture itself, so **Steady** waits for truly calm moments; Burst keeps the frames with the least movement.
 - **Your setup recorded in every photo:** framing, configuration, mode and what took the shot (shutter, remote, Steady, motion trigger), visible in Photos under Info. Can be switched off.
 - **Better low-light performance**, and clear notes when settings make the live picture slow or very dark.
-- **A Mac with an Apple chip as the remote.**
+- **A Mac with an Apple chip as the remote** (built on `feat/macremote`: see [Using a Mac as the remote](#using-a-mac-as-the-remote)).
 
 ### Build 5: planned
 

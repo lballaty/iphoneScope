@@ -7,7 +7,8 @@
 //              own camera. Also the Mac-only parts of the remote: the Mac's own battery from macOS (no warning on mains
 //              power or without a battery), keeping the display awake while the remote is open, the window's size
 //              limits, and test switches (-diagCapture YES): -diagMacMode remote|review|ask (one launch, not saved),
-//              -diagMacWindow 1280x800|full (the window's size, for the layout screenshots).
+//              -diagMacWindow 1280x800|full (the window's size, for the layout screenshots), -diagMacKeysTest YES
+//              (RemoteScreen: each Remote-menu key's action in turn once connected).
 //              The rules without UIKit are in MacRemoteRules.swift (checked on the Mac by Tools/MacTests/MacRemoteCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote)
 // Created: 2026-12-25
@@ -159,6 +160,15 @@ extension View {
     /// Publishes the remote's menu actions; only on a Mac (iPhone and iPad have no menu bar).
     @ViewBuilder func macRemoteActions(_ actions: MacRemoteActions) -> some View {
         if DeviceKind.isMac { focusedSceneValue(\.macRemoteActions, actions) } else { self }
+    }
+}
+
+extension View {
+    /// On a Mac, a sheet as large as the window allows (page size): the default form sheet is about 580 x 500 pt in
+    /// the middle of the window, and the Setups and "Save photos on" lists scrolled in it with their footers cut off
+    /// (Mac remote layout check 2026-12-26). iPhone and iPad keep their sheets as they are.
+    @ViewBuilder func macRoomySheet() -> some View {
+        if DeviceKind.isMac { presentationSizing(.page) } else { self }
     }
 }
 

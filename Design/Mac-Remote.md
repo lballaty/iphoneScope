@@ -1,59 +1,53 @@
-# Mac with an Apple chip as the remote
+# Mac as the remote (as built)
 
 **File:** Design/Mac-Remote.md
-**Description:** Read-only survey of what justScope's iPad remote needs to run as the remote on a Mac with an Apple chip (the iPad app on the Mac, "Designed for iPad"): what already works from the code, what differs on the Mac, proposed changes, and how to test it without disturbing the real devices. No Mac copy of the app was run for this note.
+**Description:** How the justScope Mac app (Mac Catalyst) works as the remote of an iPhone camera, next to its Review role: what was found in the as-is check, what was built on `feat/macremote`, the test switches, how it was tested on the MacBook with the iPhone 13, and what is still open.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-fieldlink)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): rewritten to the as-built state (the 2026-12-11 survey was for the iPad app on the Mac; the app has been Mac Catalyst since build 6)
 
-Build 4 item: "Mac with an Apple chip as remote (iPad app on the Mac)" (Design/Development-Plan.md). The plan says the lead's as-is check comes first; this note prepares it and lists what to change afterwards.
+Operator, 2026-12-25: "the macbook should also be able to be a remote that was in our plans = not sure why that wasn't built". Build 6 made the Mac app Mac Catalyst for Review only (commit 933cda7), and the remote was never wired in.
 
-Each point says where it comes from: **code** (read in this repo, branch `feat/link`), or **to check** (Apple-platform behaviour I have not verified on a Mac; the as-is check settles it).
+## 1. As-is check (2026-12-25, `feat/photonaming`, throwaway copy in /tmp)
 
-## 1. What already works, from the code
+| Finding | Effect | Fixed by |
+|---|---|---|
+| A Mac Catalyst app reports the Mac idiom, not `.pad`, so `DeviceKind.isPad` is false on a Mac. Forced past Review, the Mac opened the **camera screen**: "Camera access is off. Turn it on in Settings → justScope." (no camera prompt: the sandbox has no camera entitlement) | The Mac must never reach the camera screen | `ContentView` sends every Mac to `MacRootView` (Remote, Review, or the start choice) |
+| With `isRemoteMode` the remote screen opened, upright layout (a small picture above the panel) in a 1024 x 768 window | Wasted window | `DeviceKind.isLargeRemote` (iPad or Mac): the wide layout (picture left, controls right) whenever the window is wider than tall |
+| Peer name "iPad (arm64)" (uname gives only `arm64`) and log line "device: iPad, iPhone: camera" | Untidy name on the camera phone, wrong log | `MacModelName` from `hw.model` ("Mac16,5" → "MacBook Pro 16-inch"); start-up line names model, identifier and mode |
+| `UIDevice` battery on the Mac: "1%, full" | A false reading in the log (no warning, because "full" counts as charging) | Battery from macOS (`IOPSCopyPowerSourcesInfo`): warning only on battery power and low |
+| Browsing failed with NSNetServices error -72008 for an unlisted link name; the remote showed only a spinner | Silent failure | Link names limited to those listed in `NSBonjourServices`; on any browse failure the remote shows "Local network access is off for justScope" with the System Settings path |
 
-- **The Mac would open as a remote.** An iPad app on a Mac reports itself as an iPad (to check), and `DeviceKind.isPad` (`ContentView.swift`) sends every iPad straight to `RemoteScreen`. The camera screen, and so the Mac's camera, is never opened.
-- **The link is the same.** The remote uses MultipeerConnectivity with the `digiscope` service (`LinkTuning.serviceType`); the iPad's Info.plist entries (`NSBonjourServices`, `NSLocalNetworkUsageDescription`) go with the app. The Mac reaches the camera phone over the same Wi-Fi network, or directly over its own peer-to-peer Wi-Fi (AWDL, as AirDrop uses) when there is no shared network (to check: that the direct link works from an iPad app on the Mac).
-- **Layout.** The iPad remote already handles both orientations (wide: picture beside the controls; upright: picture above). A Mac window is wide.
-- **Photos.** "Save photos on: Remote / Both" saves into the Photos library of the device running the remote, using add-only access (`PhotoTransferService`). On the Mac that is the Mac's Photos library (to check: the add-only prompt and saving work for an iPad app on the Mac).
+## 2. What was built (`feat/macremote`, from `release/build9`)
 
-## 2. What differs on the Mac
+- **Start choice and switching.** First launch on a Mac: "How do you want to use justScope on this Mac?" with **Remote** and **Review**. Stored in `macAppMode`; View menu: **Remote: Control an iPhone Camera** (⌘1) and **Review and Edit Photos** (⌘2), ticked for the current one; remote **⋯ → Review and edit photos**; review **⋯ → Use this Mac as remote**. Leaving the remote stops the link, so the camera phone is free for another remote. Log: `Mac mode: remote (chosen from the View menu, was review)`.
+- **The remote screen in a resizable window**: minimum 900 x 600 pt, full screen allowed; the wide layout; the iPad's loupe mini-map and full-text warnings; sheets at page size on the Mac (`macRoomySheet`: the default form sheet scrolled its lists in a small box).
+- **Remote menu (keys)**: Take Photo (Space), Loupe On/Off (L), Focus Closer / Farther one step (← / →, the control panel's −/+ rule), Full-Screen Picture (⇧⌘F), Close Sheet (Esc). Items are disabled while a sheet is open (except Esc) or no camera is connected. The Photo (review) menu shows only in Review, so the keys never clash (`MacRemoteKeys.clashes`, checked). Each key is logged with the values sent: `Mac key: focus farther (→): lens 0.5000 (position 128 of 255) → position 129, asking 0.5049`.
+- **Mac texts**: "Looking for an iPhone in Camera mode… keep it close to this Mac"; "Save photos on this Mac"; Photos pre-prompt says macOS; **Open System Settings** opens Privacy & Security › Photos; the camera phone's ack names System Settings; Local Network off names System Settings › Privacy & Security › Local Network.
+- **Display awake**: a power assertion (`PreventUserIdleDisplaySleep`) while the remote is open, released on leaving it (`isIdleTimerDisabled` is the iPhone/iPad path).
+- **Diagnostics**: device model `Mac16,5` in the log and summary, role `Mac remote` / `Mac review`, battery lines from macOS.
 
-| Area | On the Mac | Effect | Source |
-|---|---|---|---|
-| Device name in the link | `uname` gives a value our model list doesn't know, so the camera phone shows "Camera: <name> (<code>)" in its log, and the remote's own name falls back to the device name | Untidy name in the link and logs | code: `LinkTuning.peerName`; the exact value is to check |
-| Telling the Mac apart from an iPad | `ProcessInfo.processInfo.isiOSAppOnMac` is true; nothing in the app reads it today | The start-up log says "iPad: remote only" on a Mac | code: the device line in `ContentView.swift` |
-| Window size | `UIRequiresFullScreen = YES` (project settings). On the Mac this is expected to give a fixed-size window | The picture can't be made larger | code; the Mac behaviour is to check |
-| Input | Mouse or trackpad instead of touch. The loupe's drag (`DragGesture`), double-tap and tap become drag, double-click and click; sliders work with the pointer | Should work; the double-click timing and drag start distance (8 pt) need a try | code: `Loupe.swift`; behaviour to check |
-| Keyboard | No keyboard shortcuts today | A Mac user expects Space for the shutter | code |
-| Screen staying on | `isIdleTimerDisabled` is set on the remote | May not keep a Mac's display awake | to check |
-| Battery | The remote shows its own battery (`UIDevice` battery monitoring) | Unknown on a Mac; must not show a false "battery low" | to check |
-| Settings link | "Open Settings" after Photos access is refused opens the app's settings page | On a Mac the place to change it is System Settings > Privacy & Security > Photos; the text must say so | code: `openSettings()`; the URL's behaviour on the Mac is to check |
-| Local network permission | Recent macOS versions ask before an app uses the local network | One more prompt on first use; the remote must say what to do if it was refused | to check |
-| Distribution | Whether the iPad app is offered on Mac is an App Store Connect setting | The operator decides; nobody in the fleet changes it | fleet rule |
-| Diagnostics | The log lives in the app's container under `~/Library/Containers/<bundle id>/Data/Documents/Diagnostics/`; `devicectl` doesn't reach it | The test scripts need a Mac variant for pulling the log | to check the path |
+### Test switches (all need `-diagCapture YES`, none is saved)
 
-## 3. Proposed changes (after the as-is check)
+| Switch | Does |
+|---|---|
+| `-diagLinkService digiscope-t` | Test link name on devices and the Mac (listed in `NSBonjourServices`, with `_digiscope-t-nw._tcp`). Only devices launched with the same name meet, so a test pair never sees the phones in use. An unlisted name is refused and logged |
+| `-diagMacMode remote\|review\|ask` | Opens the Mac that way for one launch |
+| `-diagMacWindow 1280x800` | Window size for layout screenshots (`full` asks for full screen; does not work while the Mac is locked) |
+| `-diagMacKeysTest YES` | Once connected, runs each Remote-menu key's action in turn (L, → → ←, L, ⇧⌘F twice, Esc on About, Space) through the same closures the menu calls |
+| existing: `-diagFakeRemote YES`, `-diagRemoteControlsTest YES`, `-diagLoupeTest YES -diagLoupeScript remote`, `-diagTransferSetting remote` (camera) | Work on the Mac remote unchanged |
 
-Small, and each with its own log line:
-1. **Name and log:** detect the Mac with `isiOSAppOnMac`; name it from its model (`hw.model`, e.g. "Mac mini") in the link and the start-up log ("Mac: remote only").
-2. **Window:** let the window resize on the Mac (keep the iPad as it is), if the as-is check shows a fixed window.
-3. **Keyboard:** Space = shutter, plus a few others if the operator wants them (for example the arrow keys for fine focus). These also work with an iPad keyboard.
-4. **Mac wording:** where the app says "Settings > justScope > …", say the Mac's place on a Mac.
-5. **Battery and screen:** hide the remote's own battery when the Mac reports none; leave screen sleep to the Mac if the idle-timer setting has no effect there.
+### Files
 
-No change to the camera phone or the link protocol is expected.
+`DigiScope/MacRemote.swift` (mode store, root, start choice, menus, display awake, power, window), `DigiScope/MacRemoteRules.swift` (UIKit-free rules), `ContentView.swift`, `RemoteScreen.swift`, `LinkAttempts.swift`, `RemoteLink.swift` (`lookingFailedCode`), `DeviceWarnings.swift`, `DiagnosticsLog.swift`, `DiagnosticsSend.swift`, `PhotoTransferService.swift`, `PhotoDestinationView.swift`, `Review/ReviewCommands.swift`, `Review/ReviewEntry.swift`, `Review/ReviewRootView.swift`, `DigiScope-Info.plist`, Czech in `Localizable.xcstrings`.
 
-## 4. Testing it
+Tests: `Tools/MacTests/MacRemoteCheck` (in `Tools/run-mac-checks.sh`), `Tools/MacTests/MacRemoteLayout/run.sh` (screenshots of every state, 3 sizes, EN and CS), `Tools/MacTests/MacWindow` (window id, screenshot, click/key helper).
 
-- **Fleet rule:** no Mac copy of the app runs as a remote while the real devices are on the network, except in a device slot reserved for the Mac test. A Mac copy joins the real camera phone exactly as the simulator did on 2026-12-11.
-- **As-is check (lead):** build for "My Mac (Designed for iPad)" in Xcode, Release, and try the remote with the iPhone 12 as camera: connect over shared Wi-Fi, then with the Mac and phone not on a shared network; every control once; loupe drag and double-click; "Save photos on: Remote" with one photo.
-- **Then (worker-fieldlink):** the same as an automated pass where possible: the remote's in-app controls sweep (worker-loupe's `-diagRemoteControlsTest`) can run on the Mac with launch arguments set in the Xcode scheme; the log is read from the container path above.
-- Photos from the test go into the Mac's Photos library: few, with their times listed for the operator.
+## 3. Tested on this MacBook (Mac16,5) with the iPhone 13
 
-## 5. Open questions for the operator (through the lead)
+RESULTS-PLACEHOLDER
 
-1. Should the Mac be offered to App Store users with build 4, or be TestFlight-only first?
-2. Which keyboard shortcuts beyond Space for the shutter?
-3. Is a resizable window wanted, or is a fixed iPad-sized window acceptable?
+## 4. Open
+
+OPEN-PLACEHOLDER

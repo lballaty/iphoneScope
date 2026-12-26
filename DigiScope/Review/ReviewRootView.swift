@@ -24,6 +24,8 @@
 //               "Filtered: X of Y ✕", the photo index (ReviewPhotoIndex), the long-press's one-time hint
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): background, light/dark, grid marks and selection in the theme's roles
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac: ⋯ → Use this Mac as remote
 //
 
 import Photos
@@ -374,6 +376,13 @@ struct ReviewRootView: View {
                     if DeviceKind.isMac {
                         Button("Assistants…", systemImage: "sparkles") { connector.openScreen(from: "the review menu") }
                             .accessibilityIdentifier("review.assistants")
+                        // The Mac in Review: back to the remote (MacRemote.swift; also View › Remote, ⌘1).
+                        if MacMode.shared.mode == .review {
+                            Button("Use this Mac as remote", systemImage: "iphone.gen3.radiowaves.left.and.right") {
+                                MacMode.shared.choose(.remote, from: "the review ⋯ menu")
+                            }
+                            .accessibilityIdentifier("review.macRemote")
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle").accessibilityLabel("More")

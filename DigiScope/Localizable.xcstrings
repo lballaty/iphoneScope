@@ -20295,6 +20295,17 @@
         }
       }
     },
+    "Use this Mac as remote" : {
+      "comment" : "Mac remote (ReviewRootView ⋯ menu)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít tento Mac jako ovladač"
+          }
+        }
+      }
+    },
     "Use this phone as camera" : {
       "localizations" : {
         "cs" : {

@@ -44,6 +44,8 @@ struct RemoteScreen: View {
     private var nightMode: Bool { link.remoteState?.nightMode ?? localNightMode }
     /// ⋯ → Appearance, and the theme in use (the camera phone's while connected; ThemeStore.swift).
     @State private var showAppearance = false
+    /// The Mac keys test runs once per launch (-diagMacKeysTest).
+    @State private var macKeysTestStarted = false
     @Environment(\.justScopeTheme) private var theme
     @ObservedObject private var themes = ThemeStore.shared
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
@@ -226,6 +228,7 @@ struct RemoteScreen: View {
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
             SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode, timer: timerSeconds) { link.send(.setups($0)) }
+                .macRoomySheet()
         }
         .onChange(of: link.remoteState?.setups?.timerLoad) { _, load in
             // A configuration loaded from this phone carries a timer: set this phone's, once per load.
@@ -237,11 +240,13 @@ struct RemoteScreen: View {
         }
         .sheet(isPresented: $showAbout) {
             AboutView(openedFrom: DeviceKind.isMac ? "Mac remote" : DeviceKind.isPad ? "iPad remote" : "remote")
+                .macRoomySheet()
         }
         .sheet(isPresented: $showPhotoDestination) {
             PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
                 // Choosing Remote/Both inside the sheet offers the explanation there.
                 .sheet(isPresented: $transfer.showPhotosPrePrompt) { PhotosPrePromptView() }
+                .macRoomySheet()
         }
         // At pairing, or after "Allow…" in the warning line: the explanation before the system prompt.
         .sheet(isPresented: Binding(get: { transfer.showPhotosPrePrompt && !showPhotoDestination },
@@ -275,6 +280,7 @@ struct RemoteScreen: View {
         .sheet(isPresented: $showReview) {
             if let review = link.review {
                 ReviewView(review: review, nightMode: nightMode)
+                    .macRoomySheet()
             }
         }
         .fullScreenCover(isPresented: $showReviewModule) {
@@ -374,6 +380,13 @@ struct RemoteScreen: View {
         }
         .sheet(isPresented: $showAppearance) {
             AppearanceSheet(night: nightMode, phone: "remote") { t in chooseTheme(t) }
+                .macRoomySheet()
+        }
+        .onChange(of: link.remoteState != nil && link.connectedPeer != nil) { _, ready in
+            if ready, !macKeysTestStarted {
+                macKeysTestStarted = true
+                runMacKeysTestIfRequested()
+            }
         }
         .onChange(of: link.connectedPeer) { _, peer in
             // A fresh connection starts without loupe on the camera side, so this remote's saved
@@ -751,6 +764,35 @@ struct RemoteScreen: View {
             CaptureDiagnostics.mark("Mac key: full-screen picture \(fullScreenChoice ? "on" : "off") (⇧⌘F)")
         }
         return a
+    }
+
+    /// Mac test (-diagCapture YES -diagMacKeysTest YES): once connected, presses each Remote-menu key in turn through the
+    /// same actions the menu calls (keys cannot be typed into a locked Mac), logging each with whether it was available:
+    /// L, → → ←, L, ⇧⌘F twice, Escape on the About sheet, then Space (one photo).
+    private func runMacKeysTestIfRequested() {
+        guard DeviceKind.isMac, CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagMacKeysTest") else { return }
+        let steps: [(String, (MacRemoteActions) -> (() -> Void)?)] = [
+            ("L (loupe on)", { $0.loupe }), ("→ (focus farther)", { $0.focusFarther }), ("→ (focus farther)", { $0.focusFarther }),
+            ("← (focus closer)", { $0.focusCloser }), ("L (loupe off)", { $0.loupe }), ("⇧⌘F (full screen on)", { $0.fullScreen }),
+            ("⇧⌘F (full screen off)", { $0.fullScreen }), ("About sheet opened by the test", { _ in { showAbout = true } }),
+            ("Escape (close sheet)", { $0.closeSheet }), ("Space (shutter)", { $0.shutter }),
+        ]
+        CaptureDiagnostics.mark("Mac keys test: starts in 4 s (\(steps.count) steps)")
+        for (i, step) in steps.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4 + Double(i) * 2.5) {
+                if let action = step.1(macActions) {
+                    CaptureDiagnostics.mark("Mac keys test: step \(i + 1) \(step.0)")
+                    action()
+                } else {
+                    CaptureDiagnostics.mark("Mac keys test FAILED: step \(i + 1) \(step.0) not available (connected \(link.connectedPeer != nil), sheet open \(anySheetOpen))", level: .error)
+                }
+                if i == steps.count - 1 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        CaptureDiagnostics.mark("Mac keys test: done (loupe \(loupe ? "on" : "off"), full screen \(fullScreenChoice ? "on" : "off"), sheet open \(anySheetOpen))")
+                    }
+                }
+            }
+        }
     }
 
     /// ← / →: one lens position closer or farther (the control panel's −/+ rule, MacRemoteRules.swift FocusNudge).

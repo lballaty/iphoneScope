@@ -4,8 +4,8 @@
 **Description:** The screen inventory of justScope (iPhone camera phone, iPhone and iPad remote, Mac, Android, the Android browser remote) and the automated layout checks run over it at every form factor in English and Czech, before every tester build.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): the Mac remote's states and sizes
 
 ## Why
 
@@ -19,7 +19,7 @@ Operator, 2026-12-25: "I hate to find the same things over and over again." The 
 |---|---|---|
 | iPhone (camera phone, remote) | 320 x 693 pt (Display Zoom; pinned with `-diagScreenFrame 320x693` on a wider iPhone), 390 x 844 pt (`LAYOUT_FRAME=window` on a 390 pt iPhone) | EN, CS |
 | iPad (remote; camera only where the app offers it) | 12.9-inch, landscape (sideways) and portrait (upright) | EN, CS |
-| Mac | window 1280 x 800 | EN, CS (not automated yet: see Gaps) |
+| Mac (remote and review) | windows 1280 x 800, 1440 x 900, 1728 x 1117 (this MacBook's whole screen) | EN, CS (remote: screenshots of every state by `Tools/MacTests/MacRemoteLayout/run.sh`, checked by eye plus the app's self-check lines; review: see Mac below) |
 | Android | phone 320 dp wide (density raised so the screen is 320 dp across), phone 411 dp, tablet `wm size 1600x2560` density 320 (800 dp) | EN, CS |
 | Browser remote (Edge/Chrome) | 1366 x 768, 1920 x 1080, 820 x 1180 (tablet) | EN, CS |
 
@@ -169,6 +169,23 @@ Browser gaps: the folder-saving part of Photos (Chrome does not offer the folder
 
 iPhone/iPad gaps: Review's photo, Details, Edit, Compare and the select bar on the device (covered on the simulator by `ReviewModuleTests.testTopFitsAt320InEveryState`, 320 pt, in English only); the Focus helper strip; Send diagnostics' note sheet; View the log; the connector screen; the RAW-unavailable and start-anyway alerts; Settings' dialogs (new configuration, rename, framing editor); the photo-transfer banner (its own self-check line covers cut-off text). Contrast is not measured on iOS.
 
-### Mac (gap)
+### Mac remote (screenshots, `feat/macremote`)
 
-The Mac app is Review only (DigiScope/Review/ReviewEntry.swift): grid, photo, Details, Edit, Compare, About and the quick check, in a 1280 x 800 window. Not automated yet. The UI test target builds for iPhone and iPad only (no Mac Catalyst destination), and `Tools/run-mac-checks.sh` runs unsigned checks only. To automate: turn on Mac Catalyst for the `DigiScopeUITests` target, add `testMacReviewWindow` to `LayoutMatrixUITests` that walks those screens with the same snapshot checks, and run it from a separate signed step with `-destination 'platform=macOS,variant=Mac Catalyst'`. The Review top bar's own check (`ReviewTopBarCheck`, in `run-mac-checks.sh`) and its self-check log line already cover the bar.
+The Mac app is the remote of an iPhone camera or the review module (Design/Mac-Remote.md). `Tools/MacTests/MacRemoteLayout/run.sh <DigiScope.app>` opens the Mac app once per state, window size (1280 x 800, 1440 x 900, 1728 x 1117) and language (EN, CS) with the sample camera, saves a screenshot of only its window, fails on the app's own `layout self-check FAILED` / `layout ERROR` / `hit check FAILED` lines, and puts the Mac app's settings back as found. No phone needed; the test link name keeps it away from phones in use.
+
+| ID | State | Launch switches |
+|---|---|---|
+| MAC-START | Start choice: Remote or Review | `-diagMacMode ask` |
+| MAC-LOOKING | Remote, no camera (or "Local network access is off") | `-diagMacMode remote` |
+| MAC-TAB-FOCUS … MAC-TAB-SHOOT | Remote with the sample camera, each panel tab | `-diagFakeRemote YES -panelTab Focus` (Expo, Colour, Zoom, Shoot) |
+| MAC-LOUPE | Loupe on | `-remoteLoupe YES` |
+| MAC-FULLSCREEN | Full-screen picture | `-remoteFullScreen YES` |
+| MAC-SETUPS | Settings (Setups) sheet, page size | `-diagOpenSetups YES` |
+| MAC-SAVEPHOTOS | "Save photos on" sheet, page size | `-diagShowPhotoDestination YES` |
+| MAC-REVIEW | Review grid | `-diagMacMode review` |
+
+Checks: (a) overlap, (b) clipped, (c) tiny scroll box by eye on every screenshot; self-check lines automatically. Gaps: the More… cards and the ⋯ menu need a click (the Mac was locked during the 2026-12-26 run, so no clicks or keys reached the app); contrast not measured.
+
+### Mac review (gap)
+
+The review module on the Mac (DigiScope/Review/ReviewEntry.swift): grid, photo, Details, Edit, Compare, About and the quick check, in a 1280 x 800 window. Not automated yet. The UI test target builds for iPhone and iPad only (no Mac Catalyst destination), and `Tools/run-mac-checks.sh` runs unsigned checks only. To automate: turn on Mac Catalyst for the `DigiScopeUITests` target, add `testMacReviewWindow` to `LayoutMatrixUITests` that walks those screens with the same snapshot checks, and run it from a separate signed step with `-destination 'platform=macOS,variant=Mac Catalyst'`. The Review top bar's own check (`ReviewTopBarCheck`, in `run-mac-checks.sh`) and its self-check log line already cover the bar.
