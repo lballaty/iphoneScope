@@ -101,7 +101,15 @@ if (( exists )); then
   for f in $files; do grep -qx "${f:t}" <<< "$have" && die "$tag already has ${f:t}; a release file is never replaced (make a new build)"; done
 fi
 notes=$STAGE/notes.md
-if [[ -n $NOTES ]]; then cat $NOTES > $notes
+# Release notes are searchingfool-publishing's text (agreed 2026-12-26 08:20): notes/<tag>.md, Czech and English in one
+# file, in their clone of SearchingFool/justScope. Read only, never edited here. --notes <file> overrides.
+PAGES=${JUSTSCOPE_PAGES:-$HOME/LocalProjects/GitHubProjectsDocuments/justScope}
+if [[ -z $NOTES && -d $PAGES/.git ]]; then
+  git -C $PAGES pull -q --ff-only 2>/dev/null || say "could not update $PAGES; using its current notes"
+  [[ -s $PAGES/notes/$tag.md ]] && NOTES=$PAGES/notes/$tag.md
+fi
+(( PUBLISH )) && [[ -z $NOTES ]] && die "no release notes for $tag (searchingfool-publishing writes notes/$tag.md in SearchingFool/justScope)"
+if [[ -n $NOTES ]]; then cat $NOTES > $notes; say "notes: $NOTES"
 elif (( exists )); then gh release view $tag --repo $REPO --json body -q .body > $notes
 else print "DRAFT – release notes to come from searchingfool-publishing.\n\n$facts" > $notes; fi
 [[ $platform == ios ]] && ! grep -qF "$TF" $notes && print "\n**iPhone / iPad:** TestFlight – $TF" >> $notes
