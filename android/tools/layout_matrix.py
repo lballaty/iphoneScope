@@ -26,6 +26,8 @@
 #              Exit 0 = every check passed, 1 = a FAIL, 2 = the run could not be made (no device, build failed).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 # Created: 2026-12-25
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               send-feedback): AND-FEEDBACK and AND-ABOUT-FEEDBACK (the Send feedback dialog from the menu and About)
 
 import argparse
 import datetime
@@ -123,10 +125,14 @@ entry("AND-SETUPS-BOTTOM", "Settings screen scrolled to the end (location, scope
 entry("AND-SETUPS-NEW-CONFIG", "Settings: Save as new configuration dialog", [("setups",), ("tap", "config-new")])
 entry("AND-SETUPS-FRAMING-EDITOR", "Settings: New framing editor", [("setups",), ("tap", "framing-new")])
 # Other screens from the menu.
-entry("AND-ABOUT", "About (version, revision, release notes)", [("tap", "menu"), ("tap", "menu-about")])
+entry("AND-ABOUT", "About (version, revision, release notes)", [("tap", "menu"), ("tap", "menu-about"), ("expect", "about")])
 entry("AND-MANUAL", "Manual (in-app, offline)", [("tap", "menu"), ("tap", "menu-manual"), ("sleep", 1.5)])
 entry("AND-LOG", "View the log", [("tap", "menu"), ("tap", "menu-log"), ("sleep", 1.0)])
 entry("AND-DIAGNOSTICS-NOTE", "Send diagnostics: the note first", [("tap", "menu"), ("tap", "menu-diagnostics")])
+entry("AND-FEEDBACK", "Send feedback: kind (Problem chosen) and note", [("tap", "menu"), ("tap", "menu-feedback"),
+                                                                      ("tap", "feedback-kind-problem"), ("expect", "feedback-screen")])
+entry("AND-ABOUT-FEEDBACK", "Send feedback from About", [("tap", "menu"), ("tap", "menu-about"), ("expect", "about"), ("scroll_end",),
+                                                                ("tap", "about-feedback"), ("expect", "feedback-screen")])
 entry("AND-PHOTO-NAMES", "Photo names and albums dialog", [("tap", "menu"), ("tap", "menu-names")])
 entry("AND-REMOTE-SHEET", "Remote from a computer sheet (off)", [("tap", "menu"), ("tap", "menu-remote")])
 entry("AND-REMOTE-SHEET-ON", "Remote from a computer sheet (on: code, QR, address)",
@@ -321,10 +327,15 @@ def run_steps(d, steps):
     for st in steps:
         op = st[0]
         if op == "tap":
-            n = wait_find(d, st[1])
+            # A row scrolled out of its list (the ⋯ menu below the fold at 320 dp) is scrolled into view first.
+            n = wait_find(d, st[1]) or d.scroll_into_view(st[1])
             if not n:
                 raise RuntimeError(f"control '{st[1]}' not on screen")
             d.tap(st[1])
+        elif op == "expect":
+            # The screen the entry is about really opened (a tap that missed once captured the menu as "About").
+            if not wait_find(d, st[1]):
+                raise RuntimeError(f"expected '{st[1]}' after the steps; it is not on screen")
         elif op == "tap_if":
             if d.find(st[1]):
                 d.tap(st[1])
@@ -973,7 +984,8 @@ def inventory_markdown():
     lines = ["| ID | Screen or state | adb steps (from a fresh camera screen) | Checks |", "|---|---|---|---|"]
     for e in ENTRIES:
         steps = " → ".join(
-            (f"tap `{s[1]}`" if s[0] == "tap" else f"hold `{s[1]}`" if s[0] in ("hold", "long") else
+            (f"tap `{s[1]}`" if s[0] == "tap" else f"`{s[1]}` shown" if s[0] == "expect" else
+             f"hold `{s[1]}`" if s[0] in ("hold", "long") else
              "allow photo access" if s[0] == "allow" else "Settings (quick choice → All settings)" if s[0] == "setups" else
              "scroll to the end" if s[0] == "scroll_end" else f"{s[1]} photos taken once" if s[0] == "ensure_photos" else
              f"`{s[1]}`" if s[0] == "shell" else f"wait {s[1]} s" if s[0] == "sleep" else s[0])

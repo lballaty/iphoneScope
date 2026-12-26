@@ -36,6 +36,9 @@
 # Created: 2026-12-24
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
 #               card checks at 320 dp Czech and tablet size, and --only more-card
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               send-feedback): a control with empty bounds (a menu row scrolled out of view) is not "on screen"; tap()
+#               scrolls its list until it shows (the ⋯ menu's About went below the fold at 320 dp; the tap hit 0,0)
 
 import argparse
 import json
@@ -86,14 +89,43 @@ class Device:
             out.append({"id": n.get("resource-id", ""), "text": n.get("text", ""), "bounds": tuple(map(int, b)) if len(b) == 4 else None})
         return out
 
+    @staticmethod
+    def visible(bounds):
+        """A node uiautomator lists with empty bounds ([0,0][0,0]: scrolled out of its list) is not on screen."""
+        return bool(bounds) and bounds[2] > bounds[0] and bounds[3] > bounds[1]
+
     def find(self, tag):
-        return next((n for n in self.nodes() if n["id"] == tag and n["bounds"]), None)
+        return next((n for n in self.nodes() if n["id"] == tag and self.visible(n["bounds"])), None)
 
     def has_text(self, text):
         return any(text in n["text"] for n in self.nodes())
 
+    def scroll_into_view(self, tag, tries=4):
+        """When `tag` is listed but scrolled out of view (e.g. a ⋯ menu row below the fold at 320 dp), swipe its list
+        up (inside the visible siblings with the same tag prefix, e.g. "menu-") until it shows. Returns the node or None."""
+        for i in range(tries):
+            nodes = self.nodes()
+            if not any(n["id"] == tag for n in nodes):
+                return None
+            n = next((n for n in nodes if n["id"] == tag and self.visible(n["bounds"])), None)
+            if n:
+                return n
+            prefix = tag.split("-")[0] + "-"
+            sib = [n["bounds"] for n in nodes if n["id"].startswith(prefix) and self.visible(n["bounds"])]
+            if not sib:
+                return None
+            x = (min(b[0] for b in sib) + max(b[2] for b in sib)) // 2
+            # Inside the list, clear of its edges: a list reaching the screen's bottom would start the swipe in the
+            # system gesture area, which closes the menu instead of scrolling it.
+            top, bottom = min(b[1] for b in sib), max(b[3] for b in sib)
+            y0, y1 = top + (bottom - top) * 3 // 4, top + (bottom - top) // 4
+            print(f"   '{tag}' is out of view; scrolling its list (try {i + 1})", flush=True)
+            self.shell(f"input swipe {x} {y0} {x} {y1} 900")
+            time.sleep(0.6)
+        return None
+
     def tap(self, tag):
-        n = self.find(tag)
+        n = self.find(tag) or self.scroll_into_view(tag)
         if not n:
             raise RuntimeError(f"control '{tag}' not on screen")
         x0, y0, x1, y1 = n["bounds"]
