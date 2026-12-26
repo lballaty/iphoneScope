@@ -43,6 +43,9 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               the drift arrow (DriftArrow.swift): evaluated once a second from pictureDrift, logged, published and sent
 //               to the remote; -diagFakeDrift for tests
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               mounting mode (MountingCapture.swift): every capture path asks mountingBlocks first; commands that change
+//               the camera are refused while mounting; no settings saved while mounting; shutter commands log their source
 //
 
 import AVFoundation
@@ -384,8 +387,19 @@ final class CameraModel: NSObject, ObservableObject {
     private var processors: [Int64: PhotoCaptureProcessor] = [:]
     /// Captures asked since launch (sessionQueue only), for -diagGiveUpCapture.
     private var capturesAsked = 0
-    /// A Burst press arrived during a running burst; it starts when that burst ends (main).
-    private var burstQueued: SetupTrigger?
+    /// A Burst press arrived during a running burst; it starts when that burst ends (main). Internal: mounting mode
+    /// drops it (MountingCapture.swift).
+    var burstQueued: SetupTrigger?
+    /// Mounting mode (MountingCapture.swift, Design/Mounting-Mode.md): on/off, who asked, the settings to put back (main).
+    @Published var mounting = MountingMachine()
+    /// The same on/off for any queue (takePhoto runs on the session queue).
+    let mountingFlag = OSAllocatedUnfairLock(initialState: false)
+    /// Captures blocked while mounting since launch (main), for the self-test readback.
+    var mountingBlockedCount = 0
+    /// When the "shutter off" message was last shown (main): at most one every 2 s while blocked presses keep coming.
+    var mountingMessageAt = Date.distantPast
+    /// The mounting self-test ran this launch (MountingSelfTest.swift; diagnostics only).
+    var mountingTestStarted = false
     /// The user's RAW and mode while a diagnostics launch switch overrides them for this launch;
     /// saved instead of the override. Cleared when the user (or a configuration) sets them.
     private var diagRawUnder: Bool?
@@ -820,8 +834,9 @@ final class CameraModel: NSObject, ObservableObject {
     // MARK: - Saved settings
 
     /// Last settings written (main); nil until they have been restored at startup, so the
-    /// defaults of a starting camera never overwrite what was saved.
-    private var savedSettings: SavedCameraSettings?
+    /// defaults of a starting camera never overwrite what was saved. Internal: mounting mode saves before it changes the
+    /// camera and counts the restored settings as saved (MountingCapture.swift).
+    var savedSettings: SavedCameraSettings?
     private var settingsSaver: AnyCancellable?
     /// The camera's current white-balance gains (red, green, blue), from the device (main).
     private var whiteBalanceGains: [Float]?
@@ -922,6 +937,9 @@ final class CameraModel: NSObject, ObservableObject {
     /// Main. Writes the settings if they differ from the last ones written.
     private func saveSettingsIfChanged() {
         guard let last = savedSettings, Date() >= settingsSettleUntil else { return }
+        // Mounting mode's zoom 1× and focus ∞ are not the user's settings: the ones saved before it stay saved, so a
+        // launch after the app was closed while mounting still gets them back.
+        guard !mounting.isOn else { return }
         // Burst and Stack hold focus and exposure for the shot (seen saved on the iPhone 12,
         // 2026-12-10); save what is left once the capture is over (isCapturing changing
         // triggers the next check).
@@ -958,6 +976,9 @@ final class CameraModel: NSObject, ObservableObject {
             setupsTestAfterRestore()
             fastShootTestAfterRestore()
             geoCheckAfterStart()
+            // Mounting mode on when the app was closed, or turned on before the camera ran: set the camera now.
+            mountingAfterRestore()
+            mountingSelfTestIfRequested()
         }
         CaptureDiagnostics.mark("settings restored: picture \(picture), live view \(viewEnhanced ? "Enhanced" : "Original"), night mode \(nightMode), screen off \(screenDark), repeat \(repeatSettings)")
         if let s = SavedCameraSettings.load() {
@@ -1037,7 +1058,8 @@ final class CameraModel: NSObject, ObservableObject {
         } else if s.exposureLocked == true {
             // Lock once auto exposure has settled on the current light.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                guard !self.isExposureLocked, !self.isManualExposure else { return }
+                // Mounting mode turned on meanwhile (on at launch): its exposure stays automatic; its restore locks.
+                guard !self.isExposureLocked, !self.isManualExposure, !self.mounting.isOn else { return }
                 self.toggleExposureLock()
                 CaptureDiagnostics.mark("settings \(resetOthers ? "applied" : "restored"): exposure locked again after settling")
             }
@@ -2209,8 +2231,22 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    /// The mounting self-test only (-diagMountingTest, MountingSelfTest.swift): the trigger firing as the detector would.
+    func fireMotionTriggerForMountingTest() {
+        guard CaptureDiagnostics.isEnabled else { return }
+        motionTriggered()
+    }
+
     /// Main queue: the detector saw motion while the phone was still.
     private func motionTriggered() {
+        // Mounting mode: handling the phone moves the picture; the trigger stays armed but takes nothing.
+        if mountingBlocks(.motionTrigger, source: .motionTrigger) {
+            frameQueue.async {
+                self.detectCooldownUntil = Date().addingTimeInterval(Self.triggerCooldown)
+                self.detector.reset()
+            }
+            return
+        }
         // The settings test arms the trigger; it must not take photos (it fired once,
         // 2026-12-10).
         let testing = Self.settingsTestRunning
@@ -2251,6 +2287,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Starts recording from the live frames. maxSeconds stops it automatically (motion trigger).
     func startRecording(maxSeconds: Int? = nil, trigger: SetupTrigger? = nil) {
+        if mountingBlocks(.video) { return }
         guard !isRecording, case .running = status else { return }
         MainActor.assumeIsolated { warningMonitor.checkStorage() }
         isRecording = true
@@ -2511,6 +2548,7 @@ final class CameraModel: NSObject, ObservableObject {
     /// Starts a run in the current photo mode. delay: timer before the first shot only, or
     /// steadyDelay to wait for the phone to be still before every shot.
     func startRepeat(delay: Int) {
+        if mountingBlocks(.repeatRun) { return }
         if scopeFocusTicket != nil {
             show("Finish the scope focus assistant before starting Repeat")
             return
@@ -2807,6 +2845,10 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// delay: seconds (0 = now), or CameraModel.steadyDelay to wait until the phone is steady.
     func shutter(delay: Int) {
+        if mountingBlocks(delay == Self.steadyDelay ? .steady : (delay > 0 ? .timer : .shutter)) {
+            pendingTriggerOverride = nil
+            return
+        }
         if scopeFocusTicket != nil {
             show("Finish the scope focus assistant before shooting")
             return
@@ -2831,7 +2873,8 @@ final class CameraModel: NSObject, ObservableObject {
             return
         }
         var trigger = pendingTriggerOverride
-            ?? SetupTrigger(kind: commandSource == "camera phone" ? .shutter : .remote)
+            ?? SetupTrigger(kind: commandSource == CaptureSource.screenCommandSource ? .shutter
+                                : (commandSource == CaptureSource.sideButtonCommandSource ? .volumeButton : .remote))
         pendingTriggerOverride = nil
         // A Burst press during a running burst is kept (one at most) and starts when that burst
         // ends, rather than refused (the remote no longer holds a second press back).
@@ -2922,14 +2965,21 @@ final class CameraModel: NSObject, ObservableObject {
         show("No camera in the Simulator")
         return
         #endif
+        // A timer or Steady wait started before mounting mode, a queued burst or a Repeat shot ends here.
+        if mountingBlocks(.capture(captureMode.rawValue, trigger.kind.rawValue), source: Self.captureSource(of: trigger)) {
+            burstQueued = nil
+            return
+        }
         if let paused = cameraPausedReason {
             CaptureDiagnostics.mark("shot not taken: camera paused (\(paused))", level: .error)
             show("Camera paused – shot not taken")
             return
         }
         isCapturing = true
+        // "fired by": what started it (Shutter, VolumeButton, Remote, Timer, Steady, MotionTrigger, Repeat), so a photo
+        // nobody meant to take can be traced (the iPhone 13 while being mounted, 2026-12-26).
         let captureID = CaptureDiagnostics.beginCapture(captureMode.rawValue.lowercased(),
-                                                        detail: "RAW \(rawEnabled ? "on" : "off"), zoom \(String(format: "%.2f", zoom))")
+                                                        detail: "RAW \(rawEnabled ? "on" : "off"), zoom \(String(format: "%.2f", zoom)), fired by \(trigger.kind.rawValue)")
         var outcome = "taken"
         defer {
             isCapturing = false
@@ -3514,7 +3564,9 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Internal (not private): dark frames and long stacks take their frames with it, as Stack does.
     func takePhoto(raw: Bool, fast: Bool, onCaptured: (() -> Void)? = nil) async throws -> CapturedPhoto {
-        try await withCheckedThrowingContinuation { continuation in
+        // The last guard before the camera is asked (any queue): every path above it should have stopped already.
+        try mountingRefusesPhoto()
+        return try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
                 if let connection = self.photoOutput.connection(with: .video),
                    let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
@@ -3682,7 +3734,9 @@ final class CameraModel: NSObject, ObservableObject {
             aeafLock: aeafLock?.rawValue,
             theme: ThemeStore.chosenNow,
             driftArrow: driftArrow,
-            driftArrowSupported: true
+            driftArrowSupported: true,
+            mounting: mounting.isOn,
+            mountingSupported: true
         )
     }
 
@@ -3709,7 +3763,10 @@ final class CameraModel: NSObject, ObservableObject {
             lastHandledTime = now
             logCommand(command, source: source)
         }
+        // Mounting mode: nothing that takes a picture or changes the camera (MountingRules; logged either way).
+        if refusedWhileMounting(command) { return }
         switch command {
+        case .setMounting(let on): setMounting(on, source: source)
         case .shutter(let delay): shutter(delay: delay)
         case .dismissWarning(let id): MainActor.assumeIsolated { warningMonitor.dismiss(id) }
         case .record(let start, let delay):
@@ -3838,6 +3895,12 @@ final class CameraModel: NSObject, ObservableObject {
     /// the last value of a move always. Setups names appear as tags (logText).
     private func logCommand(_ command: RemoteCommand, source: String) {
         if case .controlsTestStep = command { return }
+        // A command that takes a picture names its source (on-screen shutter, side button, remote, Siri/Shortcuts, …):
+        // the iPhone 13's unwanted photos (2026-12-26) all read "asked by camera phone", screen or side button alike.
+        if MountingRules.isCapture(kind: MountingRules.kind(ofLogText: command.logText)) {
+            CaptureDiagnostics.mark(MountingLog.shutterCommand(command.logText, commandSource: source))
+            return
+        }
         guard let key = command.sliderKey else {
             CaptureDiagnostics.mark("command \(command.logText) (asked by \(source))")
             return

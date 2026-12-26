@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): drift arrow, view (záběr)
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -97,6 +97,8 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | star trails | stopy hvězd | |
 | haze | opar | |
 | Steady (timer waits until still) | Klid | "Čeká se na klid…". |
+| Mounting mode (phone being put on the scope; shutter off) | Režim upevnění; banner "Upevňování – spoušť vypnuta" | The banner is a status line: short participle agreeing with "spoušť" (vypnuta, not "vypnutá"). |
+| side buttons (volume buttons, Camera Control) | boční tlačítka | "Fotit bočními tlačítky". |
 | timer | časovač | |
 | frame (one image of a burst/stack) | snímek | |
 | photo | fotka | "snímek" when it means one frame of a sequence. |

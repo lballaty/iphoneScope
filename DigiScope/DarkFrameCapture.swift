@@ -12,6 +12,8 @@
 //              launch, dark frames as the room is, then accepted anyway, then a Stack), for Tools/DeviceTests/dark.sh.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               blocked while mounting mode is on (MountingCapture.swift)
 //
 
 import CoreImage
@@ -21,6 +23,7 @@ extension CameraModel {
     /// Takes and keeps a master dark (see file description). `acceptAnyway`: test mode only.
     @MainActor
     func takeDarkFrames(acceptAnyway: Bool = false) async {
+        if mountingBlocks(.darkFrames) { return }
         guard case .running = status, !isBusy, !isRecording, !isRepeating else {
             CaptureDiagnostics.mark("dark frames not taken: camera busy or not running")
             show("Dark frames: the camera is busy")

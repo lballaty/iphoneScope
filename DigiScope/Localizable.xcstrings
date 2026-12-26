@@ -6923,6 +6923,28 @@
         }
       }
     },
+    "Finish the scope focus assistant before mounting" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Před upevněním dokončete asistenta ostření dalekohledu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beende den Fokus-Assistenten vor dem Anbringen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Termine o assistente de focagem antes de montar"
+          }
+        }
+      }
+    },
     "Finish the scope focus assistant before shooting" : {
       "localizations" : {
         "cs" : {
@@ -8224,6 +8246,50 @@
         }
       }
     },
+    "Hold Done to turn the shutter back on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podržením tlačítka Hotovo spoušť znovu zapnete"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Halte Fertig gedrückt, um den Auslöser wieder einzuschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mantenha OK premido para voltar a ligar o disparador"
+          }
+        }
+      }
+    },
+    "Hold to turn the shutter back on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podržením spoušť znovu zapnete"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gedrückt halten, um den Auslöser wieder einzuschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mantenha premido para voltar a ligar o disparador"
+          }
+        }
+      }
+    },
     "How" : {
       "localizations" : {
         "cs" : {
@@ -9020,6 +9086,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "À escuta: os assistentes neste Mac podem aceder ao justScope."
+          }
+        }
+      }
+    },
+    "Live picture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Živý obraz"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Live-Bild"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Imagem em direto"
           }
         }
       }
@@ -10671,6 +10759,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Disparo por movimento desativado durante a repetição"
+          }
+        }
+      }
+    },
+    "Mounting mode" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim upevnění"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Anbringmodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modo de montagem"
+          }
+        }
+      }
+    },
+    "Mounting – shutter off" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upevňování – spoušť vypnuta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Anbringen – Auslöser aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Montagem – disparador desligado"
           }
         }
       }
@@ -17736,6 +17868,50 @@
         }
       }
     },
+    "Shutter off (mounting)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoušť vypnuta (upevňování)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auslöser aus (Anbringen)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disparador desligado (montagem)"
+          }
+        }
+      }
+    },
+    "Side buttons take a photo" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotit bočními tlačítky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seitentasten lösen aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Botões laterais tiram fotos"
+          }
+        }
+      }
+    },
     "Single" : {
       "comment" : "Shooting mode: one photo per press",
       "localizations" : {
@@ -20484,6 +20660,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Baixe o brilho do ecrã."
+          }
+        }
+      }
+    },
+    "Turns the camera phone's shutter back on" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Znovu zapne spoušť na iPhonu s kamerou"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schaltet den Auslöser des Kamera-iPhones wieder ein"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Volta a ligar o disparador do iPhone da câmara"
+          }
+        }
+      }
+    },
+    "Turns the shutter off while you put the phone on the scope" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vypne spoušť, zatímco iPhone upevňujete na dalekohled"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schaltet den Auslöser aus, während du das iPhone am Spektiv anbringst"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desliga o disparador enquanto monta o iPhone no telescópio"
           }
         }
       }

@@ -36,6 +36,9 @@
 //               the More… page is an accessibility container, so Done keeps its "more.done" identifier
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the Repeat sheet page-sized on the iPad (roomySheet)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               Mounting button at the start of the shutter row; while mounting the row is the banner and Done, the tabs
+//               are disabled and the shutter shows a lock (MountingScreen.swift); "Side buttons take a photo" (Shoot More…)
 //
 
 import SwiftUI
@@ -77,6 +80,8 @@ struct ControlPanel: View {
     var scopeFocusOwner: ScopeFocusOwner = .camera
     var scopeFocusSound: Binding<Bool> = .constant(false)
     var scopeFocusHaptic: Binding<Bool> = .constant(false)
+    /// Camera phone only: "Side buttons take a photo" in the Shoot tab's More… card (nil on the remote: it has none).
+    var sideButtons: Binding<Bool>? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
     /// Focus peaking on this phone's live picture (per phone; the screens act on it).
@@ -141,6 +146,7 @@ struct ControlPanel: View {
                             .allowsHitTesting(false)
                     }
                 }
+                .disabled(mounting)
 
             // One height for every tab (operator 2026-12-11 23:10: the picture changed size with the
             // tab, so the loupe box, tap mapping and grid moved): hidden copies of all tabs, both
@@ -167,8 +173,15 @@ struct ControlPanel: View {
             }
             .frame(minHeight: 120, alignment: .top)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabZoneHeight = $0 }
+            // Mounting mode (remote): the camera phone refuses these anyway; disabled so nothing seems to work and not.
+            .disabled(mounting)
+            .opacity(mounting ? 0.4 : 1)
 
-            shutterRow
+            if mounting {
+                MountingRemoteRow { send(.setMounting(false)) }
+            } else {
+                shutterRow
+            }
         }
         .font(.subheadline)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelTotalHeight = $0 }
@@ -199,6 +212,9 @@ struct ControlPanel: View {
         .onChange(of: moreCheckKey) { _, _ in checkMoreCardSoon() }
         .onAppear { checkMoreCardSoon() }  // -diagShowMoreCard opens it at launch
     }
+
+    /// The camera phone is in mounting mode (shown on the remote; the camera phone itself shows MountingScreen).
+    private var mounting: Bool { state.mounting == true && !sizingCopy }
 
     // MARK: Press and hold (Design/Press-And-Hold.md)
 
@@ -1019,6 +1035,13 @@ struct ControlPanel: View {
                 Text("Stabilize video")
             }
             .disabled(state.isRecording)
+            // Camera phone only: off for a mount whose clamp presses the volume buttons (2026-12-26).
+            if let sideButtons {
+                Toggle(isOn: sideButtons) {
+                    Text("Side buttons take a photo")
+                }
+                .accessibilityIdentifier("sideButtonsToggle")
+            }
             Text(shootNote)
                 .font(.caption)
                 .foregroundStyle(.themeDim)
@@ -1212,6 +1235,13 @@ struct ControlPanel: View {
 
     private var shutterRow: some View {
         HStack(spacing: 8) {
+            // Mounting mode (Design/Mounting-Mode.md): one tap, on either phone; only offered by a camera phone that has it.
+            if state.mountingSupported == true {
+                MountingButton {
+                    CaptureDiagnostics.mark("mounting: Mounting button tapped [MOUNTING_BUTTON]")
+                    send(.setMounting(true))
+                }
+            }
             // The timer takes whatever width is left, so the row fits any screen, including
             // Display Zoom (320 pt wide). "Steady" is a hand symbol, the same one the shutter
             // shows while it waits; the word does not fit its segment on a 390 pt phone.
@@ -1289,8 +1319,12 @@ struct ShutterButton: View {
 
     /// Busy in a way a tap can't get past (timer counting, waiting for steady).
     private var blocked: Bool {
-        photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !stoppable) || pending)
+        if mounting { return true }
+        return photoPress ? (state.countdown != nil || state.isWaitingForSteady) : ((state.isBusy && !stoppable) || pending)
     }
+
+    /// Mounting mode on the camera phone: the shutter is off (a lock in it; the remote's full screen shows only this).
+    private var mounting: Bool { state.mounting == true }
 
     /// A Repeat run or a long stack (build 5) is running: the shutter stops it.
     private var stoppable: Bool { state.isRepeating || state.isLongStacking == true }
@@ -1307,7 +1341,9 @@ struct ShutterButton: View {
                         .padding(6)
                 }
                 Group {
-                    if let n = state.countdown {
+                    if mounting {
+                        Image(systemName: "lock.fill").font(.title2)
+                    } else if let n = state.countdown {
                         Text("\(n)").font(.title.bold())
                     } else if state.isWaitingForSteady {
                         Image(systemName: "hand.raised.fill").font(.title2)
@@ -1338,7 +1374,8 @@ struct ShutterButton: View {
         .onChange(of: state.shotsTaken) { _, _ in pending = false }
         .onChange(of: state.isRecording) { _, _ in pending = false }
         .onChange(of: state.isRepeating) { _, _ in pending = false }
-        .accessibilityLabel(state.isRecording ? "Stop recording"
+        .accessibilityLabel(mounting ? "Shutter off (mounting)"
+                            : state.isRecording ? "Stop recording"
                             : state.isRepeating ? "Stop repeat"
                             : state.captureMode == .video ? "Record"
                             : state.repeatSettings.enabled ? "Start repeat" : "Shutter")

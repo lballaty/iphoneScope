@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify): the overlap check also compares overlays (the drift arrow badge, the loupe box); build 10 remote and camera role runs. Before that (driftarrow worker): the drift arrow on every screen (-diagFakeDrift). Before that (build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): `<p>-STATE-MOUNTING` (camera and remote). Before that (build10-verify): the overlap check also compares overlays (the drift arrow badge, the loupe box); build 10 remote and camera role runs. Before that (driftarrow worker): the drift arrow on every screen (-diagFakeDrift). Before that (build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
 
 ## Why
 
@@ -169,6 +169,7 @@ Every launch adds `-diagFakeDrift 18,-9` (2026-12-26, drift arrow), so the drift
 | `<p>-SHEET-SETTINGS` | Settings sheet | Quick choice → All settings…, or the sheet directly | a b c d |
 | `<p>-STATE-LOUPE` | Loupe on | Taps `loupe` | a b c d |
 | `<p>-STATE-FULLSCREEN` | Full screen | Full screen, then Leave full screen | a b c d |
+| `<p>-STATE-MOUNTING` | Mounting mode (Design/Mounting-Mode.md). Camera: the mounting screen (banner, picture, Done hold), left by holding `mounting.done` 2.2 s. Remote: the banner row and Done while the camera phone mounts, left with `mounting.remoteDone` | Taps `mounting.on` | a b c d |
 | `<p>-REVIEW` | Review module (grid) | Taps the last-photo thumbnail, allows Photos access if asked; SKIP without a photo | a b c d |
 
 iPhone/iPad gaps: Review's photo, Details, Edit, Compare and the select bar on the device (covered on the simulator by `ReviewModuleTests.testTopFitsAt320InEveryState`, 320 pt, in English only); the Focus helper strip; Send diagnostics' note sheet; View the log; the connector screen; the RAW-unavailable and start-anyway alerts; Settings' dialogs (new configuration, rename, framing editor); the photo-transfer banner (its own self-check line covers cut-off text). Contrast is not measured on iOS.

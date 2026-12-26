@@ -14,6 +14,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): setup record (mode Lucky,
 //               target, best used of scored) and location stamped on the result, with a read-back self-check
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               blocked while mounting mode is on (MountingCapture.swift)
 //
 
 import AVFoundation
@@ -25,6 +27,7 @@ extension CameraModel {
     /// Lucky: frames from the live stream, the best kept, aligned, averaged, saved as one photo.
     @MainActor
     func runLucky(trigger: SetupTrigger? = nil) async {
+        if mountingBlocks(.lucky, source: trigger.flatMap(Self.captureSource(of:))) { return }
         // Test mode only (-diagCapture YES): -diagLuckyTarget moon|planet and -diagLuckyFrames N for this run,
         // never saved as the user's choice.
         let target = CaptureDiagnostics.luckyTarget ?? luckyTarget

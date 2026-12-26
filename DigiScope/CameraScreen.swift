@@ -32,6 +32,9 @@
 //               the drift arrow on the photo (DriftArrowView.swift); its switch in ⋯ → Screen and power
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): ⋯ → About and diagnostics → Send feedback (FeedbackSend.swift)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               mounting mode shows MountingScreen instead of this screen (sheets closed); every side-button capture event
+//               logged with its phase and outcome (CameraModel.sideButtonEvent); "Side buttons take a photo" (Shoot → More…)
 //
 
 import AVKit
@@ -85,6 +88,9 @@ struct CameraScreen: View {
     @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
     /// Pre-flight question for a volume-button press that would start a video, stack or Repeat run.
     @State private var volumePreflight: (shownQuestion: LocalizedStringResource, command: RemoteCommand)?
+    /// "Side buttons take a photo" (Shoot → More…; on by default, as before 2026-12-26). Off, the volume buttons and Camera
+    /// Control are left to iOS: for a mount whose clamp presses them (the iPhone 13's unwanted photos, 2026-12-26).
+    @AppStorage(MountingDefaults.sideButtonsKey) private var sideButtons = true
     @State private var showSetups = SetupsDiagnostics.openOnLaunch
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -144,6 +150,7 @@ struct CameraScreen: View {
                 }
                 if loupe { LoupeLog.toggled(true, area: loupeArea, phone: "camera phone, restored") }
                 if peaking { CaptureDiagnostics.mark("peaking on (camera phone, restored at launch)") }
+                CaptureDiagnostics.mark("side buttons take a photo: \(sideButtons ? "on" : "off") (camera phone, at launch)")
                 updatePeaking()
                 CaptureDiagnostics.mark("camera screen: Enhanced chip \(camera.viewEnhanced ? "Enhanced" : "Original"), adjustments \(camera.picture.isNeutral ? "none" : "set"), hot pause \(camera.viewEnhancementPaused)")
                 link.start(role: .camera)
@@ -235,21 +242,37 @@ struct CameraScreen: View {
                 camera.setStreaming(peer != nil)
                 link.publish(camera.snapshot, force: true)
             }
-            .onCameraCaptureEvent { event in
-                if event.phase == .ended {
-                    let command = camera.snapshot.shutterCommand(delay: timerSeconds)
-                    if let question = camera.snapshot.shownPreflightQuestion(for: command) {
-                        CaptureDiagnostics.mark("preflight asked (volume button): \(question.english)")
-                        volumePreflight = (question, command)
-                    } else {
-                        camera.handle(command)
-                    }
+            // Every event is logged with its phase and outcome, and its shutter command names the side button as source
+            // (the iPhone 13's unwanted photos read only "asked by camera phone", 2026-12-26).
+            .onCameraCaptureEvent(isEnabled: sideButtons) { event in
+                let phase: String
+                switch event.phase {
+                case .began: phase = "began"
+                case .ended: phase = "ended"
+                case .cancelled: phase = "cancelled"
+                @unknown default: phase = "phase \(event.phase.rawValue)"
                 }
+                if let ask = camera.sideButtonEvent(phase: phase, ended: event.phase == .ended, timerSeconds: timerSeconds) {
+                    volumePreflight = (ask.question, ask.command)
+                }
+            }
+            .onChange(of: sideButtons) { _, on in
+                CaptureDiagnostics.mark("side buttons take a photo: \(on ? "on" : "off (volume buttons and Camera Control left to iOS)") (camera phone)")
+            }
+            .onChange(of: camera.mounting.isOn) { _, on in
+                guard on else { return }
+                // Nothing of this screen stays over the mounting screen to take touches.
+                let open = [showSetups ? "Settings" : nil, showPhotoDestination ? "Save photos on" : nil, showAbout ? "About" : nil,
+                            showAppearance ? "Appearance" : nil, showReviewModule ? "Review" : nil,
+                            volumePreflight != nil ? "preflight question" : nil].compactMap { $0 }
+                showSetups = false; showPhotoDestination = false; showAbout = false
+                showAppearance = false; showReviewModule = false; volumePreflight = nil
+                if !open.isEmpty { CaptureDiagnostics.mark("mounting: closed \(open.joined(separator: ", ")) (camera phone)") }
             }
             .alert(Text(volumePreflight?.shownQuestion ?? ""),
                    isPresented: Binding(get: { volumePreflight != nil }, set: { if !$0 { volumePreflight = nil } })) {
                 Button("Start anyway") {
-                    if let command = volumePreflight?.command { camera.handle(command) }
+                    if let command = volumePreflight?.command { camera.handle(command, from: CaptureSource.sideButtonCommandSource) }
                     CaptureDiagnostics.mark("preflight: started anyway (volume button)")
                     volumePreflight = nil
                 }
@@ -306,7 +329,14 @@ struct CameraScreen: View {
             case .running:
                 // Boxed (AnyView), like the screen's large parts below: unboxed, the Debug build crashed on every
                 // launch, its main-thread stack used up by the nested view (StackHeadroom.swift, 2026-12-19).
-                AnyView(cameraScreen)
+                if camera.mounting.isOn {
+                    // Mounting mode (MountingScreen.swift): only the picture, the banner and the Done hold.
+                    AnyView(MountingScreen(session: camera.session, screenDark: camera.screenDark) { how in
+                        camera.handle(.setMounting(false), from: "camera phone (\(how))")
+                    })
+                } else {
+                    AnyView(cameraScreen)
+                }
             }
         }
         .themeColorScheme()
@@ -679,6 +709,7 @@ struct CameraScreen: View {
                              onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
                              lastPhotoMenu: reviewAllowedHere ? { [lastPhotoHold] done in lastPhotoHold.rows(done) } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
+                             sideButtons: $sideButtons,
                              // Under the picture: the More… card may take up to 45 % of a phone's height (55 % on an
                              // iPad or Mac) while open; the picture above gives way and comes back on Done.
                              moreRoom: .stacked(screenHeight: screenSize.height, large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac))

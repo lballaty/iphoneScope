@@ -35,6 +35,8 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build10-verify): the camera's restore is confirmed ("the user's settings are back"), copied again after 15 s
 #               and launched once more if not (a slow first launch left the backup and a run's key on the phone)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+#               part mounting (mounting.sh) in the default run and in camera-only runs
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -43,11 +45,11 @@ source "${0:A:h}/lib.sh"
 # Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
 caffeinate -i -w $$ &
 say "Mac kept awake for this run (caffeinate pid $!)"
-UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails driftarrow layoutmatrix crashlog linkstop reviewselect holdsthemes ui"; DELETE_PHOTOS=0
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes ui"; DELETE_PHOTOS=0
 # DEVICE_CAMERA_ONLY=1: the remote is out of reach. Only the parts that need just the camera phone run by default; the
 # remote's found state, install, put-back and crash reports are skipped. A partial run: a candidate still needs the full run.
 CAMERA_ONLY=${DEVICE_CAMERA_ONLY:-0}
-[[ $CAMERA_ONLY == 1 ]] && ONLY="peaking crashlog reviewselect holdsthemes driftarrow layoutmatrix ui"
+[[ $CAMERA_ONLY == 1 ]] && ONLY="peaking crashlog reviewselect holdsthemes driftarrow mounting layoutmatrix ui"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-ui) UI=0 ;;
@@ -134,6 +136,8 @@ for t in ${=ONLY}; do
     trails) zsh "$HERE/trails.sh" ;;
     # The drift arrow (camera phone only; fake drift, switch off, phone still).
     driftarrow) zsh "$HERE/driftarrow.sh" || result driftarrow FAIL "check exited before completion ($?)" ;;
+    # Mounting mode (camera phone only): every capture path blocked, touches ignored, settings restored.
+    mounting) zsh "$HERE/mounting.sh" || result mounting FAIL "check exited before completion ($?)" ;;
     transfer) zsh "$HERE/transfer.sh" ;;
     link) zsh "$HERE/link.sh" 6 mc ;;
     linknw) zsh "$HERE/link.sh" 6 nw ;;
@@ -154,7 +158,7 @@ for t in ${=ONLY}; do
     linkstop) zsh "$HERE/linkstop.sh" || result linkstop FAIL "check exited before completion ($?)" ;;
     reviewselect) zsh "$HERE/reviewselect.sh" || result reviewselect FAIL "check exited before completion ($?)" ;;
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 

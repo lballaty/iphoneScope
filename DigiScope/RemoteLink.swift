@@ -27,6 +27,8 @@
 //               RemoteState.driftArrow and driftArrowSupported (the drift arrow on the remote)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): test only: waits up to 8 s for the -diagLinkPreferCamera camera (LinkTuning.waitForPreferred)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               setMounting and RemoteState.mounting / mountingSupported (Design/Mounting-Mode.md)
 //
 
 import MultipeerConnectivity
@@ -136,6 +138,9 @@ enum RemoteCommand: Codable, Equatable {
     /// Appearance on the remote: use this theme (Night off) on the camera phone, which both phones then follow
     /// (Design/Themes.md). Sent only to a camera phone whose state has a theme (an older one cannot read it).
     case setTheme(ThemeDefinition)
+    /// Mounting mode on or off (Design/Mounting-Mode.md): shutter off, zoom 1×, focus ∞, only the live picture. Sent only
+    /// to a camera phone whose state has mountingSupported (an older one cannot read it).
+    case setMounting(Bool)
 }
 
 /// Shoot tab mode: one photo, burst keeping the sharpest, a stack combined into one photo, video, or
@@ -304,6 +309,10 @@ struct RemoteState: Codable, Equatable {
     /// driftArrowSupported (nil from an older build).
     var driftArrow: DriftArrowReading? = nil
     var driftArrowSupported: Bool? = nil
+    /// Mounting mode (Design/Mounting-Mode.md): the camera phone's shutter is off and the remote shows its banner. Nil from
+    /// an older build, which also has no mountingSupported: the remote then offers no Mounting button.
+    var mounting: Bool? = nil
+    var mountingSupported: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 
