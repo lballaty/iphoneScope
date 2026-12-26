@@ -579,6 +579,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
     val currentView by rememberUpdatedState(view)
     val currentUi by rememberUpdatedState(ui)
+    val tapGuard = remember { PinchTapGuard() }
     LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
@@ -609,7 +610,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
             Canvas(Modifier.fillMaxSize()
                 // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
-                .pinchControls(c) { currentUi }
+                .pinchControls(c, tapGuard) { currentUi }
                 // Hold (0.5 s, one finger, not moving): focus and expose there and lock both, "AE/AF LOCK" (as Apple's
                 // Camera). After the pinch, which cancels it; before the tap and loupe drag, which it then stops.
                 .onSizeChanged { pictureSize = it }
@@ -622,7 +623,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     detectTapGestures(
                         onTap = { p ->
                             val (u, v) = currentView.toPicture(p.x, p.y, size.width.toFloat(), size.height.toFloat())
-                            c.tapToFocus(u, v)
+                            val why = tapGuard.ignoreReason(android.os.SystemClock.uptimeMillis())
+                            if (why != null) {
+                                DiagnosticsLog.info("touch.tap_ignored", mapOf("x" to u, "y" to v, "why" to why))
+                            } else c.tapToFocus(u, v)
                         },
                         onDoubleTap = {
                             if (currentUi.settings.loupe) c.updateSettings { it.copy(loupeX = 0.5f, loupeY = 0.5f) }
@@ -731,7 +735,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
  * (spread = farther). Sets the same settings as the Zoom and Focus sliders; a started pinch consumes the fingers so a
  * tap or a loupe drag does not happen as well. One log line per pinch.
  */
-private fun Modifier.pinchControls(c: CameraController, ui: () -> CameraUiState): Modifier = pointerInput(Unit) {
+private fun Modifier.pinchControls(c: CameraController, tapGuard: PinchTapGuard, ui: () -> CameraUiState): Modifier = pointerInput(Unit) {
     val tracker = PinchTracker()
     val session = PinchSession("camera phone")
     var lastScale = 1.0
@@ -750,6 +754,8 @@ private fun Modifier.pinchControls(c: CameraController, ui: () -> CameraUiState)
             val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
             val down = e.changes.filter { it.pressed }.associate { it.id.value to (it.position.x to it.position.y) }
             val now = android.os.SystemClock.uptimeMillis()
+            // Two or more fingers down: a tap in the next 0.5 s is the end of a pinch, not a tap (PinchTapGuard).
+            if (down.size >= 2) tapGuard.noteMultiTouch(now)
             when (tracker.update(down)) {
                 PinchTracker.Event.BEGAN -> {
                     val u = ui()
