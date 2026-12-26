@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): the drift arrow on every screen (-diagFakeDrift). Before that (build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
 
 ## Why
 
@@ -151,6 +151,8 @@ Browser gaps: the folder-saving part of Photos (Chrome does not offer the folder
 ### iPhone camera phone and iPhone/iPad remote (18 entries per role, auto)
 
 `<p>` is `IOS-CAM` (testCameraScreens, camera role) or `IOS-REM` (testRemoteScreens, remote role, iPad sideways and upright). Each entry is screenshotted (an XCTAttachment named `<ID>-<lang>[-<orientation>]`) and checked on one accessibility snapshot.
+
+Every launch adds `-diagFakeDrift 18,-9` (2026-12-26, drift arrow), so the drift arrow's badge is on every screen with a camera picture and is checked against everything else; the launch step reports `drift arrow badge PASS|FAIL` (the remote SKIPs it when its camera sends no drift arrow). The Mac remote layout tool uses the same fake drift.
 
 | ID | What | How the UI test reaches it | Checks |
 |---|---|---|---|

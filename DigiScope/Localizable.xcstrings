@@ -5763,6 +5763,29 @@
         }
       }
     },
+    "Drift arrow" : {
+      "comment" : "VoiceOver: the drift arrow badge on the picture\n⋯ menu switch: the arrow on the picture showing where the subject drifts",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šipka pohybu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Driftpfeil"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seta de deriva"
+          }
+        }
+      }
+    },
     "Duplicate" : {
       "localizations" : {
         "cs" : {
@@ -8792,6 +8815,52 @@
         }
       }
     },
+    "Leaves view in %lld min" : {
+      "comment" : "Drift arrow: minutes until the subject leaves the view",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opustí záběr za %lld min"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verlässt das Bild in %lld min"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sai da vista em %lld min"
+          }
+        }
+      }
+    },
+    "Leaves view in %lld s" : {
+      "comment" : "Drift arrow: seconds until the subject leaves the view",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opustí záběr za %lld s"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verlässt das Bild in %lld s"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sai da vista em %lld s"
+          }
+        }
+      }
+    },
     "Left" : {
       "localizations" : {
         "cs" : {
@@ -8810,6 +8879,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Esquerda"
+          }
+        }
+      }
+    },
+    "Left view? Re-centre" : {
+      "comment" : "Drift arrow: the time to leave the view has run out; aim at the subject again",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mimo záběr? Vystřeďte znovu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aus dem Bild? Neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fora da vista? Volte a centrar"
           }
         }
       }
@@ -10623,6 +10715,190 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Movidas para Apagados recentemente: %lld"
+          }
+        }
+      }
+    },
+    "Moving down" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb dolů"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach unten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para baixo"
+          }
+        }
+      }
+    },
+    "Moving down and left" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb doleva dolů"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach links unten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para baixo e para a esquerda"
+          }
+        }
+      }
+    },
+    "Moving down and right" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb doprava dolů"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach rechts unten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para baixo e para a direita"
+          }
+        }
+      }
+    },
+    "Moving left" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb doleva"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach links"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para a esquerda"
+          }
+        }
+      }
+    },
+    "Moving right" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb doprava"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach rechts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para a direita"
+          }
+        }
+      }
+    },
+    "Moving up" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb nahoru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach oben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para cima"
+          }
+        }
+      }
+    },
+    "Moving up and left" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb doleva nahoru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach links oben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para cima e para a esquerda"
+          }
+        }
+      }
+    },
+    "Moving up and right" : {
+      "comment" : "Drift arrow, VoiceOver: direction of the drift",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyb doprava nahoru"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegung nach rechts oben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A mover para cima e para a direita"
           }
         }
       }
@@ -14004,6 +14280,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "RAW indisponível"
+          }
+        }
+      }
+    },
+    "Re-centre" : {
+      "comment" : "Drift arrow, short: the time to leave the view has run out; aim at the subject again",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vystřeďte"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Centrar de novo"
           }
         }
       }
@@ -19461,7 +19760,7 @@
       }
     },
     "This Mac's battery" : {
-      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "comment" : "Battery warning on the Mac remote: its own battery",
       "localizations" : {
         "cs" : {
           "stringUnit" : {

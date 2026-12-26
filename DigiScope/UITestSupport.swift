@@ -35,6 +35,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               named diag.set commands: "wbcheck" (white-balance self-check on the real camera) and "raise:<token>"
 //               (a deliberate exception for the crash-logging test); holdHintsShown.v1 put back as found
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               driftArrow (the drift arrow's switch) put back as found
 //
 
 import SwiftUI
@@ -59,7 +61,9 @@ enum UITestSupport {
                              "cameraScreenDark",
                              // The press-and-hold one-time hints already shown (PressAndHold.swift): UI tests show more of
                              // them; build 9 iPhone 13 run (2026-12-26 00:09): found "slider,tab", left with six (found-state FAIL).
-                             "holdHintsShown.v1"]
+                             "holdHintsShown.v1",
+                             // The drift arrow's switch (⋯ → Screen and power): the drift arrow device test turns it off.
+                             "driftArrow"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.

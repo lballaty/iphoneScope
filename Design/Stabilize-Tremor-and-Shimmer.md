@@ -4,8 +4,8 @@
 **Description:** What was measured on the operator's 2026-12-11 railing test, what was built (picture movement for the shake dot, Steady, and Burst/Stack ranking) and what was not (a sharpest-of-N mode, patch-by-patch stacking), with the numbers, the tools to re-run them, and what would reopen each decision.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-steady)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): PictureDrift's scatter for the drift arrow
 
 ## The problem (operator, 2026-12-11)
 
@@ -98,6 +98,9 @@ the GPU (a Core Image kernel), not in Swift loops.
   (the sensor's square turned a quarter clockwise: upright x = -sensor y, upright y = sensor x), with the time until
   the centre reaches the edge. A bump or a gap over 1 s starts it again. Mac check: a picture moving steadily on the
   sensor reads (-8.1, -13.8) photo px/s for a true (-8, -14). For the drift arrow (build 5).
+- 2026-12-26: the reading also gives the checks' scatter about the mean (`spread`, time-weighted RMS, photo px/s), so
+  the drift arrow can tell a slow drift from the random mean movement a trembling scope leaves in 5 s (its tremor
+  floor; `Design/Night-and-Astro.md` section 8). The once-a-second picture line logs it as "scatter".
 
 ## Re-running
 

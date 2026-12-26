@@ -4,8 +4,8 @@
 **Description:** What is built, being built and planned for justScope (formerly DigiScope), build by build, with the operator's decisions and the actions only the operator can take. The single plan document; update it when scope or order changes.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): Czech and English stay at parity. Before that (layout-matrix): the layout matrix before every tester build. Before that, Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): the drift arrow built (build 5 item 3). Before that (czech-parity): Czech and English stay at parity. Before that (layout-matrix): the layout matrix before every tester build. Before that, Libor Ballaty, with Codex (iPhoneScope fleet lead): versioning, release notes, and battery levels on the remote
 
 Product: **justScope by SearchingFool Publishing** (operator, 2026-12-11). Website: `justscope.searchingfool.com` (to be set up by the SearchingFool Publishing lead; no separate domain). The code, project, folders and bundle ID keep the working name DigiScope.
 
@@ -170,7 +170,7 @@ Operator, 2026-12-11: "let's think more night scenes, night sky, moon, planets a
 
 1. **Moon and planets ("lucky imaging"):** many fast frames, keep the sharpest few percent, line them up, combine. Patch-by-patch alignment (prototyped for shimmer) is likely worthwhile on the Moon's surface. The daytime "no gain" result doesn't apply: planets through moving air are this method's purpose.
 2. **Focus aid:** a live sharpness number in the loupe (star size, Moon-edge detail), with the best value so far remembered.
-3. **Drift arrow:** the object's drift speed and direction from the picture-movement meter, and the time until it leaves the field (no tracking mount at 40–60×).
+3. **Drift arrow:** the object's drift speed and direction from the picture-movement meter, and the time until it leaves the field (no tracking mount at 40–60×). Built 2026-12-26 on `feat/driftarrow` (from `feat/macremote`): camera phone and remote, ⋯ → Screen and power → Drift arrow; Mac check, device test and layout matrix in `Design/Night-and-Astro.md` section 8. The clear-night test with the scope is still to do.
 4. **Long astro stacks:** a chosen number of frames (50–300+), up to 1 s each (the iPhone's limit), combined as they arrive (no memory limit), each aligned on the stars. Also for **night scenes**.
 5. **Dark frames:** capped-scope frames subtracted from the stack (hot pixels, sensor glow).
 6. **Brighter live view for framing:** on-screen gain only; photos unaffected.

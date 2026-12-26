@@ -28,6 +28,8 @@
 //               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt); a row's own title inside its combined row element is not an overlap
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes):
 //               "fits" check for the ⋯ menu: every row wholly on screen, none cut by the menu's scrolling or below the fold
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               the drift arrow badge on every screen (-diagFakeDrift) and checked present after launch
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): SHEET-FEEDBACK (the Send feedback screen with a kind chosen; Send enabled; Cancel)
 //
@@ -118,12 +120,22 @@ final class LayoutMatrixUITests: XCTestCase {
                                             : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if let size = pinnedSize { app.launchArguments += ["-diagScreenFrame", size] }
         if remote && env["UISIM_FAKE_CAMERA"] == "1" { app.launchArguments += ["-diagFakeRemote", "YES"] }
+        // The drift arrow on every screen (a steady fake drift up and right, -diagFakeDrift on the camera phone's model;
+        // the remote shows the camera's): its badge is checked against everything else on each screen.
+        app.launchArguments += ["-diagFakeDrift", "18,-9", "-driftArrow", "YES"]
         app.launch()
         let ready = remote ? app.segmentRow("panelTabs").waitForExistence(timeout: 45)
                            : app.buttons["menu"].waitForExistence(timeout: 20)
         report("launch", "screen", ready ? "PASS" : "FAIL",
                "\(role) screen ready (\(lang), \(pinnedSize.map { "pinned \($0) pt" } ?? "full window"), \(isPad ? "iPad" : "iPhone"))")
         pause(2)
+        // The badge must be there (on the remote only with a camera's state: connected or the sample camera).
+        let badge = app.descendants(matching: .any)["driftArrow"].firstMatch
+        if !remote || env["UISIM_FAKE_CAMERA"] == "1" || badge.waitForExistence(timeout: 10) {
+            let shown = badge.waitForExistence(timeout: 10)
+            report("drift arrow", "badge", shown ? "PASS" : "FAIL",
+                   shown ? "shown: \(badge.label), \(badge.value as? String ?? "")" : "the drift arrow badge (driftArrow) is not on screen")
+        } else { skip("drift arrow", "no camera state on the remote (camera phone's build without the drift arrow?)") }
     }
 
     // MARK: The walk

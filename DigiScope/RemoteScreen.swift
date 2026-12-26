@@ -29,6 +29,9 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               device evidence): with Save photos on Remote the last-photo hold acts on this device's own copy (the
 //               camera keeps none; its newest photo was an older one)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               the drift arrow on the remote's picture (the camera phone's measurement, this device's own switch in
+//               ⋯ → Screen and power)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): ⋯ → About and diagnostics → Send feedback (FeedbackSend.swift)
 //
@@ -43,6 +46,8 @@ struct RemoteScreen: View {
     @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    /// The drift arrow on this device's screen (DriftArrowView.swift; on by default; the camera phone measures it).
+    @AppStorage(DriftArrowSetting.key) private var driftArrow = true
     /// Last night-mode setting seen from the camera phone (or set here), for when no camera is
     /// connected. While connected the camera phone's setting rules, shared by both phones.
     @AppStorage("nightMode") private var localNightMode = false
@@ -340,6 +345,7 @@ struct RemoteScreen: View {
             battery.stop()
         }
         .onChange(of: exposureWarnings) { _, on in link.exposureAnalysisEnabled = on }
+        .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "remote") }
         .modifier(ScopeFocusFeedback(reading: scenePhase == .active ? localScopeFocus?.reading : nil,
                                      sound: scopeFocusSound, haptic: scopeFocusHaptic))
         .onChange(of: scenePhase) { _, phase in
@@ -500,6 +506,7 @@ struct RemoteScreen: View {
                       onTap: pictureTap,
                       onHold: link.connectedPeer != nil ? pictureHold : nil,
                       aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
+                      driftArrow: driftArrow ? state.driftArrow : nil,
                       layoutContext: layoutContext)
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
@@ -715,6 +722,9 @@ struct RemoteScreen: View {
                                if let powerSaver, connected { screen.append(.toggle(String(localized: "Field power saver"), isOn: powerSaver)) }
                                if let powerThreshold, connected { screen.append(FieldPowerThresholdPicker.menuRow(percent: powerThreshold)) }
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
+                               if connected, link.remoteState?.driftArrowSupported == true {
+                                   screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
+                               }
                                if !screen.isEmpty { rows.append(.submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen)) }
                                if screenOff != nil, connected {
                                    rows.append(.action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"),

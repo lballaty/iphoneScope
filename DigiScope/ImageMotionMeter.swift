@@ -11,6 +11,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-steady, 2026-12-11-worker-steady-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-steady, build 4): cheaper correlator (two tiles per FFT), CPU time per check, 5 a second while hot, PictureDrift for the drift arrow
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): PictureDrift.Reading.spread (how much the checks scatter about the mean), for the drift arrow's noise floor
 //
 
 import Accelerate
@@ -573,6 +574,9 @@ final class PictureDrift {
         /// Seconds of measurable checks behind it (up to `window`), and how many checks.
         var seconds: Double
         var checks: Int
+        /// How much the checks' velocities scatter about the mean (time-weighted RMS, photo px/s): the tremor. Its
+        /// back-and-forth leaves roughly a tenth of this as random mean movement in a 5 s window (DriftArrow.swift).
+        var spread: Float = 0
         var speed: Float { (x * x + y * y).squareRoot() }
         /// Seconds until a point at the picture's centre reaches the edge (photo width x height in
         /// photo pixels, upright); nil when not drifting.
@@ -621,7 +625,8 @@ final class PictureDrift {
             // Time-weighted mean velocity = total displacement / time.
             let x = used.reduce(Float(0)) { $0 + $1.x * Float($1.dt) } / Float(seconds)
             let y = used.reduce(Float(0)) { $0 + $1.y * Float($1.dt) } / Float(seconds)
-            return Reading(x: x, y: y, seconds: seconds, checks: used.count)
+            let variance = used.reduce(Float(0)) { $0 + (($1.x - x) * ($1.x - x) + ($1.y - y) * ($1.y - y)) * Float($1.dt) } / Float(seconds)
+            return Reading(x: x, y: y, seconds: seconds, checks: used.count, spread: variance.squareRoot())
         }
     }
 }

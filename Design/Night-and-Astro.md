@@ -1,11 +1,11 @@
 # Night & astro (build 5, part 1)
 
 **File:** Design/Night-and-Astro.md
-**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks, star trails), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
+**Description:** How the build 5 night and astro features work (Lucky mode, focus aid, Bright view, dark frames, ready-made night setups, long stacks, star trails, the drift arrow), the Mac evidence behind their settings, what is still to be measured on a device, and the README sections to fold into README.md at merge.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 **Created:** 2026-12-11
-**Last Updated:** 2026-12-11
-**Last Updated By:** Claude Opus 5.5 (iphonescope worker-astro)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): section 8, the drift arrow
 
 ## 1. Lucky mode (Moon and planets)
 
@@ -286,6 +286,64 @@ The check also measured today's Stack alignment (information only, reported to t
 ### README section (for "Repeat")
 
 > **Star trails.** Turn on **Star trails (lighten)** in Repeat's settings. When the series ends, justScope also saves one photo that keeps each spot's brightest moment, so the stars turning across the sky draw trails. With **Make a timelapse video** on, the video shows the trails growing. Use a long manual shutter and a steady mount; the phone stays still while the sky turns.
+
+## 8. Drift arrow (where the subject drifts, and when it leaves the view)
+
+At 40–60× without a tracking mount the Moon or a planet crosses the field in a minute or two, and a resting animal drifts as the scope settles. The drift arrow says which way and how soon (`DigiScope/DriftArrow.swift` for the rules, `DigiScope/DriftArrowView.swift` for the badge; built 2026-12-26 on `feat/driftarrow`).
+
+### How it works
+
+- **The measurement** is the picture-movement meter's steady drift (`PictureDrift`, build 4): the mean velocity of the picture checks over the last 5 s, in the upright photo's pixels. A bump (re-aiming), a gap in the frames or a picture without detail starts it again. Since this build the reading also gives the checks' scatter about the mean (`spread`), which is the tremor.
+- **When the arrow shows:** once a second the camera phone compares the reading now with the readings 5 and 11 s earlier (windows that do not overlap). It shows the arrow when:
+  - the drift is at least 2 photo px/s;
+  - the drift is above a tremor floor of a fifth of the scatter, so the stronger the tremor, the faster a drift must be to show;
+  - the earlier readings agree, within 30° of direction and a factor 2 of speed.
+  The arrow appears about 13 s after the measurement starts. One odd reading does not hide it; two in a row do.
+- **Direction:** the arrow points where the subject is heading on the picture (in steps of 5°).
+- **Time to leave:** the subject is taken to have been centred when the measurement last (re)started (a re-aim restarts it), and to keep moving at the current mean velocity. The view is the photo's rectangle, cut by the eyepiece's image circle when one is seen (`EyepieceRing`, at the current zoom). The badge says "Leaves view in 38 s" under 2 minutes and "Leaves view in 4 min" above. Once that time has run out it says "Left view? Re-centre". On a small photo (the More… card open on a 320 pt phone) the badge shows the short form, "84 s", "4 min" or "Re-centre". The full text was cut to "Leaves vie…" there. The arrow hides when the subject would take over 30 min to reach the edge from the centre, and stays up to 40 min once shown.
+- **Where:** a small badge at the bottom middle of the photo, above the full-screen buttons. It covers nothing in the middle of the picture, where the subject is. The loupe does not magnify it. While the loupe is on, it moves up clear of the loupe's position box and its label, and of the focus aid (`DriftArrow.loupeLift`). On the iPhone 12 it first sat over them; the layout matrix's overlap check missed it, because the label is part of the box's accessibility element, and the screenshot showed it.
+- **Switch:** each phone has its own: ⋯ → Screen and power → **Drift arrow** (Czech "Šipka pohybu"). It is on by default and saved, like Grid. The remote shows the camera phone's reading (`RemoteState.driftArrow`). It offers the switch only when the camera phone sends `driftArrowSupported`, so a camera on an older build shows no switch.
+
+### Mac evidence (`Tools/AstroMeasurements/DriftArrowCheck`, 98 gates, all pass; in `Tools/run-mac-checks.sh`)
+
+The readings come through the real `PictureDrift`, 10 checks a second as on the phone.
+
+| Case | Result |
+|---|---|
+| Steady drift (8, −6) px/s with a 30 px/s tremor | shown within 15 s, pointing within 10° of the true 323°; it counts down (about 3 min at 16 s, 2 min at 41 s; 189 s from the centre) |
+| Fast drift 25 px/s left | 180°; about 44 s left at 16 s, then 10 s less 10 s later; shown in seconds |
+| Breeze, no drift (three sway components of 1–4 Hz at 20–80 px/s, ±13 px, plus check noise; 5 × 300 s), with wandering and with steady phase | never an arrow. Without the tremor floor: 2.6 % and 1.3 % of the time. With one 5 s comparison and 45°: 21 %. |
+| Slow sway 0.4 Hz, ±24 px (its period divides 5 s) | never an arrow (33 % with the 5 s comparison alone) |
+| A 30 px/s drift in that breeze | shown 78 % of the time after 20 s, pointing right |
+| A 6 px/s drift in that breeze | hidden, reason "trembling" (a breeze leaves that much random movement too) |
+| Still, too slow (2000 s), the 30/40 min margin, one odd reading, a reversal, a bump (the countdown starts again), no detail for 2 s, the time running out | each as described above |
+| Eyepiece circle, centred and off-centre, against a step-by-step walk | within 0.02 s |
+
+The check also covers the log lines, the diagnostics fake drift and the wire format (`degrees`, `leavesIn`).
+
+### Logging, self-checks and tests
+
+- **Always-on log (camera phone):**
+  - `drift arrow: shown, heading 335° (upRight), 22.4 photo px/s, centre to edge 76 s, 15 s since the measurement started, leaves view in 61 s`, then a `drift arrow: reading: …` line every 10 s while shown;
+  - `drift arrow: hidden – <reason>` whenever the reason changes. The reasons are not measured, confirming the direction, direction not steady, still, trembling too much to tell, and too slow to show;
+  - a note when the eyepiece circle cuts the field;
+  - the drift's scatter in the once-a-second picture line.
+- **Always-on log (each phone's screen):** `drift arrow switched on|off (<phone>)`, `drift arrow on screen (<phone>): heading …, leaves view in … s` and `drift arrow off screen (<phone>)`. The badge is also listed among the overlays on the photo ("opened by the user").
+- **Device test:** `Tools/DeviceTests/driftarrow.sh`, part `driftarrow` of `run-all.sh` (camera-only runs included). It takes about 2 minutes, takes no photos and saves nothing. Its three phases are checked by `check-driftarrow-logs.py`:
+  - a fake drift with the switch on;
+  - the same with the switch off;
+  - the real meter with the phone lying still, where the arrow must never show.
+  Test switch: `-diagFakeDrift "x,y"` (photo px/s).
+- **Device evidence (iPhone 12 at 320 × 693 pt, 2026-12-26, camera-only runs of `run-all.sh --only "driftarrow layoutmatrix"`):** `driftarrow-fake`, `-off` and `-real` PASS; the badge confirmed at 335° and 22.4 photo px/s for the fake (20, −10). The layout matrix camera role passed in English and Czech, as did the app's self-checks, the put-back, the found state and the crash-report check. The first run found two defects, both fixed:
+  - the overlay held the camera screen at the picture's old size, so the More… card pushed the top bar off the screen;
+  - the log hid the badge's quoted text on the Mac.
+  The remote role was not run, because the iPads were out of reach.
+- **Layout matrix:** every screen is walked with `-diagFakeDrift 18,-9`, so the badge is checked against everything else in English and Czech. The launch step checks that the badge is there. The Mac remote layout tool (`Tools/MacTests/MacRemoteLayout/run.sh`) uses the same fake drift.
+- **Needs the operator, on a clear night:** the Moon or a planet at 40–60× on a steady mount. This shows whether the arrow agrees with the real drift, how soon it appears, and whether a real breeze stays under the tremor floor. The rules' thresholds come from the synthetic tests above and may need tuning on real tremor.
+
+### README section (for "The camera screen")
+
+> **Drift arrow.** Without a tracking mount, the Moon, a planet or a resting animal slowly drifts out of the view. When justScope measures a steady drift, a small arrow at the bottom of the picture points where the subject is heading and says how long until it leaves the view ("Leaves view in 38 s"). It counts from when you last aimed the scope. When the time has run out, it says to re-centre. It appears after about 13 seconds of steady drift and stays hidden while the scope shakes too much to tell. Turn it off in ⋯ → Screen and power → Drift arrow (each phone has its own switch; the remote shows what the camera phone measures).
 
 ## README sections (to fold into README.md at merge)
 
