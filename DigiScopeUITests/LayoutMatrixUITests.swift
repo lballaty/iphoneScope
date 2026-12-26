@@ -198,6 +198,13 @@ final class LayoutMatrixUITests: XCTestCase {
                 let kind = app.buttons["feedback.kind.problem"].firstMatch
                 if kind.exists { kind.tap(); pause(0.4) }
                 inspect("\(p)-SHEET-FEEDBACK", "Send feedback screen (Problem chosen)", anchor: { $0.type == .navigationBar })
+                // The title is a heading below the bar: in the bar between Cancel and Send it was cut to "Odeslat z…"
+                // at 320 pt (device run 2026-12-26), which no other check here notices.
+                let title = app.staticTexts["feedback.title"].firstMatch
+                let bar = app.navigationBars.firstMatch.frame
+                report("\(p)-SHEET-FEEDBACK", "title", title.exists && title.frame.minY >= bar.maxY - 1 && title.frame.width > 0 ? "PASS" : "FAIL",
+                       title.exists ? "title at \(Int(title.frame.minX)),\(Int(title.frame.minY)) \(Int(title.frame.width))×\(Int(title.frame.height)) pt, bar ends at \(Int(bar.maxY))"
+                                    : "title (feedback.title) not found")
                 let send = app.buttons["feedback.send"].firstMatch
                 report("\(p)-SHEET-FEEDBACK", "send-enabled", send.exists && send.isEnabled ? "PASS" : "FAIL",
                        "Send \(send.exists ? (send.isEnabled ? "enabled" : "still disabled") : "missing") after choosing a kind")

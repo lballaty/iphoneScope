@@ -56,7 +56,18 @@ struct FeedbackSheet: View {
                         .accessibilityAddTraits(kind == k ? .isSelected : [])
                     }
                 } header: {
-                    Text("What is it about?")
+                    // The title sits here, not in the bar: between Cancel and Send it was cut to "Odeslat z…" /
+                    // "Send feedb…" at 320 pt (layout matrix device run 2026-12-26), even with two lines allowed.
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Send feedback")
+                            .font(.title2.bold())
+                            .foregroundStyle(.themeText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("feedback.title")
+                        Text("What is it about?")
+                    }
+                    .textCase(nil)
                 }
                 Section {
                     TextEditor(text: $note)
@@ -83,7 +94,6 @@ struct FeedbackSheet: View {
                     }
                 }
             }
-            .navigationTitle(Text("Send feedback"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
