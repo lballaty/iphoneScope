@@ -1,0 +1,350 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-de/strings.xml
+  Description: German strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native speaker (status in
+               android/app/src/test/resources/translation-status.txt). Follows Design/German-Glossary.md (informal
+               "du"). Same names and placeholders as values/strings.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="permission_needed">justScope braucht die Kamera.\nTippe, um den Kamerazugriff zu erlauben.</string>
+
+    <string name="grid_on">Gitter an</string>
+    <string name="grid_off">Gitter aus</string>
+
+    <string name="tab_zoom">Zoom</string>
+    <string name="tab_focus">Fokus</string>
+    <string name="tab_exposure">Belicht.</string>
+    <string name="tab_colour">Farbe</string>
+    <string name="tab_shoot">Aufnahme</string>
+
+    <string name="readout_iso">ISO %1$d</string>
+    <string name="readout_focus">Fokus %1$s</string>
+    <string name="readout_zoom">Zoom %1$s×</string>
+
+    <string name="auto">Auto</string>
+    <string name="manual">Manuell</string>
+    <string name="locked">Gesperrt</string>
+    <string name="off">Aus</string>
+    <string name="seconds">%1$d s</string>
+
+    <string name="zoom">Zoom</string>
+    <string name="no_zoom">Diese Kamera hat keinen Zoom.</string>
+    <string name="distance">Entfernung</string>
+    <string name="focus_locked_note">Fokus durch Tippen gesperrt. Entsperre ihn, um zu Auto zurückzukehren.</string>
+    <string name="focus_tap_note">Tippe auf das Bild, um dort zu fokussieren und den Fokus zu sperren.</string>
+    <string name="iso">ISO</string>
+    <string name="shutter">Verschluss</string>
+    <string name="ev">EV</string>
+    <string name="white_balance">Weißabgleich</string>
+    <string name="no_wb_lock">Diese Kamera kann den Weißabgleich nicht sperren.</string>
+    <string name="timer">Selbstauslöser</string>
+    <string name="volume_note">Auch die Lautstärketasten lösen aus.</string>
+    <string name="unlock">Entsperren</string>
+    <string name="timer_off">Selbstausl. aus</string>
+    <string name="timer_seconds">Selbstausl. %1$d s</string>
+    <string name="starting_camera">Kamera wird gestartet …</string>
+
+    <string name="manual_focus_kept">Manueller Fokus beibehalten</string>
+    <string name="never_steady">Nie ganz ruhig; trotzdem aufgenommen</string>
+    <string name="never_steady_picture">Bild nie ganz ruhig; trotzdem aufgenommen</string>
+    <string name="waiting_steady">Warte, bis es ruhig ist …</string>
+    <string name="steady">Ruhig</string>
+    <string name="af_centre">AF Mitte</string>
+    <string name="all_auto">Alles auto</string>
+    <string name="lock_ae">AE sperren</string>
+    <string name="unlock_ae">AE entsperren</string>
+    <string name="ev_zero">EV 0</string>
+    <string name="peaking">Peaking</string>
+    <string name="tap">Tippen</string>
+    <string name="tap_focus_expo">Fokus + Belicht.</string>
+    <string name="tap_focus">Fokus</string>
+    <string name="tap_expo">Belicht.</string>
+    <string name="menu_grid">Gitter</string>
+    <string name="menu_warnings">Belichtungswarnungen</string>
+    <string name="menu_night">Nachtdesign (rot)</string>
+    <string name="menu_screen_off">Bildschirm aus (Tippen zeigt ihn)</string>
+    <string name="loupe">Lupe</string>
+    <string name="full_screen">Vollbild</string>
+    <string name="leave_full_screen">Vollbild beenden</string>
+    <string name="more">Mehr</string>
+    <string name="blown">Überbelichtet %1$s %%</string>
+    <string name="exposure_now">Jetzt %1$s · ISO %2$d</string>
+
+    <string name="send_diagnostics">Diagnose senden</string>
+    <string name="warn_hot">Telefon heiß – verbesserte Ansicht aus zum Abkühlen; Fotos weiterhin verbessert</string>
+    <string name="warn_too_hot">Telefon zu heiß – Kamera kann stoppen. Verbesserte Ansicht aus</string>
+    <string name="warn_battery">Akku %1$d %%</string>
+    <string name="warn_storage_low">Speicher knapp (%1$s frei)</string>
+    <string name="warn_storage_full">Speicher fast voll (%1$s frei)</string>
+    <string name="picture">Bild</string>
+    <string name="wb_lock">Sperren</string>
+    <string name="temp">Temp.</string>
+    <string name="tint">Tönung</string>
+    <string name="measured_k">Gemessen: %1$d K</string>
+    <string name="no_manual_wb">Diese Kamera kann den Weißabgleich nicht manuell einstellen.</string>
+    <string name="haze">Dunst</string>
+    <string name="haze_low">Gering</string>
+    <string name="haze_high">Stark</string>
+    <string name="detail">Details</string>
+    <string name="contrast">Kontrast</string>
+    <string name="shadows">Tiefen</string>
+    <string name="highlights">Lichter</string>
+    <string name="enhanced">Verbessert</string>
+    <string name="original">Original</string>
+    <string name="more_card">Mehr …</string>
+    <string name="done">Fertig</string>
+    <string name="adjust_note">Gilt für jedes gesicherte Foto.</string>
+    <string name="last_photo">Letztes Foto</string>
+    <string name="fit">Einpassen</string>
+    <string name="centre_100" formatted="false">Mitte 100 %</string>
+    <string name="open_gallery">In Galerie öffnen</string>
+    <string name="share">Teilen</string>
+    <string name="close">Schließen</string>
+    <string name="photo_not_loaded">Das Foto konnte nicht geladen werden.</string>
+
+    <string name="mode">Modus</string>
+    <string name="mode_single">Einzeln</string>
+    <string name="mode_burst">Serie</string>
+    <string name="mode_stack">Stapel</string>
+    <string name="mode_video">Video</string>
+    <string name="mode_lucky">Lucky</string>
+    <string name="target">Ziel</string>
+    <string name="lucky_moon">Mond</string>
+    <string name="lucky_planet">Planet</string>
+    <string name="lucky_note_moon">Lucky nimmt %1$d Bilder aus dem Livebild auf, richtet die %2$d schärfsten aus und kombiniert sie. Verwende 1/100 s oder kürzer; zentriere den Mond.</string>
+    <string name="lucky_note_planet">Lucky nimmt %1$d Bilder aus dem Livebild auf, richtet die %2$d schärfsten aus und kombiniert sie. Verwende 1/100 s oder kürzer; zentriere den Planeten.</string>
+    <string name="lucky_long_shutter">Lucky funktioniert am besten mit 1/100 s oder kürzer (jetzt %1$s)</string>
+    <string name="lucky_nothing">Lucky: nichts zu stapeln – zentriere Mond oder Planet und prüfe die Belichtung</string>
+    <string name="lucky_lining_up">Die %1$d schärfsten von %2$d werden ausgerichtet …</string>
+    <string name="lucky_saved">Lucky %1$s gesichert: beste %2$d von %3$d</string>
+    <string name="lucky_not_saved">Lucky-Foto nicht gesichert – %1$s</string>
+    <string name="frames">Bilder</string>
+    <string name="dark">Dunkel</string>
+    <string name="dark_none_kept">Keine gespeichert</string>
+    <string name="take_dark">Dunkelbilder aufnehmen (zuerst das Spektiv abdecken)</string>
+    <string name="remove_dark">Dunkelbilder entfernen</string>
+    <string name="dark_summary">%1$s ISO %2$d, %3$d Bilder, %4$d Hotpixel</string>
+    <string name="dark_progress">Dunkelbild %1$d von %2$d</string>
+    <string name="dark_need_manual">Dunkelbilder brauchen manuellen Verschluss und ISO (Belichtung → Manuell), wie beim Stapel</string>
+    <string name="dark_busy">Dunkelbilder: Die Kamera ist beschäftigt</string>
+    <string name="dark_kept">Dunkelbilder gespeichert: %1$s</string>
+    <string name="dark_too_bright">Nicht gespeichert: zu hell für ein Dunkelbild (Mittel %1$s, höchstens %2$s): Decke das Spektiv ab und versuche es erneut</string>
+    <string name="dark_failed">Dunkelbilder fehlgeschlagen: %1$s</string>
+    <string name="dark_not_kept">Dunkelbilder konnten nicht gespeichert werden: %1$s</string>
+    <string name="dark_removed">Dunkelbilder entfernt</string>
+    <string name="stack_note">Stapel kombiniert die 9 schärfsten von 12 Fotos zu einem mit viel weniger Rauschen. Nur für unbewegte Motive. Kein RAW.</string>
+    <string name="long_stack_note">Langer Stapel: %1$d Bilder werden beim Eintreffen kombiniert und an den Sternen (oder der Szene) ausgerichtet. Der Auslöser beendet ihn und behält, was kombiniert wurde. Dunkel: %2$s.</string>
+    <string name="long_stack_note_no_dark">Langer Stapel: %1$d Bilder werden beim Eintreffen kombiniert und an den Sternen (oder der Szene) ausgerichtet. Der Auslöser beendet ihn und behält, was kombiniert wurde. Dunkel: keine gespeichert.</string>
+    <string name="stack_saved_of">Stapel aus %1$d gesichert</string>
+    <string name="stack_saved_stopped">Stapel aus %1$d gesichert – beendet: %2$s</string>
+    <string name="stack_nothing">Stapel: nichts kombiniert (%1$s)</string>
+    <string name="stack_not_saved">Stapelfoto nicht gesichert – %1$s</string>
+    <string name="stop_shutter">mit dem Auslöser beendet</string>
+    <string name="stop_hot">Telefon zu heiß</string>
+    <string name="stop_battery">Akku bei %1$d %% (Stopp bei %2$d %%)</string>
+    <string name="stop_stars_left">Sterne haben das Bild verlassen (%1$d Bilder in Folge nicht zugeordnet)</string>
+    <string name="stop_scene_lost">die Szene ließ sich nicht ausrichten (%1$d Bilder in Folge)</string>
+    <string name="stop_all_taken">alle Bilder aufgenommen</string>
+    <string name="combining">Wird kombiniert …</string>
+    <string name="burst_saved">Serie gesichert</string>
+    <string name="stack_saved">Stapel gesichert</string>
+    <string name="moved_during_shot">Während der Aufnahme bewegt – evtl. unscharf</string>
+    <string name="taken">Aufgenommen</string>
+    <string name="keep">Behalten</string>
+    <string name="keep_all">Alle behalten</string>
+    <string name="raw_too">Auch RAW (DNG)</string>
+    <string name="raw_unavailable">Diese Kamera bietet kein RAW.</string>
+    <string name="stabilize_video">Video stabilisieren</string>
+
+    <string name="video_saved">Video gesichert</string>
+    <string name="err_video">Video nicht gesichert – %1$s</string>
+    <string name="raw_saved">Foto + RAW gesichert</string>
+    <string name="raw_needs_1x">Foto gesichert – kein RAW: RAW braucht 1× Zoom</string>
+
+    <string name="repeat">Wiederholen</string>
+    <string name="every">Alle</string>
+    <string name="stop_after_photos">Nach einer Anzahl Fotos</string>
+    <string name="stop_after_time">Nach einer Zeitspanne</string>
+    <string name="stop_at_battery">Stopp bei Akku</string>
+    <string name="make_timelapse">Zeitraffervideo erstellen</string>
+    <string name="photos_per_second">Fotos pro Sekunde</string>
+    <string name="repeat_status">Wiederholen %1$d von %2$d · nächstes %3$s · %4$s</string>
+    <string name="repeat_status_open">Wiederholen %1$d · nächstes %2$s · %3$s</string>
+    <string name="repeat_ended">Wiederholen beendet: %1$s</string>
+    <string name="repeat_reason_shots">alle Fotos aufgenommen</string>
+    <string name="repeat_reason_time">Zeit abgelaufen</string>
+    <string name="repeat_reason_battery">Akku schwach</string>
+    <string name="repeat_reason_user">beendet</string>
+    <string name="repeat_reason_interrupted">Kamera unterbrochen</string>
+    <string name="repeat_no_video">Wiederholen ist im Videomodus nicht verfügbar</string>
+    <string name="timelapse_saved">Zeitraffer gesichert</string>
+    <string name="scope_focus">Fokushilfe für das Spektiv</string>
+    <string name="sound">Ton</string>
+    <string name="haptic">Vibration</string>
+    <string name="focus_waiting">Warte auf Kamerawerte</string>
+    <string name="hint_starting">Drehe den Fokus langsam</string>
+    <string name="hint_sharper">Schärfer – weiterdrehen</string>
+    <string name="hint_worse">Schlechter – in die andere Richtung drehen</string>
+    <string name="hint_past_best">Bestwert überschritten – zurückdrehen</string>
+    <string name="hint_at_best">Bestwert – hier anhalten</string>
+    <string name="focus_number">Schärfe %1$s</string>
+    <string name="focus_number_best">Schärfe %1$s · beste %2$s</string>
+    <string name="focus_number_star">Schärfe %1$s · beste %2$s · Stern %3$s px</string>
+    <string name="scope_focus_needs_idle">Die Fokushilfe braucht eine laufende, untätige Kamera</string>
+    <string name="finish_scope_focus">Beende die Fokushilfe vor der Aufnahme</string>
+    <string name="star_trails">Strichspuren (Aufhellen)</string>
+    <string name="star_trails_note">Die Serie wird außerdem zu einem Foto kombiniert, das an jeder Stelle den hellsten Moment behält, sodass Sterne Spuren ziehen. Mit Zeitraffer zeigt das Video, wie die Spuren wachsen.</string>
+    <string name="trails_not_saved">Strichspuren nicht gesichert – %1$s</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+
+    <string name="trigger">Auslöser</string>
+    <string name="trigger_low">Niedrig</string>
+    <string name="trigger_med">Mittel</string>
+    <string name="trigger_high">Hoch</string>
+    <string name="armed">Scharf</string>
+    <string name="armed_badge">SCHARF</string>
+    <string name="paused_badge">PAUSE</string>
+    <string name="motion_detected">Bewegung erkannt</string>
+    <string name="repeat_stopped_trigger">Wiederholen beendet: Bewegungsauslöser scharf</string>
+
+    <string name="profile_in_use">Kameraprofil: %1$s</string>
+
+    <string name="setups">Einstellungen</string>
+    <string name="quick_all">Alle Einstellungen …</string>
+    <string name="quick_hint">Zeigt die angehefteten und zuletzt verwendeten Einstellungen</string>
+    <string name="config_loaded">Konfiguration „%1$s“ geladen</string>
+    <string name="config_loaded_night_on">Konfiguration „%1$s“ geladen – Nachtmodus an (über das ⋯-Menü ausschalten)</string>
+    <string name="config_loaded_night_off">Konfiguration „%1$s“ geladen – Nachtmodus aus</string>
+    <string name="pin_full">Bis zu 5 können angeheftet werden. Löse zuerst eine.</string>
+    <string name="pin_to_quick">%1$s an die Schnellauswahl anheften</string>
+    <string name="unpin_from_quick">%1$s von der Schnellauswahl lösen</string>
+    <string name="configs_note">Tippe auf eine Konfiguration, um sie zu laden. Spätere Änderungen an einer Einstellung ändern die Konfiguration nicht. Hefte bis zu 5 an die Schnellauswahl der Schaltfläche Einstellungen an; die zuletzt verwendeten füllen den Rest.</string>
+    <string name="loupe_badge">Lupe 4×</string>
+    <string name="in_use">Aktiv</string>
+    <string name="framings">Aufbauten</string>
+    <string name="configurations">Konfigurationen</string>
+    <string name="framing_fields">Felder des Aufbaus</string>
+    <string name="new_framing">Neuer Aufbau …</string>
+    <string name="save_as_new">Aktuelle Einstellungen als neu sichern …</string>
+    <string name="save_here">Aktuelle Einstellungen hier sichern …</string>
+    <string name="rename">Umbenennen …</string>
+    <string name="delete">Löschen …</string>
+    <string name="edit">Bearbeiten …</string>
+    <string name="record_in_photos">Aufbau in Fotos festhalten</string>
+    <string name="photos_section">Fotos</string>
+    <string name="record_note">Jedes Foto erhält eine kurze Beschriftung mit Aufbau, Konfiguration und Einstellungen. Sie bleibt beim Teilen am Foto. Der Standort wird nur mit dem Schalter unten festgehalten.</string>
+    <string name="location">Standort</string>
+    <string name="record_location">Standort und Richtung festhalten</string>
+    <string name="location_note">Jedes Foto und Video erhält den Aufnahmeort (GPS-Position und GPS-Höhe), die Kompassrichtung, in die das Spektiv zeigt, und seinen Winkel über dem Horizont. Fragt einmal nach dem Standortzugriff. Jeder, mit dem du ein Foto teilst, kann sehen, wo es aufgenommen wurde. Die Außentemperatur wird nicht festgehalten: Es ist keine Wetterquelle eingerichtet.</string>
+    <string name="loc_waiting_permission">Warte auf die Standortberechtigung.</string>
+    <string name="loc_denied">Standort nicht erlaubt (oder Standort aus): Schalte ihn ein unter Einstellungen › Apps › justScope › Berechtigungen › Standort. Richtung (magnetisch) und Höhenwinkel werden weiterhin festgehalten.</string>
+    <string name="loc_approximate">Nur ungefährer Standort: Schalte „Genauen Standort verwenden“ ein unter Einstellungen › Apps › justScope › Berechtigungen › Standort.</string>
+    <string name="loc_waiting_fix">Warte auf eine Positionsbestimmung …</string>
+    <string name="loc_recording">Standort, Richtung und Höhenwinkel werden festgehalten.</string>
+    <string name="open_settings">Einstellungen öffnen</string>
+    <string name="no_location">Dieses Foto enthält keinen Standort.</string>
+    <string name="aim_not_calibrated">Ausrichtung des Spektivs nicht kalibriert: Die Richtung der Telefonkamera wird festgehalten. Kalibriere die Ausrichtung nach dem Anbringen des Telefons (besonders an einem Schrägeinblick).</string>
+    <string name="aim_calibrated">Ausrichtung des Spektivs kalibriert %1$s (%2$s); Telefonkamera zu Spektiv %3$s°. Kalibriere nach jedem Anbringen erneut.</string>
+    <string name="aim_method_level">waagerecht, nur Neigung</string>
+    <string name="aim_method_landmark">Landmarke bei %1$s°</string>
+    <string name="calibrate_aim">Ausrichtung kalibrieren …</string>
+    <string name="clear_calibration">Löschen</string>
+    <string name="calibrate_title">Ausrichtung des Spektivs kalibrieren</string>
+    <string name="calibrate_steps">Richte das Spektiv auf eine entfernte Landmarke und halte es still. Gib die Kompasspeilung der Landmarke aus einer Karte (von geografisch Nord) und ihren Winkel über dem Horizont ein (0 für eine entfernte Landmarke auf deiner Höhe). Lass die Peilung leer, um nur die Neigung zu kalibrieren: Richte das Spektiv dann waagerecht aus.</string>
+    <string name="bearing_field">Peilung (°), leer: nur Neigung</string>
+    <string name="elevation_field">Winkel über dem Horizont (°)</string>
+    <string name="calibrate">Kalibrieren</string>
+    <string name="aim_invalid">Gib eine Peilung von 0–360° ein (oder lass sie leer) und einen Winkel von −90 bis 90°.</string>
+    <string name="aim_calibrate_failed">Nicht kalibriert: noch kein Lagewert. Lass die Kamera an und versuche es erneut.</string>
+    <string name="aim_calibrate_moved">Nicht kalibriert: Das Spektiv hat sich bewegt. Halte es still auf die Landmarke und versuche es erneut.</string>
+    <string name="changed">geändert: %1$s</string>
+    <string name="name">Name</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="save">Sichern</string>
+    <string name="configuration">Konfiguration</string>
+    <string name="framing">Aufbau</string>
+    <string name="field_scope">Spektiv</string>
+    <string name="field_eyepiece">Okular</string>
+    <string name="field_magnification">Vergrößerung</string>
+    <string name="field_adapter">Adapter</string>
+    <string name="field_notes">Notizen</string>
+    <string name="no_framing">Kein Aufbau</string>
+    <string name="no_configuration">Keine Konfiguration</string>
+    <string name="load">Laden</string>
+    <string name="not_found">%1$s nicht gefunden</string>
+    <string name="config_not_found">Die Konfiguration dieses Aufbaus gibt es nicht mehr</string>
+    <string name="load_waits">Das Laden wartet, bis Foto, Video oder Wiederholen beendet ist</string>
+    <string name="save_here_confirm">„%1$s“ durch die aktuellen Einstellungen ersetzen?</string>
+    <string name="delete_confirm">„%1$s“ löschen?</string>
+    <!-- Names of the ready-made configurations (Setups.kt ReadyMade), shown in the chosen language; stored in English. -->
+    <string name="ready_made_action">Aktion</string>
+    <string name="ready_made_moon">Mond</string>
+    <string name="ready_made_planets">Planeten</string>
+    <string name="ready_made_stars">Sterne</string>
+    <string name="ready_made_night_scene">Nachtszene</string>
+    <!-- A new or renamed configuration's name is a ready-made configuration's name (in any language). -->
+    <string name="config_name_taken">Eine Konfiguration namens „%1$s“ gibt es bereits</string>
+
+    <string name="slowest">Längste</string>
+    <string name="any">Beliebig</string>
+    <string name="fast_shutter">Kurze Belichtung</string>
+    <string name="about">Über justScope</string>
+    <string name="manual_title">Handbuch</string>
+    <string name="about_text">justScope ist eine Kamera für eine Aufgabe: scharfe Fotos mit einem Telefon am Okular eines Spektivs oder Teleskops. Sie bleibt bei einem Objektiv und gibt dir volle manuelle Kontrolle.</string>
+    <string name="version_line">Version %1$s (%2$d)</string>
+    <string name="report_problem">Ein Problem melden oder eine Funktion wünschen:</string>
+
+    <string name="high_speed_burst">Schnelle Serie</string>
+    <string name="pre_capture">Voraufnahme</string>
+
+    <string name="photo_saved">Foto gesichert</string>
+    <string name="camera_paused_other_app">Kamera pausiert: Eine andere App verwendet die Kamera</string>
+    <string name="err_no_camera">Keine nutzbare Rückkamera</string>
+    <string name="err_camera_stopped">Kamera gestoppt (Fehler %1$d)</string>
+    <string name="err_open">Die Kamera konnte nicht geöffnet werden</string>
+    <string name="err_start">Die Kamera konnte nicht starten</string>
+    <string name="err_focus">Konnte dort nicht fokussieren</string>
+    <string name="err_preview">Das Livebild wurde angehalten</string>
+    <string name="err_capture_reason">Foto nicht aufgenommen (Kameragrund %1$d)</string>
+    <string name="err_capture">Foto nicht aufgenommen</string>
+    <string name="err_not_saved">Foto nicht gesichert – %1$s</string>
+    <string name="err_suffix">%1$s (Ref. %3$s)</string>
+    <string name="cause_storage_full">der Speicher des Telefons ist voll</string>
+    <string name="cause_permission">eine Berechtigung fehlt</string>
+    <string name="cause_camera">die Kamera wurde gestoppt</string>
+    <string name="cause_write">die Datei konnte nicht geschrieben werden</string>
+    <string name="cause_memory">nicht genug Arbeitsspeicher</string>
+    <string name="cause_unexpected">unerwarteter Fehler</string>
+    <string name="language">Sprache</string>
+    <string name="log_technical_note">Dies ist das technische Protokoll der App, das „Diagnose senden“ verschickt. Es ist für die Entwickler in technischem Englisch geschrieben; es enthält keine Fotos, keinen Standort und keine Namen, die du eingegeben hast.</string>
+    <string name="diag_mail_subject">justScope-Diagnose (Android)</string>
+    <string name="diag_mail_ask">Bitte schreib, was du gerade gemacht hast, ungefähr wann, und die Ref.-Nummer, falls ein Fehler eine angezeigt hat.</string>
+    <string name="diag_mail_phone">Telefon: %1$s, Android %2$s (SDK %3$d)</string>
+    <string name="diag_mail_session">Sitzung: %1$s</string>
+    <string name="language_phone">Sprache des Telefons</string>
+    <string name="caption_framing">Aufbau</string>
+    <string name="caption_config">Konfiguration</string>
+    <string name="caption_changed">geändert</string>
+    <string name="caption_zoom">Zoom</string>
+
+    <!-- Counts (one/other). -->
+    <plurals name="stack_combining_n">
+        <item quantity="one">%1$d Bild wird kombiniert …</item>
+        <item quantity="other">%1$d Bilder werden kombiniert …</item>
+    </plurals>
+    <plurals name="timelapse_making">
+        <item quantity="one">Zeitraffer aus %1$d Foto wird erstellt …</item>
+        <item quantity="other">Zeitraffer aus %1$d Fotos wird erstellt …</item>
+    </plurals>
+    <plurals name="trails_saved">
+        <item quantity="one">Strichspuren aus %1$d Foto gesichert</item>
+        <item quantity="other">Strichspuren aus %1$d Fotos gesichert</item>
+    </plurals>
+    <plurals name="pre_saved">
+        <item quantity="one">%1$d Foto von vor dem Auslösen gesichert</item>
+        <item quantity="other">%1$d Fotos von vor dem Auslösen gesichert</item>
+    </plurals>
+</resources>

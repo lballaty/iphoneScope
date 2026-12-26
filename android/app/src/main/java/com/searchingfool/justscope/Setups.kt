@@ -15,6 +15,7 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
 //              ready-made configurations carry a stable id (ReadyMade) and are shown under their name in the chosen
 //              language; the stored English name stays the key; one-time migration tags existing ones (logged)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt): ready-made names reserved in German and Portuguese too
 
 package com.searchingfool.justscope
 
@@ -49,10 +50,11 @@ object ReadyMade {
     /** The shown name of an id in [context]'s language (the stored name for an unknown id). */
     fun label(context: Context): (String) -> String = { id -> res(id)?.let { context.getString(it) } ?: STORED[id] ?: id }
 
-    /** The shown names of an id in every language the app has (English, Czech): names a user's configuration may not take. */
+    /** The shown names of an id in every language the app has (English, Czech, German, Portuguese (Portugal)): names a
+     *  user's configuration may not take. */
     fun allLabels(context: Context): (String) -> List<String> = { id ->
         AppLanguage.SUPPORTED.map { lang ->
-            val conf = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(lang)) }
+            val conf = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(lang)) }
             label(context.createConfigurationContext(conf))(id)
         }.distinct()
     }

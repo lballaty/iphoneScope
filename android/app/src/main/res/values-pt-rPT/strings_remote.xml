@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings_remote.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings_remote.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="remote_menu">Comando a partir de um computador</string>
+    <string name="remote_switch">Comando ligado</string>
+    <string name="remote_intro">Controle este telemóvel a partir de um navegador (Edge ou Chrome) num computador ou tablet na mesma rede Wi-Fi ou no hotspot deste telemóvel. Não é preciso instalar nada no computador.</string>
+    <string name="remote_open_address">No computador, abra este endereço:</string>
+    <string name="remote_code_label">Código de emparelhamento</string>
+    <string name="remote_code_hint">Escreva este código no navegador. É criado um código novo sempre que liga o comando.</string>
+    <string name="remote_waiting">À espera de um computador…</string>
+    <string name="remote_connected">Ligado: %1$s (%2$s)</string>
+    <string name="remote_disconnect">Desligar</string>
+    <string name="remote_disconnect_note">Desligar termina imediatamente a sessão do computador e muda o código.</string>
+    <string name="remote_locked">Demasiados códigos errados: o emparelhamento está em pausa durante %1$d s.</string>
+    <string name="remote_no_wifi">Não há rede para o computador. Ligue este telemóvel a uma rede Wi-Fi ou (ao ar livre) ative o hotspot deste telemóvel: Definições › Rede e Internet › Hotspot e tethering, e ligue o computador a ele.</string>
+    <string name="remote_via_wifi">Através da rede Wi-Fi: o computador tem de estar na mesma rede Wi-Fi.</string>
+    <string name="remote_via_hotspot">Através do hotspot deste telemóvel: ligue o computador à rede Wi-Fi do hotspot do telemóvel.</string>
+    <string name="remote_via_usb">Através do cabo USB (tethering USB).</string>
+    <string name="remote_via_bluetooth">Através de tethering Bluetooth: lento, a imagem ao vivo só atualiza de vez em quando.</string>
+    <string name="remote_port_busy">Não foi possível iniciar o comando (a porta 8766 está em uso). Desligue-o e volte a ligá-lo.</string>
+    <string name="remote_usb_only">Sem Wi-Fi: à escuta apenas para testes por USB (adb forward para 127.0.0.1:8766).</string>
+    <string name="remote_starting">A iniciar…</string>
+    <string name="remote_off_note">O comando só funciona enquanto este ecrã estiver aberto. Para quando sai da app e desliga-se sozinho após 10 minutos sem nenhum computador ligado.</string>
+    <string name="remote_qr">Código QR do endereço</string>
+    <string name="remote_seen_frame">Guardar também a imagem vista no navegador</string>
+    <string name="remote_seen_frame_note">Um clique no disparador do computador também guarda a imagem ao vivo que o navegador mostrava nesse momento, como fotografia extra (resolução mais baixa, nome terminado em _remote). A própria fotografia chega um pouco mais tarde, porque a imagem demora a chegar ao computador.</string>
+</resources>

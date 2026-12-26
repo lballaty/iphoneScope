@@ -7,6 +7,8 @@
 //              Also turns an error's cause into words in that language (Android's own error texts are English).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-language)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+//               German and Portuguese (Portugal) as machine drafts (Design/German-Glossary.md, Design/Portuguese-Glossary.md)
 
 package com.searchingfool.justscope
 
@@ -17,22 +19,36 @@ import android.os.LocaleList
 import java.io.IOException
 
 object AppLanguage {
-    /** The languages the app speaks. */
-    val SUPPORTED = listOf("en", "cs")
+    /** The languages the app speaks, as locale tags (German and Portuguese (Portugal) are machine drafts awaiting a
+     *  native review; src/test/resources/translation-status.txt). */
+    val SUPPORTED = listOf("en", "cs", "de", "pt-PT")
 
     /** Whether the app can choose its own language (per-app language: Android 13 and later). */
     val canChoose: Boolean get() = Build.VERSION.SDK_INT >= 33
 
-    /** "cs" or "en": the language everything is shown in now. */
-    fun current(context: Context): String = of(context.resources.configuration.locales[0]?.language)
+    /** "en", "cs", "de" or "pt": the language everything is shown in now (the remote page's key). */
+    fun current(context: Context): String = of(context.resources.configuration.locales[0]?.toLanguageTag())
 
-    fun of(language: String?): String = if (language == "cs") "cs" else "en"
+    /** The page/manual key for a locale tag or language code: Portuguese only for Portugal (pt-PT; Brazilian
+     *  Portuguese is not translated and stays English, as Android's resources do for it). */
+    fun of(tag: String?): String {
+        val t = tag?.replace('_', '-') ?: return "en"
+        return when {
+            t == "cs" || t.startsWith("cs-") -> "cs"
+            t == "de" || t.startsWith("de-") -> "de"
+            t.equals("pt-PT", ignoreCase = true) || t.startsWith("pt-PT-", ignoreCase = true) -> "pt"
+            else -> "en"
+        }
+    }
 
-    /** The person's choice: "en", "cs", or null = follow the phone's language. */
+    /** The locale tag (one of [SUPPORTED]) for a page key from [of]. */
+    fun tagOf(key: String): String = if (key == "pt") "pt-PT" else key
+
+    /** The person's choice: a tag from [SUPPORTED], or null = follow the phone's language. */
     fun chosen(context: Context): String? {
         if (!canChoose) return null
         val l = context.getSystemService(LocaleManager::class.java)?.applicationLocales
-        return if (l == null || l.isEmpty) null else of(l[0].language)
+        return if (l == null || l.isEmpty) null else tagOf(of(l[0].toLanguageTag()))
     }
 
     /** Sets the app's language ([language] null = the phone's language). The screens follow at once. */

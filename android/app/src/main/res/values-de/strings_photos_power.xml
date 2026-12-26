@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-de/strings_photos_power.xml
+  Description: German strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native speaker (status in
+               android/app/src/test/resources/translation-status.txt). Follows Design/German-Glossary.md (informal
+               "du"). Same names and placeholders as values/strings_photos_power.xml (checked by StringsTest and
+               LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <!-- Photo names, session name and albums -->
+    <string name="names_menu">Namen und Alben …</string>
+    <string name="names_title">Namen und Alben</string>
+    <string name="names_session_hint">Sitzungsname, z. B. Jupiter 25. Dez</string>
+    <string name="names_use_albums">Fotos in Alben ablegen</string>
+    <string name="names_footer">Fotos und Videos heißen etwa %1$s, mit dem Aufnahmemodus vor der Nummer. Der Sitzungsname steht auch in der Beschriftung jedes Fotos, sodass eine Suche in der Galerie danach sie findet. Album: %2$s (ein Ordner in Pictures; Galerie-Apps zeigen ihn als Album).</string>
+    <string name="caption_session">Sitzung</string>
+
+    <!-- Send diagnostics: the optional note first -->
+    <string name="diag_note_label">Was ist passiert, und ungefähr wann? (optional)</string>
+    <string name="diag_note_footer">Deine Notiz und das Protokoll der App gehen an den justScope-Support (%1$s). Es werden keine Fotos mitgesendet. Wähle als Nächstes die App, mit der du sie sendest.</string>
+    <string name="diag_note_send">Senden</string>
+    <string name="diag_mail_note_header">Was ist passiert, und ungefähr wann:</string>
+    <string name="diag_mail_no_note">(keine Notiz)</string>
+
+    <!-- About: revision and release notes -->
+    <string name="about_revision">Revision %1$s</string>
+    <string name="about_revision_unknown">unbekannt</string>
+    <string name="about_quote">Gib Version und Revision an, wenn du ein Problem meldest. „Diagnose senden“ fügt sie bei.</string>
+    <string name="release_notes">Versionshinweise</string>
+    <string name="release_notes_none">Versionshinweise sind nicht verfügbar.</string>
+
+    <!-- Field power saver -->
+    <string name="power_saver">Energiesparmodus im Einsatz</string>
+    <string name="power_auto">Automatisch sparen ab</string>
+    <string name="power_percent">%1$d %%</string>
+    <string name="power_chip">Sparmodus</string>
+</resources>

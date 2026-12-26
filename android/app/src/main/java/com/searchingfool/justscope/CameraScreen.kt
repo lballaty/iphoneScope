@@ -25,6 +25,7 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               android-themes): every colour is a theme role (Design/Themes.md, ThemeUi.kt `th`); ⋯ → Appearance…;
 //               Night (menu and the ⋯ hold) is the Night theme
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt): ⋯ → Language also offers Deutsch and Português (Portugal)
 
 package com.searchingfool.justscope
 
@@ -324,7 +325,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                     DropdownMenuItem(text = { Text("     " + stringResource(R.string.language) + "  ▸") }, modifier = Modifier.testTag("menu-language"),
                         onClick = { langOpen = !langOpen })
                     if (langOpen) {
-                        listOf(null to stringResource(R.string.language_phone), "en" to "English", "cs" to "Čeština").forEach { (code, label) ->
+                        listOf(null to stringResource(R.string.language_phone), "en" to "English", "cs" to "Čeština",
+                            "de" to "Deutsch", "pt-PT" to "Português (Portugal)").forEach { (code, label) ->
                             DropdownMenuItem(text = { Text((if (chosen == code) "        ✓  " else "              ") + label) },
                                 modifier = Modifier.testTag("language-${code ?: "phone"}"),
                                 onClick = { menu = false; langOpen = false; AppLanguage.choose(context, code) })

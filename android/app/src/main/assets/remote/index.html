@@ -37,6 +37,8 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes):
                 the page follows the camera phone's theme (Design/Themes.md): state.theme's role colours become the CSS
                 variables below (applyTheme), with its text size and weight; More… → Theme chooses one on the phone
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+               German (T.de) and Portuguese (Portugal, T.pt) as machine drafts; the page follows the phone's language
 -->
 <html lang="en">
 <head>
@@ -569,10 +571,134 @@ const T = {
     changedSince: "Od načtení změněno.", setupsNote: "Kliknutím na sestavu ji použijete (načte se i její konfigurace), kliknutím na konfiguraci ji načtete.",
     quickChoice: "Rychlá volba", quickNote: "Tlačítko Nastavení v telefonu nabízí těchto pět: nejdřív připnuté (📌, připínají se v Nastavení v telefonu), pak naposledy použité.",
   },
+  de: {
+    pairTitle: "justScope-Fernbedienung", pairIntro: "Gib den 6-stelligen Code ein, der auf dem Telefon angezeigt wird (⋯ → Fernbedienung vom Computer).",
+    connect: "Verbinden", pairNote: "Computer und Telefon müssen im selben Netzwerk sein: im selben WLAN, im Hotspot des Telefons oder über USB- oder Bluetooth-Tethering. Die Seite nutzt einfaches http in deinem eigenen Netzwerk; nichts wird ins Internet gesendet.",
+    wrongCode: n => `Falscher Code. Noch ${n} ${n === 1 ? "Versuch" : "Versuche"} bis zu einer Pause.`, locked: s => `Zu viele falsche Codes. Versuche es in ${s} s erneut.`,
+    busy: n => `Das Telefon ist mit einem anderen Computer verbunden (${n}). Trenne ihn zuerst auf dem Telefon.`,
+    disconnected: "Getrennt. Gib den Code vom Telefon ein, um dich erneut zu verbinden.", noPhone: "Das Telefon ist nicht erreichbar. Ist die Fernbedienung noch an und der Kamerabildschirm offen?",
+    grid: "Gitter", loupe: "Lupe 4×", disconnect: "Trennen", waitingPicture: "Warte auf das Bild …",
+    unlock: "Entsperren", timer: "Selbstauslöser", lastPhoto: "Letztes Foto", open: "Öffnen", download: "Herunterladen", zoom: "Zoom", focus: "Fokus",
+    afCentre: "AF Mitte", allAuto: "Alles auto", distance: "Entfernung", tapNote: "Klicke ins Bild, um dort zu fokussieren und zu messen (auch in der Lupe). Mit der Lupe: ziehen zum Verschieben, Doppelklick zum Zentrieren.",
+    exposure: "Belichtung", lockAe: "AE sperren", unlockAe: "AE entsperren", whiteBalance: "Weißabgleich", auto: "Auto", lock: "Sperren",
+    repeat: "Wiederholen", every: "Alle", stopShots: "Stopp nach", stopTime: "Stopp nach Zeit", stopBattery: "Stopp bei Akku",
+    timelapse: "Zeitraffervideo", trails: "Strichspuren", repeatStart: "Wiederholen starten", repeatStop: "Wiederholen beenden",
+    trigger: "Bewegungsauslöser", armed: "Scharf", keys: "Tastatur: Leertaste = Auslöser.", close: "Schließen", whole: "Ganzes Foto", full100: "100 %",
+    off: "Aus", steady: "✋ Ruhig", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} ${n === 1 ? "Foto" : "Fotos"}`,
+    modes: { SINGLE: "Einzeln", BURST: "Serie", STACK: "Stapel", VIDEO: "Video", LUCKY: "Lucky" },
+    sens: { OFF: "Aus", LOW: "Niedrig", MED: "Mittel", HIGH: "Hoch" },
+    timerOff: "Selbstausl. aus", timerN: n => `Selbstausl. ${n} s`, timerSteady: "✋ Ruhig: wartet, bis das Spektiv still ist",
+    battery: n => `Akku ${n} %`, hot: "Telefon heiß", tooHot: "Telefon zu heiß", storageLow: "Speicher knapp", storageFull: "Speicher fast voll",
+    rec: "REC", armedBadge: "SCHARF", pausedBadge: "PAUSE", waitingSteady: "Warte, bis es ruhig ist", saving: n => `Sichere ${n}`,
+    repeatLine: (t, n, nx, b) => n > 0 ? `Wiederholen ${t} von ${n} · nächstes ${nx} · ${b}` : `Wiederholen ${t} · nächstes ${nx} · ${b}`,
+    focusLocked: "Fokus gesperrt", noCamera: "Die Kamera ist auf dem Telefon nicht geöffnet.",
+    fitEyepiece: "An Okular anpassen", fitEyepieceZoom: z => `An Okular anpassen (${z}×)`,
+    ringSide: { RIGHT: "Schwarz links: Drehe das Telefon etwas gegen den Uhrzeigersinn", LEFT: "Schwarz rechts: Drehe das Telefon etwas im Uhrzeigersinn",
+      LOW: "Schwarz oben: Verschiebe das Telefon im Adapter", HIGH: "Schwarz unten: Verschiebe das Telefon im Adapter" },
+    errors: { NOT_AVAILABLE: "Die Kamera dieses Telefons hat diese Einstellung nicht.", NOT_IN_VIDEO: "Wiederholen ist im Videomodus nicht verfügbar.",
+      BUSY: "Die Kamera ist beschäftigt.", TRIGGER_OFF: "Wähle zuerst eine Empfindlichkeit für den Auslöser.", NO_CAMERA: "Die Kamera ist auf dem Telefon nicht geöffnet.",
+      TIMEOUT: "Das Telefon hat nicht rechtzeitig geantwortet.", FAILED: "Das hat auf dem Telefon nicht funktioniert.",
+      NOT_FOUND: "Das Telefon hat diesen Namen nicht mehr. Die Liste wird aktualisiert.", BAD_VALUE: "Das Telefon akzeptiert diesen Wert nicht.",
+      NO_PHOTO: "Kein Foto aufgenommen, seit die Fernbedienung an ist.", NOT_LAST_PHOTO: "Nur das letzte Foto kann von hier aus geändert werden." },
+    // Press and hold (right-click, or touch and hold on a tablet).
+    holdHint: "Tipp: Ein Rechtsklick (oder Gedrückthalten) auf das Bild, einen Tab, einen Regler, 1×, das letzte Foto oder einen Eintrag der Schnellauswahl öffnet seine Abkürzung, wie Gedrückthalten auf dem Telefon.",
+    holdTips: { picture: "Rechtsklick oder halten: Fokus und Belichtung hier sperren", tab: "Rechtsklick oder halten: diesen Tab auf automatisch zurücksetzen",
+      slider: "Rechtsklick oder halten: zurück auf Standard", zoom1: "Rechtsklick oder halten: an Okular anpassen", more: "Rechtsklick oder halten: Nachtmodus an oder aus",
+      setups: "Rechtsklick oder halten: die ganze Einstellungsliste", quick: "Rechtsklick oder halten: anheften oder lösen", thumb: "Rechtsklick oder halten: löschen, markieren, verwerfen oder herunterladen" },
+    menuDelete: "Löschen …", menuFlag: "Markieren / Markierung entfernen", menuReject: "Verwerfen / behalten", menuShare: "Herunterladen",
+    photoN: n => `Foto ${n} (das letzte)`,
+    deleteConfirm: n => `Foto ${n} auf dem Telefon in den Papierkorb verschieben? Das Telefon fragt auf seinem eigenen Bildschirm noch einmal, und das Foto kann 30 Tage lang aus dem Papierkorb der Galerie wiederhergestellt werden.`,
+    deleteAsked: "Bestätige auf dem Telefon: Es zeigt die Papierkorb-Frage auf seinem Bildschirm.",
+    connected: "Mit dem Telefon verbunden", notConnected: "Keine Verbindung zum Telefon",
+    tabNames: { focus: "Fokus", exposure: "Belicht.", colour: "Farbe", zoom: "Zoom", shoot: "Aufnahme", more: "Mehr …", setups: "Einstellungen" },
+    peaking: "Peaking", tap: "Tippen", taps: { FOCUS_EXPOSURE: "Fokus + Belicht.", FOCUS: "Fokus", EXPOSURE: "Belicht." },
+    manual: "Manuell", slowest: "Längste", any: "Beliebig", shutterTime: "Verschluss",
+    expNow: (sh, iso) => `Jetzt ${sh} · ISO ${iso}`, noManualExposure: "Diese Kamera kann die Belichtung nicht manuell einstellen.",
+    temp: "Temp.", tint: "Tönung", measured: k => `Gemessen ${k} K`, noManualWb: "Diese Kamera kann den Weißabgleich nicht manuell einstellen.",
+    picture: "Bild", haze: "Dunst", low: "Gering", high: "Stark", view: "Livebild", enhanced: "Verbessert", original: "Original",
+    detail: "Details", edge: "Kantenschutz", contrast: "Kontrast", shadows: "Tiefen", highlights: "Lichter",
+    pictureNote: "Fotos erhalten diese Anpassungen immer. Verbessert zeigt sie auch im Livebild (auch hier).",
+    fps: "fps", custom: v => `Eigene (${v})`, repeatNote: "Wähle eine Vorgabe oder gib einen Wert ein (alle 1–3600 s, bis zu 9999 Fotos, bis zu 1440 min). Eine Grenze bleibt immer aktiv.",
+    badNumber: (lo, hi) => `Gib eine ganze Zahl von ${lo} bis ${hi} ein.`,
+    shootMore: "Aufnahme · Mehr …", target: "Lucky-Ziel", lucky: { MOON: "Mond", PLANET: "Planet" }, stackFrames: "Stapelbilder",
+    burstTaken: "Serie aufgenommen", burstKeep: "Behalten", keepAll: "Alle", raw: "Auch RAW (DNG)", rawUnavailable: "Diese Kamera bietet kein RAW.",
+    stabilize: "Video stabilisieren", fastShutter: "Kurze Belichtung", highSpeed: "Schnelle Serie", preCapture: "Voraufnahme",
+    screen: "Bildschirm", exposureWarnings: "Belichtungswarnungen", nightMode: "Nachtdesign (rot)", theme: "Design", screenOff: "Bildschirm aus",
+    brightView: "Helle Ansicht", brightNote: "Helle Ansicht und Nachtmodus ändern nur den Bildschirm des Telefons, nie die Fotos.",
+    powerSaver: "Energiesparmodus im Einsatz", powerAuto: "Automatisch sparen ab",
+    powerNote: "Energiesparmodus im Einsatz: Original-Livebild ohne helle Ansicht; solange diese Seite verbunden ist, wird der Bildschirm des Telefons dunkel und dieses Bild erhält weniger Bilder pro Sekunde. Fotos und Videos behalten ihre Einstellungen. Auto: schaltet sich bei diesem Akkustand von selbst ein, solange das Telefon nicht am Strom hängt.",
+    framings: "Aufbauten", configurations: "Konfigurationen", noneSaved: "Keine auf dem Telefon gesichert.", inUse: "aktiv",
+    readyMade: { action: "Aktion", moon: "Mond", planets: "Planeten", stars: "Sterne", nightScene: "Nachtszene" },
+    changedSince: "Seit dem Laden geändert.", setupsNote: "Klicke auf einen Aufbau, um ihn zu verwenden (er lädt seine Konfiguration), oder auf eine Konfiguration, um sie zu laden.",
+    quickChoice: "Schnellauswahl", quickNote: "Die Schaltfläche Einstellungen auf dem Telefon bietet diese fünf an: zuerst die angehefteten (📌, angeheftet in den Einstellungen auf dem Telefon), dann die zuletzt verwendeten.",
+  },
+  pt: {
+    pairTitle: "Comando do justScope", pairIntro: "Escreva o código de 6 algarismos mostrado no telemóvel (⋯ → Comando a partir de um computador).",
+    connect: "Ligar", pairNote: "O computador e o telemóvel têm de estar na mesma rede: a mesma Wi-Fi, o hotspot do telemóvel ou uma ligação de tethering por USB ou Bluetooth. A página usa http simples na sua própria rede; nada é enviado para a Internet.",
+    wrongCode: n => `Código errado. ${n === 1 ? "Resta 1 tentativa" : `Restam ${n} tentativas`} antes de uma pausa.`, locked: s => `Demasiados códigos errados. Tente de novo dentro de ${s} s.`,
+    busy: n => `O telemóvel está ligado a outro computador (${n}). Desligue-o primeiro no telemóvel.`,
+    disconnected: "Desligado. Escreva o código mostrado no telemóvel para voltar a ligar.", noPhone: "Não é possível contactar o telemóvel. O comando continua ligado e o ecrã da câmara aberto?",
+    grid: "Grelha", loupe: "Lupa 4×", disconnect: "Desligar", waitingPicture: "À espera da imagem…",
+    unlock: "Desbloquear", timer: "Temporizador", lastPhoto: "Última fotografia", open: "Abrir", download: "Transferir", zoom: "Zoom", focus: "Foco",
+    afCentre: "AF centro", allAuto: "Tudo auto", distance: "Distância", tapNote: "Clique na imagem para focar e medir nesse ponto (também na lupa). Com a lupa: arraste para a mover, clique duas vezes para a centrar.",
+    exposure: "Exposição", lockAe: "Bloquear AE", unlockAe: "Desbloquear AE", whiteBalance: "Equilíbrio de brancos", auto: "Auto", lock: "Bloquear",
+    repeat: "Repetir", every: "A cada", stopShots: "Parar após", stopTime: "Parar após tempo", stopBattery: "Parar com bateria a",
+    timelapse: "Vídeo timelapse", trails: "Rastos de estrelas", repeatStart: "Iniciar Repetir", repeatStop: "Parar Repetir",
+    trigger: "Disparo por movimento", armed: "Armado", keys: "Teclado: Espaço = disparador.", close: "Fechar", whole: "Fotografia inteira", full100: "100 %",
+    off: "Desl.", steady: "✋ Estável", sec: n => `${n} s`, min: n => `${n} min`, hours: n => `${n} h`, photos: n => `${n} ${n === 1 ? "fotografia" : "fotografias"}`,
+    modes: { SINGLE: "Simples", BURST: "Rajada", STACK: "Pilha", VIDEO: "Vídeo", LUCKY: "Lucky" },
+    sens: { OFF: "Desl.", LOW: "Baixo", MED: "Méd.", HIGH: "Alto" },
+    timerOff: "Temporizador desl.", timerN: n => `Temporizador ${n} s`, timerSteady: "✋ Estável: espera até o telescópio estar imóvel",
+    battery: n => `Bateria ${n} %`, hot: "Telemóvel quente", tooHot: "Telemóvel demasiado quente", storageLow: "Pouco armazenamento", storageFull: "Armazenamento quase cheio",
+    rec: "REC", armedBadge: "ARMADO", pausedBadge: "PAUSA", waitingSteady: "À espera de estabilizar", saving: n => `A guardar ${n}`,
+    repeatLine: (t, n, nx, b) => n > 0 ? `Repetir ${t} de ${n} · próxima ${nx} · ${b}` : `Repetir ${t} · próxima ${nx} · ${b}`,
+    focusLocked: "foco bloqueado", noCamera: "A câmara não está aberta no telemóvel.",
+    fitEyepiece: "Ajustar à ocular", fitEyepieceZoom: z => `Ajustar à ocular (${z}×)`,
+    ringSide: { RIGHT: "Preto à esquerda: rode o telemóvel um pouco no sentido contrário ao dos ponteiros do relógio", LEFT: "Preto à direita: rode o telemóvel um pouco no sentido dos ponteiros do relógio",
+      LOW: "Preto em cima: deslize o telemóvel no adaptador", HIGH: "Preto em baixo: deslize o telemóvel no adaptador" },
+    errors: { NOT_AVAILABLE: "A câmara deste telemóvel não tem esse controlo.", NOT_IN_VIDEO: "Repetir não está disponível no modo Vídeo.",
+      BUSY: "A câmara está ocupada.", TRIGGER_OFF: "Escolha primeiro uma sensibilidade de disparo.", NO_CAMERA: "A câmara não está aberta no telemóvel.",
+      TIMEOUT: "O telemóvel não respondeu a tempo.", FAILED: "Isso não funcionou no telemóvel.",
+      NOT_FOUND: "O telemóvel já não tem esse nome. A lista foi atualizada.", BAD_VALUE: "O telemóvel não aceita esse valor.",
+      NO_PHOTO: "Nenhuma fotografia tirada desde que o comando foi ligado.", NOT_LAST_PHOTO: "Daqui só é possível alterar a última fotografia." },
+    holdHint: "Dica: clique com o botão direito (ou mantenha premido) na imagem, num separador, num controlo deslizante, em 1×, na última fotografia ou num item da escolha rápida para o respetivo atalho, como ao manter premido no telemóvel.",
+    holdTips: { picture: "Botão direito ou manter premido: bloquear aqui o foco e a exposição", tab: "Botão direito ou manter premido: repor este separador no automático",
+      slider: "Botão direito ou manter premido: voltar ao predefinido", zoom1: "Botão direito ou manter premido: ajustar à ocular", more: "Botão direito ou manter premido: ligar ou desligar o modo noturno",
+      setups: "Botão direito ou manter premido: a lista completa de Definições", quick: "Botão direito ou manter premido: fixar ou desafixar", thumb: "Botão direito ou manter premido: apagar, assinalar, rejeitar ou transferir" },
+    menuDelete: "Apagar…", menuFlag: "Assinalar / desassinalar", menuReject: "Rejeitar / manter", menuShare: "Transferir",
+    photoN: n => `Fotografia ${n} (a última)`,
+    deleteConfirm: n => `Mover a fotografia ${n} para o lixo no telemóvel? O telemóvel pergunta mais uma vez no seu próprio ecrã, e a fotografia pode ser reposta a partir do lixo da galeria durante 30 dias.`,
+    deleteAsked: "Confirme no telemóvel: mostra a pergunta do lixo no ecrã.",
+    connected: "Ligado ao telemóvel", notConnected: "Sem ligação ao telemóvel",
+    tabNames: { focus: "Foco", exposure: "Exposição", colour: "Cor", zoom: "Zoom", shoot: "Captura", more: "Mais…", setups: "Definições" },
+    peaking: "Peaking", tap: "Toque", taps: { FOCUS_EXPOSURE: "Foco + expos.", FOCUS: "Foco", EXPOSURE: "Expos." },
+    manual: "Manual", slowest: "Mais lento", any: "Qualquer", shutterTime: "Obturador",
+    expNow: (sh, iso) => `Agora ${sh} · ISO ${iso}`, noManualExposure: "Esta câmara não consegue definir a exposição manualmente.",
+    temp: "Temp.", tint: "Matiz", measured: k => `Medido ${k} K`, noManualWb: "Esta câmara não consegue definir o equilíbrio de brancos manualmente.",
+    picture: "Imagem", haze: "Neblina", low: "Baixa", high: "Alta", view: "Vista ao vivo", enhanced: "Melhorado", original: "Original",
+    detail: "Detalhe", edge: "Proteção das margens", contrast: "Contraste", shadows: "Sombras", highlights: "Realces",
+    pictureNote: "As fotografias recebem sempre estes ajustes. Melhorado mostra-os também na imagem ao vivo (aqui também).",
+    fps: "fps", custom: v => `Personalizado (${v})`, repeatNote: "Escolha uma predefinição ou escreva um valor (a cada 1–3600 s, até 9999 fotografias, até 1440 min). Um limite fica sempre ligado.",
+    badNumber: (lo, hi) => `Escreva um número inteiro de ${lo} a ${hi}.`,
+    shootMore: "Captura · Mais…", target: "Alvo Lucky", lucky: { MOON: "Lua", PLANET: "Planeta" }, stackFrames: "Imagens da pilha",
+    burstTaken: "Rajada tirada", burstKeep: "Manter", keepAll: "Todas", raw: "Também RAW (DNG)", rawUnavailable: "Esta câmara não oferece RAW.",
+    stabilize: "Estabilizar vídeo", fastShutter: "Obturador rápido", highSpeed: "Rajada rápida", preCapture: "Pré-captura",
+    screen: "Ecrã", exposureWarnings: "Avisos de exposição", nightMode: "Tema noturno (vermelho)", theme: "Tema", screenOff: "Ecrã desligado",
+    brightView: "Vista clara", brightNote: "A Vista clara e o modo noturno só alteram o ecrã do telemóvel, nunca as fotografias.",
+    powerSaver: "Poupança de energia no terreno", powerAuto: "Poupança automática a",
+    powerNote: "Poupança de energia no terreno: imagem ao vivo Original sem Vista clara; enquanto esta página estiver ligada, o ecrã do telemóvel escurece e esta imagem recebe menos imagens por segundo. As fotografias e os vídeos mantêm as suas definições. Auto: liga-se sozinha a esse nível de bateria enquanto o telemóvel não está a carregar.",
+    framings: "Montagens", configurations: "Configurações", noneSaved: "Nada guardado no telemóvel.", inUse: "em uso",
+    readyMade: { action: "Ação", moon: "Lua", planets: "Planetas", stars: "Estrelas", nightScene: "Cena noturna" },
+    changedSince: "Alterado desde que foi carregado.", setupsNote: "Clique numa montagem para a usar (carrega a sua configuração) ou numa configuração para a carregar.",
+    quickChoice: "Escolha rápida", quickNote: "O botão Definições do telemóvel oferece estas cinco: primeiro as fixadas (📌, fixadas em Definições no telemóvel), depois as usadas mais recentemente.",
+  },
 };
 // The phone's language (the app's one choice, ⋯ → Language): the phone writes it into <html lang> when it serves
 // the page, and sends it with every state, so the page changes with the phone (operator 2026-12-25).
-let lang = document.documentElement.lang === "cs" ? "cs" : "en";
+// German ("de") and Portuguese (Portugal, "pt") are machine drafts awaiting a native review (Design/German-Glossary.md,
+// Design/Portuguese-Glossary.md); the manual is English for them.
+const LANGS = ["en", "cs", "de", "pt"];
+let lang = LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : "en";
 const t = () => T[lang];
 const $ = id => document.getElementById(id);
 
@@ -587,7 +713,7 @@ const dragging = new Set();   // sliders being dragged: state updates leave them
 function applyTexts() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach(e => { const v = t()[e.dataset.t]; if (typeof v === "string") e.textContent = v; });
-  document.querySelectorAll(".manualLink").forEach(a => { a.textContent = lang === "cs" ? "Návod" : "Manual"; a.href = `/manual-${lang}.html?p=android#p-pocitac`; });
+  document.querySelectorAll(".manualLink").forEach(a => { a.textContent = ({ cs: "Návod", de: "Anleitung", pt: "Manual" })[lang] || "Manual"; a.href = `/manual-${lang === "cs" ? "cs" : "en"}.html?p=android#p-pocitac`; });
   buildChoices();
   applyHoldTexts();
   if (state) render(state);
@@ -1163,7 +1289,7 @@ function span(text, cls) { const s = document.createElement("span"); s.textConte
 function setSlider(id, min, max, value) { const e = $(id); if (dragging.has(id)) return; e.min = min; e.max = max; e.value = value; }
 
 function render(s) {
-  if ((s.lang === "cs" || s.lang === "en") && s.lang !== lang) { lang = s.lang; state = s; applyTexts(); return; }
+  if (LANGS.includes(s.lang) && s.lang !== lang) { lang = s.lang; state = s; applyTexts(); return; }
   state = s;
   applyTheme(s.theme);
   // header indicators
@@ -1431,6 +1557,62 @@ Object.assign(T.cs, {
     where: "Kde", onPhone: "V telefonu", onPc: "V tomto počítači", noneYet: "Tohle zde zatím žádná fotka nemá.",
     kinds: { Single: "Jeden", Burst: "Série", Stack: "Skládání", Lucky: "Lucky", StarTrails: "Stopy hvězd", Video: "Video", Timelapse: "Časosběr" } },
 });
+Object.assign(T.de, {
+  photosOpen: "Fotos", phTitle: "justScope-Fotos", phFilterBtn: "Suchen und filtern …", phReload: "Neu laden", phDone: "Fertig",
+  phFilterTitle: "Suchen und filtern", phClearAll: "Alle löschen", phSelectAll: "Alle auswählen", phSelectNone: "Keine auswählen",
+  phDelete: "Löschen", phFlag: "Markieren", phReject: "Verwerfen", phCompare: "Vergleichen",
+  phNotEncrypted: "Diese Verbindung ist nicht verschlüsselt (einfaches http): Nutze sie in deinem eigenen WLAN oder im Hotspot des Telefons.",
+  phHint: "Klicke mit der rechten Maustaste auf ein Foto oder halte es gedrückt, um mehrere auszuwählen.",
+  phSaveOnPc: "Jedes Foto auch auf diesem Computer sichern", phPickFolder: "Ordner wählen …", phAllowAgain: "Ordner erneut erlauben",
+  phNoFsApi: "Dieser Browser kann nicht in einen Ordner sichern; nutze stattdessen Herunterladen (Edge oder Chrome können es).",
+  phFolder: n => `Ordner: ${n}`, phSavedPc: n => `Auf diesem Computer gesichert: ${n}`, phOnPc: "auf diesem Computer",
+  phFiltered: (x, y) => `Gefiltert: ${x} von ${y}`, phShowing: (x, y) => `${x} von ${y} angezeigt`,
+  phIndexing: (d, n) => `Fotodetails werden gelesen: ${d} von ${n} …`,
+  phSelected: n => `${n} ausgewählt`, phSelectedHidden: (n, m) => `${n} ausgewählt, ${m} vom Filter ausgeblendet`,
+  phConfirmPhone: n => `${n} ${n === 1 ? "Foto" : "Fotos"} auf dem Telefon in seinen Papierkorb verschieben? Das Telefon fragt noch einmal: Tippe dort auf Erlauben. Das Telefon behält sie etwa 30 Tage im Papierkorb.`,
+  phConfirmPc: n => `${n} ${n === 1 ? "Kopie" : "Kopien"} auf diesem Computer löschen? Nur die Kopien auf dem Computer werden gelöscht; das Telefon behält seine Fotos.`,
+  phAskedPhone: "Bestätige auf dem Telefon: Tippe auf Erlauben.", phPcDeleted: n => `Auf diesem Computer gelöscht: ${n}`,
+  phPhoneOnly: "Markieren und Verwerfen gelten nur für die Fotos auf dem Telefon.", phCompareN: "Wähle 2 bis 4 Fotos zum Vergleichen.",
+  phEmpty: "Keine justScope-Fotos.", phTooMany: n => `Höchstens ${n} auf einmal.`, phFailed: "Das hat nicht funktioniert. Versuche es erneut.",
+  phF: { search: "Suche", searchHint: "Name, Sitzung, Aufbau, Spektiv, Notizen …", date: "Datum", today: "Heute", week: "Diese Woche",
+    month: "Dieser Monat", custom: "Von – bis", kind: "Art", marked: "Markierung", flagged: "Markiert", rejected: "Verworfen",
+    unmarked: "Ohne Markierung", setup: "Einrichtung", session: "Sitzung", framing: "Aufbau", config: "Konfiguration", exposure: "Belichtung",
+    shutter: "Verschluss", iso: "ISO", zoom: "Zoom", location: "Standort", withLoc: "Mit Standort", withoutLoc: "Ohne Standort",
+    near1: "Nahe dem Telefon, 1 km", near10: "Nahe dem Telefon, 10 km", hereUnknown: "Die Position des Telefons ist gerade nicht bekannt, daher findet „Nahe“ nichts.",
+    direction: "Richtung", compass: { N: "N", NE: "NO", E: "O", SE: "SO", S: "S", SW: "SW", W: "W", NW: "NW" },
+    up: "Aufwärts", level: "Waagerecht", down: "Abwärts", aim: (s, p) => `Fotos mit der Richtung des Spektivs (kalibriert): ${s}. Mit der Richtung der Telefonkamera: ${p}.`,
+    other: "Sonstiges", edited: "Bearbeitet", hasRaw: "Mit RAW", sort: "Sortieren", newest: "Neueste zuerst", oldest: "Älteste zuerst",
+    where: "Wo", onPhone: "Auf dem Telefon", onPc: "Auf diesem Computer", noneYet: "Das hat hier noch kein Foto.",
+    kinds: { Single: "Einzeln", Burst: "Serie", Stack: "Stapel", Lucky: "Lucky", StarTrails: "Strichspuren", Video: "Video", Timelapse: "Zeitraffer" } },
+});
+Object.assign(T.pt, {
+  photosOpen: "Fotografias", phTitle: "Fotografias do justScope", phFilterBtn: "Pesquisar e filtrar…", phReload: "Recarregar", phDone: "OK",
+  phFilterTitle: "Pesquisar e filtrar", phClearAll: "Limpar tudo", phSelectAll: "Selecionar tudo", phSelectNone: "Desmarcar tudo",
+  phDelete: "Apagar", phFlag: "Assinalar", phReject: "Rejeitar", phCompare: "Comparar",
+  phNotEncrypted: "Esta ligação não é cifrada (http simples): use-a na sua própria Wi-Fi ou no hotspot do telemóvel.",
+  phHint: "Clique com o botão direito numa fotografia, ou mantenha-a premida, para escolher várias.",
+  phSaveOnPc: "Guardar também cada fotografia neste computador", phPickFolder: "Escolher pasta…", phAllowAgain: "Permitir de novo a pasta",
+  phNoFsApi: "Este navegador não consegue guardar numa pasta; use Transferir (o Edge ou o Chrome conseguem).",
+  phFolder: n => `Pasta: ${n}`, phSavedPc: n => `Guardado neste computador: ${n}`, phOnPc: "neste computador",
+  phFiltered: (x, y) => `Filtradas: ${x} de ${y}`, phShowing: (x, y) => `A mostrar ${x} de ${y}`,
+  phIndexing: (d, n) => `A ler os dados das fotografias: ${d} de ${n}…`,
+  phSelected: n => `${n} selecionadas`, phSelectedHidden: (n, m) => `${n} selecionadas, ${m} ocultas pelo filtro`,
+  phConfirmPhone: n => `Mover ${n} ${n === 1 ? "fotografia" : "fotografias"} no telemóvel para o lixo? O telemóvel pergunta mais uma vez: toque em Permitir. ${n === 1 ? "Fica" : "Ficam"} no lixo do telemóvel durante cerca de 30 dias.`,
+  phConfirmPc: n => `Apagar ${n} ${n === 1 ? "cópia" : "cópias"} neste computador? Só as cópias do computador são apagadas; o telemóvel mantém as suas fotografias.`,
+  phAskedPhone: "Confirme no telemóvel: toque em Permitir.", phPcDeleted: n => `Apagadas neste computador: ${n}`,
+  phPhoneOnly: "Assinalar e Rejeitar aplicam-se só às fotografias do telemóvel.", phCompareN: "Escolha 2 a 4 fotografias para comparar.",
+  phEmpty: "Sem fotografias do justScope.", phTooMany: n => `No máximo ${n} de cada vez.`, phFailed: "Isso não funcionou. Tente de novo.",
+  phF: { search: "Pesquisar", searchHint: "Nome, sessão, montagem, telescópio, notas…", date: "Data", today: "Hoje", week: "Esta semana",
+    month: "Este mês", custom: "De – a", kind: "Tipo", marked: "Marcadas", flagged: "Assinaladas", rejected: "Rejeitadas",
+    unmarked: "Sem marca", setup: "Montagem", session: "Sessão", framing: "Montagem", config: "Configuração", exposure: "Exposição",
+    shutter: "Obturador", iso: "ISO", zoom: "Zoom", location: "Localização", withLoc: "Com localização", withoutLoc: "Sem localização",
+    near1: "Perto do telemóvel, 1 km", near10: "Perto do telemóvel, 10 km", hereUnknown: "A posição do telemóvel não é conhecida agora, por isso Perto não encontra nada.",
+    direction: "Direção", compass: { N: "N", NE: "NE", E: "E", SE: "SE", S: "S", SW: "SO", W: "O", NW: "NO" },
+    up: "Para cima", level: "Horizontal", down: "Para baixo", aim: (s, p) => `Fotografias com a direção do telescópio (calibrada): ${s}. Com a da câmara do telemóvel: ${p}.`,
+    other: "Outros", edited: "Editadas", hasRaw: "Com RAW", sort: "Ordenar", newest: "Mais recentes primeiro", oldest: "Mais antigas primeiro",
+    where: "Onde", onPhone: "No telemóvel", onPc: "Neste computador", noneYet: "Ainda nenhuma fotografia aqui tem isto.",
+    kinds: { Single: "Simples", Burst: "Rajada", Stack: "Pilha", Lucky: "Lucky", StarTrails: "Rastos de estrelas", Video: "Vídeo", Timelapse: "Timelapse" } },
+});
 
 const PH = { items: [], selecting: false, sel: new Set(), open: false, panel: false, total: 0, hereKnown: false, indexing: null,
   dir: null, pcItems: [], urls: [], openSec: {} };
@@ -1449,7 +1631,7 @@ function phActive(f) {
     f.iso, f.zoom, f.location.length, f.nearKm, f.compass.length, f.tilt.length, f.other.length, f.where.length].filter(Boolean).length;
 }
 function phWeekStart(d) {
-  let first = lang === "cs" ? 1 : 0;
+  let first = lang === "cs" || lang === "de" ? 1 : 0;
   try { const wi = new Intl.Locale(navigator.language).weekInfo || new Intl.Locale(navigator.language).getWeekInfo(); if (wi) first = wi.firstDay % 7; } catch (e) {}
   const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   while (s.getDay() !== first) s.setDate(s.getDate() - 1);

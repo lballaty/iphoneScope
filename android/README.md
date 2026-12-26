@@ -4,10 +4,10 @@
 **Description:** What the Android (Google Pixel) version of justScope does, how to build and test it, how a tester installs it, and what is still to come.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
-**Last Updated:** 2026-12-25
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
 
-justScope for Android is the camera app for digiscoping, built natively for Android (Kotlin, Camera2, Jetpack Compose). It is a separate app from the iPhone version with the same behaviour and the same words. It is written first for the **Google Pixel 8 Pro** (Android 17) and works on Android 11 or later. English and Czech: it follows the phone's language, and Android 13+ also offers **Settings → Apps → justScope → Language**.
+justScope for Android is the camera app for digiscoping, built natively for Android (Kotlin, Camera2, Jetpack Compose). It is a separate app from the iPhone version with the same behaviour and the same words. It is written first for the **Google Pixel 8 Pro** (Android 17) and works on Android 11 or later. English and Czech, plus German and Portuguese (Portugal) as machine drafts awaiting a native review: it follows the phone's language, and Android 13+ also offers **Settings → Apps → justScope → Language**.
 
 ## What it does
 

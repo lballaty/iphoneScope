@@ -4,8 +4,12 @@
   Description: Languages justScope offers in Android's per-app language setting (Settings → Apps → justScope → Language).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+                German and Portuguese (Portugal), machine drafts awaiting native review
 -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
     <locale android:name="cs" />
+    <locale android:name="de" />
+    <locale android:name="pt-PT" />
 </locale-config>

@@ -8,6 +8,7 @@
 //              iPhone's AppearanceView.swift; the rules themselves are Themes.kt.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt): decimal comma for German and Portuguese
 
 package com.searchingfool.justscope
 
@@ -100,7 +101,7 @@ fun pairLabel(p: ThemeGuard.Pair): String = stringResource(when (p) {
 /** "Action on panel 3.1:1 – needs 4.5" in the app's language (the ratio with the language's decimal mark). */
 @Composable
 fun refusalLine(f: ThemeGuard.Result): String {
-    val decimal = if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "cs") "," else "."
+    val decimal = if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language in setOf("cs", "de", "pt")) "," else "."
     return stringResource(R.string.theme_refused, pairLabel(f.pair), "%.1f".format(java.util.Locale.US, f.ratio).replace(".", decimal))
 }
 

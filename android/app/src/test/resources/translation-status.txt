@@ -1,0 +1,19 @@
+# File: android/app/src/test/resources/translation-status.txt
+# Description: Review record for justScope Android's translations (the Czech precedent: the review date is in the
+#              values-cs file headers; this file makes it checkable). One line per language and surface:
+#              language<TAB>surface<TAB>draft|reviewed<TAB>date (YYYY-MM-DD)<TAB>note
+#              Surfaces: android (res/values-<lang>), remote (the browser remote page's T table), manual.
+#              "draft" = machine draft following Design/<Language>-Glossary.md, not yet checked by a native speaker;
+#              LanguageTest prints each draft as a WARNING (it does not fail) and fails when a German or Portuguese
+#              surface has no line. A native reviewer changes the line to "reviewed" with the date and their name.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+# Created: 2026-12-26
+cs	android	reviewed	2026-12-25	Reviewed against Design/Czech-Glossary.md (values-cs headers; operator reviews Czech).
+cs	remote	reviewed	2026-12-25	T.cs reviewed with values-cs.
+cs	manual	reviewed	2026-12-25	manual-cs.html.
+de	android	draft	2026-12-26	Machine draft (informal du, Design/German-Glossary.md); needs a native German reviewer.
+de	remote	draft	2026-12-26	T.de machine draft; needs a native German reviewer.
+de	manual	draft	2026-12-26	Not translated: German users get the English manual.
+pt-PT	android	draft	2026-12-26	Machine draft (European Portuguese, formal third person, Design/Portuguese-Glossary.md); needs a native reviewer from Portugal.
+pt-PT	remote	draft	2026-12-26	T.pt machine draft; needs a native reviewer from Portugal.
+pt-PT	manual	draft	2026-12-26	Not translated: Portuguese users get the English manual.

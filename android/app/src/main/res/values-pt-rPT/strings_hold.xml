@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings_hold.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings_hold.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <!-- One-time hints, once per hold. -->
+    <string name="hold_hint_picture">Dica: mantenha premida a imagem para bloquear aí o foco e a exposição</string>
+    <string name="hold_hint_thumbnail">Dica: mantenha premida a última fotografia para a apagar, assinalar, rejeitar ou partilhar</string>
+    <string name="hold_hint_tab">Dica: mantenha premido um separador para o repor no automático</string>
+    <string name="hold_hint_slider">Dica: mantenha premido um controlo deslizante para o repor no valor predefinido</string>
+    <string name="hold_hint_zoom1">Dica: mantenha premido 1× para ajustar a imagem à ocular</string>
+    <string name="hold_hint_settings">Dica: mantenha premido Definições para abrir a lista completa</string>
+    <string name="hold_hint_quick">Dica: mantenha premido um item para o fixar ou desafixar</string>
+    <string name="hold_hint_more">Dica: mantenha premido ⋯ para ligar ou desligar o modo noturno</string>
+    <string name="hold_hint_review">Dica: mantenha premida a fotografia para ver como foi tirada</string>
+
+    <!-- TalkBack names of the holds (custom actions). -->
+    <string name="hold_action_lock">Bloquear aqui o foco e a exposição</string>
+    <string name="hold_action_menu">Ações da fotografia</string>
+    <string name="hold_action_reset_tab">Pôr %1$s em automático</string>
+    <string name="hold_action_default">%1$s de volta ao predefinido</string>
+    <string name="hold_action_all_settings">Todas as definições</string>
+    <string name="hold_action_pin">Fixar</string>
+    <string name="hold_action_unpin">Desafixar</string>
+    <string name="hold_action_night">Ligar ou desligar o modo noturno</string>
+    <string name="hold_action_details">Mostrar como foi tirada</string>
+
+    <!-- Hold on the live picture. -->
+    <string name="hold_lock_label_both">BLOQUEIO AE/AF</string>
+    <string name="hold_lock_label_af">BLOQUEIO AF</string>
+    <string name="hold_lock_label_ae">BLOQUEIO AE</string>
+    <string name="hold_locked_both">Foco e exposição bloqueados aí. Toque na imagem para desbloquear.</string>
+    <string name="hold_locked_ae_only">Exposição bloqueada aí; o foco continua manual.</string>
+    <string name="hold_locked_af_only">Foco bloqueado aí; a exposição continua manual.</string>
+    <string name="hold_locked_af_no_ae">Foco bloqueado aí; esta câmara não consegue bloquear a exposição.</string>
+    <string name="hold_lock_nothing">O foco e a exposição são ambos manuais: nada para bloquear.</string>
+
+    <!-- Hold on a tab or a slider. -->
+    <string name="hold_reset_focus">Foco em automático</string>
+    <string name="hold_reset_exposure">Exposição em automático</string>
+    <string name="hold_reset_colour">Cor em automático</string>
+    <string name="hold_ev_zero">EV de volta a 0</string>
+    <string name="hold_exposure_auto">Exposição de volta ao automático</string>
+    <string name="hold_focus_auto">Foco de volta ao automático</string>
+    <string name="hold_wb_auto">Equilíbrio de brancos de volta ao automático</string>
+    <string name="hold_adjust_back">%1$s de volta a %2$s</string>
+
+    <!-- Hold on ⋯ and on the quick choice. -->
+    <string name="hold_night_on">Modo noturno ligado (ecrã vermelho). Mantenha premido ⋯ outra vez para o desligar.</string>
+    <string name="hold_night_off">Modo noturno desligado</string>
+    <string name="hold_pinned">Fixado</string>
+    <string name="hold_unpinned">Desafixado</string>
+
+    <!-- Hold on the last photo. -->
+    <string name="hold_photo_gone">A fotografia já não está na galeria.</string>
+    <string name="hold_flagged">Assinalada</string>
+    <string name="hold_unflagged">Assinalação removida</string>
+    <string name="hold_rejected">Marcada como rejeitada</string>
+    <string name="hold_unrejected">Mantida</string>
+    <string name="hold_trash">Mover para o lixo</string>
+    <string name="hold_trash_confirm">Mover %1$s para o lixo? A galeria guarda-a no lixo durante 30 dias, por isso pode ser reposta.</string>
+    <string name="hold_trashed">Movida para o lixo</string>
+    <string name="hold_delete_not_ours">Aqui só é possível apagar fotografias do justScope.</string>
+    <string name="hold_share_failed">Não foi possível partilhar a fotografia (ref %1$s).</string>
+
+    <!-- Hold on a photo in Review. -->
+    <string name="hold_details_title">Como foi tirada</string>
+    <string name="hold_details_when">Tirada</string>
+    <string name="hold_details_location">Localização registada</string>
+</resources>

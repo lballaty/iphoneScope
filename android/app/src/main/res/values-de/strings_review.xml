@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-de/strings_review.xml
+  Description: German strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native speaker (status in
+               android/app/src/test/resources/translation-status.txt). Follows Design/German-Glossary.md (informal
+               "du"). Same names and placeholders as values/strings_review.xml (checked by StringsTest and
+               LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <!-- Browser -->
+    <string name="review_title">Prüfen</string>
+    <string name="review_source_recent">Neueste</string>
+    <string name="review_source_album">justScope-Album</string>
+    <string name="review_source_library">Alle Fotos</string>
+    <string name="review_compare">Vergleichen</string>
+    <string name="review_delete_rejected">Verworfene löschen (%1$d)</string>
+    <string name="review_reload">Neu laden</string>
+    <string name="review_more">Mehr</string>
+    <string name="review_pick_one_more">Wähle noch ein Foto</string>
+    <string name="review_pick_two">Wähle zwei Fotos zum Vergleichen</string>
+    <string name="review_no_photos">Keine Fotos</string>
+    <string name="review_empty_recent">Keine Fotos in den letzten 24 Stunden aufgenommen.</string>
+    <string name="review_recent_own_only">Nur Fotos von justScope. Erlaube den Zugriff, um alle neuen Fotos zu sehen.</string>
+    <string name="review_empty_album">Die justScope-Alben (Pictures/justScope und ein Ordner pro Sitzung) enthalten noch keine Fotos.</string>
+    <string name="review_empty_library">Die Galerie enthält keine Fotos.</string>
+    <string name="review_no_access">Kein Zugriff auf Fotos</string>
+    <string name="review_no_access_text">Um hier alle Fotos zu prüfen, erlaube justScope den Zugriff auf Fotos.</string>
+    <string name="review_allow_access">Zugriff erlauben</string>
+    <string name="review_open_settings">Einstellungen öffnen</string>
+    <string name="review_limited_access">justScope sieht nur die Fotos, die du ausgewählt hast.</string>
+    <string name="review_choose_photos">Fotos auswählen</string>
+    <string name="review_cell">Foto %1$d</string>
+    <string name="review_state_flagged">markiert</string>
+    <string name="review_state_rejected">verworfen</string>
+    <string name="review_state_picked">gewählt</string>
+    <string name="review_list_failed">Die Fotos konnten nicht aufgelistet werden (Ref. %1$s).</string>
+
+    <!-- Choosing several photos (long-press a photo) -->
+    <string name="review_select_all">Alle auswählen</string>
+    <string name="review_select_none">Keine auswählen</string>
+    <string name="review_selected">%1$d ausgewählt</string>
+    <string name="review_selected_hidden">%1$d ausgewählt, %2$d vom Filter ausgeblendet</string>
+    <string name="review_state_selected">ausgewählt</string>
+    <string name="review_deleted_count">In den Papierkorb verschoben: %1$d. Die Galerie behält sie dort etwa 30 Tage.</string>
+    <string name="review_delete_partial">In den Papierkorb verschoben: %1$d. Nicht verschoben: %2$d (Ref. %3$s).</string>
+    <string name="review_delete_only_own">Hier können nur justScope-Fotos gelöscht werden. Unverändert: %1$d.</string>
+    <string name="review_compare_two_to_four">Wähle 2 bis 4 Fotos zum Vergleichen.</string>
+
+    <!-- Search and filter -->
+    <string name="review_search_filter">Suchen und filtern …</string>
+    <string name="review_rebuild_index">Fotoindex neu aufbauen</string>
+    <string name="review_filtered">Gefiltert: %1$d von %2$d</string>
+    <string name="review_clear_filter">Alle Filter löschen</string>
+    <string name="review_filter_title">Suchen und filtern</string>
+    <string name="review_showing">%1$d von %2$d angezeigt</string>
+    <string name="review_clear_all">Alle löschen</string>
+    <string name="review_indexing">Fotodetails werden gelesen: %1$d von %2$d …</string>
+    <string name="review_f_search">Suche</string>
+    <string name="review_f_search_hint">Name, Sitzung, Aufbau, Spektiv, Notizen …</string>
+    <string name="review_f_date">Datum</string>
+    <string name="review_f_today">Heute</string>
+    <string name="review_f_week">Diese Woche</string>
+    <string name="review_f_month">Dieser Monat</string>
+    <string name="review_f_custom">Von – bis</string>
+    <string name="review_f_from">Von</string>
+    <string name="review_f_to">Bis</string>
+    <string name="review_f_kind">Art</string>
+    <string name="review_f_star_trails">Strichspuren</string>
+    <string name="review_f_timelapse">Zeitraffer</string>
+    <string name="review_f_marked">Markierung</string>
+    <string name="review_f_flagged">Markiert</string>
+    <string name="review_f_rejected">Verworfen</string>
+    <string name="review_f_unmarked">Ohne Markierung</string>
+    <string name="review_f_setup">Einrichtung</string>
+    <string name="review_f_session">Sitzung</string>
+    <string name="review_f_framing">Aufbau</string>
+    <string name="review_f_configuration">Konfiguration</string>
+    <string name="review_f_exposure">Belichtung</string>
+    <string name="review_f_shutter">Verschluss</string>
+    <string name="review_f_iso">ISO</string>
+    <string name="review_f_zoom">Zoom</string>
+    <string name="review_f_location">Standort</string>
+    <string name="review_f_with_location">Mit Standort</string>
+    <string name="review_f_without_location">Ohne Standort</string>
+    <string name="review_f_near_1">In der Nähe, 1 km</string>
+    <string name="review_f_near_10">In der Nähe, 10 km</string>
+    <string name="review_f_here_unknown">Deine Position ist gerade nicht bekannt, daher findet „In der Nähe“ nichts.</string>
+    <string name="review_f_direction">Richtung</string>
+    <string name="review_f_n">N</string>
+    <string name="review_f_ne">NO</string>
+    <string name="review_f_e">O</string>
+    <string name="review_f_se">SO</string>
+    <string name="review_f_s">S</string>
+    <string name="review_f_sw">SW</string>
+    <string name="review_f_w">W</string>
+    <string name="review_f_nw">NW</string>
+    <string name="review_f_up">Aufwärts</string>
+    <string name="review_f_level">Waagerecht</string>
+    <string name="review_f_down">Abwärts</string>
+    <string name="review_f_aim_source">Fotos mit der Richtung des Spektivs (kalibriert): %1$d. Mit der Richtung der Telefonkamera: %2$d.</string>
+    <string name="review_f_other">Sonstiges</string>
+    <string name="review_f_edited">Bearbeitet</string>
+    <string name="review_f_has_raw">Mit RAW</string>
+    <string name="review_f_sort">Sortieren</string>
+    <string name="review_f_newest">Neueste zuerst</string>
+    <string name="review_f_oldest">Älteste zuerst</string>
+    <string name="review_f_none_yet">Das hat hier noch kein Foto.</string>
+    <string name="review_f_with_count">%1$s (%2$d)</string>
+
+    <!-- Photo view -->
+    <string name="review_back">Zurück</string>
+    <string name="review_position_of">%1$d von %2$d</string>
+    <string name="review_zoom_100" formatted="false">100 %</string>
+    <string name="review_previous">Vorheriges</string>
+    <string name="review_next">Nächstes</string>
+    <string name="review_flag">Markieren</string>
+    <string name="review_unflag">Markierung entfernen</string>
+    <string name="review_reject">Verwerfen</string>
+    <string name="review_keep">Behalten</string>
+    <string name="review_info">Info</string>
+    <string name="review_delete">Löschen</string>
+    <string name="review_edit">Bearbeiten</string>
+    <string name="review_compare_next">Mit nächstem vergleichen</string>
+    <string name="review_photo_not_available">Foto nicht verfügbar</string>
+    <string name="review_revert_question">Zum Original zurückkehren? Damit werden alle in justScope vorgenommenen Bearbeitungen entfernt.</string>
+    <string name="review_revert">Zum Original zurück</string>
+    <string name="review_flag_failed">Das Foto konnte nicht markiert werden (Ref. %1$s).</string>
+    <string name="review_delete_failed">Die Fotos konnten nicht gelöscht werden (Ref. %1$s).</string>
+    <string name="review_open_failed">Keine App konnte das Foto öffnen (Ref. %1$s).</string>
+
+    <!-- Info -->
+    <string name="review_info_photo">Foto</string>
+    <string name="review_taken">Aufgenommen</string>
+    <string name="review_size">Größe</string>
+    <string name="review_size_px">%1$d × %2$d px</string>
+    <string name="review_edited">Bearbeitet</string>
+    <string name="review_yes">Ja</string>
+    <string name="review_no">Nein</string>
+    <string name="review_setup_record">Aufbaudaten</string>
+    <string name="review_no_setup">Dieses Foto enthält keine Aufbaudaten.</string>
+    <string name="review_location">Standort</string>
+    <string name="review_position">Position</string>
+    <string name="review_altitude">GPS-Höhe</string>
+    <string name="review_altitude_m">%1$s m</string>
+    <string name="review_direction">Richtung</string>
+    <string name="review_direction_true">%1$s° von geografisch Nord</string>
+    <string name="review_direction_magnetic">%1$s° von magnetisch Nord</string>
+    <string name="review_elevation">Höhenwinkel</string>
+    <string name="review_elevation_up">%1$s° aufwärts</string>
+    <string name="review_elevation_down">%1$s° abwärts</string>
+    <string name="review_show_map">Auf Karte zeigen</string>
+    <string name="review_no_location">Dieses Foto enthält keinen Standort.</string>
+    <string name="review_map_offline">Ohne Internetverbindung keine Karte.</string>
+    <string name="review_map_attribution">© OpenStreetMap-Mitwirkende</string>
+    <string name="review_map_direction">Linie: wohin die Kamera zeigte</string>
+    <string name="review_info_failed">Die Details des Fotos konnten nicht gelesen werden (Ref. %1$s).</string>
+
+    <!-- Edit -->
+    <string name="review_light_colour">Licht und Farbe</string>
+    <string name="review_exposure">Belichtung</string>
+    <string name="review_temperature">Temperatur</string>
+    <string name="review_tint">Tönung</string>
+    <string name="review_haze">Dunst</string>
+    <string name="review_haze_off">Aus</string>
+    <string name="review_haze_low">Gering</string>
+    <string name="review_haze_high">Stark</string>
+    <string name="review_scope_corrections">Spektiv-Korrekturen</string>
+    <string name="review_vignette">Vignettierung</string>
+    <string name="review_fringe">Farbsaum</string>
+    <string name="review_detail">Details</string>
+    <string name="review_sharpening">Schärfen</string>
+    <string name="review_noise">Rauschreduzierung</string>
+    <string name="review_crop_straighten">Zuschneiden und begradigen</string>
+    <string name="review_straighten">Begradigen</string>
+    <string name="review_crop_left">Links</string>
+    <string name="review_crop_right">Rechts</string>
+    <string name="review_crop_top">Oben</string>
+    <string name="review_crop_bottom">Unten</string>
+    <string name="review_reset_all">Alles zurücksetzen</string>
+    <string name="review_saving">Wird gesichert …</string>
+    <string name="review_save_failed">Sichern fehlgeschlagen: %1$s (Ref. %2$s)</string>
+    <string name="review_revert_failed">Zurücksetzen fehlgeschlagen: %1$s (Ref. %2$s)</string>
+    <string name="review_edit_open_failed">Das Foto konnte nicht zum Bearbeiten geöffnet werden (Ref. %1$s).</string>
+    <string name="review_out_of_memory">Nicht genug Arbeitsspeicher für dieses Foto.</string>
+    <string name="review_write_refused">Die Galerie hat das Ändern dieses Fotos nicht erlaubt.</string>
+    <string name="review_changed_elsewhere">Dieses Foto wurde in einer anderen App geändert, nachdem es hier bearbeitet wurde. Die Bearbeitung beginnt mit dem Foto, wie es jetzt ist.</string>
+
+    <!-- Just-taken check -->
+    <string name="review_just_taken_missing">Ein gerade aufgenommenes Foto ist nicht in der Galerie. Prüfen würde es nicht zeigen (Ref. %1$s).</string>
+</resources>

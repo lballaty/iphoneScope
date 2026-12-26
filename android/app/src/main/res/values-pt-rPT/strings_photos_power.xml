@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings_photos_power.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings_photos_power.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <!-- Photo names, session name and albums -->
+    <string name="names_menu">Nomes e álbuns…</string>
+    <string name="names_title">Nomes e álbuns</string>
+    <string name="names_session_hint">Nome da sessão, p. ex. Júpiter 25 dez</string>
+    <string name="names_use_albums">Colocar as fotografias em álbuns</string>
+    <string name="names_footer">As fotografias e os vídeos têm nomes como %1$s, com o modo de captura antes do número. O nome da sessão também está na legenda de cada fotografia, por isso uma pesquisa por ele na galeria encontra-as. Álbum: %2$s (uma pasta em Imagens; as apps de galeria mostram-na como álbum).</string>
+    <string name="caption_session">Sessão</string>
+
+    <!-- Send diagnostics: the optional note first -->
+    <string name="diag_note_label">O que aconteceu, e mais ou menos quando? (opcional)</string>
+    <string name="diag_note_footer">A sua nota e o registo da app vão para o suporte do justScope (%1$s). Não são incluídas fotografias. A seguir, escolha a app com que os quer enviar.</string>
+    <string name="diag_note_send">Enviar</string>
+    <string name="diag_mail_note_header">O que aconteceu, e mais ou menos quando:</string>
+    <string name="diag_mail_no_note">(sem nota)</string>
+
+    <!-- About: revision and release notes -->
+    <string name="about_revision">Revisão %1$s</string>
+    <string name="about_revision_unknown">desconhecida</string>
+    <string name="about_quote">Indique a versão e a revisão ao comunicar um problema. Enviar diagnóstico inclui-as.</string>
+    <string name="release_notes">Notas da versão</string>
+    <string name="release_notes_none">As notas da versão não estão disponíveis.</string>
+
+    <!-- Field power saver -->
+    <string name="power_saver">Poupança de energia no terreno</string>
+    <string name="power_auto">Poupança automática a</string>
+    <string name="power_percent">%1$d %%</string>
+    <string name="power_chip">Poupança</string>
+</resources>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings_themes.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings_themes.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="appearance">Aspeto…</string>
+    <string name="appearance_title">Aspeto</string>
+    <string name="appearance_ready_made">Temas prontos</string>
+    <string name="appearance_own">Os seus temas (até 5)</string>
+    <string name="appearance_none_own">Ainda nenhum. Um tema novo começa como cópia do tema em uso.</string>
+    <string name="appearance_in_use">Em uso</string>
+    <string name="appearance_hold_tip">Dica: mantenha premido ⋯ no ecrã da câmara para alternar entre Noite e o seu último tema.</string>
+    <string name="theme_standard">Padrão</string>
+    <string name="theme_high_contrast">Alto contraste</string>
+    <string name="theme_daylight">Luz do dia</string>
+    <string name="theme_night">Noite</string>
+    <string name="theme_new">Novo tema</string>
+    <string name="theme_change">Alterar…</string>
+    <string name="theme_duplicate">Duplicar</string>
+    <string name="theme_copy_name">%1$s (cópia)</string>
+    <string name="theme_too_many">Já tem 5 temas seus. Apague um para criar outro.</string>
+    <string name="theme_delete_title">Apagar o tema “%1$s”?</string>
+    <string name="theme_delete_in_use">Este tema está em uso. Escolha primeiro outro tema.</string>
+    <string name="theme_edit_title">Editar tema</string>
+    <string name="theme_name">Nome</string>
+    <string name="theme_name_empty">Dê um nome ao tema.</string>
+    <string name="theme_text_size">Tamanho do texto</string>
+    <string name="theme_colours">Cores</string>
+    <string name="theme_preview">Pré-visualização</string>
+    <string name="theme_preview_text">Texto normal</string>
+    <string name="theme_preview_dim">Texto secundário</string>
+    <string name="theme_preview_button">Tirar fotografia</string>
+    <string name="theme_preview_on">Bloqueado</string>
+    <string name="theme_preview_menu">Item de menu</string>
+    <string name="theme_preview_warning">Telemóvel quente</string>
+    <string name="theme_preview_error">Armazenamento cheio</string>
+    <string name="theme_readability">Legibilidade (cada um precisa de 4,5:1)</string>
+    <string name="theme_refused">%1$s %2$s:1 – precisa de 4,5</string>
+    <string name="theme_saved">Tema “%1$s” guardado</string>
+    <string name="theme_role_background">Fundo</string>
+    <string name="theme_role_panel">Painel</string>
+    <string name="theme_role_text">Texto</string>
+    <string name="theme_role_dim">Texto esbatido</string>
+    <string name="theme_role_action">Ação (o que se toca)</string>
+    <string name="theme_role_on">Ativo (bloqueado, escolhido)</string>
+    <string name="theme_role_warning">Aviso</string>
+    <string name="theme_role_error">Erro</string>
+    <string name="theme_pair_text_background">Texto sobre o fundo</string>
+    <string name="theme_pair_text_panel">Texto sobre o painel</string>
+    <string name="theme_pair_action_panel">Ação sobre o painel</string>
+    <string name="theme_pair_on_panel">Ativo sobre o painel</string>
+    <string name="theme_pair_dim_panel">Texto esbatido sobre o painel</string>
+    <string name="theme_pair_dim_background">Texto esbatido sobre o fundo</string>
+    <string name="theme_pair_action_background">Ação sobre o fundo</string>
+    <string name="theme_pair_warning_background">Aviso sobre o fundo</string>
+    <string name="theme_pair_warning_panel">Aviso sobre o painel</string>
+    <string name="theme_pair_error_background">Erro sobre o fundo</string>
+    <string name="theme_pair_error_panel">Erro sobre o painel</string>
+    <string name="colour_pick_title">Cor: %1$s</string>
+    <string name="colour_hue">Tom</string>
+    <string name="colour_saturation">Saturação</string>
+    <string name="colour_brightness">Brilho</string>
+    <string name="colour_suggested">Sugerida</string>
+    <string name="colour_hex">Código (#RRGGBB)</string>
+    <string name="hold_night_off_theme">Noite desligada – de volta a %1$s</string>
+    <string name="config_loaded_theme">Configuração “%1$s” carregada – tema %2$s</string>
+</resources>

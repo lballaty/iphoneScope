@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings_camera_extras.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings_camera_extras.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="bright_view">Vista clara (só no ecrã)</string>
+    <string name="bright_stops">+%1$d pontos</string>
+    <string name="bright_chip">Clara +%1$d</string>
+    <string name="edge_protection">Proteção das margens</string>
+    <string name="note_dark">Imagem muito escura – %1$s</string>
+    <string name="note_dark_ev">EV %1$s</string>
+    <string name="note_dark_manual">manual %1$s ISO %2$d</string>
+    <string name="note_dark_locked">exposição bloqueada</string>
+    <string name="note_long_shutter">Obturador longo (%1$s) – a imagem ao vivo atualiza devagar</string>
+    <string name="note_slow">Imagem ao vivo lenta (%1$d fps) – telemóvel ocupado ou quente</string>
+    <string name="note_meter">Exposição manual cerca de %1$d pontos mais escura do que a imagem precisa (estimativa)</string>
+    <string name="preflight_hot">Telemóvel demasiado quente – iniciar na mesma?</string>
+    <string name="preflight_battery">Bateria muito fraca – iniciar na mesma?</string>
+    <string name="preflight_storage">Quase sem armazenamento – iniciar na mesma?</string>
+    <string name="preflight_message">O telemóvel pode parar de gravar ou não conseguir guardar.</string>
+    <string name="start_anyway">Iniciar na mesma</string>
+    <string name="view_log">Ver o registo</string>
+    <string name="log_loading">A preparar o registo…</string>
+    <string name="log_unreadable">Não foi possível ler o registo (ref %1$s)</string>
+    <string name="custom">Personalizado</string>
+    <string name="custom_value">Personalizado: %1$s</string>
+    <string name="minutes_count">%1$d min</string>
+    <string name="help">Ajuda</string>
+    <string name="ring_fit">Ajustar à ocular</string>
+    <string name="ring_fit_zoom">Ajustar à ocular (%1$s×)</string>
+    <string name="ring_none">Nenhum anel da ocular visível</string>
+    <string name="ring_right">Preto à esquerda: rode o telemóvel um pouco no sentido contrário ao dos ponteiros do relógio</string>
+    <string name="ring_left">Preto à direita: rode o telemóvel um pouco no sentido dos ponteiros do relógio</string>
+    <string name="ring_low">Preto em cima: deslize o telemóvel no adaptador</string>
+    <string name="ring_high">Preto em baixo: deslize o telemóvel no adaptador</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d fotografia</item>
+        <item quantity="other">%1$d fotografias</item>
+    </plurals>
+</resources>

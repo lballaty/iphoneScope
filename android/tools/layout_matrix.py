@@ -13,7 +13,7 @@
 #                (c) tiny scroll box: a scrolling area shows under 40 % of its content while at least 40 % of the
 #                    screen is free (content measured by scrolling it slowly and following the items)      FAIL
 #                (d) a control smaller than 44 dp                                                           WARN
-#                (e) Czech text cut short where the same text in English fits                               FAIL
+#                (e) Czech (German, Portuguese) text cut short where the same text in English fits           FAIL
 #                (f) text contrast (screenshot pixels) under 3:1 FAIL, under 4.5:1 WARN
 #              Writes an HTML report with annotated screenshots and a PASS/FAIL list, results.json, and
 #              result.json (commit, complete or partial, PASS/FAIL) which android/tools/make_tester_folder.sh reads.
@@ -21,11 +21,13 @@
 #              The emulator is a throwaway test device: by default the app is installed from this checkout
 #              (installDebug) and its data cleared once at the start, as emulator_ui_test.py does.
 #              Usage: layout_matrix.py [--serial emulator-5554] [--out DIR] [--only AND-REVIEW-GRID,AND-MENU]
-#                                      [--forms phone320,phone411,tablet] [--langs en,cs] [--no-install] [--no-clear]
+#                                      [--forms phone320,phone411,tablet] [--langs en,cs (also de,pt)] [--no-install] [--no-clear]
 #                                      [--list]   (prints the inventory as a Markdown table and exits)
 #              Exit 0 = every check passed, 1 = a FAIL, 2 = the run could not be made (no device, build failed).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 # Created: 2026-12-25
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+#               --langs de and pt (German, Portuguese (Portugal) drafts); the default run stays en,cs
 
 import argparse
 import datetime
@@ -56,7 +58,9 @@ FORMS = {
     "phone411": ("phone 411 dp wide (Pixel-class)", None, 411),
     "tablet": ("tablet 1600 x 2560 px at density 320 (800 dp wide)", "1600x2560", None),
 }
-LANGS = {"en": "en-US", "cs": "cs-CZ"}
+LANGS = {"en": "en-US", "cs": "cs-CZ", "de": "de-DE", "pt": "pt-PT"}
+# A tester build's complete run covers these (German and Portuguese are machine drafts, run on request: --langs de,pt).
+DEFAULT_LANGS = ("en", "cs")
 
 # ---------------------------------------------------------------------------------------------------------------
 # The inventory reachable by adb. Steps run from a freshly started camera screen:
@@ -988,7 +992,7 @@ def main():
     p.add_argument("--out", default="")
     p.add_argument("--only", default="", help="comma-separated entry IDs")
     p.add_argument("--forms", default=",".join(FORMS))
-    p.add_argument("--langs", default=",".join(LANGS))
+    p.add_argument("--langs", default=",".join(DEFAULT_LANGS), help="en,cs (default); also de, pt")
     p.add_argument("--no-install", action="store_true", help="test the app already installed")
     p.add_argument("--no-clear", action="store_true", help="keep the app's data (default: cleared once at the start)")
     p.add_argument("--list", action="store_true", help="print the inventory as Markdown and exit")
@@ -1096,7 +1100,7 @@ def main():
                         fs, texts = analyse(d, ctx, nodes, shot, allow, scr)
                         fs += tiny_scroll(d, nodes, scr, allow, ctx)
                         texts_by_lang[lang][e["id"]] = texts
-                        if lang == "cs" and "en" in texts_by_lang:
+                        if lang != "en" and "en" in texts_by_lang:
                             en = texts_by_lang["en"].get(e["id"], {})
                             for f_ in fs:
                                 if f_["check"] == "b" and f_["level"] == "FAIL" and "cut short" in f_["detail"]:
@@ -1131,7 +1135,7 @@ def main():
         restore()
     fails = [f for f in d.findings if f["level"] == "FAIL"] + [c for c in d.captures if c.get("error")]
     counts = {"FAIL": len(fails), "WARN": len([f for f in d.findings if f["level"] == "WARN"])}
-    complete = not interrupted and not only and set(forms) == set(FORMS) and set(langs) == set(LANGS)
+    complete = not interrupted and not only and set(forms) == set(FORMS) and set(DEFAULT_LANGS) <= set(langs)
     meta = {"commit": commit, "tree_dirty": dirty, "app_version": app_version, "complete": complete,
             "result": "FAIL" if fails or interrupted else "PASS", "counts": counts, "screens": len(d.captures),
             "forms": forms, "langs": langs, "entries": [e["id"] for e in entries], "seconds": round(time.time() - t0),

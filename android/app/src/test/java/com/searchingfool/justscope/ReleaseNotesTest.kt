@@ -5,6 +5,8 @@
 //              the revision reads "unknown" as missing.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+//               German and Portuguese (Portugal) notes, same count as English (machine drafts)
 
 package com.searchingfool.justscope
 
@@ -33,6 +35,7 @@ class ReleaseNotesTest {
 
     private val en = arrays("src/main/res/values/release_notes.xml")
     private val cs = arrays("src/main/res/values-cs/release_notes.xml")
+    private val drafts = listOf("values-de", "values-pt-rPT").associateWith { arrays("src/main/res/$it/release_notes.xml") }
     private val versions = en.getValue("release_versions")
 
     @Test fun everyVersionHasNotesInBothLanguages() {
@@ -47,6 +50,15 @@ class ReleaseNotesTest {
         }
         // Czech has notes only (the version lists are not translated).
         assertEquals(versions.map { "release_" + it.replace('.', '_') }.toSet(), cs.keys)
+        // German and Portuguese (Portugal) likewise: notes only, the same count per version.
+        drafts.forEach { (folder, notes) ->
+            assertEquals("$folder: notes only", versions.map { "release_" + it.replace('.', '_') }.toSet(), notes.keys)
+            versions.forEach { v ->
+                val name = "release_" + v.replace('.', '_')
+                assertEquals("$name: $folder notes", en.getValue(name).size, notes[name]?.size)
+                assertTrue(notes.getValue(name).none { it.isBlank() })
+            }
+        }
     }
 
     @Test fun historyHasTheTesterVersionsAndTheInstalledOne() {

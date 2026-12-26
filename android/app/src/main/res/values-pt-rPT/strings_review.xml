@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings_review.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings_review.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <!-- Browser -->
+    <string name="review_title">Rever</string>
+    <string name="review_source_recent">Recentes</string>
+    <string name="review_source_album">Álbum justScope</string>
+    <string name="review_source_library">Todas as fotografias</string>
+    <string name="review_compare">Comparar</string>
+    <string name="review_delete_rejected">Apagar rejeitadas (%1$d)</string>
+    <string name="review_reload">Recarregar</string>
+    <string name="review_more">Mais</string>
+    <string name="review_pick_one_more">Escolha mais uma fotografia</string>
+    <string name="review_pick_two">Escolha duas fotografias para comparar</string>
+    <string name="review_no_photos">Sem fotografias</string>
+    <string name="review_empty_recent">Nenhuma fotografia tirada nas últimas 24 horas.</string>
+    <string name="review_recent_own_only">Só as fotografias do justScope. Permita o acesso para ver todas as fotografias recentes.</string>
+    <string name="review_empty_album">Os álbuns do justScope (Pictures/justScope e uma pasta por sessão) ainda não têm fotografias.</string>
+    <string name="review_empty_library">A galeria não tem fotografias.</string>
+    <string name="review_no_access">Sem acesso às fotografias</string>
+    <string name="review_no_access_text">Para rever aqui todas as fotografias, permita que o justScope aceda às fotografias.</string>
+    <string name="review_allow_access">Permitir acesso</string>
+    <string name="review_open_settings">Abrir Definições</string>
+    <string name="review_limited_access">O justScope só vê as fotografias que escolheu.</string>
+    <string name="review_choose_photos">Escolher fotografias</string>
+    <string name="review_cell">Fotografia %1$d</string>
+    <string name="review_state_flagged">assinalada</string>
+    <string name="review_state_rejected">rejeitada</string>
+    <string name="review_state_picked">escolhida</string>
+    <string name="review_list_failed">Não foi possível listar as fotografias (ref %1$s).</string>
+
+    <!-- Choosing several photos (long-press a photo) -->
+    <string name="review_select_all">Selecionar tudo</string>
+    <string name="review_select_none">Desmarcar tudo</string>
+    <string name="review_selected">%1$d selecionadas</string>
+    <string name="review_selected_hidden">%1$d selecionadas, %2$d ocultas pelo filtro</string>
+    <string name="review_state_selected">selecionada</string>
+    <string name="review_deleted_count">Movidas para o lixo: %1$d. A galeria guarda-as lá durante cerca de 30 dias.</string>
+    <string name="review_delete_partial">Movidas para o lixo: %1$d. Não movidas: %2$d (ref %3$s).</string>
+    <string name="review_delete_only_own">Aqui só é possível apagar fotografias do justScope. Deixadas como estavam: %1$d.</string>
+    <string name="review_compare_two_to_four">Selecione 2 a 4 fotografias para comparar.</string>
+
+    <!-- Search and filter -->
+    <string name="review_search_filter">Pesquisar e filtrar…</string>
+    <string name="review_rebuild_index">Reconstruir o índice de fotografias</string>
+    <string name="review_filtered">Filtradas: %1$d de %2$d</string>
+    <string name="review_clear_filter">Limpar todos os filtros</string>
+    <string name="review_filter_title">Pesquisar e filtrar</string>
+    <string name="review_showing">A mostrar %1$d de %2$d</string>
+    <string name="review_clear_all">Limpar tudo</string>
+    <string name="review_indexing">A ler os dados das fotografias: %1$d de %2$d…</string>
+    <string name="review_f_search">Pesquisar</string>
+    <string name="review_f_search_hint">Nome, sessão, montagem, telescópio, notas…</string>
+    <string name="review_f_date">Data</string>
+    <string name="review_f_today">Hoje</string>
+    <string name="review_f_week">Esta semana</string>
+    <string name="review_f_month">Este mês</string>
+    <string name="review_f_custom">De – a</string>
+    <string name="review_f_from">De</string>
+    <string name="review_f_to">A</string>
+    <string name="review_f_kind">Tipo</string>
+    <string name="review_f_star_trails">Rastos de estrelas</string>
+    <string name="review_f_timelapse">Timelapse</string>
+    <string name="review_f_marked">Marcadas</string>
+    <string name="review_f_flagged">Assinaladas</string>
+    <string name="review_f_rejected">Rejeitadas</string>
+    <string name="review_f_unmarked">Sem marca</string>
+    <string name="review_f_setup">Montagem</string>
+    <string name="review_f_session">Sessão</string>
+    <string name="review_f_framing">Montagem</string>
+    <string name="review_f_configuration">Configuração</string>
+    <string name="review_f_exposure">Exposição</string>
+    <string name="review_f_shutter">Obturador</string>
+    <string name="review_f_iso">ISO</string>
+    <string name="review_f_zoom">Zoom</string>
+    <string name="review_f_location">Localização</string>
+    <string name="review_f_with_location">Com localização</string>
+    <string name="review_f_without_location">Sem localização</string>
+    <string name="review_f_near_1">Perto daqui, 1 km</string>
+    <string name="review_f_near_10">Perto daqui, 10 km</string>
+    <string name="review_f_here_unknown">A sua posição não é conhecida agora, por isso Perto daqui não encontra nada.</string>
+    <string name="review_f_direction">Direção</string>
+    <string name="review_f_n">N</string>
+    <string name="review_f_ne">NE</string>
+    <string name="review_f_e">E</string>
+    <string name="review_f_se">SE</string>
+    <string name="review_f_s">S</string>
+    <string name="review_f_sw">SO</string>
+    <string name="review_f_w">O</string>
+    <string name="review_f_nw">NO</string>
+    <string name="review_f_up">Para cima</string>
+    <string name="review_f_level">Horizontal</string>
+    <string name="review_f_down">Para baixo</string>
+    <string name="review_f_aim_source">Fotografias com a direção do telescópio (calibrada): %1$d. Com a da câmara do telemóvel: %2$d.</string>
+    <string name="review_f_other">Outros</string>
+    <string name="review_f_edited">Editadas</string>
+    <string name="review_f_has_raw">Com RAW</string>
+    <string name="review_f_sort">Ordenar</string>
+    <string name="review_f_newest">Mais recentes primeiro</string>
+    <string name="review_f_oldest">Mais antigas primeiro</string>
+    <string name="review_f_none_yet">Ainda nenhuma fotografia aqui tem isto.</string>
+    <string name="review_f_with_count">%1$s (%2$d)</string>
+
+    <!-- Photo view -->
+    <string name="review_back">Voltar</string>
+    <string name="review_position_of">%1$d de %2$d</string>
+    <string name="review_zoom_100" formatted="false">100 %</string>
+    <string name="review_previous">Anterior</string>
+    <string name="review_next">Seguinte</string>
+    <string name="review_flag">Assinalar</string>
+    <string name="review_unflag">Desassinalar</string>
+    <string name="review_reject">Rejeitar</string>
+    <string name="review_keep">Manter</string>
+    <string name="review_info">Info.</string>
+    <string name="review_delete">Apagar</string>
+    <string name="review_edit">Editar</string>
+    <string name="review_compare_next">Comparar com a seguinte</string>
+    <string name="review_photo_not_available">Fotografia não disponível</string>
+    <string name="review_revert_question">Repor o original? Isto remove todas as edições feitas no justScope.</string>
+    <string name="review_revert">Repor o original</string>
+    <string name="review_flag_failed">Não foi possível assinalar a fotografia (ref %1$s).</string>
+    <string name="review_delete_failed">Não foi possível apagar as fotografias (ref %1$s).</string>
+    <string name="review_open_failed">Nenhuma app conseguiu abrir a fotografia (ref %1$s).</string>
+
+    <!-- Info -->
+    <string name="review_info_photo">Fotografia</string>
+    <string name="review_taken">Tirada</string>
+    <string name="review_size">Tamanho</string>
+    <string name="review_size_px">%1$d × %2$d px</string>
+    <string name="review_edited">Editada</string>
+    <string name="review_yes">Sim</string>
+    <string name="review_no">Não</string>
+    <string name="review_setup_record">Registo da montagem</string>
+    <string name="review_no_setup">Esta fotografia não tem registo da montagem.</string>
+    <string name="review_location">Localização</string>
+    <string name="review_position">Posição</string>
+    <string name="review_altitude">Altitude GPS</string>
+    <string name="review_altitude_m">%1$s m</string>
+    <string name="review_direction">Direção</string>
+    <string name="review_direction_true">%1$s° a partir do norte verdadeiro</string>
+    <string name="review_direction_magnetic">%1$s° a partir do norte magnético</string>
+    <string name="review_elevation">Elevação</string>
+    <string name="review_elevation_up">%1$s° para cima</string>
+    <string name="review_elevation_down">%1$s° para baixo</string>
+    <string name="review_show_map">Mostrar no mapa</string>
+    <string name="review_no_location">Esta fotografia não tem localização.</string>
+    <string name="review_map_offline">Sem mapa sem ligação à Internet.</string>
+    <string name="review_map_attribution">© Contribuidores do OpenStreetMap</string>
+    <string name="review_map_direction">Linha: para onde a câmara apontava</string>
+    <string name="review_info_failed">Não foi possível ler os dados da fotografia (ref %1$s).</string>
+
+    <!-- Edit -->
+    <string name="review_light_colour">Luz e cor</string>
+    <string name="review_exposure">Exposição</string>
+    <string name="review_temperature">Temperatura</string>
+    <string name="review_tint">Matiz</string>
+    <string name="review_haze">Neblina</string>
+    <string name="review_haze_off">Desl.</string>
+    <string name="review_haze_low">Baixa</string>
+    <string name="review_haze_high">Alta</string>
+    <string name="review_scope_corrections">Correções do telescópio</string>
+    <string name="review_vignette">Vinheta</string>
+    <string name="review_fringe">Franja de cor</string>
+    <string name="review_detail">Detalhe</string>
+    <string name="review_sharpening">Nitidez</string>
+    <string name="review_noise">Redução de ruído</string>
+    <string name="review_crop_straighten">Recortar e endireitar</string>
+    <string name="review_straighten">Endireitar</string>
+    <string name="review_crop_left">Esquerda</string>
+    <string name="review_crop_right">Direita</string>
+    <string name="review_crop_top">Cima</string>
+    <string name="review_crop_bottom">Baixo</string>
+    <string name="review_reset_all">Repor tudo</string>
+    <string name="review_saving">A guardar…</string>
+    <string name="review_save_failed">Falha ao guardar: %1$s (ref %2$s)</string>
+    <string name="review_revert_failed">Falha ao repor: %1$s (ref %2$s)</string>
+    <string name="review_edit_open_failed">Não foi possível abrir a fotografia para edição (ref %1$s).</string>
+    <string name="review_out_of_memory">Memória insuficiente para esta fotografia.</string>
+    <string name="review_write_refused">A galeria não permitiu alterar esta fotografia.</string>
+    <string name="review_changed_elsewhere">Esta fotografia foi alterada noutra app depois de ter sido editada aqui. A edição começa a partir da fotografia tal como está agora.</string>
+
+    <!-- Just-taken check -->
+    <string name="review_just_taken_missing">Uma fotografia acabada de tirar não está na galeria. Rever não a mostraria (ref %1$s).</string>
+</resources>

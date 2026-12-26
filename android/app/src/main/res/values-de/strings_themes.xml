@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-de/strings_themes.xml
+  Description: German strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native speaker (status in
+               android/app/src/test/resources/translation-status.txt). Follows Design/German-Glossary.md (informal
+               "du"). Same names and placeholders as values/strings_themes.xml (checked by StringsTest and
+               LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="appearance">Erscheinungsbild …</string>
+    <string name="appearance_title">Erscheinungsbild</string>
+    <string name="appearance_ready_made">Fertige Designs</string>
+    <string name="appearance_own">Eigene Designs (bis zu 5)</string>
+    <string name="appearance_none_own">Noch keine. Ein neues Design beginnt als Kopie des aktiven Designs.</string>
+    <string name="appearance_in_use">Aktiv</string>
+    <string name="appearance_hold_tip">Tipp: Halte ⋯ auf dem Kamerabildschirm gedrückt, um zwischen Nacht und deinem letzten Design zu wechseln.</string>
+    <string name="theme_standard">Standard</string>
+    <string name="theme_high_contrast">Hoher Kontrast</string>
+    <string name="theme_daylight">Tageslicht</string>
+    <string name="theme_night">Nacht</string>
+    <string name="theme_new">Neues Design</string>
+    <string name="theme_change">Ändern …</string>
+    <string name="theme_duplicate">Duplizieren</string>
+    <string name="theme_copy_name">%1$s (Kopie)</string>
+    <string name="theme_too_many">Du hast bereits 5 eigene Designs. Lösche eines, um ein weiteres zu erstellen.</string>
+    <string name="theme_delete_title">Design „%1$s“ löschen?</string>
+    <string name="theme_delete_in_use">Dieses Design ist aktiv. Wähle zuerst ein anderes Design.</string>
+    <string name="theme_edit_title">Design bearbeiten</string>
+    <string name="theme_name">Name</string>
+    <string name="theme_name_empty">Gib dem Design einen Namen.</string>
+    <string name="theme_text_size">Textgröße</string>
+    <string name="theme_colours">Farben</string>
+    <string name="theme_preview">Vorschau</string>
+    <string name="theme_preview_text">Normaler Text</string>
+    <string name="theme_preview_dim">Nebentext</string>
+    <string name="theme_preview_button">Foto aufnehmen</string>
+    <string name="theme_preview_on">Gesperrt</string>
+    <string name="theme_preview_menu">Menüeintrag</string>
+    <string name="theme_preview_warning">Telefon ist warm</string>
+    <string name="theme_preview_error">Speicher voll</string>
+    <string name="theme_readability">Lesbarkeit (jeweils mindestens 4,5:1)</string>
+    <string name="theme_refused">%1$s %2$s:1 – braucht 4,5</string>
+    <string name="theme_saved">Design „%1$s“ gesichert</string>
+    <string name="theme_role_background">Hintergrund</string>
+    <string name="theme_role_panel">Bereich</string>
+    <string name="theme_role_text">Text</string>
+    <string name="theme_role_dim">Gedämpfter Text</string>
+    <string name="theme_role_action">Aktion (was du antippst)</string>
+    <string name="theme_role_on">An (gesperrt, gewählt)</string>
+    <string name="theme_role_warning">Warnung</string>
+    <string name="theme_role_error">Fehler</string>
+    <string name="theme_pair_text_background">Text auf Hintergrund</string>
+    <string name="theme_pair_text_panel">Text auf Bereich</string>
+    <string name="theme_pair_action_panel">Aktion auf Bereich</string>
+    <string name="theme_pair_on_panel">An auf Bereich</string>
+    <string name="theme_pair_dim_panel">Gedämpfter Text auf Bereich</string>
+    <string name="theme_pair_dim_background">Gedämpfter Text auf Hintergrund</string>
+    <string name="theme_pair_action_background">Aktion auf Hintergrund</string>
+    <string name="theme_pair_warning_background">Warnung auf Hintergrund</string>
+    <string name="theme_pair_warning_panel">Warnung auf Bereich</string>
+    <string name="theme_pair_error_background">Fehler auf Hintergrund</string>
+    <string name="theme_pair_error_panel">Fehler auf Bereich</string>
+    <string name="colour_pick_title">Farbe: %1$s</string>
+    <string name="colour_hue">Farbton</string>
+    <string name="colour_saturation">Sättigung</string>
+    <string name="colour_brightness">Helligkeit</string>
+    <string name="colour_suggested">Vorgeschlagen</string>
+    <string name="colour_hex">Code (#RRGGBB)</string>
+    <string name="hold_night_off_theme">Nacht aus – zurück zu %1$s</string>
+    <string name="config_loaded_theme">Konfiguration „%1$s“ geladen – Design %2$s</string>
+</resources>

@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/strings.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/strings.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="permission_needed">O justScope precisa da câmara.\nToque para permitir o acesso à câmara.</string>
+
+    <string name="grid_on">Grelha ligada</string>
+    <string name="grid_off">Grelha desl.</string>
+
+    <string name="tab_zoom">Zoom</string>
+    <string name="tab_focus">Foco</string>
+    <string name="tab_exposure">Expos.</string>
+    <string name="tab_colour">Cor</string>
+    <string name="tab_shoot">Captura</string>
+
+    <string name="readout_iso">ISO %1$d</string>
+    <string name="readout_focus">Foco %1$s</string>
+    <string name="readout_zoom">Zoom %1$sx</string>
+
+    <string name="auto">Auto</string>
+    <string name="manual">Manual</string>
+    <string name="locked">Bloqueado</string>
+    <string name="off">Desl.</string>
+    <string name="seconds">%1$d s</string>
+
+    <string name="zoom">Zoom</string>
+    <string name="no_zoom">Esta câmara não tem zoom.</string>
+    <string name="distance">Distância</string>
+    <string name="focus_locked_note">Foco bloqueado por toque. Desbloqueie para voltar ao automático.</string>
+    <string name="focus_tap_note">Toque na imagem para focar nesse ponto e bloquear.</string>
+    <string name="iso">ISO</string>
+    <string name="shutter">Obturador</string>
+    <string name="ev">EV</string>
+    <string name="white_balance">Equilíbrio de brancos</string>
+    <string name="no_wb_lock">Esta câmara não consegue bloquear o equilíbrio de brancos.</string>
+    <string name="timer">Temporizador</string>
+    <string name="volume_note">Os botões de volume também tiram a fotografia.</string>
+    <string name="unlock">Desbloquear</string>
+    <string name="timer_off">Temporiz. desl.</string>
+    <string name="timer_seconds">Temporiz. %1$d s</string>
+    <string name="starting_camera">A iniciar a câmara…</string>
+
+    <string name="manual_focus_kept">Foco manual mantido</string>
+    <string name="never_steady">Nunca totalmente estável; fotografado na mesma</string>
+    <string name="never_steady_picture">Imagem nunca totalmente estável; fotografado na mesma</string>
+    <string name="waiting_steady">À espera de estabilizar…</string>
+    <string name="steady">Estável</string>
+    <string name="af_centre">AF centro</string>
+    <string name="all_auto">Tudo auto</string>
+    <string name="lock_ae">Bloquear AE</string>
+    <string name="unlock_ae">Desbloq. AE</string>
+    <string name="ev_zero">EV 0</string>
+    <string name="peaking">Peaking</string>
+    <string name="tap">Toque</string>
+    <string name="tap_focus_expo">Foco + expos.</string>
+    <string name="tap_focus">Foco</string>
+    <string name="tap_expo">Expos.</string>
+    <string name="menu_grid">Grelha</string>
+    <string name="menu_warnings">Avisos de exposição</string>
+    <string name="menu_night">Tema noturno (vermelho)</string>
+    <string name="menu_screen_off">Ecrã desligado (toque para mostrar)</string>
+    <string name="loupe">Lupa</string>
+    <string name="full_screen">Ecrã inteiro</string>
+    <string name="leave_full_screen">Sair do ecrã inteiro</string>
+    <string name="more">Mais</string>
+    <string name="blown">Queimado %1$s%%</string>
+    <string name="exposure_now">Agora %1$s · ISO %2$d</string>
+
+    <string name="send_diagnostics">Enviar diagnóstico</string>
+    <string name="warn_hot">Telemóvel quente – Vista melhorada desligada para arrefecer; as fotografias continuam melhoradas</string>
+    <string name="warn_too_hot">Telemóvel demasiado quente – a câmara pode parar. Vista melhorada desligada</string>
+    <string name="warn_battery">Bateria %1$d%%</string>
+    <string name="warn_storage_low">Pouco armazenamento (%1$s livres)</string>
+    <string name="warn_storage_full">Armazenamento quase cheio (%1$s livres)</string>
+    <string name="picture">Imagem</string>
+    <string name="wb_lock">Bloquear</string>
+    <string name="temp">Temp.</string>
+    <string name="tint">Matiz</string>
+    <string name="measured_k">Medido: %1$dK</string>
+    <string name="no_manual_wb">Esta câmara não consegue definir o equilíbrio de brancos manualmente.</string>
+    <string name="haze">Neblina</string>
+    <string name="haze_low">Baixa</string>
+    <string name="haze_high">Alta</string>
+    <string name="detail">Detalhe</string>
+    <string name="contrast">Contraste</string>
+    <string name="shadows">Sombras</string>
+    <string name="highlights">Realces</string>
+    <string name="enhanced">Melhorado</string>
+    <string name="original">Original</string>
+    <string name="more_card">Mais…</string>
+    <string name="done">OK</string>
+    <string name="adjust_note">Aplicado a todas as fotografias guardadas.</string>
+    <string name="last_photo">Última fotografia</string>
+    <string name="fit">Ajustar</string>
+    <string name="centre_100" formatted="false">Centro 100 %</string>
+    <string name="open_gallery">Abrir na Galeria</string>
+    <string name="share">Partilhar</string>
+    <string name="close">Fechar</string>
+    <string name="photo_not_loaded">Não foi possível carregar a fotografia.</string>
+
+    <string name="mode">Modo</string>
+    <string name="mode_single">Simples</string>
+    <string name="mode_burst">Rajada</string>
+    <string name="mode_stack">Pilha</string>
+    <string name="mode_video">Vídeo</string>
+    <string name="mode_lucky">Lucky</string>
+    <string name="target">Alvo</string>
+    <string name="lucky_moon">Lua</string>
+    <string name="lucky_planet">Planeta</string>
+    <string name="lucky_note_moon">O Lucky tira %1$d imagens da imagem ao vivo, alinha as %2$d mais nítidas e combina-as. Use 1/100 s ou mais rápido; centre a Lua.</string>
+    <string name="lucky_note_planet">O Lucky tira %1$d imagens da imagem ao vivo, alinha as %2$d mais nítidas e combina-as. Use 1/100 s ou mais rápido; centre o planeta.</string>
+    <string name="lucky_long_shutter">O Lucky funciona melhor a 1/100 s ou mais rápido (agora %1$s)</string>
+    <string name="lucky_nothing">Lucky: nada para empilhar – centre a Lua ou o planeta e verifique a exposição</string>
+    <string name="lucky_lining_up">A alinhar as %1$d mais nítidas de %2$d…</string>
+    <string name="lucky_saved">Lucky %1$s guardado: melhores %2$d de %3$d</string>
+    <string name="lucky_not_saved">Fotografia Lucky não guardada – %1$s</string>
+    <string name="frames">Imagens</string>
+    <string name="dark">Escuras</string>
+    <string name="dark_none_kept">Nenhuma guardada</string>
+    <string name="take_dark">Tirar imagens escuras (tape primeiro o telescópio)</string>
+    <string name="remove_dark">Remover imagens escuras</string>
+    <string name="dark_summary">%1$s ISO %2$d, %3$d imagens, %4$d píxeis quentes</string>
+    <string name="dark_progress">Imagem escura %1$d de %2$d</string>
+    <string name="dark_need_manual">As imagens escuras precisam de obturador e ISO manuais (Expos. → Manual), como para a pilha</string>
+    <string name="dark_busy">Imagens escuras: a câmara está ocupada</string>
+    <string name="dark_kept">Imagens escuras guardadas: %1$s</string>
+    <string name="dark_too_bright">Não guardada: demasiado clara para uma imagem escura (média %1$s, no máximo %2$s): tape o telescópio e tente de novo</string>
+    <string name="dark_failed">Imagens escuras falharam: %1$s</string>
+    <string name="dark_not_kept">Não foi possível guardar as imagens escuras: %1$s</string>
+    <string name="dark_removed">Imagens escuras removidas</string>
+    <string name="stack_note">A Pilha combina as 9 mais nítidas de 12 fotografias numa só, com muito menos grão. Só para motivos imóveis. Sem RAW.</string>
+    <string name="long_stack_note">Pilha longa: %1$d imagens combinadas à medida que chegam, alinhadas pelas estrelas (ou pela cena). O obturador para-a e guarda o que foi combinado. Escuras: %2$s.</string>
+    <string name="long_stack_note_no_dark">Pilha longa: %1$d imagens combinadas à medida que chegam, alinhadas pelas estrelas (ou pela cena). O obturador para-a e guarda o que foi combinado. Escuras: nenhuma guardada.</string>
+    <string name="stack_saved_of">Pilha de %1$d guardada</string>
+    <string name="stack_saved_stopped">Pilha de %1$d guardada – parada: %2$s</string>
+    <string name="stack_nothing">Pilha: nada combinado (%1$s)</string>
+    <string name="stack_not_saved">Fotografia da pilha não guardada – %1$s</string>
+    <string name="stop_shutter">parada com o obturador</string>
+    <string name="stop_hot">telemóvel demasiado quente</string>
+    <string name="stop_battery">bateria a %1$d%% (parar a %2$d%%)</string>
+    <string name="stop_stars_left">as estrelas saíram da vista (%1$d imagens seguidas sem correspondência)</string>
+    <string name="stop_scene_lost">não foi possível alinhar a cena (%1$d imagens seguidas)</string>
+    <string name="stop_all_taken">todas as imagens tiradas</string>
+    <string name="combining">A combinar…</string>
+    <string name="burst_saved">Rajada guardada</string>
+    <string name="stack_saved">Pilha guardada</string>
+    <string name="moved_during_shot">Moveu-se durante a fotografia – pode estar tremida</string>
+    <string name="taken">Tiradas</string>
+    <string name="keep">Manter</string>
+    <string name="keep_all">Manter todas</string>
+    <string name="raw_too">Também RAW (DNG)</string>
+    <string name="raw_unavailable">Esta câmara não oferece RAW.</string>
+    <string name="stabilize_video">Estabilizar vídeo</string>
+
+    <string name="video_saved">Vídeo guardado</string>
+    <string name="err_video">Vídeo não guardado – %1$s</string>
+    <string name="raw_saved">Fotografia + RAW guardadas</string>
+    <string name="raw_needs_1x">Fotografia guardada – sem RAW: o RAW precisa de zoom 1×</string>
+
+    <string name="repeat">Repetir</string>
+    <string name="every">A cada</string>
+    <string name="stop_after_photos">Após um número de fotografias</string>
+    <string name="stop_after_time">Após um período de tempo</string>
+    <string name="stop_at_battery">Parar com bateria a</string>
+    <string name="make_timelapse">Criar um vídeo timelapse</string>
+    <string name="photos_per_second">Fotografias por segundo</string>
+    <string name="repeat_status">Repetir %1$d de %2$d · próxima %3$s · %4$s</string>
+    <string name="repeat_status_open">Repetir %1$d · próxima %2$s · %3$s</string>
+    <string name="repeat_ended">Repetir terminado: %1$s</string>
+    <string name="repeat_reason_shots">todas as fotografias tiradas</string>
+    <string name="repeat_reason_time">o tempo acabou</string>
+    <string name="repeat_reason_battery">bateria fraca</string>
+    <string name="repeat_reason_user">parado</string>
+    <string name="repeat_reason_interrupted">câmara interrompida</string>
+    <string name="repeat_no_video">Repetir não está disponível no modo Vídeo</string>
+    <string name="timelapse_saved">Timelapse guardado</string>
+    <string name="scope_focus">Assistente de focagem do telescópio</string>
+    <string name="sound">Som</string>
+    <string name="haptic">Vibrar</string>
+    <string name="focus_waiting">À espera das leituras da câmara</string>
+    <string name="hint_starting">Rode o foco devagar</string>
+    <string name="hint_sharper">Mais nítido – continue a rodar</string>
+    <string name="hint_worse">A piorar – rode no outro sentido</string>
+    <string name="hint_past_best">Passou o melhor – volte atrás</string>
+    <string name="hint_at_best">No melhor – pare aqui</string>
+    <string name="focus_number">Nitidez %1$s</string>
+    <string name="focus_number_best">Nitidez %1$s · melhor %2$s</string>
+    <string name="focus_number_star">Nitidez %1$s · melhor %2$s · estrela %3$s px</string>
+    <string name="scope_focus_needs_idle">A focagem do telescópio precisa da câmara ligada e inativa</string>
+    <string name="finish_scope_focus">Termine a Focagem do telescópio antes de fotografar</string>
+    <string name="star_trails">Rastos de estrelas (clarear)</string>
+    <string name="star_trails_note">A série também é combinada numa só fotografia que guarda o momento mais brilhante de cada ponto, para que as estrelas desenhem rastos. Com um timelapse, o vídeo mostra os rastos a crescer.</string>
+    <string name="trails_not_saved">Rastos de estrelas não guardados – %1$s</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$d h</string>
+
+    <string name="trigger">Disparo</string>
+    <string name="trigger_low">Baixo</string>
+    <string name="trigger_med">Méd.</string>
+    <string name="trigger_high">Alto</string>
+    <string name="armed">Armado</string>
+    <string name="armed_badge">ARMADO</string>
+    <string name="paused_badge">PAUSA</string>
+    <string name="motion_detected">Movimento detetado</string>
+    <string name="repeat_stopped_trigger">Repetir parado: disparo por movimento armado</string>
+
+    <string name="profile_in_use">Perfil da câmara: %1$s</string>
+
+    <string name="setups">Definições</string>
+    <string name="quick_all">Todas as definições…</string>
+    <string name="quick_hint">Mostra as definições fixadas e recentes</string>
+    <string name="config_loaded">Configuração “%1$s” carregada</string>
+    <string name="config_loaded_night_on">Configuração “%1$s” carregada – modo noturno ligado (menu ⋯ para desligar)</string>
+    <string name="config_loaded_night_off">Configuração “%1$s” carregada – modo noturno desligado</string>
+    <string name="pin_full">Pode fixar até 5. Desafixe uma primeiro.</string>
+    <string name="pin_to_quick">Fixar %1$s na escolha rápida</string>
+    <string name="unpin_from_quick">Desafixar %1$s da escolha rápida</string>
+    <string name="configs_note">Toque numa configuração para a carregar. Alterar uma definição depois não altera a configuração. Fixe até 5 na escolha rápida do botão Definições; as usadas mais recentemente preenchem o resto.</string>
+    <string name="loupe_badge">Lupa 4×</string>
+    <string name="in_use">Em uso</string>
+    <string name="framings">Montagens</string>
+    <string name="configurations">Configurações</string>
+    <string name="framing_fields">Campos da montagem</string>
+    <string name="new_framing">Nova montagem…</string>
+    <string name="save_as_new">Guardar definições atuais como nova…</string>
+    <string name="save_here">Guardar definições atuais aqui…</string>
+    <string name="rename">Mudar o nome…</string>
+    <string name="delete">Apagar…</string>
+    <string name="edit">Editar…</string>
+    <string name="record_in_photos">Registar a montagem nas fotografias</string>
+    <string name="photos_section">Fotografias</string>
+    <string name="record_note">Cada fotografia recebe uma legenda curta com a montagem, a configuração e as definições. Acompanha a fotografia quando a partilha. A localização só é registada com o interruptor abaixo.</string>
+    <string name="location">Localização</string>
+    <string name="record_location">Registar localização e direção</string>
+    <string name="location_note">Cada fotografia e vídeo recebe o local onde foi tirado (posição GPS e altitude GPS), a direção da bússola para onde o telescópio aponta e o seu ângulo acima do horizonte. Pede acesso à localização uma vez. Qualquer pessoa com quem partilhar uma fotografia pode ver onde foi tirada. A temperatura exterior não é registada: não há nenhuma fonte meteorológica configurada.</string>
+    <string name="loc_waiting_permission">À espera da autorização de localização.</string>
+    <string name="loc_denied">Localização não permitida (ou Localização desligada): ative-a em Definições › Apps › justScope › Autorizações › Localização. A direção (magnética) e a elevação continuam a ser registadas.</string>
+    <string name="loc_approximate">Apenas localização aproximada: ative Usar localização exata em Definições › Apps › justScope › Autorizações › Localização.</string>
+    <string name="loc_waiting_fix">À espera de uma posição…</string>
+    <string name="loc_recording">A registar localização, direção e elevação.</string>
+    <string name="open_settings">Abrir definições</string>
+    <string name="no_location">Esta fotografia não tem localização.</string>
+    <string name="aim_not_calibrated">Pontaria do telescópio não calibrada: é registada a direção da câmara do telemóvel. Depois de montar o telemóvel (sobretudo numa ocular angular), calibre a pontaria.</string>
+    <string name="aim_calibrated">Pontaria do telescópio calibrada %1$s (%2$s); câmara do telemóvel para o telescópio %3$s°. Calibre de novo após cada montagem.</string>
+    <string name="aim_method_level">nível, só inclinação</string>
+    <string name="aim_method_landmark">ponto de referência a %1$s°</string>
+    <string name="calibrate_aim">Calibrar pontaria…</string>
+    <string name="clear_calibration">Limpar</string>
+    <string name="calibrate_title">Calibrar a pontaria do telescópio</string>
+    <string name="calibrate_steps">Aponte o telescópio para um ponto de referência distante e mantenha-o imóvel. Introduza o azimute do ponto de referência obtido num mapa (a partir do norte verdadeiro) e o seu ângulo acima do horizonte (0 para um ponto distante à sua altura). Deixe o azimute vazio para calibrar só a inclinação: nesse caso aponte o telescópio na horizontal.</string>
+    <string name="bearing_field">Azimute (°), vazio: só inclinação</string>
+    <string name="elevation_field">Ângulo acima do horizonte (°)</string>
+    <string name="calibrate">Calibrar</string>
+    <string name="aim_invalid">Introduza um azimute de 0–360° (ou deixe-o vazio) e um ângulo de −90 a 90°.</string>
+    <string name="aim_calibrate_failed">Não calibrado: ainda não há leitura de orientação. Mantenha a câmara ligada e tente de novo.</string>
+    <string name="aim_calibrate_moved">Não calibrado: o telescópio moveu-se. Mantenha-o imóvel no ponto de referência e tente de novo.</string>
+    <string name="changed">alterado: %1$s</string>
+    <string name="name">Nome</string>
+    <string name="cancel">Cancelar</string>
+    <string name="save">Guardar</string>
+    <string name="configuration">Configuração</string>
+    <string name="framing">Montagem</string>
+    <string name="field_scope">Telescópio</string>
+    <string name="field_eyepiece">Ocular</string>
+    <string name="field_magnification">Ampliação</string>
+    <string name="field_adapter">Adaptador</string>
+    <string name="field_notes">Notas</string>
+    <string name="no_framing">Sem montagem</string>
+    <string name="no_configuration">Sem configuração</string>
+    <string name="load">Carregar</string>
+    <string name="not_found">%1$s não encontrado</string>
+    <string name="config_not_found">A configuração desta montagem já não existe</string>
+    <string name="load_waits">O carregamento espera até terminar a fotografia, o vídeo ou a sequência Repetir</string>
+    <string name="save_here_confirm">Substituir “%1$s” pelas definições atuais?</string>
+    <string name="delete_confirm">Apagar “%1$s”?</string>
+    <string name="ready_made_action">Ação</string>
+    <string name="ready_made_moon">Lua</string>
+    <string name="ready_made_planets">Planetas</string>
+    <string name="ready_made_stars">Estrelas</string>
+    <string name="ready_made_night_scene">Cena noturna</string>
+    <string name="config_name_taken">Já existe uma configuração chamada “%1$s”</string>
+
+    <string name="slowest">Mais lento</string>
+    <string name="any">Qualquer</string>
+    <string name="fast_shutter">Obturador rápido</string>
+    <string name="about">Acerca do justScope</string>
+    <string name="manual_title">Manual</string>
+    <string name="about_text">O justScope é uma câmara para uma só tarefa: fotografias nítidas com um telemóvel encostado à ocular de um telescópio terrestre ou astronómico. Fica numa só lente e dá-lhe controlo manual total.</string>
+    <string name="version_line">Versão %1$s (%2$d)</string>
+    <string name="report_problem">Comunicar um problema ou pedir uma funcionalidade:</string>
+
+    <string name="high_speed_burst">Rajada rápida</string>
+    <string name="pre_capture">Pré-captura</string>
+
+    <string name="photo_saved">Fotografia guardada</string>
+    <string name="camera_paused_other_app">Câmara em pausa: outra app está a usar a câmara</string>
+    <string name="err_no_camera">Nenhuma câmara traseira utilizável</string>
+    <string name="err_camera_stopped">A câmara parou (erro %1$d)</string>
+    <string name="err_open">Não foi possível abrir a câmara</string>
+    <string name="err_start">Não foi possível iniciar a câmara</string>
+    <string name="err_focus">Não foi possível focar nesse ponto</string>
+    <string name="err_preview">A imagem ao vivo parou</string>
+    <string name="err_capture_reason">Fotografia não tirada (motivo da câmara %1$d)</string>
+    <string name="err_capture">Fotografia não tirada</string>
+    <string name="err_not_saved">Fotografia não guardada – %1$s</string>
+    <string name="err_suffix">%1$s (ref. %3$s)</string>
+    <string name="cause_storage_full">o armazenamento do telemóvel está cheio</string>
+    <string name="cause_permission">falta uma autorização</string>
+    <string name="cause_camera">a câmara parou</string>
+    <string name="cause_write">não foi possível escrever o ficheiro</string>
+    <string name="cause_memory">memória insuficiente</string>
+    <string name="cause_unexpected">erro inesperado</string>
+    <string name="language">Idioma</string>
+    <string name="log_technical_note">Este é o registo técnico da app, o que Enviar diagnóstico envia. Está escrito em inglês técnico para os programadores; não contém fotografias, localização nem nomes que tenha escrito.</string>
+    <string name="diag_mail_subject">Diagnóstico do justScope (Android)</string>
+    <string name="diag_mail_ask">Escreva o que estava a fazer, mais ou menos quando, e o número de ref. se um erro o mostrou.</string>
+    <string name="diag_mail_phone">Telemóvel: %1$s, Android %2$s (SDK %3$d)</string>
+    <string name="diag_mail_session">Sessão: %1$s</string>
+    <string name="language_phone">Idioma do telemóvel</string>
+    <string name="caption_framing">Montagem</string>
+    <string name="caption_config">Configuração</string>
+    <string name="caption_changed">alterado</string>
+    <string name="caption_zoom">zoom</string>
+
+    <plurals name="stack_combining_n">
+        <item quantity="one">A combinar %1$d imagem…</item>
+        <item quantity="other">A combinar %1$d imagens…</item>
+    </plurals>
+    <plurals name="timelapse_making">
+        <item quantity="one">A criar timelapse a partir de %1$d fotografia…</item>
+        <item quantity="other">A criar timelapse a partir de %1$d fotografias…</item>
+    </plurals>
+    <plurals name="trails_saved">
+        <item quantity="one">Rastos de estrelas guardados a partir de %1$d fotografia</item>
+        <item quantity="other">Rastos de estrelas guardados a partir de %1$d fotografias</item>
+    </plurals>
+    <plurals name="pre_saved">
+        <item quantity="one">%1$d fotografia de antes do toque guardada</item>
+        <item quantity="other">%1$d fotografias de antes do toque guardadas</item>
+    </plurals>
+</resources>

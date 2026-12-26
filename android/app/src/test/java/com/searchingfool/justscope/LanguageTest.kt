@@ -8,6 +8,10 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-language)
 // Created: 2026-12-25
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): Czech parity checks
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+//               German (values-de, T.de) and Portuguese (Portugal: values-pt-rPT, T.pt) parity: complete, not English,
+//               same placeholders and one/other plural forms. They are machine drafts: the review state is recorded in
+//               src/test/resources/translation-status.txt and a draft is printed as a warning, not a failure.
 
 package com.searchingfool.justscope
 
@@ -61,9 +65,25 @@ class LanguageTest {
 
     @Test fun languageCodes() {
         assertEquals("cs", AppLanguage.of("cs"))
-        assertEquals("en", AppLanguage.of("de"))
+        assertEquals("cs", AppLanguage.of("cs-CZ"))
+        assertEquals("de", AppLanguage.of("de"))
+        assertEquals("de", AppLanguage.of("de-AT"))
+        assertEquals("pt", AppLanguage.of("pt-PT"))
+        assertEquals("en", AppLanguage.of("pt-BR"))   // Brazilian Portuguese is not translated (plan of record)
+        assertEquals("en", AppLanguage.of("pt"))
+        assertEquals("en", AppLanguage.of("fr"))
         assertEquals("en", AppLanguage.of(null))
+        assertEquals("pt-PT", AppLanguage.tagOf("pt"))
+        assertEquals(listOf("en", "cs", "de", "pt-PT"), AppLanguage.SUPPORTED)
+        // Every language the app offers has its resources, and Android's per-app language list names it.
+        val config = File(res, "xml/locales_config.xml").readText()
+        AppLanguage.SUPPORTED.forEach { tag ->
+            assertTrue("locales_config.xml lacks $tag", config.contains("android:name=\"$tag\""))
+            if (tag != "en") assertTrue("no ${folder(tag)}", File(res, folder(tag)).isDirectory)
+        }
     }
+
+    private fun folder(tag: String) = "values-" + tag.replace("-", "-r")
 
     // ---- Czech parity (operator 2026-12-25: "make sure our testing keeps it current and without drifting") ----
     // Each check below fails with the list of offenders. Deliberate exceptions go in
@@ -142,7 +162,10 @@ class LanguageTest {
         val page = File("src/main/assets/remote/index.html").readText()
         val start = page.indexOf("const T = {")
         val blocks = mutableListOf<String>()
-        blocks += objectAt(page, page.indexOf("$lang: {", start) + lang.length + 2)
+        // The language's own block at the top level of T ("\n  de: {"), not a key ending in it ("mode: {").
+        val at = page.indexOf("\n  $lang: {", start)
+        assertTrue("T.$lang not found in the remote page", at > 0)
+        blocks += objectAt(page, at + lang.length + 5)
         Regex("""Object\.assign\(T\.$lang, \{""").findAll(page).forEach { blocks += objectAt(page, it.range.last) }
         val out = linkedMapOf<String, String>()
         blocks.forEach { collectKeys(it, "", out) }
@@ -235,5 +258,98 @@ class LanguageTest {
             "manual\t$id" !in allowlist && text.length > 40 && (c == text || !Regex("[áčďéěíňóřšťúůýž]").containsMatchIn(c))
         }.keys.toList()
         assertEquals("manual sections whose Czech is still English", emptyList<String>(), english)
+    }
+    // ---- German and Portuguese (Portugal): machine drafts (plan of record: draft plus a native check per language) ----
+    // Completeness, placeholders, plural forms and "not left in English" fail; "not yet reviewed" is only printed.
+    // Exceptions: src/test/resources/german-allowlist.txt, portuguese-allowlist.txt (surface<TAB>name<TAB>reason).
+
+    private class Draft(val tag: String, val folder: String, val page: String, val allowFile: String, val kept: Set<String>)
+
+    private val drafts = listOf(
+        Draft("de", "values-de", "de", "german-allowlist.txt", setOf("status", "info", "start", "stopp", "panel", "video",
+            "fokus", "name", "film", "foto", "fotos", "text", "modus", "filter", "pause", "standard", "minus", "plus",
+            "setup", "build", "timer", "jupiter", "mars", "saturn", "venus", "mf", "rec", "km", "original", "export",
+            "live", "details", "format", "sensor", "display", "app", "apps", "intervall", "kamera", "position", "region",
+            "radius", "test", "online", "offline", "adapter", "planet", "version", "revision", "vignette", "normal",
+            "browser", "windows", "macos", "ref", "nw", "sw", "no", "so")),
+        Draft("pt-PT", "values-pt-rPT", "pt", "portuguese-allowlist.txt", setOf("status", "info", "normal", "manual", "local",
+            "total", "flash", "live", "online", "offline", "app", "apps", "radar", "original", "timelapse", "mf", "rec",
+            "km", "browser", "windows", "macos", "ref", "ne", "se", "no", "so", "lunar", "zero")),
+    )
+
+    private fun draftAllowlist(d: Draft): Set<String> {
+        val f = File("src/test/resources/${d.allowFile}")
+        if (!f.isFile) return emptySet()
+        return f.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { line ->
+            val parts = line.split("\t")
+            assertTrue("${d.allowFile}: '$line' needs surface<TAB>name<TAB>reason", parts.size == 3 && parts[2].isNotBlank())
+            "${parts[0]}\t${parts[1]}"
+        }.toSet()
+    }
+
+    private fun ownWords(s: String, kept: Set<String>) = Regex("""[A-Za-zÀ-ž]{2,}""")
+        .findAll(s.replace(Regex("""%(\d+\$)?[sdf]|<[^>]+>|&\w+;|\$\{[^}]*}"""), " "))
+        .any { it.value.lowercase() !in sameWords && it.value.lowercase() !in kept }
+
+    @Test fun draftLanguagesCoverEveryText() {
+        val en = names("values") - "app_name"
+        drafts.forEach { d ->
+            val x = names(d.folder)
+            assertEquals("missing in ${d.tag}", emptySet<String>(), en - x)
+            assertEquals("only in ${d.tag}", emptySet<String>(), x - en)
+        }
+    }
+
+    @Test fun draftLanguagesAreTranslatedWithEnglishPlaceholdersAndPlurals() {
+        val en = texts("values").filterKeys { it != "app_name" }
+        drafts.forEach { d ->
+            val allow = draftAllowlist(d)
+            val x = texts(d.folder)
+            val same = en.filter { (k, v) -> x[k] == v && ownWords(v, d.kept) && "android\t${k.substringBefore('#')}" !in allow }
+                .map { (k, v) -> "$k = \"$v\"" }
+            assertEquals("${d.tag} still the same as English (translate, or allowlist with a reason)", emptyList<String>(), same)
+            val bad = x.mapNotNull { (k, v) ->
+                val twin = en[k] ?: en[k.substringBefore('#') + "#other"] ?: return@mapNotNull null
+                val want = placeholders(twin); val got = placeholders(v)
+                if (got == want || (k.endsWith("#one") && got.all { (p, t) -> want[p] == t })) null else "$k: ${d.tag} $got, English $want"
+            }
+            assertEquals("placeholders differ between ${d.tag} and English", emptyList<String>(), bad)
+            val plurals = en.keys.filter { '#' in it }.map { it.substringBefore('#') }.toSet()
+            val missing = plurals.flatMap { n -> listOf("one", "other").filter { "$n#$it" !in x }.map { "$n#$it" } }
+            assertEquals("quantity strings without ${d.tag} one/other forms", emptyList<String>(), missing)
+        }
+    }
+
+    @Test fun remotePageDraftLanguagesMatchEnglish() {
+        val en = remoteTexts("en")
+        drafts.forEach { d ->
+            val allow = draftAllowlist(d)
+            val x = remoteTexts(d.page)
+            assertEquals("remote page keys missing in T.${d.page}", emptySet<String>(), en.keys - x.keys)
+            assertEquals("remote page keys only in T.${d.page}", emptySet<String>(), x.keys - en.keys)
+            val same = en.filter { (k, v) -> v.isNotEmpty() && x[k] == v && ownWords(v, d.kept) && "remote\t$k" !in allow }
+                .map { (k, v) -> "$k = \"$v\"" }
+            assertEquals("remote page ${d.tag} still the same as English", emptyList<String>(), same)
+            val spec = Regex("""\$\{[^}]*}|%\w""")
+            val bad = en.filter { (k, v) -> v.isNotEmpty() && x[k]?.isNotEmpty() == true &&
+                spec.findAll(v).map { it.value }.toSet() != spec.findAll(x[k]!!).map { it.value }.toSet() }.keys.toList()
+            assertEquals("remote page ${d.tag} placeholders differ", emptyList<String>(), bad)
+        }
+    }
+
+    /** The review record: one line per language and surface, "draft" or "reviewed". Drafts are printed as warnings. */
+    @Test fun translationStatusIsRecorded() {
+        val lines = File("src/test/resources/translation-status.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val rows = lines.map { line ->
+            val p = line.split("\t")
+            assertTrue("translation-status.txt: '$line' needs language<TAB>surface<TAB>draft|reviewed<TAB>date<TAB>note",
+                p.size == 5 && p[2] in setOf("draft", "reviewed") && Regex("""\d{4}-\d{2}-\d{2}""").matches(p[3]))
+            Triple(p[0], p[1], p[2])
+        }
+        val surfaces = listOf("android", "remote")
+        drafts.forEach { d ->
+            surfaces.forEach { s -> assertTrue("translation-status.txt has no ${d.tag} $s line", rows.any { it.first == d.tag && it.second == s }) }
+        }
+        rows.filter { it.third == "draft" }.forEach { System.err.println("WARNING: ${it.first} ${it.second}: machine draft, needs native review") }
     }
 }

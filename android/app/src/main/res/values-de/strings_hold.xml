@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-de/strings_hold.xml
+  Description: German strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native speaker (status in
+               android/app/src/test/resources/translation-status.txt). Follows Design/German-Glossary.md (informal
+               "du"). Same names and placeholders as values/strings_hold.xml (checked by StringsTest and LanguageTest).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <!-- One-time hints, once per hold. -->
+    <string name="hold_hint_picture">Tipp: Halte das Bild gedrückt, um Fokus und Belichtung dort zu sperren</string>
+    <string name="hold_hint_thumbnail">Tipp: Halte das letzte Foto gedrückt, um es zu löschen, zu markieren, zu verwerfen oder zu teilen</string>
+    <string name="hold_hint_tab">Tipp: Halte einen Tab gedrückt, um ihn auf automatisch zurückzusetzen</string>
+    <string name="hold_hint_slider">Tipp: Halte einen Regler gedrückt, um ihn auf den Standardwert zurückzusetzen</string>
+    <string name="hold_hint_zoom1">Tipp: Halte 1× gedrückt, um das Bild an das Okular anzupassen</string>
+    <string name="hold_hint_settings">Tipp: Halte Einstellungen gedrückt, um die ganze Liste zu öffnen</string>
+    <string name="hold_hint_quick">Tipp: Halte einen Eintrag gedrückt, um ihn anzuheften oder zu lösen</string>
+    <string name="hold_hint_more">Tipp: Halte ⋯ gedrückt, um den Nachtmodus ein- oder auszuschalten</string>
+    <string name="hold_hint_review">Tipp: Halte das Foto gedrückt, um zu sehen, wie es aufgenommen wurde</string>
+
+    <!-- TalkBack names of the holds (custom actions). -->
+    <string name="hold_action_lock">Fokus und Belichtung hier sperren</string>
+    <string name="hold_action_menu">Fotoaktionen</string>
+    <string name="hold_action_reset_tab">%1$s auf automatisch setzen</string>
+    <string name="hold_action_default">%1$s auf Standard zurück</string>
+    <string name="hold_action_all_settings">Alle Einstellungen</string>
+    <string name="hold_action_pin">Anheften</string>
+    <string name="hold_action_unpin">Lösen</string>
+    <string name="hold_action_night">Nachtmodus an oder aus</string>
+    <string name="hold_action_details">Zeigen, wie es aufgenommen wurde</string>
+
+    <!-- Hold on the live picture. -->
+    <string name="hold_lock_label_both">AE/AF-SPERRE</string>
+    <string name="hold_lock_label_af">AF-SPERRE</string>
+    <string name="hold_lock_label_ae">AE-SPERRE</string>
+    <string name="hold_locked_both">Fokus und Belichtung dort gesperrt. Tippe auf das Bild, um sie zu entsperren.</string>
+    <string name="hold_locked_ae_only">Belichtung dort gesperrt; Fokus bleibt manuell.</string>
+    <string name="hold_locked_af_only">Fokus dort gesperrt; Belichtung bleibt manuell.</string>
+    <string name="hold_locked_af_no_ae">Fokus dort gesperrt; diese Kamera kann die Belichtung nicht sperren.</string>
+    <string name="hold_lock_nothing">Fokus und Belichtung sind beide manuell: nichts zu sperren.</string>
+
+    <!-- Hold on a tab or a slider. -->
+    <string name="hold_reset_focus">Fokus auf automatisch gesetzt</string>
+    <string name="hold_reset_exposure">Belichtung auf automatisch gesetzt</string>
+    <string name="hold_reset_colour">Farbe auf automatisch gesetzt</string>
+    <string name="hold_ev_zero">EV zurück auf 0</string>
+    <string name="hold_exposure_auto">Belichtung zurück auf automatisch</string>
+    <string name="hold_focus_auto">Fokus zurück auf automatisch</string>
+    <string name="hold_wb_auto">Weißabgleich zurück auf automatisch</string>
+    <string name="hold_adjust_back">%1$s zurück auf %2$s</string>
+
+    <!-- Hold on ⋯ and on the quick choice. -->
+    <string name="hold_night_on">Nachtmodus an (roter Bildschirm). Halte ⋯ erneut gedrückt, um ihn auszuschalten.</string>
+    <string name="hold_night_off">Nachtmodus aus</string>
+    <string name="hold_pinned">Angeheftet</string>
+    <string name="hold_unpinned">Gelöst</string>
+
+    <!-- Hold on the last photo. -->
+    <string name="hold_photo_gone">Das Foto ist nicht mehr in der Galerie.</string>
+    <string name="hold_flagged">Markiert</string>
+    <string name="hold_unflagged">Markierung entfernt</string>
+    <string name="hold_rejected">Als verworfen markiert</string>
+    <string name="hold_unrejected">Behalten</string>
+    <string name="hold_trash">In den Papierkorb</string>
+    <string name="hold_trash_confirm">%1$s in den Papierkorb verschieben? Die Galerie behält es 30 Tage im Papierkorb, sodass es wiederhergestellt werden kann.</string>
+    <string name="hold_trashed">In den Papierkorb verschoben</string>
+    <string name="hold_delete_not_ours">Hier können nur justScope-Fotos gelöscht werden.</string>
+    <string name="hold_share_failed">Das Foto konnte nicht geteilt werden (Ref. %1$s).</string>
+
+    <!-- Hold on a photo in Review. -->
+    <string name="hold_details_title">Wie es aufgenommen wurde</string>
+    <string name="hold_details_when">Aufgenommen</string>
+    <string name="hold_details_location">Standort festgehalten</string>
+</resources>

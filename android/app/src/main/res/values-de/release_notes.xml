@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-de/release_notes.xml
+  Description: German release history for About → Versionshinweise: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/German-Glossary.md (informal "du"). Same versions and number of notes per version as
+               values/release_notes.xml (checked by ReleaseNotesTest); the version lists themselves are not translated.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string-array name="release_0_3_0">
+        <item>Fotos und Videos erhalten unterscheidbare Namen, etwa justScope_2026-12-25_0922_Single_001. Ein Sitzungsname hält einen Ausflug zusammen: Er steht in jedem Namen, jeder Beschriftung und hat ein eigenes Album. Das justScope-Album in Prüfen zeigt alle Alben.</item>
+        <item>„Diagnose senden“ fragt zuerst, was passiert ist (optional), und sendet deine Notiz mit dem Protokoll.</item>
+        <item>„Über justScope“ zeigt diese Versionsgeschichte und die genaue Build-Revision.</item>
+        <item>Energiesparmodus im Einsatz (⋯-Menü): Original-Livebild ohne helle Ansicht. Bei verbundener Computer-Fernbedienung wird zusätzlich der Bildschirm des Telefons abgedunkelt und ein langsameres Livebild gesendet. Er kann sich bei einem Akkustand von selbst einschalten, solange das Telefon nicht am Strom hängt. Fotos und Videos behalten ihre Einstellungen.</item>
+        <item>„An Okular anpassen“ zoomt auf das runde Bild des Okulars; Messung und Belichtungswarnungen verwenden nur das Bild innerhalb des Rings.</item>
+        <item>Eine Sprachwahl für alles (⋯ → Sprache): die App, die Computerseite und das Handbuch.</item>
+        <item>Die Verzögerung vom Drücken des Auslösers bis zum Foto wird bei jedem Foto gemessen, und Einzeln nutzt die verzögerungsfreie Auslösung der Kamera, wo es sie gibt.</item>
+        <item>Halte ein Bedienelement gedrückt für eine Abkürzung, am Telefon und von beiden Fernbedienungen.</item>
+        <item>Prüfen: Halte ein Foto gedrückt, um mehrere auszuwählen; der Filter ist im ⋯-Menü.</item>
+        <item>Die Computerseite kann justScope-Fotos auf dem Telefon durchsehen und auf den Computer kopieren.</item>
+        <item>Designs (⋯ → Erscheinungsbild …): vier fertige Designs und bis zu fünf eigene, jeweils auf Lesbarkeit geprüft.</item>
+        <item>Die Enter- oder Mitteltaste eines Bluetooth-Auslösers nimmt das Foto jetzt beim ersten Drücken auf.</item>
+        <item>Nach einem Neustart zeigt die Miniatur des letzten Fotos dein neuestes justScope-Foto, sodass Prüfen sofort öffnet.</item>
+        <item>Das Bedienfeld wächst mit jedem Tab, sodass auf kleinen Bildschirmen keine Zeile abgeschnitten wird.</item>
+    </string-array>
+    <string-array name="release_0_2_1">
+        <item>Die Computer-Fernbedienung funktioniert ohne WLAN: über den Hotspot des Telefons, ein USB-Kabel oder Bluetooth-Tethering.</item>
+        <item>Die Computerseite verlinkt auf das Handbuch.</item>
+    </string-array>
+    <string-array name="release_0_2_0">
+        <item>Erster Testbuild mit Steuerung vom Computer: Ein Browser im selben Netzwerk sieht das Livebild und bedient die Kamera.</item>
+        <item>Prüfen: Fotos von der Miniatur des letzten Fotos aus durchsehen, markieren, vergleichen und bearbeiten.</item>
+        <item>Nachthimmel: Lucky-Modus für Mond und Planeten, lange Stapel, Dunkelbilder und Strichspuren.</item>
+        <item>Bildanpassungen im Video, helle Ansicht, Zoomtasten, Kantenschutz und die Fokushilfe für das Spektiv.</item>
+    </string-array>
+    <string-array name="release_0_1_0">
+        <item>Erster Android-Build von justScope: manueller Fokus, Belichtung und Weißabgleich mit einem Objektiv, mit Einzeln, Serie, Stapel und Video.</item>
+        <item>RAW, Wiederholen mit Zeitraffer, der Bewegungsauslöser, gesicherte Aufbauten und Konfigurationen, Standort in Fotos, Englisch und Tschechisch.</item>
+    </string-array>
+</resources>

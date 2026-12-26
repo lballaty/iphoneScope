@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-pt-rPT/release_notes.xml
+  Description: Portuguese (Portugal) strings for justScope Android: MACHINE DRAFT, not yet reviewed by a native
+               speaker (status in android/app/src/test/resources/translation-status.txt). Follows
+               Design/Portuguese-Glossary.md (European Portuguese, formal third person). Same names and placeholders
+               as values/release_notes.xml (checked by StringsTest and LanguageTest). Release history for
+               About → Notas da versão: same versions and same number of notes per version as the English; the
+               version lists themselves are not translated.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+  Created: 2026-12-26
+-->
+<resources>
+    <string-array name="release_0_3_0">
+        <item>As fotografias e os vídeos recebem nomes que os distinguem, como justScope_2026-12-25_0922_Single_001. Um nome de sessão mantém uma saída junta: entra em cada nome, em cada legenda e num álbum próprio. O álbum justScope em Rever mostra todos os álbuns.</item>
+        <item>Enviar diagnóstico pergunta primeiro o que aconteceu (opcional) e envia a sua nota com o registo.</item>
+        <item>Acerca mostra este histórico de versões e a revisão exata da compilação.</item>
+        <item>Poupança de energia no terreno (menu ⋯): imagem ao vivo Original sem Vista clara. Com o comando no computador ligado, também escurece o ecrã do telemóvel e envia uma imagem ao vivo mais lenta. Pode ligar-se sozinha a um nível de bateria enquanto o telemóvel não está a carregar. As fotografias e os vídeos mantêm as suas definições.</item>
+        <item>Ajustar à ocular amplia até à imagem redonda da ocular; a medição e os avisos de exposição usam só a imagem dentro do anel.</item>
+        <item>Uma só escolha de idioma para tudo (⋯ → Idioma): a app, a página no computador e o manual.</item>
+        <item>O atraso entre premir o disparador e a fotografia é medido em cada fotografia, e Simples usa o atraso zero do obturador da câmara quando o tem.</item>
+        <item>Mantenha premido um controlo para um atalho, no telemóvel e a partir dos dois comandos.</item>
+        <item>Rever: mantenha premida uma fotografia para selecionar várias; o filtro está no menu ⋯.</item>
+        <item>A página no computador pode percorrer as fotografias do justScope no telemóvel e copiá-las para o computador.</item>
+        <item>Temas (⋯ → Aspeto…): quatro temas prontos e até cinco seus, cada um verificado para continuar legível.</item>
+        <item>O botão Enter ou central de um disparador remoto Bluetooth tira agora a fotografia logo ao primeiro toque.</item>
+        <item>Após um reinício, a miniatura da última fotografia mostra a sua fotografia mais recente do justScope, para que Rever abra de imediato.</item>
+        <item>O painel de controlo cresce para caber cada separador, por isso nenhuma linha fica cortada em ecrãs pequenos.</item>
+    </string-array>
+    <string-array name="release_0_2_1">
+        <item>O comando no computador funciona sem Wi-Fi: através do hotspot do telemóvel, de um cabo USB ou de tethering Bluetooth.</item>
+        <item>A página no computador tem uma ligação para o manual.</item>
+    </string-array>
+    <string-array name="release_0_2_0">
+        <item>Primeira compilação de teste com controlo a partir de um computador: um navegador na mesma rede vê a imagem ao vivo e comanda a câmara.</item>
+        <item>Rever: percorrer, assinalar, comparar e editar fotografias a partir da miniatura da última fotografia.</item>
+        <item>Céu noturno: modo Lucky para a Lua e os planetas, pilhas longas, imagens escuras e rastos de estrelas.</item>
+        <item>Ajustes de imagem no vídeo, Vista clara, botões de zoom, proteção das margens e o assistente de focagem do telescópio.</item>
+    </string-array>
+    <string-array name="release_0_1_0">
+        <item>Primeira compilação Android do justScope: foco, exposição e equilíbrio de brancos manuais numa só lente, com Simples, Rajada, Pilha e Vídeo.</item>
+        <item>RAW, Repetir com timelapse, o disparo por movimento, montagens e configurações guardadas, localização nas fotografias, inglês e checo.</item>
+    </string-array>
+</resources>
