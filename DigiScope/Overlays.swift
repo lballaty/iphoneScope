@@ -603,12 +603,14 @@ struct ScreenOffOverlay: View {
         }
         let saved = defaults.double(forKey: Self.brightnessKey)
         savedBrightness = CGFloat(saved)
+        Self.darkShown = true
         screen.brightness = 0
         CaptureDiagnostics.mark(String(format: "screen dark: brightness -> 0 (user's %.2f kept)", saved))
     }
 
     private func restore() {
         savedBrightness = nil
+        Self.darkShown = false
         Self.restoreBrightness(reason: "screen on")
     }
 
@@ -618,12 +620,44 @@ struct ScreenOffOverlay: View {
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: brightnessKey) != nil, let screen = currentScreen else { return }
         let saved = defaults.double(forKey: brightnessKey)
+        // Field power saver still on: back to its dimmed level, and the person's own brightness stays stored.
+        if powerSaverDim {
+            let dimmed = PowerSaverPolicy.dimmedBrightness(user: CGFloat(saved))
+            screen.brightness = dimmed
+            CaptureDiagnostics.mark(String(format: "screen brightness %.2f, dimmed by the power saver (user's %.2f kept) (%@)", dimmed, saved, reason))
+            return
+        }
         screen.brightness = CGFloat(saved)
         defaults.removeObject(forKey: brightnessKey)
         CaptureDiagnostics.mark(String(format: "screen dark: brightness back to %.2f (%@)", saved, reason))
     }
 
     private var currentScreen: UIScreen? { Self.currentScreen }
+
+    /// The dark screen is showing (brightness 0).
+    private static var darkShown = false
+    /// Field power saver dims the screen (PowerSaverPolicy.dimmedBrightness), sharing the stored brightness above.
+    private(set) static var powerSaverDim = false
+
+    /// Field power saver on or off, or the app leaving (`active` false) or coming back: dims the screen to the power
+    /// saver's level, or puts the person's brightness back. iOS keeps an app's brightness after it closes, so the
+    /// brightness is put back whenever the app leaves and dimmed again when it returns.
+    static func setPowerSaverDim(_ on: Bool, active: Bool = true, reason: String) {
+        let want = on && active
+        guard want != powerSaverDim else { return }
+        powerSaverDim = want
+        guard let screen = currentScreen else { return }
+        if want {
+            let defaults = UserDefaults.standard
+            if defaults.object(forKey: brightnessKey) == nil {
+                defaults.set(Double(screen.brightness), forKey: brightnessKey)
+            }
+            guard !darkShown else { return }
+            restoreBrightness(reason: reason)
+        } else if !darkShown {
+            restoreBrightness(reason: reason)
+        }
+    }
 
     private static var currentScreen: UIScreen? {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
