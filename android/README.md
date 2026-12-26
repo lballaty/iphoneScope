@@ -4,8 +4,8 @@
 **Description:** What the Android (Google Pixel) version of justScope does, how to build and test it, how a tester installs it, and what is still to come.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 **Created:** 2026-12-24
-**Last Updated:** 2026-12-25
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb, android-integration)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, playaab): Google Play build and version numbers
 
 justScope for Android is the camera app for digiscoping, built natively for Android (Kotlin, Camera2, Jetpack Compose). It is a separate app from the iPhone version with the same behaviour and the same words. It is written first for the **Google Pixel 8 Pro** (Android 17) and works on Android 11 or later. English and Czech: it follows the phone's language, and Android 13+ also offers **Settings → Apps → justScope → Language**.
 
@@ -54,6 +54,8 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ```
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`. It is signed with the debug key: fine for testers installing it directly, not for the Play Store.
+
+**Google Play build:** `./gradlew bundleRelease` makes `app/build/outputs/bundle/release/app-release.aab`, signed with the same permanent key as the GitHub APKs (`~/.android/justscope-signing.properties`; without it the bundle is unsigned). Version numbers: `versionCode` = major × 10000 + minor × 100 + patch (1.0.0 → 10000), one number line for Play and GitHub, so every later build from either place is newer than the GitHub 0.3.0 APK (4). For the GitHub testers to move to Play without uninstalling, Play App Signing must use this same key as the app signing key (Play Console: change app signing key, export and upload from Java keystore with Google's PEPK tool) rather than a Google-generated one. Play requires target API 36 for new apps from 31 Aug 2026; `targetSdk` is 36.
 
 ## Testing
 
