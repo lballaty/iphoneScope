@@ -89,6 +89,8 @@ data class CameraCaps(
     val zsl: Boolean = false,
     /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
     val timestampSource: Int? = null,
+    /** The auto-exposure frame-rate ranges the camera offers (Field power saver's 15 fps cap, PowerSaverPolicy.kt). */
+    val fpsRanges: List<Pair<Int, Int>> = emptyList(),
 )
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
@@ -545,6 +547,7 @@ class CameraController(private val context: Context) {
         val focalPx = if (focalMm > 0f && sensorMm != null && sensorMm.width > 0f) focalMm / sensorMm.width * jpeg.width
             else jpeg.width * 0.8f
         return CameraCaps(
+            fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.map { it.lower to it.upper } ?: emptyList(),
             analysisSize = analysis,
             focalPx = focalPx,
             raw = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) &&
@@ -1377,6 +1380,8 @@ class CameraController(private val context: Context) {
                 kelvin = gains?.let { if (it.red > 0f && it.blue > 0f) WhiteBalance.kelvinFromGains(it.red, it.blue) else null },
             )
             if (r != _state.value.readout) _state.update { it.copy(readout = r) }
+            // Field power saver: a shot or a live-frame mode started or ended, so the frame-rate cap changes (5 checks a second).
+            if (saverCapNow() != saverCapApplied) handler?.post { updateRepeating() }
             // After a reopen, once the lens has had time to move: did the kept focus lock come back?
             val wanted = pauseLockedFocus
             if (pauseLockCheckDue && wanted != null && _state.value.ready && now - readyAtMs >= PauseFocusLock.CHECK_AFTER_MS) {
@@ -1416,12 +1421,64 @@ class CameraController(private val context: Context) {
                 b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
                     if (stab) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
             }
+            applySaverFrameRate(b)
             s.setRepeatingRequest(b.build(), readoutCallback, handler)
         } catch (e: CameraAccessException) {
             fail("PREVIEW_FAILED", str(R.string.err_preview), e, fatal = false)
         } catch (e: IllegalStateException) {
             DiagnosticsLog.warn("preview.session_closed", mapOf("message" to e.message))
         }
+    }
+
+    // ---- Field power saver on the camera (PowerSaverPolicy.kt; the iPhone's feat/powersaver) --------------------------
+
+    /** The cap the repeating request has now (logged when it changes). */
+    @Volatile private var saverCapApplied = false
+    private var saverRangeLogged: String? = null
+
+    /** Something that needs the camera's full rate: a shot, a recording, Repeat, or a mode that uses the live frames. */
+    private fun busyForSaver(): Boolean {
+        val ui = _state.value
+        return recording || repeatRun != null || lucky != null || longRun != null || hsFrames != null || collector != null ||
+            darkCollect != null || ui.capturing || ui.countdown != null || ui.waitingSteady || ui.settings.preCaptureS > 0f ||
+            ui.settings.shootMode == ShootMode.VIDEO
+    }
+
+    private fun saverCapNow(): Boolean = PowerSaverPolicy.idleCap(powerSaver.state.value.on, busyForSaver())
+
+    /** The repeating request at 15 fps while the saver is on and nothing is being taken, else the camera's own rate. */
+    private fun applySaverFrameRate(b: CaptureRequest.Builder) {
+        val capped = saverCapNow()
+        val caps = hwCaps ?: _state.value.caps
+        val s = _state.value.settings
+        val range = PowerSaverPolicy.cameraFpsRange(caps?.fpsRanges ?: emptyList(), capped)
+        if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true) {
+            val normal = maxOf(s.exposureNs, 33_333_333L)
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION, PowerSaverPolicy.frameDurationNs(s.exposureNs, normal, capped))
+        } else if (range != null) {
+            b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(range.first, range.second))
+        }
+        saverCapApplied = capped
+        val text = when {
+            !capped -> "full rate"
+            s.exposureMode == ExposureMode.MANUAL -> "frame duration ≥ 1/${PowerSaverPolicy.IDLE_CAMERA_FPS} s (manual exposure)"
+            range != null -> "AE target ${range.first}-${range.second} fps"
+            else -> "no range at or under ${PowerSaverPolicy.IDLE_CAMERA_FPS} fps offered: full rate"
+        }
+        if (text != saverRangeLogged) {
+            saverRangeLogged = text
+            DiagnosticsLog.info("power_saver.camera_rate", mapOf("capped" to capped, "rate" to text, "saverOn" to powerSaver.state.value.on,
+                "busy" to busyForSaver(), "offered" to caps?.fpsRanges?.joinToString { "${it.first}-${it.second}" }))
+        }
+    }
+
+    init {
+        // The saver's switch reaches the camera's frame rate and the motion sensor at once.
+        powerSaver.onCameraChange = { on ->
+            motion.setRate(PowerSaverPolicy.motionHz(on), if (on) "field power saver on" else "field power saver off")
+            handler?.post { updateRepeating() }
+        }
+        motion.setRate(PowerSaverPolicy.motionHz(powerSaver.state.value.on), "start")
     }
 
     // ---- photo -----------------------------------------------------------------------------------

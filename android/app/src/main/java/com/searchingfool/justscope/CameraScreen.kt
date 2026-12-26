@@ -137,6 +137,27 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     // Screen off is kept between launches (as on the iPhone); the field power saver also darkens it while a remote watches.
     val saver by controller.powerSaver.state.collectAsStateWithLifecycle()
     val screenOff = FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching)
+    // Field power saver dims the screen to 60 % of the person's brightness (at least 25 %, PowerSaverPolicy). The window's
+    // own brightness applies only while the app is in front, so leaving the app restores the person's brightness too.
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    androidx.compose.runtime.DisposableEffect(saver.on) {
+        val w = activity?.window
+        if (saver.on && w != null) {
+            val setting = runCatching { android.provider.Settings.System.getInt(activity.contentResolver,
+                android.provider.Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()
+            val user = setting?.let { PowerSaverPolicy.userBrightness(it) }
+            val dim = PowerSaverPolicy.dimmedBrightness(user ?: 0.5f)
+            w.attributes = w.attributes.apply { screenBrightness = dim }
+            DiagnosticsLog.info("power_saver.screen", mapOf("action" to "dimmed", "userSetting" to setting, "user" to user,
+                "dimmed" to dim, "note" to if (user == null) "the person's brightness could not be read; 50 % assumed" else null))
+        }
+        onDispose {
+            if (saver.on && w != null) {
+                w.attributes = w.attributes.apply { screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+                DiagnosticsLog.info("power_saver.screen", mapOf("action" to "restored", "why" to "saver off or camera screen closed"))
+            }
+        }
+    }
     var moreCard by remember { mutableStateOf(false) }
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
