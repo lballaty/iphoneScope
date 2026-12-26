@@ -27,6 +27,9 @@
 #               default run; DEVICE_CAMERA_ONLY=1 runs the camera phone's parts only (found state, restore and crash
 #               reports for the camera; the remote is not touched); the crash-log test's deliberate crash report is not
 #               counted as a new crash
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               device evidence): --no-ui drops only the part "ui" (it cut "ui" out of script paths: "build9" became
+#               "bld9"); a script: part that cannot be read gives a FAIL result line
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -50,7 +53,9 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-[[ $UI -eq 0 ]] && ONLY=${ONLY//ui/}
+# --no-ui drops the part named "ui" only. It once removed every "ui" in the list, so a script path in a "release-build9"
+# folder became "release-bld9" and the part was skipped (device-evidence run 2026-12-26 08:30).
+[[ $UI -eq 0 ]] && ONLY=${(j: :)${${(s: :)ONLY}:#ui}}
 say "run-all: $ONLY; results in $OUT"
 require_unlocked
 
@@ -131,7 +136,9 @@ for t in ${=ONLY}; do
     layoutmatrix) zsh "$HERE/layoutmatrix.sh" ;;
     # An extra test script inside this run's backup and restore (e.g. another worker's feature on its own build,
     # which the script installs); it reports through lib.sh's result lines like the built-in parts.
-    script:*) zsh "${t#script:}" ;;
+    # A script that cannot be read is a FAIL, not a silent skip (device-evidence run 2026-12-26 08:30: a mistyped path
+    # printed only "can't open input file" and the run summary never named the part).
+    script:*) if [[ -r ${t#script:} ]]; then zsh "${t#script:}"; else result "script:${${t#script:}:t}" FAIL "cannot read ${t#script:}"; fi ;;
     # Before the catch-all: after it, "ui" never ran (it matched "unknown part" first).
     ui) zsh "$HERE/ui-tests.sh" ;;
     # Build 9 regressions, camera phone only (also in camera-only runs).
