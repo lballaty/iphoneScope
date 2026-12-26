@@ -15,6 +15,8 @@
 //               themes-everywhere): around the picture the theme's Background; tap mark in On
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               the iPad's loupe mini-map size on the Mac remote too
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               the drift arrow at the bottom middle of the photo
 //
 
 import SwiftUI
@@ -43,6 +45,8 @@ struct RemotePreview: View {
     var onHold: ((CGPoint) -> Void)? = nil
     /// The camera phone's AE/AF lock label ("AE/AF LOCK"), shown in yellow over the picture while it holds.
     var aeafLabel: String? = nil
+    /// The drift arrow to show (the camera phone's measurement, this device's switch on); nil: none.
+    var driftArrow: DriftArrowReading? = nil
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
@@ -105,6 +109,9 @@ struct RemotePreview: View {
                         .position(x: rect.midX, y: rect.midY)
                         .allowsHitTesting(false)
                 }
+                // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
+                DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
+                                  bottomInset: bottomInset, phone: "remote")
                 if let loupeArea {
                     LoupeTouchSurface(
                         onDrag: { delta in

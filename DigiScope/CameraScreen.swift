@@ -28,6 +28,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every colour from the theme's roles: chips over the picture, badges, tap box,
 //               countdown, grid, link icon (Design/Themes.md)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               the drift arrow on the photo (DriftArrowView.swift); its switch in ⋯ → Screen and power
 //
 
 import AVKit
@@ -40,6 +42,8 @@ struct CameraScreen: View {
     @AppStorage("timerSeconds") private var timerSeconds = 2
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    /// The drift arrow on this phone's screen (DriftArrowView.swift; on by default).
+    @AppStorage(DriftArrowSetting.key) private var driftArrow = true
     /// Saved between launches (operator request 2026-12-10), as is full screen.
     @AppStorage("cameraLoupe") private var savedLoupe = false
     @Environment(\.scenePhase) private var scenePhase
@@ -183,6 +187,7 @@ struct CameraScreen: View {
             .onChange(of: exposureWarnings) { _, on in
                 camera.setExposureAnalysis(on)
             }
+            .onChange(of: driftArrow) { _, on in DriftArrowSetting.log(on, phone: "camera phone") }
             .onChange(of: loupeArea) { _, area in
                 camera.focusAid.setLocalLoupe(on: loupe, area: area)
                 HitCheck.schedule(reason: "loupe moved")
@@ -523,6 +528,11 @@ struct CameraScreen: View {
                         .position(x: r.midX, y: r.midY)
                         .allowsHitTesting(false)
                 }
+                // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons;
+                // never magnified by the loupe.
+                DriftArrowOverlay(reading: driftArrow && !camera.screenDark ? camera.driftArrow : nil,
+                                  pictureRect: LoupeView.pictureRect(in: previewSize), containerSize: previewSize,
+                                  bottomInset: fullScreen ? 96 : 8, phone: "camera phone")
                 // Status row over the photo only in full screen (no room elsewhere): small, top left,
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {
@@ -825,6 +835,7 @@ struct CameraScreen: View {
                                    FieldPowerThresholdPicker.menuRow(percent: powerThreshold),
                                ]
                                if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
+                               screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
                                done([
                                    .toggle(String(localized: "Grid"), isOn: $showGrid),
                                    .toggle(String(localized: "Exposure warnings"), isOn: $exposureWarnings),

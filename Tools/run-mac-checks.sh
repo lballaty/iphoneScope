@@ -18,6 +18,7 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): ThemesCheck; HoldRulesCheck covers the part-2 holds
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): FixedColourCheck (no fixed colours on the screens outside its allowlist)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 9): ShownRawValue
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): DriftArrowCheck
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -27,6 +28,7 @@ D=DigiScope
 # compiles the picture filter lists both.
 # name | sources besides the check's own folder (app files) | extra arguments for the run
 CHECKS=(
+  "AstroMeasurements/DriftArrowCheck|$D/DriftArrow.swift $D/ImageMotionMeter.swift|"
   "AstroMeasurements/FocusAidCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
   "AstroMeasurements/FocusHelperCheck|Tools/AstroMeasurements/SyntheticFocusImage.swift $D/FocusHelper.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
   "AstroMeasurements/LuckyImagingCheck|$D/LuckyImaging.swift $D/LuckyRunner.swift $D/PhotoStacker.swift|"

@@ -23,6 +23,8 @@
 //               Taps, segments, tabs, sliders and the More… card wait out a notification banner (waitUncovered).
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               sendCommand types a named test command into diag.set (CrashLoggingTests)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               "Drift arrow" (Šipka pohybu) is a row of ⋯ → Screen and power
 //
 
 import XCTest
@@ -711,7 +713,8 @@ extension XCUIApplication {
     static let menuSubmenus: [(group: [String], rows: [String])] = [
         (["Screen and power", "Displej a napájení"],
          ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Auto power saver at", "Bright view (screen only)",
-          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý"]),
+          "Drift arrow",
+          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Šipka pohybu"]),
         (["About and diagnostics", "O aplikaci a diagnostika"],
          ["About justScope", "Send diagnostics", "View the log", "Use this phone as remote", "Use this phone as camera",
           "O aplikaci justScope", "Odeslat diagnostiku", "Zobrazit protokol"]),

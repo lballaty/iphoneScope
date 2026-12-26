@@ -23,6 +23,8 @@
 //               lookingFailedCode (looking for cameras could not start: shown on the remote)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               crash fix: a session is let go with its delegate cleared first (retire)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               RemoteState.driftArrow and driftArrowSupported (the drift arrow on the remote)
 //
 
 import MultipeerConnectivity
@@ -295,6 +297,11 @@ struct RemoteState: Codable, Equatable {
     /// The camera phone's theme when Night is off (Design/Themes.md: the remote follows it; Night is nightMode).
     /// Nil from an older build: the remote then keeps its own theme.
     var theme: ThemeDefinition? = nil
+    /// The drift arrow (DriftArrow.swift): where the subject drifts and when it leaves the view, as the camera phone
+    /// measures it; nil while no steady drift is measured. The remote shows it by its own switch, offered only when
+    /// driftArrowSupported (nil from an older build).
+    var driftArrow: DriftArrowReading? = nil
+    var driftArrowSupported: Bool? = nil
 
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }
 

@@ -40,6 +40,9 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               white-balance gains as the camera gave them in the readback line and once per launch (always-on); the
 //               UI-test-only white-balance self-check ("wbcheck") on the real camera
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+//               the drift arrow (DriftArrow.swift): evaluated once a second from pictureDrift, logged, published and sent
+//               to the remote; -diagFakeDrift for tests
 //
 
 import AVFoundation
@@ -491,6 +494,35 @@ final class CameraModel: NSObject, ObservableObject {
     /// from any queue, for the drift arrow (build 5). For secondsToEdge pass the upright photo size
     /// (photoOutput.maxPhotoDimensions is landscape: width and height swapped).
     let pictureDrift = PictureDrift()
+    /// The drift arrow (DriftArrow.swift): what it shows, on this phone's screen and the remote's, each by its own
+    /// switch. Nil while no steady drift is measured. Set once a second at most, when what is shown changes. Main.
+    @Published private(set) var driftArrow: DriftArrowReading? = CameraModel.fakeDriftArrowAtStart()
+    /// The arrow's rules and log, fed once a second with the drift reading (frameQueue).
+    private var driftTracker = DriftArrowTracker()
+    private var driftLog = DriftArrowLog()
+    /// Upright photo width in photo pixels (frameQueue), for the time to leave the view.
+    private var framePhotoShortSide: Float = 3024
+    /// The eyepiece ring in zoom-1 terms and the zoom, for the drift arrow's field (set on main, read on frameQueue).
+    private let driftRing = OSAllocatedUnfairLock<(ring: EyepieceRing.Ring?, zoom: Double)>(initialState: (nil, 1))
+    /// Diagnostics only (-diagFakeDrift "x,y", photo px/s): a steady synthetic drift in place of the meter's, so the
+    /// layout matrix and the drift arrow device test see the arrow without a moving subject.
+    static let fakeDrift: PictureDrift.Reading? = CaptureDiagnostics.isEnabled
+        ? DriftArrow.fakeReading(UserDefaults.standard.string(forKey: "diagFakeDrift")) : nil
+
+    /// With -diagFakeDrift the arrow is there from the start, and stays while the rules confirm the fake drift (the
+    /// remote's sample camera never runs its frames; the layout matrix walks the screens from 2 s after launch).
+    private static let fakeDriftStart: DriftArrowReading? = fakeDrift.map { fake in
+        let field = DriftArrow.Field(width: 3024, height: 4032, circle: nil)
+        return DriftArrowReading(degrees: DriftArrow.degrees(x: fake.x, y: fake.y),
+                                 leavesIn: DriftArrow.rounded(leavesIn: DriftArrow.secondsToLeave(x: fake.x, y: fake.y, field: field) ?? 0))
+    }
+
+    private static func fakeDriftArrowAtStart() -> DriftArrowReading? {
+        guard let fake = fakeDrift, let reading = fakeDriftStart else { return nil }
+        CaptureDiagnostics.mark(String(format: "drift arrow: diagnostics fake drift %.1f, %.1f photo px/s (-diagFakeDrift), shown from the start: heading %d°, leaves view in %d s",
+                                       fake.x, fake.y, reading.degrees, reading.leavesIn))
+        return reading
+    }
     /// Pre-capture and the high-speed burst (FrameBurst.swift): frames kept from the live picture
     /// (frameQueue), and their settings as read at start and at each press (any queue).
     private let frameCollector = FrameCollector()
@@ -1165,6 +1197,23 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     /// A picture-steadiness sample from the frame queue (main).
+    /// frameQueue, once a second: the drift arrow from the drift reading (DriftArrow.swift). Logged on every change of
+    /// state and every 10 s while shown, whether or not a screen shows it; published only when what is shown changes.
+    private func updateDriftArrow(_ reading: PictureDrift.Reading?, now: Double) {
+        let ring = driftRing.withLock { s in s.ring.map { EyepieceRing.mapToZoom($0, zoom: s.zoom) } }
+        let field = DriftArrow.Field(width: Double(framePhotoShortSide), height: Double(framePhotoLongSide),
+                                     circle: ring.map { ($0.centreX, $0.centreY, $0.radius) })
+        let status = driftTracker.update(reading, now: now, field: field)
+        if let line = driftLog.line(status, now: now) {
+            CaptureDiagnostics.mark(line + (ring.map { String(format: "; field cut by the eyepiece circle (radius %.2f of the height)", $0.radius) } ?? ""))
+        }
+        // A fake drift (diagnostics) keeps its start-up arrow while the rules confirm it.
+        let shown = status.reading ?? Self.fakeDriftStart
+        DispatchQueue.main.async {
+            if self.driftArrow != shown { self.driftArrow = shown }
+        }
+    }
+
     private func handlePictureSample(_ sample: PictureSteadiness.Sample) {
         let now = Date()
         if sample.jumped {
@@ -1232,7 +1281,11 @@ final class CameraModel: NSObject, ObservableObject {
             if let largest = device.activeFormat.supportedMaxPhotoDimensions.last {
                 photoOutput.maxPhotoDimensions = largest
                 let long = Float(max(largest.width, largest.height))
-                frameQueue.async { self.framePhotoLongSide = long }
+                let short = Float(min(largest.width, largest.height))
+                frameQueue.async {
+                    self.framePhotoLongSide = long
+                    self.framePhotoShortSide = short
+                }
             }
             photoOutput.maxPhotoQualityPrioritization = .quality
             // Shooting quickly (operator, 2026-12-11): let the next photo be taken while the
@@ -2034,9 +2087,11 @@ final class CameraModel: NSObject, ObservableObject {
         let clamped = max(1, min(maxZoom, factor))
         zoom = clamped
         // The picture jumps when zoom changes; start picture steadiness afresh.
+        driftRing.withLock { $0.zoom = Double(clamped) }
         frameQueue.async {
             self.pictureSteadiness.reset()
             self.pictureDrift.reset()
+            self.driftTracker.reset()
         }
         withDevice { d in
             d.videoZoomFactor = min(clamped, d.maxAvailableVideoZoomFactor)
@@ -3625,7 +3680,9 @@ final class CameraModel: NSObject, ObservableObject {
             aeafLockSupported: true,
             lastPhotoActionsSupported: true,
             aeafLock: aeafLock?.rawValue,
-            theme: ThemeStore.chosenNow
+            theme: ThemeStore.chosenNow,
+            driftArrow: driftArrow,
+            driftArrowSupported: true
         )
     }
 
@@ -4025,10 +4082,12 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
                 pictureSecond.add(sample)
                 pictureDrift.add(sample)
                 if let line = pictureSecond.lineIfDue(now: frameTime) {
-                    let drift = pictureDrift.reading().map {
-                        String(format: "; drift %.1f, %.1f photo px/s (%.0f s, %d checks)", $0.x, $0.y, $0.seconds, $0.checks)
+                    let measured = pictureDrift.reading()
+                    let drift = measured.map {
+                        String(format: "; drift %.1f, %.1f photo px/s (%.0f s, %d checks, scatter %.0f)", $0.x, $0.y, $0.seconds, $0.checks, $0.spread)
                     } ?? "; drift not measured"
                     CaptureDiagnostics.mark(line + drift)
+                    updateDriftArrow(Self.fakeDrift ?? measured, now: frameTime)
                 }
                 // Nil (first frame, warm-up) changes nothing: the dot keeps the sensors' level until a
                 // measurement arrives, and a stale one is ignored after 0.5 s.
@@ -4323,6 +4382,8 @@ extension CameraModel {
         }
         // Published (and sent to the remote) only on a real change, not on every reading.
         if out.publishedChanged || out.biasChanged { eyepieceRing = ringWatch.published }
+        let ringNow = ringWatch.published
+        driftRing.withLock { $0.ring = ringNow }
         // The hint the Zoom tab shows (ControlPanel.ringHint), logged with the screen offset each time it changes.
         let side = ringWatch.published.flatMap { EyepieceRing.side(offsetX: $0.offsetX, offsetY: $0.offsetY) }
         let hintKey = side?.rawValue ?? "none"
