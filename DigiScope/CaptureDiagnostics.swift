@@ -27,6 +27,8 @@
 //                -diagClearCaptures YES         remove the kept photo bytes and video copies (hand-back; capped at 50 MB)
 //                -diagDeleteTestPhotos YES      delete the Photos items test mode saved (recorded by id; iOS asks to confirm)
 //                -diagViewLog YES               open View the log 4 s after the screen appears
+//                -diagSendFeedback YES          open Send feedback 4 s after the screen appears, fill in and send it
+//                                               (-diagFeedbackKind idea|problem|praise, -diagFeedbackNote "…"; FeedbackSend.swift)
 //                -diagPictureCheck dark|long, -diagNudgeLens YES   live-picture check tests (CameraPictureChecks.swift)
 //              log.jsonl is rotated by size (TestLogFiles.swift): over 1 MB at a launch's first line, 3 MB while
 //              running; the newest 2 MB is kept as log.1.jsonl.
@@ -39,6 +41,8 @@
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-astro): -diagRepeatTrails YES
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): auto-shoot interval, Single priority override (fast-shutter stall)
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): mark() always-on, levels, capture IDs
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): -diagSendFeedback documented
 //
 
 import AVFoundation

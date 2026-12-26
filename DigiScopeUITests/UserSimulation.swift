@@ -25,6 +25,8 @@
 //               sendCommand types a named test command into diag.set (CrashLoggingTests)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               "Drift arrow" (Šipka pohybu) is a row of ⋯ → Screen and power
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): Send feedback is a row of About and diagnostics (menuSubmenus)
 //
 
 import XCTest
@@ -716,8 +718,8 @@ extension XCUIApplication {
           "Drift arrow",
           "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý", "Šipka pohybu"]),
         (["About and diagnostics", "O aplikaci a diagnostika"],
-         ["About justScope", "Send diagnostics", "View the log", "Use this phone as remote", "Use this phone as camera",
-          "O aplikaci justScope", "Odeslat diagnostiku", "Zobrazit protokol"]),
+         ["About justScope", "Send diagnostics", "Send feedback", "View the log", "Use this phone as remote", "Use this phone as camera",
+          "O aplikaci justScope", "Odeslat diagnostiku", "Odeslat zpětnou vazbu", "Zobrazit protokol"]),
     ]
 
     /// The ⋯ menu's top row, proof that it is open (Grid; Mřížka in Czech).

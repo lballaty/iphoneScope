@@ -30,6 +30,8 @@
 //               countdown, grid, link icon (Design/Themes.md)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               the drift arrow on the photo (DriftArrowView.swift); its switch in ⋯ → Screen and power
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): ⋯ → About and diagnostics → Send feedback (FeedbackSend.swift)
 //
 
 import AVKit
@@ -162,6 +164,7 @@ struct CameraScreen: View {
                 }
                 DiagnosticsSender.autoSendIfRequested { sendDiagnostics() }
                 DiagnosticsSender.autoViewIfRequested { viewDiagnostics() }
+                FeedbackSender.autoStartIfRequested { FeedbackSender.shared.start(from: "camera phone") }
                 model.runDarkSelfTestIfRequested()
                 CaptureDiagnostics.scheduleAutoShoot(setZoom: { [weak model] z in model?.setZoom(CGFloat(z)) },
                                                      shoot: { [weak model] in
@@ -851,6 +854,7 @@ struct CameraScreen: View {
                                    .submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", [
                                        .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
                                        .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
+                                       .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "camera phone") },
                                        .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
                                        .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right") {
                                            switchToRemote()

@@ -30,6 +30,8 @@
 //               "fits" check for the ⋯ menu: every row wholly on screen, none cut by the menu's scrolling or below the fold
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               the drift arrow badge on every screen (-diagFakeDrift) and checked present after launch
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): SHEET-FEEDBACK (the Send feedback screen with a kind chosen; Send enabled; Cancel)
 //
 import XCTest
 
@@ -63,6 +65,7 @@ final class LayoutMatrixUITests: XCTestCase {
         "Settings:": "Nastavení:", "Settings": "Nastavení", "All settings…": "Všechna nastavení…",
         "Grid": "Mřížka", "Screen and power": "Displej a napájení", "About and diagnostics": "O aplikaci a diagnostika",
         "Field power saver": "Úspora energie v terénu", "View the log": "Zobrazit protokol",
+        "Send feedback": "Odeslat zpětnou vazbu",
     ]
     private func L(_ english: String) -> String { lang == "cs" ? (czech[english] ?? english) : english }
 
@@ -199,6 +202,27 @@ final class LayoutMatrixUITests: XCTestCase {
                 app.buttons["about.done"].firstMatch.tap(); pause(0.8)
             } else { report("\(p)-SHEET-ABOUT", "open", "FAIL", "About did not open") }
         } else { dismissMenu(); skip("\(p)-SHEET-ABOUT", "About not in the menu") }
+
+        // Send feedback (build 10): its screen with a kind chosen (the check mark shown), then Cancel (nothing is sent).
+        if openMenu(), let feedback = app.menuRow(L("Send feedback")) {
+            feedback.tap(); pause(0.8)
+            if app.buttons["feedback.cancel"].waitForExistence(timeout: 4) {
+                let kind = app.buttons["feedback.kind.problem"].firstMatch
+                if kind.exists { kind.tap(); pause(0.4) }
+                inspect("\(p)-SHEET-FEEDBACK", "Send feedback screen (Problem chosen)", anchor: { $0.type == .navigationBar })
+                // The title is a heading below the bar: in the bar between Cancel and Send it was cut to "Odeslat z…"
+                // at 320 pt (device run 2026-12-26), which no other check here notices.
+                let title = app.staticTexts["feedback.title"].firstMatch
+                let bar = app.navigationBars.firstMatch.frame
+                report("\(p)-SHEET-FEEDBACK", "title", title.exists && title.frame.minY >= bar.maxY - 1 && title.frame.width > 0 ? "PASS" : "FAIL",
+                       title.exists ? "title at \(Int(title.frame.minX)),\(Int(title.frame.minY)) \(Int(title.frame.width))×\(Int(title.frame.height)) pt, bar ends at \(Int(bar.maxY))"
+                                    : "title (feedback.title) not found")
+                let send = app.buttons["feedback.send"].firstMatch
+                report("\(p)-SHEET-FEEDBACK", "send-enabled", send.exists && send.isEnabled ? "PASS" : "FAIL",
+                       "Send \(send.exists ? (send.isEnabled ? "enabled" : "still disabled") : "missing") after choosing a kind")
+                app.buttons["feedback.cancel"].firstMatch.tap(); pause(0.8)
+            } else { report("\(p)-SHEET-FEEDBACK", "open", "FAIL", "Send feedback did not open its screen") }
+        } else { dismissMenu(); report("\(p)-SHEET-FEEDBACK", "open", "FAIL", "Send feedback not in ⋯ → \(L("About and diagnostics"))") }
 
         if openMenu(), tapButton(prefix: L("Save photos on:")) {
             if app.navigationBars.firstMatch.waitForExistence(timeout: 4) {
