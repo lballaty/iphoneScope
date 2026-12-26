@@ -15,6 +15,7 @@
             <string>On iPad, About, Save photos on, Settings and Repeat open full size instead of in a small scrolling box.</string>
             <string>With photos saved on the remote, the last-photo menu on the remote now acts on the right photo.</string>
             <string>In Review, swipe left or right on a photo to see the next or previous one.</string>
+            <string>Field power saver saves more: the camera runs at 15 frames a second between shots, the motion sensors are read less often and the screen is dimmed. Every shot and video still gets the full frame rate.</string>
             <string>Locked focus stays where you set it after the app has been in the background, and lifting your fingers after a pinch no longer refocuses on the spot they left.</string>
         </array>
     </dict>

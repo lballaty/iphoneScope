@@ -42,6 +42,7 @@ CHECKS=(
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
   "ReviewMeasurements/ReviewSwipeCheck|$D/Review/ReviewSwipe.swift|"
   "PictureChecks/FrameRateWatchCheck|$D/PictureChecks.swift|"
+  "PowerSaver/PowerSaverPolicyCheck|$D/PowerSaverPolicy.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"

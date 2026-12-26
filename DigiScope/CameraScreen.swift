@@ -128,6 +128,7 @@ struct CameraScreen: View {
                 if !camera.screenDark {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
                 }
+                ScreenOffOverlay.setPowerSaverDim(camera.fieldPowerSaver, reason: "camera screen shown")
                 LoupeSelfTest.runIfRequested()
                 // -diagCameraControlsTest: the all-controls (or fast-shutter) sweep from this phone's
                 // own controls. Was never called before 2026-12-11 21:40: the camera-side sweep did not run.
@@ -322,6 +323,17 @@ struct CameraScreen: View {
             if camera.screenDark {
                 ScreenOffOverlay(onWake: ControlProbe.action("Screen on") { camera.handle(.setScreenDark(false)) })
             }
+        }
+        // Field power saver dims the screen while it is on (PowerSaverPolicy); the person's brightness comes back when
+        // it is turned off and whenever the app leaves (iOS keeps an app's brightness after it closes).
+        .onChange(of: camera.fieldPowerSaver) { _, on in
+            ScreenOffOverlay.setPowerSaverDim(on, reason: on ? "power saver on" : "power saver off")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            ScreenOffOverlay.setPowerSaverDim(camera.fieldPowerSaver, active: false, reason: "app leaving")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            ScreenOffOverlay.setPowerSaverDim(camera.fieldPowerSaver, reason: "app back")
         }
     }
 

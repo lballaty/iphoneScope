@@ -265,7 +265,56 @@ final class CameraModel: NSObject, ObservableObject {
         guard enabled != fieldPowerSaver else { return }
         fieldPowerSaver = enabled
         frameQueue.async { self.framePowerSaver = enabled }
-        CaptureDiagnostics.mark("field power saver \(enabled ? "on (Original preview, remote up to 6 fps)" : "off")")
+        CaptureDiagnostics.mark("field power saver \(PowerSaverPolicy.summary(enabled))")
+        motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: enabled))
+        applyCameraFrameCap(reason: enabled ? "power saver on" : "power saver off")
+    }
+
+    // MARK: Power saver: the camera's frame rate (PowerSaverPolicy)
+
+    /// The frame-rate cap last applied (main); nil: full rate.
+    private var appliedFrameCap: Double?
+    private var frameCapWatch: AnyCancellable?
+
+    /// Starts following shots and recordings, so a shot always gets the full frame rate back (main, once).
+    func startFrameCapWatch() {
+        guard frameCapWatch == nil else { return }
+        frameCapWatch = Publishers.CombineLatest3($fieldPowerSaver, $isCapturing, $isRecording)
+            .map { [$0, $1, $2] }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] v in
+                DispatchQueue.main.async { self?.applyCameraFrameCap(reason: v[1] ? "shot started" : v[2] ? "recording" : "idle") }
+            }
+    }
+
+    /// Caps the camera at PowerSaverPolicy.idleCameraFPS while the power saver is on and nothing is being taken, or
+    /// gives it its full rate back; `force` re-applies after the camera (re)started, which resets the device.
+    func applyCameraFrameCap(reason: String, force: Bool = false) {
+        let cap = PowerSaverPolicy.cameraFPSCap(saver: fieldPowerSaver, capturing: isCapturing, recording: isRecording)
+        guard force || cap != appliedFrameCap else { return }
+        appliedFrameCap = cap
+        withDevice { d in
+            if let cap {
+                let fits = d.activeFormat.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= cap && cap <= $0.maxFrameRate }
+                guard fits else {
+                    CaptureDiagnostics.mark(String(format: "camera frame rate not capped at %.0f fps: this camera format can't (%@)", cap, reason), level: .warning)
+                    return
+                }
+                let frame = CMTime(value: 1, timescale: CMTimeScale(cap))
+                // The longest frame first, so the shortest never exceeds it (AVFoundation refuses that).
+                if !d.activeVideoMaxFrameDuration.isValid || CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
+                    d.activeVideoMaxFrameDuration = frame
+                }
+                d.activeVideoMinFrameDuration = frame
+            } else {
+                d.activeVideoMinFrameDuration = .invalid
+                d.activeVideoMaxFrameDuration = .invalid
+            }
+            let fps = d.activeVideoMinFrameDuration.seconds > 0 ? 1 / d.activeVideoMinFrameDuration.seconds : 0
+            CaptureDiagnostics.mark(String(format: "camera frame rate: %@ (%@); camera now at most %.0f fps",
+                                           cap.map { String(format: "capped at %.0f fps", $0) } ?? "full rate", reason, fps))
+        }
     }
 
     /// Bright view: the live pictures on both phones brightened by this many stops (0 = off). Never the photos.
@@ -1411,6 +1460,10 @@ final class CameraModel: NSObject, ObservableObject {
                 // Diagnostics mode/RAW switches are applied after the saved settings are put back
                 // (restoreSettings); applied here, the restore overrode them (2026-12-10).
                 CaptureDiagnostics.mark("camera running")
+                // A (re)started camera is back at its full rate: put the power saver's cap back if it is on.
+                self.startFrameCapWatch()
+                if self.fieldPowerSaver { self.applyCameraFrameCap(reason: "camera started", force: true) }
+                self.motionMonitor.setRate(PowerSaverPolicy.motionRate(saver: self.fieldPowerSaver))
                 self.scheduleLensNudgeTestIfRequested()
                 self.schedulePictureCheckTestIfRequested()
             }

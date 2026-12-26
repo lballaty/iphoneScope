@@ -104,9 +104,19 @@ final class MotionMonitor {
     /// Called on the main queue with every sample: rotation rate (rad/s), user acceleration (g).
     var onSample: ((Double, Double) -> Void)?
 
+    /// Samples per second (PowerSaverPolicy: 30, or 15 with Field power saver). Changed while running too.
+    private(set) var rate = PowerSaverPolicy.motionRate
+
+    func setRate(_ perSecond: Double) {
+        guard perSecond > 0, perSecond != rate else { return }
+        rate = perSecond
+        manager.deviceMotionUpdateInterval = 1.0 / perSecond
+        CaptureDiagnostics.mark(String(format: "motion sensors: %.0f readings a second", perSecond))
+    }
+
     func start() {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
-        manager.deviceMotionUpdateInterval = 1.0 / 30
+        manager.deviceMotionUpdateInterval = 1.0 / rate
         let frame: CMAttitudeReferenceFrame
         switch reference {
         case .none: frame = .xArbitraryZVertical
