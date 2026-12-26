@@ -55,7 +55,7 @@ On the camera phone or remote, open **⋯ → Field power saver** to switch the 
   4. With the peaking button, the full-screen controls were 332 pt wide on a 320 pt phone. Tighter spacing: about 308 pt.
   5. Beside a full-text warning, the "to send" transfer line was squeezed to 3 pt. It now gives way until the warning shrinks.
 - **Still open:**
-  - **Peaking on the whole picture costs 5.7–6.1 ms a frame** on the iPhone 12 against a 5 ms target (the peaking branch measured 6.04 ms on 2026-12-12; not a merge regression). It runs at full rate with no measurable CPU rise; the grey conversion step (about 2.6 ms) is where to speed it up.
+  - **Peaking on the whole picture costs 5.7–6.1 ms a frame** on the iPhone 12 against what was a 5 ms target; the target is 6 ms since 2026-12-26 (operator agreed; the difference is not visible in use) (the peaking branch measured 6.04 ms on 2026-12-12; not a merge regression). It runs at full rate with no measurable CPU rise; the grey conversion step (about 2.6 ms) is where to speed it up.
   - **On-screen (UI) tests did not run:** Enable UI Automation is off on both devices (Settings → Developer). Operator step, then `run-all.sh --only ui`.
   - **Twice in about 40 launches the iPhone 12 sent the app to the background about 2 s after it opened**, with no cause visible from the Mac (no device system-log tool here). The app now handles it; the cause is unknown.
 

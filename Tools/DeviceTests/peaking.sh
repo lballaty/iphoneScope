@@ -3,7 +3,7 @@
 # Description: Focus peaking on the devices (build 4). Four 32 s steps, peaking set by launch argument only (nothing
 #              saved): camera phone without peaking (baseline), with peaking on the whole picture, with peaking in
 #              the loupe, then the remote with peaking on (the camera phone's own off). PASS when:
-#              - camera, whole picture: the median 10 s peaking line has >= 100 frames (15 a second) and < 5 ms per
+#              - camera, whole picture: the median 10 s peaking line has >= 100 frames (15 a second) and < 6 ms per
 #                frame, no frames NOT PEAKED; loupe: the same with < 3 ms per frame (2.3 ms measured on the iPhone 12,
 #                2026-12-12); medians over PEAKING_ROUNDS launches per condition, first reading per launch dropped;
 #              - the camera phone's median CPU (load lines) rises by less than 15 points with peaking on;
@@ -22,6 +22,9 @@
 #               reading after each launch dropped; medians judged against the same targets, spread (min–max) reported;
 #               every reading kept in peaking-readings.txt. Peaking's own cost is ~6 % of a core: single readings
 #               swung with other work on the phone (5.22 ms one run, 4.5 the next).
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 9):
+#               whole-picture target 5 -> 6 ms a frame (operator agreed 2026-12-26; the iPhone 12 measures 5.7-6.0 ms,
+#               not visible in use; the grey conversion, about 2.6 ms, is where to speed it up later)
 source "${0:A:h}/lib.sh"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 require_unlocked
@@ -145,10 +148,10 @@ heat=$(between "$OUT/peaking-camera.jsonl" "$T0" "$T3" | grep -o '"event":"load:
 note="medians of $wms_n whole / $lms_n loupe readings over $ROUNDS launches each: whole $wf frames (${wf_lo}–${wf_hi}) ${wms} ms (${wms_lo}–${wms_hi}); loupe $lf frames (${lf_lo}–${lf_hi}) ${lms} ms (${lms_lo}–${lms_hi}); not peaked $nf; thermal ${heat:-not logged}"
 # Loupe: measured 2.4 ms per frame on the iPhone 12's 1504 × 1128 live frames. At least one reading per launch, else
 # the median stands on too little.
-if (( wms_n >= ROUNDS && lms_n >= ROUNDS )) && ge "$wf" 100 && lt "$wms" 5 && ge "$lf" 100 && lt "$lms" 3 && (( nf == 0 )); then
+if (( wms_n >= ROUNDS && lms_n >= ROUNDS )) && ge "$wf" 100 && lt "$wms" 6 && ge "$lf" 100 && lt "$lms" 3 && (( nf == 0 )); then
   result peaking_camera PASS "$note"
 else
-  result peaking_camera FAIL "$note (want medians >= 100 frames per 10 s, < 5 ms whole, < 3 ms loupe, none not peaked, >= $ROUNDS readings each)"
+  result peaking_camera FAIL "$note (want medians >= 100 frames per 10 s, < 6 ms whole, < 3 ms loupe, none not peaked, >= $ROUNDS readings each)"
 fi
 rise=$([[ $base != none && $withp != none ]] && awk -v a="$withp" -v b="$base" 'BEGIN { printf "%g", a - b }' || echo none)
 cpunote="median CPU ${base}% without (${base_lo}–${base_hi}, $base_n readings), ${withp}% with peaking (${withp_lo}–${withp_hi}, $withp_n readings): rise $rise points"
