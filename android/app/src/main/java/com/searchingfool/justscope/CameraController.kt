@@ -348,6 +348,7 @@ class CameraController(private val context: Context) {
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         session = s
+                        readyAtMs = SystemClock.elapsedRealtime()
                         _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
                         DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
                             "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
@@ -470,6 +471,14 @@ class CameraController(private val context: Context) {
     private fun closeCamera(reason: String) {
         if (device == null && thread == null) return
         DiagnosticsLog.info("camera.close", mapOf("reason" to reason))
+        // A tap focus lock is kept over the pause as a fixed distance (PauseFocusLock.kt); a second close keeps the first.
+        if (pauseLockedFocus == null) {
+            val ui = _state.value
+            pauseLockedFocus = PauseFocusLock.remember(ui.afLocked, afRegion != null, ui.settings.focusMode == FocusMode.MANUAL,
+                ui.scopeFocusOn, hwCaps?.manualFocus == true, ui.readout.focusDiopters)
+            pauseLockedFocus?.let { DiagnosticsLog.info("focus.pause_lock_kept", mapOf("diopters" to it, "line" to PauseFocusLock.keptLine(it))) }
+        }
+        pauseLockCheckDue = pauseLockedFocus != null
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
@@ -623,6 +632,7 @@ class CameraController(private val context: Context) {
         val dropAf = next.focusMode == FocusMode.MANUAL && before.focusMode != FocusMode.MANUAL
         val dropAe = next.exposureMode == ExposureMode.MANUAL && before.exposureMode != ExposureMode.MANUAL
         if (dropAe && next.aeLocked) next = next.copy(aeLocked = false)
+        if (dropAf) forgetPauseLock("manual focus")
         _state.update {
             it.copy(settings = next,
                 afLocked = if (dropAf) false else it.afLocked,
@@ -661,7 +671,7 @@ class CameraController(private val context: Context) {
         val (sx, sy) = CameraMath.viewToSensor(nx, ny, caps.sensorOrientation)
         val r = sensorRect(sx, sy, caps)
         val region = arrayOf(MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1))
-        if (wantsFocus) afRegion = region
+        if (wantsFocus) { afRegion = region; forgetPauseLock("tap") }
         if (wantsExposure) aeRegion = region
         // A plain tap after a hold re-focuses as today's tap does, and the hold's "AE/AF LOCK" label goes.
         _state.update { it.copy(tapPoint = nx to ny, holdLock = fromHold,
@@ -709,7 +719,7 @@ class CameraController(private val context: Context) {
         val next = if (infinity) 0f else (current + (stepDiopters ?: 0f)).coerceIn(0f, caps.minFocusDiopters)
         DiagnosticsLog.info("focus.nudge", mapOf("from" to current, "to" to next, "infinity" to infinity))
         _state.update { it.copy(afLocked = false) }
-        afRegion = null
+        afRegion = null; forgetPauseLock("manual focus")
         updateSettings { it.copy(focusMode = FocusMode.MANUAL, focusDiopters = next) }
     }
 
@@ -731,7 +741,7 @@ class CameraController(private val context: Context) {
 
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
     fun unlockTap() {
-        afRegion = null; aeRegion = null
+        afRegion = null; aeRegion = null; forgetPauseLock("unlock")
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
         DiagnosticsLog.info("tap.unlock")
@@ -826,7 +836,7 @@ class CameraController(private val context: Context) {
 
     /** Auto focus without a tap lock (as the Unlock button, for focus only). */
     private fun clearAfLock() {
-        afRegion = null
+        afRegion = null; forgetPauseLock("focus back to automatic")
         _state.update { it.copy(afLocked = false, holdLock = it.holdLock && it.aeLocked) }
         val h = handler ?: return
         h.post {
@@ -1273,6 +1283,11 @@ class CameraController(private val context: Context) {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, s.focusDiopters)
             }
+            // A tap lock from before a camera pause: the distance it had, held with auto focus off (PauseFocusLock.kt).
+            afRegion != null && pauseLockedFocus != null && caps.manualFocus -> {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, pauseLockedFocus)
+            }
             afRegion != null -> {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
                 b.set(CaptureRequest.CONTROL_AF_REGIONS, afRegion)
@@ -1362,7 +1377,29 @@ class CameraController(private val context: Context) {
                 kelvin = gains?.let { if (it.red > 0f && it.blue > 0f) WhiteBalance.kelvinFromGains(it.red, it.blue) else null },
             )
             if (r != _state.value.readout) _state.update { it.copy(readout = r) }
+            // After a reopen, once the lens has had time to move: did the kept focus lock come back?
+            val wanted = pauseLockedFocus
+            if (pauseLockCheckDue && wanted != null && _state.value.ready && now - readyAtMs >= PauseFocusLock.CHECK_AFTER_MS) {
+                pauseLockCheckDue = false
+                val ok = PauseFocusLock.reached(wanted, r.focusDiopters, hwCaps?.minFocusDiopters ?: 0f)
+                val line = PauseFocusLock.putBackLine(wanted, r.focusDiopters, ok)
+                val details = mapOf("wanted" to wanted, "now" to r.focusDiopters, "line" to line)
+                if (ok) DiagnosticsLog.info("focus.pause_lock_restored", details)
+                else DiagnosticsLog.error("focus.pause_lock_restored", details + mapOf("code" to "FOCUS_LOCK_NOT_RESTORED"))
+            }
         }
+    }
+
+    /** The tap lock's distance kept over a camera pause (PauseFocusLock.kt); null once focus is chosen again. */
+    @Volatile private var pauseLockedFocus: Float? = null
+    @Volatile private var pauseLockCheckDue = false
+    @Volatile private var readyAtMs = 0L
+
+    /** A new focus choice (tap, unlock, manual focus, mounting) replaces a lock kept over a pause. */
+    private fun forgetPauseLock(why: String) {
+        val d = pauseLockedFocus ?: return
+        pauseLockedFocus = null; pauseLockCheckDue = false
+        DiagnosticsLog.info("focus.pause_lock_ended", mapOf("diopters" to d, "why" to why))
     }
 
     private fun updateRepeating() {
@@ -2965,7 +3002,7 @@ class CameraController(private val context: Context) {
     /** Zoom 1x, manual focus at infinity (LENS_FOCUS_DISTANCE 0), automatic exposure at EV 0; read back 1.5 s later. */
     private fun applyMountedCamera(saved: MountingSettings) {
         // A tap or hold lock is momentary: ended, not restored (as the iPhone's press-and-hold lock).
-        afRegion = null; aeRegion = null
+        afRegion = null; aeRegion = null; forgetPauseLock("mounting mode")
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         val mounted = saved.mounted()
         updateSettings { mounted.applyTo(it) }
