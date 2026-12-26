@@ -44,8 +44,8 @@ struct RemoteScreen: View {
     private var nightMode: Bool { link.remoteState?.nightMode ?? localNightMode }
     /// ⋯ → Appearance, and the theme in use (the camera phone's while connected; ThemeStore.swift).
     @State private var showAppearance = false
-    /// The Mac keys test runs once per launch (-diagMacKeysTest).
-    @State private var macKeysTestStarted = false
+    /// The Mac keys test runs once per launch (-diagMacKeysTest), also when its ⌘1 step opens this screen again.
+    @MainActor private static var macKeysTestStarted = false
     @Environment(\.justScopeTheme) private var theme
     @ObservedObject private var themes = ThemeStore.shared
     /// Saved between launches (operator request 2026-12-10). Full screen is not: it is left
@@ -383,8 +383,8 @@ struct RemoteScreen: View {
                 .macRoomySheet()
         }
         .onChange(of: link.remoteState != nil && link.connectedPeer != nil) { _, ready in
-            if ready, !macKeysTestStarted {
-                macKeysTestStarted = true
+            if ready, !Self.macKeysTestStarted {
+                Self.macKeysTestStarted = true
                 runMacKeysTestIfRequested()
             }
         }
@@ -768,7 +768,7 @@ struct RemoteScreen: View {
 
     /// Mac test (-diagCapture YES -diagMacKeysTest YES): once connected, presses each Remote-menu key in turn through the
     /// same actions the menu calls (keys cannot be typed into a locked Mac), logging each with whether it was available:
-    /// L, → → ←, L, ⇧⌘F twice, Escape on the About sheet, then Space (one photo).
+    /// L, → → ←, L, ⇧⌘F twice, Escape on the About sheet, Space (one photo), then ⌘2 Review and ⌘1 Remote.
     private func runMacKeysTestIfRequested() {
         guard DeviceKind.isMac, CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagMacKeysTest") else { return }
         let steps: [(String, (MacRemoteActions) -> (() -> Void)?)] = [
@@ -776,6 +776,9 @@ struct RemoteScreen: View {
             ("← (focus closer)", { $0.focusCloser }), ("L (loupe off)", { $0.loupe }), ("⇧⌘F (full screen on)", { $0.fullScreen }),
             ("⇧⌘F (full screen off)", { $0.fullScreen }), ("About sheet opened by the test", { _ in { showAbout = true } }),
             ("Escape (close sheet)", { $0.closeSheet }), ("Space (shutter)", { $0.shutter }),
+            // View › Review then Remote (⌘2, ⌘1): the link stops in Review and the remote reconnects.
+            ("⌘2 (Review)", { _ in { MacMode.shared.choose(.review, from: "the View menu (keys test)") } }),
+            ("⌘1 (Remote)", { _ in { MacMode.shared.choose(.remote, from: "the View menu (keys test)") } }),
         ]
         CaptureDiagnostics.mark("Mac keys test: starts in 4 s (\(steps.count) steps)")
         for (i, step) in steps.enumerated() {

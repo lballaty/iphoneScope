@@ -39,7 +39,7 @@ final class MacMode: ObservableObject {
     func logLaunch() {
         let override = CaptureDiagnostics.isEnabled ? UserDefaults.standard.string(forKey: "diagMacMode") : nil
         if let mode {
-            CaptureDiagnostics.mark(mode.logText(how: MacAppMode.launchOverride(override) != nil ? "test switch -diagMacMode, not saved" : "remembered"))
+            CaptureDiagnostics.mark(mode.logText(how: MacAppMode.launchOverride(override) != nil ? "test switch -diagMacMode, this launch only" : "remembered"))
         } else {
             CaptureDiagnostics.mark("Mac mode: not chosen yet; the start screen asks (Remote or Review)")
         }
@@ -83,6 +83,9 @@ struct MacRootView: View {
         .onChange(of: macMode.mode, initial: true) { _, mode in
             DiagnosticsLog.shared.setRole(mode == .remote ? "Mac remote" : mode == .review ? "Mac review" : "Mac (choosing)")
             if mode == .remote { MacWindow.logScreen() }
+            // Review names the window "Review" (its navigation title); the remote and the start screen put
+            // "justScope" back (2026-12-26: after Review → Remote the remote's window still said "Kontrola").
+            if mode != .review { MacWindow.setTitle("justScope") }
         }
     }
 }
@@ -301,6 +304,12 @@ enum MacWindow {
             scene.sizeRestrictions?.maximumSize = CGSize(width: 10000, height: 10000)
             CaptureDiagnostics.mark("Mac window: \(Int(size.width))x\(Int(size.height)) pt asked (test switch -diagMacWindow), now \(Int(scene.coordinateSpace.bounds.width))x\(Int(scene.coordinateSpace.bounds.height)) pt")
         }
+        #endif
+    }
+
+    @MainActor static func setTitle(_ title: String) {
+        #if targetEnvironment(macCatalyst)
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { scene.title = title }
         #endif
     }
 
