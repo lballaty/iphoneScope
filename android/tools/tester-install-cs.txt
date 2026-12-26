@@ -16,6 +16,20 @@ Jak aplikaci dostat do telefonu Pixel
 4. Když se objeví Google Play Protect („aplikace není známá“), klepněte na „Další informace“ a „Přesto nainstalovat“.
 5. Otevřete justScope a povolte fotoaparát.
 
+Kabelem z počítače s Windows
+---------------------------
+1. Pokud vám složka přišla jako soubor .zip: klikněte na něj pravým tlačítkem → „Extrahovat vše…“ → „Extrahovat“.
+2. Připojte Pixel kabelem USB k počítači a odemkněte ho.
+3. V telefonu stáhněte shora lištu oznámení a klepněte na oznámení o USB („Nabíjení zařízení přes USB“).
+   Vyberte „Přenos souborů“.
+4. V počítači otevřete Průzkumník souborů (ikona složky na hlavním panelu) → vlevo „Tento počítač“ → Pixel →
+   „Interní sdílené úložiště“ → složka „Download“.
+5. Přetáhněte do ní soubor justScope-android-….apk z této složky.
+6. V telefonu otevřete aplikaci „Soubory“ → „Stažené soubory“ a klepněte na soubor. Dál pokračujte krokem 3 výše.
+
+Pokud se Pixel v Průzkumníku neobjeví: zkuste jiný kabel (některé kabely jen nabíjejí) a v telefonu znovu vyberte
+„Přenos souborů“.
+
 Nová verze se instaluje stejně, přes tu starou; nastavení a fotky zůstanou.
 
 Po testování: v aplikaci ⋯ → Odeslat diagnostiku a pošlete zpět. Pomůže to opravit chyby a nastavit přesné

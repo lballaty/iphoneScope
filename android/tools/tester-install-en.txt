@@ -16,6 +16,20 @@ Getting the app onto the Pixel
 4. If Google Play Protect says it doesn't know the app, tap "More details" and "Install anyway".
 5. Open justScope and allow the camera.
 
+By cable from a Windows PC
+--------------------------
+1. If the folder came as a .zip file: right-click it → "Extract All…" → "Extract".
+2. Connect the Pixel to the PC with a USB cable and unlock it.
+3. On the phone, pull down the notification shade and tap the USB notification ("Charging this device via USB").
+   Choose "File transfer".
+4. On the PC, open File Explorer (the folder icon on the taskbar) → "This PC" on the left → the Pixel →
+   "Internal shared storage" → the "Download" folder.
+5. Drag the justScope-android-….apk file from this folder into it.
+6. On the phone, open the "Files" app → "Downloads" and tap the file. Then continue from step 3 above.
+
+If the Pixel doesn't appear in File Explorer: try another cable (some cables only charge) and choose
+"File transfer" on the phone again.
+
 A new version installs the same way, over the old one; settings and photos stay.
 
 After testing: in the app, ⋯ → Send diagnostics, and send it back. It helps fix problems and set your Pixel's exact
