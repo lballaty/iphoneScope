@@ -19,6 +19,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
 //               lockAEAFAt and lastPhoto commands, RemoteState aeafLockSupported / lastPhotoActionsSupported / aeafLock;
 //               setTheme and RemoteState.theme (the remote follows the camera phone's theme)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9 from Mac remote 0847b60):
+//               crash fix: a session is let go with its delegate cleared first (retire)
 //
 
 import MultipeerConnectivity
@@ -601,7 +603,7 @@ final class RemoteLink: NSObject, ObservableObject {
         let peer = pool[index]
         if LinkTuning.freshSessionPerAttempt, attempts.number > 0 {
             // Hypothesis test: a session that failed once may keep failing.
-            session.disconnect()
+            Self.retire(session)
             session = makeSession()
             self.session = session
         }
@@ -680,7 +682,12 @@ final class RemoteLink: NSObject, ObservableObject {
         nwLink = nil
         advertiser?.stopAdvertisingPeer()
         browser?.stopBrowsingForPeers()
-        session?.disconnect()
+        if let session {
+            if let peer = connectedPeer {
+                CaptureDiagnostics.mark("link: stopped while connected to \(peer); its session is let go without callbacks")
+            }
+            Self.retire(session)
+        }
         advertiser = nil
         browser = nil
         session = nil
@@ -688,6 +695,17 @@ final class RemoteLink: NSObject, ObservableObject {
         connectedPeer = nil
         remoteState = nil
         frame = nil
+    }
+
+    /// Lets a session go: its delegate is cleared first, then it is disconnected. Released with its delegate still set,
+    /// MultipeerConnectivity reported the disconnect from the session's own deallocation, and the state handler's
+    /// main-queue block then retained a freed session: EXC_BAD_ACCESS in session(_:peer:didChange:) (Mac remote
+    /// 2026-12-26 00:30:55, View › Review while connected; the same path runs when a phone switches remote → camera
+    /// while connected, and on the camera when a remote replaces its stale connection). Callbacks from a retired
+    /// session were ignored anyway (`session === self.session`).
+    private static func retire(_ session: MCSession) {
+        session.delegate = nil
+        session.disconnect()
     }
 
     /// Camera side: send one JPEG preview frame. Safe to call from any thread.
@@ -1380,7 +1398,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 if LinkTuning.freshSessionPerAttempt {
                     // Hypothesis test: never accept into a session that may hold a half-open
                     // connection from an earlier, failed attempt.
-                    current.disconnect()
+                    Self.retire(current)
                     target = self.makeSession()
                     self.session = target
                 }
@@ -1392,7 +1410,7 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
                 // The same phone asking again: its old connection is stale (it restarted or
                 // dropped out). Refusing it kept the remote out until the stale link timed out.
                 CaptureDiagnostics.mark("link: invitation from \(name) replaces its stale connection")
-                current.disconnect()
+                Self.retire(current)
                 let fresh = self.makeSession()
                 self.session = fresh
                 if let old = connected.first { self.attempts.stateChanged(.notConnected, peer: LinkAttemptLog.tag(old)) }
