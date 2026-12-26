@@ -4,7 +4,7 @@
 //                tick; an earlier release stays the element's normal tap. It watches the touches before the
 //                element's own handlers and lets them be, until the hold fires; then the rest of that press is
 //                taken (no tap, drag, swipe or slider change after it). A pinch cancels it. TalkBack: the hold is a
-//                named custom action. Never used on the shutter.
+//                named custom action. On the shutter only for the preset list (its press then takes no photo).
 //              - HoldHintStore and HoldHintChip: the one-time "Tip: hold … to …" line, once per hold, kept between
 //                launches, dismissed by a tap or after 7 s; logged hold.hint_shown.
 //              - LastPhotoHoldMenu: the last-photo thumbnail's menu (Delete to the trash after a confirmation, Flag,
@@ -12,6 +12,8 @@
 //                remote asked for (LastPhotoActions.kt).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter hold's hint
 
 package com.searchingfool.justscope
 
@@ -137,6 +139,7 @@ fun holdHintText(h: Hold): Int = when (h) {
     Hold.QUICK_ITEM -> R.string.hold_hint_quick
     Hold.MORE -> R.string.hold_hint_more
     Hold.REVIEW_PHOTO -> R.string.hold_hint_review
+    Hold.PRESETS -> R.string.hold_hint_presets
 }
 
 /**

@@ -12,7 +12,7 @@
 //              Press and hold (Design/Press-And-Hold.md, HoldUi.kt): picture → AE/AF lock there with its label;
 //              last-photo thumbnail → Delete / Flag / Reject / Share; Focus, Exposure, Colour tab → automatic; a
 //              slider row → its default; 1× → Fit to eyepiece; Settings → full list; quick-choice item → pin; ⋯ →
-//              night mode; one-time hints over the picture. Never on the shutter.
+//              night mode; shutter → the preset list (its press takes no photo); one-time hints over the picture.
 //              Night mode turns the whole screen dim red. Controls the camera lacks are not shown.
 //              Sized for narrow phones (320 dp wide); nothing scrolls.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
@@ -32,6 +32,8 @@
 //               android-menu-groups): the ⋯ menu in pages (MenuGroups.kt, the iPhone's build 9 grouping): eight rows,
 //               Screen and power › and About and diagnostics ›, choice lists as pages; logs menu.shown, menu.submenu,
 //               menu.closed and the self-check menu.page_fits (the page shown needs no scrolling)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): a hold on the shutter opens the preset list (PresetMenu); its press takes no photo
 
 package com.searchingfool.justscope
 
@@ -60,6 +62,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -96,7 +99,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -166,6 +171,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     var manualOpen by remember { mutableStateOf(false) }
     var logOpen by remember { mutableStateOf(false) }
     var appearanceOpen by remember { mutableStateOf(false) }
+    /** The shutter hold's preset list is open (no clicker photo meanwhile). */
+    var presetsOpen by remember { mutableStateOf(false) }
     /** A "?" button's manual section, open while set. */
     var helpAnchor by remember { mutableStateOf<String?>(null) }
     val onHelp: (String) -> Unit = { a -> DiagnosticsLog.info("manual.help_button", mapOf("section" to a)); helpAnchor = a }
@@ -179,7 +186,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     LaunchedEffect(ui.mounting) {
         if (ui.mounting) {
             moreCard = false; repeatCard = false; review = null; setupsOpen = false; aboutOpen = false; manualOpen = false
-            logOpen = false; appearanceOpen = false; helpAnchor = null
+            logOpen = false; appearanceOpen = false; helpAnchor = null; presetsOpen = false
         }
     }
 
@@ -187,7 +194,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     // Bluetooth shutter clicker keys (ShutterKeys) take photos only while nothing is open over the camera picture.
     val remoteSheetOpen by controller.remote.sheetOpen.collectAsStateWithLifecycle()
     val cameraOnly = review == null && !setupsOpen && !aboutOpen && !manualOpen && !logOpen && !appearanceOpen && helpAnchor == null &&
-        !remoteSheetOpen && ui.preflight == null && !moreCard && !repeatCard
+        !remoteSheetOpen && ui.preflight == null && !moreCard && !repeatCard && !presetsOpen
     androidx.compose.runtime.SideEffect { onKeyShutterAllowed(cameraOnly) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onKeyShutterAllowed(false) } }
     // Predictive back (default when targeting Android 16; KEYCODE_BACK is no longer delivered): Back closes what is
@@ -204,6 +211,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     val hintHolds: Set<Hold> = buildSet {
         if (ui.ready) add(Hold.PICTURE)
         if (ui.lastPhoto != null) add(Hold.THUMBNAIL)
+        if (ui.ready) add(Hold.PRESETS)
         if (!s.fullScreen) {
             add(Hold.SETTINGS); add(Hold.MORE)
             if (HoldResets.tabFor(tabName) != null) add(Hold.TAB)
@@ -275,7 +283,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                     }
                 }
             }
-            ShutterRow(ui, controller, onReview = { review = it })
+            ShutterRow(ui, controller, onReview = { review = it }, presetsOpen = presetsOpen, onPresets = { presetsOpen = it },
+                onSetups = { setupsOpen = true })
           }
         }
         review?.let { uri -> ReviewRoot(startUri = uri, onClose = { review = null }) }
@@ -1621,7 +1630,8 @@ private fun Choice(options: List<String>, selected: Int, tag: String, compact: B
 }
 
 @Composable
-private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (android.net.Uri) -> Unit) {
+private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (android.net.Uri) -> Unit, presetsOpen: Boolean,
+                       onPresets: (Boolean) -> Unit, onSetups: () -> Unit) {
     val s = ui.settings
     Row(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -1639,7 +1649,14 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
             }
         }
         val busy = ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null
-        Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, th.text, CircleShape)
+        // Hold: the preset list (Design/Press-And-Hold.md). pressAndHold takes the rest of the press once it fires, so
+        // the shutter's click never follows it: the hold takes no photo.
+        Box { Box(Modifier.size(72.dp).clip(CircleShape).border(4.dp, th.text, CircleShape)
+            .pressAndHold(stringResource(R.string.hold_action_presets), enabled = ui.ready && ui.countdown == null && !ui.waitingSteady,
+                accessibilityAction = { c.logPresets("shown", null, "screen talkback"); onPresets(true) }) {
+                c.logPresets("shown", null, "screen")
+                onPresets(true)
+            }
             .clickable(enabled = ui.ready) { if (ui.countdown != null || ui.waitingSteady) c.cancelTimer() else c.shutter("button") }
             .testTag("shutter"), contentAlignment = Alignment.Center) {
             when {
@@ -1657,6 +1674,7 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                         .testTag("pending-saves"))
             }
         }
+        PresetMenu(c, presetsOpen, onClose = { chosen -> onPresets(false); if (!chosen) c.logPresets("closed", null, "screen") }, onSetups) }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (!s.fullScreen) {
                 Text(when (s.timerSeconds) {
@@ -1667,6 +1685,54 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
             }
             ui.lastPhoto?.let { uri -> LastPhotoThumb(uri, c) { onReview(uri) } }
         }
+    }
+}
+
+/**
+ * The shutter hold's preset list (QuickSettings.presets): pinned (📌), then ready-made (★), then recent (🕘), the one in
+ * use ticked, All settings… at the foot. A tap loads it as the quick choice does (loadConfig: same message and night
+ * note); a tap outside closes it ([onClose] with false).
+ */
+@Composable
+private fun PresetMenu(c: CameraController, expanded: Boolean, onClose: (chosen: Boolean) -> Unit, onSetups: () -> Unit) {
+    val setups by c.setups.collectAsStateWithLifecycle()
+    val presets = setups.presetList
+    val label = ReadyMade.label(androidx.compose.ui.platform.LocalContext.current)
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    DropdownMenu(expanded = expanded, onDismissRequest = { onClose(false) },
+        modifier = Modifier.widthIn(max = 280.dp).semantics { testTagsAsResourceId = true }.testTag("presets-menu")) {
+        Text(stringResource(R.string.presets_title), color = th.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() })
+        if (presets.isEmpty()) Text(stringResource(R.string.presets_none), color = th.dim, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag("presets-none"))
+        presets.forEachIndexed { i, p ->
+            val mark = when (p.source) {
+                QuickSettings.PresetSource.PINNED -> "📌"
+                QuickSettings.PresetSource.READY_MADE -> "★"
+                QuickSettings.PresetSource.RECENT -> "🕘"
+            }
+            val why = stringResource(when (p.source) {
+                QuickSettings.PresetSource.PINNED -> R.string.presets_pinned
+                QuickSettings.PresetSource.READY_MADE -> R.string.presets_ready_made
+                QuickSettings.PresetSource.RECENT -> R.string.presets_recent
+            })
+            val inUse = if (p.name == setups.configInUse) "  ✓" else ""
+            DropdownMenuItem(text = { Text("$mark  ${setups.shownName(p.name, label)}$inUse", maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                modifier = Modifier.semantics { stateDescription = why }.testTag("presets-$i"),
+                onClick = {
+                    c.logPresets("chosen", i, "screen")
+                    onClose(true)
+                    c.loadConfig(p.name)
+                })
+        }
+        androidx.compose.material3.HorizontalDivider()
+        DropdownMenuItem(text = { Text(stringResource(R.string.quick_all)) }, modifier = Modifier.testTag("presets-all"),
+            onClick = {
+                DiagnosticsLog.info(Hold.PRESETS.event, mapOf("result" to "all settings", "source" to "screen"))
+                onClose(true)
+                onSetups()
+            })
     }
 }
 

@@ -14,6 +14,8 @@
 //              pin (name never logged) and hold (zoom_1x, more, settings). Pure JVM code (org.json), unit-tested.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter hold's preset list from the page (hold "presets" with result and row)
 
 package com.searchingfool.justscope
 
@@ -89,8 +91,11 @@ sealed class RemoteCommand {
     data class LastPhoto(val action: LastPhotoAction, val photo: Int) : RemoteCommand()
     /** Hold on a quick-choice configuration: pin or unpin it (exact name: user text, never logged). */
     data class Pin(val name: String) : RemoteCommand() { override fun toString() = "Pin(…)" }
-    /** Hold on 1× (Fit to eyepiece), ⋯ (night mode on/off) or Settings (the page opens its full list; logged here). */
-    data class HoldShortcut(val hold: Hold) : RemoteCommand()
+    /** Hold on 1× (Fit to eyepiece), ⋯ (night mode on/off) or Settings (the page opens its full list; logged here).
+     *  The shutter's hold (Hold.PRESETS): the page shows the preset list and tells the phone, for its log, that it
+     *  opened ([result] null), that row [row] was chosen ("chosen"; the page then sends "config") or that it was
+     *  closed without a choice ("closed"). */
+    data class HoldShortcut(val hold: Hold, val result: String? = null, val row: Int? = null) : RemoteCommand()
     data class Ev(val index: Int) : RemoteCommand()
     data class AeLock(val locked: Boolean) : RemoteCommand()
     data class WbLock(val locked: Boolean) : RemoteCommand()
@@ -169,7 +174,9 @@ sealed class RemoteCommand {
         /** A theme id: a ready-made one or "custom-<digits>" (Themes.kt); nothing else reaches the phone. */
         val THEME_ID = Regex("[A-Za-z][A-Za-z0-9-]{0,39}")
         /** The holds sent as {"cmd":"hold"} (the others have their own commands: tap with lock, resetTab, …). */
-        val REMOTE_SHORTCUTS = setOf(Hold.ZOOM_1X, Hold.MORE, Hold.SETTINGS)
+        val REMOTE_SHORTCUTS = setOf(Hold.ZOOM_1X, Hold.MORE, Hold.SETTINGS, Hold.PRESETS)
+        /** What the page says happened to its preset list (Hold.PRESETS only). */
+        val PRESET_RESULTS = setOf("chosen", "closed")
 
         fun parse(text: String): RemoteCommand {
             val o = try { JSONObject(text) } catch (e: Exception) { throw CommandError("BAD_JSON", "not a JSON object") }
@@ -203,8 +210,14 @@ sealed class RemoteCommand {
                 "resetControl" -> ResetControlCmd((o.opt("value") as? String)?.let { ResetControl.byTag(it) } ?: bad("value", "unknown slider"))
                 "lastPhoto" -> LastPhoto(enumOf<LastPhotoAction>(o, "action"), range(o, "photo", 1..Int.MAX_VALUE))
                 "pin" -> Pin(name(o))
-                "hold" -> HoldShortcut((o.opt("value") as? String)?.let { Hold.byLogName(it) }
-                    ?.takeIf { it in REMOTE_SHORTCUTS } ?: bad("value", "not a hold the page can send"))
+                "hold" -> {
+                    val hold = (o.opt("value") as? String)?.let { Hold.byLogName(it) }
+                        ?.takeIf { it in REMOTE_SHORTCUTS } ?: bad("value", "not a hold the page can send")
+                    val result = if (o.has("result") && hold == Hold.PRESETS)
+                        (o.opt("result") as? String)?.takeIf { it in PRESET_RESULTS } ?: bad("result", "not chosen or closed") else null
+                    val row = if (result == "chosen") range(o, "row", 0..QuickSettings.PRESET_MAX - 1) else null
+                    HoldShortcut(hold, result, row)
+                }
                 "ev" -> Ev(int(o, "value").also { if (it !in -100..100) bad("value", "out of range") })
                 "aeLock" -> AeLock(bool(o, "value"))
                 "wbLock" -> WbLock(bool(o, "value"))

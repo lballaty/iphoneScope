@@ -6,6 +6,8 @@
                Czech in values-cs/strings_hold.xml (StringsTest keeps the two in step).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
   Created: 2026-12-25
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                presethold): the shutter hold's preset list
 -->
 <resources>
     <!-- One-time hints, once per hold. -->
@@ -18,6 +20,7 @@
     <string name="hold_hint_quick">Tip: hold an item to pin or unpin it</string>
     <string name="hold_hint_more">Tip: hold ⋯ to switch night mode on or off</string>
     <string name="hold_hint_review">Tip: hold the photo to see how it was taken</string>
+    <string name="hold_hint_presets">Tip: hold the shutter to load a preset</string>
 
     <!-- TalkBack names of the holds (custom actions). -->
     <string name="hold_action_lock">Lock focus and exposure here</string>
@@ -29,6 +32,14 @@
     <string name="hold_action_unpin">Unpin</string>
     <string name="hold_action_night">Night mode on or off</string>
     <string name="hold_action_details">Show how it was taken</string>
+    <string name="hold_action_presets">Presets</string>
+
+    <!-- Hold on the shutter: the preset list (pinned, ready-made, recent configurations). -->
+    <string name="presets_title">Presets</string>
+    <string name="presets_none">No saved configurations yet.</string>
+    <string name="presets_pinned">Pinned</string>
+    <string name="presets_ready_made">Ready-made</string>
+    <string name="presets_recent">Recently used</string>
 
     <!-- Hold on the live picture. -->
     <string name="hold_lock_label_both">AE/AF LOCK</string>

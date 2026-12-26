@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
 //              ready-made configurations: ids migrated on load, shown names in messages and the photo caption, a
 //              ready-made configuration's name in any language refused for a new or renamed one
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): logPresets, the shutter hold's preset list in the log
 
 package com.searchingfool.justscope
 
@@ -947,6 +949,19 @@ class CameraController(private val context: Context) {
             "pinned" to m.pinned.size, "source" to source))
         pinConfig(name, pin)
         if ((name in _setups.value.pinned) == pin) _state.update { it.copy(message = str(if (pin) R.string.hold_pinned else R.string.hold_unpinned)) }
+    }
+
+    /**
+     * The shutter's hold (Design/Press-And-Hold.md): the preset list was [result] "shown", "chosen" (row [row], then
+     * loaded by loadConfig) or "closed" without a choice, on the phone's screen or the browser remote ([source]).
+     * Each row as its library index and why it is offered (user-typed names are never logged; ready-made ones by id).
+     */
+    fun logPresets(result: String, row: Int?, source: String) {
+        val m = _setups.value
+        val rows = m.presetList.joinToString(",") { p -> m.readyMade[p.name]?.let { "${p.source.logName}($it)" }
+            ?: "${m.configs.keys.indexOf(p.name)}:${p.source.logName}" }
+        DiagnosticsLog.info(PressHold.PRESETS.event, mapOf("result" to result, "row" to row, "count" to m.presetList.size,
+            "list" to rows, "source" to source))
     }
 
     /** The last-photo hold menu's actions (LastPhotoActions.kt), shared by the thumbnail and the browser remote. */
