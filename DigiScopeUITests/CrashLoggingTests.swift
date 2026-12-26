@@ -48,22 +48,34 @@ final class CrashLoggingTests: XCTestCase {
         let u = UserSimulation(role: .camera)
         try u.launch()
         print("CRASHLOG token \(token)")
+        // The app ends on purpose: XCTest reports that crash as an issue, expected here (and only a crash issue).
+        let expected = XCTExpectedFailure.Options()
+        expected.isStrict = false
+        expected.issueMatcher = { $0.compactDescription.contains("crashed") }
+        XCTExpectFailure("the app is made to crash on purpose (raise:\(token))", options: expected)
         u.sendCommand("raise:\(token)")
         let ended = u.app.wait(for: .notRunning, timeout: 20)
         u.report("test exception ends the app", ok: ended,
                  ended ? "the app ended after raise:\(token)" : "the app was still running 20 s later (state \(u.app.state.rawValue))")
         // iOS writes its crash report a moment after the process ends; the next launch must not race it.
         sleep(3)
-        let v = UserSimulation(role: .camera)
-        try v.launch()
-        v.step("next launch names the exception", settle: 0.5,
-               until: { ($0["log.previousEnd"] ?? "pending") != "pending" }, maxWait: 10, {}) { s in
-            let end = s["log.previousEnd"] ?? "none"
-            return [UserSimulation.Check(what: "previous session's end", expected: "unexpected, uncaught exception JustScopeUITestException … \(token)",
-                                         actual: end,
-                                         ok: end.hasPrefix("unexpected, uncaught exception JustScopeUITestException") && end.contains(token))]
+        // The next launch, plain (same test switches): its strip's diag.state carries how the previous session ended.
+        // (UserSimulation's launch found no strip within its 3 s right after the crash, iPhone 12 run 2026-12-26 00:23.)
+        let next = XCUIApplication()
+        next.launchArguments = u.app.launchArguments
+        next.launch()
+        let stateElement = next.descendants(matching: .any)["diag.state"].firstMatch
+        var end = "none"
+        let deadline = Date().addingTimeInterval(40)
+        while Date() < deadline {
+            if stateElement.exists, let part = stateElement.label.split(separator: ";").first(where: { $0.hasPrefix("log.previousEnd=") }) {
+                end = String(part.dropFirst("log.previousEnd=".count))
+                if end != "pending" { break }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
         }
-        u.summary("crash logging (raise)")
-        v.summary("crash logging (next launch)")
+        let named = end.hasPrefix("unexpected, uncaught exception JustScopeUITestException") && end.contains(token)
+        u.report("next launch names the exception", ok: named, "log.previousEnd=\(end)")
+        u.summary("crash logging")
     }
 }
