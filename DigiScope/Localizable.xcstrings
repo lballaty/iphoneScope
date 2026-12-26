@@ -1611,6 +1611,29 @@
         }
       }
     },
+    "About and diagnostics" : {
+      "comment" : "⋯ menu: submenu with About, Send diagnostics, View the log, switch role",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O aplikaci a diagnostika"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Info und Diagnose"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Acerca e diagnóstico"
+          }
+        }
+      }
+    },
     "About justScope" : {
       "localizations" : {
         "cs" : {
@@ -15831,6 +15854,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A Focagem do telescópio precisa da câmara ativa e livre"
+          }
+        }
+      }
+    },
+    "Screen and power" : {
+      "comment" : "⋯ menu: submenu with screen off, field power saver, bright view",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Displej a napájení"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bildschirm und Energie"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ecrã e energia"
           }
         }
       }

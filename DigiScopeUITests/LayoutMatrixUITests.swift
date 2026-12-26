@@ -26,6 +26,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt); a row's own title inside its combined row element is not an overlap
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes):
+//               "fits" check for the ⋯ menu: every row wholly on screen, none cut by the menu's scrolling or below the fold
 //
 import XCTest
 
@@ -42,7 +44,14 @@ final class LayoutMatrixUITests: XCTestCase {
     /// "*" matches anything. The live picture ("picture.visible") is not a control or a text, so the badges, histogram,
     /// countdown and loupe frame drawn over it never count; the UI-test bridge strip (identifiers "diag.…") is left out
     /// entirely (test-only, drawn over the app on purpose). Add an entry only with a reason a reviewer can check.
-    private let allowedOverlaps: [(String, String, String)] = []
+    /// A pattern ending in "*" (longer than "*" alone) matches by prefix.
+    private let allowedOverlaps: [(String, String, String)] = [
+        // The one-time hold hint (PressAndHoldViews.swift HoldHintModifier, Design/Press-And-Hold.md: "a one-line hint
+        // at the top, once per hold, dismissable") is an overlay by design on every screen, gone after 10 s or its ×;
+        // found over the Review grid's first row at 390 pt (build9-fixes run 2026-12-26), the same as over the picture.
+        ("Tip: *", "*", "one-time hold hint: an overlay by design, 10 s, dismissable"),
+        ("hold.hint.dismiss", "*", "the one-time hold hint's × button, part of that overlay"),
+    ]
 
     /// Texts the tests look up by what they say, in Czech (DigiScope/Localizable.xcstrings).
     private let czech: [String: String] = [
@@ -50,6 +59,8 @@ final class LayoutMatrixUITests: XCTestCase {
         "Night mode (red)": "Noční režim (červený)", "Done": "Hotovo", "Full screen": "Celá obrazovka",
         "Leave full screen": "Ukončit celou obrazovku", "Repeat": "Opakovat", "Send diagnostics": "Odeslat diagnostiku",
         "Settings:": "Nastavení:", "Settings": "Nastavení", "All settings…": "Všechna nastavení…",
+        "Grid": "Mřížka", "Screen and power": "Displej a napájení", "About and diagnostics": "O aplikaci a diagnostika",
+        "Field power saver": "Úspora energie v terénu", "View the log": "Zobrazit protokol",
     ]
     private func L(_ english: String) -> String { lang == "cs" ? (czech[english] ?? english) : english }
 
@@ -146,9 +157,17 @@ final class LayoutMatrixUITests: XCTestCase {
 
         // The ⋯ menu.
         if openMenu() {
-            inspect("\(p)-MENU", "⋯ menu open", anchor: { $0.label == self.L("About justScope") })
+            inspect("\(p)-MENU", "⋯ menu open", anchor: { $0.label == self.L("Grid") }, wholeLayer: true)
             dismissMenu()
         } else { report("\(p)-MENU", "open", "FAIL", "the ⋯ menu did not open") }
+        // Its two submenus, each opened (MenuGroups): they must fit too.
+        for (key, group, row) in [("SCREEN", "Screen and power", "Field power saver"),
+                                  ("ABOUT", "About and diagnostics", "Send diagnostics")] {
+            if openMenu(), app.menuRow(L(row)) != nil {
+                inspect("\(p)-MENU-\(key)", "⋯ → \(group)", anchor: { $0.label == self.L(row) }, wholeLayer: true)
+                dismissMenu()
+            } else { dismissMenu(); report("\(p)-MENU-\(key)", "open", "FAIL", "⋯ → \(L(group)) did not show \(L(row))") }
+        }
 
         // States from the menu: exposure warnings (histogram), night mode.
         for (key, label, what) in [("WARNINGS", "Exposure warnings", "exposure warnings on (histogram)"),
@@ -161,7 +180,8 @@ final class LayoutMatrixUITests: XCTestCase {
         }
 
         // Sheets: About, Save photos on (photo destination), Settings (quick choice, then all settings).
-        if openMenu(), tapButton(L("About justScope")) {
+        if openMenu(), let about = app.menuRow(L("About justScope")) {
+            about.tap(); pause(0.8)
             if app.buttons["about.done"].waitForExistence(timeout: 4) {
                 inspect("\(p)-SHEET-ABOUT", "About sheet", anchor: { $0.id == "about.done" })
                 app.buttons["about.done"].firstMatch.tap(); pause(0.8)
@@ -226,13 +246,13 @@ final class LayoutMatrixUITests: XCTestCase {
         let m = app.buttons["menu"].firstMatch
         guard m.exists, m.isHittable else { return false }
         m.tap()
-        // Its first item: on a 320 x 693 pt phone the menu scrolls since Appearance… was added, and "Send diagnostics"
-        // is below the fold (iPhone 12 run 2026-12-26: "the ⋯ menu did not open" while it was open).
-        return app.buttons[L("About justScope")].firstMatch.waitForExistence(timeout: 4)
+        // Its top row, Grid (About moved into About and diagnostics, build9-fixes).
+        return app.menuTopRow.waitForExistence(timeout: 4)
     }
 
     private func dismissMenu() {
-        if app.buttons[L("About justScope")].firstMatch.exists {
+        // Open when any of its rows shows (the top level or a submenu).
+        if app.menuTopRow.exists || app.buttons[L("Send diagnostics")].exists || app.buttons[L("Field power saver")].exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap(); pause(0.6)
         }
     }
@@ -318,11 +338,20 @@ final class LayoutMatrixUITests: XCTestCase {
         return "\(t) [\(Int(n.frame.minX)),\(Int(n.frame.minY)) \(Int(n.frame.width))x\(Int(n.frame.height))]"
     }
 
-    private func matches(_ n: Node, _ pattern: String) -> Bool { pattern == "*" || n.id == pattern || n.label == pattern }
+    private func matches(_ n: Node, _ pattern: String) -> Bool {
+        if pattern == "*" { return true }
+        if pattern.count > 1, pattern.hasSuffix("*") {
+            let p = String(pattern.dropLast())
+            return n.id.hasPrefix(p) || n.label.hasPrefix(p)
+        }
+        return n.id == pattern || n.label == pattern
+    }
 
     /// Screenshot and the four checks for one inventory entry. `anchor` picks an element of a sheet or menu: the checks
     /// then cover only that layer (the screen below it stays in the accessibility tree), bounded by the window.
-    private func inspect(_ entry: String, _ what: String, anchor: ((Node) -> Bool)? = nil) {
+    /// `wholeLayer`: the layer must show all of itself without scrolling (the "fits" check: no row cut by its scroll
+    /// view or beyond the window; the Czech ⋯ menu's "40 %" half below the bottom at 320 pt, build 9 device run).
+    private func inspect(_ entry: String, _ what: String, anchor: ((Node) -> Bool)? = nil, wholeLayer: Bool = false) {
         entries += 1
         pause(0.6)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -392,6 +421,15 @@ final class LayoutMatrixUITests: XCTestCase {
                outside.isEmpty ? "all inside \(Int(bounds.width))x\(Int(bounds.height)) pt"
                                : "\(outside.count) outside \(Int(bounds.minX)),\(Int(bounds.minY)) \(Int(bounds.width))x\(Int(bounds.height)): "
                                  + outside.prefix(6).map { name(n[$0]) }.joined(separator: "; "))
+
+        // fits (whole layer on screen, nothing to scroll to)
+        if wholeLayer {
+            let all = n.indices.filter { inScope($0) && Self.checkedTypes.contains(n[$0].type) && n[$0].frame.height >= 1 && n[$0].frame.width >= 1 }
+            let cut = all.filter { n[$0].visible.height < n[$0].frame.height - 1 || !limit.contains(n[$0].frame) }
+            report(entry, "fits", cut.isEmpty ? "PASS" : "FAIL",
+                   cut.isEmpty ? "all \(all.count) rows wholly on screen, nothing to scroll"
+                               : "\(cut.count) of \(all.count) cut or below the fold: " + cut.prefix(6).map { name(n[$0]) }.joined(separator: "; "))
+        }
 
         // scrollbox
         var tiny: [String] = []

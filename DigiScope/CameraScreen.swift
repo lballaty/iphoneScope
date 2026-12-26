@@ -662,7 +662,7 @@ struct CameraScreen: View {
                                onTransfer: { showPhotoDestination = true }))
                 AnyView(ControlPanel(state: camera.snapshot, send: { camera.handle($0) }, timerSeconds: $timerSeconds,
                              onOpenReview: reviewAllowedHere ? { showReviewModule = true } : nil,
-                             onHoldLastPhoto: reviewAllowedHere ? { lastPhotoHold.open() } : nil,
+                             lastPhotoMenu: reviewAllowedHere ? { [lastPhotoHold] done in lastPhotoHold.rows(done) } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                              // Under the picture: the More… card may take up to 45 % of a phone's height (55 % on an
                              // iPad or Mac) while open; the picture above gives way and comes back on Done.
@@ -810,38 +810,44 @@ struct CameraScreen: View {
             let powerSaver = ControlProbe.binding("Field power saver", Binding(get: { camera.fieldPowerSaver },
                                                                               set: { camera.handle(.setFieldPowerSaver($0)) }))
             let powerThreshold = Binding(get: { camera.fieldPowerThreshold }, set: { camera.handle(.setFieldPowerThreshold($0)) })
-            // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
-            // (StableMenu.swift, 2026-12-19).
-            StableMenu(key: "\(showGrid) \(exposureWarnings) \(camera.nightMode) \(camera.viewBoost) \(camera.fieldPowerSaver) \(camera.fieldPowerThreshold) \(transfer.status.settings.destination.rawValue)") {
-            Menu {
-                Button("About justScope", systemImage: "info.circle") { showAbout = true }
-                Toggle("Grid", isOn: $showGrid)
-                Toggle("Exposure warnings", isOn: $exposureWarnings)
-                // Night is a theme now (Design/Themes.md); this switch is its shortcut (Night ↔ the theme before).
-                Toggle("Night mode (red)", isOn: night)
-                Button("Appearance…", systemImage: "paintpalette") { showAppearance = true }
-                    .accessibilityIdentifier("menu.appearance")
-                Toggle("Field power saver", isOn: powerSaver)
-                FieldPowerThresholdPicker(percent: powerThreshold)
-                if !camera.fieldPowerSaver { BrightViewPicker(stops: bright) }
-                Button("Save photos on: \(transfer.status.settings.destination.rawValue)", systemImage: "square.and.arrow.down.on.square") {
-                    showPhotoDestination = true
-                }
-                Button("Screen off (tap to show)", systemImage: "moon.zzz", action: screenOff)
-                Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
-                Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
-                Button("Use this phone as remote", systemImage: "iphone.radiowaves.left.and.right") {
-                    switchToRemote()
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large)
-            }
-            .accessibilityIdentifier("menu")
-            .hitCheckTarget("Menu")
-            // Hold ⋯: Night on or off (Design/Press-And-Hold.md, Design/Themes.md).
-            .holdAction(.more, name: "Night on or off") { toggleNightByHold() }
-            }
-            .stable()
+            // ⋯: a tap opens the menu, a hold switches Night only (HoldMenuButton.swift; SwiftUI's Menu opened on
+            // touch-down, so a hold opened it too). Its rows are built when it opens, so a redraw never rebuilds an open
+            // menu (StableMenu.swift's reason).
+            HoldMenuButton(look: .symbol("ellipsis.circle"), identifier: "menu", label: String(localized: "More"),
+                           hold: .more, holdName: String(localized: "Night on or off"), menuOnTap: true,
+                           onHold: { toggleNightByHold() },
+                           rows: { done in
+                               // Seven rows, two of them submenus, so the whole menu fits a 320 x 693 pt phone in
+                               // Czech (thirteen rows ran past the bottom, build 9 device run; MenuGroups).
+                               var screen: [HoldMenuItem] = [
+                                   .action(String(localized: "Screen off (tap to show)"), image: "moon.zzz", perform: screenOff),
+                                   .toggle(String(localized: "Field power saver"), isOn: powerSaver),
+                                   FieldPowerThresholdPicker.menuRow(percent: powerThreshold),
+                               ]
+                               if !camera.fieldPowerSaver { screen.append(BrightViewPicker.menuRow(stops: bright)) }
+                               done([
+                                   .toggle(String(localized: "Grid"), isOn: $showGrid),
+                                   .toggle(String(localized: "Exposure warnings"), isOn: $exposureWarnings),
+                                   // Night is a theme now (Design/Themes.md); this switch is its shortcut.
+                                   .toggle(String(localized: "Night mode (red)"), isOn: night),
+                                   .action(String(localized: "Appearance…"), image: "paintpalette", id: "menu.appearance") { showAppearance = true },
+                                   .submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen),
+                                   .action(String(localized: "Save photos on: \(transfer.status.settings.destination.rawValue)"), image: "square.and.arrow.down.on.square") {
+                                       showPhotoDestination = true
+                                   },
+                                   .submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", [
+                                       .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
+                                       .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
+                                       .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
+                                       .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right") {
+                                           switchToRemote()
+                                       },
+                                   ]),
+                               ])
+                           },
+                           log: { CaptureDiagnostics.mark("⋯ \($0) (camera phone)") })
+                .fixedSize()
+                .hitCheckTarget("Menu")
         }
         .padding(.horizontal)
         .holdHints([.livePicture, .settings, .more] + (reviewAllowedHere ? [.lastPhoto] : []))

@@ -27,6 +27,16 @@ struct FieldPowerThresholdPicker: View {
             }
         }
     }
+
+    /// The ⋯ menu's row: one submenu showing the chosen value. Inline, its eight values made the Czech menu run past
+    /// the bottom of a 320 x 693 pt phone ("40 %" half hidden, build 9 device run).
+    static func menuRow(percent: Binding<Int>) -> HoldMenuItem {
+        .choice(String(localized: "Auto power saver at"), image: "battery.25percent",
+                options: CameraModel.fieldPowerThresholds.map { value in
+                    (value == 0 ? String(localized: "Off") : (Double(value) / 100).formatted(.percent), value)
+                },
+                selected: percent)
+    }
 }
 
 /// The status row (warnings, shake dot, REC, ARMED, Enhanced/Original chip, Repeat progress), the same

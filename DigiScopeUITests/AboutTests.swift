@@ -37,9 +37,10 @@ final class AboutTests: XCTestCase {
         let menu = app.buttons["menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 12), "the ⋯ menu")
         menu.tap()
-        let item = app.buttons["About justScope"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "About justScope in the ⋯ menu")
-        item.tap()
+        // Behind ⋯ → About and diagnostics since build9-fixes (the menu must fit a 320 pt phone).
+        let item = app.menuRow("About justScope", timeout: 5)
+        XCTAssertNotNil(item, "About justScope in the ⋯ menu (About and diagnostics)")
+        item?.tap()
 
         // Each row reads as one element, "Version, 1.0" (as VoiceOver says it): title, then value.
         let version = value("about.version", title: "Version")

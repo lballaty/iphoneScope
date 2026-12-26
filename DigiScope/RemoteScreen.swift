@@ -67,8 +67,9 @@ struct RemoteScreen: View {
     static let loupeAreaKey = "remoteLoupeArea"
     /// Short note on the picture (the camera phone can't move its loupe), cleared after a few seconds.
     @State private var loupeNotice: String?
-    /// Press and hold on the last-photo thumbnail: its menu (LastPhotoHold.swift).
-    @State private var showLastPhotoMenu = false
+    /// Press and hold on the last-photo thumbnail: its menu (LastPhotoHold.swift) opens the delete question or Share.
+    @State private var confirmLastPhotoDelete = false
+    @State private var lastPhotoShare: ShareImageItem?
     @State private var showReview = false
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -247,10 +248,7 @@ struct RemoteScreen: View {
                 CaptureDiagnostics.mark("setups sheet closed: camera phone disconnected")
             }
         }
-        .modifier(RemoteLastPhotoMenu(isPresented: $showLastPhotoMenu, image: link.review?.overview) { action in
-            HoldCenter.log(.lastPhoto, "\(action.rawValue) sent to the camera phone")
-            link.send(.lastPhoto(action))
-        })
+        .modifier(RemoteLastPhotoMenu(confirmDelete: $confirmLastPhotoDelete, shareImage: $lastPhotoShare) { sendLastPhoto($0) })
         .sheet(isPresented: $showReview) {
             if let review = link.review {
                 ReviewView(review: review, nightMode: nightMode)
@@ -374,7 +372,7 @@ struct RemoteScreen: View {
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { openPhotoIcon() },
                      onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil,
-                     onHoldLastPhoto: link.connectedPeer != nil ? { lastPhotoHold() } : nil,
+                     lastPhotoMenu: link.connectedPeer != nil ? { done in done(lastPhotoMenuRows()) } : nil,
                      scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                      moreRoom: room)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
@@ -648,46 +646,47 @@ struct RemoteScreen: View {
             let powerThreshold = link.remoteState?.fieldPowerThreshold.map { threshold in
                 Binding(get: { threshold }, set: { link.send(.setFieldPowerThreshold($0)) })
             }
-            // Drawn again only when what it shows changes: rebuilt while open, it cancelled the finger on a row
-            // (StableMenu.swift, 2026-12-19).
-            StableMenu(key: "\(showGrid) \(exposureWarnings) \(nightMode) \(String(describing: link.remoteState?.viewBoost)) \(String(describing: link.remoteState?.screenDark)) \(String(describing: link.remoteState?.fieldPowerSaver)) \(String(describing: link.remoteState?.fieldPowerThreshold)) \(link.connectedPeer != nil) \(transfer.status.settings.destination.rawValue)") {
-            Menu {
-                Button("About justScope", systemImage: "info.circle") { showAbout = true }
-                Toggle("Grid", isOn: $showGrid)
-                Toggle("Exposure warnings", isOn: $exposureWarnings)
-                // Night is a theme now (Design/Themes.md); this switch is its shortcut (Night ↔ the theme before).
-                Toggle("Night mode (red)", isOn: night)
-                Button("Appearance…", systemImage: "paintpalette") { showAppearance = true }
-                    .accessibilityIdentifier("menu.appearance")
-                if let powerSaver, link.connectedPeer != nil {
-                    Toggle("Field power saver", isOn: powerSaver)
-                }
-                if let powerThreshold, link.connectedPeer != nil {
-                    FieldPowerThresholdPicker(percent: powerThreshold)
-                }
-                if let bright, link.connectedPeer != nil, !savesPower {
-                    BrightViewPicker(stops: bright)
-                }
-                if let screenOff, link.connectedPeer != nil {
-                    Toggle("Camera phone screen off", isOn: screenOff)
-                        .disabled(savesPower)
-                    Button("Save photos on: \(transfer.status.settings.destination.rawValue)",
-                           systemImage: "square.and.arrow.down.on.square") { showPhotoDestination = true }
-                }
-                Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
-                Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
-                // An iPad is the remote only.
-                if !DeviceKind.isPad {
-                    Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large)
-            }
-            .accessibilityIdentifier("menu")
-            // Hold ⋯: Night on or off on both phones (Design/Press-And-Hold.md, Design/Themes.md).
-            .holdAction(.more, name: "Night on or off") { toggleNightByHold() }
-            }
-            .stable()
+            // ⋯: a tap opens the menu, a hold switches Night on both phones only (HoldMenuButton.swift; SwiftUI's Menu
+            // opened on touch-down, so a hold opened it too). Rows built when it opens (StableMenu.swift's reason).
+            let connected = link.connectedPeer != nil
+            HoldMenuButton(look: .symbol("ellipsis.circle"), identifier: "menu", label: String(localized: "More"),
+                           hold: .more, holdName: String(localized: "Night on or off"), menuOnTap: true,
+                           onHold: { toggleNightByHold() },
+                           rows: { done in
+                               // As on the camera phone: seven rows at most, two of them submenus (MenuGroups).
+                               var rows: [HoldMenuItem] = [
+                                   .toggle(String(localized: "Grid"), isOn: $showGrid),
+                                   .toggle(String(localized: "Exposure warnings"), isOn: $exposureWarnings),
+                                   // Night is a theme now (Design/Themes.md); this switch is its shortcut.
+                                   .toggle(String(localized: "Night mode (red)"), isOn: night),
+                                   .action(String(localized: "Appearance…"), image: "paintpalette", id: "menu.appearance") { showAppearance = true },
+                               ]
+                               var screen: [HoldMenuItem] = []
+                               if let screenOff, connected {
+                                   screen.append(.toggle(String(localized: "Camera phone screen off"), isOn: screenOff, disabled: savesPower))
+                               }
+                               if let powerSaver, connected { screen.append(.toggle(String(localized: "Field power saver"), isOn: powerSaver)) }
+                               if let powerThreshold, connected { screen.append(FieldPowerThresholdPicker.menuRow(percent: powerThreshold)) }
+                               if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
+                               if !screen.isEmpty { rows.append(.submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen)) }
+                               if screenOff != nil, connected {
+                                   rows.append(.action(String(localized: "Save photos on: \(transfer.status.settings.destination.rawValue)"),
+                                                       image: "square.and.arrow.down.on.square") { showPhotoDestination = true })
+                               }
+                               var about: [HoldMenuItem] = [
+                                   .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
+                                   .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
+                                   .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
+                               ]
+                               // An iPad is the remote only.
+                               if !DeviceKind.isPad {
+                                   about.append(.action(String(localized: "Use this phone as camera"), image: "camera") { switchToCamera() })
+                               }
+                               rows.append(.submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", about))
+                               done(rows)
+                           },
+                           log: { CaptureDiagnostics.mark("⋯ \($0) (remote)") })
+                .fixedSize()
         }
         .padding(.horizontal)
         .holdHints([.livePicture, .settings, .more, .lastPhoto])
@@ -855,13 +854,20 @@ struct RemoteScreen: View {
         }
     }
 
-    /// Hold on the last-photo thumbnail: the menu (Delete / Flag / Reject on the camera phone, Share here).
-    private func lastPhotoHold() {
+    /// Hold on the last-photo thumbnail: the menu's rows (Delete / Flag / Reject on the camera phone, Share here).
+    private func lastPhotoMenuRows() -> [HoldMenuItem] {
         guard link.remoteState?.lastPhotoActionsSupported == true else {
             HoldCenter.log(.lastPhoto, "not offered: the camera phone's build has no last-photo actions", level: .warning)
-            return remoteNote("The camera phone needs a newer justScope for this hold – update both")
+            remoteNote("The camera phone needs a newer justScope for this hold – update both")
+            return [.action(String(localized: "The camera phone needs a newer justScope for this hold – update both"), disabled: true) {}]
         }
-        showLastPhotoMenu = true
+        return RemoteLastPhotoMenu.rows(image: link.review?.overview, send: { sendLastPhoto($0) },
+                                        confirmDelete: $confirmLastPhotoDelete, shareImage: $lastPhotoShare)
+    }
+
+    private func sendLastPhoto(_ action: LastPhotoAction) {
+        HoldCenter.log(.lastPhoto, "\(action.rawValue) sent to the camera phone")
+        link.send(.lastPhoto(action))
     }
 
     /// The connected camera phone runs an older build: say so on the picture (and in the log).

@@ -48,8 +48,9 @@ final class FieldPowerSaverTests: XCTestCase {
 
     private func togglePowerSaver() {
         app.buttons["menu"].firstMatch.tap()
-        let control = app.buttons["Field power saver"].firstMatch
-        XCTAssertTrue(control.waitForExistence(timeout: 5))
-        control.tap()
+        // Behind ⋯ → Screen and power since build9-fixes.
+        let control = app.menuRow("Field power saver", timeout: 5)
+        XCTAssertNotNil(control, "Field power saver in ⋯ → Screen and power")
+        control?.tap()
     }
 }

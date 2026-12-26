@@ -69,8 +69,8 @@ struct ControlPanel: View {
     /// Nil where review is not allowed (ReviewRouting.swift), so the slot stays empty there.
     var onOpenReview: (() -> Void)? = nil
     /// Press and hold on the last-photo slot: Delete / Flag / Reject / Share for the newest justScope photo
-    /// (LastPhotoHold.swift). Nil: no hold there.
-    var onHoldLastPhoto: (() -> Void)? = nil
+    /// (LastPhotoHold.swift): the menu's rows, asked for when the hold opens it (HoldMenuButton). Nil: no hold there.
+    var lastPhotoMenu: ((@escaping ([HoldMenuItem]) -> Void) -> Void)? = nil
     /// Scope focus helper (FocusHelperUI.swift): which phone runs it, and its sound and vibration switches.
     var scopeFocusOwner: ScopeFocusOwner = .camera
     var scopeFocusSound: Binding<Bool> = .constant(false)
@@ -1196,6 +1196,17 @@ struct ControlPanel: View {
 
     // MARK: Shutter
 
+    /// What the last-photo slot shows and opens: the remote's thumbnail (opens its photo), else the Review symbol.
+    private var reviewSlot: (look: HoldMenuButton.Look, identifier: String?, label: String, open: () -> Void)? {
+        if let reviewThumbnail, let onShowReview {
+            return (.thumbnail(reviewThumbnail), nil, String(localized: "Last photo"), onShowReview)
+        }
+        if let onOpenReview {
+            return (.tile("photo.on.rectangle.angled"), "shutter.review", String(localized: "Review photos"), onOpenReview)
+        }
+        return nil
+    }
+
     private var shutterRow: some View {
         HStack(spacing: 8) {
             // The timer takes whatever width is left, so the row fits any screen, including
@@ -1210,7 +1221,14 @@ struct ControlPanel: View {
                 .hitCheckTarget("Shutter")
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
-                if let reviewThumbnail, let onShowReview {
+                // With the hold: tap = Review, hold = the last photo's menu, anchored on the slot (HoldMenuButton; a
+                // confirmationDialog on the whole screen never appeared on iOS 26, build 9 device run).
+                if let lastPhotoMenu, !sizingCopy, let slot = reviewSlot {
+                    HoldMenuButton(look: slot.look, identifier: slot.identifier, label: slot.label,
+                                   hold: .lastPhoto, holdName: String(localized: "Delete, flag, reject or share"),
+                                   menuOnTap: false, onTap: slot.open, rows: lastPhotoMenu,
+                                   log: { HoldCenter.log(.lastPhoto, $0) })
+                } else if let reviewThumbnail, let onShowReview {
                     Button {
                         guard HoldCenter.shared.tapAllowed(.lastPhoto) else { return }
                         onShowReview()
@@ -1223,9 +1241,6 @@ struct ControlPanel: View {
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.themeText.opacity(0.6), lineWidth: 1))
                     }
                     .accessibilityLabel("Last photo")
-                    .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
-                        onHoldLastPhoto?()
-                    }
                 } else if let onOpenReview {
                     Button {
                         guard HoldCenter.shared.tapAllowed(.lastPhoto) else { return }
@@ -1238,9 +1253,6 @@ struct ControlPanel: View {
                     }
                     .accessibilityLabel("Review photos")
                     .accessibilityIdentifier("shutter.review")
-                    .holdAction(.lastPhoto, name: "Delete, flag, reject or share", enabled: onHoldLastPhoto != nil && !sizingCopy) {
-                        onHoldLastPhoto?()
-                    }
                 } else {
                     Color.clear
                 }
