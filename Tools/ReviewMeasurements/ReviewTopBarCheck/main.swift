@@ -13,6 +13,8 @@
 //                     DigiScope/Review/ReviewTopBarCheck.swift   (run by Tools/run-mac-checks.sh)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review bar)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               device evidence): 1b, a Mac's title-bar toolbar items are not compared
 //
 
 import AppKit
@@ -48,6 +50,25 @@ check("hidden items are skipped", ReviewTopBarCheck.problems(hidden, screen: scr
 var touching = fits
 touching[3].frame = CGRect(x: 218.4, y: 50, width: 44, height: 44)   // 0.4 pt into More: rounding, not an overlap
 check("a 0.4 pt touch is not an overlap", ReviewTopBarCheck.problems(touching, screen: screen).isEmpty)
+
+// 1b. A Mac (Mac remote device run 2026-12-26 08:08, Review opened from the remote, 1280 pt window): the title-bar
+// toolbar items each report a frame in their own host view, so they "overlapped" (Done 0–45, quick check 0–30, More
+// 8–56) while the screenshot showed them apart. With toolbarApart only the content items are compared.
+let mac = CGRect(x: 0, y: 0, width: 1280, height: 748)
+let macItems: [(name: String, frame: CGRect)] = [
+    ("Done", CGRect(x: 0, y: 0, width: 45, height: 30)), ("quick check", CGRect(x: 0, y: 0, width: 30, height: 30)),
+    ("More", CGRect(x: 8, y: 0, width: 48, height: 30)), ("source row", CGRect(x: 8, y: 52, width: 1264, height: 32)),
+]
+check("Mac: the device run's frames compared as one space fail (what the log said)",
+      ReviewTopBarCheck.line(macItems, screen: mac, state: "browsing, with quick check", language: "en").hasPrefix("layout self-check FAILED"))
+let macLine = ReviewTopBarCheck.line(macItems, screen: mac, state: "browsing, with quick check", language: "en", toolbarApart: true)
+check("Mac: toolbar items left to macOS, the source row checked: PASS", macLine.hasPrefix("review top bar check PASS: source row fit 1280 pt")
+      && macLine.contains("toolbar by macOS, not compared"), macLine)
+var macWide = macItems
+macWide[3].frame = CGRect(x: 8, y: 52, width: 1300, height: 32)
+check("Mac: a source row past the window's edge still fails", ReviewTopBarCheck.line(macWide, screen: mac, state: "browsing", language: "en",
+      toolbarApart: true).hasPrefix("layout self-check FAILED"))
+check("iPhone/iPad unchanged: every item compared", ReviewTopBarCheck.comparable(fits, toolbarApart: false).count == fits.count)
 
 // 2. The source names in every language fit a third of the 320 pt row (8 pt padding each side, 2 pt inside, 8 pt label padding).
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
