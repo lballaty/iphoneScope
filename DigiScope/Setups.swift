@@ -257,6 +257,17 @@ struct SetupsState: Codable, Equatable {
     /// camera phone before 2026-12-19: the remote then opens the Settings screen directly and offers no pins.
     var quick: [String]? = nil
     var pinned: [String]? = nil
+    /// The most recently loaded configurations, newest first, for the shutter hold's presets (QuickSettings.presets).
+    /// Nil from a camera phone before 2026-12-26: the remote's list then has the pinned and ready-made ones only.
+    var recent: [String]? = nil
+
+    /// The shutter hold's list (QuickSettings.presets): pinned, ready-made, recent; computed on each phone from the
+    /// camera phone's lists, so an older camera phone still gets one.
+    var presets: [(name: String, source: QuickSettings.PresetSource)] {
+        var readyMade: [String: String] = [:]
+        for c in configurations { if let id = c.readyMade { readyMade[c.name] = id } }
+        return QuickSettings.presets(pinned: pinned ?? [], recent: recent ?? [], all: configurations.map(\.name), readyMade: readyMade)
+    }
 
     /// The camera's changed list plus "timer" when this phone's timer differs from the configuration's.
     func changedItems(timer: Int?) -> [String] {
@@ -355,7 +366,8 @@ extension CameraModel {
             configurationTimer: lib.configuration(named: lib.selectedConfiguration)?.configuration.timer,
             timerLoad: setupsTimerLoad,
             quick: lib.quickList.map(\.name),
-            pinned: (lib.pinnedConfigurations ?? []).filter { lib.configuration(named: $0) != nil })
+            pinned: (lib.pinnedConfigurations ?? []).filter { lib.configuration(named: $0) != nil },
+            recent: (lib.recentConfigurations ?? []).filter { lib.configuration(named: $0) != nil })
     }
 
     /// The camera phone's own timer (CameraScreen keeps it in UserDefaults).

@@ -37,6 +37,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): every sheet page-sized on the iPad (roomySheet), the Photos explanation too; the
 //               connected camera's label is remote.camera (the device tests check the bench's own camera)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
+//               the shutter's hold opens the preset list (panel and full screen), All settings… opens the Settings sheet
 //
 
 import SwiftUI
@@ -431,6 +433,8 @@ struct RemoteScreen: View {
                      onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil,
                      lastPhotoMenu: link.connectedPeer != nil ? { done in lastPhotoMenu(done) } : nil,
                      scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
+                     // Hold the shutter: the camera phone's preset list (PresetHold.swift), loaded there.
+                     presetPhone: link.connectedPeer != nil ? "remote" : nil, onAllSettings: { showSetups = true },
                      moreRoom: room)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { panelHeight = $0 }
@@ -582,7 +586,12 @@ struct RemoteScreen: View {
                 FullScreenControls(state: state, loupe: loupeBinding, peaking: $peaking,
                                    onShutter: { link.send(state.shutterCommand(delay: timerSeconds)) },
                                    onExit: { fullScreenChoice = false },
-                                   onToggleEnhanced: toggleEnhanced)
+                                   onToggleEnhanced: toggleEnhanced,
+                                   presets: link.connectedPeer == nil ? nil : state.setups.map { setups in
+                                       ShutterPresets(setups: setups, phone: "remote",
+                                                      load: { link.send(.setups(.loadConfiguration(name: $0))) },
+                                                      allSettings: { showSetups = true })
+                                   })
                     .photoOverlay("full-screen buttons", userOpened: true)
             }
         }

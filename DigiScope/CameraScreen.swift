@@ -35,6 +35,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               mounting mode shows MountingScreen instead of this screen (sheets closed); every side-button capture event
 //               logged with its phase and outcome (CameraModel.sideButtonEvent); "Side buttons take a photo" (Shoot → More…)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
+//               the shutter's hold opens the preset list (panel and full screen), All settings… opens the Settings sheet
 //
 
 import AVKit
@@ -677,7 +679,12 @@ struct CameraScreen: View {
                         FullScreenControls(state: camera.snapshot, loupe: loupeBinding, peaking: $peaking,
                                            onShutter: { camera.handle(camera.snapshot.shutterCommand(delay: timerSeconds)) },
                                            onExit: { fullScreen = false },
-                                           onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) })
+                                           onToggleEnhanced: { camera.handle(.setPreviewEnhanced(!camera.viewEnhanced)) },
+                                           presets: camera.snapshot.setups.map { setups in
+                                               ShutterPresets(setups: setups, phone: "camera phone",
+                                                              load: { camera.handle(.setups(.loadConfiguration(name: $0))) },
+                                                              allSettings: { showSetups = true })
+                                           })
                             .photoOverlay("full-screen buttons", userOpened: true)
                     }
                 }
@@ -713,6 +720,8 @@ struct CameraScreen: View {
                              lastPhotoMenu: reviewAllowedHere ? { [lastPhotoHold] done in lastPhotoHold.rows(done) } : nil,
                              scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                              sideButtons: $sideButtons,
+                             // Hold the shutter: the preset list (PresetHold.swift).
+                             presetPhone: "camera phone", onAllSettings: { showSetups = true },
                              // Under the picture: the More… card may take up to 45 % of a phone's height (55 % on an
                              // iPad or Mac) while open; the picture above gives way and comes back on Done.
                              moreRoom: .stacked(screenHeight: screenSize.height, large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac))

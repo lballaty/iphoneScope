@@ -3,13 +3,17 @@
 // Description: Checks the Settings button's quick choice (DigiScope/QuickSettings.swift) on a Mac: nothing pinned gives
 //              the most recent; pinned ones come first and the most recent fill the rest; all five can be pinned; a
 //              sixth pin is refused; names that no longer exist are left out; the rest of the library fills an
-//              otherwise short list; loading moves a name to the front of the recent list; a rename follows. Exit 1 on
-//              any failure.
+//              otherwise short list; loading moves a name to the front of the recent list; a rename follows. The
+//              shutter hold's presets: pinned first, then the ready-made ones the phone has (in their fixed order),
+//              then recent, each once, ten at most, renamed or deleted ready-made ones not offered as ready-made.
+//              Exit 1 on any failure.
 //              Build: xcrun swiftc -o /tmp/QuickSettingsCheck Tools/QuickSettings/QuickSettingsCheck/main.swift \
-//                     DigiScope/QuickSettings.swift
+//                     DigiScope/QuickSettings.swift DigiScope/ReadyMadeConfigurations.swift
 //              (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 // Created: 2026-12-19
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter hold's presets
 //
 
 import Foundation
@@ -50,6 +54,33 @@ check("loading moves to the front", QuickSettings.recent(after: "Birds", in: ["M
 let long = (1...12).map { "C\($0)" }
 check("the recent list keeps ten", QuickSettings.recent(after: "New", in: long).count == QuickSettings.recentKept)
 check("a rename follows in the lists", QuickSettings.renamed(["Moon", "Birds"], from: "Birds", to: "Birds, dawn") == ["Moon", "Birds, dawn"])
+
+// The shutter hold's presets (QuickSettings.presets, Design/Press-And-Hold.md).
+func pnames(_ l: [(name: String, source: QuickSettings.PresetSource)]) -> [String] { l.map(\.name) }
+let library = ["Action", "Birds", "Moon", "Night scene", "Planets", "Stars", "Sun filter", "Video"]
+let ready = ["Action": "action", "Moon": "moon", "Planets": "planets", "Stars": "stars", "Night scene": "nightScene"]
+var p = QuickSettings.presets(pinned: ["Video", "Moon"], recent: ["Birds", "Stars", "Sun filter"], all: library, readyMade: ready)
+check("presets: pinned first, in pin order", pnames(p).prefix(2) == ["Video", "Moon"], "\(pnames(p))")
+check("presets: then the ready-made in their order, a pinned one not twice",
+      pnames(p) == ["Video", "Moon", "Action", "Planets", "Stars", "Night scene", "Birds", "Sun filter"], "\(pnames(p))")
+check("presets: sources say why", p.map(\.source) == [.pinned, .pinned, .readyMade, .readyMade, .readyMade, .readyMade, .recent, .recent],
+      "\(p.map(\.source))")
+check("presets: a recent one already listed comes once", pnames(p).filter { $0 == "Stars" }.count == 1)
+
+p = QuickSettings.presets(pinned: [], recent: [], all: ["Birds"], readyMade: [:])
+check("presets: no pins, no ready-made, nothing recent gives none (only All settings…)", p.isEmpty, "\(pnames(p))")
+
+// A ready-made one the user renamed is the user's own (no id): not offered as ready-made. A deleted one is gone.
+p = QuickSettings.presets(pinned: [], recent: ["Gone"], all: ["Action", "My moon"], readyMade: ["Action": "action"])
+check("presets: renamed and deleted ready-made ones are not offered", pnames(p) == ["Action"], "\(pnames(p))")
+
+let many = (1...8).map { "U\($0)" }
+p = QuickSettings.presets(pinned: Array(many.prefix(5)), recent: Array(many.suffix(3)), all: many + library, readyMade: ready)
+check("presets: ten at most", p.count == QuickSettings.presetMax && pnames(p).suffix(5) == ["Action", "Moon", "Planets", "Stars", "Night scene"],
+      "\(pnames(p))")
+p = QuickSettings.presets(pinned: many, recent: [], all: many, readyMade: [:])
+check("presets: no more than five pinned taken (as the quick choice)", p.filter { $0.source == .pinned }.count == QuickSettings.count,
+      "\(pnames(p))")
 
 print(failures == 0 ? "QuickSettingsCheck: all passed" : "QuickSettingsCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

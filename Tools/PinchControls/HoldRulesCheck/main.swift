@@ -11,6 +11,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               device evidence): LastPhotoRules.remoteActsHere
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter's hold (presets) and the rule that its release never takes a photo
 //
 
 import Foundation
@@ -22,8 +24,17 @@ func check(_ ok: Bool, _ what: String) {
 }
 
 check(HoldTiming.minimumDuration == 0.5, "hold is 0.5 s")
-check(HoldAction.livePicture.logName == "hold.livePicture" && HoldAction.allCases.count == 10, "log names hold.<name>, 10 holds")
-check(!HoldAction.allCases.map(\.rawValue).contains { $0.lowercased().contains("shutter") }, "no hold on the shutter")
+check(HoldAction.livePicture.logName == "hold.livePicture" && HoldAction.allCases.count == 11, "log names hold.<name>, 11 holds")
+check(HoldAction.presets.logName == "hold.presets", "the shutter's hold is hold.presets")
+
+// The shutter's hold (presets): its release never takes a photo; a plain tap still does.
+check(ShutterHold.tapTakesPhoto(holdFiredThisPress: false, listOpen: false), "shutter: a plain tap takes a photo")
+check(!ShutterHold.tapTakesPhoto(holdFiredThisPress: true, listOpen: false), "shutter: the release after a hold takes none")
+check(!ShutterHold.tapTakesPhoto(holdFiredThisPress: false, listOpen: true), "shutter: no photo while the preset list is open")
+check(!ShutterHold.tapTakesPhoto(holdFiredThisPress: true, listOpen: true), "shutter: hold and open list, no photo")
+check(ShutterHold.offered(hasSetups: true, mounting: false), "shutter hold offered with saved settings")
+check(!ShutterHold.offered(hasSetups: false, mounting: false), "shutter hold not offered by an older camera phone")
+check(!ShutterHold.offered(hasSetups: true, mounting: true), "shutter hold not offered in mounting mode")
 
 // Tap gate
 let t0 = Date()

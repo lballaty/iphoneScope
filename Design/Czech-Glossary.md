@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold): presets (předvolby). Before that (mountingmode): mounting mode (upevnění, upevňování), side buttons (boční tlačítka). Before that (driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -122,6 +122,7 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | Lock / Unlock | Zamknout / Odemknout |
 | Pin / Unpin (quick choice) | Připnout / Odepnout (rychlá volba) |
 | Load (a configuration) | Načíst |
+| Presets (the shutter hold's list of configurations) | Předvolby (one: předvolba) |
 | Send | Odeslat |
 | Allow (access) | Povolit |
 | Connected / Disconnected | Připojeno / Odpojeno (agreeing with the noun) |
