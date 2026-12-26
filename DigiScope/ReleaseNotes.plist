@@ -6,6 +6,20 @@
         <key>version</key>
         <string>1.1.0</string>
         <key>build</key>
+        <string>10</string>
+        <key>changes</key>
+        <array>
+            <string>Use a Mac as the remote: live picture, shutter, controls and the last photo, with keyboard shortcuts (Space takes the photo).</string>
+            <string>Send feedback from the three-dot menu, under About and diagnostics (and the Help menu on the Mac): choose idea, problem or praise and add a note. Nothing else is attached.</string>
+            <string>Drift arrow: shows which way your subject is drifting and how long until it leaves the view. Turn it off under Screen and power.</string>
+            <string>On iPad, About, Save photos on, Settings and Repeat open full size instead of in a small scrolling box.</string>
+            <string>With photos saved on the remote, the last-photo menu on the remote now acts on the right photo.</string>
+        </array>
+    </dict>
+    <dict>
+        <key>version</key>
+        <string>1.1.0</string>
+        <key>build</key>
         <string>9</string>
         <key>changes</key>
         <array>
