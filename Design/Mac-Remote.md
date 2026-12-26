@@ -46,8 +46,35 @@ Tests: `Tools/MacTests/MacRemoteCheck` (in `Tools/run-mac-checks.sh`), `Tools/Ma
 
 ## 3. Tested on this MacBook (Mac16,5) with the iPhone 13
 
-RESULTS-PLACEHOLDER
+Night of 2026-12-25/26, the MacBook locked (operator asleep): clicks and key presses cannot reach a locked Mac, so everything was driven by the test switches above; window screenshots (`screencapture -l`) still work. Camera: the iPhone 13 (iOS 27.2.1) with this branch's build, both on the test link name `digiscope-t`, so the iPhone 12 (build 9 device suite, link name `digiscope`) never saw the Mac; its logs from the night name no MacBook. The iPhone 13 lay in a dark room: live picture black, auto focus hunting, phone warm (amber).
+
+| What | Result | Evidence (Mac log ↔ iPhone 13 log) |
+|---|---|---|
+| Connect | PASS: found and connected in 0.56–0.71 s on every launch; the camera shows the remote as "MacBook Pro 16-inch" | Mac 00:19:26.111 "iPhone 13 CONNECTED +564 ms" ↔ camera "MacBook Pro 16-inch connected" |
+| Every remote control once (`-diagRemoteControlsTest`, twice) | 109/114 and 111/116 PASS; log cross-check 0 problems (119 steps seen on the camera); layout check 0 problems (the photo one size, 519 x 692 pt at 1280 x 800, on every tab and with the More… cards) | The 5 FAILs are the same both times and depend on a still lens: the 4 taps beside the photo ("lens unchanged: expected 0.0000, got 0.1882") and loupe off ("focus aid reading cleared") while the camera's auto focus hunted in the dark (lens 0.0 → 1.0 within a second in the state stream). The same steps PASS in the 42 earlier iPad runs, lens 0.502 steady. Re-run in daylight to close |
+| Keys (`-diagMacKeysTest`, 5 runs) | PASS: L, → → ← (lens 0.6039 → asking 0.6069 → 0.6108 → 0.6069), L, ⇧⌘F on/off, Esc closes About, Space takes a photo, ⌘2 Review (link stopped, display assertion released), ⌘1 Remote (reconnected in 0.5 s) | Mac 00:25:35.123 "shutter (Space) → shutter(delay: 0)" ↔ camera 00:25:35.293 "link received shutter(delay: 0)", photo saved 00:25:38 |
+| Loupe drag, tap, double-click (`-diagLoupeScript remote`) | PASS: drag moves the area, tap middle and off-centre focus at the right picture point, clamped at the edge, double-click centres | Mac 00:27:16–00:27:21 "loupe script (remote): PASS (all checks)" |
+| Photos to the Mac (Save photos on: Remote) | PASS: 2 photos, hashes matched, saved in the Mac's Photos library 0.09–0.12 s after arrival, deleted on the camera after the confirmation | Mac 00:26:52.639 "photo 0FD0721B saved in Photos" ↔ camera 00:26:52.678 "confirmed by the remote (hashes match)" |
+| Disconnect / reconnect | PASS: camera relaunched: the Mac noticed after 10 s (MultipeerConnectivity's timeout) and reconnected in 0.7 s; Mac relaunched: the camera replaced the stale connection at once | camera 00:27:14.014 "invitation from MacBook Pro 16-inch replaces its stale connection" |
+| Quit / relaunch | PASS (about 30 relaunches); mode remembered; settings put back at the end (found-state diff 0 on both) | |
+| Display awake | PASS: `pmset -g assertions` shows "PreventUserIdleDisplaySleep named: justScope remote is showing the camera's live picture" while the remote is open; released in Review | |
+| Battery | PASS: "Mac battery 77%, on mains power", no warning (UIDevice said "1%, full") | |
+| **Crash found and fixed** | View › Review while connected crashed the Mac app (EXC_BAD_ACCESS in `session(_:peer:didChange:)`, 00:30:55): a released MCSession reported its disconnect from its own deallocation. Fixed for every platform (`RemoteLink.retire`); 3 keys-test runs with the Review/Remote switch since, no crash | `~/Library/Logs/DiagnosticReports/DigiScope-2026-12-26-003055.ips` |
+| Layout | 1280 x 800, 1440 x 900, 1728 x 1117, English and Czech, 12 states: no clipping or overlap found by eye; the app's layout self-checks 0 failures; Setups and "Save photos on" sheets now page size (the default form sheet scrolled them in a small box with cut footers) | screenshots `/tmp/macremote-layout-1`, `-2`, `-3`; live `/tmp/macremote-state/live-*.png` |
+| Czech | `check-czech.py` PASS (1099 texts) after the build 9 merge; every new text has Czech | |
+| Mac checks | `Tools/run-mac-checks.sh`: all PASS after the colour fix (FixedColourCheck caught a fixed black on the start screen) | |
+
+Logs: Mac `~/Library/Containers/com.liborballaty.digiscope/Data/Documents/Diagnostics/app-log.jsonl` (always-on) and `log.jsonl` (test log); iPhone 13 copies in `/tmp/macremote-state/` (`iphone13-app-log-final.jsonl`, `run1/controls-camera.jsonl`).
+
+Test photos: in the **Mac's Photos library** 4 (2026-12-26 00:26:52, 00:26:55, 00:29:15, 00:30:46 UTC; black frames); in the **iPhone 13's Photos** 6 (00:25:38, 00:40:08, 00:41:00, 00:41:52, 00:50:48, 00:50:50 UTC). Add-only access cannot delete them; the operator may delete them by hand.
 
 ## 4. Open
 
-OPEN-PLACEHOLDER
+- **Real mouse and keyboard on the Mac** (the Mac was locked): click, drag and double-click on the loupe, press and hold with the mouse, sliders, Space and the arrow keys typed, the View and Remote menus by click, the start screen's buttons, ⋯ menus. The code paths are the ones the scripts drove; the input itself is untested.
+- **Full screen** (green button) and resizing by dragging the window edge: allowed in code, not tried (locked Mac).
+- **Local Network permission on the Mac**: browsing and connecting worked, so access is on for this signing identity. The as-is copy in /tmp got error -72008 for an unlisted link name; the remote now says so if it ever happens.
+- **The 5 controls-test FAILs** that need a still lens: re-run `-diagRemoteControlsTest` from the Mac with the camera in daylight.
+- **Siri/Shortcuts on the Mac** (`AssistantIntents` treats a Mac like a camera phone when no link is attached): not changed or tested.
+- The camera phone's own messages and warnings show in the camera phone's language on the remote (Czech Mac, English iPhone: English warnings): by design, as on the iPad.
+- The Photos naming note in "Save photos on" says "iOS asks once…" also on the Mac (it is about the device that saves).
+- Not distributed: whether the Mac remote goes to testers is the operator's decision.

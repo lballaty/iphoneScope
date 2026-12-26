@@ -113,7 +113,7 @@ What actually shipped in 1.0 (4) is the table at the top. Branches that never re
 |---|---|---|
 | Fast connection without a shared network; "Connecting… attempt N" | worker-fieldlink | Being measured on the devices. The iOS link framework gives up at 10–11 s per attempt, and success falls the longer a device is offline. The field case (both offline) is next. |
 | "Save photos on: camera phone / remote / both", with a hash check, a queue that survives relaunch, a storage warning, and a reminder when a setup loads | worker-fieldlink | Design confirmed by the operator (`Design/Photo-Destination.md`); being built. |
-| Mac with an Apple chip as remote (iPad app on the Mac) | worker-fieldlink, after the above | Lead's as-is check first. |
+| Mac with an Apple chip as remote (iPad app on the Mac) | worker-fieldlink, after the above | Lead's as-is check first. **2026-12-26: built on `feat/macremote` (Mac Catalyst: start choice Remote/Review, Remote menu keys, Mac texts; tested with the iPhone 13): Design/Mac-Remote.md.** |
 | Picture-based movement meter for the shake dot and Steady (the sensors can't see the tremor) | worker-steady | Built; CPU fix being verified on the device. |
 | Burst ranked by sharpness and picture movement (instead of a Sharpest-of-N mode) | worker-steady | Next. |
 | Setup recorded in every photo and video (caption plus XMP; QuickTime keys for video) | worker-steady | Design confirmed (`Design/Setup-Metadata-In-Photos.md`); groundwork done. |
