@@ -14,7 +14,7 @@
     <string name="remote_intro">Steuere dieses Telefon über einen Webbrowser (Edge oder Chrome) auf einem Computer oder Tablet im selben WLAN oder im Hotspot dieses Telefons. Auf dem Computer muss nichts installiert werden.</string>
     <string name="remote_open_address">Öffne auf dem Computer diese Adresse:</string>
     <string name="remote_code_label">Kopplungscode</string>
-    <string name="remote_code_hint">Gib diesen Code im Browser ein. Jedes Mal, wenn du die Fernbedienung einschaltest, wird ein neuer Code erzeugt.</string>
+    <string name="remote_code_hint">Gib diesen Code im Browser ein. Bei jedem Einschalten gibt es einen neuen Code.</string>
     <string name="remote_waiting">Warte auf einen Computer …</string>
     <string name="remote_connected">Verbunden: %1$s (%2$s)</string>
     <string name="remote_disconnect">Trennen</string>

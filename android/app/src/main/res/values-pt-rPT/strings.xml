@@ -43,8 +43,8 @@
     <string name="timer">Temporizador</string>
     <string name="volume_note">Os botões de volume também tiram a fotografia.</string>
     <string name="unlock">Desbloquear</string>
-    <string name="timer_off">Temporiz. desl.</string>
-    <string name="timer_seconds">Temporiz. %1$d s</string>
+    <string name="timer_off">Temp. desl.</string>
+    <string name="timer_seconds">Temp. %1$d s</string>
     <string name="starting_camera">A iniciar a câmara…</string>
 
     <string name="manual_focus_kept">Foco manual mantido</string>
@@ -187,7 +187,7 @@
     <string name="focus_waiting">À espera das leituras da câmara</string>
     <string name="hint_starting">Rode o foco devagar</string>
     <string name="hint_sharper">Mais nítido – continue a rodar</string>
-    <string name="hint_worse">A piorar – rode no outro sentido</string>
+    <string name="hint_worse">Pior – rode ao contrário</string>
     <string name="hint_past_best">Passou o melhor – volte atrás</string>
     <string name="hint_at_best">No melhor – pare aqui</string>
     <string name="focus_number">Nitidez %1$s</string>
@@ -288,7 +288,7 @@
     <string name="config_name_taken">Já existe uma configuração chamada “%1$s”</string>
 
     <string name="slowest">Mais lento</string>
-    <string name="any">Qualquer</string>
+    <string name="any">Livre</string>
     <string name="fast_shutter">Obturador rápido</string>
     <string name="about">Acerca do justScope</string>
     <string name="manual_title">Manual</string>

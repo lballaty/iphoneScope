@@ -17,7 +17,7 @@
     <string name="tab_focus">Fokus</string>
     <string name="tab_exposure">Belicht.</string>
     <string name="tab_colour">Farbe</string>
-    <string name="tab_shoot">Aufnahme</string>
+    <string name="tab_shoot">Foto</string>
 
     <string name="readout_iso">ISO %1$d</string>
     <string name="readout_focus">Fokus %1$s</string>
@@ -42,8 +42,8 @@
     <string name="timer">Selbstauslöser</string>
     <string name="volume_note">Auch die Lautstärketasten lösen aus.</string>
     <string name="unlock">Entsperren</string>
-    <string name="timer_off">Selbstausl. aus</string>
-    <string name="timer_seconds">Selbstausl. %1$d s</string>
+    <string name="timer_off">Timer aus</string>
+    <string name="timer_seconds">Timer %1$d s</string>
     <string name="starting_camera">Kamera wird gestartet …</string>
 
     <string name="manual_focus_kept">Manueller Fokus beibehalten</string>
@@ -204,8 +204,8 @@
     <string name="trigger_low">Niedrig</string>
     <string name="trigger_med">Mittel</string>
     <string name="trigger_high">Hoch</string>
-    <string name="armed">Scharf</string>
-    <string name="armed_badge">SCHARF</string>
+    <string name="armed">Aktiv</string>
+    <string name="armed_badge">AKTIV</string>
     <string name="paused_badge">PAUSE</string>
     <string name="motion_detected">Bewegung erkannt</string>
     <string name="repeat_stopped_trigger">Wiederholen beendet: Bewegungsauslöser scharf</string>
@@ -289,7 +289,7 @@
     <string name="config_name_taken">Eine Konfiguration namens „%1$s“ gibt es bereits</string>
 
     <string name="slowest">Längste</string>
-    <string name="any">Beliebig</string>
+    <string name="any">Frei</string>
     <string name="fast_shutter">Kurze Belichtung</string>
     <string name="about">Über justScope</string>
     <string name="manual_title">Handbuch</string>
