@@ -4,8 +4,8 @@
 **Description:** The fixed Czech words and the form of address for every justScope surface (iPhone, iPad and Mac string catalogs, Android `values-cs`, the browser remote's `T.cs`, the Android manual). Reviewers and new texts follow this list; a term changes here first and then everywhere at once. The wider three-language background is in `Design/Translation-Glossary.md`.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-25
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker): drift arrow, view (záběr)
 
 ## Form of address
 
@@ -90,6 +90,8 @@ Czech has **one** (1), **few** (2–4) and **other** (0, 5 and more); **many** i
 | preview, live view | náhled, živý obraz | |
 | Bright view | Jasný náhled | Screen-only brightening. |
 | Enhanced / Original (live view) | Vylepšený / Původní | |
+| Drift arrow (where the subject drifts in the view) | Šipka pohybu | "Opustí záběr za 38 s"; "Mimo záběr? Vystřeďte znovu". |
+| view (what the scope shows, the field) | záběr | "opustí záběr", "mimo záběr". |
 | night mode (red screen) | noční režim | |
 | dark frames | temné snímky | Short "temné" in tight rows. |
 | star trails | stopy hvězd | |
