@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): rewritten to the as-built state (the 2026-12-11 survey was for the iPad app on the Mac; the app has been Mac Catalyst since build 6)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify): page-sized sheets on the iPad too (`roomySheet`). Before that (Mac remote): rewritten to the as-built state (the 2026-12-11 survey was for the iPad app on the Mac; the app has been Mac Catalyst since build 6)
 
 Operator, 2026-12-25: "the macbook should also be able to be a remote that was in our plans = not sure why that wasn't built". Build 6 made the Mac app Mac Catalyst for Review only (commit 933cda7), and the remote was never wired in.
 
@@ -22,7 +22,7 @@ Operator, 2026-12-25: "the macbook should also be able to be a remote that was i
 ## 2. What was built (`feat/macremote`, from `release/build9`)
 
 - **Start choice and switching.** First launch on a Mac: "How do you want to use justScope on this Mac?" with **Remote** and **Review**. Stored in `macAppMode`; View menu: **Remote: Control an iPhone Camera** (⌘1) and **Review and Edit Photos** (⌘2), ticked for the current one; remote **⋯ → Review and edit photos**; review **⋯ → Use this Mac as remote**. Leaving the remote stops the link, so the camera phone is free for another remote. Log: `Mac mode: remote (chosen from the View menu, was review)`.
-- **The remote screen in a resizable window**: minimum 900 x 600 pt, full screen allowed; the wide layout; the iPad's loupe mini-map and full-text warnings; sheets at page size on the Mac (`macRoomySheet`: the default form sheet scrolled its lists in a small box).
+- **The remote screen in a resizable window**: minimum 900 x 600 pt, full screen allowed; the wide layout; the iPad's loupe mini-map and full-text warnings; sheets at page size on the Mac and the iPad (`roomySheet`, was `macRoomySheet`: the default form sheet scrolled its lists in a small box; on an upright iPad it showed 20–33 % of About, Save photos on, Settings and Repeat with half the screen empty, layout matrix 2026-12-26).
 - **Remote menu (keys)**: Take Photo (Space), Loupe On/Off (L), Focus Closer / Farther one step (← / →, the control panel's −/+ rule), Full-Screen Picture (⇧⌘F), Close Sheet (Esc). Items are disabled while a sheet is open (except Esc) or no camera is connected. The Photo (review) menu shows only in Review, so the keys never clash (`MacRemoteKeys.clashes`, checked). Each key is logged with the values sent: `Mac key: focus farther (→): lens 0.5000 (position 128 of 255) → position 129, asking 0.5049`.
 - **Mac texts**: "Looking for an iPhone in Camera mode… keep it close to this Mac"; "Save photos on this Mac"; Photos pre-prompt says macOS; **Open System Settings** opens Privacy & Security › Photos; the camera phone's ack names System Settings; Local Network off names System Settings › Privacy & Security › Local Network.
 - **Display awake**: a power assertion (`PreventUserIdleDisplaySleep`) while the remote is open, released on leaving it (`isIdleTimerDisabled` is the iPhone/iPad path).

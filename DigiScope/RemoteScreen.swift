@@ -34,6 +34,9 @@
 //               ⋯ → Screen and power)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): ⋯ → About and diagnostics → Send feedback (FeedbackSend.swift)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): every sheet page-sized on the iPad (roomySheet), the Photos explanation too; the
+//               connected camera's label is remote.camera (the device tests check the bench's own camera)
 //
 
 import SwiftUI
@@ -242,7 +245,7 @@ struct RemoteScreen: View {
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
             SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode, timer: timerSeconds) { link.send(.setups($0)) }
-                .macRoomySheet()
+                .roomySheet()
         }
         .onChange(of: link.remoteState?.setups?.timerLoad) { _, load in
             // A configuration loaded from this phone carries a timer: set this phone's, once per load.
@@ -254,18 +257,19 @@ struct RemoteScreen: View {
         }
         .sheet(isPresented: $showAbout) {
             AboutView(openedFrom: DeviceKind.isMac ? "Mac remote" : DeviceKind.isPad ? "iPad remote" : "remote")
-                .macRoomySheet()
+                .roomySheet()
         }
         .sheet(isPresented: $showPhotoDestination) {
             PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
                 // Choosing Remote/Both inside the sheet offers the explanation there.
-                .sheet(isPresented: $transfer.showPhotosPrePrompt) { PhotosPrePromptView() }
-                .macRoomySheet()
+                .sheet(isPresented: $transfer.showPhotosPrePrompt) { PhotosPrePromptView().roomySheet() }
+                .roomySheet()
         }
         // At pairing, or after "Allow…" in the warning line: the explanation before the system prompt.
         .sheet(isPresented: Binding(get: { transfer.showPhotosPrePrompt && !showPhotoDestination },
                                     set: { if !$0 { transfer.showPhotosPrePrompt = false } })) {
             PhotosPrePromptView()
+                .roomySheet()
         }
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
@@ -292,7 +296,7 @@ struct RemoteScreen: View {
         .sheet(isPresented: $showReview) {
             if let review = link.review {
                 ReviewView(review: review, nightMode: nightMode)
-                    .macRoomySheet()
+                    .roomySheet()
             }
         }
         .fullScreenCover(isPresented: $showReviewModule) {
@@ -394,7 +398,7 @@ struct RemoteScreen: View {
         }
         .sheet(isPresented: $showAppearance) {
             AppearanceSheet(night: nightMode, phone: "remote") { t in chooseTheme(t) }
-                .macRoomySheet()
+                .roomySheet()
         }
         .onChange(of: link.remoteState != nil && link.connectedPeer != nil) { _, ready in
             if ready, !Self.macKeysTestStarted {
@@ -663,6 +667,9 @@ struct RemoteScreen: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(peer.hasPrefix("Simulator") ? .themeWarning : .themeOn)
+                    // The device tests check that the remote drives the bench's own camera phone (iPad Air run
+                    // 2026-12-26: it joined another worker's iPhone 13 in camera mode, and took a photo on it).
+                    .accessibilityIdentifier("remote.camera")
             } else {
                 Text("justScope Remote").font(.headline)
             }

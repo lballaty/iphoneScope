@@ -13,6 +13,9 @@
 //              [-diagFeedbackNote "…"]): the screen opens 4 s after launch, picks the kind, types the note and sends.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, send-feedback)
 // Created: 2026-12-26
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): a tall form sheet on the iPad (620 x 900 pt): the default one sat small in the lower middle
+//               of an upright iPad; as a page sheet, its Cancel sat in the top-left corner where taps were lost
 //
 
 import MessageUI
@@ -170,7 +173,13 @@ final class FeedbackSender: NSObject {
             host?.dismiss(animated: true)
         })
         let controller = UIHostingController(rootView: sheet)
+        // A form sheet everywhere; on the iPad a tall one. The default 580 x 660 pt form sheet sat in the lower middle of
+        // an upright iPad with half the screen empty (layout matrix scrollbox FAIL, run D 2026-12-26). As a page sheet its
+        // Cancel sat in the screen's top-left corner, where both of the test's taps were taken by the system (the iPad
+        // Air's floating AssistiveTouch button is there) and the screen stayed open (run C). The system fits the size to
+        // the screen (sideways it is less tall).
         controller.modalPresentationStyle = .formSheet
+        if DeviceKind.isPad { controller.preferredContentSize = CGSize(width: 620, height: 900) }
         controller.isModalInPresentation = true
         host = controller
         CaptureDiagnostics.mark("feedback: screen shown from \(from) (\(DiagnosticsLog.shared.role)), Mail \(mail ? "set up" : "not set up") (FEEDBACK_SHOWN)",

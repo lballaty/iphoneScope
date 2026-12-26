@@ -34,6 +34,8 @@
 //               the shutter in Text/Error, full-screen buttons on chips; the Repeat sheet in the theme
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               the More… page is an accessibility container, so Done keeps its "more.done" identifier
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): the Repeat sheet page-sized on the iPad (roomySheet)
 //
 
 import SwiftUI
@@ -180,6 +182,7 @@ struct ControlPanel: View {
         .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $showRepeat) {
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
+                .roomySheet()
         }
         // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices in a
         // test session with no record of why (2026-12-11), so every change is logged.

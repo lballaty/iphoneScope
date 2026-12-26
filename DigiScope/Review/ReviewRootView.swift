@@ -28,6 +28,8 @@
 //               Mac: ⋯ → Use this Mac as remote
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               device evidence): the top bar check leaves the Mac's title-bar toolbar items out (false overlaps)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): the quick check sheet page-sized on the iPad and the Mac (roomySheet)
 //
 
 import Photos
@@ -118,7 +120,7 @@ struct ReviewRootView: View {
         // Index batches land while the grid shows: the filter is applied again (not under an open photo, whose
         // position in the list must not move).
         .onChange(of: index.revision) { _, _ in if path.isEmpty && (filter.isActive || !filter.newestFirst) { library.applyFilter(filter, index: index.entries) } }
-        .sheet(isPresented: $showQuickCheck) { quickCheck }
+        .sheet(isPresented: $showQuickCheck) { quickCheck.roomySheet() }
         .sheet(isPresented: $sharing) { ReviewShareSheet(urls: shareURLs) }
         .confirmationDialog(shownDeleteTitle, isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(String(localized: "Delete \(pendingDelete.count) photos", comment: "Review select mode: confirm button"), role: .destructive) {

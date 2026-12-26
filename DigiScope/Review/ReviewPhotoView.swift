@@ -14,6 +14,8 @@
 //               Compare moved to ReviewSelectViews.swift (2–4 photos)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): colours from the theme's roles (Design/Themes.md); the photo never tinted
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): the photo's info sheet page-sized on the iPad and the Mac (roomySheet)
 //
 
 import MapKit
@@ -74,7 +76,7 @@ struct ReviewPhotoView: View {
             }
         }
         .sheet(isPresented: $showInfo) {
-            if let asset { ReviewInfoView(library: library, asset: asset) }
+            if let asset { ReviewInfoView(library: library, asset: asset).roomySheet() }
         }
         // Pushed in the same navigation stack (not a full-screen cover), so it gets the same space as the rest
         // of the module: a Mac window, an iPad, or the test's pinned 320 x 693 pt.

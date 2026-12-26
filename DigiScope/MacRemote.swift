@@ -12,6 +12,9 @@
 //              The rules without UIKit are in MacRemoteRules.swift (checked on the Mac by Tools/MacTests/MacRemoteCheck).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): roomySheet() (was macRoomySheet): page-sized sheets on the iPad too (upright, the form
+//               sheet showed 20–33 % of About, Save photos on, Settings and Repeat with half the screen empty)
 //
 
 import SwiftUI
@@ -167,11 +170,13 @@ extension View {
 }
 
 extension View {
-    /// On a Mac, a sheet as large as the window allows (page size): the default form sheet is about 580 x 500 pt in
-    /// the middle of the window, and the Setups and "Save photos on" lists scrolled in it with their footers cut off
-    /// (Mac remote layout check 2026-12-26). iPhone and iPad keep their sheets as they are.
-    @ViewBuilder func macRoomySheet() -> some View {
-        if DeviceKind.isMac { presentationSizing(.page) } else { self }
+    /// On a Mac or an iPad, a sheet as large as the window allows (page size): the default form sheet is about
+    /// 580 x 500 pt in the middle of a Mac window, and the Setups and "Save photos on" lists scrolled in it with their
+    /// footers cut off (Mac remote layout check 2026-12-26). On an upright iPad it is 580 x 660 pt in the lower middle
+    /// of the screen: About, Save photos on, Settings and Repeat showed 20–33 % of their content with half the screen
+    /// empty (layout matrix "scrollbox", iPad Air M4, 2026-12-26). The iPhone keeps its sheets as they are.
+    @ViewBuilder func roomySheet() -> some View {
+        if DeviceKind.isLargeRemote { presentationSizing(.page) } else { self }
     }
 }
 
