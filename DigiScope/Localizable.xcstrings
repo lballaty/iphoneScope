@@ -1612,7 +1612,7 @@
       }
     },
     "About and diagnostics" : {
-      "comment" : "⋯ menu: submenu with About, Send diagnostics, View the log, switch role",
+      "comment" : "⋯ menu: submenu with About, Send diagnostics, Send feedback, View the log, switch role",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -1657,7 +1657,7 @@
       }
     },
     "Action" : {
-      "comment" : "Ready-made configuration name: for moving subjects (burst, fast shutter). Also the theme colour role: things you tap",
+      "comment" : "Ready-made configuration name: for moving subjects (burst, fast shutter)\nTheme colour role: things you tap",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -8278,6 +8278,28 @@
         }
       }
     },
+    "Idea" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nápad"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Idee"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ideia"
+          }
+        }
+      }
+    },
     "If you want it dark on purpose, dismiss this." : {
       "localizations" : {
         "cs" : {
@@ -9848,6 +9870,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O Mail não está configurado neste dispositivo. A seguir, escolha como enviar o ficheiro e envie-o para:"
+          }
+        }
+      }
+    },
+    "Mail is not set up on this device. Next, choose how to send your message, and send it to:" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pošta není v tomto zařízení nastavená. Dále zvolte, jak zprávu odeslat, a pošlete ji na:"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mail ist auf diesem Gerät nicht eingerichtet. Wähle als Nächstes, wie du deine Nachricht sendest, und sende sie an:"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O Mail não está configurado neste dispositivo. A seguir, escolha como enviar a mensagem e envie-a para:"
           }
         }
       }
@@ -13508,6 +13552,28 @@
         }
       }
     },
+    "Praise" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pochvala"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lob"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elogio"
+          }
+        }
+      }
+    },
     "Pre-capture" : {
       "localizations" : {
         "cs" : {
@@ -13640,6 +13706,28 @@
         }
       }
     },
+    "Problem" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problém"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Problem"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Problema"
+          }
+        }
+      }
+    },
     "Put photos in albums" : {
       "localizations" : {
         "cs" : {
@@ -13685,7 +13773,30 @@
         }
       }
     },
+    "Quote the version, build and revision when reporting a problem. Send diagnostics and Send feedback in the ⋯ menu include them." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Při hlášení problému uveďte verzi, sestavení a revizi. Položky „Odeslat diagnostiku“ a „Odeslat zpětnou vazbu“ v nabídce ⋯ je přiloží."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib beim Melden eines Problems Version, Build und Revision an. „Diagnose senden“ und „Feedback senden“ im ⋯-Menü fügen sie hinzu."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indique a versão, a compilação e a revisão ao comunicar um problema. Enviar diagnóstico e Enviar comentários no menu ⋯ incluem-nas."
+          }
+        }
+      }
+    },
     "Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -16358,6 +16469,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Enviar diagnóstico"
+          }
+        }
+      }
+    },
+    "Send feedback" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odeslat zpětnou vazbu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Feedback senden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enviar comentários"
           }
         }
       }
@@ -19062,6 +19195,7 @@
       }
     },
     "The newest justScope photo. Delete asks to confirm; deleted photos stay in Recently Deleted for 30 days." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -20991,6 +21125,28 @@
         }
       }
     },
+    "What is it about?" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O co jde?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Worum geht es?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De que se trata?"
+          }
+        }
+      }
+    },
     "When" : {
       "localizations" : {
         "cs" : {
@@ -21331,6 +21487,50 @@
         }
       }
     },
+    "Your note" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaše poznámka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Notiz"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A sua nota"
+          }
+        }
+      }
+    },
+    "Your note (optional)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaše poznámka (nepovinné)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Notiz (optional)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A sua nota (opcional)"
+          }
+        }
+      }
+    },
     "Your note and the app's log go to justScope support. No photos are included." : {
       "localizations" : {
         "cs" : {
@@ -21349,6 +21549,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A sua nota e o registo da app são enviados para o suporte do justScope. Não são incluídas fotografias."
+          }
+        }
+      }
+    },
+    "Your note, the app version and the device model go to justScope support. No log, photos or files are included." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaše poznámka, verze aplikace a model zařízení se odešlou podpoře justScope. Záznam aplikace, fotky ani soubory se nepřikládají."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Notiz, die App-Version und das Gerätemodell gehen an den justScope-Support. Kein Protokoll, keine Fotos und keine Dateien werden mitgesendet."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A sua nota, a versão da app e o modelo do dispositivo vão para o suporte justScope. Não são incluídos registos, fotos nem ficheiros."
           }
         }
       }
