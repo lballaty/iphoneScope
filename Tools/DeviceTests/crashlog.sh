@@ -15,6 +15,8 @@
 #                     Tools/DeviceTests/crashlog.sh
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
 # Created: 2026-12-25
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+#               one retry when UI automation does not start (xcui_test); a run that never started says so
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -27,9 +29,7 @@ xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-i
 crashes "$C" > "$OUT/crashlog-crashes-before.txt"
 since=$(date -u +%Y-%m-%dT%H:%M:%S)
 say "crashlog: UI tests (white-balance self-check, deliberate exception and the next launch)"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$C" \
-  -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-crashlog.xcresult" test-without-building \
-  -only-testing:DigiScopeUITests/CrashLoggingTests > "$OUT/ui-crashlog.txt" 2>&1
+xcui_test "$C" "$OUT/ui-crashlog.xcresult" "$OUT/ui-crashlog.txt" CrashLoggingTests
 rc=$?
 token=$(grep -o 'CRASHLOG token t[0-9]*' "$OUT/ui-crashlog.txt" | tail -1 | awk '{print $3}')
 # iOS writes the crash report shortly after the process ends: wait for it (up to 60 s).
@@ -78,6 +78,7 @@ wbline=$(grep '^wb ' "$OUT/crashlog-logs.txt"); exline=$(grep '^exception ' "$OU
 if [[ $ui_wb -ge 1 && $wbline == "wb PASS"* ]]; then result crashlog-wbcheck PASS "UI test passed; log: ${wbline#wb PASS }"
 else result crashlog-wbcheck FAIL "UI test passed: $ui_wb; log: ${wbline#wb }; $OUT/ui-crashlog.txt"; fi
 if [[ $ui_ex -ge 1 && $exline == "exception PASS"* ]]; then result crashlog-exception PASS "token $token; ${exline#exception PASS }"
+elif grep -q "enabling automation mode" "$OUT/ui-crashlog.txt"; then result crashlog-exception FAIL "not run: UI automation would not start on the camera phone (Settings → Developer → Enable UI Automation); $OUT/ui-crashlog.txt"
 else result crashlog-exception FAIL "UI test passed: $ui_ex (exit $rc); token ${token:-none}; log: ${exline#exception }; $OUT/ui-crashlog.txt"; fi
 
 newn=$(wc -l < "$OUT/crashlog-crashes-new.txt" | tr -d ' ')

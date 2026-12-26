@@ -20,9 +20,7 @@ xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -
 xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 since=$(date -u +%Y-%m-%dT%H:%M:%S)
 say "reviewselect: UI tests (select, filter, delete two test photos)"
-xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$C" \
-  -derivedDataPath "$UIDD" -resultBundlePath "$OUT/ui-reviewselect.xcresult" test-without-building \
-  -only-testing:DigiScopeUITests/ReviewSelectDeviceTests > "$OUT/ui-reviewselect.txt" 2>&1
+xcui_test "$C" "$OUT/ui-reviewselect.xcresult" "$OUT/ui-reviewselect.txt" ReviewSelectDeviceTests
 rc=$?
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/reviewselect-app-log.jsonl"
 python3 -I - "$OUT/reviewselect-app-log.jsonl" "$since" > "$OUT/reviewselect-logs.txt" <<'EOF'
