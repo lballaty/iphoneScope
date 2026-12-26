@@ -15,6 +15,8 @@
             <string>On iPad, About, Save photos on, Settings and Repeat open full size instead of in a small scrolling box.</string>
             <string>With photos saved on the remote, the last-photo menu on the remote now acts on the right photo.</string>
             <string>In Review, swipe left or right on a photo to see the next or previous one.</string>
+            <string>Mounting mode (the shield button beside the shutter, on the phone or the remote): while you put the phone on the scope, the shutter is off, the zoom is 1× and focus is at infinity, and the screen ignores touches.</string>
+            <string>Lucky and Stack tell you when most frames could not be lined up because the view moved. At 100 % in Review a small photo sits in the middle. Positions read clearly with a decimal comma.</string>
             <string>Locked focus stays where you set it after the app has been in the background, and lifting your fingers after a pinch no longer refocuses on the spot they left.</string>
         </array>
     </dict>
