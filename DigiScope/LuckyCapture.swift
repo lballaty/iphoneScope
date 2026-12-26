@@ -112,7 +112,14 @@ extension CameraModel {
             warningMonitor.saveFailed("Lucky photo not saved – \(Self.shownReason(saveError))")
         } else {
             collectTimelapseFrame(saved)
-            let text: LocalizedStringResource = "Saved Lucky \(target.shownName): best \(result.used.count) of \(summary.measured)"
+            let few = FewFramesLinedUp.isFew(used: result.used.count, intended: summary.kept.count)
+            if few {
+                CaptureDiagnostics.mark("lucky WARNING: only \(result.used.count) of \(summary.kept.count) sharpest frames lined up (the view moved or too little detail); person told",
+                                        level: .warning)
+            }
+            let text: LocalizedStringResource = few
+                ? "Saved Lucky \(target.shownName) from only \(result.used.count) of \(summary.kept.count) frames: the view moved. Hold the scope still (timer Steady)."
+                : "Saved Lucky \(target.shownName): best \(result.used.count) of \(summary.measured)"
             if let problem = stamped.problem { show("\(text) – setup not recorded: \(problem)") } else { show(text) }
         }
     }

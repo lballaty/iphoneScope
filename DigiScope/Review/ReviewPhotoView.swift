@@ -246,14 +246,25 @@ struct ReviewImageView: View {
                 Rectangle().fill(.themeBackground)
                 if fullSize {
                     if let full {
+                        let size = CGSize(width: full.size.width * full.scale / scale, height: full.size.height * full.scale / scale)
                         ScrollView([.horizontal, .vertical]) {
                             Image(uiImage: full)
                                 .resizable()
                                 .interpolation(.none)
-                                .frame(width: full.size.width * full.scale / scale, height: full.size.height * full.scale / scale)
+                                .frame(width: size.width, height: size.height)
+                                .accessibilityIdentifier("review.image.full.photo")
+                                // A photo smaller than the space is centred in it: without this frame it sat in the
+                                // bottom-right corner (video worker 2026-12-26, a 1050 x 1400 photo on the iPhone 17 Pro
+                                // Max and the iPad Pro 13").
+                                .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                         }
                         .defaultScrollAnchor(.center)
                         .accessibilityIdentifier("review.image.full")
+                        .onAppear {
+                            ReviewLog.mark(String(format: "100 %% view: photo %.0f x %.0f pt in %.0f x %.0f pt (%@)", size.width, size.height,
+                                                  geo.size.width, geo.size.height,
+                                                  size.width < geo.size.width || size.height < geo.size.height ? "smaller than the space: centred" : "scrolls"))
+                        }
                     } else {
                         ProgressView().tint(theme.color(.text))
                     }

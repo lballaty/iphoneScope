@@ -12,6 +12,15 @@
 import CoreImage
 import Vision
 
+/// Too few of the frames meant for a stack or a Lucky photo lined up (the view moved, or the picture has too little
+/// detail to line up): the photo is still saved, and the person is told why it is noisier than usual. iPhone 13
+/// outdoors 2026-12-26: a Lucky run saved "best 2 of 200" (18 of its 20 sharpest frames rejected by alignment, shifts
+/// up to 117 px) and stacks merged 1, 4, 5 and 6 of 9 without a word.
+enum FewFramesLinedUp {
+    /// Fewer than half of `intended` frames were combined (only judged when at least 4 were meant to be).
+    static func isFew(used: Int, intended: Int) -> Bool { intended >= 4 && used * 2 < intended }
+}
+
 enum PhotoStacker {
     struct Result {
         /// Averaged image (upright, origin at 0,0).

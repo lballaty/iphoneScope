@@ -138,6 +138,16 @@ final class ReviewModuleTests: XCTestCase {
         // 100 %: the full-size photo in a scroll view.
         button("review.zoom100").tap()
         XCTAssertTrue(app.scrollViews["review.image.full"].waitForExistence(timeout: 20), "100 % view")
+        // A photo smaller than the space sits in the middle, not in a corner (2026-12-26: it sat hundreds of points off,
+        // in the bottom-right corner). 4 pt allows for the bottom bar's inset (measured 2.2 pt on the iPhone 16e).
+        let view = app.scrollViews["review.image.full"].frame
+        let photo = app.images["review.image.full.photo"].frame
+        if photo.width < view.width {
+            XCTAssertEqual(photo.midX, view.midX, accuracy: 4, "small photo centred across at 100 %")
+        }
+        if photo.height < view.height {
+            XCTAssertEqual(photo.midY, view.midY, accuracy: 4, "small photo centred down at 100 %")
+        }
         app.scrollViews["review.image.full"].swipeLeft()
         button("review.zoom100").tap()
         XCTAssertTrue(app.images["review.image.fitted"].waitForExistence(timeout: 15), "back to fitted")

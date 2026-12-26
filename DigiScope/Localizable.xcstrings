@@ -15866,6 +15866,34 @@
         }
       }
     },
+    "Saved Lucky %@ from only %lld of %lld frames: the view moved. Hold the scope still (timer Steady)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo: Lucky %1$@ jen ze snímků: %2$lld z %3$lld – záběr se pohnul. Držte dalekohled v klidu (časovač Klid)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky %1$@ aus nur %2$lld von %3$lld Bildern gesichert: das Bild hat sich bewegt. Halten Sie das Spektiv ruhig (Timer Ruhig)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved Lucky %1$@ from only %2$lld of %3$lld frames: the view moved. Hold the scope still (timer Steady)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky %1$@ guardada com apenas %2$lld de %3$lld imagens: a vista mexeu-se. Mantenha o telescópio quieto (temporizador Estável)."
+          }
+        }
+      }
+    },
     "Saved Lucky %@: best %lld of %lld" : {
       "localizations" : {
         "cs" : {
@@ -16148,6 +16176,34 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pilha de %1$lld guardada – parada: %2$@"
+          }
+        }
+      }
+    },
+    "Saved stack of only %lld frames: the rest didn't line up (the view moved, or too little detail)." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skládání uloženo jen ze snímků: %lld – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stapel aus nur %lld Bildern gesichert: die übrigen ließen sich nicht ausrichten (Bild bewegt oder zu wenig Details)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved stack of only %lld frames: the rest didn't line up (the view moved, or too little detail)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pilha guardada com apenas %lld imagens: as restantes não alinharam (a vista mexeu-se ou há pouco detalhe)."
           }
         }
       }

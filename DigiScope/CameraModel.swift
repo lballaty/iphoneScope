@@ -3242,7 +3242,16 @@ final class CameraModel: NSObject, ObservableObject {
             warningMonitor.saveFailed("Stack photo not saved – \(Self.shownReason(saveError))")
         } else {
             collectTimelapseFrame(data)
-            let saved: LocalizedStringResource = "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
+            // The stack keeps its sharpest (stackCount - 3) frames; fewer than half of those lining up is worth saying.
+            let intended = Self.stackCount - 3
+            let few = FewFramesLinedUp.isFew(used: outcome.used, intended: intended)
+            if few {
+                CaptureDiagnostics.mark("stack WARNING: only \(outcome.used) of \(intended) frames lined up (the view moved or too little detail); person told",
+                                        level: .warning)
+            }
+            let saved: LocalizedStringResource = few
+                ? "Saved stack of only \(outcome.used) frames: the rest didn't line up (the view moved, or too little detail)."
+                : "Saved stack of \(outcome.used) (\(outcome.dropped) dropped)"
             if let problem = outcome.setupProblem { show("\(saved) – setup not recorded: \(problem)") } else { show(saved) }
         }
     }

@@ -489,5 +489,11 @@ runScene("Planet", truth: planet, seed: 1, window: planetWindow, noise: 0.04, fr
 runScene("Moon", truth: moon, seed: 2, window: moonWindow, noise: 0.015, fraction: LuckyImaging.Target.moon.keepFraction)
 runEdgeCases()
 runCollector()
+// Few frames lined up (iPhone 13 outdoors 2026-12-26: "best 2 of 200", stacks of 1–6 of 9 with no word).
+gate(FewFramesLinedUp.isFew(used: 2, intended: 20), "2 of 20 lined up is few")
+gate(!FewFramesLinedUp.isFew(used: 19, intended: 20), "19 of 20 is not few")
+gate(FewFramesLinedUp.isFew(used: 4, intended: 9), "4 of 9 is few")
+gate(!FewFramesLinedUp.isFew(used: 5, intended: 9), "5 of 9 is not few")
+gate(!FewFramesLinedUp.isFew(used: 1, intended: 3), "a 3-frame run is never judged")
 print(failures.isEmpty ? "\nALL GATES PASSED" : "\n\(failures.count) GATE(S) FAILED:\n  " + failures.joined(separator: "\n  "))
 exit(failures.isEmpty ? 0 : 1)
