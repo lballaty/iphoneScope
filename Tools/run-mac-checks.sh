@@ -90,6 +90,12 @@ if wanted CzechParity; then
   if python3 -I Tools/Localization/check-czech.py "$ROOT" > "$OUT/CzechParity.log" 2>&1; then report CzechParity 1
   else report CzechParity 0 "$(tail -1 "$OUT/CzechParity.log") ($OUT/CzechParity.log)"; sed -n '1,15p' "$OUT/CzechParity.log"; fi
 fi
+# ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
+# so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).
+if wanted ShownText; then
+  if python3 -I Tools/Localization/check-shown-text.py "$ROOT" > "$OUT/ShownText.log" 2>&1; then report ShownText 1
+  else report ShownText 0 "$(tail -1 "$OUT/ShownText.log") ($OUT/ShownText.log)"; grep "NOT TRANSLATABLE" "$OUT/ShownText.log" | head -5; fi
+fi
 # ShownRawValue: a shown text must not put an enum's English rawValue inside a translated sentence (the Czech ⋯ menu
 # read "Ukládat fotky na: Camera phone", 2026-12-26); use the enum's shownName instead.
 if wanted ShownRawValue; then

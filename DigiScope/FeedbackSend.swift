@@ -43,7 +43,7 @@ struct FeedbackSheet: View {
                             kindChosen(k)
                         } label: {
                             HStack {
-                                Label { Text(Self.title(k)) } icon: { Image(systemName: Self.icon(k)) }
+                                Label { Text(Self.shownTitle(k)) } icon: { Image(systemName: Self.icon(k)) }
                                     .foregroundStyle(.themeText)
                                 Spacer(minLength: 8)
                                 if kind == k {
@@ -120,7 +120,8 @@ struct FeedbackSheet: View {
         }
     }
 
-    static func title(_ kind: FeedbackKind) -> LocalizedStringKey {
+    /// "shown" prefix: Tools/Localization/check-shown-text.py accepts it as translatable text (a LocalizedStringKey).
+    static func shownTitle(_ kind: FeedbackKind) -> LocalizedStringKey {
         switch kind {
         case .idea: "Idea"
         case .problem: "Problem"
