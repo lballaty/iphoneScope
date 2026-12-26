@@ -4,7 +4,9 @@
 #              2026-12-26: "let's put that process into our pipeline now - make also the macos, ios builds available
 #              too"; shared with searchingfool-publishing, who own the public wording). Creates a DRAFT release, or adds
 #              files to an existing draft; it is published only with --publish, which the operator says go for each
-#              time. Never replaces a file already in a release.
+#              time. Never replaces a file already in a release. These are BETA releases (operator 2026-12-26: "beta
+#              releases at this time not production"): titles say beta; production goes through the stores. They are not
+#              flagged "pre-release" on GitHub, because .../releases/latest/download/... skips pre-releases.
 #
 #              android <tester folder>   the folder made by android/tools/make_tester_folder.sh. Checks: the folder's
 #                                        Layout-matrix.txt says PASS; the APK is signed with the permanent tester key
@@ -66,7 +68,7 @@ case $platform in
     ln -s ${apk[1]:A} $STAGE/justScope-android.apk
     files=($STAGE/justScope-android.apk)
     for f in Navod-cs.pdf Manual-en.pdf; do [[ -s $dir/$f ]] && files+=($dir/$f:A); done
-    tag=v$version; title="justScope pro Android / for Android $version"; latest=true
+    tag=v$version; title="justScope beta pro Android / for Android $version"; latest=true
     facts="Android $version. APK signed with the tester key (SHA-256 ${TESTER_CERT[1,16]}…). $(head -2 $dir/Layout-matrix.txt | tr '\n' ' ')"
     ;;
   mac)
@@ -81,13 +83,13 @@ case $platform in
     ditto $app $STAGE/justScope.app || die "could not stage the app"
     ditto -c -k --keepParent $STAGE/justScope.app $STAGE/justScope-mac-$version-$build.zip || die "could not zip the app"
     files=($STAGE/justScope-mac-$version-$build.zip)
-    tag=v$version-build$build; title="justScope $version ($build) – Mac, iPhone, iPad"
+    tag=v$version-build$build; title="justScope beta $version ($build) – Mac, iPhone, iPad"
     facts="Mac $version ($build), Developer ID signed and notarized."
     ;;
   ios)
     version=${args[1]:-}; build=${args[2]:-}
     [[ -n $version && -n $build && $TF == https://testflight.apple.com/* ]] || die "ios needs <version> <build> --testflight https://testflight.apple.com/join/…"
-    tag=v$version-build$build; title="justScope $version ($build) – Mac, iPhone, iPad"
+    tag=v$version-build$build; title="justScope beta $version ($build) – Mac, iPhone, iPad"
     facts="iPhone and iPad $version ($build): TestFlight $TF"
     ;;
   *) die "first argument: android, mac or ios" ;;

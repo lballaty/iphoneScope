@@ -12,6 +12,11 @@ The public repo https://github.com/SearchingFool/justScope holds only the downlo
 releases: no code, no issues (operator 2026-12-26, "just for releasing the different versions and builds").
 Support stays with searchingfool-publishing (justscope@searchingfool.com and the website).
 
+They are **beta** releases (operator 2026-12-26: "beta releases at this time not production per se ... but we
+want to give people an easy way to download and update"). Titles and the download page say beta; production
+goes through the App Store and Google Play. They are not flagged "pre-release" on GitHub, because the
+always-newest Android link (`releases/latest/download/…`) skips pre-releases.
+
 ## Who does what
 
 - **iphonescope** builds, signs and checks the files, and runs `publish-github-release.sh`, which makes a
