@@ -11789,6 +11789,28 @@
         }
       }
     },
+    "No saved configurations yet." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zatím žádné uložené konfigurace."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine gespeicherten Konfigurationen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ainda não há configurações guardadas."
+          }
+        }
+      }
+    },
     "No video was recorded" : {
       "localizations" : {
         "cs" : {
@@ -13829,6 +13851,29 @@
         }
       }
     },
+    "Pinned" : {
+      "comment" : "Shutter hold list: a configuration pinned to the quick choice (VoiceOver)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připnutá"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Angeheftet"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afixada"
+          }
+        }
+      }
+    },
     "Pinned: %@" : {
       "localizations" : {
         "cs" : {
@@ -14066,6 +14111,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A preparar o registo…"
+          }
+        }
+      }
+    },
+    "Presets" : {
+      "comment" : "Shutter hold: the list of pinned, ready-made and recent configurations",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předvolby"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voreinstellungen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Predefinições"
           }
         }
       }
@@ -14471,6 +14539,29 @@
         }
       }
     },
+    "Ready-made" : {
+      "comment" : "Shutter hold list: one of the app's ready-made configurations (VoiceOver)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připravená"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorgefertigt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pré-definida"
+          }
+        }
+      }
+    },
     "Ready-made themes can't be changed. Duplicate one to change it." : {
       "localizations" : {
         "cs" : {
@@ -14534,6 +14625,29 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Recentes"
+          }
+        }
+      }
+    },
+    "Recently used" : {
+      "comment" : "Shutter hold list: a recently loaded configuration (VoiceOver)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naposledy použitá"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuletzt verwendet"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Usada recentemente"
           }
         }
       }
@@ -20472,6 +20586,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dica: mantenha a imagem premida para bloquear aí a focagem e a exposição."
+          }
+        }
+      }
+    },
+    "Tip: hold the shutter to load a preset." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tip: podržením spouště načtete předvolbu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tipp: Auslöser halten lädt eine Voreinstellung."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dica: mantenha o obturador premido para carregar uma predefinição."
           }
         }
       }

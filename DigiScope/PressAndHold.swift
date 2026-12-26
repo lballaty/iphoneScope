@@ -12,11 +12,14 @@
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
 //               part 2 rules: what the live-picture hold locks (HoldAEAF), the last-photo menu's target and delete rule,
 //               the quick-choice pin/unpin
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter's hold opens the presets (HoldAction.presets) and its release never takes a
+//               photo (ShutterHold)
 //
 
 import Foundation
 
-/// Every hold of the design. Never the shutter.
+/// Every hold of the design. The shutter's only hold is `presets`, which opens a list and never takes a photo.
 enum HoldAction: String, CaseIterable, Codable {
     /// Review grid: a hold on a thumbnail starts select mode (Design/Review-Select-And-Filter.md).
     case reviewSelect
@@ -38,6 +41,8 @@ enum HoldAction: String, CaseIterable, Codable {
     case quickPin
     /// The ⋯ button: Night mode on/off.
     case more
+    /// The shutter: the preset list (pinned, ready-made, recent configurations; operator 2026-12-26). Never a photo.
+    case presets
 
     /// The log name: `hold.<name>`.
     var logName: String { "hold.\(rawValue)" }
@@ -206,4 +211,16 @@ enum HoldQuickPin {
         if pinned.contains(name) { return false }
         return pinned.count < max ? true : nil
     }
+}
+
+// MARK: - The shutter's hold: presets (2026-12-26, presethold)
+
+/// The shutter's hold opens the preset list; the press that opened it must never also take a photo, even when the
+/// finger stays down longer than HoldTapGate's window (the shutter is the one control where a stray tap costs a shot).
+enum ShutterHold {
+    /// Whether a shutter tap takes a photo: not when a hold fired during this press, and not while the list is open.
+    static func tapTakesPhoto(holdFiredThisPress: Bool, listOpen: Bool) -> Bool { !holdFiredThisPress && !listOpen }
+
+    /// Whether the hold is offered: a camera phone that has saved settings, not in mounting mode (the shutter is off).
+    static func offered(hasSetups: Bool, mounting: Bool) -> Bool { hasSetups && !mounting }
 }

@@ -36,6 +36,8 @@
 //               the More… page is an accessibility container, so Done keeps its "more.done" identifier
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the Repeat sheet page-sized on the iPad (roomySheet)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
+//               a hold on the shutter opens the preset list (PresetHold.swift); its release takes no photo
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               Mounting button at the start of the shutter row; while mounting the row is the banner and Done, the tabs
 //               are disabled and the shutter shows a lock (MountingScreen.swift); "Side buttons take a photo" (Shoot More…)
@@ -82,6 +84,10 @@ struct ControlPanel: View {
     var scopeFocusHaptic: Binding<Bool> = .constant(false)
     /// Camera phone only: "Side buttons take a photo" in the Shoot tab's More… card (nil on the remote: it has none).
     var sideButtons: Binding<Bool>? = nil
+    /// The shutter's hold (PresetHold.swift): "camera phone" or "remote" for its log; nil: no hold on the shutter.
+    var presetPhone: String? = nil
+    /// Opens the full Settings screen (the preset list's All settings…).
+    var onAllSettings: (() -> Void)? = nil
 
     @AppStorage("panelTab") private var tab: Tab = .focus
     /// Focus peaking on this phone's live picture (per phone; the screens act on it).
@@ -222,7 +228,15 @@ struct ControlPanel: View {
     private var panelHolds: [HoldAction] {
         var holds: [HoldAction] = [.tab, .slider]
         if tab == .zoom && canFitToEyepiece { holds.append(.zoomOne) }
+        if shutterPresets != nil && !mounting { holds.append(.presets) }
         return holds
+    }
+
+    /// The shutter's hold: the camera phone's lists and the quick choice's load command (nil: no hold).
+    private var shutterPresets: ShutterPresets? {
+        guard let presetPhone, !sizingCopy, let setups = state.setups else { return nil }
+        return ShutterPresets(setups: setups, phone: presetPhone, load: { send(.setups(.loadConfiguration(name: $0))) },
+                              allSettings: onAllSettings)
     }
 
     private var canFitToEyepiece: Bool { state.eyepieceRing != nil || state.fitToEyepieceSupported == true }
@@ -1250,7 +1264,7 @@ struct ControlPanel: View {
                                    FitSegment(value: CameraModel.steadyDelay, label: "Steady", systemImage: "hand.raised")],
                         identifier: "timerPicker")
             .frame(maxWidth: .infinity)
-            ShutterButton(state: state) { send(state.shutterCommand(delay: timerSeconds)) }
+            ShutterButton(state: state, presets: shutterPresets) { send(state.shutterCommand(delay: timerSeconds)) }
                 .hitCheckTarget("Shutter")
             // Last-photo thumbnail (remote) or an empty slot of the same width.
             Group {
@@ -1299,7 +1313,14 @@ struct ControlPanel: View {
 /// In video mode the centre is red, and becomes a red stop square while recording.
 struct ShutterButton: View {
     let state: RemoteState
+    /// The shutter's hold: the preset list (PresetHold.swift); nil: no hold.
+    var presets: ShutterPresets? = nil
     let action: () -> Void
+
+    /// The preset list is open, and a hold fired during the press now ending: neither lets a tap take a photo
+    /// (ShutterHold, PressAndHold.swift).
+    @State private var presetsOpen = false
+    @State private var heldThisPress = false
 
     /// Pressed, and the camera hasn't confirmed yet: greyed and ignoring presses, so a slow
     /// reply never invites a second press. Clears when the camera's state changes or after 1.5 s.
@@ -1367,6 +1388,11 @@ struct ShutterButton: View {
                 }
             }
         }
+        // Hold: the preset list (Design/Press-And-Hold.md). Not while mounting (the shutter is off) or an older
+        // camera phone without saved settings.
+        .modifier(PresetHoldModifier(presets: presets,
+                                     enabled: ShutterHold.offered(hasSetups: presets != nil, mounting: mounting),
+                                     open: $presetsOpen, heldThisPress: $heldThisPress))
         // During a Repeat run Stop stays available even while one of its shots is being taken.
         .disabled(blocked)
         // The camera confirmed (started, finished, began/stopped recording or a run): ready again.
@@ -1395,6 +1421,13 @@ struct ShutterButton: View {
     }
 
     private func tapped() {
+        // The release that ends the presets hold is no shutter press (the shutter is where a stray tap costs a shot).
+        let gate = HoldCenter.shared.tapAllowed(.presets)
+        guard gate, ShutterHold.tapTakesPhoto(holdFiredThisPress: heldThisPress, listOpen: presetsOpen) else {
+            CaptureDiagnostics.mark("shutter tap ignored: it ended the presets hold (list \(presetsOpen ? "open" : "closed"))")
+            heldThisPress = false
+            return
+        }
         if photoPress {
             CaptureDiagnostics.mark("shutter tapped (photo, sent at once)")
             if let question = state.shownPreflightQuestion(for: state.shutterCommand(delay: 0)) {
@@ -1574,6 +1607,8 @@ struct FullScreenControls: View {
     let onExit: () -> Void
     /// Enhanced/Original for both phones: in this row in full screen, never over the photo.
     var onToggleEnhanced: (() -> Void)? = nil
+    /// The shutter's hold: the preset list (PresetHold.swift); nil: no hold.
+    var presets: ShutterPresets? = nil
 
     var body: some View {
         // Spacing 8 and side margins 14: with the peaking button (merged 2026-12-16) the row was 332 pt and pushed the
@@ -1606,7 +1641,7 @@ struct FullScreenControls: View {
             .accessibilityValue(peaking ? "on" : "off")
             .accessibilityIdentifier("peakingFullScreenButton")
             Spacer()
-            ShutterButton(state: state, action: onShutter)
+            ShutterButton(state: state, presets: presets, action: onShutter)
         }
         .font(.title3)
         .foregroundStyle(.themeText)

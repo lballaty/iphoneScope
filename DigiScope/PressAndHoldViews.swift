@@ -12,6 +12,8 @@
 //               the AE/AF LOCK label (part 2: live picture, last photo, Settings, quick choice, ⋯)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): lock label text black or white on On; hint on the theme's chip
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter hold's hint
 //
 
 import SwiftUI
@@ -91,6 +93,7 @@ final class HoldCenter: ObservableObject {
         case .settings: return "Tip: hold Settings to open all settings."
         case .quickPin: return "Tip: hold a setting here to pin or unpin it."
         case .more: return "Tip: hold ⋯ to turn Night mode on or off."
+        case .presets: return "Tip: hold the shutter to load a preset."
         }
     }
 }
