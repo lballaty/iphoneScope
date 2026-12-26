@@ -180,7 +180,8 @@ final class ReviewModuleTests: XCTestCase {
         let position = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch
         // The Info list itself: on the iPad the sheet is page-sized and the photo grid behind it is a list too.
         let infoList = app.collectionViews["review.info.list"].exists ? app.collectionViews["review.info.list"] : app.collectionViews.firstMatch
-        for _ in 0..<8 where !position.exists { infoList.swipeUp() }
+        // Up to 20 swipes: the setup record grew (scope aim, photo names), so 8 no longer reached the location section.
+        for _ in 0..<20 where !position.exists { infoList.swipeUp() }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch.waitForExistence(timeout: 10), "location shown")
         button("review.info.done").tap()
     }
