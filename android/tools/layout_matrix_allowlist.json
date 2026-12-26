@@ -38,6 +38,8 @@
   "contrast_relaxed_entries": {
     "AND-STATE-NIGHT": "night mode is deliberately dim red on black to keep the eyes dark-adapted (Design/Night-and-Astro.md); contrast is reported as WARN only"
   },
+  "_menu_scroll_ok": "Check (g) fits, added 2026-12-26 by android-menu-groups (Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5): a menu must show every row without scrolling, because a row below the fold is a row people never find (the ⋯ menu's sixteen rows ran past the bottom at 320 dp; the iPhone matrix fails the same). The fix for a long menu is to group it into pages (MenuGroups.kt), not an entry here. An entry (the tag of the menu's list or of any of its rows, with the reason) is only for a list that is meant to scroll, such as one listing the person's own items with no upper limit. Empty on purpose.",
+  "menu_scroll_ok": {},
   "tiny_scroll_ok": {
     "edit-controls": "Review → Edit: the photo being edited stays in view while its sliders scroll below it (as the iPhone's Edit); at 320 dp the list shows about a third of the controls with the photo above. The free space counted is the photo, which is the point of the screen. Added 2026-12-25 by android-integration."
   }
