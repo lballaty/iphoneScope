@@ -26,6 +26,8 @@
 //               themes-everywhere): background, light/dark, grid marks and selection in the theme's roles
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               Mac: ⋯ → Use this Mac as remote
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               device evidence): the top bar check leaves the Mac's title-bar toolbar items out (false overlaps)
 //
 
 import Photos
@@ -603,7 +605,9 @@ final class ReviewTopBar {
     private func run() {
         guard screenFrame.width > 1, !frames.isEmpty else { return }
         let items = frames.sorted { $0.value.minX < $1.value.minX }.map { (name: $0.key, frame: $0.value) }
-        let line = ReviewTopBarCheck.line(items, screen: screenFrame, state: state, language: Locale.preferredLanguages.first ?? "?")
+        // On a Mac the toolbar items sit in the title bar, each in its own host view: not comparable (ReviewTopBarCheck).
+        let line = ReviewTopBarCheck.line(items, screen: screenFrame, state: state, language: Locale.preferredLanguages.first ?? "?",
+                                          toolbarApart: DeviceKind.isMac)
         guard line != lastLine else { return }
         lastLine = line
         ReviewLog.mark(line, level: line.hasPrefix("layout self-check FAILED") ? .error : nil)
