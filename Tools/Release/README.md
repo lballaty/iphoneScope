@@ -29,9 +29,13 @@ always-newest Android link (`releases/latest/download/…`) skips pre-releases.
 
 | Platform | What users get | Link |
 |---|---|---|
-| Android | `justScope-android.apk` | always-newest: `https://github.com/SearchingFool/justScope/releases/latest/download/justScope-android.apk` (Android releases are the ones marked "latest") |
-| Mac | `justScope-mac-<version>-<build>.zip`, Developer ID signed and notarized | the release page |
+| Android | `justScope-android.apk` | always-newest: `https://github.com/SearchingFool/justScope/releases/latest/download/justScope-android.apk`  |
+| Mac | `justScope-mac.zip` (and a versioned copy), Developer ID signed and notarized | always-newest: `https://github.com/SearchingFool/justScope/releases/latest/download/justScope-mac.zip` |
 | iPhone / iPad | no file (Apple allows no app download); the TestFlight link in the release notes, later the App Store | the release page |
+
+Whichever Android or Mac release is published last becomes "latest", and the script copies the other
+platform's current fixed-name file into it, so both always-newest links keep working (agreed with
+searchingfool-publishing 2026-12-26). iPhone/iPad entries never change "latest".
 
 ## Steps
 

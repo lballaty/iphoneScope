@@ -16,9 +16,11 @@
 #                                        Android releases are marked "latest".
 #              mac <DigiScope.app>       a Mac Catalyst app exported with Developer ID and notarized. Checks: signed
 #                                        by "Developer ID Application", accepted by Gatekeeper, notarization ticket
-#                                        stapled. File: justScope-mac-<version>-<build>.zip. Tag v<version>-build<N>
-#                                        (shared with the iPhone/iPad entry of the same build). Never marked latest,
-#                                        so the Android fixed link keeps working.
+#                                        stapled. Files: justScope-mac.zip (fixed name, for .../latest/download/) and
+#                                        justScope-mac-<version>-<build>.zip. Tag v<version>-build<N> (shared with the
+#                                        iPhone/iPad entry of the same build). Marked latest.
+#              Whichever release becomes latest also carries the other platform's current fixed-name file, so both
+#              fixed links keep working (searchingfool-publishing 2026-12-26, option a).
 #              ios <version> <build> --testflight <url>
 #                                        no file: Apple allows no iPhone app download. Adds the TestFlight link to the
 #                                        v<version>-build<N> release notes. Never marked latest.
@@ -82,8 +84,9 @@ case $platform in
     say "Mac app $version ($build): Developer ID, Gatekeeper OK, ticket stapled"
     ditto $app $STAGE/justScope.app || die "could not stage the app"
     ditto -c -k --keepParent $STAGE/justScope.app $STAGE/justScope-mac-$version-$build.zip || die "could not zip the app"
-    files=($STAGE/justScope-mac-$version-$build.zip)
-    tag=v$version-build$build; title="justScope beta $version ($build) – Mac, iPhone, iPad"
+    ln -s $STAGE/justScope-mac-$version-$build.zip $STAGE/justScope-mac.zip
+    files=($STAGE/justScope-mac.zip $STAGE/justScope-mac-$version-$build.zip)
+    tag=v$version-build$build; title="justScope beta $version ($build) – Mac, iPhone, iPad"; latest=true
     facts="Mac $version ($build), Developer ID signed and notarized."
     ;;
   ios)
@@ -95,6 +98,18 @@ case $platform in
   *) die "first argument: android, mac or ios" ;;
 esac
 
+# Fixed names (searchingfool-publishing 2026-12-26 08:56, option a): .../releases/latest/download/justScope-android.apk and
+# .../justScope-mac.zip must both keep working whichever platform released last. So a release that becomes "latest"
+# also carries the other platform's current fixed-name file, copied from the release that is latest now.
+if [[ $latest == true ]]; then
+  for other in justScope-android.apk justScope-mac.zip; do
+    (( ${files[(I)*/$other]} )) && continue
+    mkdir -p $STAGE/carry
+    if gh release download --repo $REPO --pattern $other --dir $STAGE/carry >/dev/null 2>&1 && [[ -s $STAGE/carry/$other ]]; then
+      files+=($STAGE/carry/$other); say "carrying forward the current $other from the latest release"
+    fi
+  done
+fi
 exists=0; gh release view $tag --repo $REPO >/dev/null 2>&1 && exists=1
 if (( exists )); then
   have=$(gh release view $tag --repo $REPO --json assets -q '.assets[].name')
@@ -114,7 +129,7 @@ elif (( exists )); then gh release view $tag --repo $REPO --json body -q .body >
 else print "DRAFT – release notes to come from searchingfool-publishing.\n\n$facts" > $notes; fi
 [[ $platform == ios ]] && ! grep -qF "$TF" $notes && print "\n**iPhone / iPad:** TestFlight – $TF" >> $notes
 
-say "release $tag in $REPO (exists: $exists), files: ${files:t}, latest: $latest, publish: $PUBLISH"
+say "release $tag in $REPO (exists: $exists), files: ${(j:, :)${(@)files:t}}, latest: $latest, publish: $PUBLISH"
 (( DRY )) && { say "dry run: nothing changed"; exit 0; }
 if (( exists )); then
   (( ${#files} )) && { gh release upload $tag $files --repo $REPO || die "upload failed"; }
@@ -126,10 +141,13 @@ if (( PUBLISH )); then
   grep -q "^DRAFT – release notes to come" $notes && die "notes are still the placeholder; publish with --notes <file> from searchingfool-publishing"
   gh release edit $tag --repo $REPO --draft=false --latest=$latest >/dev/null || die "not published"
   say "PUBLISHED: https://github.com/$REPO/releases/tag/$tag"
-  [[ $platform == android ]] && {
-    code=$(curl -sL -o $STAGE/check.apk -w "%{http_code}" https://github.com/$REPO/releases/latest/download/justScope-android.apk)
-    [[ $code == 200 ]] && cmp -s $STAGE/check.apk ${apk[1]} && say "fixed Android link gives this APK" || die "fixed Android link check failed (HTTP $code)"
-  }
+  if [[ $latest == true ]]; then
+    for f in $files; do
+      [[ ${f:t} == justScope-android.apk || ${f:t} == justScope-mac.zip ]] || continue
+      code=$(curl -sL -o $STAGE/check -w "%{http_code}" https://github.com/$REPO/releases/latest/download/${f:t})
+      [[ $code == 200 ]] && cmp -s $STAGE/check ${f:A} && say "fixed link gives this ${f:t}" || die "fixed link check failed for ${f:t} (HTTP $code)"
+    done
+  fi
 else
   say "DRAFT: https://github.com/$REPO/releases (not public until --publish)"
 fi
