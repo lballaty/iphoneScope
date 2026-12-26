@@ -367,7 +367,7 @@ struct ReviewInfoView: View {
                     .accessibilityIdentifier("review.info.setup")
                     Section("Location") {
                         if let c = info.location {
-                            row("Position", "\(ShownNumber.fixed(c.latitude, decimals: 5)), \(ShownNumber.fixed(c.longitude, decimals: 5))")
+                            row("Position", ShownNumber.coordinates(c.latitude, c.longitude))
                             Map(initialPosition: .region(MKCoordinateRegion(center: c, latitudinalMeters: 2000, longitudinalMeters: 2000))) {
                                 Marker("", coordinate: c)
                             }

@@ -177,12 +177,15 @@ final class ReviewModuleTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'justScope'")).firstMatch.waitForExistence(timeout: 10),
                       "setup record caption shown")
         // Rows read as one element, "Position, 38.69083, -9.21667"; below 16 setup fields, so scroll to it.
-        let position = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch
+        // The position in the phone's number format: "38.69083, -9.21667", or "38,69083; -9,21667" where the decimal
+        // mark is a comma (the simulator takes the Mac's region; Czechia showed "38,69083, -9,21667", unreadable).
+        let positionText = NSPredicate(format: "label CONTAINS '38.69083, -9.21667' OR label CONTAINS '38,69083; -9,21667'")
+        let position = app.staticTexts.matching(positionText).firstMatch
         // The Info list itself: on the iPad the sheet is page-sized and the photo grid behind it is a list too.
         let infoList = app.collectionViews["review.info.list"].exists ? app.collectionViews["review.info.list"] : app.collectionViews.firstMatch
         // Up to 20 swipes: the setup record grew (scope aim, photo names), so 8 no longer reached the location section.
         for _ in 0..<20 where !position.exists { infoList.swipeUp() }
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch.waitForExistence(timeout: 10), "location shown")
+        XCTAssertTrue(position.waitForExistence(timeout: 10), "location shown, its two numbers readable in this region")
         button("review.info.done").tap()
     }
 

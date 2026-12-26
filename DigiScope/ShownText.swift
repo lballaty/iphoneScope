@@ -41,6 +41,15 @@ enum ShownNumber {
         value.formatted(.number.precision(.fractionLength(decimals)).grouping(.never))
     }
 
+    /// A position as latitude and longitude, 5 decimals. Where the decimal mark is a comma (Czech, German,
+    /// Portuguese), a semicolon separates the two: "38,69083, -9,21667" could not be read (review simulator test,
+    /// region Czechia, 2026-12-26).
+    static func coordinates(_ latitude: Double, _ longitude: Double, locale: Locale = .current) -> String {
+        let separator = (locale.decimalSeparator ?? ".") == "," ? "; " : ", "
+        func f(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(5)).grouping(.never).locale(locale)) }
+        return f(latitude) + separator + f(longitude)
+    }
+
     /// Up to `decimals` decimals, trailing zeros dropped (2 and 2.5).
     static func upTo(_ value: Double, decimals: Int) -> String {
         value.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never))
