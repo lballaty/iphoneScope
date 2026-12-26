@@ -57,7 +57,10 @@ German has **one** and **other**. iPhone: `variations.plural` with `one`/`other`
 | Video | Video | |
 | Timelapse | Zeitraffer | |
 | Repeat | Wiederholen | Noun and button. |
-| motion trigger | Bewegungsauslöser | armed = scharf, disarm = entschärfen. |
+| Shoot (Android panel tab) | Foto | "Aufnahme" was cut by the ? button at 320 dp; iPhone keeps "Aufnahme", which fits there. |
+| Any (no shutter limit, Android) | Frei | "Beliebig" pushed the last choice off the row at 320 dp. |
+| timer chip (Android) | Timer aus / Timer %d s | "Selbstausl." wrapped at 320 dp. |
+| motion trigger | Bewegungsauslöser | armed = scharf in sentences; the Android/remote button and badge say "Aktiv" ("Scharf" broke mid-word at 320 dp); disarm = entschärfen. |
 | Trigger (the setting) | Auslöser | ⚑ also the shutter button. |
 | Review (the photo module) | Prüfen | ⚑ |
 | Scope focus (helper) | Fokushilfe | |
