@@ -7,6 +7,10 @@
   Created: 2026-12-25
 -->
 <resources>
+    <string-array name="release_0_4_0">
+        <item>Režim upevnění (tlačítko se zámkem vedle spouště): zatímco telefon upevňujete na dalekohled, je spoušť vypnutá, zoom je 1× a ostření na nekonečno a dotyky nic nedělají. Ukončíte ho podržením tlačítka Hotovo; zoom, ostření a expozice se vrátí. Zapnout a vypnout ho jde i ze stránky na počítači. Volbu Focení → Více… → Fotit bočními tlačítky můžete vypnout kvůli držáku, který je tiskne.</item>
+    </string-array>
+
     <string-array name="release_0_3_0">
         <item>Fotky a videa dostávají názvy, podle kterých je rozeznáte, např. justScope_2026-12-25_0922_Single_001. Název relace drží jedno focení pohromadě: je v každém názvu, v každém popisku a má vlastní album. Album justScope v Kontrole ukazuje všechna alba.</item>
         <item>Odeslat diagnostiku se nejdřív zeptá, co se stalo (nepovinné), a pošle vaši poznámku spolu se záznamem.</item>

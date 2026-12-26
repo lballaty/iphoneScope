@@ -154,6 +154,13 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     LaunchedEffect(ui.message) {
         if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
     }
+    // Mounting mode: whatever was open over the picture closes; only the banner, the picture and Done remain.
+    LaunchedEffect(ui.mounting) {
+        if (ui.mounting) {
+            moreCard = false; repeatCard = false; review = null; setupsOpen = false; aboutOpen = false; manualOpen = false
+            logOpen = false; appearanceOpen = false; helpAnchor = null
+        }
+    }
 
     // ---- Back and Bluetooth clicker keys (android-play, Android 16) ----
     // Bluetooth shutter clicker keys (ShutterKeys) take photos only while nothing is open over the camera picture.
@@ -204,12 +211,19 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
         }
     }) {
         Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding()) {
-            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
+            // Mounting mode (MountingScreen.kt): the banner, the live picture as large as fits, room for Done below. The
+            // picture keeps its place in the composition, so turning mounting on or off never restarts the camera.
+            if (ui.mounting) MountingBanner()
+            else if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
                 onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true },
                 onAppearance = { appearanceOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
-                moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
-                repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false }, onHelp = onHelp, hintHolds = hintHolds)
+                moreCard = moreCard && !s.fullScreen && !ui.mounting, onCloseMore = { moreCard = false },
+                repeatCard = repeatCard && !s.fullScreen && !ui.mounting, onCloseRepeat = { repeatCard = false }, onHelp = onHelp,
+                hintHolds = if (ui.mounting) emptySet() else hintHolds)
+          if (ui.mounting) {
+            Spacer(Modifier.height(MOUNTING_DONE_ROW_DP.dp))
+          } else {
             if (!s.fullScreen) {
                 Readout(ui)
                 // The tab row ends with "?" for this tab's part of the manual. A hold on Focus, Exposure or Colour sets
@@ -241,6 +255,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 }
             }
             ShutterRow(ui, controller, onReview = { review = it })
+          }
         }
         review?.let { uri -> ReviewRoot(startUri = uri, onClose = { review = null }) }
         if (setupsOpen) SetupsScreen(controller, onHelp = onHelp) { setupsOpen = false }
@@ -258,6 +273,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 if (s.screenOff) controller.updateSettings { it.copy(screenOff = false) }
             }.testTag("screen-off"))
         }
+        // Over everything, the screen dark included: every touch ignored except a 1.5 s hold on Done.
+        if (ui.mounting) MountingShield(onDone = { how -> controller.setMounting(false, "camera phone ($how)") })
     }
 }
 
@@ -1233,6 +1250,9 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             }
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
             Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+            // Off: the volume keys change the volume again (for a clamp that presses them; Design/Mounting-Mode.md).
+            val sideButtons by c.sideButtons.collectAsStateWithLifecycle()
+            Toggle(stringResource(R.string.side_buttons_shutter), sideButtons, "side-buttons") { c.setSideButtons(!sideButtons, "screen") }
         }
         // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
@@ -1569,9 +1589,13 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                 FullScreenIcon(enter = false, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = false) } }
                     .padding(8.dp).testTag("leave-fullscreen"))
                 LoupeIcon(s.loupe, "loupe-fs") { c.updateSettings { it.copy(loupe = !it.loupe) } }
-            } else if (ui.afLocked || ui.aeLocked) {
-                Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
-                    modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
+            } else {
+                // Mounting mode (Design/Mounting-Mode.md): one tap turns the shutter off while the phone goes on the scope.
+                MountingButton { c.setMounting(true, "camera phone") }
+                if (ui.afLocked || ui.aeLocked) {
+                    Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
+                        modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
+                }
             }
         }
         val busy = ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null

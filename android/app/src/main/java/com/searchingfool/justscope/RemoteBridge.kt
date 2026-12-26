@@ -119,6 +119,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.UseFraming, is RemoteCommand.LoadConfig -> emptyMap()
         // Ready-made ids as they are; the user's own as "custom n" (theme.chosen logs it the same way).
         is RemoteCommand.SetTheme -> mapOf("theme" to (ThemeCatalog.readyMade(cmd.id)?.id ?: "custom"))
+        is RemoteCommand.SetMounting -> mapOf("value" to cmd.on)
         else -> emptyMap()
     }
 
@@ -146,7 +147,10 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         val ui = c.state.value
         val caps = ui.caps
         fun needCamera() = caps ?: throw CommandError("NO_CAMERA", "the camera is not open")
+        // Mounting mode: captures are blocked and camera changes refused (logged by the controller); the page says why.
+        if (c.mountingRefuses(cmd, source)) throw CommandError("MOUNTING", "mounting mode: shutter off")
         when (cmd) {
+            is RemoteCommand.SetMounting -> c.setMounting(cmd.on, source)
             is RemoteCommand.Shutter -> {
                 needCamera()
                 val isRunning = running(ui)
@@ -403,6 +407,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         val o = JSONObject()
         o.put("ready", ui.ready)
         o.put("camera", caps != null)
+        // Mounting mode (same JSON names as the iPhone's link state).
+        o.put("mounting", ui.mounting)
+        o.put("mountingSupported", true)
         o.put("mode", s.shootMode.name)
         o.put("timer", s.timerSeconds)
         o.put("zoom", s.zoom.toDouble())

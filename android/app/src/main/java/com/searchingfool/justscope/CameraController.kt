@@ -50,6 +50,11 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executor
 import kotlin.math.abs
 
+/** Mounting mode kept between launches (the iPhone's MountingDefaults keys), and "Side buttons take a photo". */
+private const val MOUNTING_ON_KEY = "mountingMode.on"
+private const val MOUNTING_BY_KEY = "mountingMode.by"
+private const val SIDE_BUTTONS_KEY = "sideButtonsShutter"
+
 data class CameraCaps(
     val cameraId: String,
     val sensorOrientation: Int,
@@ -144,6 +149,8 @@ data class CameraUiState(
     val preflight: Preflight? = null,
     /** The eyepiece's image circle as seen in the live picture (EyepieceRing.kt), or null when no ring is seen. */
     val eyepieceRing: EyepieceRing.Info? = null,
+    /** Mounting mode (Mounting.kt): shutter off, zoom 1x, focus at infinity, touches ignored. */
+    val mounting: Boolean = false,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -163,6 +170,17 @@ class CameraController(private val context: Context) {
     // Lock AE is kept between launches (as on the iPhone): the saved lock is in force from the start.
     private val _state = MutableStateFlow(SettingsStore.load(context).let { CameraUiState(settings = it, aeLocked = it.aeLocked) })
     val state: StateFlow<CameraUiState> = _state
+
+    // Mounting mode (Mounting.kt, Design/Mounting-Mode.md). Declared first: updateSettings reads it from the start.
+    private val mounting = MountingMachine()
+    /** Read on any thread by the capture guards. */
+    @Volatile private var mountingFlag = false
+    private val mountingPrefs = context.getSharedPreferences("mounting", Context.MODE_PRIVATE)
+    private var mountingMessageMs = 0L
+    private val mainHandler = Handler(android.os.Looper.getMainLooper())
+    private val _sideButtons = MutableStateFlow(mountingPrefs.getBoolean(SIDE_BUTTONS_KEY, true))
+    /** "Side buttons take a photo" (Shoot → More…; this phone's setting, on by default as before). */
+    val sideButtons: StateFlow<Boolean> = _sideButtons
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
@@ -610,7 +628,9 @@ class CameraController(private val context: Context) {
                 afLocked = if (dropAf) false else it.afLocked,
                 aeLocked = if (dropAe) false else it.aeLocked)
         }
-        SettingsStore.save(context, next)
+        // While mounting, the person's zoom, focus and exposure are what is saved, never the mounted ones, so they come
+        // back even if the app is closed while mounting (as the iPhone).
+        SettingsStore.save(context, mounting.saved?.takeIf { mounting.isOn }?.applyTo(next) ?: next)
         // Repeat and the motion trigger exclude each other: arming ends a running series.
         if (next.armed && !before.armed && repeatRun != null) {
             handler?.post {
@@ -929,6 +949,8 @@ class CameraController(private val context: Context) {
     fun shutter(source: String, confirmed: Boolean = false) {
         val pressNs = SystemClock.elapsedRealtimeNanos()   // shutter delay is measured from here (shot.timing)
         val st = _state.value
+        // Mounting mode: every press is blocked and logged with where it came from (a clamp on the volume keys too).
+        if (mountingBlocks(MountingPath.ofShutterSource(source), CaptureSource.of(source))) return
         // In Video mode a press while recording stops and saves at once (no timer).
         if (recording) {
             DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop video"))
@@ -1019,11 +1041,17 @@ class CameraController(private val context: Context) {
     /** After the timer: a Repeat series, or one shot. */
     private fun fire(h: Handler) {
         val st = _state.value.settings
+        // A timer or Steady press from before mounting comes due while mounting: blocked.
+        val pressSource = pendingPress?.source ?: "timer"
+        if (mountingBlocks(if (st.timerSeconds == CameraSettings.STEADY) MountingPath.Steady else MountingPath.Timer,
+                CaptureSource.of(pressSource))) { pendingPress = null; return }
         if (st.repeatOn && st.shootMode != ShootMode.VIDEO) startRepeat(h) else shootOnce(h)
     }
 
     /** One shot in the current mode; with Steady, after the scope has been still. */
     private fun shootOnce(h: Handler) {
+        if (mountingBlocks(MountingPath.Capture(_state.value.settings.shootMode.name, if (repeatRun != null) "Repeat shot" else "shot"),
+                if (repeatRun != null) CaptureSource.REPEAT else CaptureSource.of(pendingPress?.source ?: "other"))) return
         shotAtMs = System.currentTimeMillis()
         if (_state.value.settings.timerSeconds == CameraSettings.STEADY) waitForSteady(h) else takePhoto()
     }
@@ -1394,6 +1422,12 @@ class CameraController(private val context: Context) {
     private fun takePhoto() {
         val nowNs = SystemClock.elapsedRealtimeNanos()
         val press = pendingPress.also { pendingPress = null }
+        // The last guard: reaching it while mounting means a path above missed its check (logged as an error).
+        if (mountingFlag) {
+            DiagnosticsLog.error("mounting.capture_blocked", mapOf("code" to "MOUNTING_CAPTURE_BLOCKED",
+                "line" to MountingLog.blocked(MountingPath.Photo, CaptureSource.UNKNOWN, "a capture path above did not check mounting mode")))
+            return
+        }
         val s = session ?: return
         val reader = jpegReader ?: return
         val caps = hwCaps ?: _state.value.caps ?: return
@@ -2340,6 +2374,7 @@ class CameraController(private val context: Context) {
 
     /** "Take dark frames (cap the scope first)" (iPhone: DarkFrameCapture.takeDarkFrames). */
     fun takeDarkFrames() {
+        if (mountingBlocks(MountingPath.DarkFrames, CaptureSource.ON_SCREEN_SHUTTER)) return
         val h = handler ?: return
         h.post {
             val ui = _state.value
@@ -2486,6 +2521,7 @@ class CameraController(private val context: Context) {
         geo.setEnabled(_setups.value.recordLocation)
         offerNightConfigurationsOnce()
         Thread({ restoreLastPhoto() }, "last-photo-restore").start()
+        mountingAtLaunch()
     }
 
     /** After a restart, the thumbnail shows the newest justScope photo again, so Review can be opened (LastPhotoRestore). */
@@ -2788,6 +2824,11 @@ class CameraController(private val context: Context) {
         val st = triggerGate.update(SceneMotionDetector.grid(frame, caps.sensorOrientation), s.trigger, motion.rotationSpeed, now)
         val shown = if (st == TriggerState.PAUSED) TriggerState.PAUSED else TriggerState.ARMED
         if (shown != ui.triggerState) _state.update { it.copy(triggerState = shown) }
+        // Mounting: the trigger stays armed and takes nothing.
+        if (st == TriggerState.FIRE && mountingBlocks(MountingPath.MotionTrigger, CaptureSource.MOTION_TRIGGER)) {
+            triggerGate.shotTaken(now)
+            return
+        }
         if (st == TriggerState.FIRE) {
             DiagnosticsLog.info("trigger.fire", mapOf("sensitivity" to s.trigger.name, "mode" to s.shootMode.name))
             _state.update { it.copy(message = str(R.string.motion_detected)) }
@@ -2801,6 +2842,162 @@ class CameraController(private val context: Context) {
                 } else takePhoto()
             }
         }
+    }
+
+    // ---- Mounting mode (Mounting.kt, Design/Mounting-Mode.md; the iPhone's MountingCapture.swift) -------------------
+
+    /** True (logged, with a short message at most every 2 s) when mounting mode is on and the capture must not start. */
+    private fun mountingBlocks(path: MountingPath, source: CaptureSource): Boolean {
+        if (!mountingFlag) return false
+        DiagnosticsLog.warn("mounting.capture_blocked", mapOf("code" to "MOUNTING_CAPTURE_BLOCKED", "path" to path.name,
+            "source" to source.text, "line" to MountingLog.blocked(path, source)))
+        val now = SystemClock.elapsedRealtime()
+        if (now - mountingMessageMs >= 2000) {
+            mountingMessageMs = now
+            _state.update { it.copy(message = str(R.string.mounting_banner)) }
+        }
+        return true
+    }
+
+    /** A browser-remote command while mounting: true when it is refused (logged here as blocked or refused). */
+    fun mountingRefuses(cmd: RemoteCommand, source: String): Boolean {
+        if (!mountingFlag) return false
+        return when (MountingRules.decide(cmd)) {
+            MountingDecision.ALLOW -> false
+            MountingDecision.CAPTURE -> { mountingBlocks(MountingPath.Command(cmd.logName()), CaptureSource.REMOTE); true }
+            MountingDecision.REFUSE -> {
+                DiagnosticsLog.warn("mounting.command_refused", mapOf("code" to "MOUNTING_COMMAND_REFUSED", "command" to cmd.logName(),
+                    "source" to source, "line" to MountingLog.refused(cmd.logName(), source)))
+                true
+            }
+        }
+    }
+
+    /** Volume keys: whether they take a photo ("Side buttons take a photo" off: left to Android, so the volume changes). */
+    fun volumeKeyTakesPhoto(): Boolean = _sideButtons.value
+
+    /** A volume-key press that takes a photo: logged with what came of it (a clamp pressing the keys shows up here). */
+    fun sideButtonPressed() {
+        DiagnosticsLog.info("side_button.event", mapOf("code" to "SIDE_BUTTON_EVENT",
+            "line" to MountingLog.sideButton(if (mountingFlag) "mounting mode: ignored" else "shutter sent")))
+        shutter("volume")
+    }
+
+    fun setSideButtons(on: Boolean, source: String) {
+        _sideButtons.value = on
+        mountingPrefs.edit().putBoolean(SIDE_BUTTONS_KEY, on).apply()
+        DiagnosticsLog.info("side_buttons.setting", mapOf("on" to on, "source" to source))
+    }
+
+    fun setMounting(on: Boolean, source: String) = if (on) enterMounting(source) else leaveMounting(source)
+
+    private fun enterMounting(source: String) {
+        if (mounting.isOn) {
+            DiagnosticsLog.info("mounting.already_on", mapOf("code" to "MOUNTING_ALREADY_ON",
+                "line" to MountingLog.alreadyOn(source, mounting.askedBy ?: "?")))
+            return
+        }
+        if (_state.value.scopeFocusOn) {
+            DiagnosticsLog.warn("mounting.refused", mapOf("code" to "MOUNTING_REFUSED", "line" to MountingLog.refusedOn(source)))
+            _state.update { it.copy(message = str(R.string.mounting_finish_assistant)) }
+            return
+        }
+        // Android keeps the person's settings from the start, so they are saved even before the camera runs.
+        val saved = MountingSettings.of(_state.value.settings)
+        mounting.turnOn(source, saved, SystemClock.elapsedRealtime())
+        mountingFlag = true
+        mountingPrefs.edit().putBoolean(MOUNTING_ON_KEY, true).putString(MOUNTING_BY_KEY, source).apply()
+        _state.update { it.copy(mounting = true, preflight = null) }
+        DiagnosticsLog.info("mounting.on", mapOf("code" to "MOUNTING_ON", "source" to source, "line" to MountingLog.on(source)))
+        stopCapturesForMounting()
+        DiagnosticsLog.info("mounting.saved", mapOf("code" to "MOUNTING_SAVED", "line" to MountingLog.saved(saved)))
+        applyMountedCamera(saved)
+    }
+
+    private fun leaveMounting(source: String) {
+        val t = mounting.turnOff(SystemClock.elapsedRealtime())
+        if (t !is MountingMachine.Transition.Left) {
+            DiagnosticsLog.info("mounting.not_on", mapOf("code" to "MOUNTING_NOT_ON", "line" to MountingLog.notOn(source)))
+            return
+        }
+        mountingFlag = false
+        mountingPrefs.edit().remove(MOUNTING_ON_KEY).remove(MOUNTING_BY_KEY).apply()
+        _state.update { it.copy(mounting = false) }
+        DiagnosticsLog.info("mounting.off", mapOf("code" to "MOUNTING_OFF", "source" to source, "afterS" to t.afterSeconds,
+            "line" to MountingLog.off(source, t.afterSeconds)))
+        val restore = t.restore
+        if (restore == null) {
+            DiagnosticsLog.info("mounting.restored", mapOf("code" to "MOUNTING_RESTORED", "line" to MountingLog.nothingToRestore()))
+            return
+        }
+        restoreAfterMounting(restore)
+    }
+
+    /** At start: mounting mode was on when the app closed, so the camera is set again (the saved settings are the person's). */
+    private fun mountingAtLaunch() {
+        if (!mountingPrefs.getBoolean(MOUNTING_ON_KEY, false)) return
+        val first = mountingPrefs.getString(MOUNTING_BY_KEY, null) ?: "?"
+        enterMounting("launch (on when the app closed; first asked by $first)")
+    }
+
+    /** Ends what is running or waiting, so nothing is taken while mounting. A photo already being taken finishes and is saved. */
+    private fun stopCapturesForMounting() {
+        if (recording) {
+            handler?.post { stopVideo() }
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "recording", "note" to "the video is saved"))
+        }
+        if (repeatRun != null) {
+            handler?.post { stopRepeat(RepeatStop.USER) }
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "Repeat"))
+        }
+        longRun?.let { it.stopAsked = true; DiagnosticsLog.info("mounting.stopped", mapOf("what" to "long stack", "note" to "what was combined is kept")) }
+        if (lucky != null) {
+            handler?.post { finishLucky("mounting mode") }
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "Lucky", "note" to "the frames so far are combined and saved"))
+        }
+        val ui = _state.value
+        if (ui.countdown != null || ui.waitingSteady) {
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "timer or Steady wait", "note" to "blocked when it comes due"))
+        }
+        if (ui.capturing) DiagnosticsLog.info("mounting.stopped", mapOf("what" to "photo being taken", "note" to "it finishes and is saved"))
+    }
+
+    /** Zoom 1x, manual focus at infinity (LENS_FOCUS_DISTANCE 0), automatic exposure at EV 0; read back 1.5 s later. */
+    private fun applyMountedCamera(saved: MountingSettings) {
+        // A tap or hold lock is momentary: ended, not restored (as the iPhone's press-and-hold lock).
+        afRegion = null; aeRegion = null
+        _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
+        val mounted = saved.mounted()
+        updateSettings { mounted.applyTo(it) }
+        DiagnosticsLog.info("mounting.set", mapOf("code" to "MOUNTING_SET", "line" to MountingLog.set(mounted),
+            "manualFocusAvailable" to (hwCaps?.manualFocus)))
+        mainHandler.postDelayed({
+            if (!mountingFlag) return@postDelayed
+            val ui = _state.value
+            DiagnosticsLog.info("mounting.readback", mapOf("code" to "MOUNTING_READBACK", "zoom" to ui.settings.zoom,
+                "focusDiopters" to ui.readout.focusDiopters, "afState" to ui.readout.afState, "iso" to ui.readout.iso,
+                "exposureNs" to ui.readout.exposureNs, "ready" to ui.ready))
+        }, 1500)
+    }
+
+    /** The settings saved at "on" put back, Lock AE once auto exposure has settled; checked 3 s later. */
+    private fun restoreAfterMounting(s: MountingSettings) {
+        updateSettings { s.copy(aeLocked = false).applyTo(it) }
+        DiagnosticsLog.info("mounting.restored", mapOf("code" to "MOUNTING_RESTORED", "line" to MountingLog.restoring(s)))
+        if (s.aeLocked && !s.exposureManual) {
+            // Locked again once automatic exposure has settled, as at launch (it holds the light of now).
+            mainHandler.postDelayed({
+                if (mountingFlag || _state.value.aeLocked) return@postDelayed
+                setAeLock(true)
+                DiagnosticsLog.info("mounting.ae_relocked", mapOf("note" to "exposure locked again after settling"))
+            }, 1500)
+        }
+        mainHandler.postDelayed({
+            if (mountingFlag) return@postDelayed
+            val (line, ok) = MountingLog.restoreCheck(s, MountingSettings.of(_state.value.settings))
+            if (ok) DiagnosticsLog.info("mounting.restore_check", mapOf("code" to "MOUNTING_RESTORE_CHECK", "result" to "PASS", "line" to line))
+            else DiagnosticsLog.error("mounting.restore_check", mapOf("code" to "MOUNTING_RESTORE_CHECK", "result" to "FAIL", "line" to line))
+        }, 3000)
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

@@ -12,17 +12,23 @@
 -->
 <resources>
     <string-array name="release_versions" translatable="false">
+        <item>0.4.0</item>
         <item>0.3.0</item>
         <item>0.2.1</item>
         <item>0.2.0</item>
         <item>0.1.0</item>
     </string-array>
     <array name="release_notes_ids" translatable="false">
+        <item>@array/release_0_4_0</item>
         <item>@array/release_0_3_0</item>
         <item>@array/release_0_2_1</item>
         <item>@array/release_0_2_0</item>
         <item>@array/release_0_1_0</item>
     </array>
+
+    <string-array name="release_0_4_0">
+        <item>Mounting mode (lock button beside the shutter): while you put the phone on the scope the shutter is off, the zoom is 1× and the focus is at infinity, and touches do nothing. Hold Done to finish; your zoom, focus and exposure come back. The computer page can turn it on and off too. Shoot → More… → Side buttons take a photo can be switched off for a clamp that presses them.</item>
+    </string-array>
 
     <string-array name="release_0_3_0">
         <item>Photos and videos get names you can tell apart, like justScope_2026-12-25_0922_Single_001. A session name keeps an outing together: it goes into each name, each caption and its own album. Review\'s justScope album shows every album.</item>

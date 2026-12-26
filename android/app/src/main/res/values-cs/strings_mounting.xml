@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_mounting.xml
+  Description: Czech strings for mounting mode and "Side buttons take a photo" (English in values/strings_mounting.xml;
+               terms from Design/Czech-Glossary.md and the iPhone's Localizable.xcstrings).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="mounting_banner">Upevňování – spoušť vypnuta</string>
+    <string name="mounting_hold_hint">Podržením tlačítka Hotovo spoušť znovu zapnete</string>
+    <string name="mounting_done_action">Podržením spoušť znovu zapnete</string>
+    <string name="mounting_button">Režim upevnění</string>
+    <string name="mounting_button_hint">Vypne spoušť, zatímco telefon upevňujete na dalekohled</string>
+    <string name="mounting_finish_assistant">Před upevněním dokončete asistenta ostření dalekohledu</string>
+    <string name="side_buttons_shutter">Fotit bočními tlačítky</string>
+</resources>
