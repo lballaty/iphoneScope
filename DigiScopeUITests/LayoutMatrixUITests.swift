@@ -266,12 +266,16 @@ final class LayoutMatrixUITests: XCTestCase {
                     let state = app.buttons["merge.save"].exists ? "preview" : app.staticTexts["merge.refused"].exists ? "refused" : "other"
                     inspect("\(p)-REVIEW-MERGE", "Merge exposures (\(state))", anchor: { $0.id == "merge.experimental" })
                     // Back to the grid (the system back button; its first-button position missed it on the iPhone 12).
+                    // The test strip's window sits over the top-left corner, over most of the back button (its centre tap
+                    // landed on the strip, iPhone 12, 2026-12-26): tap the button's top edge, above the strip.
                     let back = app.navigationBars.buttons["BackButton"].firstMatch
-                    if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+                    let button = back.exists ? back : app.navigationBars.buttons.firstMatch
+                    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
                     if !app.buttons["review.select.done"].waitForExistence(timeout: 3) {
-                        // The edge swipe a person uses (the back button tap did not land on the iPhone 12, 2026-12-26).
-                        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-                            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+                        // The edge swipe a person uses, slowly.
+                        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6))
+                            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6)),
+                                   withVelocity: .slow, thenHoldForDuration: 0.1)
                     }
                     if !app.buttons["review.select.done"].waitForExistence(timeout: 4) {
                         let bar = app.navigationBars.buttons.allElementsBoundByIndex.map { "\($0.identifier)/\($0.label)" }

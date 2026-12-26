@@ -522,9 +522,11 @@ enum ExposureMerge {
         // with fewer than 2 agreeing the coarse shift is the start. Detail and agreement are judged on the small tiles.
         var fit = best ?? Fit(sim: starts[starts.count - 1], used: 0, tried: 0, peak: 0)
         if fit.used < 2 { fit = Fit(sim: starts[starts.count - 1], used: 0, tried: 0, peak: 0) }
-        // Fine: small tiles, three times, the last with a tighter tolerance.
+        let big = best
+        // Fine: small tiles, three times. (A tighter last pass threw good tiles away on a soft real bracket and moved
+        // the estimate by 1.4 px, iPhone 12, 2026-12-26; the least squares over many tiles gives the precision.)
         var textured = 0, lastFine: Fit?
-        for tolerance in [1.0, 1.0, 0.6] {
+        for tolerance in [1.0, 1.0, 1.0] {
             guard let next = fitTiles(floating, reference, raw: (floatingGrey, referenceGrey), usable, w, h, side: 64 * k, columns: 14, rows: 10, start: fit.sim,
                                       tolerance: tolerance * Double(k)) else { break }
             textured = max(textured, next.textured)
@@ -536,7 +538,11 @@ enum ExposureMerge {
         if textured < minTilesUsed { return .failure(.notEnoughDetail(0)) }
         // Nothing agreed on the small tiles: report what they said.
         if fit.tried == 0, let lastFine { fit = lastFine }
-        if fit.used < minTilesUsed || Double(fit.used) < Double(fit.tried) * minTilesAgreeing {
+        // Lines up: enough small tiles agree, by count and share; or, on soft photos whose small tiles match weakly,
+        // the big tiles agree clearly (at least 6 and 60 %) and the small-tile count is still met.
+        let smallAgree = fit.used >= minTilesUsed && Double(fit.used) >= Double(fit.tried) * minTilesAgreeing
+        let bigAgree = (big?.used ?? 0) >= 6 && Double(big?.used ?? 0) >= 0.6 * Double(big?.tried ?? 1) && fit.used >= minTilesUsed
+        if !(smallAgree || bigAgree) {
             return .failure(.noOverlap(photo: 0, agreeing: fit.used, tried: fit.tried))
         }
         return .success(fit)
