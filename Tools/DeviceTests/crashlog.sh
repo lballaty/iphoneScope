@@ -78,7 +78,7 @@ wbline=$(grep '^wb ' "$OUT/crashlog-logs.txt"); exline=$(grep '^exception ' "$OU
 if [[ $ui_wb -ge 1 && $wbline == "wb PASS"* ]]; then result crashlog-wbcheck PASS "UI test passed; log: ${wbline#wb PASS }"
 else result crashlog-wbcheck FAIL "UI test passed: $ui_wb; log: ${wbline#wb }; $OUT/ui-crashlog.txt"; fi
 if [[ $ui_ex -ge 1 && $exline == "exception PASS"* ]]; then result crashlog-exception PASS "token $token; ${exline#exception PASS }"
-elif grep -q "enabling automation mode" "$OUT/ui-crashlog.txt"; then result crashlog-exception FAIL "not run: UI automation would not start on the camera phone (Settings → Developer → Enable UI Automation); $OUT/ui-crashlog.txt"
+elif grep -q "enabling automation mode" "$OUT/ui-crashlog.txt"; then result crashlog-exception FAIL "not run: UI automation would not start on the camera phone (iOS timed out turning it on: phone locked or asleep, battery very low, or a dialog on screen; otherwise Settings → Developer → Enable UI Automation); $OUT/ui-crashlog.txt"
 else result crashlog-exception FAIL "UI test passed: $ui_ex (exit $rc); token ${token:-none}; log: ${exline#exception }; $OUT/ui-crashlog.txt"; fi
 
 newn=$(wc -l < "$OUT/crashlog-crashes-new.txt" | tr -d ' ')

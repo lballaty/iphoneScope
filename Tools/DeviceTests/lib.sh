@@ -224,7 +224,7 @@ xcui_test() {
   rc=$?
   if grep -q "enabling automation mode" "$out"; then
     lock=$(xcrun devicectl device info lockState --device "$dev" 2>&1 | grep -o "passcodeRequired: [a-z]*")
-    say "UI automation would not start for $test twice (${lock:-lock state unknown}): Settings → Developer → Enable UI Automation on that device"
+    say "UI automation would not start for $test twice (${lock:-lock state unknown}). iOS timed out turning automation on; usual causes: the phone locked or asleep, its battery very low, or a dialog on screen; only if none of those, Settings → Developer → Enable UI Automation (2026-12-26: the iPhone 13 had it on and passed on a retry the next morning)"
   fi
   return $rc
 }
