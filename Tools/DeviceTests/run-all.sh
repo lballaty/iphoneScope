@@ -197,7 +197,10 @@ def norm(v):
 ignore = {"diagCapture", "diagSettingsBackup", "isRemoteMode", "AppleLanguages"}
 # Written again by the final plain launch above, as a user's launch writes it, after the put-back (final Build 5 device
 # run 2026-12-15: remote linkLastCamera found None, now this camera). Shown as a note, not a difference.
-rewritten = {("remote", "linkLastCamera"): "the remote's last camera, saved on connecting so it is tried first next time"}
+rewritten = {("remote", "linkLastCamera"): "the remote's last camera, saved on connecting so it is tried first next time",
+             # A camera phone used as the remote (build 9: the iPhone 12 while the iPads were away) gets its per-install
+             # link ID at its first remote launch; the put-back removes it and the final plain remote launch writes it again.
+             ("remote", "linkInstallID"): "the per-install link ID a phone gets when it runs as the remote"}
 def without_ready_made(v):
     # The ready-made migration (4e03e24, first launch of a build that has it) marks each ready-made configuration with
     # its id ("readyMade") and records "readyMadeIds"; everything else must be as found.
@@ -222,12 +225,13 @@ for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3
                     and without_ready_made(f_) == without_ready_made(a_):
                 print(f"note: {name}: setupLibrary migrated once (ready-made configuration ids added, as for any user's update); otherwise as found")
                 continue
-            # The final plain launch shows the camera screen's first one-time hold hints (panel tab, slider), as a user's
-            # first launch of build 9 does; any other hint left shown is the tests' and counts (iPhone 13, 2026-12-26).
+            # One-time hold tips already shown: every launch, the final plain one and a put-back one included, shows the next
+            # tip and remembers it (Design/Press-And-Hold.md), so this can only grow on a test phone. Tips added are a
+            # note; a tip removed would be a real difference (build 9 runs 2026-12-26, iPhone 12 and 13).
             if k == "holdHintsShown.v1":
                 hints = lambda v: set(str(v or "").split(",")) - {""}
-                if hints(a_) - hints(f_) <= {"livePicture", "slider", "tab"}:
-                    print(f"note: {name}: {k} {f_!r} -> {a_!r}: the final plain launch's first hints (live picture, panel tab, slider)")
+                if hints(f_) <= hints(a_):
+                    print(f"note: {name}: {k} {f_!r} -> {a_!r}: one-time hold tips shown by the run's launches")
                     continue
             bad += 1
             print(f"{name}: {k} found {norm(found.get(k))!r} now {norm(after.get(k))!r}")
