@@ -49,7 +49,7 @@ object ShotProcessing {
      * when they match (same size, shutter within 5 %, ISO within 10 %), as the iPhone's Stack does. Logged either way.
      */
     fun saveStack(context: Context, frames: List<CapturedFrame>, swZoom: Float, adjust: Adjustments, dark: Float,
-                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f): Uri {
+                  master: DarkFrames.Master? = null, exposureS: Double = 0.0, iso: Float = 0f): StackSaved {
         val t0 = SystemClock.elapsedRealtime()
         // Sharpness on small grey copies; drop the blurriest.
         val small = frames.map { PhotoSaver.decodeGrey(it.jpeg, 8) }
@@ -116,9 +116,13 @@ object ShotProcessing {
         }
         val bytes = PhotoSaver.processBitmap(context.cacheDir, out, frames[ref].jpeg, swZoom, adjust, dark)
         val uri = PhotoSaver.saveJpeg(context, bytes, PhotoNaming.next(context, ShootMode.STACK) + ".jpg")
-        DiagnosticsLog.info("stack.saved", mapOf("used" to a.frames, "of" to frames.size, "ms" to SystemClock.elapsedRealtime() - t0))
-        return uri
+        DiagnosticsLog.info("stack.saved", mapOf("used" to a.frames, "of" to frames.size, "intended" to kept.size,
+            "ms" to SystemClock.elapsedRealtime() - t0))
+        return StackSaved(uri, a.frames, kept.size)
     }
+
+    /** A saved Stack: the photo, the frames averaged, and the sharpest frames meant to be (FewFramesLinedUp). */
+    data class StackSaved(val uri: Uri, val used: Int, val intended: Int)
 
     /** A grey image moved by (dx, dy): out(x, y) = img(x + dx, y + dy), edges repeated. */
     private fun shiftGrey(g: IntArray, w: Int, h: Int, dx: Int, dy: Int) = IntArray(w * h) { i ->

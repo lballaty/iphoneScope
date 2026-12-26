@@ -1697,14 +1697,22 @@ class CameraController(private val context: Context) {
                 val manual = ui.settings.exposureMode == ExposureMode.MANUAL
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
-                val saved = if (mode == ShootMode.STACK) listOf(ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()))
-                    else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
+                val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()) else null
+                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
+                // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
+                val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
+                if (few) DiagnosticsLog.warn("stack.few_frames", mapOf("code" to "STACK_FEW_FRAMES", "used" to stacked!!.used,
+                    "intended" to stacked.intended, "note" to "the view moved or too little detail; person told"))
                 saved.forEach { recordSetup(it, mode, g) }
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 val last = saved.firstOrNull()
                 last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
-                _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
+                _state.update { it.copy(message = when {
+                        few -> qty(R.plurals.stack_saved_few, stacked!!.used)
+                        mode == ShootMode.STACK -> str(R.string.stack_saved)
+                        else -> str(R.string.burst_saved)
+                    },
                     photosSaved = it.photosSaved + 1, lastPhoto = last ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1, progress = null) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1, progress = null) }
@@ -2201,8 +2209,13 @@ class CameraController(private val context: Context) {
                 repeat?.uris?.add(uri)
                 DiagnosticsLog.info("lucky.saved", mapOf("uri" to uri.toString(), "bytes" to jpeg.size, "size" to "${out.w}x${out.h}",
                     "used" to out.result.used.size, "of" to run.measured, "ms" to SystemClock.elapsedRealtime() - t0))
-                _state.update { it.copy(message = str(R.string.lucky_saved, str(if (run.target == LuckyImaging.Target.MOON) R.string.lucky_moon
-                        else R.string.lucky_planet), out.result.used.size, run.measured),
+                // Fewer than half of the sharpest frames kept lined up: the view moved (iPhone FewFramesLinedUp).
+                val targetName = str(if (run.target == LuckyImaging.Target.MOON) R.string.lucky_moon else R.string.lucky_planet)
+                val few = FewFramesLinedUp.isFew(out.result.used.size, kept.size)
+                if (few) DiagnosticsLog.warn("lucky.few_frames", mapOf("code" to "LUCKY_FEW_FRAMES", "used" to out.result.used.size,
+                    "intended" to kept.size, "note" to "the view moved or too little detail; person told"))
+                _state.update { it.copy(message = if (few) str(R.string.lucky_saved_few, targetName, out.result.used.size, kept.size)
+                        else str(R.string.lucky_saved, targetName, out.result.used.size, run.measured),
                     photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }

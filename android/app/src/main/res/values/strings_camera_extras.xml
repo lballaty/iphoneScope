@@ -47,4 +47,11 @@
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+
+    <!-- Lucky and Stack when fewer than half of their frames lined up (iPhone FewFramesLinedUp, 2026-12-26). -->
+    <string name="lucky_saved_few">Saved Lucky %1$s from only %2$d of %3$d frames: the view moved. Hold the scope still (timer Steady).</string>
+    <plurals name="stack_saved_few">
+        <item quantity="one">Saved stack of only %1$d frame: the rest didn\'t line up (the view moved, or too little detail).</item>
+        <item quantity="other">Saved stack of only %1$d frames: the rest didn\'t line up (the view moved, or too little detail).</item>
+    </plurals>
 </resources>

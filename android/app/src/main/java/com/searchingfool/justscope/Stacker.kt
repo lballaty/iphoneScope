@@ -16,6 +16,15 @@ package com.searchingfool.justscope
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * Lucky and Stack say so when fewer than half of the frames they meant to combine lined up (the iPhone's
+ * FewFramesLinedUp, PhotoStacker.swift): only judged when at least 4 were meant to be. Added 2026-12-26 by
+ * Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2).
+ */
+object FewFramesLinedUp {
+    fun isFew(used: Int, intended: Int): Boolean = intended >= 4 && used * 2 < intended
+}
+
 object Stacker {
     const val FRAMES = 12
     const val DROP = 3

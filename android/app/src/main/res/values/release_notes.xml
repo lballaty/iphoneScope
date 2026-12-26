@@ -31,6 +31,7 @@
         <item>Review: swipe left or right on a photo for the next or previous one; the photo follows your finger, the same as on the iPhone.</item>
         <item>Focus locked with a tap stays where it was after you switch to another app and back (before, the lens could move while the screen still said locked).</item>
         <item>Lifting your fingers after a pinch no longer focuses where the last finger was.</item>
+        <item>Lucky and Stack tell you when fewer than half of their frames lined up, so you know to hold the scope still.</item>
     </string-array>
 
     <string-array name="release_0_3_0">

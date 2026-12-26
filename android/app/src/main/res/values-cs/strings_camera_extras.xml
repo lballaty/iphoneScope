@@ -45,4 +45,13 @@
         <item quantity="many">%1$d fotky</item>
         <item quantity="other">%1$d fotek</item>
     </plurals>
+
+    <!-- Lucky a Skládání, když se srovnala méně než polovina snímků (iPhone FewFramesLinedUp, 2026-12-26). -->
+    <string name="lucky_saved_few">Uloženo: Lucky %1$s jen ze snímků: %2$d z %3$d – záběr se pohnul. Držte dalekohled v klidu (časovač Klid).</string>
+    <plurals name="stack_saved_few">
+        <item quantity="one">Skládání uloženo jen ze snímků: %1$d – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů).</item>
+        <item quantity="few">Skládání uloženo jen ze snímků: %1$d – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů).</item>
+        <item quantity="many">Skládání uloženo jen ze snímků: %1$d – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů).</item>
+        <item quantity="other">Skládání uloženo jen ze snímků: %1$d – ostatní nešly srovnat (záběr se pohnul, nebo má málo detailů).</item>
+    </plurals>
 </resources>
