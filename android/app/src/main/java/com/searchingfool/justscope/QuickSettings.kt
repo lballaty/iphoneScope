@@ -7,6 +7,9 @@
 //              QuickSettingsTest, the iPhone's QuickSettingsCheck ported).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-screens)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter hold's preset list (presets: pinned, then ready-made, then recent; the
+//               iPhone's QuickSettings.presets has the same rule)
 
 package com.searchingfool.justscope
 
@@ -49,4 +52,34 @@ object QuickSettings {
 
     /** A list after renaming one of its names. */
     fun renamed(list: List<String>, old: String, new: String): List<String> = list.map { if (it == old) new else it }
+
+    // ---- The shutter hold's presets (operator 2026-12-26: "a single long hold would provide direct access to the
+    // presets and list the pinned ones first"; Design/Press-And-Hold.md) ----
+
+    /** Why a configuration is in the shutter hold's list ([logName] in the log and to the browser remote). */
+    enum class PresetSource(val logName: String) { PINNED("pinned"), READY_MADE("readyMade"), RECENT("recent") }
+
+    data class Preset(val name: String, val source: PresetSource)
+
+    /** How many the shutter hold's list shows at most (five pinned plus five ready-made fill it). */
+    const val PRESET_MAX = 10
+
+    /**
+     * The shutter hold's list: the pinned ones (the quick choice's pins, in pin order, five at most), then the
+     * ready-made configurations this phone still has ([readyMade]: stored name → id, in ReadyMade.STORED's order),
+     * then the most recently loaded; each name once, names that no longer exist left out, [PRESET_MAX] at most.
+     */
+    fun presets(pinned: List<String>, recent: List<String>, all: List<String>, readyMade: Map<String, String>): List<Preset> {
+        val existing = all.toSet()
+        val out = ArrayList<Preset>()
+        val taken = HashSet<String>()
+        fun add(name: String, source: PresetSource) {
+            if (out.size >= PRESET_MAX || name !in existing || name in taken) return
+            out += Preset(name, source); taken += name
+        }
+        pinned.take(COUNT).forEach { add(it, PresetSource.PINNED) }
+        ReadyMade.STORED.keys.forEach { id -> all.filter { readyMade[it] == id }.forEach { add(it, PresetSource.READY_MADE) } }
+        recent.forEach { add(it, PresetSource.RECENT) }
+        return out
+    }
 }

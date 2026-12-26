@@ -37,6 +37,10 @@
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-themes):
                 the page follows the camera phone's theme (Design/Themes.md): state.theme's role colours become the CSS
                 variables below (applyTheme), with its text size and weight; More… → Theme chooses one on the phone
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
+                right-click or touch-hold on the shutter opens the phone's preset list (setups.presets: pinned, ready-made,
+                recent; #presetMenu); a choice loads it as the quick choice does; that press and a tap that closes the
+                list take no photo; the phone logs opened / chosen row / closed (hold "presets")
 -->
 <html lang="en">
 <head>
@@ -121,6 +125,10 @@
   #holdMenu { position:fixed; display:none; z-index:10; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px; min-width:150px; }
   #holdMenu button { display:block; width:100%; text-align:left; margin:2px 0; }
   #holdMenu .name { color:var(--dim); font-size:12px; padding:4px 6px; }
+  #presetMenu { position:fixed; display:none; z-index:10; background:var(--panel2); border:1px solid var(--dim); border-radius:8px; padding:4px; min-width:180px; max-width:280px; max-height:70vh; overflow-y:auto; }
+  #presetMenu button { display:block; width:100%; text-align:left; margin:2px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #presetMenu .name { color:var(--dim); font-size:12px; font-weight:700; padding:4px 6px; }
+  #presetMenu .note { display:block; padding:4px 6px; }
   #holdHint { color:var(--onblue); background:var(--blue); border-radius:8px; padding:5px 10px; margin-top:6px; display:none; cursor:pointer; }
   #photoview { position:fixed; inset:0; background:rgba(var(--bgrgb),.94); display:none; z-index:8; flex-direction:column; }
   #photoview .bar { display:flex; gap:8px; padding:10px; }
@@ -443,6 +451,8 @@
 <div id="holdMenu" role="menu"><div class="name" id="holdMenuName"></div>
   <button id="hmDelete" data-t="menuDelete"></button><button id="hmFlag" data-t="menuFlag"></button>
   <button id="hmReject" data-t="menuReject"></button><button id="hmShare" data-t="menuShare"></button></div>
+<div id="presetMenu" role="menu"><div class="name" id="presetMenuTitle" data-t="presets"></div><div id="presetRows"></div>
+  <hr><button id="pmAll" data-t="allSettings"></button></div>
 
 <script>
 "use strict";
@@ -477,10 +487,13 @@ const T = {
       NOT_FOUND: "The phone no longer has that name. The list is updated.", BAD_VALUE: "The phone does not accept that value.",
       NO_PHOTO: "No photo taken while the remote is on.", NOT_LAST_PHOTO: "Only the last photo can be changed from here." },
     // Press and hold (right-click, or touch and hold on a tablet).
-    holdHint: "Tip: right-click (or touch and hold) the picture, a tab, a slider, 1×, the last photo or a quick-choice item for its shortcut, as a hold on the phone.",
+    holdHint: "Tip: right-click (or touch and hold) the picture, a tab, a slider, 1×, the shutter, the last photo or a quick-choice item for its shortcut, as a hold on the phone.",
+    presets: "Presets", presetsNone: "No saved configurations yet.", allSettings: "All settings…",
+    presetWhy: { pinned: "Pinned", readyMade: "Ready-made", recent: "Recently used" },
     holdTips: { picture: "Right-click or hold: lock focus and exposure here", tab: "Right-click or hold: set this tab back to automatic",
       slider: "Right-click or hold: back to its default", zoom1: "Right-click or hold: fit to eyepiece", more: "Right-click or hold: night mode on or off",
-      setups: "Right-click or hold: the full Settings list", quick: "Right-click or hold: pin or unpin", thumb: "Right-click or hold: delete, flag, reject or download" },
+      setups: "Right-click or hold: the full Settings list", quick: "Right-click or hold: pin or unpin", thumb: "Right-click or hold: delete, flag, reject or download",
+      shutter: "Space or click: take a photo. Right-click or hold: presets" },
     menuDelete: "Delete…", menuFlag: "Flag / unflag", menuReject: "Reject / keep", menuShare: "Download",
     photoN: n => `Photo ${n} (the last one)`,
     deleteConfirm: n => `Move photo ${n} to the trash on the phone? The phone asks once more on its own screen, and the photo can be put back from the gallery's trash for 30 days.`,
@@ -537,11 +550,14 @@ const T = {
       TIMEOUT: "Telefon neodpověděl včas.", FAILED: "V telefonu se to nepovedlo.",
       NOT_FOUND: "Telefon už tento název nemá. Seznam byl aktualizován.", BAD_VALUE: "Telefon tuto hodnotu nepřijímá.",
       NO_PHOTO: "Od zapnutí ovládání nebyla pořízena žádná fotka.", NOT_LAST_PHOTO: "Odsud lze měnit jen poslední fotku." },
-    holdHint: "Tip: kliknutím pravým tlačítkem (nebo podržením prstu) na obraz, kartu, posuvník, 1×, poslední fotku nebo položku rychlé volby vyvoláte příslušnou zkratku, stejně jako podržením v telefonu.",
+    holdHint: "Tip: kliknutím pravým tlačítkem (nebo podržením prstu) na obraz, kartu, posuvník, 1×, spoušť, poslední fotku nebo položku rychlé volby vyvoláte příslušnou zkratku, stejně jako podržením v telefonu.",
+    presets: "Předvolby", presetsNone: "Zatím žádné uložené konfigurace.", allSettings: "Všechna nastavení…",
+    presetWhy: { pinned: "Připnutá", readyMade: "Připravená", recent: "Naposledy použitá" },
     holdTips: { picture: "Pravé tlačítko nebo podržení: zamknout zde ostření a expozici", tab: "Pravé tlačítko nebo podržení: vrátit kartu na automatiku",
       slider: "Pravé tlačítko nebo podržení: zpět na výchozí hodnotu", zoom1: "Pravé tlačítko nebo podržení: přizpůsobit okuláru",
       more: "Pravé tlačítko nebo podržení: zapnout nebo vypnout noční režim", setups: "Pravé tlačítko nebo podržení: celý seznam Nastavení",
-      quick: "Pravé tlačítko nebo podržení: připnout nebo odepnout", thumb: "Pravé tlačítko nebo podržení: smazat, označit, odmítnout nebo stáhnout" },
+      quick: "Pravé tlačítko nebo podržení: připnout nebo odepnout", thumb: "Pravé tlačítko nebo podržení: smazat, označit, odmítnout nebo stáhnout",
+      shutter: "Mezerník nebo kliknutí: vyfotit. Pravé tlačítko nebo podržení: předvolby" },
     menuDelete: "Smazat…", menuFlag: "Označit / zrušit", menuReject: "Odmítnout / ponechat", menuShare: "Stáhnout",
     photoN: n => `Fotka ${n} (poslední)`,
     deleteConfirm: n => `Přesunout fotku ${n} v telefonu do koše? Telefon se ještě jednou zeptá na svém displeji a fotku lze z koše galerie vrátit po dobu 30 dní.`,
@@ -908,6 +924,8 @@ function ensureOption(id, v, label) {
 // ---- controls ----
 function shutter() {
   if (!state) return;
+  // The press that opened the preset list, or the tap that closed it, is no shutter press (as on the phone).
+  if (presetsOpen() || Date.now() - presetsClosedAt < 700) return;
   const c = { cmd: "shutter", expectRunning: !!state.running };
   if (shownSeq > 0) { c.seenSeq = shownSeq; c.shownForMs = Math.max(0, Math.min(3600000, Date.now() - shownAt)); }
   cmd(c);
@@ -1108,10 +1126,53 @@ $("hmDelete").addEventListener("click", () => {
   if (!n || !window.confirm(t().deleteConfirm(n))) return;
   cmd({ cmd: "lastPhoto", action: "DELETE", photo: n }).then(() => toast(t().deleteAsked));
 });
+// The shutter: the phone's preset list (setups.presets: pinned, then ready-made, then recent; QuickSettings.presets on
+// the phone), as the phone's own shutter hold. A choice loads it with the quick choice's command; the phone logs it.
+const PRESET_MARK = { pinned: "📌", readyMade: "★", recent: "🕘" };
+let presetsClosedAt = 0;
+function presetsOpen() { return $("presetMenu").style.display === "block"; }
+function closePresets(how) {
+  if (!presetsOpen()) return;
+  $("presetMenu").style.display = "none"; presetsClosedAt = Date.now();
+  if (how === "closed") cmd({ cmd: "hold", value: "presets", result: "closed" });
+}
+onHold($("shutter"), () => {
+  if (!state || !state.setups) return;
+  const su = state.setups, ready = su.readyMade || {};
+  const shown = n => (ready[n] && t().readyMade[ready[n]]) || n;
+  const rows = $("presetRows"); rows.textContent = "";
+  const list = su.presets || [];
+  if (!list.length) rows.appendChild(span(t().presetsNone, "note"));
+  list.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.textContent = (PRESET_MARK[p.source] || "") + "  " + shown(p.name) + (p.name === su.configInUse ? "  ✓" : "");
+    b.title = p.name;
+    b.setAttribute("aria-description", t().presetWhy[p.source] || "");
+    b.addEventListener("click", () => {
+      closePresets("chosen");
+      cmd({ cmd: "hold", value: "presets", result: "chosen", row: i });
+      cmd({ cmd: "config", name: p.name });
+    });
+    rows.appendChild(b);
+  });
+  $("presetMenuTitle").textContent = t().presets; $("pmAll").textContent = t().allSettings;
+  const m = $("presetMenu"); m.style.display = "block";
+  // Above the shutter, kept inside the window.
+  const r = $("shutter").getBoundingClientRect();
+  m.style.left = Math.max(4, Math.min(window.innerWidth - m.offsetWidth - 4, r.left + r.width / 2 - m.offsetWidth / 2)) + "px";
+  m.style.top = Math.max(4, Math.min(window.innerHeight - m.offsetHeight - 4, r.top - m.offsetHeight - 6)) + "px";
+  cmd({ cmd: "hold", value: "presets" });
+});
+// A tap outside closes it (and takes no photo, see shutter()).
+document.addEventListener("pointerdown", e => { if (presetsOpen() && !$("presetMenu").contains(e.target)) closePresets("closed"); });
+$("pmAll").addEventListener("click", () => {
+  closePresets("chosen");
+  tab = "setups"; localStorage.setItem("js-tab", tab); showTab(); cmd({ cmd: "hold", value: "settings" });
+});
 /** Tooltips naming each hold, and the one-time hint line (kept in this browser). */
 function applyHoldTexts() {
   const tips = t().holdTips;
-  box.title = tips.picture; $("zoom1").title = tips.zoom1; $("thumb").title = tips.thumb;
+  box.title = tips.picture; $("zoom1").title = tips.zoom1; $("thumb").title = tips.thumb; $("shutter").title = tips.shutter;
   $("tabs").querySelectorAll("button[data-v]").forEach(b => {
     const v = b.dataset.v;
     b.title = ["focus", "exposure", "colour"].includes(v) ? tips.tab : v === "more" ? tips.more : v === "setups" ? tips.setups : "";

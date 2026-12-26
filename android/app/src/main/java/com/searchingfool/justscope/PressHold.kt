@@ -8,10 +8,12 @@
 //              code, unit-tested in PressHoldTest; the screen (HoldUi.kt, CameraScreen.kt) and the controller use it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): Hold.PRESETS, the shutter's hold (the preset list; its press never takes a photo)
 
 package com.searchingfool.justscope
 
-/** The eight holds (Design/Press-And-Hold.md), in the order their one-time hints are offered. Logged as `hold.<logName>`. */
+/** The holds (Design/Press-And-Hold.md), in the order their one-time hints are offered. Logged as `hold.<logName>`. */
 enum class Hold(val logName: String) {
     PICTURE("picture"),
     THUMBNAIL("thumbnail"),
@@ -21,7 +23,9 @@ enum class Hold(val logName: String) {
     SETTINGS("settings"),
     QUICK_ITEM("quick_item"),
     MORE("more"),
-    REVIEW_PHOTO("review_photo");
+    REVIEW_PHOTO("review_photo"),
+    /** The shutter: the preset list (pinned, ready-made, recent configurations; operator 2026-12-26). Never a photo. */
+    PRESETS("presets");
 
     val event get() = "hold.$logName"
 

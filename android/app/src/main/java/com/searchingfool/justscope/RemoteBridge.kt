@@ -18,6 +18,8 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
 //              setups state carries the ready-made configurations' ids (readyMade) for the page's localized names
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): setups.presets for the page's shutter hold; its hold "presets" is logged by the phone
 
 package com.searchingfool.justscope
 
@@ -90,7 +92,7 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         is RemoteCommand.ResetTabCmd -> mapOf("tab" to cmd.tab.name.lowercase())
         is RemoteCommand.ResetControlCmd -> mapOf("slider" to cmd.control.tag)
         is RemoteCommand.LastPhoto -> mapOf("action" to cmd.action.name.lowercase(), "photo" to cmd.photo)
-        is RemoteCommand.HoldShortcut -> mapOf("hold" to cmd.hold.logName)
+        is RemoteCommand.HoldShortcut -> mapOf("hold" to cmd.hold.logName, "result" to cmd.result, "row" to cmd.row)
         is RemoteCommand.Ev -> mapOf("value" to cmd.index)
         is RemoteCommand.AeLock -> mapOf("value" to cmd.locked)
         is RemoteCommand.WbLock -> mapOf("value" to cmd.locked)
@@ -202,6 +204,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             is RemoteCommand.HoldShortcut -> when (cmd.hold) {
                 Hold.ZOOM_1X -> { needCamera(); c.holdFitToEyepiece(source) }
                 Hold.MORE -> c.toggleNightMode(source)
+                // The shutter's hold: the page shows the preset list (from "presets" below); the phone logs it.
+                Hold.PRESETS -> c.logPresets(cmd.result ?: "shown", cmd.row, source)
                 // The page opens its own full Settings list; the phone only logs it.
                 else -> DiagnosticsLog.info(cmd.hold.event, mapOf("source" to source))
             }
@@ -505,6 +509,8 @@ class RemoteBridge(private val controller: CameraController, private val frames:
             // The Settings button's quick choice (five at most: pinned first, then recent, QuickSettings.kt) and which are pinned.
             put("quick", JSONArray(setups.quickList.map { it.name }))
             put("pinned", JSONArray(setups.pinned.filter { setups.configs.containsKey(it) }))
+            // The shutter hold's preset list (QuickSettings.presets: pinned, ready-made, recent), name and why.
+            put("presets", JSONArray(setups.presetList.map { JSONObject().put("name", it.name).put("source", it.source.logName) }))
             put("changed", setups.configInUse?.let { n -> setups.configs[n]?.let { c -> SetupsModel.changes(s, c).isNotEmpty() } } ?: false)
         })
         syncFrameLook(s)

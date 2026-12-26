@@ -6,6 +6,8 @@
 //              the upright picture that tap focus takes.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): the shutter hold's presets from the page
 
 package com.searchingfool.justscope
 
@@ -284,7 +286,20 @@ class RemoteCommandsTest {
         // Holds with their own commands (and unknown names) are refused here.
         assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"picture"}"""))
         assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"thumbnail"}"""))
-        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"shutter"}"""))   // never on the shutter
+        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"shutter"}"""))   // the shutter's hold is "presets", no photo
         assertEquals("hold", RemoteCommand.HoldShortcut(Hold.MORE).logName())
+    }
+
+    @Test fun shutterHoldPresetsFromThePage() {
+        // The page shows the preset list and tells the phone (for its log) it opened, which row was chosen, or closed.
+        assertEquals(RemoteCommand.HoldShortcut(Hold.PRESETS), RemoteCommand.parse("""{"cmd":"hold","value":"presets"}"""))
+        assertEquals(RemoteCommand.HoldShortcut(Hold.PRESETS, "chosen", 3),
+            RemoteCommand.parse("""{"cmd":"hold","value":"presets","result":"chosen","row":3}"""))
+        assertEquals(RemoteCommand.HoldShortcut(Hold.PRESETS, "closed", null),
+            RemoteCommand.parse("""{"cmd":"hold","value":"presets","result":"closed"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"presets","result":"photo"}"""))
+        assertEquals("BAD_VALUE", refused("""{"cmd":"hold","value":"presets","result":"chosen","row":10}"""))
+        // A result only belongs to the presets hold; others ignore it.
+        assertEquals(RemoteCommand.HoldShortcut(Hold.MORE), RemoteCommand.parse("""{"cmd":"hold","value":"more","result":"closed"}"""))
     }
 }

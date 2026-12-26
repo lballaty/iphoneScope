@@ -5,6 +5,8 @@
                label, the messages of each hold and the last-photo menu.
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
   Created: 2026-12-25
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                presethold): the shutter hold's preset list (předvolby)
 -->
 <resources>
     <string name="hold_hint_picture">Tip: podržením prstu na obrazu tam zamknete ostření i expozici</string>
@@ -16,6 +18,7 @@
     <string name="hold_hint_quick">Tip: podržením položky ji připnete nebo odepnete</string>
     <string name="hold_hint_more">Tip: podržením ⋯ zapnete nebo vypnete noční režim</string>
     <string name="hold_hint_review">Tip: podržením fotky uvidíte, jak byla pořízena</string>
+    <string name="hold_hint_presets">Tip: podržením spouště načtete předvolbu</string>
 
     <string name="hold_action_lock">Zamknout zde ostření a expozici</string>
     <string name="hold_action_menu">Akce s fotkou</string>
@@ -26,6 +29,14 @@
     <string name="hold_action_unpin">Odepnout</string>
     <string name="hold_action_night">Zapnout nebo vypnout noční režim</string>
     <string name="hold_action_details">Zobrazit, jak byla fotka pořízena</string>
+    <string name="hold_action_presets">Předvolby</string>
+
+    <!-- Podržení spouště: seznam předvoleb (připnuté, připravené, naposledy použité konfigurace). -->
+    <string name="presets_title">Předvolby</string>
+    <string name="presets_none">Zatím žádné uložené konfigurace.</string>
+    <string name="presets_pinned">Připnutá</string>
+    <string name="presets_ready_made">Připravená</string>
+    <string name="presets_recent">Naposledy použitá</string>
 
     <string name="hold_lock_label_both">ZÁMEK AE/AF</string>
     <string name="hold_lock_label_af">ZÁMEK AF</string>

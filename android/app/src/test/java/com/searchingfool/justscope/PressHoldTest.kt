@@ -6,6 +6,8 @@
 //              and the lock label.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-hold)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): Hold.PRESETS
 
 package com.searchingfool.justscope
 
@@ -76,6 +78,9 @@ class PressHoldTest {
     @Test fun holdNamesAreTheLogNames() {
         assertEquals("hold.picture", Hold.PICTURE.event)
         assertEquals("hold.zoom_1x", Hold.ZOOM_1X.event)
+        // The shutter's hold opens the presets (operator 2026-12-26); its hint comes last.
+        assertEquals("hold.presets", Hold.PRESETS.event)
+        assertEquals(Hold.PRESETS, Hold.entries.last())
         assertEquals(Hold.entries.size, Hold.entries.map { it.logName }.toSet().size)
         Hold.entries.forEach { assertEquals(it, Hold.byLogName(it.logName)) }
     }

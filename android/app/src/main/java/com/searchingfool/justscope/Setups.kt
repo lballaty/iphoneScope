@@ -15,6 +15,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-code):
 //              ready-made configurations carry a stable id (ReadyMade) and are shown under their name in the chosen
 //              language; the stored English name stays the key; one-time migration tags existing ones (logged)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               presethold): presetList, the shutter hold's presets
 
 package com.searchingfool.justscope
 
@@ -83,6 +85,9 @@ data class SetupsModel(
 ) {
     /** The quick choice as the Settings button shows it (five at most). */
     val quickList: List<QuickSettings.Item> get() = QuickSettings.list(pinned, recent, configs.keys.toList())
+
+    /** The shutter hold's preset list (QuickSettings.presets): pinned, ready-made, recent; ten at most. */
+    val presetList: List<QuickSettings.Preset> get() = QuickSettings.presets(pinned, recent, configs.keys.toList(), readyMade)
 
     /** What a configuration is shown as: a ready-made one in the viewing language ([label]: id → name), others as stored. */
     fun shownName(name: String, label: (String) -> String): String = readyMade[name]?.let(label) ?: name

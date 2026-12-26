@@ -4,15 +4,15 @@
 **Description:** One set of press-and-hold shortcuts for the iPhone and Android camera screens (and their remotes). Source of truth for both implementations; the Review long-press for selection is in Design/Review-Select-And-Filter.md.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, press-and-hold)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-25
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold): the shutter's hold opens the presets (operator 2026-12-26), the one exception to "never on the shutter"
 
 Operator, 2026-12-25: "we should probably think about where else we can make use of long press or hold to make actions more convenient"; agreed the first four below ("agree"), then all eight ("implement all of them").
 
 ## Rules for every hold
 
 - Hold = 0.5 s, with a light haptic tick when it triggers; releasing earlier does the normal tap (if any).
-- **Never on the shutter** (the most shake-sensitive moment); the shutter stays a tap, the volume keys or a clicker.
+- **The shutter never takes a photo from a hold** (the most shake-sensitive moment); a photo is a tap, the volume keys or a clicker. Its one hold opens the presets (below): the press that opens the list takes no photo, however long the finger stays down.
 - Every hold action is also reachable without a hold (button, menu) — nothing hidden-only; VoiceOver / TalkBack expose it as a named action.
 - First time each hold is possible, a one-line hint (once per hold, dismissable; "Tip: hold … to …"); a "Press and hold" section in both manuals.
 - **Every hold works from the remotes too** (operator 2026-12-25: "of course this all needs to work also from the remote"): the Android **browser remote** — right-click, or a touch hold on a tablet, on the same element of the page does the same; the iPhone/iPad **remote** — a hold on the remote's control does the same on the camera phone. Last-photo hold on the browser remote acts on the last photo the remote already shows (within the remote's safety rule "only the last photo").
@@ -37,3 +37,13 @@ Operator, 2026-12-25: "we should probably think about where else we can make use
 | **An item in the Settings quick choice** | **Pin / unpin** it (max 5, as the Settings screen's pins) | pins in the Settings screen | Message "Pinned" / "Unpinned". |
 | **⋯ button** | **Night mode on/off** (red) | ⋯ → Night mode | Message names the new state. |
 | **A photo in Review** (single-photo view; in the grid a hold selects) | Shows its **setup details** overlay while held: scope/eyepiece/magnification, framing/configuration, mode, shutter, ISO, EV, zoom, focus, WB, location yes/no, direction/elevation (scope or phone), date/time; disappears on release | the photo's Info/details | No hold in the grid (that is selection). |
+
+## The shutter: presets (operator 2026-12-26)
+
+Operator, 2026-12-26: "I think we could create links to preset framings/configs from the UI so that a single long hold would provide direct access to the presets and list the pinned ones first as discussed". The lead put it on the shutter; it is one modifier on the shutter button (iPhone `PresetHoldModifier`, Android `Modifier.pressAndHold` on the shutter, the page's `onHold`), so it can move to another control if the operator prefers.
+
+| Where | Hold does | Same as (non-hold path) | Notes |
+|---|---|---|---|
+| **Shutter** (camera phone, iPhone/iPad remote, Mac remote, Android phone, Android browser remote) | Opens a compact **preset list**: the **pinned** configurations (the quick choice's pins, five at most, in pin order), then the **ready-made** configurations this phone still has (Action, Moon, Planets, Stars, Night scene), then the **recently loaded**; each once, ten at most; **All settings…** at the foot. One tap loads it; a tap outside closes it. | Settings → quick choice, or Settings → Configurations → Load | **Never takes a photo**: the press that opens the list is not a shutter press (iPhone `ShutterHold`: no photo while the list is open or after a hold in the same press; Android: the hold takes the rest of the press). Loads with the same command as the quick choice, so the same message and night-mode note. Not offered in mounting mode (the shutter is off) or by an older camera phone without saved settings. VoiceOver / TalkBack action "Presets" (Czech "Předvolby"). Hint: "Tip: hold the shutter to load a preset." List rule: iPhone `QuickSettings.presets`, Android `QuickSettings.presets` (same rule, Mac check and JVM test). |
+
+Logged, with values: the hold and the list shown (iPhone: `hold.presets: list shown on the <phone>: N [names (source)…]`; Android: `hold.presets` with each row as library index and source, ready-made ids by name; user-typed names are never logged on Android), then `… loaded (source, row r of N)` or `list closed without a choice`; Android's load also logs `setups.load_config` as from the quick choice.
