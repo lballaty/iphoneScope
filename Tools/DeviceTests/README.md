@@ -6,7 +6,7 @@ checks, and what to do when something fails.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-loupe, 2026-12-11-worker-loupe-02)
 **Created:** 2026-12-11
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify): the remote drives the bench's own camera (bench camera check). Before that (device evidence): holds-remote.sh (the remote's last-photo hold against a real camera phone). Before that (build 9): crashlog.sh, reviewselect.sh and holds-themes.sh in the default run; DEVICE_CAMERA_ONLY=1 for run-all.sh. Before that (build7-devicefix2): Do Not Disturb while testing; peaking judged on medians over several launches. Before that (iphone-holds-themes): holds-themes.sh; (worker-steady): steadiness.sh (picture movement meter)
 
 The tests run on real devices: an iPhone as the camera phone and an iPad or second iPhone as the remote.
 The Mac can use a wired or paired local-network connection. Confirm that Core Device can reach both test
@@ -42,6 +42,15 @@ checkout should have its own `DERIVED_DATA` folder in `config.local.sh`.
 
 Set `JUSTSCOPE_TEST_CAMERA_ID` or `JUSTSCOPE_TEST_REMOTE_ID` for one run to use an assigned device without
 changing the checkout's default device configuration.
+
+**The remote drives the bench's own camera.** A remote joins any camera phone in camera mode on the same link name,
+and every run leaves justScope open as camera and remote at hand-back. On 2026-12-26 an iPad Air under test joined
+another worker's iPhone 13 (its hold test took a photo there), and an iPad Pro left open as a remote held the iPhone 12
+so another run's remote could not stay connected. The scripts name the bench camera's model (`CAMERA_LINK_NAME`, from
+the camera phone's device ID) to the remote: `rem` passes `-diagLinkPreferCamera`, and the layout matrix and
+holds-remote.sh pass `TEST_RUNNER_LINK_PREFER_CAMERA`. The remote then waits up to 8 s for that camera (test only;
+"link: waiting up to 8 s for the test's camera …"), and a "bench camera" check fails the run if the remote drives
+any other. Before a run, close justScope on devices that are not part of it.
 
 The camera backs up the saved settings captured before installation. If an earlier run left a setting changed,
 set `JUSTSCOPE_TEST_CAMERA_BASELINE` to that run's original `found-camera.plist` to restore it during handback.

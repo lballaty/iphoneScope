@@ -12,6 +12,9 @@
 #              phones back), or part of a run with both devices.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, device evidence)
 # Created: 2026-12-26
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify):
+#               the remote pins the bench's camera (TEST_RUNNER_LINK_PREFER_CAMERA) and the test fails if it drives another
+#               (iPad Air run 2026-12-26: the shutter went to another worker's iPhone 13)
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -30,7 +33,7 @@ for pass in "camera camera" "remote here"; do
   since=$(date -u +%Y-%m-%dT%H:%M:%S)
   say "holds-remote: remote hold on the last photo, camera on $setting (menu must act: $side)"
   xcui_test "$R" "$OUT/ui-holds-remote-$side.xcresult" "$OUT/ui-holds-remote-$side.txt" \
-    HoldsThemesUserTests/testRemoteHoldOnLastPhotoOpensItsMenu TEST_RUNNER_HOLD_SIDE=$side
+    HoldsThemesUserTests/testRemoteHoldOnLastPhotoOpensItsMenu TEST_RUNNER_HOLD_SIDE=$side TEST_RUNNER_LINK_PREFER_CAMERA="$CAMERA_LINK_NAME"
   rc=$?
   pull "$R" Documents/Diagnostics/app-log.jsonl "$OUT/holds-remote-$side-app-log.jsonl"
   logs=$(python3 -I - "$OUT/holds-remote-$side-app-log.jsonl" "$since" "$side" <<'EOF'

@@ -18,6 +18,9 @@
 //               to 63 UTF-8 bytes at a whole character (PeerName.swift), not 60 characters, and a cut is logged
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               the Mac's name from its model; -diagLinkService on devices and the Mac for a listed test link name
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): test only: a remote with -diagLinkPreferCamera waits up to 8 s for that camera
+//               before trying another (the iPad Air's tests joined another worker's iPhone 13, 2026-12-26)
 //
 
 import Foundation
@@ -100,6 +103,19 @@ enum LinkTuning {
     /// Test only (-diagLinkPreferCamera NAME): try this camera first, ahead of the last one used (the decoy test).
     static var preferredCameraForTest: String? {
         CaptureDiagnostics.isEnabled ? UserDefaults.standard.string(forKey: "diagLinkPreferCamera") : nil
+    }
+
+    /// Test only: how long a remote with -diagLinkPreferCamera waits for that camera to come into view before trying
+    /// another one. Without the wait the preference only counted when both were already in view, and the first camera
+    /// found won: the iPad Air's device tests joined another worker's iPhone 13 in camera mode (2026-12-26) and the hold
+    /// test's photo was taken on it.
+    static let preferredWait = 8.0
+
+    /// Test only: hold back the invitation while the test's camera is not in view (yet), up to `preferredWait` after
+    /// the remote started looking. `inView`: the names of the cameras in view.
+    static func waitForPreferred(inView: [String], lookingFor seconds: TimeInterval) -> Bool {
+        guard let wanted = preferredCameraForTest, !inView.contains(wanted) else { return false }
+        return seconds < preferredWait
     }
 
     /// Remote: which of the cameras in view to try (index into `cameras`, most recently found last): the test's
@@ -253,6 +269,10 @@ final class LinkAttemptLog {
     /// When this device started looking (remote) or advertising (camera), for "connected N ms
     /// after starting"; reset when the link drops so the next reconnect is timed from the drop.
     private var searchStarted = Date()
+    /// Seconds since this device started looking (remote) or the link was free (camera).
+    var searchAge: TimeInterval { Date().timeIntervalSince(searchStarted) }
+    /// The preferred camera's wait was logged for this search (LinkTuning.waitForPreferred).
+    var preferredWaitLogged = false
     private var connectedSince: Date?
     private let side: String
     /// Time spent since starting to look on attempts the other phone never answered (self-check).
@@ -272,6 +292,7 @@ final class LinkAttemptLog {
 
     func searchStarting() {
         searchStarted = Date()
+        preferredWaitLogged = false
         number = 0
         started = nil
         connectedSince = nil

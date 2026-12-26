@@ -14,6 +14,8 @@
 #              and its numbers are the measurement.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 # Created: 2026-12-11
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify):
+#               the no-ids check counts this run's log lines only (older builds' lines were counted)
 source "${0:A:h}/lib.sh"
 require_unlocked
 N=${1:-6}
@@ -57,6 +59,10 @@ rc=$?
 # No link identifier in either log (lead CHECK 2026-12-12 01:14): the remote's install ID and the remembered camera
 # ID, read from the remote's settings; counted, never printed.
 prefs "$R" "$OUT/$NAME-remote-prefs.plist"
+# Only this run's lines: the phones keep their log across runs, and lines an older build wrote counted against this one
+# (build 10 run B 2026-12-26: all 4 occurrences were from earlier build 9 runs, none from this run).
+log_since "$OUT/$NAME-camera.jsonl" "$since" > "$OUT/$NAME-camera-since.jsonl"
+log_since "$OUT/$NAME-remote.jsonl" "$since" > "$OUT/$NAME-remote-since.jsonl"
 leaks=$(python3 -I -c 'import plistlib,sys
 p=plistlib.load(open(sys.argv[1],"rb"))
 ids=[p.get("linkInstallID","")]
@@ -64,7 +70,7 @@ last=p.get("linkLastCamera","")
 if "\t" in last: ids.append(last.split("\t",1)[1])
 ids=[i for i in ids if len(i) >= 6]
 text="".join(open(f, encoding="utf-8", errors="replace").read() for f in sys.argv[2:])
-print(sum(text.count(i) for i in ids))' "$OUT/$NAME-remote-prefs.plist" "$OUT/$NAME-camera.jsonl" "$OUT/$NAME-remote.jsonl" 2>/dev/null)
+print(sum(text.count(i) for i in ids))' "$OUT/$NAME-remote-prefs.plist" "$OUT/$NAME-camera-since.jsonl" "$OUT/$NAME-remote-since.jsonl" 2>/dev/null)
 if [[ $leaks == 0 ]]; then
   result "$NAME-no-ids" PASS "no link identifier in either log"
 else

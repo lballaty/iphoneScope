@@ -25,6 +25,8 @@
 //               crash fix: a session is let go with its delegate cleared first (retire)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               RemoteState.driftArrow and driftArrowSupported (the drift arrow on the remote)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): test only: waits up to 8 s for the -diagLinkPreferCamera camera (LinkTuning.waitForPreferred)
 //
 
 import MultipeerConnectivity
@@ -612,6 +614,16 @@ final class RemoteLink: NSObject, ObservableObject {
         let now = Date()
         let answering = foundPeers.filter { (silentUntil[$0] ?? .distantPast) <= now }
         let pool = answering.isEmpty ? foundPeers : answering
+        // All cameras in view, not the answering pool: a test camera in view that did not answer (link.sh's decoy) is
+        // not waited for (NWLink loopback test 2026-12-26: waiting for it held the remote 8 s).
+        if LinkTuning.waitForPreferred(inView: foundPeers.map(\.displayName), lookingFor: attempts.searchAge) {
+            if !attempts.preferredWaitLogged {
+                attempts.preferredWaitLogged = true
+                CaptureDiagnostics.mark("link: waiting up to \(Int(LinkTuning.preferredWait)) s for the test's camera \(LinkTuning.preferredCameraForTest ?? "") (in view: \(pool.map(\.displayName).joined(separator: ", ")))")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.inviteIfNeeded() }
+            return
+        }
         guard let index = LinkTuning.pick(pool.map { ($0.displayName, foundIDs[$0]) }) else { return }
         let peer = pool[index]
         if LinkTuning.freshSessionPerAttempt, attempts.number > 0 {

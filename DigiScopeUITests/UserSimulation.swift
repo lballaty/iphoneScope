@@ -27,6 +27,9 @@
 //               "Drift arrow" (Šipka pohybu) is a row of ⋯ → Screen and power
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): Send feedback is a row of About and diagnostics (menuSubmenus)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): LINK_PREFER_CAMERA: the remote pins the bench's camera and a "bench camera" step
+//               fails if it drives another
 //
 
 import XCTest
@@ -58,14 +61,26 @@ final class UserSimulation {
         // it), not as "-cameraScreenDark NO", which would outrank the test's own screen-off step for the whole run.
         let screenOn = role == .camera && !extra.contains("-diagPutBackKeys")
             ? ["-diagPutBackKeys", #"{"present":{"cameraScreenDark":false}}"#] : []
+        // LINK_PREFER_CAMERA (runner; holds-remote.sh: the bench camera's model, "iPhone 12"): the remote tries that camera
+        // first, and the run fails if it drives any other (iPad Air run 2026-12-26: another worker's iPhone 13 was in
+        // camera mode on the same link name; the remote joined it and the hold test's photo was taken on it).
+        let bench = fake || role != .remote ? nil : ProcessInfo.processInfo.environment["LINK_PREFER_CAMERA"].flatMap { $0.isEmpty ? nil : $0 }
         app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                               "-isRemoteMode", role == .remote ? "YES" : "NO"] + screenOn + (fake ? ["-diagFakeRemote", "YES"] : []) + extra
+                               "-isRemoteMode", role == .remote ? "YES" : "NO"] + screenOn + (fake ? ["-diagFakeRemote", "YES"] : [])
+            + (bench.map { ["-diagLinkPreferCamera", $0] } ?? []) + extra
         app.launch()
         if role == .remote {
             // The remote shows its controls once the camera phone is connected and has sent its state.
             let panel = app.segmentRow("panelTabs")
             let connected = waitFor(panel, 45) || waitFor(app.buttons["Focus"], 5)
             _ = try XCTUnwrap(connected ? true : nil, "The remote never showed its controls. A connected camera is required.")
+            if let bench {
+                let shown = app.descendants(matching: .any)["remote.camera"].firstMatch
+                let label = shown.waitForExistence(timeout: 5) ? shown.label : ""
+                report("bench camera", ok: label.hasSuffix(bench),
+                       label.isEmpty ? "the remote shows no connected camera (remote.camera)" : "the remote drives “\(label)”, the bench camera is \(bench)")
+                _ = try XCTUnwrap(label.hasSuffix(bench) ? true : nil, "The remote is connected to another camera phone, not the bench's \(bench)")
+            }
         } else {
             _ = waitFor(app.buttons["Shutter"], 20)
         }

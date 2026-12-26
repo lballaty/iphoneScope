@@ -5,6 +5,8 @@
 //              ever written (NWLink itself logs none since feat/link d9a5c8c; this file adds none).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-assist, 2026-12-11-worker-assist-01)
 // Created: 2026-12-12
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): stand-ins for the app's test-only wait for the preferred camera (LinkTuning.waitForPreferred)
 import Foundation
 import MultipeerConnectivity
 
@@ -43,12 +45,20 @@ enum LinkTuning {
     static func pick(_ cameras: [(name: String, id: String?)]) -> Int? {
         cameras.isEmpty ? nil : cameras.count - 1
     }
+
+    /// The app's test-only wait for a preferred camera (LinkAttempts.swift): the connector names none, so never.
+    static let preferredWait = 8.0
+    static let preferredCameraForTest: String? = nil
+    static func waitForPreferred(inView: [String], lookingFor seconds: TimeInterval) -> Bool { false }
 }
 
 final class LinkAttemptLog {
     private(set) var number = 0
     let side: String
     init(side: String) { self.side = side }
+    private let searchStarted = Date()
+    var searchAge: TimeInterval { Date().timeIntervalSince(searchStarted) }
+    var preferredWaitLogged = false
     func begin(peer: String, detail: String) {
         number += 1
         CaptureDiagnostics.mark("link \(side) attempt \(number): \(detail) \(peer)")

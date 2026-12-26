@@ -3,6 +3,8 @@
 //              check, a second remote turned away with the busy message, the same remote replacing its stale link.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 // Created: 2026-12-11
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): the remote waits for the test's camera before joining another (LinkTuning.waitForPreferred)
 import Foundation
 import CryptoKit
 var results: [String] = []
@@ -85,6 +87,21 @@ check(CaptureDiagnostics.lines.contains { $0.contains("camera Decoy Camera didn'
       "remote gave up on the silent decoy after 2 s")
 check(r3Box.connected == "Test Camera" && decoyTime < 3.5, String(format: "remote connected to the real camera %.2f s after starting (limit 3.5 s)", decoyTime))
 r3.stop(); decoy.terminate()
+// The test's camera not in view (yet): the remote waits up to LinkTuning.preferredWait for it before joining another
+// (test only; the iPad Air's device tests joined another worker's camera phone, 2026-12-26), and says so once.
+LinkTuning.preferredCameraForTest = "Bench Camera"
+let r4Box = Box()
+let r4 = make(.remote, "Test Remote 4", "rem00004", r4Box)
+let benchStart = Date()
+r4.start()
+wait(3) { r4Box.connected != nil }
+check(r4Box.connected == nil, "remote did not join another camera while the test's camera was not in view (3 s)")
+check(CaptureDiagnostics.lines.filter { $0.contains("waiting up to 8 s for the test's camera Bench Camera") }.count == 1, "the wait logged once")
+wait(10) { r4Box.connected != nil }
+let benchTime = Date().timeIntervalSince(benchStart)
+check(r4Box.connected == "Test Camera" && benchTime >= 7.5 && benchTime < 11, String(format: "after the wait it joined the camera in view, %.2f s after starting (8 to 11 s)", benchTime))
+r4.stop()
+LinkTuning.preferredCameraForTest = nil
 camera.stop()
 try? FileManager.default.removeItem(at: url)
 let failed = results.filter { $0.hasPrefix("FAIL") }

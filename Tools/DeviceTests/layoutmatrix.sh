@@ -18,6 +18,10 @@
 # Created: 2026-12-25
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 #               --roles and DEVICE_CAMERA_ONLY=1 (the iPads were out of reach for build 9)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build10-verify):
+#               the remote role pins the bench's camera (TEST_RUNNER_LINK_PREFER_CAMERA) and fails a "bench camera" check if
+#               the remote drives any other (the iPad Air joined another worker's iPhone 13, 2026-12-26); the camera phone
+#               drifts on purpose for the remote role (-diagFakeDrift), so the remote's screens show the drift arrow
 
 source "${0:A:h}/lib.sh"
 LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0; ROLES="camera remote"
@@ -97,11 +101,14 @@ fi
 
 # 2. Remote role, connected to the camera phone (or its sample camera).
 if [[ $ROLES == *remote* ]]; then
-  [[ $FAKE == 1 ]] || cam camera_running 5
+  # The drift arrow on the remote's screens too: the remote shows the camera phone's reading, so the camera drifts on
+  # purpose (-diagFakeDrift, as the camera role's own test launch does). Without it the remote role's badge check was
+  # SKIP ("no camera state on the remote") and the badge was in none of its pictures (iPad Air run 2026-12-26).
+  [[ $FAKE == 1 ]] || cam camera_running 5 -diagFakeDrift "18,-9" -driftArrow YES
   for o in ${=ORIENTATIONS}; do
     for lang in ${=LANGS}; do
       lm_run "$R" "remote-$lang-$o" testRemoteScreens TEST_RUNNER_LAYOUT_LANG=$lang TEST_RUNNER_UISIM_ORIENTATION=$o \
-        TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE
+        TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE TEST_RUNNER_LINK_PREFER_CAMERA="$CAMERA_LINK_NAME"
     done
   done
   launch "$R" remote -isRemoteMode YES

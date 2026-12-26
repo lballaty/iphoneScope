@@ -12,6 +12,8 @@
 //              back replaces its stale connection. Prototype: no encryption yet (Multipeer's link is encrypted).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink)
 // Created: 2026-12-11
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): test only: waits up to 8 s for the -diagLinkPreferCamera camera (LinkTuning.waitForPreferred)
 //
 
 import Foundation
@@ -243,6 +245,15 @@ final class NWLink {
         let now = Date()
         let answering = order.filter { (silentUntil[$0] ?? .distantPast) <= now }
         let pool = answering.isEmpty ? order : answering
+        // All cameras in view, not the answering pool: a decoy in view that did not answer is not waited for.
+        if LinkTuning.waitForPreferred(inView: order, lookingFor: attempts.searchAge) {
+            if !attempts.preferredWaitLogged {
+                attempts.preferredWaitLogged = true
+                CaptureDiagnostics.mark("link: waiting up to \(Int(LinkTuning.preferredWait)) s for the test's camera \(LinkTuning.preferredCameraForTest ?? "") (in view: \(pool.joined(separator: ", ")))")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.connectIfNeeded() }
+            return
+        }
         guard let index = LinkTuning.pick(pool.map { ($0, ids[$0]) }), let endpoint = endpoints[pool[index]] else { return }
         let found = pool[index]
         let connection = NWConnection(to: endpoint, using: Self.parameters())
