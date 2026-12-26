@@ -195,6 +195,10 @@ struct RemotePreview: View {
     /// A tap on this view outside the loupe's touch surface. Only the photo takes taps: outside it a
     /// tap does nothing and is logged as ignored (operator 2026-12-11 23:18, both phones).
     private func screenTap(_ location: CGPoint, rect: CGRect) {
+        if let why = PinchTapGuard.ignoreReason() {
+            CaptureDiagnostics.mark("tap ignored on the remote's picture: \(why)")
+            return
+        }
         guard rect.contains(location) else {
             CaptureDiagnostics.mark(String(format: "tap ignored: outside the photo%@ (%.0f,%.0f pt; photo rect %.0f,%.0f %.0fx%.0f pt)",
                                            loupeArea != nil ? ", loupe on" : "",

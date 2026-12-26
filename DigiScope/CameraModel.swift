@@ -1055,6 +1055,8 @@ final class CameraModel: NSObject, ObservableObject {
     /// Main. No automatic save of the settings until the camera has settled (after a restore or a
     /// configuration load: the exposure lock comes back 1.5 s later), then one check.
     func holdSettingsSave() {
+        // A camera restart restores the saved focus itself and gets no "interruption ended": forget a pause's lens.
+        lensLockedBeforePause = nil
         settingsSettleUntil = Date().addingTimeInterval(Self.settingsSettleTime)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.settingsSettleTime + 0.1) {
             self.saveSettingsIfChanged()
@@ -1342,6 +1344,7 @@ final class CameraModel: NSObject, ObservableObject {
                     .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
                 self?.log.error("Camera interrupted: \(String(describing: reason), privacy: .public)")
                 CaptureDiagnostics.mark("camera interrupted: \(reason.map { String(describing: $0) } ?? "unknown")")
+                MainActor.assumeIsolated { self?.rememberLockedLensForPause() }
                 MainActor.assumeIsolated {
                     self?.warningMonitor.cameraPaused(reason ?? .videoDeviceNotAvailableInBackground)
                     self?.cameraPausedReason = reason.map { String(describing: $0) } ?? "unknown"
@@ -1361,6 +1364,7 @@ final class CameraModel: NSObject, ObservableObject {
                     MainActor.assumeIsolated {
                         self?.warningMonitor.cameraPaused(nil)
                         self?.cameraPausedReason = nil
+                        self?.restoreLockedLensAfterPause()
                     }
                 },
                 NotificationCenter.default.addObserver(
@@ -1628,6 +1632,58 @@ final class CameraModel: NSObject, ObservableObject {
         guard action != tapAction else { return }
         tapAction = action
         CaptureDiagnostics.mark("tap action: \(action.rawValue) (asked by \(commandSource))")
+    }
+
+    // MARK: Focus lock across a camera pause
+
+    /// The locked lens position when the camera was paused (main); nil: focus was not locked.
+    private var lensLockedBeforePause: Float?
+
+    /// Camera paused (background, call, another app): remember a locked lens and save nothing until it is put back.
+    /// iOS moves the lens while the camera is paused and reports it still locked: on the iPhone 13 outdoors
+    /// (2026-12-26 16:03–16:32) each return from the background moved a locked lens (1.000 → 0.592, 0.722 → 0.796,
+    /// 0.694 → 0.404) and the app saved the moved position as the lock.
+    func rememberLockedLensForPause() {
+        guard lensLockedBeforePause == nil else { return }
+        lensLockedBeforePause = isFocusLocked && scopeFocusTicket == nil ? lensPosition : nil
+        settingsSettleUntil = .distantFuture
+        if let lens = lensLockedBeforePause {
+            CaptureDiagnostics.mark(String(format: "focus lock kept over the camera pause: lens %.3f", lens))
+        }
+    }
+
+    /// Camera back: lock the lens where it was before the pause (logged with where iOS left it), then saving resumes.
+    func restoreLockedLensAfterPause() {
+        let wanted = lensLockedBeforePause
+        // Saving resumes after the settle time, so the restore (or the camera's own settling) is what gets saved.
+        holdSettingsSave()
+        guard let wanted else { return }
+        let positions: Float = 255
+        let k = (wanted * positions).rounded()
+        let onPosition = abs(wanted * positions - k) < 0.05 && k > 0
+        let sent = onPosition ? (k - 0.25) / positions : wanted
+        lensPosition = wanted
+        isFocusLocked = true
+        withDevice { d in
+            let found = d.lensPosition
+            guard d.isLockingFocusWithCustomLensPositionSupported else {
+                CaptureDiagnostics.mark(String(format: "focus lock after the camera pause not put back: this camera can't lock a lens position (lens %.3f, wanted %.3f)", found, wanted), level: .warning)
+                return
+            }
+            self.noteLensRequest()
+            d.setFocusModeLocked(lensPosition: sent) { _ in
+                let reached = d.lensPosition
+                self.lensWatch.withLock { $0.locked(at: reached) }
+                let ok = abs(reached - wanted) <= 1.5 / positions
+                CaptureDiagnostics.mark(String(format: "focus lock put back after the camera pause: wanted %.3f, iOS had left the lens at %.3f, now %.3f%@",
+                                               wanted, found, reached, ok ? "" : " – ERROR: not reached"),
+                                        level: ok ? .info : .error)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.lensPosition == wanted, reached != wanted else { return }
+                    self.lensPosition = reached
+                }
+            }
+        }
     }
 
     /// A tap starts a one-off auto-exposure or autofocus that ends locked about a second later. The settings are saved

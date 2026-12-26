@@ -186,7 +186,7 @@ final class SpreadRecognizer: UIGestureRecognizer {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         down.formUnion(touches)
-        if down.count >= 2 { restart() }
+        if down.count >= 2 { PinchTapGuard.noteMultiTouch(); restart() }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -203,6 +203,7 @@ final class SpreadRecognizer: UIGestureRecognizer {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
 
     private func lift(_ touches: Set<UITouch>) {
+        if down.count >= 2 { PinchTapGuard.noteMultiTouch() }
         down.subtract(touches)
         // Fingers come off one at a time: once focusing, losing a finger ends the pinch rather than turning the last
         // two into a zoom (iPhone 13, 2026-12-18 14:15:05: each three-finger focus was followed by a stray zoom).

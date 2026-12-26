@@ -9,10 +9,14 @@
 //              reads the fingers and sends the results as the same commands the sliders send.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-18)
 // Created: 2026-12-18
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb):
+//               PinchTapGuard: a tap from fingers lifting at the end of a pinch is ignored
 //
 
 import CoreGraphics
 import Foundation
+import QuartzCore
+import os
 
 enum PinchMapping {
     /// Lens travel (of its 0...1 range) per doubling (or halving) of the fingers' spread. 0.08 moved too little to see
@@ -52,4 +56,30 @@ enum PinchMapping {
         guard scale > 0, scale.isFinite else { return start }
         return min(max(start + log2(scale) * lensPerDoubling, 0), 1)
     }
+}
+
+/// A tap on the picture that comes from fingers lifting at the end of a pinch is not a tap: it focused at the lifted
+/// finger's spot (iPhone 13 outdoors 2026-12-26 16:16:34: a pinch zoom 1.89 → 8.04 ended, 0.12 s later "tap 211,665,
+/// 2 fingers" autofocused at the photo's bottom edge and locked the lens at 0.204, and every later photo used that
+/// focus). The window's pinch recognizer notes every moment two or more fingers are down; a tap within `window` of
+/// that is ignored and logged.
+enum PinchTapGuard {
+    static let window: TimeInterval = 0.5
+    private static let last = OSAllocatedUnfairLock<TimeInterval>(initialState: -.infinity)
+    private static var lastMultiTouch: TimeInterval {
+        get { last.withLock { $0 } }
+        set { last.withLock { $0 = newValue } }
+    }
+
+    static func noteMultiTouch(at now: TimeInterval = CACurrentMediaTime()) { lastMultiTouch = now }
+
+    /// Why this tap is ignored (nil: it is a real tap).
+    static func ignoreReason(at now: TimeInterval = CACurrentMediaTime()) -> String? {
+        let since = now - lastMultiTouch
+        guard since >= 0, since < window else { return nil }
+        return String(format: "two or more fingers were on the screen %.2f s before (the end of a pinch)", since)
+    }
+
+    /// Test seam: forget the last multi-finger touch.
+    static func reset() { lastMultiTouch = -.infinity }
 }

@@ -16,8 +16,10 @@
 //               themes-everywhere): colours from the theme's roles (Design/Themes.md); the photo never tinted
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the photo's info sheet page-sized on the iPad and the Mac (roomySheet)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               review-swipe): swipe left or right on the fitted photo for the next or previous one (ReviewSwipe), the
+//               photo following the finger; VoiceOver three-finger swipe does the same; every swipe logged
 //
-
 import MapKit
 import Photos
 import SwiftUI
@@ -35,6 +37,8 @@ struct ReviewPhotoView: View {
     /// Press and hold: the setup details shown while held, and the wait before they show.
     @State private var heldInfo: ReviewPhotoInfo?
     @State private var holdTask: Task<Void, Never>?
+    /// Swipe (fitted view): how far the photo follows the finger sideways before it moves to the next or previous one.
+    @State private var swipeOffset: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
 
     private var asset: PHAsset? { library.assets.indices.contains(index) ? library.assets[index] : nil }
@@ -45,12 +49,27 @@ struct ReviewPhotoView: View {
                 ReviewImageView(library: library, asset: asset, fullSize: fullSize, reloadToken: reloadToken)
                     // Press and hold (fitted view): the setup details while held (Design/Press-And-Hold.md). At 100 %
                     // the finger scrolls the photo, so no hold there; Info shows the same at any time.
+                    // Swipe left or right (fitted view): the next or previous photo, the photo following the finger
+                    // (ReviewSwipe). At 100 % the finger scrolls the photo instead.
+                    .offset(x: fullSize ? 0 : swipeOffset)
                     .simultaneousGesture(DragGesture(minimumDistance: 0)
                         .onChanged { g in
                             if hypot(g.translation.width, g.translation.height) > 12 { endHold(moved: true) } else { startHold(asset) }
+                            if !fullSize { swipeOffset = ReviewSwipe.follow(g.translation, atFirst: index == 0, atLast: index >= library.assets.count - 1) }
                         }
-                        .onEnded { _ in endHold(moved: false) },
+                        .onEnded { g in
+                            endHold(moved: false)
+                            if !fullSize { endSwipe(g) }
+                        },
                         including: fullSize ? .subviews : .all)
+                    .accessibilityScrollAction { edge in
+                        // VoiceOver: a three-finger swipe moves between photos as a swipe does.
+                        switch edge {
+                        case .trailing: step(+1, how: "VoiceOver scroll")
+                        case .leading: step(-1, how: "VoiceOver scroll")
+                        default: break
+                        }
+                    }
                     .overlay { if let heldInfo { ReviewSetupOverlay(info: heldInfo).allowsHitTesting(false) } }
                     .accessibilityAction(named: Text("Setup details")) { showInfo = true; HoldCenter.shared.fired(.reviewDetails, voiceOver: true) }
                     .holdHints(fullSize ? [] : [.reviewDetails])
@@ -155,6 +174,29 @@ struct ReviewPhotoView: View {
         .accessibilityIdentifier(id)
         .accessibilityLabel(Text(label))
         .reviewKey(key)
+    }
+
+    /// The swipe ended: move to the next or previous photo if it was a sideways swipe (ReviewSwipe.step), else spring back.
+    private func endSwipe(_ g: DragGesture.Value) {
+        let move = ReviewSwipe.step(translation: g.translation, predicted: g.predictedEndTranslation)
+        let dx = Int(g.translation.width.rounded()), dy = Int(g.translation.height.rounded())
+        if move != 0 {
+            step(move, how: "swipe \(move > 0 ? "left" : "right") (\(dx), \(dy) pt)")
+        } else if abs(dx) > 12 {
+            ReviewLog.mark("photo swipe not taken (\(dx), \(dy) pt, predicted \(Int(g.predictedEndTranslation.width.rounded())) pt)")
+        }
+        withAnimation(.snappy(duration: 0.2)) { swipeOffset = 0 }
+    }
+
+    /// Next (+1) or previous (−1) photo, if there is one; logs how it was asked for.
+    private func step(_ move: Int, how: String) {
+        let target = index + move
+        guard library.assets.indices.contains(target) else {
+            ReviewLog.mark("photo \(how): no \(move > 0 ? "next" : "previous") photo (\(index + 1) of \(library.assets.count))")
+            return
+        }
+        ReviewLog.mark("photo \(how) -> \(target + 1) of \(library.assets.count)")
+        index = target
     }
 
     private func startHold(_ asset: PHAsset) {

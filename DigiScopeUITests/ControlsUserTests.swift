@@ -420,11 +420,18 @@ enum Sweeps {
         u.step("shutter double-tapped (one photo)", settle: 3) { u.doubleTap("Shutter") } expect: { s in
             [same("camera finished", "false", s, "cam.busy")]
         }
-        u.step("app backgrounded and reopened") {
+        // Focus locked at ∞ must still be at ∞ after the app has been in the background: iOS moves the lens while the
+        // camera is paused (iPhone 13 outdoors 2026-12-26: 1.000 → 0.592, 0.694 → 0.404) and the app must put it back.
+        u.showTab("Focus")
+        u.focusMode("Manual")
+        u.step("∞ before going to the background") { u.tap("∞") } expect: { s in [near("lens", 1.0, s, "dev.lens", 0.005)] }
+        u.step("app backgrounded and reopened", settle: u.role == .remote ? 8 : 4) {
             XCUIDevice.shared.press(.home)
             u.pause(3)
             u.app.activate()
-            u.pause(u.role == .remote ? 8 : 4)
+        } expect: { s in
+            [near("lens still at ∞ after the background", 1.0, s, "dev.lens", 0.005),
+             same("focus still locked after the background", "locked", s, "dev.focus")]
         }
     }
 

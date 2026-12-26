@@ -50,5 +50,14 @@ let tri = PinchMapping.spread([CGPoint(x: 0, y: 0), CGPoint(x: 60, y: 0), CGPoin
 check("three fingers: mean distance from their centre", tri > 0 && tri < 40, "\(tri)")
 check("one finger has no spread", PinchMapping.spread([CGPoint(x: 5, y: 5)]) == 0)
 
+// A tap right after a pinch is fingers lifting, not a tap (iPhone 13 outdoors 2026-12-26 16:16:34).
+PinchTapGuard.reset()
+check("no pinch yet: a tap is a tap", PinchTapGuard.ignoreReason(at: 100) == nil)
+PinchTapGuard.noteMultiTouch(at: 100)
+check("a tap 0.12 s after two fingers were down is ignored", PinchTapGuard.ignoreReason(at: 100.12) != nil)
+check("a tap 0.6 s after is a real tap", PinchTapGuard.ignoreReason(at: 100.6) == nil)
+check("the ignore reason names the pinch", PinchTapGuard.ignoreReason(at: 100.2)?.contains("pinch") == true)
+PinchTapGuard.reset()
+
 print(failures == 0 ? "PinchMappingCheck: all passed" : "PinchMappingCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

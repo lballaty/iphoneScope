@@ -40,6 +40,8 @@ CHECKS=(
   "ReviewMeasurements/EditPipelineCheck|$D/Review/PhotoEditPipeline.swift $D/Review/ReviewRenderer.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
   "ReviewMeasurements/ReviewRoutingCheck|$D/Review/ReviewRouting.swift|"
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
+  "ReviewMeasurements/ReviewSwipeCheck|$D/Review/ReviewSwipe.swift|"
+  "PictureChecks/FrameRateWatchCheck|$D/PictureChecks.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
   "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"

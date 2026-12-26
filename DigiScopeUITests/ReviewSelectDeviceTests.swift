@@ -9,10 +9,13 @@
 //                the test strip's local.capturesEnded), checks the justScope total grew by two, selects the two newest
 //                by long-press and tap, deletes them through the app's confirmation and the system's, and checks the
 //                total is back. It deletes nothing unless both new photos arrived in this phone's albums.
+//              - testSwipeBetweenPhotos: swipe left/right on the fitted photo moves to the next/previous photo.
 //              Run by Tools/DeviceTests/reviewselect.sh on the camera phone (an iPad is always the remote: skipped).
 //              The simulator tests (ReviewModuleTests) cover the same controls at 320 pt with synthetic photos.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               review-swipe): testSwipeBetweenPhotos
 //
 
 #if !targetEnvironment(simulator)
@@ -89,6 +92,26 @@ final class ReviewSelectDeviceTests: XCTestCase {
         print("REVIEWSELECT filtered line: \(button("review.filtered").label)")
         button("review.filtered.clear").tap()
         XCTAssertFalse(button("review.filtered").waitForExistence(timeout: 2), "✕ clears the filter")
+    }
+
+    /// Swipe left on the fitted photo shows the next one, swipe right the previous one; a swipe past the first photo stays
+    /// put (operator 2026-12-26: "doesn't allow scrolling through photos in full size screen by swiping left or right").
+    func testSwipeBetweenPhotos() throws {
+        try openReview()
+        cell(0).tap()
+        let photo = app.images["review.image.fitted"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 15), "photo shown fitted")
+        func shown(_ n: Int) -> Bool {
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(n) of ")).firstMatch.waitForExistence(timeout: 10)
+        }
+        XCTAssertTrue(shown(1), "first photo")
+        photo.swipeRight()
+        XCTAssertTrue(shown(1), "no photo before the first: still 1 of N")
+        try XCTSkipUnless(app.buttons["review.next"].isEnabled, "only one justScope photo on this phone")
+        photo.swipeLeft()
+        XCTAssertTrue(shown(2), "swipe left: next photo")
+        app.images["review.image.fitted"].swipeRight()
+        XCTAssertTrue(shown(1), "swipe right: previous photo")
     }
 
     func testDeleteSeveralTakesOnlyTheTwoJustTaken() throws {

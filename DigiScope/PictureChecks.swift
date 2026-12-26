@@ -97,9 +97,19 @@ struct FrameRateWatch {
     private var windowStart: Double?
     private var frames = 0
     private var slowSeconds = 0
+    private var lastFrame: Double?
+    /// No frame for this long is the camera paused (background, call), not a slow picture: counting starts again.
+    /// Counted as slow, every return to the app showed "Live picture slow (0 fps)" (iPhone 13 outdoors 2026-12-26,
+    /// 6 times, each at "app on screen").
+    static let pauseGap = 1.5
 
     /// Counts one frame; once a second, returns (rate, new slow state when it changed).
     mutating func frame(at t: Double) -> (rate: Double, changed: Bool?)? {
+        if let last = lastFrame, t - last >= Self.pauseGap {
+            windowStart = nil
+            slowSeconds = 0
+        }
+        lastFrame = t
         guard let start = windowStart else {
             windowStart = t
             frames = 0

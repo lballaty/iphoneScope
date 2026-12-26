@@ -59,6 +59,10 @@ struct CameraPreview: UIViewRepresentable {
             CaptureDiagnostics.mark(String(format: "touch: camera preview tap at %.0f,%.0f pt of %.0fx%.0f, screen %.0f,%.0f (camera point %.2f,%.2f)",
                                            point.x, point.y, view.bounds.width, view.bounds.height, screen.x, screen.y,
                                            devicePoint.x, devicePoint.y))
+            if let why = PinchTapGuard.ignoreReason() {
+                CaptureDiagnostics.mark("tap ignored on the camera preview: \(why)")
+                return
+            }
             parent.onTap(point, devicePoint, screen)
         }
 

@@ -86,6 +86,10 @@ struct ReviewRootView: View {
                 }
             }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ReviewTopBar.shared.screen($0) }
+            // A photo, Compare or the connector pushed over the grid moves the grid aside while the toolbar stays: the
+            // two are then in different places and the check would fail falsely (iPhone 13 outdoors 2026-12-26 15:30:
+            // "More 337–367 outside the screen -117–273 pt" while a photo was open). Checked only with nothing pushed.
+            .onChange(of: path.isEmpty, initial: true) { _, top in ReviewTopBar.shared.covered = !top }
             .onChange(of: selection.active, initial: true) { _, s in
                 ReviewTopBar.shared.state = s ? "selecting" : (quickCheck != nil ? "browsing, with quick check" : "browsing")
             }
@@ -578,8 +582,13 @@ final class ReviewTopBar {
     static let shared = ReviewTopBar()
     private var frames: [String: CGRect] = [:]
     private var screenFrame: CGRect = .zero
-    private var pending = false
+    /// Bumped on every change: the check runs only once nothing has changed for `settle` (a trailing wait), so a
+    /// half-finished animation is never measured.
+    private var generation = 0
+    private static let settle = 0.4
     private var lastLine = ""
+    /// Something is pushed over the grid (a photo, Compare, the connector): not checked until it is closed.
+    var covered = false { didSet { if covered != oldValue { schedule() } } }
     /// "browsing", "selecting", "browsing, with quick check".
     var state = "browsing" { didSet { if state != oldValue { schedule() } } }
 
@@ -596,16 +605,21 @@ final class ReviewTopBar {
     }
 
     private func schedule() {
-        guard !pending else { return }
-        pending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in
-            pending = false
+        generation += 1
+        let mine = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { [self] in
+            guard mine == generation else { return }
             run()
         }
     }
 
     private func run() {
         guard screenFrame.width > 1, !frames.isEmpty else { return }
+        if covered {
+            let line = "review top bar check skipped: a photo or Compare is open over the grid"
+            if line != lastLine { lastLine = line; ReviewLog.mark(line) }
+            return
+        }
         let items = frames.sorted { $0.value.minX < $1.value.minX }.map { (name: $0.key, frame: $0.value) }
         // On a Mac the toolbar items sit in the title bar, each in its own host view: not comparable (ReviewTopBarCheck).
         let line = ReviewTopBarCheck.line(items, screen: screenFrame, state: state, language: Locale.preferredLanguages.first ?? "?",

@@ -155,6 +155,12 @@ final class ReviewModuleTests: XCTestCase {
         button("review.next").tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 10), "next photo")
         button("review.previous").tap()
+        // Swipe left and right on the fitted photo (operator 2026-12-26).
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.waitForExistence(timeout: 10), "back to photo 1")
+        app.images["review.image.fitted"].swipeLeft()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 10), "swipe left: next photo")
+        app.images["review.image.fitted"].swipeRight()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.waitForExistence(timeout: 10), "swipe right: previous photo")
         // Info: photo 1 carries the setup record and a location.
         button("review.info").tap()
         XCTAssertTrue(app.staticTexts["Setup record"].waitForExistence(timeout: 10) || app.staticTexts["SETUP RECORD"].exists, "setup section")

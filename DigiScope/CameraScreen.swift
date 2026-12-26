@@ -567,10 +567,13 @@ struct CameraScreen: View {
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .foregroundStyle(.themeText)
                         .background(.themeChip, in: Capsule())
+                        // Measured as the capsule itself, before the full-size frame: measured after it, the check
+                        // logged "overlay ERROR: progress covers 100% of the photo" on every full-screen shot
+                        // (iPhone 13 outdoors 2026-12-26, 8 times).
+                        .photoOverlay("progress")
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 6)
                         .allowsHitTesting(false)
-                        .photoOverlay("progress")
                 }
                 if let tapPoint {
                     Rectangle()

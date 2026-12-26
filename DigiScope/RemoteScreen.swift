@@ -551,10 +551,11 @@ struct RemoteScreen: View {
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .foregroundStyle(.themeText)
                     .background(.themeChip, in: Capsule())
+                    // Measured as the capsule itself, before the full-height frame (as on the camera phone).
+                    .photoOverlay("progress")
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 30)
                     .allowsHitTesting(false)
-                    .photoOverlay("progress")
             }
         }
         .overlay(alignment: .topLeading) {
