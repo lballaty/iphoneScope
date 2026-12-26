@@ -670,7 +670,7 @@ struct RemoteScreen: View {
                                if let bright, connected, !savesPower { screen.append(BrightViewPicker.menuRow(stops: bright)) }
                                if !screen.isEmpty { rows.append(.submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen)) }
                                if screenOff != nil, connected {
-                                   rows.append(.action(String(localized: "Save photos on: \(transfer.status.settings.destination.rawValue)"),
+                                   rows.append(.action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"),
                                                        image: "square.and.arrow.down.on.square") { showPhotoDestination = true })
                                }
                                var about: [HoldMenuItem] = [
