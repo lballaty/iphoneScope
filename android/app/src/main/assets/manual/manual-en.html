@@ -11,6 +11,9 @@
                Links from the app: manual-en.html?p=android#<id>; section ids never change (ManualScreen.kt links them).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+                android-menu-groups): the ⋯ menu's groups (Screen and power ›, About and diagnostics ›) in the menu
+                reference and in every path through them
 -->
 <html lang="en">
 <head>
@@ -281,7 +284,7 @@ SearchingFool Publishing stay as they are.</p>
   <li><b>What stays in the phone's own language</b>: Android's own windows, such as the question asking to allow the
       camera or location, and the list of apps to send something with. They belong to the phone, not to justScope:
       <a href="#jazyk-okna">what they say, in both languages</a>.</li>
-  <li><span class="ui">⋯ › View the log</span> shows the app's technical record (the one sent with Send diagnostics); it
+  <li><span class="ui">⋯ › About and diagnostics › View the log</span> shows the app's technical record (the one sent with Send diagnostics); it
       is in technical English for the developers, with a note in your language at the top. <a href="#jazyk-protokol">How to read it</a>.</li>
 </ul>
 </section>
@@ -316,7 +319,7 @@ differ slightly between Android versions.</p>
 </section>
 
 <section id="jazyk-protokol">
-<h4>Reading the log (⋯ › View the log)</h4>
+<h4>Reading the log (⋯ › About and diagnostics › View the log)</h4>
 <p>Each line is one thing the app did: the time, a level, what happened, and details. You never need to read it; it is
 for the developers. If you want to, these are the words that matter:</p>
 <table>
@@ -477,7 +480,7 @@ pauses (<b>PAUSED</b>) and carries on after a second of stillness. Clouds and ch
 <p>The <span class="ui">Star trails</span> option in Repeat combines night photos into one with the stars' trails (see
 <a href="#p-hvezdy">3.8</a>).</p>
 <div class="tip">A long series uses battery because the screen stays on. Turn on <span class="ui">⋯</span> →
-<span class="ui">Screen off (tap to show)</span> and bring a power bank.</div>
+<span class="ui">Screen and power</span> → <span class="ui">Screen off (tap to show)</span> and bring a power bank.</div>
 </section>
 
 <section id="p-mesic">
@@ -520,7 +523,7 @@ when the stars twinkle little (calm air).</div>
 </ol>
 <p><b>Star trails:</b> in <span class="ui">Repeat …</span> turn on <span class="ui">Star trails</span>: a series becomes
 one photo in which the stars draw arcs.</p>
-<p><b>Bright view</b> (<span class="ui">⋯</span>): brightens only the picture on the screen (+1 to +4), so you can see
+<p><b>Bright view</b> (<span class="ui">⋯</span> → <span class="ui">Screen and power</span>): brightens only the picture on the screen (+1 to +4), so you can see
 where you are aiming in the dark. It doesn't change the photos.</p>
 </section>
 
@@ -659,7 +662,7 @@ the grid, holding a photo starts choosing several (above).</p>
 <ol>
   <li>Install justScope on both iPhones.</li>
   <li>On the iPhone on the scope, open justScope and leave it on the camera screen.</li>
-  <li>On the other iPhone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">Use this phone as remote</span>.</li>
+  <li>On the other iPhone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">About and diagnostics</span> → <span class="ui">Use this phone as remote</span>.</li>
   <li>On both, allow <b>Local Network</b>. Keep Wi-Fi and Bluetooth on, on both (no network or internet is needed).</li>
   <li>Within a few seconds the remote shows the live picture. You control everything just as on the camera.</li>
 </ol>
@@ -683,7 +686,7 @@ once more on its own screen before it moves the photo to the trash, so someone h
 <ol>
   <li><b>The phone and the computer must be on the same network</b>: at home the same Wi-Fi, outdoors the <b>phone's
       hotspot</b> (see below). A guest network often keeps devices apart; it won't work on one.</li>
-  <li>On the phone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">Remote from a computer</span> and turn it
+  <li>On the phone, open justScope, tap <span class="ui">⋯</span> → <span class="ui">About and diagnostics</span> → <span class="ui">Remote from a computer</span> and turn it
       on. The phone shows an <b>address</b> (e.g. <b>http://192.168.1.23:8766</b>), a QR code and a <b>6-digit code</b>.</li>
   <li>On the computer, open Microsoft Edge, type that address into the address bar at the top exactly as the phone shows
       it, and press Enter.</li>
@@ -701,7 +704,7 @@ acts as a small Wi-Fi router). Mobile data is not needed for this, and nothing i
       turn it on. There you also see the <b>network name</b> and the <b>password</b>.</li>
   <li>On the computer, click the Wi-Fi icon at the bottom right, choose the network with the phone's name and type the
       password.</li>
-  <li>In justScope turn on <span class="ui">⋯</span> → <span class="ui">Remote from a computer</span>. The phone says
+  <li>In justScope turn on <span class="ui">⋯</span> → <span class="ui">About and diagnostics</span> → <span class="ui">Remote from a computer</span>. The phone says
       <b>"Through this phone's hotspot"</b> and shows the address and the code; then as above.</li>
 </ol>
 <p>Other ways:</p>
@@ -775,15 +778,15 @@ browser on a Mac); your experience will help.</p>
 <p>The app keeps a record of what it does (no photos, no location, no names you typed). From it we can find what went
 wrong. When an error appears, it has a <b>ref.</b> number; note it down.</p>
 <ol>
-  <li><span class="ui">⋯</span> → <span class="ui">Send diagnostics</span>.</li>
+  <li><span class="ui">⋯</span> → <span class="ui">About and diagnostics</span> → <span class="ui">Send diagnostics</span>.</li>
   <li>A box asks <b>What happened, and roughly when?</b> Write it there in a few words, with the ref. number if you have
       one. You may also leave it empty.</li>
   <li>Tap <span class="ui">Send</span>, then choose e-mail (or WhatsApp or another app) and send. In an e-mail the support
       address and your note are already filled in. <span class="ui">Cancel</span> sends nothing.</li>
 </ol>
-<p>You can see exactly what is sent beforehand in <span class="ui">⋯</span> → <span class="ui">View the log</span>. When
+<p>You can see exactly what is sent beforehand in <span class="ui">⋯</span> → <span class="ui">About and diagnostics</span> → <span class="ui">View the log</span>. When
 you write to us, also quote the <b>version</b> and <b>revision</b> from <span class="ui">⋯</span> →
-<span class="ui">About justScope</span> (they are in the e-mail already).</p>
+<span class="ui">About and diagnostics</span> → <span class="ui">About justScope</span> (they are in the e-mail already).</p>
 </section>
 
 <section id="p-nazvy">
@@ -816,7 +819,7 @@ album. Videos go into a folder with the same name under Movies.</p>
 <p>The live picture and the screen use most of the battery. The field power saver makes them cheaper without changing
 your photos.</p>
 <ol>
-  <li>Tap <span class="ui">⋯</span> → <span class="ui">Field power saver</span>. A tick appears in the menu and a
+  <li>Tap <span class="ui">⋯</span> → <span class="ui">Screen and power</span> → <span class="ui">Field power saver</span>. A tick appears in the menu and a
       <span class="ui">Power saver</span> label shows on the picture.</li>
   <li>The live picture now has the <b>Original</b> look (without Haze, Detail and the other picture adjustments), and
       <span class="ui">Bright view</span> is off and hidden from the menu. Photos and videos are still taken and adjusted
@@ -824,10 +827,10 @@ your photos.</p>
   <li>While the computer remote is connected (<a href="#p-pocitac">3.14</a>), the phone's screen also goes black and the
       computer gets fewer live pictures (up to 6 a second). Tap the black screen to see the picture again; that also
       switches the power saver off.</li>
-  <li>To switch it off: <span class="ui">⋯</span> → <span class="ui">Field power saver</span> again, or tap the
+  <li>To switch it off: <span class="ui">⋯</span> → <span class="ui">Screen and power</span> → <span class="ui">Field power saver</span> again, or tap the
       label.</li>
 </ol>
-<p><b>Switching on by itself:</b> <span class="ui">⋯</span> → <span class="ui">Auto power saver at</span> → choose a
+<p><b>Switching on by itself:</b> <span class="ui">⋯</span> → <span class="ui">Screen and power</span> → <span class="ui">Auto power saver at</span> → choose a
 battery level, for example <span class="ui">20 %</span>. When the phone is not charging and the battery falls to that
 level, the power saver switches on. If you then switch it off yourself, it stays off until the phone has been charged
 above that level. <span class="ui">Off</span> stops the automatic switching. The level is remembered; the power saver
@@ -991,21 +994,27 @@ count only the round picture. The same button is on the computer remote's Zoom t
       settings…</span> for framings, configurations, pins, location and what is recorded in photos
       (<a href="#p-sestavy">3.10</a>).</li>
   <li><span class="ui">Full screen</span>: only the picture and the shutter.</li>
+  <li>The <span class="ui">⋯</span> menu is short enough to show whole on any phone. A row ending in <b>›</b> opens a
+      page of the menu; the page's first row, with <b>‹</b>, goes back.</li>
   <li><span class="ui">Grid</span>: lines for aiming, a cross in the middle.</li>
   <li><span class="ui">Exposure warnings</span>: a brightness graph (histogram) and blown-out areas in red.</li>
-  <li><span class="ui">Night theme (red)</span>, <span class="ui">Bright view</span>, <span class="ui">Screen off (tap to
-      show)</span>.</li>
+  <li><span class="ui">Night theme (red)</span>.</li>
   <li><span class="ui">Appearance…</span>: themes (colours and text size) and your own (<a href="#p-vzhled">3.18</a>).
       Hold <span class="ui">⋯</span>: Night and back.</li>
-  <li><span class="ui">Field power saver</span> and <span class="ui">Auto power saver at</span>: a cheaper live picture
-      for long outings (<a href="#p-uspora">3.17</a>).</li>
+  <li><span class="ui">Screen and power ›</span>: <span class="ui">Screen off (tap to show)</span>,
+      <span class="ui">Field power saver</span> and <span class="ui">Auto power saver at</span> (a cheaper live picture
+      for long outings, <a href="#p-uspora">3.17</a>), <span class="ui">Bright view</span>.</li>
   <li><span class="ui">Names and albums…</span>: the session name and albums (<a href="#p-nazvy">3.16</a>).</li>
-  <li><span class="ui">Send diagnostics</span> (with an optional note first), <span class="ui">View the log</span>,
-      <span class="ui">Manual</span>.</li>
+  <li class="only-android"><span class="ui">Language ›</span>: the app's language (Android 13 and later).</li>
+  <li><span class="ui">About and diagnostics ›</span>: <span class="ui">About justScope</span>,
+      <span class="ui">Manual</span>, <span class="ui">Send diagnostics</span> (with an optional note first),
+      <span class="ui">Send feedback</span>, <span class="ui">View the log</span>,
+      <span class="ui">Remote from a computer</span><span class="only-iphone"> (iPhone: <span class="ui">Use this phone as
+      remote</span>)</span>.</li>
   <li><span class="ui">About justScope</span>: the version and the exact <b>revision</b> (quote both when you report a
       problem), and <span class="ui">Release notes</span>: what changed in each version.</li>
-  <li class="only-iphone"><span class="badge i">iPhone</span> <span class="ui">Use this phone as remote</span>,
-      <span class="ui">Save photos on</span>.</li>
+  <li class="only-iphone"><span class="badge i">iPhone</span> <span class="ui">Save photos on</span> (on the first page,
+      in the place of Names and albums).</li>
 </ul>
 </section>
 
@@ -1095,7 +1104,7 @@ count only the round picture. The same button is on the computer remote's Zoom t
 </section>
 
 <p class="small">justScope · SearchingFool Publishing. A problem or an idea: <span class="ui">⋯</span> →
-<span class="ui">About justScope</span>.</p>
+<span class="ui">About and diagnostics</span> → <span class="ui">Send feedback</span>.</p>
 
 <script>
 (function () {

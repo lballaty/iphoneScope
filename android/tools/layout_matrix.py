@@ -15,6 +15,8 @@
 #                (d) a control smaller than 44 dp                                                           WARN
 #                (e) Czech text cut short where the same text in English fits                               FAIL
 #                (f) text contrast (screenshot pixels) under 3:1 FAIL, under 4.5:1 WARN
+#                (g) fits: a menu's rows do not all show without scrolling (a row out of view or cut by the menu's
+#                    edge, or the list scrolls; exemptions in the allowlist's "menu_scroll_ok")             FAIL
 #              Writes an HTML report with annotated screenshots and a PASS/FAIL list, results.json, and
 #              result.json (commit, complete or partial, PASS/FAIL) which android/tools/make_tester_folder.sh reads.
 #              Restores wm size, density and the app's language afterwards (also on Ctrl-C).
@@ -28,6 +30,9 @@
 # Created: 2026-12-25
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               send-feedback): AND-FEEDBACK and AND-ABOUT-FEEDBACK (the Send feedback dialog from the menu and About)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               android-menu-groups): check (g) fits FAIL (a menu that needs scrolling), the ⋯ menu's pages
+#               (AND-MENU-SCREEN, AND-MENU-ABOUT-DIAGNOSTICS) and every menu entry going through them
 
 import argparse
 import datetime
@@ -86,19 +91,24 @@ entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("tap", "shoot-more")])
 entry("AND-CARD-COLOUR-MORE-WARNINGS", "Exposure warnings (histogram) on with the Colour More… card open",
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
-# The ⋯ menu and its sub-lists.
-entry("AND-MENU", "⋯ menu open", [("tap", "menu")])
-entry("AND-MENU-BRIGHT", "⋯ menu, Bright view choices open", [("tap", "menu"), ("tap", "menu-bright")])
-entry("AND-MENU-LANGUAGE", "⋯ menu, Language choices open", [("tap", "menu"), ("tap", "menu-language")])
-entry("AND-MENU-POWER-AUTO", "⋯ menu, Auto power saver choices open", [("tap", "menu"), ("tap", "menu-power-auto")])
+# The ⋯ menu and its pages (MenuGroups.kt): every page must show whole, check (g).
+SCREEN_POWER = [("tap", "menu"), ("tap", "menu-screen-power")]
+ABOUT_DIAG = [("tap", "menu"), ("tap", "menu-about-diagnostics")]
+entry("AND-MENU", "⋯ menu open", [("tap", "menu"), ("expect", "menu-about-diagnostics")])
+entry("AND-MENU-SCREEN", "⋯ → Screen and power", SCREEN_POWER + [("expect", "menu-back")])
+entry("AND-MENU-ABOUT-DIAGNOSTICS", "⋯ → About and diagnostics", ABOUT_DIAG + [("expect", "menu-remote")])
+entry("AND-MENU-BRIGHT", "⋯ → Screen and power → Bright view choices", SCREEN_POWER + [("tap", "menu-bright"), ("expect", "bright-4")])
+entry("AND-MENU-LANGUAGE", "⋯ → Language choices", [("tap", "menu"), ("tap", "menu-language"), ("expect", "language-cs")])
+entry("AND-MENU-POWER-AUTO", "⋯ → Screen and power → Auto power saver choices",
+      SCREEN_POWER + [("tap", "menu-power-auto"), ("expect", "power-auto-50")])
 # States of the camera screen.
 entry("AND-STATE-NIGHT", "Night mode (red) on, Focus tab", [("tap", "menu"), ("tap", "menu-night"), ("tap", "tab-Focus")])
 entry("AND-STATE-WARNINGS", "Exposure warnings on (histogram), Exposure tab",
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Exposure")])
 entry("AND-STATE-LOUPE", "Loupe on (frame, label, overview)", [("tap", "loupe")])
 entry("AND-STATE-FULLSCREEN", "Full screen (shutter, loupe, leave)", [("tap", "fullscreen")])
-entry("AND-STATE-BRIGHT", "Bright view +2 (chip shown)", [("tap", "menu"), ("tap", "menu-bright"), ("tap", "bright-2")])
-entry("AND-STATE-POWER-SAVER", "Field power saver on (chip shown)", [("tap", "menu"), ("tap", "menu-power-saver")])
+entry("AND-STATE-BRIGHT", "Bright view +2 (chip shown)", SCREEN_POWER + [("tap", "menu-bright"), ("tap", "bright-2")])
+entry("AND-STATE-POWER-SAVER", "Field power saver on (chip shown)", SCREEN_POWER + [("tap", "menu-power-saver")])
 entry("AND-STATE-PHONE-WARNINGS", "Phone warnings shown: battery 8 % and heat",
       # The system's own "8% battery left" heads-up notice would cover the app's top bar: off while this runs.
       [("shell", "settings put global heads_up_notifications_enabled 0"),
@@ -125,18 +135,18 @@ entry("AND-SETUPS-BOTTOM", "Settings screen scrolled to the end (location, scope
 entry("AND-SETUPS-NEW-CONFIG", "Settings: Save as new configuration dialog", [("setups",), ("tap", "config-new")])
 entry("AND-SETUPS-FRAMING-EDITOR", "Settings: New framing editor", [("setups",), ("tap", "framing-new")])
 # Other screens from the menu.
-entry("AND-ABOUT", "About (version, revision, release notes)", [("tap", "menu"), ("tap", "menu-about"), ("expect", "about")])
-entry("AND-MANUAL", "Manual (in-app, offline)", [("tap", "menu"), ("tap", "menu-manual"), ("sleep", 1.5)])
-entry("AND-LOG", "View the log", [("tap", "menu"), ("tap", "menu-log"), ("sleep", 1.0)])
-entry("AND-DIAGNOSTICS-NOTE", "Send diagnostics: the note first", [("tap", "menu"), ("tap", "menu-diagnostics")])
-entry("AND-FEEDBACK", "Send feedback: kind (Problem chosen) and note", [("tap", "menu"), ("tap", "menu-feedback"),
+entry("AND-ABOUT", "About (version, revision, release notes)", ABOUT_DIAG + [("tap", "menu-about"), ("expect", "about")])
+entry("AND-MANUAL", "Manual (in-app, offline)", ABOUT_DIAG + [("tap", "menu-manual"), ("sleep", 1.5)])
+entry("AND-LOG", "View the log", ABOUT_DIAG + [("tap", "menu-log"), ("sleep", 1.0)])
+entry("AND-DIAGNOSTICS-NOTE", "Send diagnostics: the note first", ABOUT_DIAG + [("tap", "menu-diagnostics")])
+entry("AND-FEEDBACK", "Send feedback: kind (Problem chosen) and note", ABOUT_DIAG + [("tap", "menu-feedback"),
                                                                       ("tap", "feedback-kind-problem"), ("expect", "feedback-screen")])
-entry("AND-ABOUT-FEEDBACK", "Send feedback from About", [("tap", "menu"), ("tap", "menu-about"), ("expect", "about"), ("scroll_end",),
+entry("AND-ABOUT-FEEDBACK", "Send feedback from About", ABOUT_DIAG + [("tap", "menu-about"), ("expect", "about"), ("scroll_end",),
                                                                 ("tap", "about-feedback"), ("expect", "feedback-screen")])
 entry("AND-PHOTO-NAMES", "Photo names and albums dialog", [("tap", "menu"), ("tap", "menu-names")])
-entry("AND-REMOTE-SHEET", "Remote from a computer sheet (off)", [("tap", "menu"), ("tap", "menu-remote")])
+entry("AND-REMOTE-SHEET", "Remote from a computer sheet (off)", ABOUT_DIAG + [("tap", "menu-remote")])
 entry("AND-REMOTE-SHEET-ON", "Remote from a computer sheet (on: code, QR, address)",
-      [("tap", "menu"), ("tap", "menu-remote"), ("tap", "remote-switch"), ("sleep", 2.0)],
+      ABOUT_DIAG + [("tap", "menu-remote"), ("tap", "remote-switch"), ("sleep", 2.0)],
       cleanup=[("tap_if", "remote-switch"), ("sleep", 0.5)])
 # Last photo (press and hold) and Review.
 entry("AND-LAST-PHOTO-MENU", "Last photo held: its menu", [("ensure_photos", 3), ("hold", "last-photo")])
@@ -167,7 +177,7 @@ entry("AND-REVIEW-COMPARE", "Review: two photos compared",
 ENTRIES = E
 
 # Checks that apply everywhere (listed in the inventory).
-CHECKS_ALL = "a b c d f" + " e(cs)"
+CHECKS_ALL = "a b c d f g" + " e(cs)"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -760,6 +770,51 @@ def tiny_scroll(d, nodes, scr, allow, ctx):
     return out
 
 
+def menu_fits(nodes, scr, allow):
+    """(g) fits: a menu must show every row without scrolling (the ⋯ menu ran below the fold at 320 dp, 2026-12-26;
+    the iPhone matrix's "fits" check). A menu is a list whose every item is a clickable row as wide as the list
+    (Compose's DropdownMenu: a ScrollView of full-width rows). FAIL when a row is scrolled out of view (uiautomator lists
+    it with empty bounds), a row is cut by the menu's edge or runs past the screen's bottom, or the list can scroll.
+    Exemptions: layout_matrix_allowlist.json "menu_scroll_ok", by the tag of the list or of any of its rows, each
+    with its reason."""
+    sw, sh, dens = scr
+    dp = dens / 160.0
+    tol = 2 * dp
+    ok = allow.get("menu_scroll_ok", {})
+    out = []
+    for m in nodes:
+        if m.pkg != PKG or area(m.bounds) == 0 or m.hidden or not (m.scrollable or m.cls.endswith("ScrollView")):
+            continue
+        rows = m.children
+        if len(rows) < 2 or not all(r.clickable for r in rows):
+            continue
+        shown = [r for r in rows if area(r.bounds) > 0 and not r.hidden]
+        if not shown or any(abs(r.bounds[0] - m.bounds[0]) > tol or abs(r.bounds[2] - m.bounds[2]) > tol for r in shown):
+            continue
+        if m.tag in ok or any(r.tag in ok for r in rows):
+            continue
+        problems, boxes = [], [m.bounds]
+        hidden = [r for r in rows if r not in shown]
+        if hidden:
+            problems.append(f"{len(hidden)} of {len(rows)} rows out of view ({', '.join(r.label() for r in hidden[:4])})")
+        heights = sorted(r.h for r in shown)
+        full = heights[len(heights) // 2]
+        cut = [r for r in shown if r.h < full - tol and (r.bounds[3] >= m.bounds[3] - tol or r.bounds[1] <= m.bounds[1] + tol)]
+        if cut:
+            problems.append(f"{', '.join(r.label() for r in cut)} cut by the menu's edge")
+            boxes += [r.bounds for r in cut]
+        below = [r for r in shown if r.bounds[3] > sh + tol]
+        if below:
+            problems.append(f"{', '.join(r.label() for r in below)} below the screen")
+        if m.scrollable and not hidden:
+            problems.append("the list scrolls")
+        if problems:
+            name = m.tag or (rows[0].tag and f"with {rows[0].label()}") or "menu"
+            out.append({"check": "g", "level": "FAIL", "boxes": boxes,
+                        "detail": f"menu {name} does not fit without scrolling: " + "; ".join(problems)})
+    return out
+
+
 def scroll_extent(d, sc):
     """Scrolls the area down in slow drags (no fling), following items that stay visible, then back up."""
     x = (sc.bounds[0] + sc.bounds[2]) // 2
@@ -854,7 +909,7 @@ img{{max-height:360px}} .st{{font-weight:700;padding:1px 6px;border-radius:4px}}
 <p>Commit {meta['commit']}{' (Android sources changed since)' if meta['tree_dirty'] else ''}, app {html.escape(meta.get('app_version') or '?')},
 {meta['finished']}. {'Complete matrix.' if meta['complete'] else 'Partial run (not valid for a tester build).'}
 {meta['counts']['FAIL']} FAIL, {meta['counts']['WARN']} WARN in {len(captures)} screens. Checks: (a) overlap, (b) clipped or cut short, (c) tiny scroll box,
-(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast.</p>
+(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast, (g) a menu that needs scrolling.</p>
 <table>{''.join(rows)}</table></body></html>"""
     with open(os.path.join(out, "index.html"), "w") as f:
         f.write(doc)
@@ -976,6 +1031,34 @@ def self_test():
     expect(found and "shows 33 dp of 167 dp" in found[0]["detail"], "(c) a small scrolling area showing a fifth of its content "
            f"is reported ({found[0]['detail'] if found else 'nothing'})")
     expect(sc.offset == 0, "(c) the area is scrolled back to where it was")
+
+    # (g): menus as uiautomator lists them (a ScrollView of full-width clickable rows, 202 px each at density 672).
+    def menu_dump(rows, scrollable=False, box=(389, 328, 1302, 2012), extra=""):
+        parts = [f'<node text="" resource-id="" class="android.widget.ScrollView" package="{PKG}" clickable="false" '
+                 f'scrollable="{str(scrollable).lower()}" bounds="[{box[0]},{box[1]}][{box[2]},{box[3]}]">']
+        for tag, b in rows:
+            parts.append(f'<node text="" resource-id="{tag}" class="android.view.View" package="{PKG}" clickable="true" '
+                         f'scrollable="false" bounds="[{b[0]},{b[1]}][{b[2]},{b[3]}]"/>')
+        parts.append(extra + "</node>")
+        return parse_dump(f'<?xml version="1.0"?><hierarchy><node text="" resource-id="" class="android.view.ViewGroup" '
+                          f'package="{PKG}" clickable="false" scrollable="false" bounds="[389,328][1302,2012]">'
+                          f'{"".join(parts)}</node></hierarchy>')
+    scr672 = (1344, 2992, 672)
+    whole = [(f"menu-{i}", (389, 362 + i * 202, 1302, 564 + i * 202)) for i in range(8)]
+    expect(not menu_fits(menu_dump(whole), scr672, allow), "(g) a menu whose eight rows all show is not reported")
+    over = whole[:7] + [("menu-7", (389, 1776, 1302, 2012))] + [(f"menu-{i}", (0, 0, 0, 0)) for i in (8, 9, 10)]
+    got_g = menu_fits(menu_dump(over, scrollable=True), scr672, allow)
+    expect(got_g and "3 of 11 rows out of view" in got_g[0]["detail"] and got_g[0]["level"] == "FAIL",
+           f"(g) a menu with rows below the fold FAILs ({got_g[0]['detail'] if got_g else 'nothing'})")
+    cut = whole[:7] + [("menu-7", (389, 1776, 1302, 1900))]
+    got_g = menu_fits(menu_dump(cut, box=(389, 328, 1302, 1900)), scr672, allow)
+    expect(got_g and "cut by the menu's edge" in got_g[0]["detail"], "(g) a row cut by the menu's edge FAILs")
+    expect(not menu_fits(menu_dump(over, scrollable=True), scr672, dict(allow, menu_scroll_ok={"menu-0": "test"})),
+           "(g) an allowlisted menu is not reported")
+    # A scrolling screen (a dialog or About) is not a menu: a text that is not a row.
+    text = (f'<node text="Title" resource-id="" class="android.widget.TextView" package="{PKG}" clickable="false" '
+            f'scrollable="false" bounds="[400,340][900,400]"/>')
+    expect(not menu_fits(menu_dump(over, scrollable=True, extra=text), scr672, allow), "(g) a scrolling page that is not a menu is not judged")
     print("self-test " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -990,7 +1073,7 @@ def inventory_markdown():
              "scroll to the end" if s[0] == "scroll_end" else f"{s[1]} photos taken once" if s[0] == "ensure_photos" else
              f"`{s[1]}`" if s[0] == "shell" else f"wait {s[1]} s" if s[0] == "sleep" else s[0])
             for s in e["steps"] if s[0] != "sleep")
-        lines.append(f"| {e['id']} | {e['title']} | {steps} | a b c d e f |")
+        lines.append(f"| {e['id']} | {e['title']} | {steps} | a b c d e f g |")
     return "\n".join(lines)
 
 
@@ -1107,6 +1190,7 @@ def main():
                             f.write(xml)
                         fs, texts = analyse(d, ctx, nodes, shot, allow, scr)
                         fs += tiny_scroll(d, nodes, scr, allow, ctx)
+                        fs += menu_fits(nodes, scr, allow)
                         texts_by_lang[lang][e["id"]] = texts
                         if lang == "cs" and "en" in texts_by_lang:
                             en = texts_by_lang["en"].get(e["id"], {})

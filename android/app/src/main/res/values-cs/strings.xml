@@ -7,6 +7,8 @@
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
   Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity)
+  Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+               android-menu-groups): menu_screen_power, menu_about_diagnostics
 -->
 <resources>
     <string name="permission_needed">justScope potřebuje kameru.\nKlepnutím povolíte přístup ke kameře.</string>
@@ -66,6 +68,9 @@
     <string name="menu_warnings">Upozornění na expozici</string>
     <string name="menu_night">Noční motiv (červený)</string>
     <string name="menu_screen_off">Displej vypnutý (klepnutím zobrazíte)</string>
+    <!-- Stránky nabídky ⋯ (MenuGroups.kt; znění iPhonu, build 9). -->
+    <string name="menu_screen_power">Displej a napájení</string>
+    <string name="menu_about_diagnostics">O aplikaci a diagnostika</string>
     <string name="loupe">Lupa</string>
     <string name="full_screen">Celá obrazovka</string>
     <string name="leave_full_screen">Ukončit celou obrazovku</string>

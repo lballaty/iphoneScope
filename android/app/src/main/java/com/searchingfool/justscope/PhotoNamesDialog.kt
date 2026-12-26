@@ -3,12 +3,15 @@
 //              - PhotoNamesDialog (⋯ → Names and albums…): the session name and "Put photos in albums", with how the
 //                next photo will be named and which album it goes to (the iPhone's "Names and albums" section of its
 //                Save photos on sheet, fae9e10). The session is applied when the dialog closes.
-//              - PowerSaverMenuItems (⋯ menu): "Field power saver" on/off and "Auto power saver at" ▸ Off, 10–50 %
-//                (the iPhone's toggle and FieldPowerThresholdPicker, 3d966a3).
+//              - PowerSaverMenuRow, powerAutoValue, PowerAutoChoiceRow (⋯ → Screen and power): "Field power saver"
+//                on/off and "Auto power saver at" › Off, 10–50 % (the iPhone's toggle and FieldPowerThresholdPicker,
+//                3d966a3; a page of its own since android-menu-groups, MenuGroups.kt).
 //              - PowerSaverChip: shown on the picture while the saver is on, in place of the Bright chip (the iPhone
 //                shows a leaf); a tap switches the saver off.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-menu-groups): the power saver rows are drawn one by one on ⋯ → Screen and power
 
 package com.searchingfool.justscope
 
@@ -85,25 +88,30 @@ fun PhotoNamesDialog(onClose: () -> Unit) {
     }
 }
 
-/** ⋯ menu: Field power saver and Auto power saver at ▸ (the iPhone's two entries). [close] closes the menu. */
+/** ⋯ → Screen and power → Field power saver (the iPhone's toggle). [close] closes the menu. */
 @Composable
-fun PowerSaverMenuItems(c: CameraController, close: () -> Unit) {
+fun PowerSaverMenuRow(c: CameraController, close: () -> Unit) {
     val saver by c.powerSaver.state.collectAsStateWithLifecycle()
-    var autoOpen by remember { mutableStateOf(false) }
     DropdownMenuItem(text = { Text((if (saver.on) "✓  " else "     ") + stringResource(R.string.power_saver)) },
         modifier = Modifier.testTag("menu-power-saver"),
         onClick = { close(); c.powerSaver.setOn(!saver.on, "menu") })
-    val current = if (saver.threshold == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, saver.threshold)
-    DropdownMenuItem(text = { Text("     " + stringResource(R.string.power_auto) + "  $current  ▸") },
-        modifier = Modifier.testTag("menu-power-auto"), onClick = { autoOpen = !autoOpen })
-    if (autoOpen) {
-        FieldPowerRules.THRESHOLDS.forEach { p ->
-            DropdownMenuItem(text = { Text((if (saver.threshold == p) "        ✓  " else "              ") +
-                    if (p == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, p)) },
-                modifier = Modifier.testTag("power-auto-$p"),
-                onClick = { autoOpen = false; close(); c.powerSaver.setThreshold(p, "menu") })
-        }
-    }
+}
+
+/** "Off" or "20 %": the value shown beside "Auto power saver at ›" (the row that opens the threshold page). */
+@Composable
+fun powerAutoValue(c: CameraController): String {
+    val saver by c.powerSaver.state.collectAsStateWithLifecycle()
+    return if (saver.threshold == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, saver.threshold)
+}
+
+/** One threshold on the Auto power saver at page (FieldPowerRules.THRESHOLDS; 0 = Off). [close] closes the menu. */
+@Composable
+fun PowerAutoChoiceRow(c: CameraController, p: Int, close: () -> Unit) {
+    val saver by c.powerSaver.state.collectAsStateWithLifecycle()
+    DropdownMenuItem(text = { Text((if (saver.threshold == p) "✓  " else "     ") +
+            if (p == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, p)) },
+        modifier = Modifier.testTag(MenuGroups.powerAutoTag(p)),
+        onClick = { close(); c.powerSaver.setThreshold(p, "menu") })
 }
 
 /** On the picture while the saver is on (where the Bright chip would be); a tap switches it off. */
