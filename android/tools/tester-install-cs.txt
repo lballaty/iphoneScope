@@ -33,5 +33,17 @@ Pokud se Pixel v Průzkumníku neobjeví: zkuste jiný kabel (některé kabely j
 
 Nová verze se instaluje stejně, přes tu starou; nastavení a fotky zůstanou.
 
-Po testování: v aplikaci ⋯ → Odeslat diagnostiku a pošlete zpět. Pomůže to opravit chyby a nastavit přesné
-parametry fotoaparátu vašeho Pixelu.
+Po testování: pošlete zpět diagnostiku (přes WhatsApp)
+------------------------------------------------------
+Pomůže to opravit chyby a nastavit přesné parametry fotoaparátu vašeho Pixelu. Diagnostika je technický záznam
+aplikace: nejsou v ní fotky, poloha ani názvy, které jste napsali.
+
+1. V justScope klepněte na ⋯ → „Odeslat diagnostiku“.
+2. Do políčka „Co se stalo a přibližně kdy? (nepovinné)“ můžete napsat, co nefungovalo, např. „ve 21:30 se
+   zasekl náhled“. Klepněte na „Odeslat“.
+3. Otevře se nabídka sdílení. Klepněte na „WhatsApp“ (pokud tam není, posuňte řadu aplikací doleva nebo
+   klepněte na „Více“).
+4. Vyberte chat, ze kterého vám přišla aplikace, a klepněte na zelené tlačítko odeslat.
+
+Odešle se několik souborů najednou (záznam a zpráva o fotoaparátu); to je v pořádku.
+Když se něco pokazí, pošlete diagnostiku hned potom; záznam se po čase přepisuje.

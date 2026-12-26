@@ -32,5 +32,16 @@ If the Pixel doesn't appear in File Explorer: try another cable (some cables onl
 
 A new version installs the same way, over the old one; settings and photos stay.
 
-After testing: in the app, ⋯ → Send diagnostics, and send it back. It helps fix problems and set your Pixel's exact
-camera limits.
+After testing: send the diagnostics back (over WhatsApp)
+--------------------------------------------------------
+It helps fix problems and set your Pixel's exact camera limits. The diagnostics are the app's technical log: no
+photos, no location and no names you typed.
+
+1. In justScope, tap ⋯ → "Send diagnostics".
+2. In the box "What happened, and roughly when? (optional)" you can write what went wrong, e.g. "the preview
+   froze at 21:30". Tap "Send".
+3. The share menu opens. Tap "WhatsApp" (if it isn't there, swipe the row of apps left or tap "More").
+4. Choose the chat the app came from and tap the green send button.
+
+Several files go at once (the log and a camera report); that is expected.
+If something goes wrong, send the diagnostics soon after; the log is overwritten over time.
