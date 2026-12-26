@@ -832,7 +832,7 @@ struct CameraScreen: View {
                                    .toggle(String(localized: "Night mode (red)"), isOn: night),
                                    .action(String(localized: "Appearance…"), image: "paintpalette", id: "menu.appearance") { showAppearance = true },
                                    .submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen),
-                                   .action(String(localized: "Save photos on: \(transfer.status.settings.destination.rawValue)"), image: "square.and.arrow.down.on.square") {
+                                   .action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"), image: "square.and.arrow.down.on.square") {
                                        showPhotoDestination = true
                                    },
                                    .submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", [
