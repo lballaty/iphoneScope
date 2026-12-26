@@ -44,7 +44,8 @@ Nová verze se instaluje stejně, přes tu starou; nastavení a fotky zůstanou.
 Po testování: pošlete zpět diagnostiku (přes WhatsApp)
 ------------------------------------------------------
 Pomůže to opravit chyby a nastavit přesné parametry fotoaparátu vašeho telefonu. Diagnostika je technický záznam
-aplikace: nejsou v ní fotky, poloha ani názvy, které jste napsali.
+aplikace: nejsou v ní fotky, souřadnice polohy ani texty, které jste napsali. Obsahuje názvy souborů fotek,
+směr, kterým telefon mířil, a údaje o fotoaparátu telefonu.
 
 1. V justScope klepněte na ⋯ → „Odeslat diagnostiku“.
 2. Do políčka „Co se stalo a přibližně kdy? (nepovinné)“ můžete napsat, co nefungovalo, např. „ve 21:30 se

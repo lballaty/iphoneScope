@@ -43,7 +43,8 @@ A new version installs the same way, over the old one; settings and photos stay.
 After testing: send the diagnostics back (over WhatsApp)
 --------------------------------------------------------
 It helps fix problems and set your phone's exact camera limits. The diagnostics are the app's technical log: no
-photos, no location and no names you typed.
+photos, no location coordinates and no text you typed. It does include photo file names, the direction the
+phone pointed and details of the phone's camera.
 
 1. In justScope, tap ⋯ → "Send diagnostics".
 2. In the box "What happened, and roughly when? (optional)" you can write what went wrong, e.g. "the preview
