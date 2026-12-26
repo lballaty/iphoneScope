@@ -178,7 +178,9 @@ final class ReviewModuleTests: XCTestCase {
                       "setup record caption shown")
         // Rows read as one element, "Position, 38.69083, -9.21667"; below 16 setup fields, so scroll to it.
         let position = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch
-        for _ in 0..<8 where !position.exists { app.collectionViews.firstMatch.swipeUp() }
+        // The Info list itself: on the iPad the sheet is page-sized and the photo grid behind it is a list too.
+        let infoList = app.collectionViews["review.info.list"].exists ? app.collectionViews["review.info.list"] : app.collectionViews.firstMatch
+        for _ in 0..<8 where !position.exists { infoList.swipeUp() }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '38.69083, -9.21667'")).firstMatch.waitForExistence(timeout: 10), "location shown")
         button("review.info.done").tap()
     }

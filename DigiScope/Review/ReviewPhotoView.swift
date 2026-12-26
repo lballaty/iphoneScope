@@ -380,6 +380,8 @@ struct ReviewInfoView: View {
                     ProgressView()
                 }
             }
+            // Named, so a test scrolls this list and not the photo grid behind a page-sized sheet (iPad).
+            .accessibilityIdentifier("review.info.list")
             .navigationTitle("Info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("review.info.done") } }
