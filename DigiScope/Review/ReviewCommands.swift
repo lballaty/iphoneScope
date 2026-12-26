@@ -9,6 +9,8 @@
 // Created: 2026-12-15
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): "Assistants…"
 //               opens the assistants (connector) screen
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the Photo menu only in Review (the Mac remote has its Remote menu)
 //
 
 import SwiftUI
@@ -51,7 +53,7 @@ struct ReviewShortcut {
 extension View {
     /// The view's own key for this action, except on a Mac when the menu carries it (no double registration).
     @ViewBuilder func reviewKey(_ shortcut: ReviewShortcut) -> some View {
-        if DeviceKind.isMac && shortcut.inMenu { self } else { keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers) }
+        if DeviceKind.isMac && shortcut.inMenu && MacMode.shared.mode == .review { self } else { keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers) }
     }
 
     /// Publishes the photo's menu actions; only on a Mac (iPhone and iPad have no menu bar).
@@ -64,7 +66,17 @@ extension View {
 struct ReviewCommands: Commands {
     @FocusedValue(\.reviewMenuActions) private var actions
 
+    /// The Photo menu shows while the Mac is in Review; as the remote, the Remote menu has the keys (MacRemote.swift)
+    /// and a review opened from the remote's photo icon uses its own keys (reviewKey).
+    @ObservedObject private var macMode = MacMode.shared
+
     var body: some Commands {
+        if macMode.mode == .review {
+            photoMenu
+        }
+    }
+
+    @CommandsBuilder private var photoMenu: some Commands {
         CommandMenu("Photo") {
             item("Previous", .previous, actions?.previous)
             item("Next", .next, actions?.next)

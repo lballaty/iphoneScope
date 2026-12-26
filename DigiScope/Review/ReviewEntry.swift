@@ -14,6 +14,8 @@
 //               self-test's label (-diagConnectorSelfTest YES, UI tests only)
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06): the assistant
 //               approval card over the review module (inside the test frame in UI tests)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the Mac's start-up line names its model and mode (Remote or Review)
 //
 
 import SwiftUI
@@ -30,7 +32,8 @@ extension DeviceKind {
 }
 
 enum ReviewModule {
-    /// The review module is the root screen: always on a Mac; on iPhone/iPad only for its UI tests.
+    /// The review module is the root screen: on a Mac when Review is chosen (MacRemote.swift: the Mac can be the remote
+    /// too); on iPhone/iPad only for its UI tests. True on every Mac, so the start-up steps of ContentView run there.
     static var isRoot: Bool { DeviceKind.isMac || UserDefaults.standard.bool(forKey: "diagReviewModule") }
 
     /// Test-only fixed size ("320x693"), so a stock simulator shows the screen as a Display Zoom phone does.
@@ -76,7 +79,8 @@ struct ReviewEntryView: View {
         let screen = UIScreen.main.bounds.size
         let frame = ReviewModule.testFrame.map { ", test frame \(Int($0.width))x\(Int($0.height)) pt" } ?? ""
         if DeviceKind.isMac {
-            CaptureDiagnostics.mark("device: Mac (Catalyst), review and editing only; camera role not offered, window \(Int(screen.width))x\(Int(screen.height)) pt\(frame)")
+            let id = MacModelName.identifier()
+            CaptureDiagnostics.mark("device: Mac (Catalyst), \(MacModelName.name(for: id)) (\(id)), \(MacMode.shared.mode.map { "Mac: \($0.rawValue)" } ?? "Mac: choosing Remote or Review"); camera never opened, screen \(Int(screen.width))x\(Int(screen.height)) pt\(frame), macOS (iOS \(UIDevice.current.systemVersion)), language \(Locale.preferredLanguages.first ?? "?")")
         } else {
             CaptureDiagnostics.mark("device: \(UIDevice.current.model), review module opened for test, screen \(Int(screen.width))x\(Int(screen.height)) pt\(frame)")
         }

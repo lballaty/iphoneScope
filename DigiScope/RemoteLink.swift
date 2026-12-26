@@ -19,6 +19,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes):
 //               lockAEAFAt and lastPhoto commands, RemoteState aeafLockSupported / lastPhotoActionsSupported / aeafLock;
 //               setTheme and RemoteState.theme (the remote follows the camera phone's theme)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               lookingFailedCode (looking for cameras could not start: shown on the remote)
 //
 
 import MultipeerConnectivity
@@ -510,6 +512,10 @@ final class RemoteLink: NSObject, ObservableObject {
     /// connecting ("Connecting to iPhone… attempt 2") instead of a silent spinner (main).
     @Published private(set) var connectingTo: String?
     @Published private(set) var connectAttempt = 0
+    /// Remote side: looking for (or advertising to) camera phones could not start, with the system's error code
+    /// (-72008: local network access off, or the link name not allowed); shown on the remote with where to turn it
+    /// on, and cleared when a camera is found (main). Mac as-is check 2026-12-25: only a silent spinner showed.
+    @Published private(set) var lookingFailedCode: Int?
 
     /// A link session with the current encryption setting.
     private func makeSession() -> MCSession {
@@ -1423,6 +1429,7 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         DispatchQueue.main.async {
             CaptureDiagnostics.mark("link: found \(peerID.displayName)\(info?["id"] == nil ? " (no camera ID: older build)" : "")")
+            self.lookingFailedCode = nil
             for old in self.foundPeers where old.displayName == peerID.displayName {
                 self.foundIDs[old] = nil
                 self.silentUntil[old] = nil
@@ -1448,6 +1455,10 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
         log.error("Browsing failed: \(error.localizedDescription, privacy: .public)")
         let nsError = error as NSError
         CaptureDiagnostics.mark("link: looking for the camera phone FAILED: \(nsError.domain) \(nsError.code) \(error.localizedDescription) (local network access off for justScope?)")
+        DispatchQueue.main.async {
+            self.lookingFailedCode = nsError.code
+            CaptureDiagnostics.mark("link: remote shows \"Local network access is off\" with where to turn it on (error \(nsError.code))", level: .error)
+        }
     }
 }
 

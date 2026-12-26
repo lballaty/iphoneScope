@@ -11,6 +11,8 @@
 //               below the photo; fit checks per kind (reminder 2 lines, strip 1 line)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac wording: this Mac, macOS, Open System Settings
 //
 
 import SwiftUI
@@ -138,10 +140,12 @@ struct PhotosPrePromptView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "photo.badge.plus").font(.system(size: 44)).foregroundStyle(.themeAction)
-            Text("Save photos on this \(DeviceKind.isPad ? "iPad" : "iPhone")")
+            Text("Save photos on this \(DeviceKind.shortName)")
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
-            Text("Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. To sort them into albums, iOS also asks for access to the library; with Limited access justScope sees only the photos it saved.")
+            Text(DeviceKind.isMac
+                 ? "Photos from the camera phone are saved here, so justScope needs permission to add them to this Mac's Photos library. To sort them into albums, macOS also asks for access to the library."
+                 : "Photos from the camera phone are saved here, so justScope needs permission to add them to your Photos library. To sort them into albums, iOS also asks for access to the library; with Limited access justScope sees only the photos it saved.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.themeDim)
             Button("Continue") { service.continueFromPrePrompt() }
@@ -172,7 +176,7 @@ struct LocalAccessLine: View {
                 if note.allowButton {
                     Button("Allow…") { service.offerPrePrompt() }
                 } else {
-                    Button("Open Settings") { service.openSettings() }
+                    Button(DeviceKind.isMac ? "Open System Settings" : "Open Settings") { service.openSettings() }
                 }
             }
             .font(.caption)

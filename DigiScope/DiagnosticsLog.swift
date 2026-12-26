@@ -20,6 +20,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, scope aim): calibrateAim
 //              and clearAimCalibration in the command log text
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac: model identifier, role "Mac", battery from macOS
 //
 
 import AVFoundation
@@ -104,6 +106,9 @@ final class DiagnosticsLog: NSObject {
         }
         #if targetEnvironment(simulator)
         deviceModel = "Simulator " + (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine)
+        #elseif targetEnvironment(macCatalyst)
+        // uname says only "arm64" on a Mac: its model identifier instead ("Mac16,5").
+        deviceModel = MacModelName.identifier().isEmpty ? machine : MacModelName.identifier()
         #else
         deviceModel = machine
         #endif
@@ -112,6 +117,7 @@ final class DiagnosticsLog: NSObject {
     }
 
     private static func initialRole() -> String {
+        if DeviceKind.isMac { return "Mac" }
         if UIDevice.current.userInterfaceIdiom == .pad { return "iPad remote" }
         return UserDefaults.standard.bool(forKey: "isRemoteMode") ? "remote" : "camera"
     }
@@ -283,6 +289,18 @@ final class DiagnosticsLog: NSObject {
 
     /// Main. Battery level (every 1 % iOS reports) and charging state.
     private func logBattery() {
+        // A Mac's battery from macOS (UIDevice reports "1%, full" there: Mac remote as-is check 2026-12-25).
+        if DeviceKind.isMac {
+            let r = MacPower.reading()
+            let percent = r.percent
+            let state = percent == nil ? "no battery" : r.onBattery ? "on battery" : "on mains power"
+            guard percent != lastBattery || state != lastBatteryState else { return }
+            lastBattery = percent
+            lastBatteryState = state
+            write("device: Mac battery \(percent.map { "\($0)%" } ?? "none"), \(state)",
+                  level: (percent ?? 100) <= 10 && r.onBattery ? .warning : .info, capture: nil, source: "DiagnosticsLog")
+            return
+        }
         let level = UIDevice.current.batteryLevel
         let percent = level < 0 ? nil : Int((level * 100).rounded())
         let state: String

@@ -12,6 +12,8 @@
 // Created: 2026-12-11
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): the progress capsule on the theme's chip (Design/Themes.md)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac: battery from macOS in the summary
 //
 
 import MessageUI
@@ -281,7 +283,8 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             "Session: \(log.sessionID), started \(f.string(from: log.started))",
             "Permissions: \(log.permissionsText)",
             "Thermal: \(DiagnosticsLog.thermalName(ProcessInfo.processInfo.thermalState)), low power mode \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")",
-            "Battery: \(battery < 0 ? "unknown" : "\(Int((battery * 100).rounded()))%")",
+            DeviceKind.isMac ? "Battery: \(MacPowerRule.logText(MacPower.reading()))"
+                : "Battery: \(battery < 0 ? "unknown" : "\(Int((battery * 100).rounded()))%")",
             "Free storage: \(DiagnosticsLog.freeStorageText())",
             "Log: \(log.writeFailures) write failures, \(log.droppedLines) lines dropped (rate limit) this session",
             "Test mode (-diagCapture): \(CaptureDiagnostics.isEnabled ? "on" : "off")",

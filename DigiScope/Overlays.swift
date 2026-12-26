@@ -12,6 +12,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): chips, warnings, histogram and steadiness dot in the theme's roles; under the night
 //               filter the screens draw with Night's roles (Design/Themes.md)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               warnings keep their full text on the Mac remote, as on the iPad
 //
 
 import SwiftUI
@@ -275,7 +277,7 @@ struct WarningStrip: View {
         let token = (showing[id] ?? 0) + 1
         showing[id] = token
         CaptureDiagnostics.mark("warning shown in full (\(reason)): \(id)")
-        guard !DeviceKind.isPad else { return }
+        guard !DeviceKind.isLargeRemote else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: Self.fullTextSeconds * 1_000_000_000)
             guard showing[id] == token, openTips != id, open.contains(id) else { return }

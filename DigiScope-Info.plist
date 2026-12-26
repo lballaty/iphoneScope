@@ -9,6 +9,9 @@
 		<string>_digiscope._tcp</string>
 		<string>_digiscope._udp</string>
 		<string>_digiscope-nw._tcp</string>
+		<string>_digiscope-t._tcp</string>
+		<string>_digiscope-t._udp</string>
+		<string>_digiscope-t-nw._tcp</string>
 	</array>
 </dict>
 </plist>

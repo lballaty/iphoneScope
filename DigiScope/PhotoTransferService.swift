@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-02): the remote's
 //               save hands the new item to JustTakenCheck; items in transfer are counted as "arriving" for review;
 //               (-04) the strip line shows the just-taken warning as its own text, not "Not saved on the remote"
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac texts and System Settings for Photos access on the Mac remote
 //
 
 import Combine
@@ -565,8 +567,13 @@ final class PhotoTransferService: ObservableObject {
 
     /// Remote (main): the warning line's "Open Settings" button (after a refusal).
     func openSettings() {
-        CaptureDiagnostics.mark("transfer: remote: Open Settings tapped (Photos access \(Self.name(localAccess)))")
-        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        CaptureDiagnostics.mark("transfer: remote: Open Settings tapped (Photos access \(Self.name(localAccess)))\(DeviceKind.isMac ? ": System Settings > Privacy & Security > Photos" : "")")
+        // On a Mac the place is System Settings > Privacy & Security > Photos (the app has no settings page there).
+        let target = DeviceKind.isMac ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos" : UIApplication.openSettingsURLString
+        guard let url = URL(string: target) else { return }
+        UIApplication.shared.open(url) { opened in
+            if !opened { CaptureDiagnostics.mark("transfer: remote: could not open \(target)", level: .error) }
+        }
     }
 
     /// What the strip below the photo shows about transfers: one short line (it must fit one line on a 320 pt phone),
@@ -578,7 +585,7 @@ final class PhotoTransferService: ObservableObject {
         // in the sheet's "Now" section.
         let s = status
         if role == .remote, s.settings.destination != .cameraPhone, localAccess != .authorized, localAccess != .limited {
-            let device = DeviceKind.isPad ? "iPad" : "iPhone"
+            let device = DeviceKind.shortName
             return localAccess == .notDetermined ? ("Allow Photos on this \(device)", .warning) : ("Photos off on this \(device)", .warning)
         }
         if s.storageWarning != nil { return ("Storage low for waiting photos", .warning) }
@@ -600,7 +607,7 @@ final class PhotoTransferService: ObservableObject {
     var localAccessNote: (shownText: LocalizedStringResource, allowButton: Bool)? {
         guard role == .remote, status.settings.destination != .cameraPhone,
               localAccess != .authorized, localAccess != .limited else { return nil }
-        let device = DeviceKind.isPad ? "iPad" : "iPhone"
+        let device = DeviceKind.shortName
         let n = status.waiting
         switch (n > 0, localAccess == .notDetermined) {
         case (true, true): return ("\(n) waiting on the camera phone – allow justScope to add photos on this \(device)", true)
@@ -767,7 +774,8 @@ final class PhotoTransferService: ObservableObject {
             JustTakenCheck.noteDone(id, saved: false)
             try? fm.removeItem(at: dir)
             sendAck(TransferAck(id: id, hashes: hashes, saved: false,
-                                error: "Photos access is off on this device (Settings > justScope > Photos)"))
+                                error: DeviceKind.isMac ? "Photos access is off on this Mac (System Settings > Privacy & Security > Photos)"
+                                    : "Photos access is off on this device (Settings > justScope > Photos)"))
             DispatchQueue.main.async { self.checkPhotosAccess(reason: "an item arrived", mayOfferPrompt: false) }
             return
         }

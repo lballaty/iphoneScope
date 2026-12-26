@@ -13,6 +13,8 @@
 //               iphone-holds-themes): press and hold on the picture (AE/AF lock on the camera phone) and its label
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): around the picture the theme's Background; tap mark in On
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the iPad's loupe mini-map size on the Mac remote too
 //
 
 import SwiftUI
@@ -180,7 +182,7 @@ struct RemotePreview: View {
         }
     }
 
-    private static var miniMapWidth: CGFloat { DeviceKind.isPad ? LoupeMiniMap.padWidth : LoupeMiniMap.phoneWidth }
+    private static var miniMapWidth: CGFloat { DeviceKind.isLargeRemote ? LoupeMiniMap.padWidth : LoupeMiniMap.phoneWidth }
 
     /// A tap on this view outside the loupe's touch surface. Only the photo takes taps: outside it a
     /// tap does nothing and is logged as ignored (operator 2026-12-11 23:18, both phones).

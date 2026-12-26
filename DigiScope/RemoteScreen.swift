@@ -23,6 +23,9 @@
 //               camera phone's theme; ⋯ → Appearance
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the Mac as the remote: wide layout in its window, Mac texts, ⋯ → Review, the Remote menu's keys,
+//               "Local network access is off" when looking for cameras cannot start
 //
 
 import SwiftUI
@@ -101,7 +104,8 @@ struct RemoteScreen: View {
         GeometryReader { geo in
             // iPad on its side: picture on the left, controls on the right (operator,
             // 2026-12-10: both orientations on the iPad). Upright: picture above the controls.
-            let wide = DeviceKind.isPad && geo.size.width > geo.size.height
+            // The Mac remote's window too (Mac remote, 2026-12-25: upright, it stacked a small picture above the panel).
+            let wide = DeviceKind.isLargeRemote && geo.size.width > geo.size.height
             layout(wide: wide, width: geo.size.width)
                 // Which layout is on screen, so a report about the iPad sideways or upright can be
                 // matched to it (and the loupe's picture size with it).
@@ -145,7 +149,7 @@ struct RemoteScreen: View {
                         badges(state)
                             .padReadableWidth()
                         AnyView(controlPanel(state, room: .stacked(screenHeight: screenSize.height,
-                                                                   large: DeviceKind.isPad || ProcessInfo.processInfo.isiOSAppOnMac)))
+                                                                   large: DeviceKind.isLargeRemote || ProcessInfo.processInfo.isiOSAppOnMac)))
                             .padding(.horizontal)
                             .padReadableWidth()
                     }
@@ -162,7 +166,7 @@ struct RemoteScreen: View {
                 }
                 if let other = link.cameraBusyWith {
                     // The camera phone takes one remote at a time and has turned this one away.
-                    Text("The camera phone is connected to another remote (\(other)).\nClose justScope there, or switch it to camera, to use this \(DeviceKind.isPad ? "iPad" : "phone").")
+                    Text("The camera phone is connected to another remote (\(other)).\nClose justScope there, or switch it to camera, to use this \(DeviceKind.isMac ? "Mac" : DeviceKind.isPad ? "iPad" : "phone").")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.themeWarning)
                         .padding(.horizontal)
@@ -180,8 +184,25 @@ struct RemoteScreen: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.themeDim)
                         .padding(.horizontal)
+                } else if link.unreadablePeer == nil, let code = link.lookingFailedCode {
+                    // Looking for cameras could not start (Mac as-is check 2026-12-25: error -72008, a silent spinner).
+                    Text("Local network access is off for justScope")
+                        .font(.headline)
+                        .foregroundStyle(.themeWarning)
+                        .multilineTextAlignment(.center)
+                    Text(DeviceKind.isMac
+                         ? "Turn it on in System Settings > Privacy & Security > Local Network > justScope, then quit and reopen justScope."
+                         : "Turn it on in Settings > Privacy & Security > Local Network > justScope, then reopen justScope.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.themeDim)
+                        .padding(.horizontal)
+                    Text("Error \(code)")
+                        .font(.caption)
+                        .foregroundStyle(.themeDim)
                 } else if link.unreadablePeer == nil {
-                    Text(DeviceKind.isPad
+                    Text(DeviceKind.isMac
+                         ? "Looking for an iPhone in Camera mode…\nOpen justScope on the camera iPhone and keep it close to this Mac, with Wi-Fi and Bluetooth on."
+                         : DeviceKind.isPad
                          ? "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep it close to this iPad, with Wi-Fi and Bluetooth on."
                          : "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on.")
                         .multilineTextAlignment(.center)
@@ -215,7 +236,7 @@ struct RemoteScreen: View {
             CaptureDiagnostics.mark("setups: timer \(CameraConfiguration.timerLabel(load.seconds)) set on the remote by a loaded configuration (was \(CameraConfiguration.timerLabel(was)))")
         }
         .sheet(isPresented: $showAbout) {
-            AboutView(openedFrom: DeviceKind.isPad ? "iPad remote" : "remote")
+            AboutView(openedFrom: DeviceKind.isMac ? "Mac remote" : DeviceKind.isPad ? "iPad remote" : "remote")
         }
         .sheet(isPresented: $showPhotoDestination) {
             PhotoDestinationSheet(from: "remote", connected: link.connectedPeer != nil)
@@ -261,6 +282,9 @@ struct RemoteScreen: View {
                            quickCheck: ReviewRouting.moduleOffersQuickCheck(on: .remote, hasLastPhoto: link.review != nil)
                                ? link.review.map { AnyView(ReviewView(review: $0, nightMode: nightMode)) } : nil)
         }
+        // The Mac's Remote menu and its keys (MacRemote.swift): Space shutter, L loupe, ←/→ fine focus, ⇧⌘F full screen,
+        // Escape closes a sheet. Unavailable while a sheet is open or no camera is connected.
+        .macRemoteActions(macActions)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             link.exposureAnalysisEnabled = exposureWarnings
@@ -615,7 +639,7 @@ struct RemoteScreen: View {
                 Text("justScope Remote").font(.headline)
             }
             Spacer(minLength: 4)
-            if withSetups { setupsButton(maxWidth: DeviceKind.isPad ? 260 : 120) }
+            if withSetups { setupsButton(maxWidth: DeviceKind.isLargeRemote ? 260 : 120) }
             FullScreenButton { fullScreenChoice = true }
                 .disabled(link.connectedPeer == nil)
             Button(action: ControlProbe.action("Loupe", enabled: link.connectedPeer != nil) { loupe.toggle() }) {
@@ -676,8 +700,11 @@ struct RemoteScreen: View {
                 }
                 Button("Send diagnostics", systemImage: "stethoscope") { sendDiagnostics() }
                 Button("View the log", systemImage: "doc.text.magnifyingglass") { viewDiagnostics() }
-                // An iPad is the remote only.
-                if !DeviceKind.isPad {
+                // An iPad is the remote only; a Mac switches to Review (MacRemote.swift), never to its camera.
+                if DeviceKind.isMac {
+                    Button("Review and edit photos", systemImage: "photo.on.rectangle.angled") { switchToCamera() }
+                        .accessibilityIdentifier("menu.macReview")
+                } else if !DeviceKind.isPad {
                     Button("Use this phone as camera", systemImage: "camera") { switchToCamera() }
                 }
             } label: {
@@ -691,6 +718,59 @@ struct RemoteScreen: View {
         }
         .padding(.horizontal)
         .holdHints([.livePicture, .settings, .more, .lastPhoto])
+    }
+
+    /// Any sheet or cover open on this screen (the Mac menu's keys then wait, except Escape).
+    private var anySheetOpen: Bool {
+        showSetups || showAbout || showPhotoDestination || showReview || showReviewModule || showAppearance
+            || transfer.showPhotosPrePrompt
+    }
+
+    /// The Mac's Remote menu actions (nil disables an item). Each key press is logged by the menu with its action;
+    /// what it does is logged here with the values sent.
+    private var macActions: MacRemoteActions {
+        guard DeviceKind.isMac else { return MacRemoteActions() }
+        var a = MacRemoteActions()
+        a.loupeOn = loupe
+        a.fullScreenOn = fullScreenChoice
+        if anySheetOpen {
+            a.closeSheet = { closeAllSheets(from: "Escape") }
+            return a
+        }
+        guard link.connectedPeer != nil, let state = link.remoteState else { return a }
+        a.shutter = {
+            let command = state.shutterCommand(delay: timerSeconds)
+            CaptureDiagnostics.mark("Mac key: shutter (Space) → \(command), timer \(timerSeconds) s")
+            link.send(command)
+        }
+        if localScopeFocus == nil { a.loupe = { loupe.toggle() } }
+        a.focusCloser = { macNudgeFocus(-1) }
+        a.focusFarther = { macNudgeFocus(1) }
+        a.fullScreen = {
+            fullScreenChoice.toggle()
+            CaptureDiagnostics.mark("Mac key: full-screen picture \(fullScreenChoice ? "on" : "off") (⇧⌘F)")
+        }
+        return a
+    }
+
+    /// ← / →: one lens position closer or farther (the control panel's −/+ rule, MacRemoteRules.swift FocusNudge).
+    private func macNudgeFocus(_ steps: Int) {
+        guard let lens = link.remoteState?.lensPosition else { return }
+        let step = FocusNudge.step(lens: lens, steps: steps)
+        CaptureDiagnostics.mark(String(format: "Mac key: focus %@ (%@): lens %.4f (position %d of 255) → position %d, asking %.4f",
+                                       steps < 0 ? "closer" : "farther", steps < 0 ? "←" : "→", lens, step.current, step.target, step.asked))
+        link.send(.setLensPosition(step.asked))
+    }
+
+    /// Escape on the Mac: closes whatever sheet is open on this screen.
+    private func closeAllSheets(from: String) {
+        let open = [("Setups", showSetups), ("About", showAbout), ("Save photos on", showPhotoDestination), ("last photo", showReview),
+                    ("review", showReviewModule), ("Appearance", showAppearance)]
+            .filter(\.1).map(\.0)
+        CaptureDiagnostics.mark("Mac key: \(from) closes \(open.joined(separator: ", "))")
+        showSetups = false; showAbout = false; showPhotoDestination = false; showReview = false
+        showReviewModule = false; showAppearance = false
+        // The Photos explanation is a question (Continue / Not now): Escape leaves it to the user's answer.
     }
 
     /// View the log: this phone's log and summary, readable before sending.

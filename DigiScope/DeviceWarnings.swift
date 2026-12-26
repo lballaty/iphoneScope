@@ -10,6 +10,8 @@
 // Created: 2026-12-10
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-logging): very dark picture and slow live picture notes
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): no start question when the shutter stops a long stack
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the Mac remote's own battery from macOS (no warning on mains power or without a battery)
 //
 
 import AVFoundation
@@ -72,6 +74,13 @@ struct DeviceWarning: Codable, Equatable, Identifiable {
     }
 
     /// Remote phone (its own battery).
+    /// The Mac remote's tips (its own battery).
+    static var macBatteryTips: [LocalizedStringResource] {
+        ["Plug in the Mac's power adapter.",
+         "Turn the screen brightness down.",
+         "Set this Mac's picture to Original – that also saves the camera phone's battery."]
+    }
+
     static var remoteBatteryTips: [LocalizedStringResource] {
         ["Turn the screen brightness down.",
          "Lock this phone while you wait – the camera phone keeps working on its own."]
@@ -96,6 +105,9 @@ extension DeviceWarning {
 final class OwnBatteryMonitor: ObservableObject {
     @Published private(set) var warning: DeviceWarning?
     private var observers: [NSObjectProtocol] = []
+    /// Mac: macOS's power source, read once a minute (UIDevice reports a Mac as "1%, full"); the last reading logged.
+    private var macTimer: Timer?
+    private var lastMacReading: MacPowerRule.Reading?
 
     func start() {
         guard observers.isEmpty else { return }
@@ -109,21 +121,49 @@ final class OwnBatteryMonitor: ObservableObject {
                 MainActor.assumeIsolated { self?.update() }
             }
         }
+        if DeviceKind.isMac {
+            macTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            }
+        }
         update()
     }
 
     func stop() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        macTimer?.invalidate()
+        macTimer = nil
     }
 
     private func update() {
+        if DeviceKind.isMac, CaptureDiagnostics.fakeBattery == nil { return updateMac() }
         let device = UIDevice.current
         let level = CaptureDiagnostics.fakeBattery.map { Float($0) / 100 } ?? device.batteryLevel
         let charging = CaptureDiagnostics.fakeBattery == nil
             && (device.batteryState == .charging || device.batteryState == .full)
         let next = DeviceWarning.battery(id: "remoteBattery", label: LocalizedStringResource("This phone's battery", comment: "Battery warning on the remote: its own battery"), level: level,
                                          charging: charging, tips: DeviceWarning.remoteBatteryTips)
+        guard next != warning else { return }
+        if let next {
+            CaptureDiagnostics.mark("warning \(next.level.rawValue): \(next.logText)")
+        } else if let old = warning {
+            CaptureDiagnostics.mark("warning cleared: \(old.logText)")
+        }
+        warning = next
+    }
+
+    /// The Mac remote: a warning only on battery power and low; none on mains power or without a battery.
+    private func updateMac() {
+        let reading = MacPower.reading()
+        if reading != lastMacReading {
+            CaptureDiagnostics.mark(MacPowerRule.logText(reading) + (lastMacReading == nil ? " (remote opened)" : " (changed)"))
+            lastMacReading = reading
+        }
+        let next = MacPowerRule.warningInput(reading).flatMap { input in
+            DeviceWarning.battery(id: "remoteBattery", label: LocalizedStringResource("This Mac's battery", comment: "Battery warning on the Mac remote: its own battery"),
+                                  level: input.level, charging: input.charging, tips: DeviceWarning.macBatteryTips)
+        }
         guard next != warning else { return }
         if let next {
             CaptureDiagnostics.mark("warning \(next.level.rawValue): \(next.logText)")

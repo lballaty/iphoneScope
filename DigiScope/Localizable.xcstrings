@@ -3948,6 +3948,17 @@
         }
       }
     },
+    "Close Sheet" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zavřít panel"
+          }
+        }
+      }
+    },
     "Colour" : {
       "comment" : "Control panel tab",
       "localizations" : {
@@ -4649,6 +4660,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Contraste"
+          }
+        }
+      }
+    },
+    "Control an iPhone camera on your scope: live picture, focus, exposure, shutter." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ovládejte iPhone s kamerou na dalekohledu: živý obraz, ostření, expozice, spoušť."
           }
         }
       }
@@ -6256,6 +6278,17 @@
         }
       }
     },
+    "Error %lld" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chyba %lld"
+          }
+        }
+      }
+    },
     "Error on background" : {
       "localizations" : {
         "cs" : {
@@ -7280,6 +7313,28 @@
         }
       }
     },
+    "Focus Closer (One Step)" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaostřit blíž (o jeden krok)"
+          }
+        }
+      }
+    },
+    "Focus Farther (One Step)" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaostřit dál (o jeden krok)"
+          }
+        }
+      }
+    },
     "Focus aid" : {
       "localizations" : {
         "cs" : {
@@ -7791,6 +7846,17 @@
         }
       }
     },
+    "Full-Screen Picture" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obraz přes celou obrazovku"
+          }
+        }
+      }
+    },
     "Get the camera status" : {
       "localizations" : {
         "cs" : {
@@ -8130,6 +8196,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Como"
+          }
+        }
+      }
+    },
+    "How do you want to use justScope on this Mac?" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jak chcete justScope na tomto Macu používat?"
           }
         }
       }
@@ -8637,6 +8714,17 @@
         }
       }
     },
+    "Leave Full-Screen Picture" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukončit obraz přes celou obrazovku"
+          }
+        }
+      }
+    },
     "Leave full screen" : {
       "localizations" : {
         "cs" : {
@@ -8869,6 +8957,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Načte uloženou konfiguraci (nastavení kamery) podle názvu."
+          }
+        }
+      }
+    },
+    "Local network access is off for justScope" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přístup k místní síti je pro justScope vypnutý"
           }
         }
       }
@@ -9212,6 +9311,17 @@
         }
       }
     },
+    "Look through your photos, flag the best and edit them." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projděte si fotky, označte ty nejlepší a upravte je."
+          }
+        }
+      }
+    },
     "Looking for a phone in Camera mode…\nOpen justScope on the camera phone and keep both phones close, with Wi-Fi and Bluetooth on." : {
       "localizations" : {
         "cs" : {
@@ -9256,6 +9366,17 @@
         }
       }
     },
+    "Looking for an iPhone in Camera mode…\nOpen justScope on the camera iPhone and keep it close to this Mac, with Wi-Fi and Bluetooth on." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hledá se iPhone v režimu kamery…\nOtevřete justScope na iPhonu s kamerou a mějte ho blízko tohoto Macu, se zapnutou Wi-Fi a Bluetooth."
+          }
+        }
+      }
+    },
     "Loupe" : {
       "localizations" : {
         "cs" : {
@@ -9296,6 +9417,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lupa %lld×"
+          }
+        }
+      }
+    },
+    "Loupe Off" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vypnout lupu"
+          }
+        }
+      }
+    },
+    "Loupe On" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapnout lupu"
           }
         }
       }
@@ -12033,6 +12176,17 @@
         }
       }
     },
+    "Open System Settings" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otevřít Nastavení systému"
+          }
+        }
+      }
+    },
     "Other" : {
       "localizations" : {
         "cs" : {
@@ -12607,6 +12761,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Fotografias de"
+          }
+        }
+      }
+    },
+    "Photos from the camera phone are saved here, so justScope needs permission to add them to this Mac's Photos library. To sort them into albums, macOS also asks for access to the library." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky z iPhonu s kamerou se ukládají sem, proto justScope potřebuje povolení přidávat je do knihovny Fotek tohoto Macu. Aby je mohl třídit do alb, macOS se zeptá i na přístup ke knihovně."
           }
         }
       }
@@ -13253,6 +13418,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Planetas"
+          }
+        }
+      }
+    },
+    "Plug in the Mac's power adapter." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připojte Mac k napájecímu adaptéru."
           }
         }
       }
@@ -14269,6 +14445,17 @@
         }
       }
     },
+    "Remote: Control an iPhone Camera" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ovladač: ovládat iPhone s kamerou"
+          }
+        }
+      }
+    },
     "Remove dark frames" : {
       "localizations" : {
         "cs" : {
@@ -14729,6 +14916,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Rever"
+          }
+        }
+      }
+    },
+    "Review and Edit Photos" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontrola a úprava fotek"
+          }
+        }
+      }
+    },
+    "Review and edit photos" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontrola a úprava fotek"
           }
         }
       }
@@ -16346,6 +16555,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastavit zoom na ${zoom}×"
+          }
+        }
+      }
+    },
+    "Set this Mac's picture to Original – that also saves the camera phone's battery." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přepněte obraz tohoto Macu na Původní – ušetří to i baterii iPhonu s kamerou."
           }
         }
       }
@@ -19060,6 +19280,17 @@
         }
       }
     },
+    "This Mac's battery" : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baterie tohoto Macu"
+          }
+        }
+      }
+    },
     "This build doesn't contain the helper yet. It comes with the signed Mac app; until then these steps won't connect." : {
       "comment" : "Note on the assistants screen when the helper program is missing.",
       "localizations" : {
@@ -19685,6 +19916,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Disparo"
+          }
+        }
+      }
+    },
+    "Turn it on in Settings > Privacy & Security > Local Network > justScope, then reopen justScope." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapněte ho v Nastavení > Soukromí a zabezpečení > Místní síť > justScope, pak justScope znovu otevřete."
+          }
+        }
+      }
+    },
+    "Turn it on in System Settings > Privacy & Security > Local Network > justScope, then quit and reopen justScope." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapněte ho v Nastavení systému > Soukromí a zabezpečení > Místní síť > justScope, pak justScope ukončete a znovu otevřete."
           }
         }
       }
@@ -20962,6 +21215,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sim"
+          }
+        }
+      }
+    },
+    "You can switch at any time in the View menu (⌘1 Remote, ⌘2 Review)." : {
+      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přepnout můžete kdykoli v nabídce Zobrazení (⌘1 Ovladač, ⌘2 Kontrola)."
           }
         }
       }

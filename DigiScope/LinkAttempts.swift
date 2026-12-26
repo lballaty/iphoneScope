@@ -10,11 +10,14 @@
 //                -diagLinkFreshSession YES|NO      a new link session for every attempt
 //                -diagLinkEncryption required|optional|none
 //                -diagLinkGiveUpAfter S            remote abandons an unconnected attempt after S s (2–9)
-//                -diagLinkService NAME            simulator only: separate link name, away from real phones
+//                -diagLinkService NAME            separate link name, away from real phones (simulator: any;
+//                                                 devices and the Mac: one listed in NSBonjourServices, "digiscope-t")
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-fieldlink, 2026-12-11-worker-fieldlink-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): the peer name is cut
 //               to 63 UTF-8 bytes at a whole character (PeerName.swift), not 60 characters, and a cut is logged
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the Mac's name from its model; -diagLinkService on devices and the Mac for a listed test link name
 //
 
 import Foundation
@@ -60,9 +63,25 @@ enum LinkTuning {
         }
         return "digiscope-sim"
         #else
-        return "digiscope"
+        return deviceServiceType
         #endif
     }
+
+    /// Devices and the Mac: "digiscope", or for a test (-diagCapture YES -diagLinkService NAME) another link name listed in
+    /// NSBonjourServices (DigiScope-Info.plist: "digiscope-t"), so a test pair (the Mac remote and its test camera)
+    /// never meets the other phones in use. An unlisted name is refused and logged (MacRemoteRules.swift: the
+    /// system would refuse to look or advertise with error -72008). Chosen once per launch.
+    static let deviceServiceType: String = {
+        let wish = CaptureDiagnostics.isEnabled ? UserDefaults.standard.string(forKey: "diagLinkService") : nil
+        let listed = Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String] ?? []
+        let choice = LinkNameRule.choose(wish: wish, listed: listed)
+        if let refused = choice.refused {
+            CaptureDiagnostics.mark("link: \(refused); using \"\(choice.name)\"", level: .warning)
+        } else if choice.name != LinkNameRule.defaultName {
+            CaptureDiagnostics.mark("link: test link name \"\(choice.name)\" (-diagLinkService): only devices launched with the same name meet this one")
+        }
+        return choice.name
+    }()
 
     /// How this device appears on the other one: iOS gives apps only "iPhone" or "iPad" as the
     /// device name, so the model is added ("iPhone 12"), and "Simulator" for a simulator, so a remote
@@ -108,6 +127,10 @@ enum LinkTuning {
         #if targetEnvironment(simulator)
         let model = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "device"
         return "Simulator \(model)"
+        #elseif targetEnvironment(macCatalyst)
+        // A Mac: its model from hw.model ("MacBook Pro 16-inch"); uname's machine is only "arm64" there (as-is check
+        // 2026-12-25: the Mac was "iPad (arm64)" on the link).
+        return MacModelName.name(for: MacModelName.identifier())
         #else
         var info = utsname()
         uname(&info)

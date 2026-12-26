@@ -13,6 +13,10 @@
 //               iphone-holds-themes): the fixed accent replaced by the theme's Action colour (ThemeStore, ThemeRoot)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): Color.justScopeAction removed (the screens use .themeAction)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac: View › Remote / Review and the Remote menu (MacModeCommands)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               Mac: battery from macOS in the app-state line
 //
 
 import SwiftUI
@@ -51,6 +55,8 @@ struct DigiScopeApp: App {
         }
         #if targetEnvironment(macCatalyst)
         .commands {
+            // View › Remote / Review and the Remote menu (MacRemote.swift); the Photo menu while reviewing.
+            MacModeCommands()
             ReviewCommands()
             AboutCommands()
         }
@@ -66,7 +72,7 @@ struct DigiScopeApp: App {
             UIDevice.current.isBatteryMonitoringEnabled = true
             let battery = UIDevice.current.batteryLevel
             DiagnosticsLog.shared.appState(name)
-            CaptureDiagnostics.mark("app \(name), battery \(battery < 0 ? "unknown" : "\(Int(battery * 100))%")")
+            CaptureDiagnostics.mark("app \(name), \(DeviceKind.isMac ? MacPowerRule.logText(MacPower.reading()) : "battery \(battery < 0 ? "unknown" : "\(Int(battery * 100))%")")")
         }
     }
 }

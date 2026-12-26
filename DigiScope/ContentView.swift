@@ -10,6 +10,8 @@
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08): -diagScreenFrame for
 //               the long-language layout run on a stock simulator
 // Last Updated: 2026-12-15 by Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-05): starts the local connector with the review module (DigiScope/Connector)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
+//               the Mac opens MacRootView (Remote or Review, MacRemote.swift)
 //
 
 import SwiftUI
@@ -19,6 +21,10 @@ import UIKit
 enum DeviceKind {
     /// iPads are supported as the remote only (operator, 2026-12-10).
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    /// A large-screen remote: an iPad, or a Mac as the remote (Mac Catalyst reports the Mac idiom, not .pad).
+    static var isLargeRemote: Bool { isPad || isMac }
+    /// "Mac", "iPad" or "iPhone", for texts about this device ("Save photos on this Mac").
+    static var shortName: String { isMac ? "Mac" : isPad ? "iPad" : "iPhone" }
 }
 
 struct ContentView: View {
@@ -49,9 +55,11 @@ struct ContentView: View {
 
     private var screen: some View {
         Group {
-            if ReviewModule.isRoot {
-                // Mac Catalyst (review and editing only, never the camera) and the review UI tests
-                // (DigiScope/Review/ReviewEntry.swift).
+            if DeviceKind.isMac {
+                // Mac Catalyst: Remote (an iPhone camera's remote) or Review, never the camera (MacRemote.swift).
+                MacRootView(link: link)
+            } else if ReviewModule.isRoot {
+                // The review UI tests (DigiScope/Review/ReviewEntry.swift).
                 ReviewEntryView()
             } else if DeviceKind.isPad {
                 RemoteScreen(link: link) {}
@@ -63,7 +71,14 @@ struct ContentView: View {
         }
         .onAppear {
             guard !ReviewModule.isRoot else {
-                DiagnosticsLog.shared.setRole(DeviceKind.isMac ? "Mac review" : "review test")
+                if DeviceKind.isMac {
+                    // The role follows the mode (MacRootView); the Mac's window limits, mode and power for the log.
+                    MacMode.shared.logLaunch()
+                    MacWindow.configure()
+                    CaptureDiagnostics.mark(MacPowerRule.logText(MacPower.reading()))
+                } else {
+                    DiagnosticsLog.shared.setRole("review test")
+                }
                 ReviewEntryView.logStart()
                 // Local connector for assistants on the Mac; on iPhone/iPad only its simulator self-test
                 // (DigiScope/Connector/ConnectorHost.swift).
@@ -86,7 +101,7 @@ struct ContentView: View {
 extension View {
     /// On iPad, keeps controls at a readable width, centred; on iPhone the view is unchanged.
     @ViewBuilder func padReadableWidth() -> some View {
-        if DeviceKind.isPad {
+        if DeviceKind.isLargeRemote {
             frame(maxWidth: 560).frame(maxWidth: .infinity)
         } else {
             self
