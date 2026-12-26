@@ -15,6 +15,8 @@
 //              menu shown (once UIKit really displays it), closed, and a menu that was asked for but never came.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes)
 // Created: 2026-12-26
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): About and diagnostics also holds Send feedback (translator comment)
 //
 
 import SwiftUI
@@ -25,7 +27,7 @@ import UIKit
 /// about/diagnostics rows each sit behind one row, so the top level is seven rows.
 enum MenuGroups {
     static var screenAndPower: String { String(localized: "Screen and power", comment: "⋯ menu: submenu with screen off, field power saver, bright view") }
-    static var aboutAndDiagnostics: String { String(localized: "About and diagnostics", comment: "⋯ menu: submenu with About, Send diagnostics, View the log, switch role") }
+    static var aboutAndDiagnostics: String { String(localized: "About and diagnostics", comment: "⋯ menu: submenu with About, Send diagnostics, Send feedback, View the log, switch role") }
 }
 
 /// One row of a HoldMenuButton's menu. Titles are already in the phone's language (String(localized:)).

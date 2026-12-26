@@ -17,6 +17,7 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): ThemesCheck; HoldRulesCheck covers the part-2 holds
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): FixedColourCheck (no fixed colours on the screens outside its allowlist)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 9): ShownRawValue
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, send-feedback): FeedbackMailCheck
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -38,6 +39,7 @@ CHECKS=(
   "ReviewMeasurements/ReviewTopBarCheck|$D/Review/ReviewTopBarCheck.swift|"
   "ReviewMeasurements/ReviewFilterCheck|$D/Review/ReviewFilter.swift|"
   "PhotoNaming/PhotoNameCheck|$D/PhotoNamePattern.swift|"
+  "Feedback/FeedbackMailCheck|$D/FeedbackMail.swift|"
   "PinchControls/PinchMappingCheck|$D/PinchMapping.swift|"
   "PinchControls/HoldRulesCheck|$D/PressAndHold.swift|"
   "QuickSettings/QuickSettingsCheck|$D/QuickSettings.swift|"

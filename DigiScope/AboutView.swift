@@ -9,6 +9,8 @@
 // Created: 2026-12-16
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): colours from the theme's roles (Design/Themes.md)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): Mac Help → Send feedback; the About hint names Send feedback too
 //
 
 import SwiftUI
@@ -31,6 +33,8 @@ struct AboutCommands: Commands {
             Button("Send diagnostics") {
                 DiagnosticsSender.shared.send(summary: { DiagnosticsSender.baseSummary() + "Opened from: Mac Help menu\n" })
             }
+            // Help → Send feedback (build 10): an idea, a problem or praise by e-mail, no log attached.
+            Button("Send feedback") { FeedbackSender.shared.start(from: "Mac Help menu") }
         }
     }
 }
@@ -78,7 +82,7 @@ struct AboutView: View {
                         ReleaseNotesView()
                     }
                     .accessibilityIdentifier("about.releaseNotes")
-                    Text("Quote the version, build and revision when reporting a problem. Send diagnostics in the ⋯ menu includes them.")
+                    Text("Quote the version, build and revision when reporting a problem. Send diagnostics and Send feedback in the ⋯ menu include them.")
                         .font(.footnote).foregroundStyle(.themeDim)
                 }
             }
