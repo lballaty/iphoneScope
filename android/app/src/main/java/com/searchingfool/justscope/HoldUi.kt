@@ -160,8 +160,8 @@ fun HoldHintChip(available: Set<Hold>, where: String, modifier: Modifier = Modif
         current = null; round++
     }
     current?.let { h ->
-        Text("💡 " + stringResource(holdHintText(h)), color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = modifier.padding(horizontal = 8.dp).background(Color(0xDD0A84FF), RoundedCornerShape(8.dp))
+        Text("💡 " + stringResource(holdHintText(h)), color = th.onAction, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = modifier.padding(horizontal = 8.dp).background(th.action, RoundedCornerShape(8.dp))
                 .clickable {
                     DiagnosticsLog.info("hold.hint_dismissed", mapOf("hold" to h.logName))
                     current = null; round++
@@ -211,7 +211,7 @@ fun LastPhotoHoldMenu(c: CameraController, uri: Uri, expanded: Boolean, onDismis
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
         val i = info
-        Text(i?.name ?: if (loaded) stringResource(R.string.hold_photo_gone) else "…", color = Color.Gray, fontSize = 12.sp, maxLines = 1,
+        Text(i?.name ?: if (loaded) stringResource(R.string.hold_photo_gone) else "…", color = th.dim, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag("last-menu-name"))
         HorizontalDivider()
         if (i != null) {

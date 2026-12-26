@@ -124,11 +124,13 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal val ReviewBg = Color.Black
-internal val ReviewBar = Color(0xFF1C1C1E)
-internal val ReviewAccent = Color(0xFFFFCC00)
-internal val ReviewGrey = Color(0xFF8E8E93)
-internal val ReviewRed = Color(0xFFFF453A)
+// Review's colours are the theme's roles (Design/Themes.md, ThemeUi.kt); the photos themselves are never tinted.
+internal val ReviewBg: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.background
+internal val ReviewBar: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.panel
+/** "On / chosen": a flagged star, a selected photo, an active filter. */
+internal val ReviewAccent: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.on
+internal val ReviewGrey: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.dim
+internal val ReviewRed: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = th.error
 
 private sealed class ReviewRoute {
     object Grid : ReviewRoute()
@@ -506,9 +508,9 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
         }
         // A result ("Moved to the trash: 3"), shown for a few seconds below the top bar on any screen.
         message?.let {
-            Text(it, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+            Text(it, color = th.text, fontSize = 13.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 52.dp, start = 12.dp, end = 12.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(Color(0xE6303033)).clickable { message = null }
+                    .clip(RoundedCornerShape(8.dp)).background(th.panel2).clickable { message = null }
                     .padding(horizontal = 12.dp, vertical = 8.dp).testTag("review-message"))
         }
     }
@@ -518,7 +520,7 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
 
 /** One line of text that shrinks (down to [minSp]) until it fits, like the iPhone's minimumScaleFactor. */
 @Composable
-internal fun FitText(text: String, modifier: Modifier = Modifier, color: Color = Color.White, maxSp: Float = 13f, minSp: Float = 7f,
+internal fun FitText(text: String, modifier: Modifier = Modifier, color: Color = th.text, maxSp: Float = 13f, minSp: Float = 7f,
                      weight: FontWeight? = null, align: TextAlign = TextAlign.Center) {
     var size by remember(text, maxSp) { mutableFloatStateOf(maxSp) }
     var ready by remember(text, maxSp) { mutableStateOf(false) }
@@ -538,7 +540,7 @@ internal fun ReviewTopBar(title: String, left: @Composable () -> Unit, right: @C
 }
 
 @Composable
-internal fun BarTextButton(label: String, tag: String, enabled: Boolean = true, color: Color = ReviewAccent,
+internal fun BarTextButton(label: String, tag: String, enabled: Boolean = true, color: Color = th.action,
                            maxWidth: androidx.compose.ui.unit.Dp = 110.dp, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 44.dp).widthIn(max = maxWidth).clip(RoundedCornerShape(8.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp).testTag(tag), contentAlignment = Alignment.Center) {
@@ -547,7 +549,7 @@ internal fun BarTextButton(label: String, tag: String, enabled: Boolean = true, 
 }
 
 @Composable
-internal fun BarIconButton(icon: ImageVector, label: String, tag: String, enabled: Boolean = true, tint: Color = Color.White, onClick: () -> Unit) {
+internal fun BarIconButton(icon: ImageVector, label: String, tag: String, enabled: Boolean = true, tint: Color = th.text, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(enabled = enabled, onClick = onClick).testTag(tag),
         contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = if (enabled) tint else ReviewGrey)
@@ -558,7 +560,7 @@ internal fun BarIconButton(icon: ImageVector, label: String, tag: String, enable
 @Composable
 private fun ReviewMessage(title: String, text: String?, tag: String, buttons: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxSize().padding(24.dp).testTag(tag), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(title, color = th.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         if (text != null) Text(text, color = ReviewGrey, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(12.dp))
         buttons()
@@ -622,7 +624,7 @@ private fun BrowserScreen(
                     ReviewSource.LIBRARY -> R.string.review_source_library
                 })
                 Box(Modifier.weight(1f).height(36.dp).padding(2.dp).clip(RoundedCornerShape(6.dp))
-                    .background(if (s == source) Color(0xFF48484A) else Color.Transparent)
+                    .background(if (s == source) th.panel2 else Color.Transparent)
                     .clickable { if (s != source) onSource(s) }.testTag("review-source-${s.name.lowercase()}"),
                     contentAlignment = Alignment.Center) {
                     FitText(label, Modifier.padding(horizontal = 4.dp), maxSp = 13f, minSp = 8f)
@@ -646,10 +648,10 @@ private fun BrowserScreen(
         if (filterActive && loaded) {
             Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(onClick = onOpenFilter).padding(start = 12.dp).testTag("review-filtered"),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.review_filtered, photos.size, total), color = ReviewAccent, fontSize = 13.sp,
+                Text(stringResource(R.string.review_filtered, photos.size, total), color = th.action, fontSize = 13.sp,
                     modifier = Modifier.weight(1f).testTag("review-filtered-text"))
                 Box(Modifier.size(40.dp).clickable(onClick = onClearFilter).testTag("review-filtered-clear"), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Close, stringResource(R.string.review_clear_filter), tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Close, stringResource(R.string.review_clear_filter), tint = th.text, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -664,7 +666,7 @@ private fun BrowserScreen(
                         BarTextButton(stringResource(R.string.review_allow_access), "review-allow-access", onClick = onAllowAccess)
                         BarTextButton(stringResource(R.string.review_open_settings), "review-open-settings", onClick = onOpenSettings)
                     }
-                !loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                !loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = th.text)
                 photos.isEmpty() && filterActive && total > 0 -> ReviewMessage(stringResource(R.string.review_no_photos), null, "review-empty-filtered")
                 photos.isEmpty() && problem == null -> ReviewMessage(stringResource(R.string.review_no_photos), stringResource(when (source) {
                     ReviewSource.RECENT -> R.string.review_empty_recent
@@ -686,7 +688,7 @@ private fun BrowserScreen(
             Column(Modifier.fillMaxWidth().background(ReviewBar).testTag("review-select-bar")) {
                 Text(if (hidden > 0) stringResource(R.string.review_selected_hidden, selection.count, hidden)
                     else stringResource(R.string.review_selected, selection.count),
-                    color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    color = th.text, fontSize = 13.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("review-selected-count"))
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     val any = selection.count > 0
@@ -714,7 +716,7 @@ private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: 
         if (rejected) stringResource(R.string.review_state_rejected) else null,
         if (selected) stringResource(R.string.review_state_selected) else null,
     ).joinToString(", ")
-    Box(Modifier.aspectRatio(1f).background(Color(0x26FFFFFF)).combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    Box(Modifier.aspectRatio(1f).background(th.panel2).combinedClickable(onClick = onClick, onLongClick = onLongClick)
         .semantics { contentDescription = states }.testTag("review-cell-$index")) {
         bmp?.let {
             Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (rejected) 0.55f else 1f))
@@ -722,16 +724,16 @@ private fun Thumbnail(lib: ReviewLibrary, p: ReviewPhoto, index: Int, rejected: 
         // In select mode the tick sits top-right, so the flag and reject marks move to the bottom.
         Row(Modifier.align(if (selecting) Alignment.BottomEnd else Alignment.TopEnd).padding(3.dp)) {
             if (p.favorite) Icon(Icons.Filled.Star, null, tint = ReviewAccent, modifier = Modifier.size(16.dp))
-            if (rejected) Icon(Icons.Filled.Close, null, tint = Color.White,
+            if (rejected) Icon(Icons.Filled.Close, null, tint = th.onError,
                 modifier = Modifier.size(16.dp).clip(RoundedCornerShape(8.dp)).background(ReviewRed))
         }
         if (selected) {
-            Box(Modifier.fillMaxSize().background(Color(0x66000000)).border(3.dp, ReviewAccent))
+            Box(Modifier.fillMaxSize().background(th.scrim(0.4f)).border(3.dp, ReviewAccent))
             Icon(Icons.Filled.CheckCircle, null, tint = ReviewAccent,
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.Black)
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(th.background)
                     .testTag("review-cell-tick-$index"))
         } else if (selecting) {
-            Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).border(2.dp, Color.White, RoundedCornerShape(10.dp)))
+            Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).border(2.dp, th.text, RoundedCornerShape(10.dp)))
         }
     }
 }
@@ -840,9 +842,9 @@ private fun PhotoScreen(
             }
             ActionSlot(if (photo.favorite) Icons.Filled.Star else Icons.Outlined.Star,
                 stringResource(if (photo.favorite) R.string.review_unflag else R.string.review_flag), "review-flag",
-                tint = if (photo.favorite) ReviewAccent else Color.White) { onFlag(photo) }
+                tint = if (photo.favorite) ReviewAccent else th.text) { onFlag(photo) }
             ActionSlot(Icons.Filled.Close, stringResource(if (rejected) R.string.review_keep else R.string.review_reject), "review-reject",
-                tint = if (rejected) ReviewRed else Color.White) { onReject(photo) }
+                tint = if (rejected) ReviewRed else th.text) { onReject(photo) }
             ActionSlot(Icons.Filled.Info, stringResource(R.string.review_info), "review-info") { showInfo = true }
             ActionSlot(Icons.Filled.Delete, stringResource(R.string.review_delete), "review-delete") { onDelete(photo, index) }
             ActionSlot(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.review_next), "review-next", enabled = index < photos.size - 1) {
@@ -872,12 +874,12 @@ private fun PhotoScreen(
 
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ActionSlot(icon: ImageVector, label: String, tag: String, enabled: Boolean = true,
-                                                                  tint: Color = Color.White, onClick: () -> Unit) {
+                                                                  tint: Color = th.text, onClick: () -> Unit) {
     Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick)
         .semantics { contentDescription = label }.testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(icon, null, tint = if (enabled) tint else ReviewGrey, modifier = Modifier.size(22.dp))
-        FitText(label, Modifier.fillMaxWidth().padding(horizontal = 1.dp), color = if (enabled) Color.White else ReviewGrey, maxSp = 11f, minSp = 7f)
+        FitText(label, Modifier.fillMaxWidth().padding(horizontal = 1.dp), color = if (enabled) th.text else ReviewGrey, maxSp = 11f, minSp = 7f)
     }
 }
 
@@ -888,7 +890,7 @@ private fun androidx.compose.foundation.layout.RowScope.ActionSlot(icon: ImageVe
  */
 @Composable
 internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, reloadToken: Int = 0, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.background(Color.Black).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(th.background).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.roundToPx() }; val hPx = with(density) { maxHeight.roundToPx() }
         if (fullSize) {
@@ -913,8 +915,8 @@ internal fun ReviewImage(lib: ReviewLibrary, p: ReviewPhoto, fullSize: Boolean, 
             val b = bmp
             when {
                 b != null -> Image(b.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("review-image-fitted"))
-                failed -> Text(stringResource(R.string.photo_not_loaded), color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
-                else -> CircularProgressIndicator(color = Color.White)
+                failed -> Text(stringResource(R.string.photo_not_loaded), color = th.text, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+                else -> CircularProgressIndicator(color = th.text)
             }
         }
     }
@@ -976,7 +978,7 @@ private fun FullSizeImage(lib: ReviewLibrary, p: ReviewPhoto, viewW: Int, viewH:
         }
     }
     if (failed) {
-        Text(stringResource(R.string.photo_not_loaded), color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+        Text(stringResource(R.string.photo_not_loaded), color = th.text, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
         return
     }
     Box(Modifier.fillMaxSize().horizontalScroll(hs).verticalScroll(vs).testTag("review-image-full")) {
@@ -987,7 +989,7 @@ private fun FullSizeImage(lib: ReviewLibrary, p: ReviewPhoto, viewW: Int, viewH:
             }
         }
     }
-    if (region == null) CircularProgressIndicator(color = Color.White)
+    if (region == null) CircularProgressIndicator(color = th.text)
 }
 
 // ---- Compare ---------------------------------------------------------------------------------------------------
@@ -1048,7 +1050,7 @@ private fun InfoSheet(lib: ReviewLibrary, p: ReviewPhoto, onDone: () -> Unit) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
             problem?.let { Text(it, color = ReviewRed, fontSize = 13.sp) }
             val i = info
-            if (i == null && problem == null) CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.CenterHorizontally))
+            if (i == null && problem == null) CircularProgressIndicator(color = th.text, modifier = Modifier.align(Alignment.CenterHorizontally))
             if (i != null) {
                 val locale = java.util.Locale.getDefault()
                 InfoSection(stringResource(R.string.review_info_photo))
@@ -1058,12 +1060,12 @@ private fun InfoSheet(lib: ReviewLibrary, p: ReviewPhoto, onDone: () -> Unit) {
                 InfoRow(stringResource(R.string.review_edited), stringResource(if (i.edited) R.string.review_yes else R.string.review_no), "review-info-edited")
 
                 InfoSection(stringResource(R.string.review_setup_record))
-                i.record.caption?.let { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(vertical = 4.dp).testTag("review-info-caption")) }
+                i.record.caption?.let { Text(it, color = th.text, fontSize = 14.sp, modifier = Modifier.padding(vertical = 4.dp).testTag("review-info-caption")) }
                 if (!i.record.hasSetup) {
                     Text(stringResource(R.string.review_no_setup), color = ReviewGrey, fontSize = 14.sp, modifier = Modifier.testTag("review-info-no-setup"))
                 } else {
                     i.record.setupRows.forEach { (k, v) -> InfoRow(k, v) }
-                    i.record.framing.forEach { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+                    i.record.framing.forEach { Text(it, color = th.text, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp)) }
                 }
 
                 InfoSection(stringResource(R.string.review_location))
@@ -1116,8 +1118,8 @@ private fun InfoSection(title: String) {
 private fun InfoRow(name: String, value: String, tag: String? = null, small: Boolean = false) {
     val size = if (small) 12.sp else 14.sp
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(name, color = if (small) ReviewGrey else Color.White, fontSize = size, modifier = Modifier.weight(0.45f).padding(end = 8.dp))
-        Text(value, color = if (small) ReviewGrey else Color(0xFFD1D1D6), fontSize = size, textAlign = TextAlign.End,
+        Text(name, color = if (small) ReviewGrey else th.text, fontSize = size, modifier = Modifier.weight(0.45f).padding(end = 8.dp))
+        Text(value, color = if (small) ReviewGrey else th.text, fontSize = size, textAlign = TextAlign.End,
             modifier = Modifier.weight(0.55f).let { if (tag != null) it.testTag(tag) else it })
     }
 }

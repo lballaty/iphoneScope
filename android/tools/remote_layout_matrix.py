@@ -91,7 +91,46 @@ def base_state(lang):
         "trigger": {"sensitivity": "OFF", "armed": False},
         "running": False, "waitingSteady": False, "capturing": False, "pendingSaves": 0, "shake": "STILL", "battery": 78,
         "warnings": [], "loupe": {"on": False, "x": 0.5, "y": 0.5}, "lang": lang,
+        **({"theme": THEME_STATE} if THEME_STATE else {}),
     }
+
+
+# ------------------------------------------------------------------------------------------------- themes --------
+# The ready-made themes (Design/Themes.md; the values of Themes.kt ThemeCatalog), for --theme: the state then carries
+# "theme" in the shape of ThemeRemote.json, and the page applies it as CSS variables. None = the page's own default.
+READY_THEMES = {
+    "standard": ("Standard", ["#000000", "#1C1C1E", "#FFFFFF", "#B8B8C0", "#7CB4FF", "#FFCC00", "#FF9F0A", "#FF6961"], 100, False),
+    "highContrast": ("High contrast", ["#000000", "#000000", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFE000", "#FF9F0A", "#FF6961"], 115, True),
+    "daylight": ("Daylight", ["#F2F2F7", "#FFFFFF", "#000000", "#3A3A3C", "#0040C0", "#B85C00", "#A04000", "#C00000"], 100, False),
+    "night": ("Night", ["#000000", "#000000", "#FF3B30", "#E0564A", "#FF453A", "#FF6A50", "#FF453A", "#FF453A"], 100, False),
+}
+THEME_STATE = None
+
+
+def _lum(hexc):
+    def ch(v):
+        c = v / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def _contrast(a, b):
+    la, lb = _lum(a), _lum(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def theme_state(tid):
+    """The state's "theme" for a ready-made theme, as ThemeRemote.json builds it on the phone."""
+    name, roles, size, bold = READY_THEMES[tid]
+    keys = ["background", "panel", "text", "dimText", "action", "on", "warning", "error"]
+    r = dict(zip(keys, roles))
+    on = lambda fill: "#000000" if _contrast("#000000", fill) >= _contrast("#FFFFFF", fill) else "#FFFFFF"
+    p, t = r["panel"], r["text"]
+    mix = "#" + "".join("%02X" % round(int(p[i:i + 2], 16) + (int(t[i:i + 2], 16) - int(p[i:i + 2], 16)) * 0.12) for i in (1, 3, 5))
+    r.update(onAction=on(r["action"]), onOn=on(r["on"]), onError=on(r["error"]), onWarning=on(r["warning"]), panel2=mix)
+    return {"id": tid, "name": name, "roles": r, "textSize": size, "bold": bold, "light": _lum(r["background"]) > 0.5,
+            "list": [{"id": k, "name": v[0]} for k, v in READY_THEMES.items()]}
 
 
 def merge(d, ch):
@@ -652,7 +691,11 @@ def main():
     ap.add_argument("--sizes", default=",".join(SIZES))
     ap.add_argument("--langs", default=",".join(LANGS))
     ap.add_argument("--self-test", action="store_true", help="only check that each check fires on a page made with its defect")
+    ap.add_argument("--theme", default="", choices=[""] + list(READY_THEMES),
+                    help="the phone's theme in the state (Design/Themes.md); default: none (the page's own colours)")
     a = ap.parse_args()
+    global THEME_STATE
+    THEME_STATE = theme_state(a.theme) if a.theme else None
     if a.self_test:
         sys.exit(0 if asyncio.run(self_test()) else 1)
     entries = [e for e in ENTRIES if not a.only or e["id"] in a.only.split(",")]

@@ -22,8 +22,8 @@ android {
         applicationId = "com.searchingfool.justscope"
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1-android"
+        versionCode = 4
+        versionName = "0.3.0-android"
         // Exact source revision for About and the log (as the iPhone's stamp-build.sh); "unknown" without git.
         buildConfigField("String", "GIT_REVISION", "\"${gitRevision()}\"")
     }

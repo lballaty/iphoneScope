@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_feedback.xml
+  Description: Czech strings for Send feedback (FeedbackSend.kt; build 10), following Design/Czech-Glossary.md (polite "vy",
+               infinitive buttons, "Odeslat", "záznam aplikace" as in Send diagnostics). English in
+               values/strings_feedback.xml.
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, send-feedback)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="send_feedback">Odeslat zpětnou vazbu</string>
+    <string name="feedback_kind_label">O co jde?</string>
+    <string name="feedback_idea">Nápad</string>
+    <string name="feedback_problem">Problém</string>
+    <string name="feedback_praise">Pochvala</string>
+    <string name="feedback_note_label">Vaše poznámka (nepovinné)</string>
+    <string name="feedback_footer">Vaše poznámka, verze aplikace a model telefonu půjdou podpoře justScope (%1$s). Záznam aplikace, fotky ani soubory se nepřikládají. Potom vyberte aplikaci, kterou zprávu odešlete.</string>
+</resources>

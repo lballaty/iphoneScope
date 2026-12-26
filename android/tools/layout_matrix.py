@@ -15,6 +15,8 @@
 #                (d) a control smaller than 44 dp                                                           WARN
 #                (e) Czech text cut short where the same text in English fits                               FAIL
 #                (f) text contrast (screenshot pixels) under 3:1 FAIL, under 4.5:1 WARN
+#                (g) fits: a menu's rows do not all show without scrolling (a row out of view or cut by the menu's
+#                    edge, or the list scrolls; exemptions in the allowlist's "menu_scroll_ok")             FAIL
 #              Writes an HTML report with annotated screenshots and a PASS/FAIL list, results.json, and
 #              result.json (commit, complete or partial, PASS/FAIL) which android/tools/make_tester_folder.sh reads.
 #              Restores wm size, density and the app's language afterwards (also on Ctrl-C).
@@ -26,6 +28,11 @@
 #              Exit 0 = every check passed, 1 = a FAIL, 2 = the run could not be made (no device, build failed).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 # Created: 2026-12-25
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               send-feedback): AND-FEEDBACK and AND-ABOUT-FEEDBACK (the Send feedback dialog from the menu and About)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               android-menu-groups): check (g) fits FAIL (a menu that needs scrolling), the ⋯ menu's pages
+#               (AND-MENU-SCREEN, AND-MENU-ABOUT-DIAGNOSTICS) and every menu entry going through them
 
 import argparse
 import datetime
@@ -37,6 +44,7 @@ import signal
 import subprocess
 import sys
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -76,30 +84,38 @@ def entry(eid, title, steps, cleanup=(), wait=0.8):
 for t in ("Focus", "Exposure", "Colour", "Zoom", "Shoot"):
     entry(f"AND-TAB-{t.upper()}", f"Camera screen, {t} tab", [("tap", f"tab-{t}")])
 # More… cards and the Repeat card.
-entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open", [("tap", "tab-Colour"), ("tap", "adjust-more")])
+entry("AND-CARD-COLOUR-MORE", "Colour tab, More… card open", [("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
 entry("AND-CARD-SHOOT-MORE", "Shoot tab, More… card open", [("tap", "tab-Shoot"), ("tap", "shoot-more")])
 entry("AND-CARD-REPEAT", "Shoot tab, Repeat card open", [("tap", "tab-Shoot"), ("tap", "repeat")])
 entry("AND-CARD-SHOOT-MORE-WARNINGS", "Exposure warnings (histogram) on with the Shoot More… card open",
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Shoot"), ("tap", "shoot-more")])
 entry("AND-CARD-COLOUR-MORE-WARNINGS", "Exposure warnings (histogram) on with the Colour More… card open",
-      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "adjust-more")])
-# The ⋯ menu and its sub-lists.
-entry("AND-MENU", "⋯ menu open", [("tap", "menu")])
-entry("AND-MENU-BRIGHT", "⋯ menu, Bright view choices open", [("tap", "menu"), ("tap", "menu-bright")])
-entry("AND-MENU-LANGUAGE", "⋯ menu, Language choices open", [("tap", "menu"), ("tap", "menu-language")])
-entry("AND-MENU-POWER-AUTO", "⋯ menu, Auto power saver choices open", [("tap", "menu"), ("tap", "menu-power-auto")])
+      [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Colour"), ("tap", "colour-view-1"), ("tap", "adjust-more")])
+# The ⋯ menu and its pages (MenuGroups.kt): every page must show whole, check (g).
+SCREEN_POWER = [("tap", "menu"), ("tap", "menu-screen-power")]
+ABOUT_DIAG = [("tap", "menu"), ("tap", "menu-about-diagnostics")]
+entry("AND-MENU", "⋯ menu open", [("tap", "menu"), ("expect", "menu-about-diagnostics")])
+entry("AND-MENU-SCREEN", "⋯ → Screen and power", SCREEN_POWER + [("expect", "menu-back")])
+entry("AND-MENU-ABOUT-DIAGNOSTICS", "⋯ → About and diagnostics", ABOUT_DIAG + [("expect", "menu-remote")])
+entry("AND-MENU-BRIGHT", "⋯ → Screen and power → Bright view choices", SCREEN_POWER + [("tap", "menu-bright"), ("expect", "bright-4")])
+entry("AND-MENU-LANGUAGE", "⋯ → Language choices", [("tap", "menu"), ("tap", "menu-language"), ("expect", "language-cs")])
+entry("AND-MENU-POWER-AUTO", "⋯ → Screen and power → Auto power saver choices",
+      SCREEN_POWER + [("tap", "menu-power-auto"), ("expect", "power-auto-50")])
 # States of the camera screen.
 entry("AND-STATE-NIGHT", "Night mode (red) on, Focus tab", [("tap", "menu"), ("tap", "menu-night"), ("tap", "tab-Focus")])
 entry("AND-STATE-WARNINGS", "Exposure warnings on (histogram), Exposure tab",
       [("tap", "menu"), ("tap", "menu-warnings"), ("tap", "tab-Exposure")])
 entry("AND-STATE-LOUPE", "Loupe on (frame, label, overview)", [("tap", "loupe")])
 entry("AND-STATE-FULLSCREEN", "Full screen (shutter, loupe, leave)", [("tap", "fullscreen")])
-entry("AND-STATE-BRIGHT", "Bright view +2 (chip shown)", [("tap", "menu"), ("tap", "menu-bright"), ("tap", "bright-2")])
-entry("AND-STATE-POWER-SAVER", "Field power saver on (chip shown)", [("tap", "menu"), ("tap", "menu-power-saver")])
+entry("AND-STATE-BRIGHT", "Bright view +2 (chip shown)", SCREEN_POWER + [("tap", "menu-bright"), ("tap", "bright-2")])
+entry("AND-STATE-POWER-SAVER", "Field power saver on (chip shown)", SCREEN_POWER + [("tap", "menu-power-saver")])
 entry("AND-STATE-PHONE-WARNINGS", "Phone warnings shown: battery 8 % and heat",
-      [("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 8"),
-       ("shell", "cmd thermalservice override-status 2"), ("sleep", 1.5)],
-      cleanup=[("shell", "dumpsys battery reset"), ("shell", "cmd thermalservice reset")])
+      # The system's own "8% battery left" heads-up notice would cover the app's top bar: off while this runs.
+      [("shell", "settings put global heads_up_notifications_enabled 0"),
+       ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 8"),
+       ("shell", "cmd thermalservice override-status 2"), ("sleep", 1.5), ("shell", "cmd statusbar collapse")],
+      cleanup=[("shell", "dumpsys battery reset"), ("shell", "cmd thermalservice reset"),
+               ("shell", "settings put global heads_up_notifications_enabled 1")])
 entry("AND-STATE-SCOPE-FOCUS", "Scope focus assistant running (strip, bar, hint)", [("tap", "tab-Focus"), ("tap", "scope-focus"), ("sleep", 1.5)])
 entry("AND-STATE-RECORDING", "Video recording (REC, stop square)", [("tap", "tab-Shoot"), ("tap", "mode-3"), ("sleep", 1.0),
                                                                    ("tap", "shutter"), ("sleep", 2.0)],
@@ -107,9 +123,11 @@ entry("AND-STATE-RECORDING", "Video recording (REC, stop square)", [("tap", "tab
 entry("AND-STATE-TRIGGER-ARMED", "Motion trigger armed (ARMED badge)", [("tap", "tab-Shoot"), ("tap", "trigger"), ("tap", "trigger"),
                                                                       ("tap", "armed"), ("sleep", 1.5)])
 entry("AND-DIALOG-START-ANYWAY", "“Start anyway?” before a video on a red battery",
-      [("tap", "tab-Shoot"), ("tap", "mode-3"), ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 3"),
-       ("sleep", 1.5), ("tap", "shutter"), ("sleep", 1.0)],
-      cleanup=[("tap_if", "preflight-cancel"), ("shell", "dumpsys battery reset")])
+      [("shell", "settings put global heads_up_notifications_enabled 0"),
+       ("tap", "tab-Shoot"), ("tap", "mode-3"), ("shell", "dumpsys battery unplug"), ("shell", "dumpsys battery set level 3"),
+       ("sleep", 1.5), ("shell", "cmd statusbar collapse"), ("tap", "shutter"), ("sleep", 1.0)],
+      cleanup=[("tap_if", "preflight-cancel"), ("shell", "dumpsys battery reset"),
+               ("shell", "settings put global heads_up_notifications_enabled 1")])
 # Settings (Setups), its quick choice and dialogs.
 entry("AND-SETUPS-QUICK", "Settings button: quick choice list", [("tap", "setups-open")])
 entry("AND-SETUPS", "Settings screen (framings, configurations, fields)", [("setups",)])
@@ -117,14 +135,18 @@ entry("AND-SETUPS-BOTTOM", "Settings screen scrolled to the end (location, scope
 entry("AND-SETUPS-NEW-CONFIG", "Settings: Save as new configuration dialog", [("setups",), ("tap", "config-new")])
 entry("AND-SETUPS-FRAMING-EDITOR", "Settings: New framing editor", [("setups",), ("tap", "framing-new")])
 # Other screens from the menu.
-entry("AND-ABOUT", "About (version, revision, release notes)", [("tap", "menu"), ("tap", "menu-about")])
-entry("AND-MANUAL", "Manual (in-app, offline)", [("tap", "menu"), ("tap", "menu-manual"), ("sleep", 1.5)])
-entry("AND-LOG", "View the log", [("tap", "menu"), ("tap", "menu-log"), ("sleep", 1.0)])
-entry("AND-DIAGNOSTICS-NOTE", "Send diagnostics: the note first", [("tap", "menu"), ("tap", "menu-diagnostics")])
+entry("AND-ABOUT", "About (version, revision, release notes)", ABOUT_DIAG + [("tap", "menu-about"), ("expect", "about")])
+entry("AND-MANUAL", "Manual (in-app, offline)", ABOUT_DIAG + [("tap", "menu-manual"), ("sleep", 1.5)])
+entry("AND-LOG", "View the log", ABOUT_DIAG + [("tap", "menu-log"), ("sleep", 1.0)])
+entry("AND-DIAGNOSTICS-NOTE", "Send diagnostics: the note first", ABOUT_DIAG + [("tap", "menu-diagnostics")])
+entry("AND-FEEDBACK", "Send feedback: kind (Problem chosen) and note", ABOUT_DIAG + [("tap", "menu-feedback"),
+                                                                      ("tap", "feedback-kind-problem"), ("expect", "feedback-screen")])
+entry("AND-ABOUT-FEEDBACK", "Send feedback from About", ABOUT_DIAG + [("tap", "menu-about"), ("expect", "about"), ("scroll_end",),
+                                                                ("tap", "about-feedback"), ("expect", "feedback-screen")])
 entry("AND-PHOTO-NAMES", "Photo names and albums dialog", [("tap", "menu"), ("tap", "menu-names")])
-entry("AND-REMOTE-SHEET", "Remote from a computer sheet (off)", [("tap", "menu"), ("tap", "menu-remote")])
+entry("AND-REMOTE-SHEET", "Remote from a computer sheet (off)", ABOUT_DIAG + [("tap", "menu-remote")])
 entry("AND-REMOTE-SHEET-ON", "Remote from a computer sheet (on: code, QR, address)",
-      [("tap", "menu"), ("tap", "menu-remote"), ("tap", "remote-switch"), ("sleep", 2.0)],
+      ABOUT_DIAG + [("tap", "menu-remote"), ("tap", "remote-switch"), ("sleep", 2.0)],
       cleanup=[("tap_if", "remote-switch"), ("sleep", 0.5)])
 # Last photo (press and hold) and Review.
 entry("AND-LAST-PHOTO-MENU", "Last photo held: its menu", [("ensure_photos", 3), ("hold", "last-photo")])
@@ -155,7 +177,7 @@ entry("AND-REVIEW-COMPARE", "Review: two photos compared",
 ENTRIES = E
 
 # Checks that apply everywhere (listed in the inventory).
-CHECKS_ALL = "a b c d f" + " e(cs)"
+CHECKS_ALL = "a b c d f g" + " e(cs)"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -271,6 +293,23 @@ class Matrix(Device):
         xml = self.adb("exec-out", "cat /sdcard/justscope-layout.xml")
         return xml, parse_dump(xml)
 
+    # The camera settings (night theme, full screen, loupe, warnings, bright view, shoot mode, …) and the power saver
+    # persist across restarts, so an entry that turns one on changed every entry after it (run 2026-12-25: after
+    # AND-STATE-FULLSCREEN 220 screens could not be reached). They are saved once after the first clean start and put
+    # back, with the app stopped, before every entry: each entry starts from the same camera screen.
+    SETTINGS_FILES = ("shared_prefs/camera-settings.xml", "shared_prefs/field_power.xml")
+
+    def save_settings_baseline(self):
+        files = " ".join(self.SETTINGS_FILES)
+        self.shell(f"run-as {PKG} sh -c 'rm -rf lm-baseline; mkdir -p lm-baseline; "
+                   f"for f in {files}; do [ -f $f ] && cp $f lm-baseline/; done; true'")
+
+    def restore_settings_baseline(self):
+        self.shell(f"am force-stop {PKG}")
+        cmds = "; ".join(f"rm -f {f}; [ -f lm-baseline/{os.path.basename(f)} ] && cp lm-baseline/{os.path.basename(f)} {f}"
+                         for f in self.SETTINGS_FILES)
+        self.shell(f"run-as {PKG} sh -c '[ -d lm-baseline ] && {{ {cmds}; }}; true'")
+
     def screen(self):
         size = self.shell("wm size").strip().splitlines()[-1].split()[-1]
         w, h = map(int, size.split("x"))
@@ -298,10 +337,15 @@ def run_steps(d, steps):
     for st in steps:
         op = st[0]
         if op == "tap":
-            n = wait_find(d, st[1])
+            # A row scrolled out of its list (the ⋯ menu below the fold at 320 dp) is scrolled into view first.
+            n = wait_find(d, st[1]) or d.scroll_into_view(st[1])
             if not n:
                 raise RuntimeError(f"control '{st[1]}' not on screen")
             d.tap(st[1])
+        elif op == "expect":
+            # The screen the entry is about really opened (a tap that missed once captured the menu as "About").
+            if not wait_find(d, st[1]):
+                raise RuntimeError(f"expected '{st[1]}' after the steps; it is not on screen")
         elif op == "tap_if":
             if d.find(st[1]):
                 d.tap(st[1])
@@ -369,6 +413,18 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
         out.append({"check": check, "level": level, "detail": detail, "boxes": boxes})
 
     app = [n for n in nodes if n.pkg == PKG and area(n.bounds) > 0 and not n.hidden]
+    # Compose reports a clickable smaller than 48 dp with bounds widened to the 48 dp touch target (its accessibility
+    # bounds), so neighbouring chips seemed to overlap, to reach outside their row and their text to be cut short
+    # (run 2026-12-25: hundreds of such findings on screens that look right). The checks use what is drawn.
+    touch = {n.i: n.bounds for n in app}   # (d) judges the touch target, which is the reported bounds
+    try:
+        from PIL import Image
+        _img = Image.open(shot_path).convert("RGB")
+        for n in app:
+            if n.clickable:
+                n.bounds = drawn_bounds(_img, n.bounds, dp)
+    except Exception:
+        pass   # the text checks below report an unreadable screenshot
     # Background layers (the picture) take part in no overlap; opaque covers hide what was drawn before them.
     covers = [n for n in app if n.tag in allow["covering"]]
     for n in app:
@@ -395,7 +451,15 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
     def meaningful(n):
         return (n.clickable or n.text or n.desc) and n.w >= dp and n.h >= dp
 
-    cand = [n for n in vis if meaningful(n) and n.tag not in bg and not (n.w >= sw * 0.95 and n.h >= sh * 0.9)]
+    # Web content (the manual) is laid out by the browser engine: an inline link or bold run reports a box that
+    # spans the lines it wraps over, so overlap and outside-parent are not judged inside it (allowlist).
+    web = set(allow.get("background_classes", {}))
+
+    def in_web(n):
+        return any(a.cls in web for a in n.ancestors())
+
+    cand = [n for n in vis if meaningful(n) and n.tag not in bg and not in_web(n)
+            and not (n.w >= sw * 0.95 and n.h >= sh * 0.9)]
     pairs_ok = {tuple(sorted(p[:2])) for p in allow.get("overlap_pairs", [])}
     # (a) overlap
     for i, a in enumerate(cand):
@@ -408,6 +472,10 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
                 continue
             if tuple(sorted((a.tag, b.tag))) in pairs_ok and a.tag and b.tag:
                 continue
+            # A clickable whose touch target could not be trimmed (rows drawn tight on both sides of it) may overlap
+            # its neighbours by its widening: at most 12 dp, across the side that is at most 48 dp.
+            if touch_overlap(a, b, ov, touch, dp):
+                continue
             # Siblings drawn inside one clickable (a merged button's icon and text) are one control.
             if a.parent is b.parent and a.parent is not None and a.parent.clickable and not (a.clickable or b.clickable):
                 continue
@@ -419,14 +487,21 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             add("b", "FAIL", f"{n.label()} reaches outside the screen {b}", [b])
             continue
         p = next((x for x in n.ancestors() if area(x.bounds) > 0), None)
-        if p is not None and not p.scrollable:
+        # A button's own icon and label are judged with the button (its bounds are the drawn part, see drawn_bounds).
+        if p is not None and not p.scrollable and not p.clickable:
             pb = p.bounds
-            if b[0] < pb[0] - tol or b[1] < pb[1] - tol or b[2] > pb[2] + tol or b[3] > pb[3] + tol:
+            tb = touch.get(n.i, b)
+            wide = n.clickable   # the trim may have stopped early: allow the touch widening (see touch_overlap)
+            ty = 12 * dp if wide and tb[3] - tb[1] <= 49.5 * dp else tol
+            tx = 12 * dp if wide and tb[2] - tb[0] <= 49.5 * dp else tol
+            if b[0] < pb[0] - tx or b[1] < pb[1] - ty or b[2] > pb[2] + tx or b[3] > pb[3] + ty:
                 add("b", "FAIL", f"{n.label()} {b} reaches outside its parent {p.label()} {pb}", [b, pb])
     # (d) small controls
     for n in cand:
-        if n.clickable and n.enabled and (n.w < 44 * dp - 1 or n.h < 44 * dp - 1):
-            add("d", "WARN", f"{n.label()} is {n.w / dp:.0f} x {n.h / dp:.0f} dp (under 44 dp)", [n.bounds])
+        tb = touch.get(n.i, n.bounds)
+        tw, th_ = tb[2] - tb[0], tb[3] - tb[1]
+        if n.clickable and n.enabled and (tw < 44 * dp - 1 or th_ < 44 * dp - 1):
+            add("d", "WARN", f"{n.label()} is {tw / dp:.0f} x {th_ / dp:.0f} dp (under 44 dp)", [tb])
     # Text measurement: cut-short text (b) and contrast (f), from the screenshot.
     try:
         from PIL import Image, ImageFont
@@ -442,18 +517,29 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             continue
         if any(c.text for c in n.children):
             continue
-        m = measure_text(img, n.bounds, s, font_path, dp)
+        mb = n.bounds
+        if n.clickable and n.i in touch:
+            # Across, the laid-out width (a tab cell's flat sides are its room, not a widening); down, the drawn part.
+            tb = touch[n.i]
+            mb = (tb[0], n.bounds[1], tb[2], n.bounds[3])
+        if partly_hidden(n, mb, sh, dp):
+            continue
+        m = measure_text(img, mb, s, font_path, dp, framed=n.clickable)
         key = text_key(n)
         if m is None:
             continue
         texts[key] = {"label": n.label(), "ratio": m.get("ratio"), "bounds": n.bounds}
-        if m.get("contrast") is not None and n.enabled:
+        # An emoji alone (📌) is drawn in its own colours, not a text colour: no contrast to judge.
+        only_symbols = all(unicodedata.category(ch) in ("So", "Sk", "Zs", "Mn", "Cf") for ch in s.strip())
+        if m.get("contrast") is not None and n.enabled and not only_symbols:
             c = m["contrast"]
             if c < 3.0:
                 add("f", "WARN" if relaxed else "FAIL", f"{n.label()} contrast {c:.2f}:1 (text {m['fg']} on {m['bg']})", [n.bounds])
             elif c < 4.5:
                 add("f", "WARN", f"{n.label()} contrast {c:.2f}:1 (under 4.5:1)", [n.bounds])
         r = m.get("ratio")
+        if n.tag in allow.get("cut_short_ok", {}):
+            r = None   # checked by eye on every form factor; the pixel estimate cannot read it (allowlist reason)
         if r is not None and m.get("edge"):
             texts[key]["cut"] = r >= 1.12
             if r >= 1.12:
@@ -461,6 +547,92 @@ def analyse(d, ctx, nodes, shot_path, allow, scr):
             elif r >= 1.04:
                 add("b", "WARN", f"{n.label()} may be cut short: needs {r * 100:.0f} % of its {n.w / dp:.0f} dp", [n.bounds])
     return out, texts
+
+
+def partly_hidden(n, b, sh, dp):
+    """Text not fully on show, so its width and colour cannot be read from the screenshot: an item partly scrolled
+    out of its scrolling row or list (the next chip at the edge of a sideways row), or one reaching into the bottom
+    24 dp, where the system draws its gesture handle over the app."""
+    if b[3] > sh - 24 * dp:
+        return True
+    sc = next((a for a in n.ancestors() if a.scrollable), None)
+    if sc is not None:
+        sb = sc.bounds
+        if b[0] < sb[0] - 1 or b[2] > sb[2] + 1 or b[1] < sb[1] - 1 or b[3] > sb[3] + 1:
+            return True
+    return False
+
+
+def touch_overlap(a, b, ov, touch, dp):
+    """The overlap [ov] of [a] and [b] is no more than the touch widening of the two (each a clickable whose touch
+    target is at most 48 dp across that side widens by up to 12 dp; drawn_bounds may have trimmed only part of it
+    when the rows around it are drawn tight)."""
+    oh, ow = ov[3] - ov[1], ov[2] - ov[0]
+    allow_h = allow_w = 0.0
+    for n in (a, b):
+        tb = touch.get(n.i)
+        if not n.clickable or tb is None:
+            continue
+        if tb[3] - tb[1] <= 49.5 * dp:
+            allow_h += 12 * dp
+        if tb[2] - tb[0] <= 49.5 * dp:
+            allow_w += 12 * dp
+    return (allow_h > 0 and oh <= allow_h) or (allow_w > 0 and ow <= allow_w)
+
+
+def drawn_bounds(img, b, dp):
+    """The drawn part of a clickable whose reported bounds may be widened to the 48 dp touch target: along a side
+    that measures 48 dp, rows (columns) at the ends that are one flat colour, the same as the outermost one, are the
+    widening and are trimmed (at most 16 dp per end). Anything else is returned unchanged."""
+    x0, y0, x1, y1 = b
+    x0c, y0c, x1c, y1c = max(0, x0), max(0, y0), min(img.width, x1), min(img.height, y1)
+    if x1c - x0c < 4 or y1c - y0c < 4:
+        return b
+    # Up to 48 dp (the touch target; a parent may clip it a little below that).
+    limit, cap = 48 * dp + 1.5 * dp, int(16 * dp)
+    pix = img.load()
+
+    def flat(pixels, _ref):
+        # One colour across (the widening may lie over two backgrounds, e.g. the panel and the black below it).
+        ref = pixels[0]
+        return all(abs(p[0] - ref[0]) + abs(p[1] - ref[1]) + abs(p[2] - ref[2]) <= 24 for p in pixels)
+
+    def row(y):
+        step = max(1, (x1c - x0c) // 40)
+        return [pix[x, y] for x in range(x0c, x1c, step)]
+
+    def col(x):
+        step = max(1, (y1c - y0c) // 40)
+        return [pix[x, y] for y in range(y0c, y1c, step)]
+
+    if (y1 - y0) <= limit:
+        ref = pix[(x0c + x1c) // 2, y0c]
+        t = 0
+        while t < cap and y0c + t < y1c - 1 and flat(row(y0c + t), ref):
+            t += 1
+        ref = pix[(x0c + x1c) // 2, y1c - 1]
+        u = 0
+        while u < cap and y1c - 1 - u > y0c + t and flat(row(y1c - 1 - u), ref):
+            u += 1
+        # The widening is the same on both ends (the drawn part is centred in the touch target): one end may show a
+        # neighbour drawn in it, so the larger flat end gives both.
+        t = u = max(t, u)
+        if y0c + t < y1c - u - 2:
+            y0, y1 = y0c + t, y1c - u
+    if (x1 - x0) <= limit:
+        ym = min(max((y0 + y1) // 2, y0c), y1c - 1)
+        ref = pix[x0c, ym]
+        t = 0
+        while t < cap and x0c + t < x1c - 1 and flat(col(x0c + t), ref):
+            t += 1
+        ref = pix[x1c - 1, ym]
+        u = 0
+        while u < cap and x1c - 1 - u > x0c + t and flat(col(x1c - 1 - u), ref):
+            u += 1
+        t = u = max(t, u)
+        if x0c + t < x1c - u - 2:
+            x0, x1 = x0c + t, x1c - u
+    return (x0, y0, x1, y1)
 
 
 def text_key(n):
@@ -474,9 +646,13 @@ def text_key(n):
     return (x.tag if x is not None else "") + "/" + ".".join(reversed(path))
 
 
-def measure_text(img, bounds, s, font_path, dp):
+def measure_text(img, bounds, s, font_path, dp, framed=False):
     """Ink of the text in the screenshot: background colour, the text colour, contrast, and (with the device font)
-    how wide the whole text would be at the size seen on screen compared with the room it has."""
+    how wide the whole text would be at the size seen on screen compared with the room it has.
+    [framed]: the text is a button drawn with a border or a filled, rounded box. The frame is not text: ink within
+    3 dp of the box's edge is left out (it made a 13 sp label measure as tall as its button: "needs 388 %"), and the
+    text is compared with the width its ink takes (padding inside the box is not room for the text), so text cut or
+    ellipsised inside its button still shows as needing more than it has."""
     x0, y0, x1, y1 = bounds
     x0, y0 = max(0, x0), max(0, y0)
     x1, y1 = min(img.width, x1), min(img.height, y1)
@@ -498,7 +674,14 @@ def measure_text(img, bounds, s, font_path, dp):
         return ((p[0] - bg[0]) ** 2 + (p[1] - bg[1]) ** 2 + (p[2] - bg[2]) ** 2) ** 0.5
 
     w = x1 - x0
+    hh = y1 - y0
     alld = [(i % w, i // w, dist(p), p) for i, p in enumerate(px)]
+    if framed:
+        # 3 dp top and bottom (the border); 5 dp at the sides, where a neighbouring segment's fill can reach in.
+        m3, m5 = 3 * dp, 5 * dp
+        alld = [t for t in alld if m5 <= t[0] < w - m5 and m3 <= t[1] < hh - m3]
+        if not alld:
+            return None
     # Ink: clearly apart from the background, relative to the strongest pixel, so dim text is still found.
     top = max(t[2] for t in alld)
     ink = [t for t in alld if t[2] > max(14.0, 0.4 * top)]
@@ -531,6 +714,15 @@ def measure_text(img, bounds, s, font_path, dp):
     if rh <= 0 or rw <= 0:
         return res
     need = rw * ink_h / rh
+    import unicodedata
+    if any(unicodedata.category(ch) == "So" for ch in s):
+        return res    # a symbol or emoji the measuring font lacks (🕘, ✋): its width is not known
+    if framed and len(s.strip()) <= 4:
+        return res    # "5 s", "1×": a few pixels of padding or a divider decide the estimate; not measurable
+    if framed:
+        res["ratio"] = need / max(1, ink_r - ink_l + 1)
+        res["edge"] = True
+        return res
     res["ratio"] = need / w
     res["edge"] = ink_r >= w - 3 * dp or ink_l <= 3 * dp and ink_r >= w - 6 * dp
     return res
@@ -575,6 +767,51 @@ def tiny_scroll(d, nodes, scr, allow, ctx):
             out.append({"check": "c", "level": "FAIL",
                         "detail": f"{sc.label()} shows {H / dp:.0f} dp of {content / dp:.0f} dp ({H / content * 100:.0f} %) while "
                                   f"{free * 100:.0f} % of the screen is free", "boxes": [sc.bounds]})
+    return out
+
+
+def menu_fits(nodes, scr, allow):
+    """(g) fits: a menu must show every row without scrolling (the ⋯ menu ran below the fold at 320 dp, 2026-12-26;
+    the iPhone matrix's "fits" check). A menu is a list whose every item is a clickable row as wide as the list
+    (Compose's DropdownMenu: a ScrollView of full-width rows). FAIL when a row is scrolled out of view (uiautomator lists
+    it with empty bounds), a row is cut by the menu's edge or runs past the screen's bottom, or the list can scroll.
+    Exemptions: layout_matrix_allowlist.json "menu_scroll_ok", by the tag of the list or of any of its rows, each
+    with its reason."""
+    sw, sh, dens = scr
+    dp = dens / 160.0
+    tol = 2 * dp
+    ok = allow.get("menu_scroll_ok", {})
+    out = []
+    for m in nodes:
+        if m.pkg != PKG or area(m.bounds) == 0 or m.hidden or not (m.scrollable or m.cls.endswith("ScrollView")):
+            continue
+        rows = m.children
+        if len(rows) < 2 or not all(r.clickable for r in rows):
+            continue
+        shown = [r for r in rows if area(r.bounds) > 0 and not r.hidden]
+        if not shown or any(abs(r.bounds[0] - m.bounds[0]) > tol or abs(r.bounds[2] - m.bounds[2]) > tol for r in shown):
+            continue
+        if m.tag in ok or any(r.tag in ok for r in rows):
+            continue
+        problems, boxes = [], [m.bounds]
+        hidden = [r for r in rows if r not in shown]
+        if hidden:
+            problems.append(f"{len(hidden)} of {len(rows)} rows out of view ({', '.join(r.label() for r in hidden[:4])})")
+        heights = sorted(r.h for r in shown)
+        full = heights[len(heights) // 2]
+        cut = [r for r in shown if r.h < full - tol and (r.bounds[3] >= m.bounds[3] - tol or r.bounds[1] <= m.bounds[1] + tol)]
+        if cut:
+            problems.append(f"{', '.join(r.label() for r in cut)} cut by the menu's edge")
+            boxes += [r.bounds for r in cut]
+        below = [r for r in shown if r.bounds[3] > sh + tol]
+        if below:
+            problems.append(f"{', '.join(r.label() for r in below)} below the screen")
+        if m.scrollable and not hidden:
+            problems.append("the list scrolls")
+        if problems:
+            name = m.tag or (rows[0].tag and f"with {rows[0].label()}") or "menu"
+            out.append({"check": "g", "level": "FAIL", "boxes": boxes,
+                        "detail": f"menu {name} does not fit without scrolling: " + "; ".join(problems)})
     return out
 
 
@@ -672,7 +909,7 @@ img{{max-height:360px}} .st{{font-weight:700;padding:1px 6px;border-radius:4px}}
 <p>Commit {meta['commit']}{' (Android sources changed since)' if meta['tree_dirty'] else ''}, app {html.escape(meta.get('app_version') or '?')},
 {meta['finished']}. {'Complete matrix.' if meta['complete'] else 'Partial run (not valid for a tester build).'}
 {meta['counts']['FAIL']} FAIL, {meta['counts']['WARN']} WARN in {len(captures)} screens. Checks: (a) overlap, (b) clipped or cut short, (c) tiny scroll box,
-(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast.</p>
+(d) under 44 dp (warn), (e) Czech cut short where English fits, (f) contrast, (g) a menu that needs scrolling.</p>
 <table>{''.join(rows)}</table></body></html>"""
     with open(os.path.join(out, "index.html"), "w") as f:
         f.write(doc)
@@ -708,14 +945,18 @@ def self_test():
     dr.text((35, 130), cut + "…", font=f42, fill=(255, 255, 255))                   # cut short, ink to the edge
     dr.text((40, 220), "Dim", font=f42, fill=(52, 52, 56))                          # low contrast
     dr.text((420, 330), "Outside the parent", font=f42, fill=(255, 255, 255))
+    # The two overlapping buttons are drawn (outlined boxes, 50 dp tall: no touch widening): the checks judge what
+    # is drawn (drawn_bounds), and a widened target's overlap of up to 12 dp per side is allowed (touch_overlap).
+    dr.rectangle((400, 30, 699, 179), outline=(150, 150, 155), width=3)
+    dr.rectangle((600, 150, 899, 299), outline=(150, 150, 155), width=3)
     path = os.path.join(tmp, "screen.png")
     img.save(path)
     nodes_xml = [
         ("focus-label", "Focus", "false", (30, 30, 330, 100)),
         ("long-label", long, "false", (30, 120, 330, 190)),
         ("dim-label", "Dim", "false", (30, 210, 330, 280)),
-        ("btn-1", "One", "true", (400, 30, 700, 160)),
-        ("btn-2", "Two", "true", (600, 100, 900, 230)),
+        ("btn-1", "One", "true", (400, 30, 700, 180)),
+        ("btn-2", "Two", "true", (600, 150, 900, 300)),
         ("small", "", "true", (900, 500, 960, 560)),
     ]
     xml = ['<?xml version="1.0"?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" '
@@ -790,6 +1031,34 @@ def self_test():
     expect(found and "shows 33 dp of 167 dp" in found[0]["detail"], "(c) a small scrolling area showing a fifth of its content "
            f"is reported ({found[0]['detail'] if found else 'nothing'})")
     expect(sc.offset == 0, "(c) the area is scrolled back to where it was")
+
+    # (g): menus as uiautomator lists them (a ScrollView of full-width clickable rows, 202 px each at density 672).
+    def menu_dump(rows, scrollable=False, box=(389, 328, 1302, 2012), extra=""):
+        parts = [f'<node text="" resource-id="" class="android.widget.ScrollView" package="{PKG}" clickable="false" '
+                 f'scrollable="{str(scrollable).lower()}" bounds="[{box[0]},{box[1]}][{box[2]},{box[3]}]">']
+        for tag, b in rows:
+            parts.append(f'<node text="" resource-id="{tag}" class="android.view.View" package="{PKG}" clickable="true" '
+                         f'scrollable="false" bounds="[{b[0]},{b[1]}][{b[2]},{b[3]}]"/>')
+        parts.append(extra + "</node>")
+        return parse_dump(f'<?xml version="1.0"?><hierarchy><node text="" resource-id="" class="android.view.ViewGroup" '
+                          f'package="{PKG}" clickable="false" scrollable="false" bounds="[389,328][1302,2012]">'
+                          f'{"".join(parts)}</node></hierarchy>')
+    scr672 = (1344, 2992, 672)
+    whole = [(f"menu-{i}", (389, 362 + i * 202, 1302, 564 + i * 202)) for i in range(8)]
+    expect(not menu_fits(menu_dump(whole), scr672, allow), "(g) a menu whose eight rows all show is not reported")
+    over = whole[:7] + [("menu-7", (389, 1776, 1302, 2012))] + [(f"menu-{i}", (0, 0, 0, 0)) for i in (8, 9, 10)]
+    got_g = menu_fits(menu_dump(over, scrollable=True), scr672, allow)
+    expect(got_g and "3 of 11 rows out of view" in got_g[0]["detail"] and got_g[0]["level"] == "FAIL",
+           f"(g) a menu with rows below the fold FAILs ({got_g[0]['detail'] if got_g else 'nothing'})")
+    cut = whole[:7] + [("menu-7", (389, 1776, 1302, 1900))]
+    got_g = menu_fits(menu_dump(cut, box=(389, 328, 1302, 1900)), scr672, allow)
+    expect(got_g and "cut by the menu's edge" in got_g[0]["detail"], "(g) a row cut by the menu's edge FAILs")
+    expect(not menu_fits(menu_dump(over, scrollable=True), scr672, dict(allow, menu_scroll_ok={"menu-0": "test"})),
+           "(g) an allowlisted menu is not reported")
+    # A scrolling screen (a dialog or About) is not a menu: a text that is not a row.
+    text = (f'<node text="Title" resource-id="" class="android.widget.TextView" package="{PKG}" clickable="false" '
+            f'scrollable="false" bounds="[400,340][900,400]"/>')
+    expect(not menu_fits(menu_dump(over, scrollable=True, extra=text), scr672, allow), "(g) a scrolling page that is not a menu is not judged")
     print("self-test " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -798,12 +1067,13 @@ def inventory_markdown():
     lines = ["| ID | Screen or state | adb steps (from a fresh camera screen) | Checks |", "|---|---|---|---|"]
     for e in ENTRIES:
         steps = " → ".join(
-            (f"tap `{s[1]}`" if s[0] == "tap" else f"hold `{s[1]}`" if s[0] in ("hold", "long") else
+            (f"tap `{s[1]}`" if s[0] == "tap" else f"`{s[1]}` shown" if s[0] == "expect" else
+             f"hold `{s[1]}`" if s[0] in ("hold", "long") else
              "allow photo access" if s[0] == "allow" else "Settings (quick choice → All settings)" if s[0] == "setups" else
              "scroll to the end" if s[0] == "scroll_end" else f"{s[1]} photos taken once" if s[0] == "ensure_photos" else
              f"`{s[1]}`" if s[0] == "shell" else f"wait {s[1]} s" if s[0] == "sleep" else s[0])
             for s in e["steps"] if s[0] != "sleep")
-        lines.append(f"| {e['id']} | {e['title']} | {steps} | a b c d e f |")
+        lines.append(f"| {e['id']} | {e['title']} | {steps} | a b c d e f g |")
     return "\n".join(lines)
 
 
@@ -899,9 +1169,13 @@ def main():
                     cap = {"form": form, "lang": lang, "entry": e["id"], "title": e["title"]}
                     d.captures.append(cap)
                     try:
+                        if not first:
+                            d.restore_settings_baseline()
                         ready = d.launch(clear=first and not a.no_clear, locale=LANGS[lang])
                         if first and not a.no_clear:
                             time.sleep(2.0)   # first launch after clearing: the night configurations are added
+                        if first:
+                            d.save_settings_baseline()
                         first = False
                         if not ready:
                             raise RuntimeError("camera did not start")
@@ -916,6 +1190,7 @@ def main():
                             f.write(xml)
                         fs, texts = analyse(d, ctx, nodes, shot, allow, scr)
                         fs += tiny_scroll(d, nodes, scr, allow, ctx)
+                        fs += menu_fits(nodes, scr, allow)
                         texts_by_lang[lang][e["id"]] = texts
                         if lang == "cs" and "en" in texts_by_lang:
                             en = texts_by_lang["en"].get(e["id"], {})

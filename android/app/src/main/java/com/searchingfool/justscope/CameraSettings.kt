@@ -36,6 +36,8 @@ data class CameraSettings(
     val peaking: Boolean = false,
     val exposureWarnings: Boolean = false,
     val nightMode: Boolean = false,
+    /** The theme in use when Night (nightMode) is off: a ready-made id or one of the user's own (Themes.kt). */
+    val themeId: String = ThemeCatalog.STANDARD,
     val loupe: Boolean = false,
     /** Centre of the loupe's area in the upright picture, 0..1. */
     val loupeX: Float = 0.5f,
@@ -141,6 +143,7 @@ data class CameraSettings(
         "peaking" to peaking,
         "exposureWarnings" to exposureWarnings,
         "nightMode" to nightMode,
+        "themeId" to themeId,
         "loupe" to loupe,
         "loupeX" to loupeX,
         "loupeY" to loupeY,
@@ -218,6 +221,7 @@ data class CameraSettings(
                 peaking = get("peaking", d.peaking) { it as Boolean },
                 exposureWarnings = get("exposureWarnings", d.exposureWarnings) { it as Boolean },
                 nightMode = get("nightMode", d.nightMode) { it as Boolean },
+                themeId = get("themeId", d.themeId) { (it as String).takeIf { id -> id.isNotBlank() && id != ThemeCatalog.NIGHT } },
                 loupe = get("loupe", d.loupe) { it as Boolean },
                 loupeX = get("loupeX", d.loupeX) { (it as Number).toFloat() }.coerceIn(0f, 1f),
                 loupeY = get("loupeY", d.loupeY) { (it as Number).toFloat() }.coerceIn(0f, 1f),

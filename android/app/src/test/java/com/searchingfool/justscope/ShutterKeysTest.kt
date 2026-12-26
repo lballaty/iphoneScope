@@ -46,6 +46,22 @@ class ShutterKeysTest {
         }
     }
 
+    /**
+     * Regression (android-integration 2026-12-25): Enter and D-pad centre took no photo on their first press after a
+     * tap, because Android consumes those keys to leave touch mode when no view is focused. The clicker keys that do
+     * that must be exactly the ones MainActivity's focus holder exists for; Camera, Play/pause and headset hook are
+     * not touch-mode keys (they always worked).
+     */
+    @Test fun clickerKeysThatAndroidUsesToLeaveTouchModeAreKnown() {
+        assertEquals(listOf("enter", "dpad_center", "space"), ShutterKeys.clickerKeysNeedingFocus())
+        listOf(KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_VOLUME_UP).forEach {
+            assertEquals(false, ShutterKeys.leavesTouchMode(it))
+        }
+        listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_TAB,
+            KeyEvent.KEYCODE_DPAD_LEFT).forEach { assertEquals(true, ShutterKeys.leavesTouchMode(it)) }
+    }
+
     @Test fun otherKeysIncludingVolumeAndBackAreNotHandledHere() {
         listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_A,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_NEXT).forEach {

@@ -1,0 +1,114 @@
+// File: android/app/src/test/java/com/searchingfool/justscope/MenuGroupsTest.kt
+// Description: Regression for the ⋯ menu running below the fold at 320 dp (sixteen rows, Android layout matrix
+//              2026-12-26): every page of MenuGroups stays within MAX_ROWS in every state, the first page is the
+//              iPhone's grouping, every row the menu had before is still reachable through the pages, no row is on two
+//              pages, the camera screen draws every row and logs the menu, and both new page names exist in English
+//              and Czech.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, android-menu-groups)
+// Created: 2026-12-26
+
+package com.searchingfool.justscope
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class MenuGroupsTest {
+    private val langs = AppLanguage.SUPPORTED
+    private val states = listOf(false, true).flatMap { saver -> listOf(false, true).map { lang -> saver to lang } }
+
+    // The rows the single long menu had up to f378093, by test tag (the choice rows included).
+    private val former = listOf("menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-power-saver", "menu-power-auto",
+        "menu-bright", "menu-log", "menu-names", "menu-diagnostics", "menu-feedback", "menu-remote", "menu-manual",
+        "menu-language", "menu-about", "menu-screen-off") +
+        FieldPowerRules.THRESHOLDS.map { "power-auto-$it" } + (0..CameraSettings.BRIGHT_MAX).map { "bright-$it" } +
+        listOf("language-phone", "language-en", "language-cs")
+
+    @Test fun budgetIsTheNarrowPhone() {
+        // (693 - 100 - 48 - 16) / 48 = 11 rows of room, one kept spare for a two-line Czech label.
+        assertEquals(10, MenuGroups.MAX_ROWS)
+    }
+
+    @Test fun everyPageFitsInEveryState() {
+        for ((saver, lang) in states) for (page in MenuPage.entries) {
+            val n = MenuGroups.shownRows(page, saver, lang, langs)
+            assertTrue("$page shows $n rows (saver=$saver language=$lang), more than ${MenuGroups.MAX_ROWS}", n <= MenuGroups.MAX_ROWS)
+            assertTrue("$page is empty", MenuGroups.rows(page, saver, lang, langs).isNotEmpty())
+        }
+    }
+
+    @Test fun firstPageIsTheIphoneGrouping() {
+        assertEquals(listOf("menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
+            "menu-language", "menu-about-diagnostics"), MenuGroups.rows(MenuPage.MAIN, false, true, langs))
+        // Without the per-app language (Android 12 and older) the Language row is not there.
+        assertEquals(7, MenuGroups.rows(MenuPage.MAIN, false, false, langs).size)
+        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-bright"),
+            MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
+        assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),
+            MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))
+    }
+
+    @Test fun brightViewHiddenWhileTheSaverIsOn() {
+        assertTrue("menu-bright" !in MenuGroups.rows(MenuPage.SCREEN_POWER, true, true, langs))
+        assertNull(MenuGroups.path("bright-2", saverOn = true))
+    }
+
+    @Test fun everyFormerRowIsStillReachable() {
+        for (tag in former) {
+            val p = MenuGroups.path(tag)
+            assertTrue("$tag is on no page", p != null)
+            assertEquals("menu", p!!.first())
+            assertEquals(tag, p.last())
+            // Each step but the last opens a page whose rows hold the next step.
+            for (i in 1 until p.size - 1) assertTrue("${p[i]} opens no page", MenuGroups.pageOpenedBy(p[i]) != null)
+        }
+        assertEquals(listOf("menu", "menu-about-diagnostics", "menu-feedback"), MenuGroups.path("menu-feedback"))
+        assertEquals(listOf("menu", "menu-screen-power", "menu-power-auto", "power-auto-20"), MenuGroups.path("power-auto-20"))
+    }
+
+    @Test fun noRowOnTwoPages() {
+        val all = MenuPage.entries.flatMap { MenuGroups.rows(it, false, true, langs) }
+        assertEquals(all.groupBy { it }.filter { it.value.size > 1 }.keys.toString(), all.size, all.toSet().size)
+        // Every page but the first is opened by exactly one row, on its parent page.
+        for (page in MenuPage.entries.filter { it != MenuPage.MAIN }) {
+            assertTrue("$page not opened from ${page.parent}", page.tag in MenuGroups.rows(page.parent!!, false, true, langs))
+        }
+    }
+
+    @Test fun cameraScreenDrawsEveryRowAndLogsTheMenu() {
+        val screen = File("src/main/java/com/searchingfool/justscope/CameraScreen.kt").readText()
+        for (tag in listOf("menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-names", "menu-screen-off",
+            "menu-power-saver", "menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")) {
+            assertTrue("CameraScreen.kt does not draw $tag", "\"$tag\"" in screen)
+        }
+        for (prefix in listOf("power-auto-", "bright-", "language-")) assertTrue(prefix, "tag.startsWith(\"$prefix\")" in screen)
+        for (event in listOf("menu.shown", "menu.submenu", "menu.closed", "menu.page_fits", "menu.row_unknown")) {
+            assertTrue("log $event", "\"$event\"" in screen)
+        }
+        assertTrue("the menu reads its own scroll range", "scrollState = menuScroll" in screen)
+    }
+
+    @Test fun emulatorToolsKnowThePages() {
+        // android/tools/emulator_ui_test.py reaches rows through the pages by its MENU_ROW_PAGE table (the layout
+        // matrix uses the same helper): it must name the same page for every row of the two group pages.
+        val tool = File("../tools/emulator_ui_test.py").readText()
+        for (page in listOf(MenuPage.SCREEN_POWER, MenuPage.ABOUT_DIAGNOSTICS)) for (row in MenuGroups.rows(page, false, true, langs)) {
+            assertTrue("emulator_ui_test.py MENU_ROW_PAGE lacks \"$row\": \"${page.tag}\"", "\"$row\": \"${page.tag}\"" in tool)
+        }
+        for (page in listOf(MenuPage.POWER_AUTO, MenuPage.BRIGHT, MenuPage.LANGUAGE)) {
+            val prefix = MenuGroups.rows(page, false, true, langs).first().substringBeforeLast("-") + "-"
+            assertTrue("emulator_ui_test.py MENU_PREFIX_PAGE lacks \"$prefix\": \"${page.tag}\"", "\"$prefix\": \"${page.tag}\"" in tool)
+        }
+    }
+
+    @Test fun pageNamesInBothLanguages() {
+        val en = File("src/main/res/values/strings.xml").readText()
+        val cs = File("src/main/res/values-cs/strings.xml").readText()
+        assertTrue("<string name=\"menu_screen_power\">Screen and power</string>" in en)
+        assertTrue("<string name=\"menu_about_diagnostics\">About and diagnostics</string>" in en)
+        assertTrue("<string name=\"menu_screen_power\">Displej a napájení</string>" in cs)
+        assertTrue("<string name=\"menu_about_diagnostics\">O aplikaci a diagnostika</string>" in cs)
+    }
+}

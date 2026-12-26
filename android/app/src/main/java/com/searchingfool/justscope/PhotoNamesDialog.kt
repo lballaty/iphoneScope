@@ -3,12 +3,15 @@
 //              - PhotoNamesDialog (⋯ → Names and albums…): the session name and "Put photos in albums", with how the
 //                next photo will be named and which album it goes to (the iPhone's "Names and albums" section of its
 //                Save photos on sheet, fae9e10). The session is applied when the dialog closes.
-//              - PowerSaverMenuItems (⋯ menu): "Field power saver" on/off and "Auto power saver at" ▸ Off, 10–50 %
-//                (the iPhone's toggle and FieldPowerThresholdPicker, 3d966a3).
+//              - PowerSaverMenuRow, powerAutoValue, PowerAutoChoiceRow (⋯ → Screen and power): "Field power saver"
+//                on/off and "Auto power saver at" › Off, 10–50 % (the iPhone's toggle and FieldPowerThresholdPicker,
+//                3d966a3; a page of its own since android-menu-groups, MenuGroups.kt).
 //              - PowerSaverChip: shown on the picture while the saver is on, in place of the Bright chip (the iPhone
 //                shows a leaf); a tap switches the saver off.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               android-menu-groups): the power saver rows are drawn one by one on ⋯ → Screen and power
 
 package com.searchingfool.justscope
 
@@ -62,54 +65,59 @@ fun PhotoNamesDialog(onClose: () -> Unit) {
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1C1E))
+        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(th.panel)
             .semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()).padding(16.dp).testTag("names-dialog")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.names_title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                Text(stringResource(R.string.names_title), color = th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.done), color = ScopeYellow, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                Text(stringResource(R.string.done), color = th.action, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = close).padding(8.dp).testTag("names-done"))
             }
             OutlinedTextField(session, { session = it }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("names-session"),
                 placeholder = { Text(stringResource(R.string.names_session_hint)) }, singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    cursorColor = ScopeYellow, focusedBorderColor = ScopeYellow))
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.text, unfocusedTextColor = th.text,
+                    cursorColor = th.action, focusedBorderColor = th.action))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { albums = !albums }, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.names_use_albums), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.names_use_albums), color = th.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Switch(albums, { albums = it }, Modifier.testTag("names-albums"))
             }
             val example = PhotoNamePattern.name(Date(), session, null, 1)
-            Text(stringResource(R.string.names_footer, example, PhotoNamePattern.album(session, albums)), color = Color(0xFF8E8E93),
+            Text(stringResource(R.string.names_footer, example, PhotoNamePattern.album(session, albums)), color = th.dim,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp).testTag("names-example"))
         }
     }
 }
 
-/** ⋯ menu: Field power saver and Auto power saver at ▸ (the iPhone's two entries). [close] closes the menu. */
+/** ⋯ → Screen and power → Field power saver (the iPhone's toggle). [close] closes the menu. */
 @Composable
-fun PowerSaverMenuItems(c: CameraController, close: () -> Unit) {
+fun PowerSaverMenuRow(c: CameraController, close: () -> Unit) {
     val saver by c.powerSaver.state.collectAsStateWithLifecycle()
-    var autoOpen by remember { mutableStateOf(false) }
     DropdownMenuItem(text = { Text((if (saver.on) "✓  " else "     ") + stringResource(R.string.power_saver)) },
         modifier = Modifier.testTag("menu-power-saver"),
         onClick = { close(); c.powerSaver.setOn(!saver.on, "menu") })
-    val current = if (saver.threshold == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, saver.threshold)
-    DropdownMenuItem(text = { Text("     " + stringResource(R.string.power_auto) + "  $current  ▸") },
-        modifier = Modifier.testTag("menu-power-auto"), onClick = { autoOpen = !autoOpen })
-    if (autoOpen) {
-        FieldPowerRules.THRESHOLDS.forEach { p ->
-            DropdownMenuItem(text = { Text((if (saver.threshold == p) "        ✓  " else "              ") +
-                    if (p == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, p)) },
-                modifier = Modifier.testTag("power-auto-$p"),
-                onClick = { autoOpen = false; close(); c.powerSaver.setThreshold(p, "menu") })
-        }
-    }
+}
+
+/** "Off" or "20 %": the value shown beside "Auto power saver at ›" (the row that opens the threshold page). */
+@Composable
+fun powerAutoValue(c: CameraController): String {
+    val saver by c.powerSaver.state.collectAsStateWithLifecycle()
+    return if (saver.threshold == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, saver.threshold)
+}
+
+/** One threshold on the Auto power saver at page (FieldPowerRules.THRESHOLDS; 0 = Off). [close] closes the menu. */
+@Composable
+fun PowerAutoChoiceRow(c: CameraController, p: Int, close: () -> Unit) {
+    val saver by c.powerSaver.state.collectAsStateWithLifecycle()
+    DropdownMenuItem(text = { Text((if (saver.threshold == p) "✓  " else "     ") +
+            if (p == 0) stringResource(R.string.off) else stringResource(R.string.power_percent, p)) },
+        modifier = Modifier.testTag(MenuGroups.powerAutoTag(p)),
+        onClick = { close(); c.powerSaver.setThreshold(p, "menu") })
 }
 
 /** On the picture while the saver is on (where the Bright chip would be); a tap switches it off. */
 @Composable
 fun PowerSaverChip(c: CameraController) {
-    Text("● " + stringResource(R.string.power_chip), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = Modifier.padding(top = 4.dp).background(Color(0xFF30D158), RoundedCornerShape(10.dp))
+    Text("● " + stringResource(R.string.power_chip), color = th.onOn, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.padding(top = 4.dp).background(th.on, RoundedCornerShape(10.dp))
             .clickable { c.powerSaver.setOn(false, "chip") }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("power-saver-chip"))
 }

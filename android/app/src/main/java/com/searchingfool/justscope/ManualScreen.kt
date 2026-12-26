@@ -79,9 +79,10 @@ fun ManualScreen(anchor: String? = null, onClose: () -> Unit) {
     val appLanguage = LocalConfiguration.current.locales[0].language
     var language by remember { mutableStateOf(if (appLanguage == "cs") "cs" else "en") }
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().background(Color(0xFF111113)).systemBarsPadding().testTag("manual")) {
+    // The chrome (title, language, Done) follows the theme; the manual's pages keep their own dark style.
+    Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().testTag("manual")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.manual_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.manual_title), color = th.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             ManualButton(if (language == "cs") "English" else "Česky", "manual-language") {
                 language = if (language == "cs") "en" else "cs"
@@ -99,7 +100,7 @@ fun ManualScreen(anchor: String? = null, onClose: () -> Unit) {
                     settings.blockNetworkLoads = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
-                    setBackgroundColor(android.graphics.Color.parseColor("#111113"))
+                    setBackgroundColor(android.graphics.Color.parseColor("#111113")) // fixed colour: the manual pages' own dark background (manual-*.html), shown before the page loads
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val url = request.url
@@ -130,7 +131,7 @@ fun ManualScreen(anchor: String? = null, onClose: () -> Unit) {
 
 @Composable
 private fun ManualButton(label: String, tag: String, onClick: () -> Unit) {
-    Text(label, color = Color.White, fontSize = 13.sp,
-        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF8E8E93), RoundedCornerShape(8.dp))
+    Text(label, color = th.action, fontSize = 13.sp,
+        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, th.dim, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag))
 }

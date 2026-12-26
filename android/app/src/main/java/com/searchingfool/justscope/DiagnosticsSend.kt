@@ -141,24 +141,24 @@ fun DiagnosticsNoteDialog(from: String, onClose: () -> Unit) {
         onClose()
     }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1C1E))
+        Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(th.panel)
             .semantics { testTagsAsResourceId = true }.verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(16.dp).testTag("diagnostics-note-screen")) {
-            Text(stringResource(R.string.send_diagnostics), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.diag_note_label), color = Color(0xFF8E8E93), fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(stringResource(R.string.send_diagnostics), color = th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.diag_note_label), color = th.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp).padding(top = 4.dp).testTag("diagnostics-note"),
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    cursorColor = ScopeYellow, focusedBorderColor = ScopeYellow))
-            Text(stringResource(R.string.diag_note_footer, DiagnosticsNote.SUPPORT_ADDRESS), color = Color(0xFF8E8E93), fontSize = 12.sp,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.text, unfocusedTextColor = th.text,
+                    cursorColor = th.action, focusedBorderColor = th.action))
+            Text(stringResource(R.string.diag_note_footer, DiagnosticsNote.SUPPORT_ADDRESS), color = th.dim, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp))
             // Buttons below the box (the title above them would not fit beside them at 320 dp in Czech).
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                NoteButton(stringResource(R.string.cancel), "diagnostics-cancel", Color.White) {
+                NoteButton(stringResource(R.string.cancel), "diagnostics-cancel", th.text) {
                     DiagnosticsLog.info("diagnostics.note_screen", mapOf("action" to "cancelled"))
                     onClose()
                 }
                 Spacer(Modifier.weight(1f))
-                NoteButton(stringResource(R.string.diag_note_send), "diagnostics-send", ScopeYellow) {
+                NoteButton(stringResource(R.string.diag_note_send), "diagnostics-send", th.action) {
                     DiagnosticsLog.info("diagnostics.note_screen", mapOf("action" to "send", "noteCharacters" to DiagnosticsNote.clean(note).length))
                     onClose()
                     DiagnosticsSend.intent(context, note)?.let { i ->

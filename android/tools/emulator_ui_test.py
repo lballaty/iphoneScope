@@ -28,11 +28,24 @@
 #              throwaway test device. Exit code 0 only if every check passed.
 #              Also (morecard) the Colour and Shoot More… cards at 320 dp in Czech and at tablet size (more_card_size_checks:
 #              "more card 320dp cs: …", "more card tablet: …"); alone with --only more-card.
-#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test] [--only more-card]
+#              Also (android-themes) theme_checks: each ready-made theme at 320 dp Czech and tablet (screenshots 80-81),
+#              the editor refusing a low-contrast pair and naming it (82), hold ⋯ Night and back; remote_theme_checks:
+#              the page's state follows the phone's theme and the page can choose one; alone with --only themes.
+#              Also (android-menu-groups) menu_groups_checks: the ⋯ menu's pages at 320 dp in English and Czech (every
+#              row on screen, menu.page_fits PASS, back row, menu.submenu / menu.closed logs; screenshots 90-93); alone
+#              with --only menu-groups. tap() reaches a row on a ⋯ menu page through that page (MENU_ROW_PAGE).
+#              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
+#                                         [--only more-card|themes|clicker|panel|menu-groups]
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 # Created: 2026-12-24
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
 #               card checks at 320 dp Czech and tablet size, and --only more-card
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               send-feedback): a control with empty bounds (a menu row scrolled out of view) is not "on screen"; tap()
+#               scrolls its list until it shows (the ⋯ menu's About went below the fold at 320 dp; the tap hit 0,0)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               android-menu-groups): rows on the ⋯ menu's pages are reached through them (MENU_ROW_PAGE,
+#               open_menu_pages); menu_groups_checks
 
 import argparse
 import json
@@ -45,6 +58,36 @@ import xml.etree.ElementTree as ET
 
 PKG = "com.searchingfool.justscope"
 ADB = os.path.join(os.environ.get("ANDROID_HOME", os.path.expanduser("~/Library/Android/sdk")), "platform-tools", "adb")
+
+# The ⋯ menu's pages (app/src/main/java/com/searchingfool/justscope/MenuGroups.kt; MenuGroupsTest checks this table
+# against it): a row not on the first page → the row that opens its page. Device.tap() goes through these pages when
+# the menu is open and the row is on a page not shown yet, and says so in the output.
+MENU_ROW_PAGE = {
+    "menu-screen-off": "menu-screen-power",
+    "menu-power-saver": "menu-screen-power",
+    "menu-power-auto": "menu-screen-power",
+    "menu-bright": "menu-screen-power",
+    "menu-about": "menu-about-diagnostics",
+    "menu-manual": "menu-about-diagnostics",
+    "menu-diagnostics": "menu-about-diagnostics",
+    "menu-feedback": "menu-about-diagnostics",
+    "menu-log": "menu-about-diagnostics",
+    "menu-remote": "menu-about-diagnostics",
+}
+MENU_PREFIX_PAGE = {"power-auto-": "menu-power-auto", "bright-": "menu-bright", "language-": "menu-language"}
+
+
+def menu_openers(tag):
+    """The rows to tap, after ⋯, to show `tag`'s page: [] for a row on the first page or not in the ⋯ menu."""
+    chain = []
+    while True:
+        # Choice rows only (power-auto-20, bright-2, language-cs), not look-alikes such as the bright-chip.
+        page = MENU_ROW_PAGE.get(tag) or next((p for pre, p in MENU_PREFIX_PAGE.items() if tag.startswith(pre)
+                                               and (tag[len(pre):].isdigit() or pre == "language-")), None)
+        if not page:
+            return chain
+        chain.insert(0, page)
+        tag = page
 
 
 class Device:
@@ -83,14 +126,54 @@ class Device:
             out.append({"id": n.get("resource-id", ""), "text": n.get("text", ""), "bounds": tuple(map(int, b)) if len(b) == 4 else None})
         return out
 
+    @staticmethod
+    def visible(bounds):
+        """A node uiautomator lists with empty bounds ([0,0][0,0]: scrolled out of its list) is not on screen."""
+        return bool(bounds) and bounds[2] > bounds[0] and bounds[3] > bounds[1]
+
     def find(self, tag):
-        return next((n for n in self.nodes() if n["id"] == tag and n["bounds"]), None)
+        return next((n for n in self.nodes() if n["id"] == tag and self.visible(n["bounds"])), None)
 
     def has_text(self, text):
         return any(text in n["text"] for n in self.nodes())
 
+    def scroll_into_view(self, tag, tries=4):
+        """When `tag` is listed but scrolled out of view (e.g. a ⋯ menu row below the fold at 320 dp), swipe its list
+        up (inside the visible siblings with the same tag prefix, e.g. "menu-") until it shows. Returns the node or None."""
+        for i in range(tries):
+            nodes = self.nodes()
+            if not any(n["id"] == tag for n in nodes):
+                return None
+            n = next((n for n in nodes if n["id"] == tag and self.visible(n["bounds"])), None)
+            if n:
+                return n
+            prefix = tag.split("-")[0] + "-"
+            sib = [n["bounds"] for n in nodes if n["id"].startswith(prefix) and self.visible(n["bounds"])]
+            if not sib:
+                return None
+            x = (min(b[0] for b in sib) + max(b[2] for b in sib)) // 2
+            # Inside the list, clear of its edges: a list reaching the screen's bottom would start the swipe in the
+            # system gesture area, which closes the menu instead of scrolling it.
+            top, bottom = min(b[1] for b in sib), max(b[3] for b in sib)
+            y0, y1 = top + (bottom - top) * 3 // 4, top + (bottom - top) // 4
+            print(f"   '{tag}' is out of view; scrolling its list (try {i + 1})", flush=True)
+            self.shell(f"input swipe {x} {y0} {x} {y1} 900")
+            time.sleep(0.6)
+        return None
+
+    def open_menu_pages(self, tag):
+        """With the ⋯ menu open, taps the rows that open `tag`'s page (⋯ → Screen and power → Auto power saver at …),
+        skipping any page already shown. Returns the node once it shows, or None."""
+        for opener in menu_openers(tag):
+            if self.find(tag):
+                break
+            if self.find(opener):
+                print(f"   '{tag}' is on a ⋯ menu page: opening '{opener}'", flush=True)
+                self.tap(opener)
+        return self.find(tag)
+
     def tap(self, tag):
-        n = self.find(tag)
+        n = self.find(tag) or (menu_openers(tag) and self.open_menu_pages(tag)) or self.scroll_into_view(tag)
         if not n:
             raise RuntimeError(f"control '{tag}' not on screen")
         x0, y0, x1, y1 = n["bounds"]
@@ -429,13 +512,20 @@ def run(d):
     d.check("restart: night configurations not offered again", not [e for e in d.events() if e.get("event") == "setups.night_added"])
     opened = d.wait_event("camera.open", 5)
     d.check("restart: Steady and warnings kept", d.find("histogram") is not None and d.has_text("Steady"))
+    # The thumbnail shows the newest justScope photo again, so Review opens without taking a photo first.
+    rs = d.wait_event("last_photo.restored", 5)
+    d.check("restart: last-photo thumbnail restored", rs and rs["details"].get("found") is True and d.find("last-photo"),
+            json.dumps(rs.get("details")) if rs else "no last_photo.restored")
 
     parity_checks(d)
     screens_parity_checks(d)
     review_checks(d)
     review_select_filter_checks(d)
     review_czech_checks(d)
+    panel_fit_checks(d)
     more_card_size_checks(d)
+    menu_groups_checks(d)
+    theme_checks(d)
     video_xmp_checks(d)
     clicker_and_back_checks(d)
     remote_checks(d)
@@ -835,6 +925,38 @@ def review_select_filter_checks(d):
     d.tap("review-close"); time.sleep(0.6)
 
 
+def panel_fit_checks(d):
+    """The control panel grows to fit its tab (layout matrix 2026-12-25: at a fixed 136 dp the Focus tab's rows ran
+    under the tab row and its Tap row was cut off). At 320 dp wide in Czech, each tab's last row lies inside the
+    panel, the panel ends above the shutter row, and its first row starts below the tabs."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    last_rows = {"Focus": "tap-0", "Exposure": "exposure-0", "Colour": "wb-0", "Zoom": "fit-eyepiece", "Shoot": "trigger"}
+    first_rows = {"Focus": "focus-0", "Shoot": "mode-0"}
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        d.launch(locale="cs-CZ"); time.sleep(1.5)
+        for tab, tag in last_rows.items():
+            d.tap(f"tab-{tab}"); time.sleep(0.5)
+            nodes = d.nodes()
+            get = lambda t: next((n for n in nodes if n["id"] == t and n["bounds"]), None)
+            panel, last, shutter, tabn = get("control-panel"), get(tag), get("shutter"), get(f"tab-{tab}")
+            ok = panel and last and shutter and tabn
+            if ok:
+                py0, py1 = panel["bounds"][1], panel["bounds"][3]
+                cy = (last["bounds"][1] + last["bounds"][3]) // 2
+                ok = py0 <= cy <= py1 and py1 <= shutter["bounds"][1] and py0 >= tabn["bounds"][3] - 2
+                first = get(first_rows[tab]) if tab in first_rows else None
+                if ok and first:
+                    ok = (first["bounds"][1] + first["bounds"][3]) // 2 > tabn["bounds"][3]
+            d.check(f"panel 320dp cs: {tab} tab fits its panel", ok,
+                    f"panel {panel['bounds'] if panel else None} {tag} {last['bounds'] if last else None}")
+        d.screenshot("57-panel-focus-320-cs")
+    finally:
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
+
+
 def review_czech_checks(d):
     """Review's new labels in Czech at 320 dp wide (density raised so the screen is 320 dp across)."""
     size = d.shell("wm size").strip().split()[-1]
@@ -916,6 +1038,89 @@ def more_card_size_checks(d):
         d.shell("wm size reset")
         d.shell("wm density reset")
         d.launch(locale="en-US")
+
+
+THEMES = ["standard", "highContrast", "daylight", "night"]
+
+
+def theme_screens(d, name):
+    """Each ready-made theme chosen in ⋯ → Appearance, then the camera screen and the Appearance list screenshotted;
+    "theme.chosen" logged with that theme, and no layout self-check FAILED."""
+    for tid in THEMES:
+        d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.6)
+        d.check(f"themes {name}: Appearance opens", d.find("appearance-screen"))
+        s = d.last_seq(); d.tap(f"theme-{tid}")
+        e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == tid, s)
+        d.check(f"themes {name}: {tid} chosen and logged", e, json.dumps(e.get("details")) if e else "no theme.chosen")
+        d.check(f"themes {name}: {tid} marked in use", d.find(f"theme-{tid}-in-use"))
+        d.screenshot(f"80-appearance-{tid}-{name}")
+        d.tap("appearance-done"); time.sleep(0.6)
+        d.screenshot(f"81-camera-{tid}-{name}")
+        fails = [x for x in d.events() if x.get("event") == "layout.self_check" and x.get("seq", 0) > s
+                 and x.get("details", {}).get("result") == "FAILED"]
+        d.check(f"themes {name}: {tid} no layout self-check failed", not fails, json.dumps(fails[:1]))
+    d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.4); d.tap("theme-standard"); d.tap("appearance-done")
+
+
+def theme_checks(d):
+    """Themes (Design/Themes.md): every ready-made theme at 320 dp in Czech and at tablet size (800 x 1280 dp), the
+    editor refusing a low-contrast pair (Action = the panel's colour) and naming it, and the hold on ⋯ going to Night
+    and back. Screen size and density are put back afterwards, also when a step fails."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        d.launch(locale="cs-CZ"); time.sleep(1.5)
+        theme_screens(d, "320dp cs")
+        # The editor refuses an unreadable pair and names it.
+        d.tap("menu"); d.tap("menu-appearance"); time.sleep(0.5)
+        d.tap("theme-new"); time.sleep(0.6)
+        d.check("themes: editor opens", d.find("theme-editor"))
+        # The colour rows come after the preview and the readability list: below the fold at 320 dp.
+        d.check("themes: Action colour row reachable", scroll_to(d, "theme-role-action"))
+        d.tap("theme-role-action"); time.sleep(0.5)
+        set_field(d, "colour-hex", "1C1C1E")   # the Standard panel's own colour
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)   # keyboard away (with it up, Done is not reached)
+        if d.find("colour-done"):
+            d.tap("colour-done"); time.sleep(0.4)
+        s = d.last_seq(); d.tap("theme-save"); time.sleep(0.6)
+        e = d.wait_event("theme.refused", 5, after_seq=s)
+        pairs = (e or {}).get("details", {}).get("pairs", "")
+        d.check("themes: low-contrast Action refused and logged with the pair", e and "Action on panel" in pairs, pairs)
+        d.check("themes: the refusal is shown, naming the pair", d.find("theme-refusal") and d.has_text("Akce na panelu"))
+        d.screenshot("82-theme-refused-320dp-cs")
+        d.tap("theme-cancel"); time.sleep(0.4); d.tap("appearance-done")
+        # Hold ⋯: Night, and back to the theme before.
+        s = d.last_seq(); hold(d, "menu")
+        e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == "night", s)
+        d.check("themes: hold ⋯ switches to Night", e, json.dumps(e.get("details")) if e else "")
+        s = d.last_seq(); hold(d, "menu")
+        e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == "standard", s)
+        d.check("themes: hold ⋯ again goes back to the theme before", e, json.dumps(e.get("details")) if e else "")
+        d.shell("wm density reset")
+        d.shell("wm size 1600x2560"); d.shell("wm density 320")
+        d.launch(locale="en-US"); time.sleep(1.5)
+        theme_screens(d, "tablet")
+    finally:
+        d.shell("wm size reset")
+        d.shell("wm density reset")
+        d.launch(locale="en-US")
+
+
+def remote_theme_checks(d, post, get):
+    """The browser remote follows the phone's theme (state.theme) and chooses one (command "theme")."""
+    s = d.last_seq()
+    st, body = post("/api/cmd", {"cmd": "theme", "id": "daylight"})
+    e = d.wait_event("theme.chosen", 5, lambda x: x.get("theme") == "daylight" and str(x.get("source", "")).startswith("remote"), s)
+    d.check("remote theme: Daylight chosen from the page", st == 200 and e, f"{st} {body[:120]}")
+    stt, sbody = get("/api/state")
+    th = (json.loads(sbody) if stt == 200 else {}).get("theme", {})
+    d.check("remote theme: the state carries the phone's theme and its colours",
+            th.get("id") == "daylight" and th.get("roles", {}).get("background") == "#F2F2F7" and len(th.get("list", [])) >= 4,
+            json.dumps(th)[:200])
+    st, body = post("/api/cmd", {"cmd": "theme", "id": "<b>"})
+    d.check("remote theme: a bad theme id is refused", st == 409 and "BAD_VALUE" in body, f"{st} {body[:120]}")
+    post("/api/cmd", {"cmd": "theme", "id": "standard"})
 
 
 def video_xmp_checks(d):
@@ -1037,6 +1242,7 @@ def remote_checks(d):
     seen_frame_checks(d, op, base, post)
     remote_power_saver_checks(d, post, get)
     remote_hold_checks(d, post, get)
+    remote_theme_checks(d, post, get)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
@@ -1137,7 +1343,11 @@ def press_hold_checks(d):
 
     # Review: hold the photo → its setup details while held, gone on release.
     d.tap("last-photo"); time.sleep(2.0)
+    # This section starts from a cleared app (launch(clear=True) above), so Review asks for photo access again.
+    if tap_text(d, "Allow all", "Allow"):
+        time.sleep(1.5)
     root = d.find("review-root")
+    d.check("hold: Review opened from the thumbnail", root)
     if root:
         x0, y0, x1, y1 = root["bounds"]
         x, y = (x0 + x1) // 2, (y0 + y1) // 2
@@ -1334,9 +1544,25 @@ def clicker_and_back_checks(d):
     s = d.last_seq(); d.shell("input keyevent KEYCODE_ENTER"); time.sleep(1.5)
     took = d.wait_event("shutter", 1, lambda x: x.get("source", "").startswith("key:"), s)
     d.check("clicker key with Setups open takes no photo", not took and d.wait_event("shutter.key_ignored", 3, after_seq=s))
+    # Typing a name still works with the clicker's keys: Space and Enter go to the text field (MainActivity's focus
+    # holder for the clicker keys must not take focus from it). Not saved: Back hides the keyboard, Back closes it.
+    d.tap("config-new"); time.sleep(0.6); d.tap("name-field")
+    s = d.last_seq()
+    d.shell("input text Clk"); d.shell("input keyevent KEYCODE_SPACE"); d.shell("input text Two"); time.sleep(0.6)
+    took = d.wait_event("shutter", 1, lambda x: x.get("source", "").startswith("key:"), s)
+    d.check("Space types into a Settings name (no photo)", d.has_text("Clk Two") and not took)
+    d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
+    if d.find("name-field"):
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.6)
     # Back closes Setups (it has no Done-only exit any more), About and full screen; the camera stays.
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
     d.check("Back closes Setups", not d.find("setups") and d.find("shutter"))
+    # After a text field had focus, the first Enter after a tap takes a photo again.
+    d.tap("tab-Shoot"); time.sleep(0.3)
+    s = d.last_seq(); d.shell("input keyevent KEYCODE_ENTER")
+    d.check("clicker enter takes a photo after Settings closed",
+            d.wait_event("shutter", 5, lambda x: x.get("source") == "key:enter", s) and d.wait_event("photo.saved", 20, after_seq=s))
+    time.sleep(1.0)
     d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.8)
     d.check("Back closes About", not d.find("about") and d.find("shutter"))
@@ -1499,8 +1725,8 @@ def photos_power_checks(d):
     d.tap("menu"); s = d.last_seq(); d.tap("menu-power-saver"); time.sleep(0.6)
     d.check("power saver on: chip shown, logged", d.find("power-saver-chip") and d.wait_event("power_saver.change", 3, lambda x: x.get("on") is True, s))
     d.check("power saver on: screen stays on in direct use", not d.find("screen-off"))
-    d.tap("menu"); time.sleep(0.4)
-    d.check("power saver on: Bright view hidden in the menu", d.find("menu-power-saver") and not d.find("menu-bright"))
+    d.tap("menu"); d.tap("menu-screen-power"); time.sleep(0.4)
+    d.check("power saver on: Bright view hidden in ⋯ → Screen and power", d.find("menu-power-saver") and not d.find("menu-bright"))
     d.screenshot("55-power-saver-menu")
     d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.4)
     s = d.last_seq(); d.tap("power-saver-chip"); time.sleep(0.5)
@@ -1517,8 +1743,10 @@ def photos_power_checks(d):
     # Czech labels fit (320 dp is checked by the lead's narrow-screen run).
     d.launch(clear=False, locale="cs-CZ"); time.sleep(1.5)
     d.tap("menu"); time.sleep(0.4)
-    d.check("Czech: Úspora energie v terénu and Názvy a alba in the menu", d.has_text("Úspora energie v terénu") and d.has_text("Názvy a alba"))
+    d.check("Czech: Názvy a alba and Displej a napájení in the menu", d.has_text("Názvy a alba") and d.has_text("Displej a napájení"))
     d.screenshot("56-menu-czech")
+    d.tap("menu-screen-power"); time.sleep(0.4)
+    d.check("Czech: Úspora energie v terénu in ⋯ → Displej a napájení", d.has_text("Úspora energie v terénu"))
     d.shell("input keyevent KEYCODE_BACK")
     d.launch(clear=False, locale="en-US"); time.sleep(1.0)
 
@@ -1971,17 +2199,79 @@ def aim_checks(d, camera_bearing, camera_elevation):
     close_setups(d)
 
 
+def menu_groups_checks(d):
+    """The ⋯ menu in pages (MenuGroups.kt) on a 320 dp wide phone in English and Czech: every page shows all its rows
+    without scrolling (on screen, and the app's own menu.page_fits PASS), the back row returns, every former row is
+    reached through its page, and opening, paging and closing are logged. Screenshots 90-93. The density is put back
+    afterwards, also when a step fails."""
+    size = d.shell("wm size").strip().split()[-1]
+    width_px = int(size.split("x")[0])
+    pages = [  # (opener taps after ⋯, page logName, rows expected on it, screenshot)
+        ([], "main", ["menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
+                      "menu-language", "menu-about-diagnostics"], "90-menu"),
+        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-bright"],
+         "91-menu-screen-power"),
+        (["menu-screen-power", "menu-power-auto"], "power_auto",
+         ["menu-back"] + [f"power-auto-{p}" for p in (0, 10, 15, 20, 25, 30, 40, 50)], "92-menu-power-auto"),
+        (["menu-screen-power", "menu-bright"], "bright", ["menu-back"] + [f"bright-{n}" for n in range(5)], "92b-menu-bright"),
+        (["menu-language"], "language", ["menu-back", "language-phone", "language-en", "language-cs"], "92c-menu-language"),
+        (["menu-about-diagnostics"], "about_diagnostics", ["menu-back", "menu-about", "menu-manual", "menu-diagnostics",
+                                                           "menu-feedback", "menu-log", "menu-remote"], "93-menu-about-diagnostics"),
+    ]
+    try:
+        d.shell(f"wm density {width_px * 160 // 320}")
+        for lang, locale in (("en", "en-US"), ("cs", "cs-CZ")):
+            d.launch(locale=locale); time.sleep(1.5)
+            for openers, page, rows, shot in pages:
+                s = d.last_seq()
+                d.tap("menu"); time.sleep(0.4)
+                for o in openers:
+                    d.tap(o); time.sleep(0.4)
+                nodes = d.nodes()
+                h = max((n["bounds"][3] for n in nodes if n["bounds"]), default=0)
+                shown = {n["id"]: n["bounds"] for n in nodes if n["id"] in rows}
+                missing = [r for r in rows if not Device.visible(shown.get(r))]
+                d.check(f"menu 320dp {lang}: {page} shows every row", not missing, f"not on screen: {missing}")
+                below = [r for r, b in shown.items() if Device.visible(b) and b[3] > h - 2]
+                d.check(f"menu 320dp {lang}: {page} has no row at the bottom edge", not below, str(below))
+                fit = d.wait_event("menu.page_fits", 5, lambda x, p=page: x.get("page") == p, s)
+                d.check(f"menu 320dp {lang}: {page} app self-check fits PASS", fit and fit["details"].get("fits") == "PASS",
+                        json.dumps(fit["details"]) if fit else "not logged")
+                if openers:
+                    d.check(f"menu 320dp {lang}: {page} opening logged",
+                            d.wait_event("menu.submenu", 3, lambda x, p=page: x.get("action") == "open" and x.get("page") == p, s))
+                d.screenshot(f"{shot}-320-{lang}")
+                if openers:
+                    s2 = d.last_seq(); d.tap("menu-back"); time.sleep(0.4)
+                    d.check(f"menu 320dp {lang}: {page} back row returns",
+                            d.wait_event("menu.submenu", 3, lambda x, p=page: x.get("action") == "back" and x.get("page") == p, s2)
+                            and d.find(openers[-1]))
+                s3 = d.last_seq(); d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.5)
+                d.check(f"menu 320dp {lang}: {page} closing logged", d.wait_event("menu.closed", 3, after_seq=s3)
+                        and not d.find("menu-grid"))
+        # A row reached through its page acts and closes the menu with its name logged.
+        d.launch(locale="en-US"); time.sleep(1.0)
+        s = d.last_seq(); d.tap("menu"); d.tap("menu-about"); time.sleep(0.6)
+        d.check("menu: About reached through About and diagnostics", d.find("about")
+                and d.wait_event("menu.closed", 3, lambda x: x.get("how") == "chosen" and x.get("item") == "menu-about", s))
+        d.shell("input keyevent KEYCODE_BACK"); time.sleep(0.5)
+    finally:
+        d.shell("wm density reset")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
-    p.add_argument("--only", choices=["more-card"], help="run only these checks (on the app as installed)")
+    only = {"more-card": more_card_size_checks, "themes": theme_checks, "clicker": clicker_and_back_checks,
+            "panel": panel_fit_checks, "menu-groups": menu_groups_checks}
+    p.add_argument("--only", choices=list(only), help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)
     try:
-        if a.only == "more-card":
+        if a.only:
             d.check("camera starts", d.launch(clear=False))
-            more_card_size_checks(d)
+            only[a.only](d)
             errors = [e for e in d.events() if e.get("level") == "ERROR"]
             d.check("no errors in the app log", not errors, json.dumps(errors[:2]))
         else:

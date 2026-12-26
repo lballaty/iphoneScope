@@ -1,0 +1,94 @@
+// File: android/app/src/main/java/com/searchingfool/justscope/MenuGroups.kt
+// Description: What the camera screen's ⋯ menu shows on each of its pages (the iPhone's build 9 MenuGroups): eight rows
+//              on the first page, so the whole menu fits a 320 dp phone in Czech without scrolling (sixteen rows ran
+//              below the fold, Android layout matrix 2026-12-26). A row ending in › opens a page in the same menu;
+//              the page's first row "‹ <name>" goes back.
+//                ⋯   Grid · Exposure warnings · Night theme (red) · Appearance… · Screen and power › ·
+//                    Names and albums… · Language › (Android 13 and later) · About and diagnostics ›
+//                Screen and power   Screen off · Field power saver · Auto power saver at › · Bright view › (hidden
+//                                   while the power saver is on, as before)
+//                About and diagnostics   About justScope · Manual · Send diagnostics · Send feedback · View the log ·
+//                                        Remote from a computer
+//              Rows are named by their test tags; CameraScreen.kt draws each tag. Pure Kotlin, JVM-tested by
+//              MenuGroupsTest (every former row still reachable, every page within MAX_ROWS). The emulator tools
+//              (android/tools/emulator_ui_test.py MENU_PATH) reach a row through the same pages.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, android-menu-groups)
+// Created: 2026-12-26
+
+package com.searchingfool.justscope
+
+/** A page of the ⋯ menu. [tag] is the test tag of the row that opens it (MAIN: the ⋯ button); [logName] is logged. */
+enum class MenuPage(val tag: String, val parent: MenuPage?, val logName: String) {
+    MAIN("menu", null, "main"),
+    SCREEN_POWER("menu-screen-power", MAIN, "screen_power"),
+    POWER_AUTO("menu-power-auto", SCREEN_POWER, "power_auto"),
+    BRIGHT("menu-bright", SCREEN_POWER, "bright"),
+    LANGUAGE("menu-language", MAIN, "language"),
+    ABOUT_DIAGNOSTICS("menu-about-diagnostics", MAIN, "about_diagnostics"),
+}
+
+object MenuGroups {
+    /** The first row of every page but the first: "‹ <page name>", back to the page it came from. */
+    const val BACK_TAG = "menu-back"
+
+    // The room below ⋯ on the narrowest phone tested (320 x 693 dp, the iPhone's Display Zoom size; Android's
+    // phone320 form factor is taller): Material menu rows are 48 dp, the menu keeps 48 dp from the window's edge and
+    // has 8 dp padding above and below; ⋯ sits under the status bar in the 44 dp top bar (about 100 dp down).
+    const val ROW_DP = 48
+    const val PHONE_HEIGHT_DP = 693
+    const val MENU_TOP_DP = 100
+    const val EDGE_MARGIN_DP = 48
+    const val PADDING_DP = 16
+
+    /** Rows one page may show (the back row counted), keeping one row spare for a Czech label wrapping onto two lines. */
+    val MAX_ROWS: Int = (PHONE_HEIGHT_DP - MENU_TOP_DP - EDGE_MARGIN_DP - PADDING_DP) / ROW_DP - 1
+
+    /** Power-saver threshold rows (FieldPowerRules.THRESHOLDS: 0 = Off). */
+    fun powerAutoTag(percent: Int) = "power-auto-$percent"
+
+    /** Bright view rows (0 = Off … CameraSettings.BRIGHT_MAX). */
+    fun brightTag(stops: Int) = "bright-$stops"
+
+    /** Language rows: null = the phone's language. */
+    fun languageTag(code: String?) = "language-${code ?: "phone"}"
+
+    /**
+     * The rows of [page] in order, by test tag (the back row not included). [saverOn]: the field power saver is on
+     * (Bright view is hidden then). [canChooseLanguage]: Android 13 and later. [languages]: AppLanguage.SUPPORTED.
+     */
+    fun rows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>): List<String> = when (page) {
+        MenuPage.MAIN -> listOfNotNull(
+            "menu-grid", "menu-warnings", "menu-night", "menu-appearance",
+            MenuPage.SCREEN_POWER.tag,
+            "menu-names",
+            MenuPage.LANGUAGE.tag.takeIf { canChooseLanguage },
+            MenuPage.ABOUT_DIAGNOSTICS.tag,
+        )
+        MenuPage.SCREEN_POWER -> listOfNotNull("menu-screen-off", "menu-power-saver", MenuPage.POWER_AUTO.tag,
+            MenuPage.BRIGHT.tag.takeIf { !saverOn })
+        MenuPage.POWER_AUTO -> FieldPowerRules.THRESHOLDS.map(::powerAutoTag)
+        MenuPage.BRIGHT -> (0..CameraSettings.BRIGHT_MAX).map(::brightTag)
+        MenuPage.LANGUAGE -> listOf(languageTag(null)) + languages.map { languageTag(it) }
+        MenuPage.ABOUT_DIAGNOSTICS -> listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")
+    }
+
+    /** Rows drawn on [page], the back row included. */
+    fun shownRows(page: MenuPage, saverOn: Boolean, canChooseLanguage: Boolean, languages: List<String>): Int =
+        rows(page, saverOn, canChooseLanguage, languages).size + (if (page == MenuPage.MAIN) 0 else 1)
+
+    /** The page a row opens, or null for a row that acts. */
+    fun pageOpenedBy(tag: String): MenuPage? = MenuPage.entries.firstOrNull { it != MenuPage.MAIN && it.tag == tag }
+
+    /**
+     * The taps from the closed menu to [tag]: "menu", then each page's opening row, then [tag] itself; null when the
+     * row is on no page (with these conditions).
+     */
+    fun path(tag: String, saverOn: Boolean = false, canChooseLanguage: Boolean = true,
+             languages: List<String> = AppLanguage.SUPPORTED): List<String>? {
+        val page = MenuPage.entries.firstOrNull { tag in rows(it, saverOn, canChooseLanguage, languages) } ?: return null
+        val chain = generateSequence(page) { it.parent }.toList().reversed()
+        // Each page must be opened by a row its parent shows now (Bright view's page is closed while the saver is on).
+        if (chain.drop(1).any { it.tag !in rows(it.parent!!, saverOn, canChooseLanguage, languages) }) return null
+        return chain.map { it.tag } + tag
+    }
+}
