@@ -11,6 +11,8 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): the sheet and editor in the theme in use; the guard's six added pairs named
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               a refused Save scrolls the editor to its reason
 //
 
 import SwiftUI
@@ -206,6 +208,7 @@ struct ThemeEditor: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ThemedForm {
                 Section {
                     TextField("Name", text: $theme.name).accessibilityIdentifier("theme.name")
@@ -240,7 +243,14 @@ struct ThemeEditor: View {
                 }
                 if let problem {
                     Section { Text(problem).foregroundStyle(.themeError).accessibilityIdentifier("theme.refused") }
+                        .id("theme.refused")
                 }
+            }
+            // A refused Save says why at the end of a long form: scrolled to, or the person saw nothing happen (iPhone 12
+            // device run 2026-12-26: "theme.refused" logged, the text below the fold and not on screen).
+            .onChange(of: problem != nil) { _, refused in
+                if refused { withAnimation { proxy.scrollTo("theme.refused", anchor: .bottom) } }
+            }
             }
             .navigationTitle(isNew ? Text("New theme") : Text("Change theme"))
             .navigationBarTitleDisplayMode(.inline)
