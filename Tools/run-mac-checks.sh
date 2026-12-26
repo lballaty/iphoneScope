@@ -18,6 +18,7 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): ThemesCheck; HoldRulesCheck covers the part-2 holds
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): FixedColourCheck (no fixed colours on the screens outside its allowlist)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 9): ShownRawValue
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt): GermanParity, PortugueseParity
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -88,6 +89,17 @@ if wanted CzechParity; then
   if python3 -I Tools/Localization/check-czech.py "$ROOT" > "$OUT/CzechParity.log" 2>&1; then report CzechParity 1
   else report CzechParity 0 "$(tail -1 "$OUT/CzechParity.log") ($OUT/CzechParity.log)"; sed -n '1,15p' "$OUT/CzechParity.log"; fi
 fi
+# GermanParity, PortugueseParity: every text has a German / Portuguese (Portugal) draft with the English placeholders
+# and plural forms, and none is left in English (Tools/Localization/check-translation.py; allowlists
+# german-allowlist.txt, portuguese-allowlist.txt). Drafts awaiting the native-speaker review are a warning, not a
+# failure (plan of record: machine draft plus a native check per language).
+for pair in "GermanParity|de" "PortugueseParity|pt-PT"; do
+  name=${pair%%|*}; lang=${pair##*|}
+  wanted $name || continue
+  if python3 -I Tools/Localization/check-translation.py $lang "$ROOT" > "$OUT/$name.log" 2>&1; then
+    report $name 1; grep -m1 'WARNING' "$OUT/$name.log"
+  else report $name 0 "$(tail -1 "$OUT/$name.log") ($OUT/$name.log)"; sed -n '1,15p' "$OUT/$name.log"; fi
+done
 # ShownRawValue: a shown text must not put an enum's English rawValue inside a translated sentence (the Czech ⋯ menu
 # read "Ukládat fotky na: Camera phone", 2026-12-26); use the enum's shownName instead.
 if wanted ShownRawValue; then

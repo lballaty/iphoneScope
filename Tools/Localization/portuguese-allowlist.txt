@@ -1,0 +1,10 @@
+# File: Tools/Localization/portuguese-allowlist.txt
+# Description: Deliberate exceptions to the Portuguese (Portugal) parity check (Tools/Localization/check-translation.py
+#              pt-PT). One per line: rule<TAB>exact catalog key (\n for a line break)<TAB>reason. Rules: missing,
+#              same-as-english. A line for a text that no longer exists fails the check.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+# Created: 2026-12-26
+same-as-english	EV zero	Spoken/accessibility label: EV and "zero" are the same in Portuguese.
+same-as-english	lunar	Siri synonym for the Moon; "lunar" is the Portuguese adjective too.
+same-as-english	review.sector.ne	Compass abbreviation: NE (nordeste) is the same in Portuguese.
+same-as-english	review.sector.se	Compass abbreviation: SE (sudeste) is the same in Portuguese.

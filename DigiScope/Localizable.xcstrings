@@ -11,6 +11,18 @@
             "state" : "translated",
             "value" : "${action} opakování"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wiederholen ${action}"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} Repetir"
+          }
         }
       }
     },
@@ -20,6 +32,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "${action} opakování ${when}"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wiederholen ${when} ${action}"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} Repetir ${when}"
           }
         }
       }
@@ -31,6 +55,18 @@
             "state" : "translated",
             "value" : "${action} spoušť pohybem"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegungsauslöser ${action}"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} o disparo por movimento"
+          }
         }
       }
     },
@@ -41,6 +77,18 @@
             "state" : "translated",
             "value" : "${action} video"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video ${action}"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} vídeo"
+          }
         }
       }
     },
@@ -50,6 +98,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "${action} video ${when}"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video ${when} ${action}"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "${action} vídeo ${when}"
           }
         }
       }
@@ -1183,6 +1243,18 @@
             "state" : "translated",
             "value" : "Časovač 10 sekund"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selbstauslöser 10 Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Temporizador de 10 segundos"
+          }
         }
       }
     },
@@ -1196,6 +1268,18 @@
             "state" : "translated",
             "value" : "Časovač 2 sekundy"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selbstauslöser 2 Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Temporizador de 2 segundos"
+          }
         }
       }
     },
@@ -1208,6 +1292,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Časovač 5 sekund"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selbstauslöser 5 Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Temporizador de 5 segundos"
           }
         }
       }
@@ -1657,7 +1753,7 @@
       }
     },
     "Action" : {
-      "comment" : "Ready-made configuration name: for moving subjects (burst, fast shutter). Also the theme colour role: things you tap",
+      "comment" : "Ready-made configuration name: for moving subjects (burst, fast shutter)\nTheme colour role: things you tap",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -1798,6 +1894,18 @@
             "state" : "translated",
             "value" : "Po 10 sekundách"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 10 Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Após 10 segundos"
+          }
         }
       }
     },
@@ -1808,6 +1916,18 @@
             "state" : "translated",
             "value" : "Po 2 sekundách"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 2 Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Após 2 segundos"
+          }
         }
       }
     },
@@ -1817,6 +1937,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Po 5 sekundách"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 5 Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Após 5 segundos"
           }
         }
       }
@@ -1876,7 +2008,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Richten Sie das Spektiv auf eine entfernte Landmarke und halten Sie es ruhig. Geben Sie die Kompassrichtung der Landmarke aus einer Karte (ab geografisch Nord) und ihren Winkel über dem Horizont ein (0 für eine entfernte Landmarke auf Ihrer Höhe) und tippen Sie auf Kalibrieren."
+            "value" : "Richte das Spektiv auf eine entfernte Landmarke und halte es ruhig. Gib die Kompassrichtung der Landmarke aus einer Karte (ab geografisch Nord) und ihren Winkel über dem Horizont ein (0 für eine entfernte Landmarke auf deiner Höhe) und tippe auf Kalibrieren."
           }
         },
         "pt-PT" : {
@@ -1898,13 +2030,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Richten Sie das Spektiv waagerecht aus, halten Sie es ruhig und tippen Sie auf Kalibrieren. Nur die Neigung wird kalibriert: die Kompassrichtung bleibt die der Telefonkamera."
+            "value" : "Richte das Spektiv waagerecht aus, halte es ruhig und tippe auf Kalibrieren. Nur die Neigung wird kalibriert: die Kompassrichtung bleibt die der iPhone-Kamera."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Aponte o telescópio na horizontal, mantenha-o imóvel e toque em Calibrar. Só a inclinação é calibrada: a direção da bússola continua a ser a da câmara do telemóvel."
+            "value" : "Aponte o telescópio na horizontal, mantenha-o imóvel e toque em Calibrar. Só a inclinação é calibrada: a direção da bússola continua a ser a da câmara do iPhone."
           }
         }
       }
@@ -2390,6 +2522,18 @@
             "state" : "translated",
             "value" : "Aktivovat"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scharf schalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Armar"
+          }
         }
       }
     },
@@ -2400,6 +2544,18 @@
             "state" : "translated",
             "value" : "Aktivovat nebo deaktivovat"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scharf schalten oder entschärfen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Armar ou desarmar"
+          }
         }
       }
     },
@@ -2409,6 +2565,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktivovat nebo deaktivovat spoušť pohybem"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegungsauslöser scharf schalten oder entschärfen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Armar ou desarmar o disparo por movimento"
           }
         }
       }
@@ -2463,6 +2631,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktivuje spoušť pohybem (kamera fotí, když se něco pohne; citlivost Střední, pokud byla vypnutá), nebo ji deaktivuje."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schaltet den Bewegungsauslöser scharf (die Kamera löst aus, wenn sich etwas bewegt; Empfindlichkeit Mittel, falls er aus war) oder entschärft ihn."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arma o disparo por movimento (a câmara fotografa quando algo se mexe; sensibilidade Média, se estava desligado) ou desarma-o."
           }
         }
       }
@@ -2564,6 +2744,18 @@
             "state" : "translated",
             "value" : "Na nekonečno"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf unendlich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No infinito"
+          }
         }
       }
     },
@@ -2597,6 +2789,18 @@
             "state" : "translated",
             "value" : "Automatická expozice s EV 0, nebo automatická expozice s korekcí (jasnější nebo tmavší)."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtungsautomatik bei EV 0 oder Belichtungsautomatik mit Korrektur (heller oder dunkler)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição automática com EV 0, ou exposição automática com compensação (mais clara ou mais escura)."
+          }
         }
       }
     },
@@ -2606,6 +2810,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatická expozice s korekcí od −3 do +3 EV (po 0,1)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtungsautomatik mit einer Korrektur von −3 bis +3 EV (in Schritten von 0,1)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposição automática com compensação de −3 a +3 EV (passos de 0,1)."
           }
         }
       }
@@ -2799,13 +3015,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Schwarzer Rand unten: Telefon im Adapter verschieben"
+            "value" : "Schwarzer Rand unten: iPhone im Adapter verschieben"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Preto em baixo: deslize o telemóvel no adaptador"
+            "value" : "Preto em baixo: deslize o iPhone no adaptador"
           }
         }
       }
@@ -2821,13 +3037,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Schwarzer Rand oben: Telefon im Adapter verschieben"
+            "value" : "Schwarzer Rand oben: iPhone im Adapter verschieben"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Preto em cima: deslize o telemóvel no adaptador"
+            "value" : "Preto em cima: deslize o iPhone no adaptador"
           }
         }
       }
@@ -2843,13 +3059,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Schwarzer Rand links: Telefon etwas gegen den Uhrzeigersinn drehen"
+            "value" : "Schwarzer Rand links: iPhone etwas gegen den Uhrzeigersinn drehen"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Preto à esquerda: rode o telemóvel um pouco no sentido contrário ao dos ponteiros do relógio"
+            "value" : "Preto à esquerda: rode o iPhone um pouco no sentido contrário ao dos ponteiros do relógio"
           }
         }
       }
@@ -2865,13 +3081,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Schwarzer Rand rechts: Telefon etwas im Uhrzeigersinn drehen"
+            "value" : "Schwarzer Rand rechts: iPhone etwas im Uhrzeigersinn drehen"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Preto à direita: rode o telemóvel um pouco no sentido dos ponteiros do relógio"
+            "value" : "Preto à direita: rode o iPhone um pouco no sentido dos ponteiros do relógio"
           }
         }
       }
@@ -3073,7 +3289,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Contínuo"
+            "value" : "Rajada"
           }
         }
       }
@@ -3101,7 +3317,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Contínuo %1$lld de %2$lld"
+            "value" : "Rajada %1$lld de %2$lld"
           }
         }
       }
@@ -3129,7 +3345,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O contínuo tira %1$lld fotografias em resolução total e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "A rajada tira %1$lld fotografias em resolução total e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
           }
         }
       }
@@ -3151,7 +3367,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O contínuo tira %lld fotografias em resolução total e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "A rajada tira %lld fotografias em resolução total e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
           }
         }
       }
@@ -3179,7 +3395,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O contínuo tira %1$lld imagens ao vivo em resolução menor e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "A rajada tira %1$lld imagens ao vivo em resolução menor e guarda as %2$lld mais nítidas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
           }
         }
       }
@@ -3201,7 +3417,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O contínuo tira %lld imagens ao vivo em resolução menor e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
+            "value" : "A rajada tira %lld imagens ao vivo em resolução menor e guarda-as todas. A gravação decorre por trás do disparador. Sem RAW no contínuo."
           }
         }
       }
@@ -3278,6 +3494,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stav kamery"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kamerastatus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Estado da câmara"
           }
         }
       }
@@ -3609,7 +3837,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "A captura falhou: sem imagens do contínuo"
+            "value" : "A captura falhou: sem imagens da rajada"
           }
         }
       }
@@ -3809,7 +4037,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O círculo está alto: volte a centrar o telemóvel na ocular"
+            "value" : "O círculo está alto: volte a centrar o iPhone na ocular"
           }
         }
       }
@@ -3832,7 +4060,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O círculo está à esquerda: volte a centrar o telemóvel na ocular"
+            "value" : "O círculo está à esquerda: volte a centrar o iPhone na ocular"
           }
         }
       }
@@ -3855,7 +4083,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O círculo está baixo: volte a centrar o telemóvel na ocular"
+            "value" : "O círculo está baixo: volte a centrar o iPhone na ocular"
           }
         }
       }
@@ -3878,7 +4106,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O círculo está à direita: volte a centrar o telemóvel na ocular"
+            "value" : "O círculo está à direita: volte a centrar o iPhone na ocular"
           }
         }
       }
@@ -3978,6 +4206,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zavřít panel"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dialog schließen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fechar painel"
           }
         }
       }
@@ -4275,6 +4515,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konfigurace %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuração %@"
           }
         }
       }
@@ -4694,6 +4946,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ovládejte iPhone s kamerou na dalekohledu: živý obraz, ostření, expozice, spoušť."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Steuere eine iPhone-Kamera an deinem Spektiv: Livebild, Fokus, Belichtung, Auslöser."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Controle um iPhone com câmara no telescópio: imagem ao vivo, foco, exposição, disparador."
           }
         }
       }
@@ -5292,13 +5556,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Letztes Foto auf dem Kamera-Telefon löschen?"
+            "value" : "Letztes Foto auf dem Kamera-iPhone löschen?"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Apagar a última fotografia no telemóvel da câmara?"
+            "value" : "Apagar a última fotografia no iPhone da câmara?"
           }
         }
       }
@@ -5604,6 +5868,18 @@
             "state" : "translated",
             "value" : "Deaktivovat"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entschärfen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desarmar"
+          }
         }
       }
     },
@@ -5860,6 +6136,18 @@
             "state" : "translated",
             "value" : "EV minus 1"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV minus 1"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV menos 1"
+          }
         }
       }
     },
@@ -5869,6 +6157,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "EV minus 2"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV minus 2"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV menos 2"
           }
         }
       }
@@ -5880,6 +6180,18 @@
             "state" : "translated",
             "value" : "EV plus 1"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV plus 1"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV mais 1"
+          }
         }
       }
     },
@@ -5890,6 +6202,18 @@
             "state" : "translated",
             "value" : "EV plus 2"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV plus 2"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV mais 2"
+          }
         }
       }
     },
@@ -5899,6 +6223,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "EV nula"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV null"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "EV zero"
           }
         }
       }
@@ -6245,7 +6581,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Geben Sie eine Richtung von 0–360° und einen Winkel von −90 bis 90° ein."
+            "value" : "Gib eine Richtung von 0–360° und einen Winkel von −90 bis 90° ein."
           }
         },
         "pt-PT" : {
@@ -6267,7 +6603,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Geben Sie einen Winkel von −90 bis 90° ein."
+            "value" : "Gib einen Winkel von −90 bis 90° ein."
           }
         },
         "pt-PT" : {
@@ -6308,6 +6644,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chyba %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehler %lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erro %lld"
           }
         }
       }
@@ -7194,6 +7542,18 @@
             "state" : "translated",
             "value" : "Ostřit ${focus}"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus ${focus}"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Focar ${focus}"
+          }
         }
       }
     },
@@ -7203,6 +7563,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ostrost %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schärfe %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nitidez %@"
           }
         }
       }
@@ -7344,6 +7716,18 @@
             "state" : "translated",
             "value" : "Zaostřit blíž (o jeden krok)"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Näher fokussieren (ein Schritt)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Focar mais perto (um passo)"
+          }
         }
       }
     },
@@ -7354,6 +7738,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zaostřit dál (o jeden krok)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Weiter fokussieren (ein Schritt)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Focar mais longe (um passo)"
           }
         }
       }
@@ -7430,6 +7826,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ostření: Auto (ostření a expozice sledují scénu), automatické zaostření na střed se zamknutím, nebo zamknutí na nekonečno."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus automatisch (Fokus und Belichtung folgen dem Motiv), Autofokus auf die Mitte und sperren oder auf unendlich sperren."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foco automático (foco e exposição seguem a cena), focagem automática no centro e bloquear, ou bloquear no infinito."
           }
         }
       }
@@ -7772,6 +8180,18 @@
             "state" : "translated",
             "value" : "Od -3 (tmavší) do +3 (jasnější)"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Von -3 (dunkler) bis +3 (heller)"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De -3 (mais escuro) a +3 (mais claro)"
+          }
         }
       }
     },
@@ -7786,7 +8206,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nach der Richtung der Telefonkamera"
+            "value" : "Nach der Richtung der iPhone-Kamera"
           }
         },
         "pt-PT" : {
@@ -7830,7 +8250,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Richtung des Spektivs bei %lld Fotos, der Telefonkamera bei %lld"
+            "value" : "Richtung des Spektivs bei %lld Fotos, der iPhone-Kamera bei %lld"
           }
         },
         "en" : {
@@ -7877,6 +8297,18 @@
             "state" : "translated",
             "value" : "Obraz přes celou obrazovku"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bild im Vollbild"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Imagem em ecrã inteiro"
+          }
         }
       }
     },
@@ -7886,6 +8318,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zjistit stav kamery"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kamerastatus abrufen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Obter o estado da câmara"
           }
         }
       }
@@ -8152,7 +8596,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Contínuo rápido"
+            "value" : "Rajada rápida"
           }
         }
       }
@@ -8230,6 +8674,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jak chcete justScope na tomto Macu používat?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wie möchtest du justScope auf diesem Mac nutzen?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Como pretende usar o justScope neste Mac?"
           }
         }
       }
@@ -8469,6 +8925,18 @@
             "state" : "translated",
             "value" : "Jupiter"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jupiter"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Júpiter"
+          }
         }
       }
     },
@@ -8703,13 +9171,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Letztes Foto auf dem Kamera-Telefon"
+            "value" : "Letztes Foto auf dem Kamera-iPhone"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Última fotografia no telemóvel da câmara"
+            "value" : "Última fotografia no iPhone da câmara"
           }
         }
       }
@@ -8744,6 +9212,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ukončit obraz přes celou obrazovku"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vollbild beenden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sair do ecrã inteiro"
           }
         }
       }
@@ -8961,6 +9441,18 @@
             "state" : "translated",
             "value" : "Načíst konfiguraci"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration laden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Carregar configuração"
+          }
         }
       }
     },
@@ -8970,6 +9462,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Načíst konfiguraci ${configuration}"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfiguration ${configuration} laden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Carregar a configuração ${configuration}"
           }
         }
       }
@@ -8981,6 +9485,18 @@
             "state" : "translated",
             "value" : "Načte uloženou konfiguraci (nastavení kamery) podle názvu."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lädt eine gesicherte Konfiguration (Kameraeinstellungen) nach Namen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Carrega uma configuração guardada (definições da câmara) pelo nome."
+          }
         }
       }
     },
@@ -8991,6 +9507,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Přístup k místní síti je pro justScope vypnutý"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zugriff auf das lokale Netzwerk ist für justScope aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O acesso à rede local está desativado para o justScope"
           }
         }
       }
@@ -9342,6 +9870,18 @@
             "state" : "translated",
             "value" : "Projděte si fotky, označte ty nejlepší a upravte je."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sieh deine Fotos durch, markiere die besten und bearbeite sie."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Veja as suas fotografias, assinale as melhores e edite-as."
+          }
         }
       }
     },
@@ -9396,6 +9936,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hledá se iPhone v režimu kamery…\nOtevřete justScope na iPhonu s kamerou a mějte ho blízko tohoto Macu, se zapnutou Wi-Fi a Bluetooth."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suche ein iPhone im Kameramodus …\nÖffne justScope auf dem Kamera-iPhone und halte es nahe an diesem Mac, mit WLAN und Bluetooth an."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "À procura de um iPhone no modo Câmara…\nAbra o justScope no iPhone da câmara e mantenha-o perto deste Mac, com Wi-Fi e Bluetooth ligados."
           }
         }
       }
@@ -9452,6 +10004,18 @@
             "state" : "translated",
             "value" : "Vypnout lupu"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupe aus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupa desligada"
+          }
         }
       }
     },
@@ -9462,6 +10026,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapnout lupu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupe an"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lupa ligada"
           }
         }
       }
@@ -9589,6 +10165,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cíl Lucky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky-Ziel"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alvo Lucky"
           }
         }
       }
@@ -10104,6 +10692,18 @@
             "state" : "translated",
             "value" : "Mars"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mars"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marte"
+          }
         }
       }
     },
@@ -10165,6 +10765,18 @@
             "state" : "translated",
             "value" : "Minus 1"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minus 1"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menos 1"
+          }
         }
       }
     },
@@ -10175,6 +10787,18 @@
             "state" : "translated",
             "value" : "Minus 2"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minus 2"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menos 2"
+          }
         }
       }
     },
@@ -10184,6 +10808,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minus půl"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minus halb"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menos meio"
           }
         }
       }
@@ -10239,6 +10875,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "režim Měsíc"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mondmodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "modo Lua"
           }
         }
       }
@@ -10403,6 +11051,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spoušť pohybem"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewegungsauslöser"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disparo por movimento"
           }
         }
       }
@@ -11482,7 +12142,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nicht kalibriert: noch keine Lagemessung. Lassen Sie die Kamera an und versuchen Sie es erneut."
+            "value" : "Nicht kalibriert: noch keine Lagemessung. Lass die Kamera an und versuche es erneut."
           }
         },
         "pt-PT" : {
@@ -11504,7 +12164,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nicht kalibriert: das Spektiv hat sich bewegt. Halten Sie es ruhig auf die Landmarke und versuchen Sie es erneut."
+            "value" : "Nicht kalibriert: das Spektiv hat sich bewegt. Halte es ruhig auf die Landmarke und versuche es erneut."
           }
         },
         "pt-PT" : {
@@ -11526,7 +12186,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nicht kalibriert: schalten Sie zuerst „Ort und Richtung aufzeichnen“ ein (eine Landmarke braucht den Kompass)."
+            "value" : "Nicht kalibriert: schalte zuerst „Ort und Richtung aufzeichnen“ ein (eine Landmarke braucht den Kompass)."
           }
         },
         "pt-PT" : {
@@ -12152,6 +12812,18 @@
             "state" : "translated",
             "value" : "Na střed"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf die Mitte"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No centro"
+          }
         }
       }
     },
@@ -12206,6 +12878,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Otevřít Nastavení systému"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Systemeinstellungen öffnen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abrir Definições do Sistema"
           }
         }
       }
@@ -12620,7 +13304,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "As fotos e os vídeos recebem nomes como %@, com o modo de captação antes do número. O nome da sessão também fica na legenda de cada foto, por isso a pesquisa na app Fotos encontra-as. Álbuns: %@. O iOS pede uma vez acesso para as organizar em álbuns; o acesso limitado chega."
+            "value" : "As fotografias e os vídeos recebem nomes como %@, com o modo de captação antes do número. O nome da sessão também fica na legenda de cada fotografia, por isso a pesquisa na app Fotografias encontra-as. Álbuns: %@. O iOS pede uma vez acesso para as organizar em álbuns; o acesso limitado chega."
           }
         }
       }
@@ -12796,6 +13480,18 @@
             "state" : "translated",
             "value" : "Fotky z iPhonu s kamerou se ukládají sem, proto justScope potřebuje povolení přidávat je do knihovny Fotek tohoto Macu. Aby je mohl třídit do alb, macOS se zeptá i na přístup ke knihovně."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos vom Kamera-iPhone werden hier gesichert, daher braucht justScope die Erlaubnis, sie zur Fotomediathek dieses Mac hinzuzufügen. Um sie in Alben einzuordnen, fragt macOS außerdem nach Zugriff auf die Mediathek."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As fotografias do iPhone da câmara são guardadas aqui, por isso o justScope precisa de autorização para as adicionar à fototeca deste Mac. Para as organizar em álbuns, o macOS também pede acesso à fototeca."
+          }
         }
       }
     },
@@ -12833,13 +13529,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Fotos vom Kamera-Telefon werden hier gespeichert, daher braucht justScope die Erlaubnis, sie zu Ihrer Fotomediathek hinzuzufügen. Um sie in Alben einzuordnen, fragt iOS außerdem nach Zugriff auf die Mediathek; mit eingeschränktem Zugriff sieht justScope nur die Fotos, die es selbst gespeichert hat."
+            "value" : "Fotos vom Kamera-iPhone werden hier gesichert, daher braucht justScope die Erlaubnis, sie zu deiner Fotomediathek hinzuzufügen. Um sie in Alben einzuordnen, fragt iOS außerdem nach Zugriff auf die Mediathek; mit eingeschränktem Zugriff sieht justScope nur die Fotos, die es selbst gesichert hat."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "As fotos do telemóvel da câmara são guardadas aqui, por isso o justScope precisa de autorização para as adicionar à sua fototeca. Para as organizar em álbuns, o iOS também pede acesso à fototeca; com acesso limitado, o justScope só vê as fotos que guardou."
+            "value" : "As fotografias do iPhone da câmara são guardadas aqui, por isso o justScope precisa de autorização para as adicionar à sua fototeca. Para as organizar em álbuns, o iOS também pede acesso à fototeca; com acesso limitado, o justScope só vê as fotografias que guardou."
           }
         }
       }
@@ -13127,7 +13823,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Fotografias, pilhas e contínuos são sempre enviados (cerca de 1–6 MB cada). O que não for enviado fica no iPhone da câmara."
+            "value" : "Fotografias, pilhas e rajadas são sempre enviados (cerca de 1–6 MB cada). O que não for enviado fica no iPhone da câmara."
           }
         }
       }
@@ -13453,6 +14149,18 @@
             "state" : "translated",
             "value" : "Připojte Mac k napájecímu adaptéru."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schließe das Netzteil des Mac an."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ligue o transformador do Mac."
+          }
         }
       }
     },
@@ -13462,6 +14170,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus 1"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus 1"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais 1"
           }
         }
       }
@@ -13473,6 +14193,18 @@
             "state" : "translated",
             "value" : "Plus 2"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus 2"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais 2"
+          }
         }
       }
     },
@@ -13482,6 +14214,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus půl"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus halb"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mais meio"
           }
         }
       }
@@ -13657,7 +14401,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Colocar fotos em álbuns"
+            "value" : "Colocar fotografias em álbuns"
           }
         }
       }
@@ -13691,6 +14435,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Při hlášení problému uveďte verzi, sestavení a revizi. Položka „Odeslat diagnostiku“ v nabídce ⋯ je přiloží."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib Version, Build und Revision an, wenn du ein Problem meldest. „Diagnose senden“ im Menü ⋯ fügt sie hinzu."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indique a versão, a compilação e a revisão ao comunicar um problema. Enviar diagnóstico, no menu ⋯, inclui-as."
           }
         }
       }
@@ -13925,6 +14681,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zjistí stav baterie, teplotu, úložiště a připojení iPhonu s kamerou i aktuální nastavení. Nic nemění."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Liest Batterie, Temperatur, Speicher und Verbindung des Kamera-iPhone sowie die aktuellen Einstellungen. Ändert nichts."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lê a bateria, a temperatura, o armazenamento e a ligação do iPhone da câmara, e as definições atuais. Não altera nada."
           }
         }
       }
@@ -14366,6 +15134,18 @@
             "state" : "translated",
             "value" : "Poznámky k vydání"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Versionshinweise"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notas da versão"
+          }
         }
       }
     },
@@ -14375,6 +15155,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Poznámky k vydání nejsou k dispozici."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Versionshinweise sind nicht verfügbar."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "As notas da versão não estão disponíveis."
           }
         }
       }
@@ -14475,6 +15267,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ovladač: ovládat iPhone s kamerou"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fernbedienung: iPhone-Kamera steuern"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Comando: controlar um iPhone com câmara"
           }
         }
       }
@@ -14951,6 +15755,18 @@
             "state" : "translated",
             "value" : "Kontrola a úprava fotek"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos prüfen und bearbeiten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rever e editar fotografias"
+          }
         }
       }
     },
@@ -14961,6 +15777,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kontrola a úprava fotek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fotos prüfen und bearbeiten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rever e editar fotografias"
           }
         }
       }
@@ -14993,6 +15821,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revize"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Revision"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Revisão"
           }
         }
       }
@@ -15071,6 +15911,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saturn"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Saturn"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Saturno"
           }
         }
       }
@@ -15887,7 +16739,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ausrichtung des Spektivs kalibriert %1$@ (Landmarke bei %2$@°); Telefonkamera zum Spektiv %3$@°. Nach jedem Aufsetzen neu kalibrieren."
+            "value" : "Ausrichtung des Spektivs kalibriert %1$@ (Landmarke bei %2$@°); iPhone-Kamera zum Spektiv %3$@°. Nach jedem Aufsetzen neu kalibrieren."
           }
         },
         "en" : {
@@ -15899,7 +16751,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pontaria do telescópio calibrada %1$@ (ponto de referência a %2$@°); câmara do telemóvel em relação ao telescópio %3$@°. Calibre novamente após cada montagem."
+            "value" : "Pontaria do telescópio calibrada %1$@ (ponto de referência a %2$@°); câmara do iPhone em relação ao telescópio %3$@°. Calibre novamente após cada montagem."
           }
         }
       }
@@ -15915,7 +16767,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ausrichtung des Spektivs kalibriert %1$@ (waagerecht, nur Neigung); Telefonkamera zum Spektiv %2$@°. Nach jedem Aufsetzen neu kalibrieren."
+            "value" : "Ausrichtung des Spektivs kalibriert %1$@ (waagerecht, nur Neigung); iPhone-Kamera zum Spektiv %2$@°. Nach jedem Aufsetzen neu kalibrieren."
           }
         },
         "en" : {
@@ -15927,7 +16779,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pontaria do telescópio calibrada %1$@ (na horizontal, só inclinação); câmara do telemóvel em relação ao telescópio %2$@°. Calibre novamente após cada montagem."
+            "value" : "Pontaria do telescópio calibrada %1$@ (na horizontal, só inclinação); câmara do iPhone em relação ao telescópio %2$@°. Calibre novamente após cada montagem."
           }
         }
       }
@@ -15943,13 +16795,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ausrichtung des Spektivs nicht kalibriert: die Richtung der Telefonkamera wird aufgezeichnet. Kalibrieren Sie die Ausrichtung nach dem Aufsetzen des Telefons (besonders auf einem Schrägeinblick)."
+            "value" : "Ausrichtung des Spektivs nicht kalibriert: die Richtung der iPhone-Kamera wird aufgezeichnet. Kalibriere die Ausrichtung nach dem Aufsetzen des iPhone (besonders auf einem Schrägeinblick)."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pontaria do telescópio não calibrada: é registada a direção da câmara do telemóvel. Depois de montar o telemóvel (sobretudo numa ocular angular), calibre a pontaria."
+            "value" : "Pontaria do telescópio não calibrada: é registada a direção da câmara do iPhone. Depois de montar o iPhone (sobretudo numa ocular angular), calibre a pontaria."
           }
         }
       }
@@ -16229,6 +17081,18 @@
             "state" : "translated",
             "value" : "Vybrat sestavu"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufbau wählen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escolher montagem"
+          }
         }
       }
     },
@@ -16283,6 +17147,18 @@
             "state" : "translated",
             "value" : "Vybrat sestavu ${framing}"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufbau ${framing} wählen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escolher a montagem ${framing}"
+          }
         }
       }
     },
@@ -16292,6 +17168,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vybere uloženou sestavu podle názvu a načte její konfiguraci, pokud nějakou má."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wählt einen gesicherten Aufbau nach Namen und lädt seine Konfiguration, falls er eine hat."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escolhe uma montagem guardada pelo nome e carrega a sua configuração, se tiver uma."
           }
         }
       }
@@ -16480,6 +17368,18 @@
             "state" : "translated",
             "value" : "Nastavit expozici"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtung einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir exposição"
+          }
         }
       }
     },
@@ -16489,6 +17389,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastavit korekci expozice"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtungskorrektur einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir compensação de exposição"
           }
         }
       }
@@ -16500,6 +17412,18 @@
             "state" : "translated",
             "value" : "Nastavit ostření"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokus einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir foco"
+          }
         }
       }
     },
@@ -16509,6 +17433,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastavit cíl Lucky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky-Ziel einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir alvo Lucky"
           }
         }
       }
@@ -16520,6 +17456,18 @@
             "state" : "translated",
             "value" : "Nastavit režim focení"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufnahmemodus einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir modo de captação"
+          }
         }
       }
     },
@@ -16529,6 +17477,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastavit zoom"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir zoom"
           }
         }
       }
@@ -16540,6 +17500,18 @@
             "state" : "translated",
             "value" : "Nastavit korekci expozice na ${ev} EV"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtungskorrektur auf ${ev} EV einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir a compensação de exposição para ${ev} EV"
+          }
         }
       }
     },
@@ -16549,6 +17521,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastavit cíl Lucky na ${target}"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky-Ziel auf ${target} einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir o alvo Lucky para ${target}"
           }
         }
       }
@@ -16560,6 +17544,18 @@
             "state" : "translated",
             "value" : "Nastavit expozici na ${exposure}"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belichtung auf ${exposure} einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir a exposição para ${exposure}"
+          }
         }
       }
     },
@@ -16569,6 +17565,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastavit režim na ${mode}"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modus auf ${mode} einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir o modo para ${mode}"
           }
         }
       }
@@ -16602,6 +17610,18 @@
             "state" : "translated",
             "value" : "Nastavit zoom na ${zoom}×"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom auf ${zoom}× einstellen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Definir o zoom para ${zoom}×"
+          }
         }
       }
     },
@@ -16612,6 +17632,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Přepněte obraz tohoto Macu na Původní – ušetří to i baterii iPhonu s kamerou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stelle das Bild dieses Mac auf Original – das schont auch die Batterie des Kamera-iPhone."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mude a imagem deste Mac para Original – também poupa a bateria do iPhone da câmara."
           }
         }
       }
@@ -16718,6 +17750,18 @@
             "state" : "translated",
             "value" : "Nastaví digitální zoom od 1× po maximum kamery."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stellt den Digitalzoom ein, von 1× bis zum Maximum der Kamera."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Define o zoom digital, de 1× até ao máximo da câmara."
+          }
         }
       }
     },
@@ -16728,6 +17772,18 @@
             "state" : "translated",
             "value" : "Nastaví režim: Jeden, Série, Skládání, Video nebo Lucky (Měsíc a planety)."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stellt den Modus ein: Einzeln, Serie, Stapel, Video oder Lucky (Mond und Planeten)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Define o modo: Simples, Rajada, Pilha, Vídeo ou Lucky (Lua e planetas)."
+          }
         }
       }
     },
@@ -16737,6 +17793,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nastaví, co režim Lucky fotí: Měsíc, nebo planetu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Legt fest, was der Lucky-Modus aufnimmt: den Mond oder einen Planeten."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Define o que o modo Lucky fotografa: a Lua ou um planeta."
           }
         }
       }
@@ -17131,6 +18199,18 @@
             "state" : "translated",
             "value" : "Režim focení"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufnahmemodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modo de captação"
+          }
         }
       }
     },
@@ -17300,6 +18380,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Načasování spouště"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auslösezeitpunkt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Momento do disparo"
           }
         }
       }
@@ -17789,6 +18881,18 @@
             "state" : "translated",
             "value" : "Spustit"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Starten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Iniciar"
+          }
         }
       }
     },
@@ -17821,6 +18925,18 @@
             "state" : "translated",
             "value" : "Spustit nebo zastavit"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Starten oder stoppen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Iniciar ou parar"
+          }
         }
       }
     },
@@ -17831,6 +18947,18 @@
             "state" : "translated",
             "value" : "Spustit nebo zastavit opakování"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wiederholen starten oder stoppen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Iniciar ou parar Repetir"
+          }
         }
       }
     },
@@ -17840,6 +18968,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spustit nebo zastavit video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video starten oder stoppen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Iniciar ou parar vídeo"
           }
         }
       }
@@ -17873,6 +19013,18 @@
             "state" : "translated",
             "value" : "Spustí Opakování (intervalové focení podle nastavení Opakování), nebo běh zastaví. Už pořízené fotky zůstanou."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Startet Wiederholen (Intervallaufnahmen mit den Wiederholen-Einstellungen) oder stoppt den Lauf. Bereits aufgenommene Fotos bleiben erhalten."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inicia Repetir (fotografias a intervalos com as definições de Repetir) ou para a sequência. As fotografias já tiradas são mantidas."
+          }
         }
       }
     },
@@ -17882,6 +19034,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spustí video (v případě potřeby přepne do režimu Video), nebo zastaví probíhající nahrávání. Nejdřív se zeptá, pokud je iPhone s kamerou příliš horký, má velmi slabou baterii nebo téměř plné úložiště."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Startet ein Video (wechselt bei Bedarf in den Videomodus) oder stoppt die laufende Aufnahme. Fragt vorher, wenn das Kamera-iPhone zu heiß ist, die Batterie sehr schwach oder der Speicher fast voll ist."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inicia um vídeo (muda para o modo Vídeo, se for preciso) ou para a gravação em curso. Pergunta antes se o iPhone da câmara estiver demasiado quente, com a bateria muito fraca ou com o armazenamento quase cheio."
           }
         }
       }
@@ -18223,7 +19387,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pouco espaço para fotos em espera"
+            "value" : "Pouco espaço para fotografias em espera"
           }
         }
       }
@@ -18279,6 +19443,18 @@
             "state" : "translated",
             "value" : "Vyfotit"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto aufnehmen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tirar fotografia"
+          }
         }
       }
     },
@@ -18288,6 +19464,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vyfotit ${when}"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Foto ${when} aufnehmen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tirar uma fotografia ${when}"
           }
         }
       }
@@ -18364,6 +19552,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vyfotí v aktuálním režimu (Jeden, Série nebo Skládání), stejně jako tlačítko spouště. Nejdřív se zeptá, pokud je iPhone s kamerou příliš horký, má velmi slabou baterii nebo téměř plné úložiště."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nimmt im aktuellen Modus (Einzeln, Serie oder Stapel) ein Foto auf, wie der Auslöser. Fragt vorher, wenn das Kamera-iPhone zu heiß ist, die Batterie sehr schwach oder der Speicher fast voll ist."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tira uma fotografia no modo atual (Simples, Rajada ou Pilha), como o botão disparador. Pergunta antes se o iPhone da câmara estiver demasiado quente, com a bateria muito fraca ou com o armazenamento quase cheio."
           }
         }
       }
@@ -18801,13 +20001,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Das Kamera-Telefon fragt ebenfalls nach. Das Foto bleibt 30 Tage in „Zuletzt gelöscht“."
+            "value" : "Das Kamera-iPhone fragt ebenfalls nach. Das Foto bleibt 30 Tage in „Zuletzt gelöscht“."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O telemóvel da câmara também pede confirmação. A fotografia fica em Apagados recentemente durante 30 dias."
+            "value" : "O iPhone da câmara também pede confirmação. A fotografia fica em Apagados recentemente durante 30 dias."
           }
         }
       }
@@ -18823,13 +20023,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Das Kamera-Telefon konnte das Design nicht übernehmen (schon fünf eigene oder schlecht lesbar)"
+            "value" : "Das Kamera-iPhone konnte das Design nicht übernehmen (schon fünf eigene oder nicht lesbar)"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O telemóvel da câmara não aceitou o tema (já tem cinco próprios, ou é ilegível)"
+            "value" : "O iPhone da câmara não aceitou o tema (já tem cinco próprios, ou é ilegível)"
           }
         }
       }
@@ -18895,13 +20095,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Das Kamera-Telefon braucht für dieses Halten ein neueres justScope – beide aktualisieren"
+            "value" : "Das Kamera-iPhone braucht für dieses Halten ein neueres justScope – beide aktualisieren"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O telemóvel da câmara precisa de um justScope mais recente para esta ação – atualize ambos"
+            "value" : "O iPhone da câmara precisa de um justScope mais recente para esta ação – atualize ambos"
           }
         }
       }
@@ -18917,13 +20117,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Das Kamera-Telefon braucht ein neueres justScope für gemeinsame Designs – nur dieses Telefon"
+            "value" : "Das Kamera-iPhone braucht ein neueres justScope für gemeinsame Designs – nur dieses iPhone"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O telemóvel da câmara precisa de um justScope mais recente para partilhar temas – só este telemóvel"
+            "value" : "O iPhone da câmara precisa de um justScope mais recente para partilhar temas – só este iPhone"
           }
         }
       }
@@ -18945,7 +20145,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O telemóvel da câmara tem uma versão antiga do justScope sem definições guardadas. Atualize-a para usar enquadramentos e configurações."
+            "value" : "O iPhone da câmara tem uma versão antiga do justScope sem definições guardadas. Atualize-a para usar montagens e configurações."
           }
         }
       }
@@ -19062,6 +20262,7 @@
       }
     },
     "The newest justScope photo. Delete asks to confirm; deleted photos stay in Recently Deleted for 30 days." : {
+      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -19327,12 +20528,24 @@
       }
     },
     "This Mac's battery" : {
-      "comment" : "Mac remote (MacRemote.swift, RemoteScreen.swift)",
+      "comment" : "Battery warning on the Mac remote: its own battery",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Baterie tohoto Macu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Batterie dieses Mac"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bateria deste Mac"
           }
         }
       }
@@ -19587,6 +20800,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Násobek zvětšení, například 2 nebo 4,5"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vergrößerungsfaktor, zum Beispiel 2 oder 4,5"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fator de ampliação, por exemplo 2 ou 4,5"
           }
         }
       }
@@ -19974,6 +21199,18 @@
             "state" : "translated",
             "value" : "Zapněte ho v Nastavení > Soukromí a zabezpečení > Místní síť > justScope, pak justScope znovu otevřete."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schalte ihn ein unter Einstellungen > Datenschutz & Sicherheit > Lokales Netzwerk > justScope und öffne justScope dann erneut."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ative-o em Definições > Privacidade e segurança > Rede local > justScope e volte a abrir o justScope."
+          }
         }
       }
     },
@@ -19984,6 +21221,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapněte ho v Nastavení systému > Soukromí a zabezpečení > Místní síť > justScope, pak justScope ukončete a znovu otevřete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schalte ihn ein unter Systemeinstellungen > Datenschutz & Sicherheit > Lokales Netzwerk > justScope, beende justScope und öffne es erneut."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ative-o em Definições do Sistema > Privacidade e segurança > Rede local > justScope, depois encerre e volte a abrir o justScope."
           }
         }
       }
@@ -20349,6 +21598,18 @@
             "state" : "translated",
             "value" : "Použít tento Mac jako ovladač"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diesen Mac als Fernbedienung nutzen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Usar este Mac como comando"
+          }
         }
       }
     },
@@ -20424,6 +21685,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Venuše"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Venus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vénus"
           }
         }
       }
@@ -20998,6 +22271,18 @@
             "state" : "translated",
             "value" : "Kdy"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wann"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quando"
+          }
         }
       }
     },
@@ -21018,7 +22303,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Quando ativo, o disparador inicia e para uma série no modo atual (Simples, Contínuo ou Pilha). Cada fotografia é guardada ao ser tirada."
+            "value" : "Quando ativo, o disparador inicia e para uma série no modo atual (Simples, Rajada ou Pilha). Cada fotografia é guardada ao ser tirada."
           }
         }
       }
@@ -21029,6 +22314,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Po zklidnění"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn ruhig"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quando estável"
           }
         }
       }
@@ -21284,6 +22581,18 @@
             "state" : "translated",
             "value" : "Přepnout můžete kdykoli v nabídce Zobrazení (⌘1 Ovladač, ⌘2 Kontrola)."
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du kannst jederzeit im Menü „Darstellung“ wechseln (⌘1 Fernbedienung, ⌘2 Prüfen)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pode mudar a qualquer momento no menu Visualização (⌘1 Comando, ⌘2 Rever)."
+          }
         }
       }
     },
@@ -21320,7 +22629,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ihr Standort ist nicht verfügbar. Erlauben Sie justScope den Standort in den Einstellungen."
+            "value" : "Dein Standort ist nicht verfügbar. Erlaube justScope den Standort in den Einstellungen."
           }
         },
         "pt-PT" : {
@@ -21383,6 +22692,18 @@
             "state" : "translated",
             "value" : "trochu jasnější"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "etwas heller"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "um pouco mais claro"
+          }
         }
       }
     },
@@ -21393,6 +22714,18 @@
             "state" : "translated",
             "value" : "trochu tmavší"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "etwas dunkler"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "um pouco mais escuro"
+          }
         }
       }
     },
@@ -21402,6 +22735,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "planeta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ein Planet"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "um planeta"
           }
         }
       }
@@ -21527,6 +22872,18 @@
             "state" : "translated",
             "value" : "automatické ostření"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autofokus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "focagem automática"
+          }
         }
       }
     },
@@ -21536,6 +22893,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "automaticky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "automatisch"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "automático"
           }
         }
       }
@@ -21598,6 +22967,18 @@
             "state" : "translated",
             "value" : "začít"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "beginnen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "começar"
+          }
         }
       }
     },
@@ -21631,6 +23012,18 @@
             "state" : "translated",
             "value" : "jasnější"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "heller"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "mais claro"
+          }
         }
       }
     },
@@ -21652,7 +23045,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "contínuo"
+            "value" : "rajada"
           }
         }
       }
@@ -21681,7 +23074,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "contínuo %1$lld, manter %2$lld"
+            "value" : "rajada %1$lld, manter %2$lld"
           }
         }
       }
@@ -21704,7 +23097,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "contínuo %lld, manter todas"
+            "value" : "rajada %lld, manter todas"
           }
         }
       }
@@ -21715,6 +23108,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "režim série"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Serienmodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "modo rajada"
           }
         }
       }
@@ -21736,7 +23141,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "tamanho do contínuo ou número a manter alterado"
+            "value" : "tamanho da rajada ou número a manter alterado"
           }
         }
       }
@@ -21837,6 +23242,18 @@
             "state" : "translated",
             "value" : "do středu"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mittelpunkt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "meio"
+          }
         }
       }
     },
@@ -21846,6 +23263,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "střed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mitte"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "centro"
           }
         }
       }
@@ -21924,6 +23353,18 @@
             "state" : "translated",
             "value" : "tmavší"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dunkler"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "mais escuro"
+          }
         }
       }
     },
@@ -21933,6 +23374,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ukončit"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "beenden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "terminar"
           }
         }
       }
@@ -22088,6 +23541,18 @@
             "state" : "translated",
             "value" : "daleko"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "weit"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "longe"
+          }
         }
       }
     },
@@ -22097,6 +23562,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "do dálky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "in die Ferne"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ao longe"
           }
         }
       }
@@ -22177,6 +23654,18 @@
             "state" : "translated",
             "value" : "dokončit"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "abschließen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "concluir"
+          }
         }
       }
     },
@@ -22186,6 +23675,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pět sekund"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "fünf Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "cinco segundos"
           }
         }
       }
@@ -22389,7 +23890,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "contínuo rápido"
+            "value" : "rajada rápida"
           }
         }
       }
@@ -22411,7 +23912,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "contínuo rápido lig."
+            "value" : "rajada rápida lig."
           }
         }
       }
@@ -22423,6 +23924,18 @@
             "state" : "translated",
             "value" : "okamžitě"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "sofort"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "imediatamente"
+          }
         }
       }
     },
@@ -22432,6 +23945,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nekonečno"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "unendlich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "infinito"
           }
         }
       }
@@ -22539,6 +24064,18 @@
             "state" : "translated",
             "value" : "lucky imaging"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky Imaging"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "lucky imaging"
+          }
         }
       }
     },
@@ -22549,6 +24086,18 @@
             "state" : "translated",
             "value" : "režim Lucky"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lucky-Modus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "modo Lucky"
+          }
         }
       }
     },
@@ -22558,6 +24107,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "měsíční"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erdmond"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "lunar"
           }
         }
       }
@@ -22619,6 +24180,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "minus 0,5"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "minus 0,5"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "menos 0,5"
           }
         }
       }
@@ -22758,6 +24331,18 @@
             "state" : "translated",
             "value" : "film"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Film"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "filme"
+          }
         }
       }
     },
@@ -22881,6 +24466,18 @@
             "state" : "translated",
             "value" : "na středu"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "auf den Mittelpunkt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "no meio"
+          }
         }
       }
     },
@@ -22890,6 +24487,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "jedna fotka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ein Foto"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "uma fotografia"
           }
         }
       }
@@ -22901,6 +24510,18 @@
             "state" : "translated",
             "value" : "o 1 EV jasnější"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "eine Stufe heller"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "um ponto mais claro"
+          }
         }
       }
     },
@@ -22910,6 +24531,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "o 1 EV tmavší"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "eine Stufe dunkler"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "um ponto mais escuro"
           }
         }
       }
@@ -23083,6 +24716,18 @@
             "state" : "translated",
             "value" : "režim planeta"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Planetenmodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "modo planeta"
+          }
         }
       }
     },
@@ -23093,6 +24738,18 @@
             "state" : "translated",
             "value" : "planety"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Planeten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "planetas"
+          }
         }
       }
     },
@@ -23102,6 +24759,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "plus 0,5"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "plus 0,5"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "mais 0,5"
           }
         }
       }
@@ -23451,6 +25120,18 @@
             "state" : "translated",
             "value" : "hned"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "jetzt gleich"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "agora mesmo"
+          }
         }
       }
     },
@@ -23552,6 +25233,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "jednotlivá fotka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einzelfoto"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "fotografia simples"
           }
         }
       }
@@ -23677,6 +25370,18 @@
             "state" : "translated",
             "value" : "režim skládání"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stapelmodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "modo pilha"
+          }
         }
       }
     },
@@ -23686,6 +25391,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "skládání"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stacking"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "empilhamento"
           }
         }
       }
@@ -23744,6 +25461,18 @@
             "state" : "translated",
             "value" : "spustit"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "starten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iniciar"
+          }
         }
       }
     },
@@ -23775,6 +25504,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "zastavit"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stoppen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "parar"
           }
         }
       }
@@ -23943,6 +25684,18 @@
             "state" : "translated",
             "value" : "deset sekund"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zehn Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dez segundos"
+          }
         }
       }
     },
@@ -23952,6 +25705,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Měsíc"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "der Mond"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "a Lua"
           }
         }
       }
@@ -24194,6 +25959,18 @@
             "state" : "translated",
             "value" : "vypnout"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ausschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "desligar"
+          }
         }
       }
     },
@@ -24203,6 +25980,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "zapnout"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "einschalten"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ligar"
           }
         }
       }
@@ -24214,6 +26003,18 @@
             "state" : "translated",
             "value" : "dvě sekundy"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zwei Sekunden"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dois segundos"
+          }
         }
       }
     },
@@ -24224,6 +26025,18 @@
             "state" : "translated",
             "value" : "o 2 EV jasnější"
           }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zwei Stufen heller"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dois pontos mais claro"
+          }
         }
       }
     },
@@ -24233,6 +26046,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "o 2 EV tmavší"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "zwei Stufen dunkler"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dois pontos mais escuro"
           }
         }
       }
@@ -24266,6 +26091,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "režim video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Videomodus"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "modo vídeo"
           }
         }
       }
@@ -24344,6 +26181,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "až bude v klidu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "wenn still"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "quando parado"
           }
         }
       }

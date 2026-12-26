@@ -8,7 +8,7 @@
 #              "layout self-check FAILED", "layout ERROR" or "hit check FAILED" line (the app's own always-on checks).
 #              Screenshots are exported from the .xcresult bundles to $OUT/layoutmatrix/<run>/.
 #              Results: "layoutmatrix-<role>-<lang>[-<orientation>] PASS|FAIL …" and "layoutmatrix-selfchecks-<role> …".
-#              Usage: Tools/DeviceTests/layoutmatrix.sh [--langs "en cs"] [--orientations "sideways upright"] [--fake-camera]
+#              Usage: Tools/DeviceTests/layoutmatrix.sh [--langs "en cs"; also de, pt-PT] [--orientations "sideways upright"] [--fake-camera]
 #                     [--roles "camera remote"]
 #                     (also a default part of run-all.sh: --only layoutmatrix). Needs "Enable UI Automation" on both.
 #              DEVICE_CAMERA_ONLY=1 (remote out of reach): the camera role only, without the remote watching; the remote
@@ -18,6 +18,8 @@
 # Created: 2026-12-25
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 #               --roles and DEVICE_CAMERA_ONLY=1 (the iPads were out of reach for build 9)
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+#               --langs accepts de and pt-PT (machine drafts; LayoutMatrixUITests LAYOUT_LANG)
 
 source "${0:A:h}/lib.sh"
 LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0; ROLES="camera remote"

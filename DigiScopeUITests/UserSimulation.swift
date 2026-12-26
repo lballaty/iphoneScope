@@ -23,6 +23,8 @@
 //               Taps, segments, tabs, sliders and the More… card wait out a notification banner (waitUncovered).
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               sendCommand types a named test command into diag.set (CrashLoggingTests)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+//               the ⋯ menu's rows in German and Portuguese (Portugal) too
 //
 
 import XCTest
@@ -709,16 +711,19 @@ extension XCUIApplication {
     /// English and Czech: the top level is Grid, Exposure warnings, Night mode, Appearance…, Screen and power ›,
     /// Save photos on, About and diagnostics ›, so the whole menu fits a 320 x 693 pt phone.
     static let menuSubmenus: [(group: [String], rows: [String])] = [
-        (["Screen and power", "Displej a napájení"],
+        (["Screen and power", "Displej a napájení", "Bildschirm und Energie", "Ecrã e energia"],
          ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Auto power saver at", "Bright view (screen only)",
-          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý"]),
-        (["About and diagnostics", "O aplikaci a diagnostika"],
+          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý",
+          "Bildschirm aus (zum Zeigen tippen)", "Energiesparmodus im Einsatz", "Bildschirm des Kamera-iPhone aus",
+          "Ecrã desligado (toque para mostrar)", "Poupança de energia no terreno", "Ecrã do iPhone da câmara desligado"]),
+        (["About and diagnostics", "O aplikaci a diagnostika", "Info und Diagnose", "Acerca e diagnóstico"],
          ["About justScope", "Send diagnostics", "View the log", "Use this phone as remote", "Use this phone as camera",
-          "O aplikaci justScope", "Odeslat diagnostiku", "Zobrazit protokol"]),
+          "O aplikaci justScope", "Odeslat diagnostiku", "Zobrazit protokol",
+          "Über justScope", "Diagnose senden", "Protokoll anzeigen", "Acerca do justScope", "Enviar diagnóstico", "Ver o registo"]),
     ]
 
     /// The ⋯ menu's top row, proof that it is open (Grid; Mřížka in Czech).
-    var menuTopRow: XCUIElement { buttons.matching(NSPredicate(format: "label IN %@", ["Grid", "Mřížka"])).firstMatch }
+    var menuTopRow: XCUIElement { buttons.matching(NSPredicate(format: "label IN %@", ["Grid", "Mřížka", "Raster", "Grelha"])).firstMatch }
 
     /// With the ⋯ menu open: the row `label`, after opening the submenu that holds it; nil when it is not there.
     func menuRow(_ label: String, timeout: TimeInterval = 3) -> XCUIElement? {

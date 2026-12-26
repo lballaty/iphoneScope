@@ -1,0 +1,14 @@
+# File: Tools/Localization/german-allowlist.txt
+# Description: Deliberate exceptions to the German parity check (Tools/Localization/check-translation.py de). One per
+#              line: rule<TAB>exact catalog key (\n for a line break)<TAB>reason. Rules: missing, same-as-english.
+#              A line for a text that no longer exists fails the check.
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt)
+# Created: 2026-12-26
+same-as-english	Adapter	German word, as in camera shops ("Smartphone-Adapter").
+same-as-english	Planet	German word for planet.
+same-as-english	Revision	German word; the source revision in About.
+same-as-english	Version	German word, as in Apple's About screens.
+same-as-english	Vignette	German photography term (Lightroom DE uses "Vignette" for the edit).
+same-as-english	normal	German word.
+same-as-english	review.sector.nw	Compass abbreviation: NW (Nordwest) is the same in German.
+same-as-english	review.sector.sw	Compass abbreviation: SW (Südwest) is the same in German.

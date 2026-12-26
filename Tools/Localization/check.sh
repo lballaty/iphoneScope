@@ -10,10 +10,13 @@
 #              drafts are "needs_review" until a native speaker has checked them; the lead decides when one ships).
 #              3. Czech is missing, unreviewed, still English, or has other placeholders or plural forms than
 #                 the English (check-czech.py; operator 2026-12-25).
+#              4. German or Portuguese (Portugal) is missing, still English, or has other placeholders or plural forms
+#                 (check-translation.py; drafts awaiting native review only warn).
 #              Usage: Tools/Localization/check.sh [--release]   (exit 0 = PASS)
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-08)
 # Created: 2026-12-15
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, czech-parity): Czech parity check
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt): German and Portuguese parity
 HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
 rc=0
@@ -52,6 +55,10 @@ trap - EXIT INT TERM
 
 echo "== Czech parity (every text has reviewed Czech; Tools/Localization/check-czech.py)"
 python3 -I "$HERE/check-czech.py" "$ROOT" || rc=1
+
+echo "== German and Portuguese (Portugal) parity (drafts complete; native review pending is a warning; check-translation.py)"
+python3 -I "$HERE/check-translation.py" de "$ROOT" || rc=1
+python3 -I "$HERE/check-translation.py" pt-PT "$ROOT" || rc=1
 
 echo "== catalog report${1:+ ($1)}"
 python3 -I "$HERE/catalog.py" report "$ROOT/DigiScope/Localizable.xcstrings" "$ROOT/DigiScope/InfoPlist.xcstrings" ${1:-} || rc=1

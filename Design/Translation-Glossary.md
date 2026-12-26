@@ -4,8 +4,12 @@
 **Description:** The terms to decide before justScope's first three languages ship. For each one: whether it is kept in English or translated, the recommendation for each language with the reason, and whether a native speaker must decide. The machine drafts in `DigiScope/Localizable.xcstrings` and `DigiScope/InfoPlist.xcstrings` follow this glossary; every draft entry stays "needs review" until a native speaker has checked it (Build 7 step 2).
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-15-worker-d03fd7-09)
 **Created:** 2026-12-15
-**Last Updated:** 2026-12-16
-**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope-worker-stabilize session, 2026-12-16): terms for the scope focus helper, peaking, the assistants screen and About (76 new drafts per language)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt, 2026-12-26): per-language glossaries for German and Portuguese; every text drafted in both, including the App Intents and Mac remote texts
+
+## Per-language glossaries (2026-12-26)
+
+The fixed words per language, for every surface (iPhone, iPad, Mac, Android, the browser remote), are now in `Design/German-Glossary.md`, `Design/Portuguese-Glossary.md` and `Design/Czech-Glossary.md`; this file keeps the reasons behind the main choices. On 2026-12-26 every text in the catalogs got a German and a Portuguese draft, including the App Intents / Siri texts and the Mac remote (Czech already had them), and a pass brought the older drafts in line with the register (German "du", not "Sie") and the device words ("iPhone", not "Telefon"/"telemóvel", in Apple texts). All German and Portuguese texts remain "needs review"; `Tools/Localization/check-translation.py` (GermanParity, PortugueseParity in `Tools/run-mac-checks.sh`) fails on a missing, English-identical or wrongly formatted draft and only warns about the pending review.
 
 ## How to read this
 
@@ -30,7 +34,7 @@
 |---|---|---|---|---|---|
 | justScope | Keep | justScope | justScope | justScope | Product name. |
 | Single (mode) | Translate | Einzeln | Simples | Jeden | A mode for one photo per press. Apple's Camera has no exact match. ⚑ |
-| Burst | Translate | Serie | Contínuo | Série | Apple: de "Serienaufnahme", pt-PT "Disparo contínuo", cs "Sekvenční snímání"; the short forms fit the segmented control. ⚑ |
+| Burst | Translate | Serie | Rajada | Série | Apple: de "Serienaufnahme", pt-PT "Disparo contínuo", cs "Sekvenční snímání"; the short forms fit the segmented control. pt-PT "Contínuo" did not fit the 320 pt mode row (2026-12-26) and became "Rajada" ("modo rajada"). ⚑ |
 | Stack | Translate | Stapel | Pilha | Skládání | Astrophotography terms: de "Stacking/Stapeln", cs "skládání snímků". The pt-PT "Pilha" is literal; "Empilhar" is the verb. ⚑ |
 | Video | Translate | Video | Vídeo | Video | As Apple. |
 | Lucky (lucky imaging) | Keep | Lucky | Lucky | Lucky | Established astronomy term, used untranslated by amateur astronomers in all three languages. |
@@ -83,7 +87,7 @@
 
 ## What is left out
 
-The App Intents, Siri and Shortcuts texts (110 used only there) stay English until the spoken Siri checklist is run (plan c31140b).
+The App Intents, Siri and Shortcuts texts were left English until the spoken Siri checklist is run (plan c31140b). Since 2026-12-25 (Czech) and 2026-12-26 (German, Portuguese) they have drafts in every language, so Shortcuts shows them translated; spoken Siri phrases in those languages are still untested.
 
 ## Rows of choices that need a shorter wording at 320 pt (from the language runs)
 

@@ -17,7 +17,8 @@
 //              Roles: testCameraScreens (iPhone camera phone) and testRemoteScreens (iPad or iPhone remote, connected to
 //              the camera phone; TEST_RUNNER_UISIM_FAKE_CAMERA=1 uses the built-in sample camera instead).
 //              Environment (set through the runner with the TEST_RUNNER_ prefix):
-//                LAYOUT_LANG   en (default) or cs: -AppleLanguages (cs) -AppleLocale cs_CZ
+//                LAYOUT_LANG   en (default), cs, de or pt-PT: -AppleLanguages (cs) -AppleLocale cs_CZ, (de) de_DE,
+//                              (pt-PT) pt_PT
 //                LAYOUT_FRAME  "window" (no pinning), "WxH" (pin the screen to that size), or unset: an iPhone wider than
 //                              320 pt is pinned to 320 x 693 pt (Display Zoom), so a 390 pt phone also checks 320
 //                UISIM_ORIENTATION  sideways or upright (default upright; the iPad remote is run both ways)
@@ -28,6 +29,8 @@
 //               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt); a row's own title inside its combined row element is not an overlap
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes):
 //               "fits" check for the ⋯ menu: every row wholly on screen, none cut by the menu's scrolling or below the fold
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, languages-de-pt):
+//               LAYOUT_LANG de and pt-PT
 //
 import XCTest
 
@@ -35,7 +38,7 @@ final class LayoutMatrixUITests: XCTestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    private var lang: String { env["LAYOUT_LANG"] == "cs" ? "cs" : "en" }
+    private var lang: String { ["cs", "de", "pt-PT"].contains(env["LAYOUT_LANG"] ?? "") ? env["LAYOUT_LANG"]! : "en" }
     private var role = "camera"
     private var counts = ["PASS": 0, "FAIL": 0, "WARN": 0, "SKIP": 0]
     private var entries = 0
@@ -62,7 +65,32 @@ final class LayoutMatrixUITests: XCTestCase {
         "Grid": "Mřížka", "Screen and power": "Displej a napájení", "About and diagnostics": "O aplikaci a diagnostika",
         "Field power saver": "Úspora energie v terénu", "View the log": "Zobrazit protokol",
     ]
-    private func L(_ english: String) -> String { lang == "cs" ? (czech[english] ?? english) : english }
+    /// The same texts in German and Portuguese (Portugal): machine drafts, needs_review (Design/German-Glossary.md,
+    /// Design/Portuguese-Glossary.md); kept equal to the catalog.
+    private let german: [String: String] = [
+        "About justScope": "Über justScope", "Save photos on:": "Fotos sichern auf:", "Exposure warnings": "Belichtungswarnungen",
+        "Night mode (red)": "Nachtmodus (rot)", "Done": "Fertig", "Full screen": "Vollbild",
+        "Leave full screen": "Vollbild beenden", "Repeat": "Wiederholen", "Send diagnostics": "Diagnose senden",
+        "Settings:": "Einstellungen:", "Settings": "Einstellungen", "All settings…": "Alle Einstellungen…",
+        "Grid": "Raster", "Screen and power": "Bildschirm und Energie", "About and diagnostics": "Info und Diagnose",
+        "Field power saver": "Energiesparmodus im Einsatz", "View the log": "Protokoll anzeigen",
+    ]
+    private let portuguese: [String: String] = [
+        "About justScope": "Acerca do justScope", "Save photos on:": "Guardar fotografias em:", "Exposure warnings": "Avisos de exposição",
+        "Night mode (red)": "Modo noturno (vermelho)", "Done": "OK", "Full screen": "Ecrã completo",
+        "Leave full screen": "Sair do ecrã completo", "Repeat": "Repetir", "Send diagnostics": "Enviar diagnóstico",
+        "Settings:": "Definições:", "Settings": "Definições", "All settings…": "Todas as definições…",
+        "Grid": "Grelha", "Screen and power": "Ecrã e energia", "About and diagnostics": "Acerca e diagnóstico",
+        "Field power saver": "Poupança de energia no terreno", "View the log": "Ver o registo",
+    ]
+    private func L(_ english: String) -> String {
+        switch lang {
+        case "cs": return czech[english] ?? english
+        case "de": return german[english] ?? english
+        case "pt-PT": return portuguese[english] ?? english
+        default: return english
+        }
+    }
 
     override func setUp() {
         continueAfterFailure = true
@@ -111,8 +139,8 @@ final class LayoutMatrixUITests: XCTestCase {
         let json = String(data: try! JSONSerialization.data(withJSONObject: keys), encoding: .utf8)!
         app.launchArguments = ["-diagCapture", "YES", "-diagUITest", "YES", "-diagPutBackKeys", json,
                                "-isRemoteMode", remote ? "YES" : "NO"]
-        app.launchArguments += lang == "cs" ? ["-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
-                                            : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        let locale = ["cs": "cs_CZ", "de": "de_DE", "pt-PT": "pt_PT"][lang] ?? "en_US"
+        app.launchArguments += ["-AppleLanguages", "(\(lang))", "-AppleLocale", locale]
         if let size = pinnedSize { app.launchArguments += ["-diagScreenFrame", size] }
         if remote && env["UISIM_FAKE_CAMERA"] == "1" { app.launchArguments += ["-diagFakeRemote", "YES"] }
         app.launch()
