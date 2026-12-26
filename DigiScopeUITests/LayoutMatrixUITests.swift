@@ -4,7 +4,7 @@
 //              same things over and over again"). Walks every screen, card, sheet, menu and notable state the UI tests
 //              can reach in one role and language, takes a screenshot of each (XCTAttachment named by the inventory ID,
 //              kept in the .xcresult), and checks one accessibility snapshot of the screen:
-//                overlap   no two visible controls or texts overlap (ancestor/descendant pairs excepted; frames are
+//                overlap   no two visible controls, texts or overlays overlap (ancestor/descendant pairs excepted; frames are
 //                          clipped to their scroll views first, so scrolled-away content never counts)
 //                bounds    no visible control or text lies outside the window, or outside the pinned 320 x 693 pt test
 //                          frame for the camera/remote screen itself (1 pt tolerance)
@@ -32,6 +32,10 @@
 //               the drift arrow badge on every screen (-diagFakeDrift) and checked present after launch
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               send-feedback): SHEET-FEEDBACK (the Send feedback screen with a kind chosen; Send enabled; Cancel)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): overlap also compares overlays (labelled .other elements: the drift arrow badge, the loupe box),
+//               which it never did (the badge on the loupe box passed, iPhone 12 run 2026-12-26); each sheet's "closed" check; the
+//               Send feedback screen's Cancel tapped with the test strip moved away (the strip took the tap, every later entry SKIP)
 //
 import XCTest
 
@@ -61,7 +65,8 @@ final class LayoutMatrixUITests: XCTestCase {
     private let czech: [String: String] = [
         "About justScope": "O aplikaci justScope", "Save photos on:": "Ukládat fotky na:", "Exposure warnings": "Upozornění na expozici",
         "Night mode (red)": "Noční režim (červený)", "Done": "Hotovo", "Full screen": "Celá obrazovka",
-        "Leave full screen": "Ukončit celou obrazovku", "Repeat": "Opakovat", "Send diagnostics": "Odeslat diagnostiku",
+        // "Opakování" as in Localizable.xcstrings (it said "Opakovat", so IOS-CAM-SHEET-REPEAT was SKIP in every Czech run).
+        "Leave full screen": "Ukončit celou obrazovku", "Repeat": "Opakování", "Send diagnostics": "Odeslat diagnostiku",
         "Settings:": "Nastavení:", "Settings": "Nastavení", "All settings…": "Všechna nastavení…",
         "Grid": "Mřížka", "Screen and power": "Displej a napájení", "About and diagnostics": "O aplikaci a diagnostika",
         "Field power saver": "Úspora energie v terénu", "View the log": "Zobrazit protokol",
@@ -99,8 +104,26 @@ final class LayoutMatrixUITests: XCTestCase {
     func testRemoteScreens() throws {
         role = "remote"
         launch(remote: true)
+        checkBenchCamera("launch")
         walk(prefix: "IOS-REM")
+        checkBenchCamera("end of the walk")
         summary()
+    }
+
+    /// LINK_PREFER_CAMERA (runner; layoutmatrix.sh: the bench camera's model, "iPhone 12"), remote role with a real camera
+    /// only: the remote tries that camera first, and the matrix fails if it drives any other. iPad Air run 2026-12-26:
+    /// another worker's iPhone 13 was in camera mode on the same link name, and one of the remote's sessions joined it.
+    private var benchCamera: String? {
+        guard role == "remote", env["UISIM_FAKE_CAMERA"] != "1", let name = env["LINK_PREFER_CAMERA"], !name.isEmpty else { return nil }
+        return name
+    }
+
+    private func checkBenchCamera(_ when: String) {
+        guard let bench = benchCamera else { return }
+        let shown = app.descendants(matching: .any)["remote.camera"].firstMatch
+        let label = shown.waitForExistence(timeout: 10) ? shown.label : ""
+        report("bench camera", when, label.hasSuffix(bench) ? "PASS" : "FAIL",
+               label.isEmpty ? "the remote shows no connected camera (remote.camera)" : "the remote drives “\(label)”, the bench camera is \(bench)")
     }
 
     // MARK: Launch
@@ -120,6 +143,7 @@ final class LayoutMatrixUITests: XCTestCase {
                                             : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if let size = pinnedSize { app.launchArguments += ["-diagScreenFrame", size] }
         if remote && env["UISIM_FAKE_CAMERA"] == "1" { app.launchArguments += ["-diagFakeRemote", "YES"] }
+        if let bench = benchCamera { app.launchArguments += ["-diagLinkPreferCamera", bench] }
         // The drift arrow on every screen (a steady fake drift up and right, -diagFakeDrift on the camera phone's model;
         // the remote shows the camera's): its badge is checked against everything else on each screen.
         app.launchArguments += ["-diagFakeDrift", "18,-9", "-driftArrow", "YES"]
@@ -200,6 +224,7 @@ final class LayoutMatrixUITests: XCTestCase {
             if app.buttons["about.done"].waitForExistence(timeout: 4) {
                 inspect("\(p)-SHEET-ABOUT", "About sheet", anchor: { $0.id == "about.done" })
                 app.buttons["about.done"].firstMatch.tap(); pause(0.8)
+                expectBack("\(p)-SHEET-ABOUT", gone: app.buttons["about.done"], "About")
             } else { report("\(p)-SHEET-ABOUT", "open", "FAIL", "About did not open") }
         } else { dismissMenu(); skip("\(p)-SHEET-ABOUT", "About not in the menu") }
 
@@ -220,7 +245,8 @@ final class LayoutMatrixUITests: XCTestCase {
                 let send = app.buttons["feedback.send"].firstMatch
                 report("\(p)-SHEET-FEEDBACK", "send-enabled", send.exists && send.isEnabled ? "PASS" : "FAIL",
                        "Send \(send.exists ? (send.isEnabled ? "enabled" : "still disabled") : "missing") after choosing a kind")
-                app.buttons["feedback.cancel"].firstMatch.tap(); pause(0.8)
+                tapClearOfStrip(app.buttons["feedback.cancel"].firstMatch, "Cancel"); pause(0.8)
+                expectBack("\(p)-SHEET-FEEDBACK", gone: app.buttons["feedback.cancel"], "Send feedback")
             } else { report("\(p)-SHEET-FEEDBACK", "open", "FAIL", "Send feedback did not open its screen") }
         } else { dismissMenu(); report("\(p)-SHEET-FEEDBACK", "open", "FAIL", "Send feedback not in ⋯ → \(L("About and diagnostics"))") }
 
@@ -228,6 +254,7 @@ final class LayoutMatrixUITests: XCTestCase {
             if app.navigationBars.firstMatch.waitForExistence(timeout: 4) {
                 inspect("\(p)-SHEET-DESTINATION", "Save photos on sheet", anchor: { $0.type == .navigationBar })
                 closeWithDone()
+                expectBack("\(p)-SHEET-DESTINATION", gone: app.navigationBars.firstMatch, "Save photos on")
             } else { report("\(p)-SHEET-DESTINATION", "open", "FAIL", "Save photos on did not open") }
         } else { dismissMenu(); skip("\(p)-SHEET-DESTINATION", "Save photos on not in the menu (remote not connected?)") }
 
@@ -242,6 +269,7 @@ final class LayoutMatrixUITests: XCTestCase {
             if app.navigationBars[L("Settings")].waitForExistence(timeout: 4) {
                 inspect("\(p)-SHEET-SETTINGS", "Settings sheet", anchor: { $0.type == .navigationBar })
                 closeWithDone()
+                expectBack("\(p)-SHEET-SETTINGS", gone: app.navigationBars.firstMatch, "Settings")
             } else { report("\(p)-SHEET-SETTINGS", "open", "FAIL", "Settings did not open") }
         } else { skip("\(p)-SHEET-SETTINGS", "Settings button not on screen") }
 
@@ -318,6 +346,54 @@ final class LayoutMatrixUITests: XCTestCase {
         return true
     }
 
+    /// The test strip's frame (UITestSupport.swift: its own window over everything, top left on the iPhone).
+    private var stripFrame: CGRect {
+        ["diag.mark", "diag.check", "diag.set"].map { app.descendants(matching: .any)[$0].firstMatch }
+            .filter { $0.exists }.reduce(CGRect.null) { $0.union($1.frame) }
+    }
+
+    /// Types a strip command into diag.set ("strip:away", "strip:home").
+    private func stripCommand(_ text: String) {
+        let field = app.textFields["diag.set"].firstMatch
+        guard field.waitForExistence(timeout: 2) else { print("UISIM LayoutMatrix strip: diag.set not on screen for \(text)"); return }
+        field.tap(); field.typeText(text + "\n"); pause(0.6)
+    }
+
+    /// Taps `button`, moving the test strip out of the way first when it covers the button: on the iPhone the strip
+    /// covers a sheet's Cancel, and the tap on the Send feedback screen's Cancel went to the strip instead (iPhone 12 run
+    /// 2026-12-26: the screen stayed open and every later entry was SKIP).
+    private func tapClearOfStrip(_ button: XCUIElement, _ name: String) {
+        let strip = stripFrame
+        if !strip.isNull, button.exists, button.frame.intersects(strip) {
+            print("UISIM LayoutMatrix strip: \(name) at \(Int(button.frame.minX)),\(Int(button.frame.minY)) is under the test strip "
+                  + "\(Int(strip.minX)),\(Int(strip.minY)) \(Int(strip.width))x\(Int(strip.height)); strip moved away for the tap")
+            stripCommand("strip:away")
+            button.tap(); pause(0.4)
+            stripCommand("strip:home")
+        } else {
+            button.tap()
+        }
+        // A system overlay can take the tap too: on the upright iPad Air the AssistiveTouch button floats over the top-left
+        // corner, where the Send feedback page's Cancel is; the app saw no touch at all (run B, 2026-12-26). Once more at
+        // the button's far end, said in the log; the "closed" check after it still fails if the sheet stays.
+        pause(1.5)
+        if button.exists && button.isHittable {
+            print("UISIM LayoutMatrix tap: \(name) still on screen 1.5 s after the tap (a system overlay over it?); tapped again at its right end")
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        }
+    }
+
+    /// After a sheet is closed: it is gone and the screen's ⋯ button can be tapped again. Otherwise every later entry
+    /// would only SKIP ("not on screen"), which reads like a reach gap instead of a stuck sheet.
+    private func expectBack(_ entry: String, gone: XCUIElement, _ what: String) {
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: gone.firstMatch)
+        let isGone = XCTWaiter.wait(for: [closed], timeout: 4) == .completed
+        let menu = app.buttons["menu"].firstMatch
+        let back = isGone && menu.exists && menu.isHittable
+        report(entry, "closed", back ? "PASS" : "FAIL",
+               back ? "\(what) closed, the screen is back" : "\(what) \(isGone ? "closed but the ⋯ button cannot be tapped" : "is still open after closing it")")
+    }
+
     private func closeWithDone() {
         let done = app.navigationBars.buttons[L("Done")].firstMatch
         if done.exists { done.tap() } else { app.swipeDown(velocity: .fast) }
@@ -347,6 +423,28 @@ final class LayoutMatrixUITests: XCTestCase {
     private static let checkedTypes: Set<XCUIElement.ElementType> = [.button, .slider, .switch, .toggle, .textField, .secureTextField,
                                                                     .stepper, .menuItem, .link, .staticText, .searchField, .picker]
     private static let scrollTypes: Set<XCUIElement.ElementType> = [.scrollView, .table, .collectionView]
+    /// Overlays drawn over the picture (the drift arrow badge "driftArrow", the loupe's position box "Loupe position",
+    /// the focus aid…) are single accessibility elements of no control type: XCUITest lists them as `.other` or `.image`.
+    /// They were never compared, so the drift arrow badge sat on the loupe's box and its "Loupe 4×" label with every
+    /// check PASS (iPhone 12 run 2026-12-26, seen only in the IOS-CAM-STATE-LOUPE screenshot). An overlay here is an
+    /// `.other` with an accessibility label (an accessibility element; plain layout containers have none), smaller than
+    /// a quarter of the window (backgrounds are not overlays), and not one of `notOverlays`. The badge's own arrow and
+    /// text may be listed as its children; parent and child never count as overlapping. Images are not overlays: a
+    /// row's or button's icon ("circle.dashed" beside "Peaking", "lightbulb" beside "Idea", "plus" beside "New
+    /// framing…") lies inside its text's frame by design (first run 2026-12-26 flagged those 9 times). A scroll view's
+    /// own scroll bars ("Vertical scroll bar, 2 pages", in the system's language) are its direct children and are not
+    /// overlays either: they lie over the rows' right edge by design (second run 2026-12-26 flagged them on 12 entries).
+    /// Elements that are not overlays, by identifier (labels are in the phone's language), each with its reason.
+    private static let notOverlays: [String: String] = [
+        "picture.visible": "the UI-test marker of the visible picture (UITestSupport.swift): everything is drawn over it",
+        "screen.testFrame": "the pinned 320 x 693 pt test frame (ContentView.swift): the screen itself",
+        "loupe.picture": "the magnified live picture while the loupe is on (Loupe.swift LoupeTouchSurface): the overlays are drawn over it",
+    ]
+
+    private func isOverlay(_ node: Node, parentIsScroll: Bool, window: CGRect) -> Bool {
+        guard node.type == .other, !node.label.isEmpty, !parentIsScroll, Self.notOverlays[node.id] == nil else { return false }
+        return node.frame.width * node.frame.height < 0.25 * window.width * window.height
+    }
 
     private func flatten(_ s: XCUIElementSnapshot) -> [Node] {
         var out: [Node] = []
@@ -430,8 +528,12 @@ final class LayoutMatrixUITests: XCTestCase {
         // Bounds: the pinned test frame for the screen itself, the window for a sheet or menu.
         let pinned = n.first { $0.id == "screen.testFrame" }?.frame
         let bounds = (scopeRoot == nil ? pinned : nil) ?? window
-        let shown = n.indices.filter { inScope($0) && Self.checkedTypes.contains(n[$0].type)
+        let overlays = Set(n.indices.filter { i in
+            isOverlay(n[i], parentIsScroll: n[i].parent.map { p in n[p].isScroll } ?? false, window: window)
+        })
+        let shown = n.indices.filter { inScope($0) && (Self.checkedTypes.contains(n[$0].type) || overlays.contains($0))
             && n[$0].visible.width >= 1 && n[$0].visible.height >= 1 && n[$0].visible.intersects(window) }
+        let shownOverlays = shown.filter { overlays.contains($0) }
 
         // overlap
         var overlaps: [String] = []
@@ -447,8 +549,9 @@ final class LayoutMatrixUITests: XCTestCase {
             overlaps.append("\(name(n[i])) × \(name(n[j]))")
         } }
         report(entry, "overlap", overlaps.isEmpty ? "PASS" : "FAIL",
-               overlaps.isEmpty ? "\(shown.count) controls and texts, none overlap (\(what))"
-                                : "\(overlaps.count) overlapping: " + overlaps.prefix(6).joined(separator: "; "))
+               overlaps.isEmpty ? "\(shown.count) controls, texts and overlays, none overlap (\(what); overlays: "
+                                  + (shownOverlays.isEmpty ? "none" : shownOverlays.map { name(n[$0]) }.joined(separator: ", ")) + ")"
+                                : "\(overlaps.count) overlapping: " + overlaps.prefix(12).joined(separator: "; "))
 
         // bounds
         let limit = bounds.insetBy(dx: -1, dy: -1)

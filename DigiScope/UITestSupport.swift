@@ -37,6 +37,10 @@
 //               (a deliberate exception for the crash-logging test); holdHintsShown.v1 put back as found
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 //               driftArrow (the drift arrow's switch) put back as found
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): diag.set "strip:away" / "strip:home" move the strip to the other end of the screen and back,
+//               for a tap on an app control it covers (the Send feedback screen's Cancel on the iPhone); the put-back log line
+//               no longer prints linkLastCamera's value (a link identifier)
 //
 
 import SwiftUI
@@ -66,6 +70,9 @@ enum UITestSupport {
                              "driftArrow"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
+    /// Put-back keys whose values are link identifiers: never logged.
+    static let identifierKeys: Set<String> = ["linkLastCamera"]
+
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.
     static func putBackKeysIfRequested() {
         // Read from the launch arguments, not UserDefaults: UserDefaults drops an argument value that
@@ -87,7 +94,10 @@ enum UITestSupport {
         var done: [String] = []
         for (key, value) in json["present"] as? [String: Any] ?? [:] where screenKeys.contains(key) {
             defaults.set(value, forKey: key)
-            done.append("\(key)=\(value)")
+            // A link identifier is never written to the log (link.sh "no-ids"): linkLastCamera holds the camera's link
+            // ID after its name, and this line printed it (build 9 iPad Air run 2026-12-26: link-mc-no-ids FAIL, 3
+            // occurrences, all in this line on the camera phone).
+            done.append(Self.identifierKeys.contains(key) ? "\(key) put back (a link identifier: value not logged)" : "\(key)=\(value)")
         }
         for key in json["absent"] as? [String] ?? [] where screenKeys.contains(key) {
             defaults.removeObject(forKey: key)
@@ -209,6 +219,11 @@ final class UITestBridgeModel: ObservableObject {
     @Published var step = 0
     private(set) var mark: (String, Bool) -> Void = { _, _ in }
     private var window: UIWindow?
+    /// "strip:away": the strip at the other end of the screen (iPhone: bottom left; iPad: top left) until "strip:home".
+    /// On the iPhone the strip's top-left place covers a sheet's Cancel: the layout matrix's tap on the Send feedback
+    /// screen's Cancel landed on the strip, the screen stayed open, and every later entry was SKIP (iPhone 12 run
+    /// 2026-12-26, touch trace "tap 28,24 on _UIHostingView<UITestBridgeStrip>").
+    private var movedAway = false
 
     var id: String { "\(prefix)\(step)" }
 
@@ -262,6 +277,10 @@ final class UITestBridgeModel: ObservableObject {
         if let run = commands[text] {
             CaptureDiagnostics.mark("ui test step \(id) command \(text)")
             run()
+        } else if text == "strip:away" || text == "strip:home" {
+            movedAway = text == "strip:away"
+            CaptureDiagnostics.mark("ui test step \(id) command \(text): the strip moves \(movedAway ? "away from its usual place" : "back to its usual place")")
+            place()
         } else if text.hasPrefix("raise:") {
             raiseForCrashLogTest(String(text.dropFirst("raise:".count)))
         } else if parts.count == 2, let position = Double(parts[1]), let s = sliders[parts[0]] {
@@ -322,13 +341,14 @@ final class UITestBridgeModel: ObservableObject {
         let inset = main?.safeAreaInsets ?? .zero
         let size = CGSize(width: 140, height: 60)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
-        let origin = pad ? CGPoint(x: bounds.minX + inset.left, y: bounds.maxY - inset.bottom - size.height)
+        let bottom = pad != movedAway
+        let origin = bottom ? CGPoint(x: bounds.minX + inset.left, y: bounds.maxY - inset.bottom - size.height)
                          : CGPoint(x: bounds.minX + inset.left, y: bounds.minY + inset.top)
         let frame = CGRect(origin: origin, size: size)
         guard frame != w.frame else { return }
         w.frame = frame
         CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(frame.minX)),\(Int(frame.minY))"
-                                + " (\(pad ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)))")
+                                + " (\(bottom ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)))")
     }
 }
 

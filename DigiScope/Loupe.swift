@@ -15,6 +15,9 @@
 //              layout has settled, against the photo of the same layout
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): box, frame and label in the theme's On colour (Design/Themes.md)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build10-verify): the box alone is the "Loupe position" element and the "Loupe 4×" label its own text, so the
+//               layout matrix sees what is drawn over the label; the loupe picture is loupe.picture
 //
 
 import CoreGraphics
@@ -148,6 +151,13 @@ struct LoupeMiniMap: View {
                 .offset(x: area.x * width - width / m / 2, y: area.y * height - height / m / 2)
         }
         .frame(width: width, height: height)
+        // The box alone is the "Loupe position" element; the "Loupe 4×" label beside it is its own text. Inside the box's
+        // element the label had no frame of its own, so the layout matrix could not see the drift arrow badge drawn over
+        // it (iPhone 12 run 2026-12-26).
+        .accessibilityElement()
+        .accessibilityLabel("Loupe position")
+        .accessibilityValue(Text("\(Int((area.x * 100).rounded()))% across, \(Int((area.y * 100).rounded()))% down",
+                                 comment: "VoiceOver: where the loupe box is on the picture"))
         // "Loupe 4×" beside the box, level with its bottom edge: away from the focus area in the middle. Above the
         // box it reached into the focus area on a small photo (iPhone 12, Shoot tab, photo 198×265 pt: build 7
         // device run 2026-12-25, "clear of the focus area: NO").
@@ -162,10 +172,6 @@ struct LoupeMiniMap: View {
         .allowsHitTesting(false)
         // The loupe is turned on by the user: its box counts as user-opened.
         .photoOverlay("loupe box", userOpened: true)
-        .accessibilityElement()
-        .accessibilityLabel("Loupe position")
-        .accessibilityValue(Text("\(Int((area.x * 100).rounded()))% across, \(Int((area.y * 100).rounded()))% down",
-                                 comment: "VoiceOver: where the loupe box is on the picture"))
     }
 }
 
@@ -243,6 +249,8 @@ struct LoupeTouchSurface: View {
                 })
             )
             .accessibilityLabel("Loupe picture")
+            // The layout matrix leaves it out of the overlap check by this (its label is in the phone's language).
+            .accessibilityIdentifier("loupe.picture")
             .accessibilityHint("Drag to move the magnified area, double-tap to centre it, tap to focus")
     }
 }
