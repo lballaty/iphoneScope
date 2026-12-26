@@ -13,6 +13,8 @@
 // Last Updated By: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): panel, chips and range slider in the theme's roles (Design/Themes.md)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//              the tilt filter's "Level" has its own key (review.tilt.level, Czech "Vodorovně")
 //
 
 import CoreLocation
@@ -297,7 +299,8 @@ struct ReviewFilterPanel: View {
     static func tiltName(_ t: ReviewTilt) -> LocalizedStringResource {
         switch t {
         case .up: return "Up"
-        case .level: return "Level"
+        // Its own key: "Level" alone is also the scope-aim calibration method (Czech "Vodováha"); here it means horizontal.
+        case .level: return LocalizedStringResource("review.tilt.level", defaultValue: "Level", comment: "Aim tilt filter: horizontal (between Up and Down)")
         case .down: return "Down"
         }
     }

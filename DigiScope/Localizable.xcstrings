@@ -118,8 +118,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ %2$@ — potřeba 4,5"
+            "state" : "translated",
+            "value" : "%1$@ %2$@ – potřeba 4,5"
           }
         },
         "de" : {
@@ -692,8 +692,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Fotky nebyly smazány (%lld), odkaz v záznamu %@."
+            "state" : "translated",
+            "value" : "Fotky se nesmazaly: %1$lld (ref. protokolu %2$@)."
           }
         },
         "de" : {
@@ -746,7 +746,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vybráno: %lld"
           }
         },
@@ -768,8 +768,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vybráno: %lld, skryto filtrem: %lld"
+            "state" : "translated",
+            "value" : "Vybráno: %1$lld, skryto filtrem: %2$lld"
           }
         },
         "de" : {
@@ -1136,7 +1136,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "1 km"
           }
         },
@@ -1158,7 +1158,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "10 km"
           }
         },
@@ -1417,7 +1417,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zámek AE: expozice zamčena zde – ostření je ruční"
           }
         },
@@ -1439,8 +1439,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zámek AE: expozice zamčena zde – ostření drží pomocník ostření"
+            "state" : "translated",
+            "value" : "Zámek AE: expozice zamčena zde – ostření drží pomoc s ostřením"
           }
         },
         "de" : {
@@ -1461,7 +1461,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zámek AE/AF: ostření a expozice zamčeny zde"
           }
         },
@@ -1527,7 +1527,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zámek AF: ostření zamčeno zde – expozice je ruční"
           }
         },
@@ -1660,7 +1660,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Akce na pozadí"
           }
         },
@@ -1682,7 +1682,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Akce na panelu"
           }
         },
@@ -1937,7 +1937,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Všechna nastavení"
           }
         },
@@ -2298,7 +2298,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vzhled"
           }
         },
@@ -2320,7 +2320,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vzhled…"
           }
         },
@@ -2635,7 +2635,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zpět na výchozí"
           }
         },
@@ -2680,7 +2680,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Pozadí"
           }
         },
@@ -2702,7 +2702,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Baterie 12 %"
           }
         },
@@ -3662,7 +3662,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Upravit motiv"
           }
         },
@@ -3684,7 +3684,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Upravit…"
           }
         },
@@ -3728,7 +3728,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vybrat fotky…"
           }
         },
@@ -3750,7 +3750,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vybrat více"
           }
         },
@@ -3886,7 +3886,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zrušit vše"
           }
         },
@@ -3908,7 +3908,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zrušit filtr"
           }
         },
@@ -3930,7 +3930,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zavřít"
           }
         },
@@ -3997,7 +3997,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Barva nastavena na automatiku"
           }
         },
@@ -4041,7 +4041,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Barvy"
           }
         },
@@ -4315,7 +4315,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Konfigurace „%1$@“ načtena – motiv %2$@"
           }
         },
@@ -4725,7 +4725,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Fotku se nepodařilo připravit ke sdílení"
           }
         },
@@ -5039,7 +5039,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Datum"
           }
         },
@@ -5062,7 +5062,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Denní světlo"
           }
         },
@@ -5107,7 +5107,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Smazat fotky (%lld)"
           }
         },
@@ -5130,7 +5130,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Smazat fotky pořízené v justScope (%lld)?"
           }
         },
@@ -5240,8 +5240,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Smazat poslední fotku v telefonu s kamerou?"
+            "state" : "translated",
+            "value" : "Smazat poslední fotku na iPhonu s kamerou?"
           }
         },
         "de" : {
@@ -5262,7 +5262,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Smazat tento motiv?"
           }
         },
@@ -5284,8 +5284,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Smazat, označit, vyřadit nebo sdílet"
+            "state" : "translated",
+            "value" : "Smazat, označit, odmítnout nebo sdílet"
           }
         },
         "de" : {
@@ -5306,8 +5306,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Smazáno: %@ – 30 dní zůstane ve složce Nedávno smazané"
+            "state" : "translated",
+            "value" : "Smazáno: %@ – zůstane 30 dní v albu Nedávno smazané"
           }
         },
         "de" : {
@@ -5350,7 +5350,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Smazání se nepodařilo (ref. %@)"
           }
         },
@@ -5468,7 +5468,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tlumený text"
           }
         },
@@ -5490,7 +5490,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tlumený text na pozadí"
           }
         },
@@ -5512,7 +5512,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tlumený text na panelu"
           }
         },
@@ -5534,7 +5534,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Směr"
           }
         },
@@ -5566,7 +5566,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zavřít"
           }
         },
@@ -5678,7 +5678,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Dolů"
           }
         },
@@ -5722,7 +5722,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Duplikovat"
           }
         },
@@ -5884,7 +5884,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Každá dvojice potřebuje k uložení kontrast alespoň 4,5:1."
           }
         },
@@ -6082,7 +6082,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Výška nad obzorem"
           }
         },
@@ -6238,7 +6238,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Chyba"
           }
         },
@@ -6260,7 +6260,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Chyba na pozadí"
           }
         },
@@ -6282,7 +6282,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Chyba na panelu"
           }
         },
@@ -6484,7 +6484,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Expozice nastavena na automatiku"
           }
         },
@@ -6684,8 +6684,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Filtr: %lld z %lld"
+            "state" : "translated",
+            "value" : "Filtr: %1$lld z %2$lld"
           }
         },
         "de" : {
@@ -6712,8 +6712,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zjišťuji, kde jste…"
+            "state" : "translated",
+            "value" : "Zjišťuje se poloha…"
           }
         },
         "de" : {
@@ -6980,8 +6980,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Označení se nezměnilo – viz záznam"
+            "state" : "translated",
+            "value" : "Označení se nezměnilo – viz protokol"
           }
         },
         "de" : {
@@ -7002,7 +7002,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Označit nebo zrušit označení"
           }
         },
@@ -7024,8 +7024,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Označení odebráno: %@"
+            "state" : "translated",
+            "value" : "Označení zrušeno: %@"
           }
         },
         "de" : {
@@ -7046,7 +7046,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Označené"
           }
         },
@@ -7068,7 +7068,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Označeno: %@"
           }
         },
@@ -7090,7 +7090,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Označeno: %lld"
           }
         },
@@ -7306,7 +7306,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Ostření i expozice jsou ruční – není co zamknout"
           }
         },
@@ -7328,7 +7328,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Ostření a expozice zamčeny"
           }
         },
@@ -7427,7 +7427,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Ostření nastaveno na automatiku"
           }
         },
@@ -7669,7 +7669,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Od"
           }
         },
@@ -7701,8 +7701,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Podle míření kamery telefonu"
+            "state" : "translated",
+            "value" : "Podle míření kamery iPhonu"
           }
         },
         "de" : {
@@ -7723,7 +7723,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Podle míření dalekohledu (kalibrováno)"
           }
         },
@@ -7745,8 +7745,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Míření dalekohledu u fotek: %lld, kamery telefonu: %lld"
+            "state" : "translated",
+            "value" : "Podle dalekohledu u fotek: %1$lld, podle kamery iPhonu: %2$lld"
           }
         },
         "de" : {
@@ -7894,7 +7894,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Pojmenujte motiv."
           }
         },
@@ -7961,8 +7961,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Má RAW"
+            "state" : "translated",
+            "value" : "S RAW"
           }
         },
         "de" : {
@@ -8028,7 +8028,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vysoký kontrast"
           }
         },
@@ -8072,7 +8072,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nejvyšší"
           }
         },
@@ -8272,8 +8272,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Indexuji %lld z %lld…"
+            "state" : "translated",
+            "value" : "Indexuje se %1$lld z %2$lld…"
           }
         },
         "de" : {
@@ -8420,8 +8420,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ponechat (nevyřazovat)"
+            "state" : "translated",
+            "value" : "Ponechat (zrušit odmítnutí)"
           }
         },
         "de" : {
@@ -8508,7 +8508,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Ponecháno: %lld"
           }
         },
@@ -8530,7 +8530,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Druh"
           }
         },
@@ -8596,8 +8596,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Poslední fotka v telefonu s kamerou"
+            "state" : "translated",
+            "value" : "Poslední fotka na iPhonu s kamerou"
           }
         },
         "de" : {
@@ -8966,7 +8966,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zamknout ostření a expozici"
           }
         },
@@ -9348,7 +9348,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nejnižší"
           }
         },
@@ -9913,8 +9913,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Označení"
+            "state" : "translated",
+            "value" : "Značky"
           }
         },
         "de" : {
@@ -10399,8 +10399,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Přesunuto do Nedávno smazaných: %lld"
+            "state" : "translated",
+            "value" : "Přesunuto do alba Nedávno smazané: %lld"
           }
         },
         "de" : {
@@ -10422,7 +10422,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Můj motiv %lld"
           }
         },
@@ -10466,8 +10466,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Název, relace, záběr, dalekohled…"
+            "state" : "translated",
+            "value" : "Název, relace, sestava, dalekohled…"
           }
         },
         "de" : {
@@ -10532,7 +10532,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Poblíž"
           }
         },
@@ -10620,7 +10620,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nový motiv"
           }
         },
@@ -10642,8 +10642,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nejnovější první"
+            "state" : "translated",
+            "value" : "Od nejnovějších"
           }
         },
         "de" : {
@@ -10687,7 +10687,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Noc"
           }
         },
@@ -10731,7 +10731,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Noc vypnuta – %@"
           }
         },
@@ -10753,7 +10753,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Noc zapnuta"
           }
         },
@@ -10775,7 +10775,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zapnout nebo vypnout Noc"
           }
         },
@@ -10820,8 +10820,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Noc zobrazí vše červeně, aby oči zůstaly přivyklé tmě. Podržením ⋯ Noc zapnete nebo vypnete."
+            "state" : "translated",
+            "value" : "Noc zobrazí vše červeně, aby oči zůstaly přizpůsobené tmě. Podržením ⋯ Noc zapnete nebo vypnete."
           }
         },
         "de" : {
@@ -11020,7 +11020,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Žádná fotka z justScope"
           }
         },
@@ -11042,8 +11042,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Už není vyřazeno: %@"
+            "state" : "translated",
+            "value" : "Odmítnutí zrušeno: %@"
           }
         },
         "de" : {
@@ -11108,7 +11108,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Filtru neodpovídá žádná fotka"
           }
         },
@@ -11397,7 +11397,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nesmazáno"
           }
         },
@@ -11419,7 +11419,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nesmazáno: test maže jen fotky, které sám pořídil"
           }
         },
@@ -11760,7 +11760,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nic nebylo smazáno."
           }
         },
@@ -11894,8 +11894,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nejstarší první"
+            "state" : "translated",
+            "value" : "Od nejstarších"
           }
         },
         "de" : {
@@ -11917,7 +11917,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zapnuto"
           }
         },
@@ -11961,7 +11961,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zapnuto na panelu"
           }
         },
@@ -11993,7 +11993,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zde lze smazat jen fotky pořízené v justScope."
           }
         },
@@ -12037,8 +12037,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Další"
+            "state" : "translated",
+            "value" : "Ostatní"
           }
         },
         "de" : {
@@ -12750,8 +12750,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Fotky nepořízené v justScope se nesmažou: %lld."
+            "state" : "translated",
+            "value" : "Nesmažou se fotky pořízené mimo justScope: %lld."
           }
         },
         "de" : {
@@ -13127,7 +13127,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Připnout %@"
           }
         },
@@ -13171,7 +13171,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Připnout nebo odepnout…"
           }
         },
@@ -13193,7 +13193,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Připnuto: %@"
           }
         },
@@ -13335,8 +13335,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Připravuji fotky (%lld)…"
+            "state" : "translated",
+            "value" : "Připravují se fotky (%lld)…"
           }
         },
         "de" : {
@@ -13401,7 +13401,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Náhled"
           }
         },
@@ -13702,7 +13702,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Čitelnost"
           }
         },
@@ -13734,7 +13734,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hotové motivy nelze měnit. Duplikujte jeden a upravte kopii."
           }
         },
@@ -13756,8 +13756,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Znovu vytvořit rejstřík fotek"
+            "state" : "translated",
+            "value" : "Znovu sestavit index fotek"
           }
         },
         "de" : {
@@ -14076,8 +14076,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vyřadit nebo ponechat"
+            "state" : "translated",
+            "value" : "Odmítnout nebo ponechat"
           }
         },
         "de" : {
@@ -14098,8 +14098,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vyřazené"
+            "state" : "translated",
+            "value" : "Odmítnuté"
           }
         },
         "de" : {
@@ -14120,8 +14120,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vyřazeno: %@"
+            "state" : "translated",
+            "value" : "Odmítnuto: %@"
           }
         },
         "de" : {
@@ -14142,8 +14142,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vyřazeno: %lld"
+            "state" : "translated",
+            "value" : "Odmítnuto: %lld"
           }
         },
         "de" : {
@@ -14295,7 +14295,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zrušit označení"
           }
         },
@@ -14935,7 +14935,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Uložení selhalo"
           }
         },
@@ -15905,7 +15905,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hledat"
           }
         },
@@ -15927,7 +15927,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hledat a filtrovat"
           }
         },
@@ -15949,7 +15949,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Hledat a filtrovat…"
           }
         },
@@ -15981,7 +15981,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Vybrat vše"
           }
         },
@@ -16003,7 +16003,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Zrušit výběr"
           }
         },
@@ -16156,7 +16156,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Relace"
           }
         },
@@ -16376,7 +16376,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nastavit na automatiku"
           }
         },
@@ -16547,7 +16547,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nastavení"
           }
         },
@@ -16569,7 +16569,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Podrobnosti nastavení"
           }
         },
@@ -16705,7 +16705,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Sdílet"
           }
         },
@@ -16872,8 +16872,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zobrazeno %lld z %lld"
+            "state" : "translated",
+            "value" : "Zobrazeno %1$lld z %2$lld"
           }
         },
         "de" : {
@@ -17131,7 +17131,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Řazení"
           }
         },
@@ -17387,7 +17387,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Standardní"
           }
         },
@@ -18239,7 +18239,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Klepnutím na obraz zaostříte."
           }
         },
@@ -18372,7 +18372,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Text"
           }
         },
@@ -18394,7 +18394,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Text na pozadí"
           }
         },
@@ -18416,7 +18416,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Text na panelu"
           }
         },
@@ -18438,7 +18438,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Velikost textu"
           }
         },
@@ -18528,8 +18528,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Telefon s kamerou se také zeptá na potvrzení. Fotka zůstane 30 dní ve složce Nedávno smazané."
+            "state" : "translated",
+            "value" : "iPhone s kamerou se také zeptá na potvrzení. Fotka zůstane 30 dní v albu Nedávno smazané."
           }
         },
         "de" : {
@@ -18550,8 +18550,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Telefon s kamerou motiv nepřevzal (už má pět vlastních, nebo je nečitelný)"
+            "state" : "translated",
+            "value" : "iPhone s kamerou motiv nepřevzal (už má pět vlastních, nebo je motiv nečitelný)"
           }
         },
         "de" : {
@@ -18622,8 +18622,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Telefon s kamerou potřebuje pro toto podržení novější justScope – aktualizujte oba"
+            "state" : "translated",
+            "value" : "iPhone s kamerou potřebuje pro toto podržení novější justScope – aktualizujte obě zařízení"
           }
         },
         "de" : {
@@ -18644,8 +18644,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Telefon s kamerou potřebuje novější justScope pro sdílení motivů – jen tento telefon"
+            "state" : "translated",
+            "value" : "iPhone s kamerou potřebuje ke sdílení motivů novější justScope – platí jen na tomto zařízení"
           }
         },
         "de" : {
@@ -18799,8 +18799,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nejnovější fotka z justScope. Smazání vyžaduje potvrzení; smazané fotky zůstanou 30 dní ve složce Nedávno smazané."
+            "state" : "translated",
+            "value" : "Nejnovější fotka z justScope. Smazání vyžaduje potvrzení; smazané fotky zůstanou 30 dní v albu Nedávno smazané."
           }
         },
         "de" : {
@@ -18888,7 +18888,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Fotky se nepodařilo připravit ke sdílení."
           }
         },
@@ -19020,7 +19020,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Používaný motiv nelze smazat. Nejprve zvolte jiný."
           }
         },
@@ -19042,7 +19042,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Přesunou se do alba Nedávno smazané ve Fotkách, kde zůstanou 30 dní."
           }
         },
@@ -19087,7 +19087,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tento měsíc"
           }
         },
@@ -19198,7 +19198,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tento týden"
           }
         },
@@ -19340,8 +19340,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tip: podržením 1× přizpůsobíte okuláru."
+            "state" : "translated",
+            "value" : "Tip: podržením 1× přizpůsobíte obraz okuláru."
           }
         },
         "de" : {
@@ -19362,7 +19362,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tip: podržením Nastavení otevřete všechna nastavení."
           }
         },
@@ -19384,8 +19384,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tip: podržením fotky jich vyberete víc."
+            "state" : "translated",
+            "value" : "Tip: podržením fotky můžete vybrat více fotek."
           }
         },
         "de" : {
@@ -19406,7 +19406,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tip: podržením nastavení ho připnete nebo odepnete."
           }
         },
@@ -19428,7 +19428,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tip: podržením názvu posuvníku vrátíte výchozí hodnotu."
           }
         },
@@ -19450,7 +19450,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tip: podržením karty ji vrátíte na automatiku."
           }
         },
@@ -19472,8 +19472,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tip: podržením poslední fotky ji smažete, označíte, vyřadíte nebo nasdílíte."
+            "state" : "translated",
+            "value" : "Tip: podržením poslední fotky ji smažete, označíte, odmítnete nebo sdílíte."
           }
         },
         "de" : {
@@ -19494,7 +19494,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tip: podržením fotky uvidíte, jak byla pořízena."
           }
         },
@@ -19516,8 +19516,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tip: podržením obrazu tam zamknete ostření a expozici."
+            "state" : "translated",
+            "value" : "Tip: podržením obrazu zamknete ostření a expozici v daném místě."
           }
         },
         "de" : {
@@ -19538,7 +19538,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tip: podržením ⋯ zapnete nebo vypnete noční režim."
           }
         },
@@ -19583,7 +19583,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Do"
           }
         },
@@ -19627,7 +19627,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Dnes"
           }
         },
@@ -19804,7 +19804,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Označení zrušeno: %lld"
           }
         },
@@ -19870,8 +19870,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Neoznačené"
+            "state" : "translated",
+            "value" : "Bez značky"
           }
         },
         "de" : {
@@ -19892,7 +19892,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Odepnout %@"
           }
         },
@@ -19936,7 +19936,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Odepnuto: %@"
           }
         },
@@ -19980,7 +19980,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nahoru"
           }
         },
@@ -20002,8 +20002,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Až %lld vlastních. Nový motiv začíná jako kopie používaného."
+            "state" : "translated",
+            "value" : "Vlastních motivů může být až %lld. Nový motiv vznikne jako kopie používaného."
           }
         },
         "de" : {
@@ -20552,7 +20552,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Varování"
           }
         },
@@ -20574,7 +20574,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Varování na pozadí"
           }
         },
@@ -20596,7 +20596,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Varování na panelu"
           }
         },
@@ -20860,7 +20860,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "S polohou"
           }
         },
@@ -20904,7 +20904,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Bez polohy"
           }
         },
@@ -20970,8 +20970,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Máte už pět vlastních. Nejprve jeden smažte."
+            "state" : "translated",
+            "value" : "Máte už pět vlastních motivů. Nejprve jeden smažte."
           }
         },
         "de" : {
@@ -20992,8 +20992,8 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vaše poloha není dostupná. Povolte justScope polohu v Nastavení."
+            "state" : "translated",
+            "value" : "Vaše poloha není dostupná. Povolte justScope přístup k poloze v Nastavení."
           }
         },
         "de" : {
@@ -22859,7 +22859,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "V"
           }
         },
@@ -22889,7 +22889,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "S"
           }
         },
@@ -22919,7 +22919,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "SV"
           }
         },
@@ -22949,7 +22949,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "SZ"
           }
         },
@@ -22979,7 +22979,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "J"
           }
         },
@@ -23009,7 +23009,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "JV"
           }
         },
@@ -23039,7 +23039,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "JZ"
           }
         },
@@ -23069,7 +23069,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Z"
           }
         },
@@ -23093,6 +23093,36 @@
         }
       }
     },
+    "review.tilt.level" : {
+      "comment" : "Aim tilt filter: horizontal (between Up and Down)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vodorovně"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Waagerecht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Level"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Na horizontal"
+          }
+        }
+      }
+    },
     "right now" : {
       "localizations" : {
         "cs" : {
@@ -23108,7 +23138,7 @@
       "localizations" : {
         "cs" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "vybráno"
           }
         },
