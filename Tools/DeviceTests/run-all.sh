@@ -32,6 +32,9 @@
 #               "bld9"); a script: part that cannot be read gives a FAIL result line
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
 #               part driftarrow (driftarrow.sh) in the default run and in camera-only runs
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build10-verify): the camera's restore is confirmed ("the user's settings are back"), copied again after 15 s
+#               and launched once more if not (a slow first launch left the backup and a run's key on the phone)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -167,6 +170,22 @@ SIDES="camera remote"; [[ $CAMERA_ONLY == 1 ]] && SIDES=camera
 [[ $CAMERA_ONLY == 1 ]] || rem remote_put_back 5 -diagPutBackKeys "$(putback_json "$OUT/found-remote.plist")" -diagClearCaptures YES
 # The put-back must have run on both (it silently did nothing before 2026-12-11 22:00).
 pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"
+# The camera's restore must have finished. Its first launch after the reinstall can be slow (twice on 2026-12-26 with
+# the iPhone 12 at "thermal critical": the copied log stopped 0.3 s into the restore launch, no put-back ran, and the
+# settings backup and a key the run had written stayed on the phone; found-state FAIL). Copied again after 15 s, then
+# the restore launched once more.
+restored() { log_since "$OUT/restore-camera.jsonl" "$restore_since" | grep -qE "settings test: restore – (the user's settings are back|no backup found)"; }
+if ! restored; then
+  say "camera restore not confirmed yet; checking again in 15 s"
+  sleep 15; pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"
+  if ! restored; then
+    say "camera restore still not confirmed: launching the restore once more"
+    cam settings_restore_again 15 -diagSettingsTest restore -diagPutBackKeys "$(putback_json "$OUT/found-camera.plist")" -diagClearCaptures YES \
+      -diagPutBackSetups "$(putback_setups_json "$OUT/found-camera.plist")"
+    pull "$C" Documents/Diagnostics/log.jsonl "$OUT/restore-camera.jsonl"
+    restored || say "camera restore NOT confirmed after a second launch (found-state below shows what is left)"
+  fi
+fi
 [[ $CAMERA_ONLY == 1 ]] || pull "$R" Documents/Diagnostics/log.jsonl "$OUT/restore-remote.jsonl"
 for side in ${=SIDES}; do
   line=$(log_since "$OUT/restore-$side.jsonl" "$restore_since" | grep -o '"event":"put back keys[^"]*"' | tail -1)
