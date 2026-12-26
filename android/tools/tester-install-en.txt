@@ -6,8 +6,8 @@ In this folder:
   Navod-cs.html / Navod-cs.pdf   manual in Czech (double-click on a computer; on the phone it is in the app: ⋯ → Manual)
   Manual-en.html / Manual-en.pdf manual in English
 
-Getting the app onto the Pixel
-------------------------------
+Getting the app onto the phone (Pixel, Samsung and others with Android 11 or later)
+----------------------------------------------------------------------------------
 1. Send the justScope-android-….apk file to the phone (e-mail it to yourself, WhatsApp, or copy it by cable into
    Downloads).
 2. On the phone, tap the file.
@@ -16,25 +16,33 @@ Getting the app onto the Pixel
 4. If Google Play Protect says it doesn't know the app, tap "More details" and "Install anyway".
 5. Open justScope and allow the camera.
 
+Samsung phones (e.g. Galaxy S21 FE)
+-----------------------------------
+- If the phone doesn't offer to install, or says it blocked the app: turn off "Auto Blocker" for a moment
+  (Settings → Security and privacy → Auto Blocker), install the app, then you can turn it back on. (Older
+  system versions don't have this setting and don't need it.)
+- The downloaded file is in the "My Files" app → "Downloads".
+- Everything else is the same as above.
+
 By cable from a Windows PC
 --------------------------
 1. If the folder came as a .zip file: right-click it → "Extract All…" → "Extract".
-2. Connect the Pixel to the PC with a USB cable and unlock it.
+2. Connect the phone to the PC with a USB cable and unlock it.
 3. On the phone, pull down the notification shade and tap the USB notification ("Charging this device via USB").
    Under "Use USB for", choose "File Transfer".
-4. On the PC, open File Explorer (the folder icon on the taskbar) → "This PC" on the left → the Pixel →
+4. On the PC, open File Explorer (the folder icon on the taskbar) → "This PC" on the left → your phone →
    "Internal shared storage" → the "Download" folder.
 5. Drag the justScope-android-….apk file from this folder into it.
-6. On the phone, open the "Files" app → "Downloads" and tap the file. Then continue from step 3 above.
+6. On the phone, open the "Files" app (on Samsung "My Files") → "Downloads" and tap the file. Then continue from step 3 above.
 
-If the Pixel doesn't appear in File Explorer: try another cable (some cables only charge) and choose
+If the phone doesn't appear in File Explorer: try another cable (some cables only charge) and choose
 "File Transfer" on the phone again.
 
 A new version installs the same way, over the old one; settings and photos stay.
 
 After testing: send the diagnostics back (over WhatsApp)
 --------------------------------------------------------
-It helps fix problems and set your Pixel's exact camera limits. The diagnostics are the app's technical log: no
+It helps fix problems and set your phone's exact camera limits. The diagnostics are the app's technical log: no
 photos, no location and no names you typed.
 
 1. In justScope, tap ⋯ → "Send diagnostics".

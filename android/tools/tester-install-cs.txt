@@ -6,8 +6,8 @@ V této složce:
   Navod-cs.html / Navod-cs.pdf  návod česky (otevřete dvojklikem na počítači; v telefonu je i v aplikaci: ⋯ → Návod)
   Manual-en.html / Manual-en.pdf návod anglicky
 
-Jak aplikaci dostat do telefonu Pixel
--------------------------------------
+Jak aplikaci dostat do telefonu (Pixel, Samsung a další s Androidem 11 nebo novějším)
+-------------------------------------------------------------------------------------
 1. Pošlete si soubor justScope-android-….apk do telefonu (e-mailem sami sobě, přes WhatsApp, nebo kabelem do složky
    Stažené soubory).
 2. V telefonu klepněte na soubor.
@@ -17,25 +17,33 @@ Jak aplikaci dostat do telefonu Pixel
    („Další podrobnosti“ nebo „Více informací“, podle verze telefonu) a pak na „Přesto nainstalovat“.
 5. Otevřete justScope a povolte fotoaparát.
 
+Telefony Samsung (např. Galaxy S21 FE)
+--------------------------------------
+- Pokud se instalace vůbec nenabídne nebo telefon napíše, že ji zablokoval: vypněte dočasně „Automatické
+  blokování“ (Nastavení → Zabezpečení a soukromí → Automatické blokování), nainstalujte aplikaci a pak ho
+  můžete zase zapnout. (Na starších verzích systému tato volba není a není potřeba.)
+- Stažený soubor najdete v aplikaci „Moje soubory“ → „Stažené soubory“.
+- Zbytek je stejný jako výše.
+
 Kabelem z počítače s Windows
 ---------------------------
 1. Pokud vám složka přišla jako soubor .zip: klikněte na něj pravým tlačítkem → „Extrahovat vše…“ a potvrďte.
-2. Připojte Pixel kabelem USB k počítači a odemkněte ho.
+2. Připojte telefon kabelem USB k počítači a odemkněte ho.
 3. V telefonu stáhněte shora lištu oznámení a klepněte na oznámení o USB („Nabíjení zařízení přes USB“).
    V sekci „Použití USB“ vyberte „Přenos souborů“.
-4. V počítači otevřete Průzkumník souborů (ikona složky na hlavním panelu) → vlevo „Tento počítač“ → Pixel →
+4. V počítači otevřete Průzkumník souborů (ikona složky na hlavním panelu) → vlevo „Tento počítač“ → váš telefon →
    „Interní sdílené úložiště“ → složka „Download“.
 5. Přetáhněte do ní soubor justScope-android-….apk z této složky.
-6. V telefonu otevřete aplikaci „Soubory“ → „Stažené soubory“ (někdy jen „Stažené“) a klepněte na soubor. Dál pokračujte krokem 3 výše.
+6. V telefonu otevřete aplikaci „Soubory“ (na Samsungu „Moje soubory“) → „Stažené soubory“ (někdy jen „Stažené“) a klepněte na soubor. Dál pokračujte krokem 3 výše.
 
-Pokud se Pixel v Průzkumníku neobjeví: zkuste jiný kabel (některé kabely jen nabíjejí) a v telefonu znovu vyberte
+Pokud se telefon v Průzkumníku neobjeví: zkuste jiný kabel (některé kabely jen nabíjejí) a v telefonu znovu vyberte
 „Přenos souborů“.
 
 Nová verze se instaluje stejně, přes tu starou; nastavení a fotky zůstanou.
 
 Po testování: pošlete zpět diagnostiku (přes WhatsApp)
 ------------------------------------------------------
-Pomůže to opravit chyby a nastavit přesné parametry fotoaparátu vašeho Pixelu. Diagnostika je technický záznam
+Pomůže to opravit chyby a nastavit přesné parametry fotoaparátu vašeho telefonu. Diagnostika je technický záznam
 aplikace: nejsou v ní fotky, poloha ani názvy, které jste napsali.
 
 1. V justScope klepněte na ⋯ → „Odeslat diagnostiku“.
