@@ -14,7 +14,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): panel, chips and range slider in the theme's roles (Design/Themes.md)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
-//              the tilt filter's "Level" has its own key (review.tilt.level, Czech "Vodorovně")
+//              the tilt filter's "Level" has its own key (review.tilt.level, Czech "Vodorovně");
+//              section identifiers on the headers only, so each chip keeps its own (review.filter.<id>)
 //
 
 import CoreLocation
@@ -257,9 +258,12 @@ struct ReviewFilterPanel: View {
             VStack(alignment: .leading, spacing: 6) { body }
                 .padding(.vertical, 4)
         } label: {
+            // On the header only: on the DisclosureGroup it replaced every chip's own identifier inside the section
+            // (iPhone 12 device run 2026-12-26: "review.filter.marked.unmarked" not found, the chip was
+            // "review.filter.section.marked"), so tests and the Mac/remote automation could not reach a chip by name.
             Text(title).font(.subheadline.weight(.semibold))
+                .accessibilityIdentifier("review.filter.section.\(key)")
         }
-        .accessibilityIdentifier("review.filter.section.\(key)")
         .padding(.vertical, 2)
     }
 
