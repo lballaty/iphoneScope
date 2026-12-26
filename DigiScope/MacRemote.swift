@@ -113,7 +113,7 @@ struct MacStartChoiceView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
+        .background(Rectangle().fill(.themeBackground).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear { CaptureDiagnostics.mark("Mac start screen shown: Remote or Review") }
     }
