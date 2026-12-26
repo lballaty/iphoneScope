@@ -8,6 +8,8 @@
 //              Tools/DeviceTests/holds-themes.sh; reads the UI-test strip (UITestSupport.swift).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               first device run: the last-photo menu and the theme refusal are looked for as any element, the menu up to 15 s
 //
 
 import XCTest
@@ -97,12 +99,17 @@ final class HoldsThemesUserTests: XCTestCase {
         try XCTSkipUnless(slot.waitForExistence(timeout: 5), "Review is not on this phone (Save photos on: remote only)")
         slot.press(forDuration: 0.8)
         // The menu (or iOS's Photos access question on first use, which the person answers).
-        let cancel = app.buttons["Cancel"].firstMatch
-        let shown = cancel.waitForExistence(timeout: 8)
+        // The app finds the newest justScope photo first (2 s with 48 photos, iPhone 12 run 2026-12-26 00:27: the menu
+        // came at +2 s and this test, looking for a Button only, missed it): any element named Cancel, up to 15 s.
+        let cancel = app.descendants(matching: .any).matching(identifier: "Cancel").firstMatch
+        let cancelButton = app.buttons["Cancel"].firstMatch
+        let deadline = Date().addingTimeInterval(15)
+        var shown = false
+        while Date() < deadline, !shown { shown = cancel.exists || cancelButton.exists; if !shown { Thread.sleep(forTimeInterval: 0.3) } }
         shot("last-photo hold menu")
         XCTAssertTrue(shown || app.staticTexts["No justScope photo to act on"].exists, "the last-photo hold opens its menu")
         XCTAssertTrue(app.buttons["Delete…"].firstMatch.exists || !shown, "Delete… offered")
-        if shown { cancel.tap() }  // never delete in this test
+        if shown { (cancelButton.exists ? cancelButton : cancel).tap() }  // never delete in this test
     }
 
     /// ⋯ → Appearance: Daylight is used at once (the camera phone's state says so), the editor refuses an unreadable
@@ -132,7 +139,9 @@ final class HoldsThemesUserTests: XCTestCase {
             XCTAssertTrue(swatch.waitForExistence(timeout: 5), "the dark blue Action swatch")
             swatch.tap()
             app.buttons["theme.save"].firstMatch.tap()
-            let refused = app.staticTexts["theme.refused"].firstMatch
+            // Any element type: iOS reports this label as Other to the test (iPhone 12 run 2026-12-26 00:26: the app logged
+            // "theme.refused: custom 1: Action on panel 2.0:1 — needs 4.5", the StaticText query found nothing).
+            let refused = app.descendants(matching: .any)["theme.refused"].firstMatch
             XCTAssertTrue(refused.waitForExistence(timeout: 3), "Save refused")
             XCTAssertTrue(refused.label.contains("4.5"), "the refusal names the pair and 4.5: \(refused.label)")
             shot("unreadable theme refused")
