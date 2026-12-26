@@ -25,7 +25,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
-//               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt)
+//               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt); a row's own title inside its combined row element is not an overlap
 //
 import XCTest
 
@@ -270,6 +270,13 @@ final class LayoutMatrixUITests: XCTestCase {
 
     // MARK: Snapshot and checks
 
+    /// `title` lies wholly inside `row` and is the start of the row's label (its title, the value after it).
+    private static func isRowTitle(_ title: Node, inRow row: Node) -> Bool {
+        let t = title.label.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, row.visible.insetBy(dx: -1, dy: -1).contains(title.visible) else { return false }
+        return row.label == t || row.label.hasPrefix(t + ",")
+    }
+
     private struct Node {
         let type: XCUIElement.ElementType
         let id: String
@@ -368,6 +375,9 @@ final class LayoutMatrixUITests: XCTestCase {
             let o = n[i].visible.intersection(n[j].visible)
             guard !o.isNull, o.width > 2, o.height > 2 else { continue }
             if isAncestor(i, of: j, n) || isAncestor(j, of: i, n) { continue }
+            // A row's own title inside the row's combined element (iOS 26 lists both side by side, not as parent and
+            // child: "Every" in "Every, 10 s", "Version" in about.version "Version, 1.1.0"; iPhone 12 run 2026-12-26).
+            if Self.isRowTitle(n[i], inRow: n[j]) || Self.isRowTitle(n[j], inRow: n[i]) { continue }
             if allowedOverlaps.contains(where: { (matches(n[i], $0.0) && matches(n[j], $0.1)) || (matches(n[j], $0.0) && matches(n[i], $0.1)) }) { continue }
             overlaps.append("\(name(n[i])) × \(name(n[j]))")
         } }
