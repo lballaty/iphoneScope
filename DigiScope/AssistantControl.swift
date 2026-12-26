@@ -21,6 +21,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-04): setLuckyTarget (Moon/Planet)
 // Last Updated: 2026-12-12 by Claude Opus 5.5 (iphonescope worker-assist): UIKit-free core shared with the Mac
 //               connector (phone parts moved to AssistantBridge.swift); cold start, long actions, typed names hidden
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               photo, video and Repeat requests refused (and logged as blocked) while mounting mode is on
 //
 
 import Foundation
@@ -236,11 +238,20 @@ enum AssistantActions {
 
     // MARK: Shutter, video, Repeat
 
+    /// Mounting mode (Design/Mounting-Mode.md): no photo, video or Repeat. Logged like every blocked capture
+    /// ("capture BLOCKED … source=Siri/Shortcuts") on the phone the assistant runs on.
+    private static func refuseWhileMounting(_ s: RemoteState, _ request: String) throws {
+        guard s.mounting == true else { return }
+        bridge.note("mounting: capture BLOCKED [MOUNTING_CAPTURE_BLOCKED] path=assistant \(request) source=\(AssistantText.source)")
+        throw AssistantError("justScope is in mounting mode, so the shutter is off. To turn it back on, hold Done on the camera phone or tap Done on the remote.")
+    }
+
     /// Takes a photo in the current mode (Single, Burst or Stack), like the shutter button.
     /// `confirm` is asked the shutter's own preflight question (hot, battery, storage) and throws to cancel.
     static func takePhoto(_ delay: AssistantDelay, confirm: (String) async throws -> Void) async throws -> String {
         try await run("take photo", delay.spoken) {
             let s = try await bridge.ready()
+            try refuseWhileMounting(s, "take photo")
             if s.isRecording { throw AssistantError("Recording video – say “Stop video” first.") }
             if s.isRepeating { throw AssistantError("Repeat is running – say “Stop Repeat” first.") }
             if s.captureMode == .video {
@@ -319,6 +330,7 @@ enum AssistantActions {
     static func startVideo(_ delay: AssistantDelay, confirm: (String) async throws -> Void) async throws -> String {
         try await run("start video", delay.spoken) {
             var s = try await bridge.ready()
+            try refuseWhileMounting(s, "start video")
             if s.isRecording { return "Already recording (\(RepeatSettings.clock(s.recordingSeconds)))." }
             if s.isRepeating { throw AssistantError("Repeat is running – say “Stop Repeat” first.") }
             if s.isBusy { throw AssistantError("The camera is busy (\(activityText(s))). Try again in a moment.") }
@@ -362,6 +374,7 @@ enum AssistantActions {
     static func startRepeat(_ delay: AssistantDelay, confirm: (String) async throws -> Void) async throws -> String {
         try await run("start Repeat", delay.spoken) {
             let s = try await bridge.ready()
+            try refuseWhileMounting(s, "start Repeat")
             if s.isRepeating { return "Repeat is already running (\(s.repeatStatusText ?? "")).".replacingOccurrences(of: " ()", with: "") }
             if s.isRecording { throw AssistantError("Recording video – say “Stop video” first.") }
             if s.captureMode == .video { throw AssistantError("Repeat isn't available in Video mode. Set the mode to Single, Burst or Stack first.") }

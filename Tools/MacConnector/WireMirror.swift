@@ -13,6 +13,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 Assist integration): Lucky mode,
 //               BurstSettings / FastShootingState, stackFrames and isLongStacking; the Build 5 preflight rule;
 //               luckyTarget and LuckyImaging.Target (worker-d03fd7-03: set_mode lucky); setLuckyTarget (-04)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               RemoteState.mounting (photo, video and Repeat requests are refused while mounting mode is on)
 import Foundation
 
 // MARK: Commands (RemoteLink.swift: enum RemoteCommand; only the cases the connector sends)
@@ -174,6 +176,8 @@ struct RemoteState: Codable, Equatable {
     /// DigiScope/ShotInfo.swift (compiled as it is): the newest photo as it was taken; present only on a camera
     /// that answers shot requests.
     var lastShot: ShotInfo? = nil
+    /// Mounting mode (Design/Mounting-Mode.md): the shutter is off; nil from an older build.
+    var mounting: Bool? = nil
 
     /// RemoteLink.swift: RemoteState.isBusy
     var isBusy: Bool { countdown != nil || isWaitingForSteady || isCapturing }

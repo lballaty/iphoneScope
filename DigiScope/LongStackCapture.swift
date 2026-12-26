@@ -18,6 +18,8 @@
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, Build 5 integration): stop-without-question self-check
 // Last Updated: 2026-12-14 by Claude Opus 5.5 (iphonescope worker-d03fd7, 2026-12-14-worker-d03fd7-03): setup record and location
 //               stamped on the result (mode LongStack, frames combined of taken), with a read-back self-check
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               blocked while mounting mode is on (MountingCapture.swift)
 //
 
 import CoreImage
@@ -184,6 +186,7 @@ extension CameraModel {
 
     @MainActor
     func runLongStack(trigger: SetupTrigger? = nil) async {
+        if mountingBlocks(.longStack, source: trigger.flatMap(Self.captureSource(of:))) { return }
         // Test mode only: -diagStackFrames N and -diagStackBatteryStop P for this launch (never saved).
         let total = CaptureDiagnostics.stackFrames ?? stackFrames
         let batteryStop = CaptureDiagnostics.stackBatteryStop ?? repeatSettings.batteryStop

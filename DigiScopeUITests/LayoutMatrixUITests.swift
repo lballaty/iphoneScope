@@ -36,6 +36,8 @@
 //               build10-verify): overlap also compares overlays (labelled .other elements: the drift arrow badge, the loupe box),
 //               which it never did (the badge on the loupe box passed, iPhone 12 run 2026-12-26); each sheet's "closed" check; the
 //               Send feedback screen's Cancel tapped with the test strip moved away (the strip took the tap, every later entry SKIP)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
+//               STATE-MOUNTING: the camera phone's mounting screen (left by holding Done), the remote's banner row (its Done)
 //
 import XCTest
 
@@ -287,6 +289,25 @@ final class LayoutMatrixUITests: XCTestCase {
             let leave = app.buttons[L("Leave full screen")].firstMatch
             if leave.exists { leave.tap(); pause(0.6) }
         } else { skip("\(p)-STATE-FULLSCREEN", "Full screen button not reachable") }
+
+        // Mounting mode (Design/Mounting-Mode.md): the camera phone's mounting screen (picture, banner, Done hold), left by
+        // holding Done; on the remote, the banner row while the camera phone mounts, left with its Done.
+        let mount = app.buttons["mounting.on"].firstMatch
+        let banner = app.descendants(matching: .any)["mounting.banner"].firstMatch
+        if mount.exists && mount.isHittable {
+            mount.tap()
+            if banner.waitForExistence(timeout: 6) {
+                pause(2.5)
+                if role == "camera" {
+                    inspect("\(p)-STATE-MOUNTING", "mounting mode (picture, banner, Done hold)", anchor: { $0.id == "mounting.done" })
+                    app.buttons["mounting.done"].firstMatch.press(forDuration: 2.2); pause(1.5)
+                } else {
+                    inspect("\(p)-STATE-MOUNTING", "remote while the camera phone mounts (banner row, Done)", anchor: { $0.id == "mounting.remoteDone" })
+                    app.buttons["mounting.remoteDone"].firstMatch.tap(); pause(2.5)
+                }
+                expectBack("\(p)-STATE-MOUNTING", gone: banner, "mounting mode")
+            } else { report("\(p)-STATE-MOUNTING", "open", "FAIL", "the Mounting button did not show the mounting banner") }
+        } else { skip("\(p)-STATE-MOUNTING", "Mounting button not on screen (a camera phone without mounting mode?)") }
 
         // Review module from the last-photo thumbnail (only after a photo was taken).
         let review = app.buttons["shutter.review"].firstMatch
