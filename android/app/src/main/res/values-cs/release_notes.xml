@@ -7,6 +7,11 @@
   Created: 2026-12-25
 -->
 <resources>
+    <string-array name="release_1_0_0">
+        <item>První verze na Google Play.</item>
+        <item>Poslat zpětnou vazbu (nabídka ⋯ a O aplikaci): napište nám návrh nebo problém, vedle Odeslat diagnostiku.</item>
+        <item>Nabídka ⋯ je rozdělená do skupin a vejde se i na malé displeje bez posouvání.</item>
+    </string-array>
     <string-array name="release_0_3_0">
         <item>Fotky a videa dostávají názvy, podle kterých je rozeznáte, např. justScope_2026-12-25_0922_Single_001. Název relace drží jedno focení pohromadě: je v každém názvu, v každém popisku a má vlastní album. Album justScope v Kontrole ukazuje všechna alba.</item>
         <item>Odeslat diagnostiku se nejdřív zeptá, co se stalo (nepovinné), a pošle vaši poznámku spolu se záznamem.</item>
