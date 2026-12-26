@@ -12,6 +12,9 @@
 #               putback_json includes fieldPowerThreshold (found-state FAIL: camera 30 left at 15)
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               require_unlocked checks the camera phone only when DEVICE_CAMERA_ONLY=1
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+#               xcui_test: one XCUITest run with one retry when iOS timed out enabling automation mode; putback_json
+#               includes holdHintsShown.v1 (found-state FAIL on the iPhone 13)
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -176,7 +179,7 @@ putback_json() {
 import json, plistlib, sys
 keys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe", "cameraLoupeArea",
         "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode",
-        "linkLastCamera", "fieldPowerThreshold"]
+        "linkLastCamera", "fieldPowerThreshold", "holdHintsShown.v1"]
 with open(sys.argv[1], "rb") as f:
     p = plistlib.load(f)
 print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p],
@@ -200,4 +203,28 @@ EOF
 }
 
 # Lines of a pulled log written since a UTC time (ISO 8601, e.g. 2026-12-11T19:00:00Z).
+# xcui_test <device> <bundle path> <output file> <test id> [env…]: one test-without-building run of DigiScopeUITests (needs
+# PROJECT and UIDD). When iOS times out enabling automation mode (build 9 on the iPhone 13, 2026-12-26 00:00), the app is
+# opened, and after 15 s the run is tried once more into <bundle>-retry. Returns xcodebuild's exit status; a second
+# timeout is said in run.log with the device's lock state (Settings → Developer → Enable UI Automation).
+xcui_test() {
+  local dev=$1 bundle=$2 out=$3 test=$4; shift 4
+  local rc lock
+  env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
+    -derivedDataPath "$UIDD" -resultBundlePath "$bundle" test-without-building -only-testing:"DigiScopeUITests/$test" > "$out" 2>&1
+  rc=$?
+  grep -q "enabling automation mode" "$out" || return $rc
+  say "UI automation did not start for $test; opening the app and trying once more"
+  xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -isRemoteMode NO >/dev/null 2>&1
+  sleep 15
+  env "$@" xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination "id=$dev" \
+    -derivedDataPath "$UIDD" -resultBundlePath "$bundle-retry" test-without-building -only-testing:"DigiScopeUITests/$test" > "$out" 2>&1
+  rc=$?
+  if grep -q "enabling automation mode" "$out"; then
+    lock=$(xcrun devicectl device info lockState --device "$dev" 2>&1 | grep -o "passcodeRequired: [a-z]*")
+    say "UI automation would not start for $test twice (${lock:-lock state unknown}): Settings → Developer → Enable UI Automation on that device"
+  fi
+  return $rc
+}
+
 log_since() { awk -v t="$2" -F'"time":"' '{ split($2, a, "\""); if (a[1] >= t) print }' "$1"; }

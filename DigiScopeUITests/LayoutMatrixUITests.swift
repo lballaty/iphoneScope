@@ -24,6 +24,8 @@
 //              Prints "UISIM LayoutMatrix <entry> <check> PASS|FAIL|WARN|SKIP – <detail>" lines and a SUMMARY line.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt)
 //
 import XCTest
 
@@ -144,7 +146,7 @@ final class LayoutMatrixUITests: XCTestCase {
 
         // The ⋯ menu.
         if openMenu() {
-            inspect("\(p)-MENU", "⋯ menu open", anchor: { $0.label == self.L("Send diagnostics") })
+            inspect("\(p)-MENU", "⋯ menu open", anchor: { $0.label == self.L("About justScope") })
             dismissMenu()
         } else { report("\(p)-MENU", "open", "FAIL", "the ⋯ menu did not open") }
 
@@ -224,11 +226,13 @@ final class LayoutMatrixUITests: XCTestCase {
         let m = app.buttons["menu"].firstMatch
         guard m.exists, m.isHittable else { return false }
         m.tap()
-        return app.buttons[L("Send diagnostics")].firstMatch.waitForExistence(timeout: 4)
+        // Its first item: on a 320 x 693 pt phone the menu scrolls since Appearance… was added, and "Send diagnostics"
+        // is below the fold (iPhone 12 run 2026-12-26: "the ⋯ menu did not open" while it was open).
+        return app.buttons[L("About justScope")].firstMatch.waitForExistence(timeout: 4)
     }
 
     private func dismissMenu() {
-        if app.buttons[L("Send diagnostics")].firstMatch.exists {
+        if app.buttons[L("About justScope")].firstMatch.exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap(); pause(0.6)
         }
     }

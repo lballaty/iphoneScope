@@ -22,3 +22,6 @@ same-as-english	MF	Manual-focus badge; Czech camera menus use MF as well.
 same-as-english	Panel	"Panel" is the Czech word too.
 same-as-english	lucky imaging	Astronomy term used untranslated by Czech amateur astronomers (glossary: Lucky is kept).
 same-as-english	● REC %@	REC is the universal recording indicator, as in Czech camera apps.
+same-as-english	1 km	Review filter radius: a number and the SI unit km, written the same in Czech.
+same-as-english	10 km	As above.
+same-as-english	Text	Theme colour role: "text" is the Czech word too.

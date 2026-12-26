@@ -37,6 +37,9 @@
 //               ready-made ids migration of the saved setups at start, logged and read back
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 //               the frame thread's QoS in the peaking line (peaking cost diagnosis)
+// Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               white-balance gains as the camera gave them in the readback line and once per launch (always-on); the
+//               UI-test-only white-balance self-check ("wbcheck") on the real camera
 //
 
 import AVFoundation
@@ -809,7 +812,10 @@ final class CameraModel: NSObject, ObservableObject {
                 DispatchQueue.main.async { completion("no camera", nil) }
                 return
             }
-            let tt = CameraModel.safeTemperatureAndTint(d, d.deviceWhiteBalanceGains, at: "camera readback")
+            // The gains as the camera gave them (before limiting and conversion) go in the line too: out-of-range values
+            // crashed build 8 on an iPhone 13, and the converted temperature alone would hide them.
+            let gains = d.deviceWhiteBalanceGains
+            let tt = CameraModel.safeTemperatureAndTint(d, gains, at: "camera readback")
             let wb: String
             switch d.whiteBalanceMode {
             case .locked: wb = "locked"
@@ -825,9 +831,10 @@ final class CameraModel: NSObject, ObservableObject {
             case .autoExpose: exposure = "auto once"
             default: exposure = "auto"
             }
-            let text = String(format: "camera itself: zoom %.2f, focus %@ %.3f, exposure %@ 1/%.0f s ISO %.0f bias %.1f, white balance %@ %.0f K tint %.0f",
+            let text = String(format: "camera itself: zoom %.2f, focus %@ %.3f, exposure %@ 1/%.0f s ISO %.0f bias %.1f, white balance %@ %.0f K tint %.0f (gains red %.4f green %.4f blue %.4f, max %.3f)",
                               d.videoZoomFactor, focus, d.lensPosition, exposure, 1 / d.exposureDuration.seconds,
-                              d.iso, d.exposureTargetBias - ringShare, wb, tt.temperature, tt.tint)
+                              d.iso, d.exposureTargetBias - ringShare, wb, tt.temperature, tt.tint,
+                              gains.redGain, gains.greenGain, gains.blueGain, d.maxWhiteBalanceGain)
             let state = DeviceState(zoom: Double(d.videoZoomFactor), lens: d.lensPosition, focusLocked: d.focusMode == .locked,
                                     exposure: exposure, duration: d.exposureDuration.seconds, iso: d.iso,
                                     bias: d.exposureTargetBias - ringShare, whiteBalance: wb,
@@ -1257,6 +1264,12 @@ final class CameraModel: NSObject, ObservableObject {
             self.device = device
             rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
             observe(device)
+            // UI-test launches only: "wbcheck" typed into the test strip runs the white-balance self-check on this camera.
+            if UITestSupport.enabled {
+                DispatchQueue.main.async { [weak self] in
+                    UITestBridgeModel.shared.registerCommand("wbcheck") { self?.whiteBalanceSelfCheck() }
+                }
+            }
             // Start-up configuration, recorded before the steps that have crashed before (a crash
             // in prepareCapture on 2026-12-10 left no trace of what it was configuring).
             let dims = photoOutput.maxPhotoDimensions
@@ -1435,6 +1448,19 @@ final class CameraModel: NSObject, ObservableObject {
                                                    at site: String) -> AVCaptureDevice.WhiteBalanceTemperatureAndTintValues {
         let m = d.maxWhiteBalanceGain
         let c = WhiteBalanceGainLimits.clamp(red: g.redGain, green: g.greenGain, blue: g.blueGain, maxGain: m)
+        // Always-on: the first live gains of each launch, as the camera gave them (before any limiting or conversion), so
+        // a phone whose gains sit near or outside the range shows it in a sent log even when nothing went wrong yet.
+        if site == "live colour" {
+            gainLimitLock.lock()
+            let first = !firstLiveGainsLogged
+            firstLiveGainsLogged = true
+            gainLimitLock.unlock()
+            if first {
+                CaptureDiagnostics.mark(String(format: "white balance: first live gains red %.4f green %.4f blue %.4f, camera's max %.3f (%@)",
+                                               g.redGain, g.greenGain, g.blueGain, m, c.adjusted ? "outside 1...max, limited" : "inside 1...max"),
+                                        level: c.adjusted ? .warning : .info)
+            }
+        }
         if c.adjusted {
             gainLimitLock.lock()
             gainLimitCount += 1
@@ -1448,7 +1474,38 @@ final class CameraModel: NSObject, ObservableObject {
         return d.temperatureAndTintValues(for: .init(redGain: c.red, greenGain: c.green, blueGain: c.blue))
     }
     private nonisolated(unsafe) static var gainLimitCount = 0
+    private nonisolated(unsafe) static var firstLiveGainsLogged = false
     private static let gainLimitLock = NSLock()
+
+    /// UI-test launches only (test strip command "wbcheck", UITestSupport.swift): hands the real camera the kinds of gains
+    /// that crashed build 8 on the iPhone 13 (green below 1, red above the camera's max, blue not a number) through
+    /// safeTemperatureAndTint, then an in-range set. Without the limiting, AVFoundation raises and the app aborts here;
+    /// with it, the result is a finite temperature and tint and a PASS line. Logged as
+    /// "white balance self-check: PASS|FAIL – …" (WhiteBalanceSelfCheckTests asserts it on the device).
+    func whiteBalanceSelfCheck() {
+        sessionQueue.async {
+            guard let d = self.device else {
+                CaptureDiagnostics.mark("white balance self-check: FAIL – no camera", level: .error)
+                return
+            }
+            let m = d.maxWhiteBalanceGain
+            let bad = AVCaptureDevice.WhiteBalanceGains(redGain: m + 0.2, greenGain: 0.99, blueGain: .nan)
+            let live = d.deviceWhiteBalanceGains
+            CaptureDiagnostics.mark(String(format: "white balance self-check: start, camera's max %.3f, live gains red %.4f green %.4f blue %.4f; converting red %.4f green %.4f blue nan",
+                                           m, live.redGain, live.greenGain, live.blueGain, bad.redGain, bad.greenGain))
+            let out = CameraModel.safeTemperatureAndTint(d, bad, at: "white balance self-check")
+            let good = AVCaptureDevice.WhiteBalanceGains(redGain: min(2, m), greenGain: 1, blueGain: min(1.5, m))
+            let ref = CameraModel.safeTemperatureAndTint(d, good, at: "white balance self-check, in range")
+            let finite = out.temperature.isFinite && out.tint.isFinite && ref.temperature.isFinite && ref.tint.isFinite
+            CaptureDiagnostics.mark(String(format: "white balance self-check: %@ – out-of-range gains converted to %.0f K tint %.0f without a crash; in-range red %.2f blue %.2f gave %.0f K tint %.0f",
+                                           finite ? "PASS" : "FAIL", out.temperature, out.tint, good.redGain, good.blueGain,
+                                           ref.temperature, ref.tint),
+                                    level: finite ? .info : .error)
+            if UITestSupport.enabled {
+                DispatchQueue.main.async { UITestBridgeModel.shared.testResults["wbcheck"] = finite ? "PASS" : "FAIL" }
+            }
+        }
+    }
 
     // MARK: - Focus
 

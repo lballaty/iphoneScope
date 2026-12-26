@@ -9,18 +9,26 @@
 #              Screenshots are exported from the .xcresult bundles to $OUT/layoutmatrix/<run>/.
 #              Results: "layoutmatrix-<role>-<lang>[-<orientation>] PASS|FAIL …" and "layoutmatrix-selfchecks-<role> …".
 #              Usage: Tools/DeviceTests/layoutmatrix.sh [--langs "en cs"] [--orientations "sideways upright"] [--fake-camera]
+#                     [--roles "camera remote"]
 #                     (also a default part of run-all.sh: --only layoutmatrix). Needs "Enable UI Automation" on both.
+#              DEVICE_CAMERA_ONLY=1 (remote out of reach): the camera role only, without the remote watching; the remote
+#              role is reported SKIP. --roles remote --fake-camera checks the remote role alone against its sample camera
+#              (e.g. an iPhone as the remote: JUSTSCOPE_TEST_REMOTE_ID=<iPhone> … --orientations upright).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 # Created: 2026-12-25
+# Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+#               --roles and DEVICE_CAMERA_ONLY=1 (the iPads were out of reach for build 9)
 
 source "${0:A:h}/lib.sh"
-LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0
+LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0; ROLES="camera remote"
+[[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]] && ROLES=camera
 while [[ $# -gt 0 ]]; do
   case $1 in
     --langs) LANGS=$2; shift ;;
     --orientations) ORIENTATIONS=$2; shift ;;
     # The remote against its built-in sample camera (no camera phone connection needed).
     --fake-camera) FAKE=1 ;;
+    --roles) ROLES=$2; shift ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
@@ -33,8 +41,8 @@ require_unlocked
 say "layout matrix: build UI tests"
 xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
   -derivedDataPath "$UIDD" build-for-testing > "$LM/build.txt" 2>&1 || { result layoutmatrix FAIL "UI test build failed ($LM/build.txt)"; exit 1; }
-xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
-xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+[[ $ROLES == *camera* ]] && xcrun devicectl device install app --device "$C" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+[[ $ROLES == *remote* ]] && xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 overall=0
 
@@ -78,25 +86,31 @@ lm_run() {
   fi
 }
 
-# 1. Camera role, with the remote open on the other device.
-rem remote_watching 5
-for lang in ${=LANGS}; do
-  lm_run "$C" "camera-$lang" testCameraScreens TEST_RUNNER_LAYOUT_LANG=$lang
-done
-launch "$C" camera -isRemoteMode NO
+# 1. Camera role, with the remote open on the other device (not in a camera-only run).
+if [[ $ROLES == *camera* ]]; then
+  [[ ${DEVICE_CAMERA_ONLY:-0} == 1 ]] || rem remote_watching 5
+  for lang in ${=LANGS}; do
+    lm_run "$C" "camera-$lang" testCameraScreens TEST_RUNNER_LAYOUT_LANG=$lang
+  done
+  launch "$C" camera -isRemoteMode NO
+fi
 
 # 2. Remote role, connected to the camera phone (or its sample camera).
-cam camera_running 5
-for o in ${=ORIENTATIONS}; do
-  for lang in ${=LANGS}; do
-    lm_run "$R" "remote-$lang-$o" testRemoteScreens TEST_RUNNER_LAYOUT_LANG=$lang TEST_RUNNER_UISIM_ORIENTATION=$o \
-      TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE
+if [[ $ROLES == *remote* ]]; then
+  [[ $FAKE == 1 ]] || cam camera_running 5
+  for o in ${=ORIENTATIONS}; do
+    for lang in ${=LANGS}; do
+      lm_run "$R" "remote-$lang-$o" testRemoteScreens TEST_RUNNER_LAYOUT_LANG=$lang TEST_RUNNER_UISIM_ORIENTATION=$o \
+        TEST_RUNNER_UISIM_FAKE_CAMERA=$FAKE
+    done
   done
-done
-launch "$R" remote -isRemoteMode YES
+  launch "$R" remote -isRemoteMode YES
+else
+  result layoutmatrix-remote SKIP "remote role not run (DEVICE_CAMERA_ONLY=1 or --roles camera): a tester build still needs it"
+fi
 
-# 3. The app's own layout checks, from both phones' logs since the start of this part.
-for side in camera remote; do
+# 3. The app's own layout checks, from the phones' logs since the start of this part.
+for side in ${=ROLES}; do
   dev=$C; [[ $side == remote ]] && dev=$R
   if ! pull "$dev" Documents/Diagnostics/log.jsonl "$LM/log-$side.jsonl"; then
     overall=1; result "layoutmatrix-selfchecks-$side" FAIL "log not copied"; continue

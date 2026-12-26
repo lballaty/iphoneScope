@@ -32,6 +32,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every colour from the theme's roles (Design/Themes.md): dim text, On for on/locked,
 //               the shutter in Text/Error, full-screen buttons on chips; the Repeat sheet in the theme
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
+//               the More… page is an accessibility container, so Done keeps its "more.done" identifier
 //
 
 import SwiftUI
@@ -404,6 +406,9 @@ struct ControlPanel: View {
         }
         .font(.subheadline)
         .frame(height: moreCardHeight, alignment: .top)
+        // A container: without .contain the page's identifier replaced its children's, so Done was "more.page" and
+        // never "more.done" (iPhone 12 layout matrix 2026-12-26: "More… did not open its page" while it was open).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("more.page")
     }
 
