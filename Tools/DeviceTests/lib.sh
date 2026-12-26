@@ -14,7 +14,7 @@
 #               require_unlocked checks the camera phone only when DEVICE_CAMERA_ONLY=1
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 #               xcui_test: one XCUITest run with one retry when iOS timed out enabling automation mode; putback_json
-#               includes holdHintsShown.v1 (found-state FAIL on the iPhone 13)
+#               includes holdHintsShown.v1 (found-state FAIL on the iPhone 13); crashes() lists report names only
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -167,7 +167,9 @@ pull_optional() {
   devicectl_copy "$1" "$2" "$3" >/dev/null || { rm -f "$3"; return 1; }
 }
 
-crashes() { xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope; }
+# Report names only: iOS moves older reports into Retired/ during a run, and the listing's size and date columns
+# change with it (build 9 iPhone 12 run 2026-12-26: two old cpu_resource reports and the deliberate crash counted again).
+crashes() { xcrun devicectl device info files --device "$1" --domain-type systemCrashLogs 2>/dev/null | grep -i digiscope | awk '{ n = $1; sub(/^.*\//, "", n); print n }' | sort -u; }
 
 prefs() { pull "$1" "Library/Preferences/$B.plist" "$2"; plutil -p "$2" > "$2.txt" 2>/dev/null; }
 

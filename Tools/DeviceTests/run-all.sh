@@ -35,7 +35,7 @@ source "${0:A:h}/lib.sh"
 # Unattended runs (2026-12-17): the Mac must not sleep mid-run. caffeinate ends by itself when this script does.
 caffeinate -i -w $$ &
 say "Mac kept awake for this run (caffeinate pid $!)"
-UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails layoutmatrix crashlog reviewselect holdsthemes ui"; DELETE_PHOTOS=0
+UI=1; ONLY="regression settings controls focushelper loupe peaking shutter overlays morecard lucky dark nightsetups longstack trails layoutmatrix crashlog linkstop reviewselect holdsthemes ui"; DELETE_PHOTOS=0
 # DEVICE_CAMERA_ONLY=1: the remote is out of reach. Only the parts that need just the camera phone run by default; the
 # remote's found state, install, put-back and crash reports are skipped. A partial run: a candidate still needs the full run.
 CAMERA_ONLY=${DEVICE_CAMERA_ONLY:-0}
@@ -88,9 +88,13 @@ install_app "$C" "$APP" camera
 [[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$APP" remote
 backup_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cam settings_backup 8 -diagSettingsTest backup -diagSettingsFoundState "$(base64 < "$OUT/found-camera.plist")"
-if ! pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-backup.jsonl" ||
-   ! log_since "$OUT/settings-backup.jsonl" "$backup_since" |
-     grep -qE 'settings test: (backed up the user|backup already there, kept)'; then
+backup_confirmed() {
+  pull "$C" Documents/Diagnostics/log.jsonl "$OUT/settings-backup.jsonl" &&
+    log_since "$OUT/settings-backup.jsonl" "$backup_since" | grep -qE 'settings test: (backed up the user|backup already there, kept)'
+}
+# The first launch after installing a new build can take longer (build 9 iPhone 12 run 2026-12-26 00:17: its log stopped
+# at 0.6 s when copied after 8 s; the next run confirmed it): copied again after 15 s before stopping.
+if ! backup_confirmed && { say "settings backup not confirmed yet; checking again in 15 s"; sleep 15; ! backup_confirmed; }; then
   say "STOP: the camera did not confirm its settings backup"
   exit 1
 fi
@@ -132,9 +136,11 @@ for t in ${=ONLY}; do
     ui) zsh "$HERE/ui-tests.sh" ;;
     # Build 9 regressions, camera phone only (also in camera-only runs).
     crashlog) zsh "$HERE/crashlog.sh" || result crashlog FAIL "check exited before completion ($?)" ;;
+    # Needs both devices (the remote switches to camera while connected; 0847b60's link crash).
+    linkstop) zsh "$HERE/linkstop.sh" || result linkstop FAIL "check exited before completion ($?)" ;;
     reviewselect) zsh "$HERE/reviewselect.sh" || result reviewselect FAIL "check exited before completion ($?)" ;;
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
@@ -220,8 +226,8 @@ for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3
             # first launch of build 9 does; any other hint left shown is the tests' and counts (iPhone 13, 2026-12-26).
             if k == "holdHintsShown.v1":
                 hints = lambda v: set(str(v or "").split(",")) - {""}
-                if hints(a_) - hints(f_) <= {"slider", "tab"}:
-                    print(f"note: {name}: {k} {f_!r} -> {a_!r}: the final plain launch's first hints (panel tab, slider)")
+                if hints(a_) - hints(f_) <= {"livePicture", "slider", "tab"}:
+                    print(f"note: {name}: {k} {f_!r} -> {a_!r}: the final plain launch's first hints (live picture, panel tab, slider)")
                     continue
             bad += 1
             print(f"{name}: {k} found {norm(found.get(k))!r} now {norm(after.get(k))!r}")

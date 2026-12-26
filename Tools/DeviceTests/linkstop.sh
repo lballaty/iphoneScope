@@ -1,0 +1,48 @@
+#!/bin/zsh
+# File: Tools/DeviceTests/linkstop.sh
+# Description: Regression for the link crash fixed in 0847b60 (RemoteLink.retire: a session is let go with its delegate
+#              cleared first). The camera phone runs; on the remote (UI automation needed there) LinkStopTests connects,
+#              chooses ⋯ → "Use this phone as camera" while connected, twice. PASS needs the UI test, the remote's log line
+#              "link: stopped while connected to …" and no new crash report on the remote. Any iPhone or iPad can be
+#              the remote: JUSTSCOPE_TEST_REMOTE_ID=<id>.
+#              Usage: run-all.sh part "linkstop" (needs both devices), or alone: Tools/DeviceTests/linkstop.sh
+# Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
+# Created: 2026-12-26
+
+source "${0:A:h}/lib.sh"
+PROJECT="$HERE/../../DigiScope.xcodeproj"
+UIDD="$DERIVED_DATA-uitests"
+say "linkstop: build UI tests"
+xcodebuild -project "$PROJECT" -scheme DigiScopeUITests -configuration Release -destination generic/platform=iOS \
+  -derivedDataPath "$UIDD" build-for-testing > "$OUT/linkstop-build.txt" 2>&1 ||
+  { result linkstop FAIL "UI test build failed ($OUT/linkstop-build.txt)"; exit 1; }
+xcrun devicectl device install app --device "$R" "$UIDD/Build/Products/Release-iphoneos/DigiScope.app" >/dev/null 2>&1
+crashes "$R" > "$OUT/linkstop-crashes-before.txt"
+cam camera_running 5
+since=$(date -u +%Y-%m-%dT%H:%M:%S)
+say "linkstop: remote switches to camera while connected (twice)"
+xcui_test "$R" "$OUT/ui-linkstop.xcresult" "$OUT/ui-linkstop.txt" LinkStopTests
+rc=$?
+sleep 10
+crashes "$R" > "$OUT/linkstop-crashes-after.txt"
+newr=$(comm -13 <(sort "$OUT/linkstop-crashes-before.txt") <(sort "$OUT/linkstop-crashes-after.txt") | wc -l | tr -d ' ')
+pull "$R" Documents/Diagnostics/app-log.jsonl "$OUT/linkstop-remote-app-log.jsonl"
+stops=$(python3 -I - "$OUT/linkstop-remote-app-log.jsonl" "$since" <<'EOF'
+import json, sys
+n = 0
+try:
+    for raw in open(sys.argv[1], encoding="utf-8"):
+        try: l = json.loads(raw)
+        except ValueError: continue
+        if l.get("t", "") >= sys.argv[2] and l.get("ev", "").startswith("link: stopped while connected to"): n += 1
+except FileNotFoundError: pass
+print(n)
+EOF
+)
+passed=$(grep -c "Test Case .*testSwitchToCameraWhileConnectedDoesNotCrash.* passed" "$OUT/ui-linkstop.txt")
+if [[ $rc -eq 0 && $passed -ge 1 && $stops -ge 2 && $newr -eq 0 ]]; then
+  result linkstop PASS "2 switches to camera while connected, no crash; $stops 'link: stopped while connected' lines"
+else
+  result linkstop FAIL "UI test exit $rc (passed $passed); stop lines $stops (want 2); new crash reports on the remote $newr ($OUT/ui-linkstop.txt)"
+fi
+launch "$R" remote -isRemoteMode YES
