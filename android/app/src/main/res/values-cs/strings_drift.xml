@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values-cs/strings_drift.xml
+  Description: Czech strings for the drift arrow (English in values/strings_drift.xml; texts from the iPhone's
+               Localizable.xcstrings, terms from Design/Czech-Glossary.md: šipka pohybu, záběr).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="drift_arrow">Šipka pohybu</string>
+    <string name="drift_leaves_s">Opustí záběr za %1$d s</string>
+    <string name="drift_leaves_min">Opustí záběr za %1$d min</string>
+    <string name="drift_recentre_long">Mimo záběr? Vystřeďte znovu</string>
+    <string name="drift_short_s">%1$d s</string>
+    <string name="drift_short_min">%1$d min</string>
+    <string name="drift_recentre">Vystřeďte</string>
+    <string name="drift_right">Pohyb doprava</string>
+    <string name="drift_down_right">Pohyb doprava dolů</string>
+    <string name="drift_down">Pohyb dolů</string>
+    <string name="drift_down_left">Pohyb doleva dolů</string>
+    <string name="drift_left">Pohyb doleva</string>
+    <string name="drift_up_left">Pohyb doleva nahoru</string>
+    <string name="drift_up">Pohyb nahoru</string>
+    <string name="drift_up_right">Pohyb doprava nahoru</string>
+</resources>

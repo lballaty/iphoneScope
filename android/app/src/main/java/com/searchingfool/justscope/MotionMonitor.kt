@@ -22,22 +22,41 @@ class MotionMonitor(context: Context) : SensorEventListener {
     @Volatile var rotationSpeed = 0f
         private set
 
+    /** Readings per second (PowerSaverPolicy: half with Field power saver); the fade per reading follows it. */
+    @Volatile private var hz = PowerSaverPolicy.MOTION_HZ
+    @Volatile private var decay = PowerSaverPolicy.motionDecay(hz)
+    @Volatile private var running = false
+
     fun start() {
         if (gyro == null) {
             DiagnosticsLog.warn("motion.no_gyroscope")
             return
         }
-        sm.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)
+        running = true
+        sm.registerListener(this, gyro, 1_000_000 / hz)
     }
 
     fun stop() {
+        running = false
         sm.unregisterListener(this)
         rotationSpeed = 0f
     }
 
+    /** Field power saver: the gyroscope at half rate (or back to full), re-registered at once when running. */
+    fun setRate(newHz: Int, why: String) {
+        if (newHz == hz) return
+        hz = newHz; decay = PowerSaverPolicy.motionDecay(newHz)
+        DiagnosticsLog.info("motion.rate", mapOf("hz" to newHz, "periodUs" to 1_000_000 / newHz, "decay" to decay, "why" to why,
+            "applied" to (running && gyro != null)))
+        if (running && gyro != null) {
+            sm.unregisterListener(this)
+            sm.registerListener(this, gyro, 1_000_000 / newHz)
+        }
+    }
+
     override fun onSensorChanged(e: SensorEvent) {
         val v = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2])
-        rotationSpeed = maxOf(v, rotationSpeed * 0.85f)
+        rotationSpeed = maxOf(v, rotationSpeed * decay)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}

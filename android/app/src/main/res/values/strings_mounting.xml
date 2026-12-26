@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_mounting.xml
+  Description: English strings for mounting mode (Design/Mounting-Mode.md; the iPhone's MountingScreen.swift texts) and
+               "Side buttons take a photo". Czech in values-cs/strings_mounting.xml (Design/Czech-Glossary.md).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="mounting_banner">Mounting – shutter off</string>
+    <string name="mounting_hold_hint">Hold Done to turn the shutter back on</string>
+    <string name="mounting_done_action">Hold to turn the shutter back on</string>
+    <string name="mounting_button">Mounting mode</string>
+    <string name="mounting_button_hint">Turns the shutter off while you put the phone on the scope</string>
+    <string name="mounting_finish_assistant">Finish the scope focus assistant before mounting</string>
+    <string name="side_buttons_shutter">Side buttons take a photo</string>
+</resources>

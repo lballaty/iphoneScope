@@ -137,6 +137,27 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
     // Screen off is kept between launches (as on the iPhone); the field power saver also darkens it while a remote watches.
     val saver by controller.powerSaver.state.collectAsStateWithLifecycle()
     val screenOff = FieldPowerRules.screenDark(s.screenOff, saver.on, saver.remoteWatching)
+    // Field power saver dims the screen to 60 % of the person's brightness (at least 25 %, PowerSaverPolicy). The window's
+    // own brightness applies only while the app is in front, so leaving the app restores the person's brightness too.
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    androidx.compose.runtime.DisposableEffect(saver.on) {
+        val w = activity?.window
+        if (saver.on && w != null) {
+            val setting = runCatching { android.provider.Settings.System.getInt(activity.contentResolver,
+                android.provider.Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()
+            val user = setting?.let { PowerSaverPolicy.userBrightness(it) }
+            val dim = PowerSaverPolicy.dimmedBrightness(user ?: 0.5f)
+            w.attributes = w.attributes.apply { screenBrightness = dim }
+            DiagnosticsLog.info("power_saver.screen", mapOf("action" to "dimmed", "userSetting" to setting, "user" to user,
+                "dimmed" to dim, "note" to if (user == null) "the person's brightness could not be read; 50 % assumed" else null))
+        }
+        onDispose {
+            if (saver.on && w != null) {
+                w.attributes = w.attributes.apply { screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+                DiagnosticsLog.info("power_saver.screen", mapOf("action" to "restored", "why" to "saver off or camera screen closed"))
+            }
+        }
+    }
     var moreCard by remember { mutableStateOf(false) }
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -153,6 +174,13 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
 
     LaunchedEffect(ui.message) {
         if (ui.message != null && ui.error == null) { delay(2500); controller.dismissMessage() }
+    }
+    // Mounting mode: whatever was open over the picture closes; only the banner, the picture and Done remain.
+    LaunchedEffect(ui.mounting) {
+        if (ui.mounting) {
+            moreCard = false; repeatCard = false; review = null; setupsOpen = false; aboutOpen = false; manualOpen = false
+            logOpen = false; appearanceOpen = false; helpAnchor = null
+        }
     }
 
     // ---- Back and Bluetooth clicker keys (android-play, Android 16) ----
@@ -204,12 +232,19 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
         }
     }) {
         Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding()) {
-            if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
+            // Mounting mode (MountingScreen.kt): the banner, the live picture as large as fits, room for Done below. The
+            // picture keeps its place in the composition, so turning mounting on or off never restarts the camera.
+            if (ui.mounting) MountingBanner()
+            else if (!s.fullScreen) TopBar(ui, controller, onScreenOff = { controller.updateSettings { it.copy(screenOff = true) } }, onSetups = { setupsOpen = true },
                 onAbout = { aboutOpen = true }, onManual = { manualOpen = true }, onLog = { logOpen = true },
                 onAppearance = { appearanceOpen = true })
             Picture(ui, controller, Modifier.weight(1f).fillMaxWidth(), warnings, hot,
-                moreCard = moreCard && !s.fullScreen, onCloseMore = { moreCard = false },
-                repeatCard = repeatCard && !s.fullScreen, onCloseRepeat = { repeatCard = false }, onHelp = onHelp, hintHolds = hintHolds)
+                moreCard = moreCard && !s.fullScreen && !ui.mounting, onCloseMore = { moreCard = false },
+                repeatCard = repeatCard && !s.fullScreen && !ui.mounting, onCloseRepeat = { repeatCard = false }, onHelp = onHelp,
+                hintHolds = if (ui.mounting) emptySet() else hintHolds)
+          if (ui.mounting) {
+            Spacer(Modifier.height(MOUNTING_DONE_ROW_DP.dp))
+          } else {
             if (!s.fullScreen) {
                 Readout(ui)
                 // The tab row ends with "?" for this tab's part of the manual. A hold on Focus, Exposure or Colour sets
@@ -241,6 +276,7 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 }
             }
             ShutterRow(ui, controller, onReview = { review = it })
+          }
         }
         review?.let { uri -> ReviewRoot(startUri = uri, onClose = { review = null }) }
         if (setupsOpen) SetupsScreen(controller, onHelp = onHelp) { setupsOpen = false }
@@ -258,6 +294,8 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
                 if (s.screenOff) controller.updateSettings { it.copy(screenOff = false) }
             }.testTag("screen-off"))
         }
+        // Over everything, the screen dark included: every touch ignored except a 1.5 s hold on Done.
+        if (ui.mounting) MountingShield(onDone = { how -> controller.setMounting(false, "camera phone ($how)") })
     }
 }
 
@@ -266,6 +304,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                    onManual: () -> Unit, onLog: () -> Unit, onAppearance: () -> Unit) {
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
+    val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
     // The page the ⋯ menu shows (MenuGroups.kt): the first page, Screen and power, About and diagnostics, or a choice
     // list; each opens in place of the one before so no page runs below the fold at 320 dp.
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
@@ -357,6 +396,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // Bright view (hidden while the saver is on).
                         tag == "menu-screen-off" -> MenuAction(stringResource(R.string.menu_screen_off), tag) { pick { onScreenOff() } }
                         tag == "menu-power-saver" -> PowerSaverMenuRow(c) { closeMenu("chosen", tag) }
+                        // The drift arrow on the picture (where the subject drifts, and when it leaves the view).
+                        tag == "menu-drift" -> MenuToggle(stringResource(R.string.drift_arrow), driftOn, tag) {
+                            pick { c.setDriftArrow(!driftOn, "menu") }
+                        }
                         tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
                         tag.startsWith("bright-") -> {
@@ -562,6 +605,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     val dark = ui.frameStats?.let { PictureAdjust.darkLevel(it.histogram) } ?: 0f
     val currentView by rememberUpdatedState(view)
     val currentUi by rememberUpdatedState(ui)
+    val tapGuard = remember { PinchTapGuard() }
     LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
@@ -592,7 +636,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
             Canvas(Modifier.fillMaxSize()
                 // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
-                .pinchControls(c) { currentUi }
+                .pinchControls(c, tapGuard) { currentUi }
                 // Hold (0.5 s, one finger, not moving): focus and expose there and lock both, "AE/AF LOCK" (as Apple's
                 // Camera). After the pinch, which cancels it; before the tap and loupe drag, which it then stops.
                 .onSizeChanged { pictureSize = it }
@@ -605,7 +649,10 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                     detectTapGestures(
                         onTap = { p ->
                             val (u, v) = currentView.toPicture(p.x, p.y, size.width.toFloat(), size.height.toFloat())
-                            c.tapToFocus(u, v)
+                            val why = tapGuard.ignoreReason(android.os.SystemClock.uptimeMillis())
+                            if (why != null) {
+                                DiagnosticsLog.info("touch.tap_ignored", mapOf("x" to u, "y" to v, "why" to why))
+                            } else c.tapToFocus(u, v)
                         },
                         onDoubleTap = {
                             if (currentUi.settings.loupe) c.updateSettings { it.copy(loupeX = 0.5f, loupeY = 0.5f) }
@@ -687,6 +734,14 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .border(if (r.atBest) 2.dp else 0.dp, if (r.atBest) th.on else Color.Transparent, RoundedCornerShape(6.dp))
                         .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
             }
+            // Drift arrow (DriftArrowBadge.kt): bottom middle, clear of the Repeat line; with the loupe, lifted above its
+            // position box and the focus number (DriftArrow.loupeLift with the 54 dp box).
+            val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val pictureWidthDp = with(density) { pictureSize.width.toDp().value }
+            val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
+            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))
@@ -714,7 +769,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
  * (spread = farther). Sets the same settings as the Zoom and Focus sliders; a started pinch consumes the fingers so a
  * tap or a loupe drag does not happen as well. One log line per pinch.
  */
-private fun Modifier.pinchControls(c: CameraController, ui: () -> CameraUiState): Modifier = pointerInput(Unit) {
+private fun Modifier.pinchControls(c: CameraController, tapGuard: PinchTapGuard, ui: () -> CameraUiState): Modifier = pointerInput(Unit) {
     val tracker = PinchTracker()
     val session = PinchSession("camera phone")
     var lastScale = 1.0
@@ -733,6 +788,8 @@ private fun Modifier.pinchControls(c: CameraController, ui: () -> CameraUiState)
             val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
             val down = e.changes.filter { it.pressed }.associate { it.id.value to (it.position.x to it.position.y) }
             val now = android.os.SystemClock.uptimeMillis()
+            // Two or more fingers down: a tap in the next 0.5 s is the end of a pinch, not a tap (PinchTapGuard).
+            if (down.size >= 2) tapGuard.noteMultiTouch(now)
             when (tracker.update(down)) {
                 PinchTracker.Event.BEGAN -> {
                     val u = ui()
@@ -1233,6 +1290,9 @@ private fun ShootCard(s: CameraSettings, caps: CameraCaps, darkInfo: DarkFrames.
             }
             Toggle(stringResource(R.string.fast_shutter), s.fastShutter, "fast-shutter") { c.updateSettings { it.copy(fastShutter = !it.fastShutter) } }
             Toggle(stringResource(R.string.high_speed_burst), s.highSpeedBurst, "high-speed") { c.updateSettings { it.copy(highSpeedBurst = !it.highSpeedBurst) } }
+            // Off: the volume keys change the volume again (for a clamp that presses them; Design/Mounting-Mode.md).
+            val sideButtons by c.sideButtons.collectAsStateWithLifecycle()
+            Toggle(stringResource(R.string.side_buttons_shutter), sideButtons, "side-buttons") { c.setSideButtons(!sideButtons, "screen") }
         }
         // Scrolls sideways if the five choices do not fit beside the label (Czech at 320 dp).
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)
@@ -1569,9 +1629,13 @@ private fun ShutterRow(ui: CameraUiState, c: CameraController, onReview: (androi
                 FullScreenIcon(enter = false, modifier = Modifier.clickable { c.updateSettings { it.copy(fullScreen = false) } }
                     .padding(8.dp).testTag("leave-fullscreen"))
                 LoupeIcon(s.loupe, "loupe-fs") { c.updateSettings { it.copy(loupe = !it.loupe) } }
-            } else if (ui.afLocked || ui.aeLocked) {
-                Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
-                    modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
+            } else {
+                // Mounting mode (Design/Mounting-Mode.md): one tap turns the shutter off while the phone goes on the scope.
+                MountingButton { c.setMounting(true, "camera phone") }
+                if (ui.afLocked || ui.aeLocked) {
+                    Text(stringResource(R.string.unlock), color = th.action, fontSize = 14.sp,
+                        modifier = Modifier.clickable { c.unlockTap() }.padding(8.dp).testTag("unlock"))
+                }
             }
         }
         val busy = ui.capturing || ui.countdown != null || ui.waitingSteady || ui.progress != null

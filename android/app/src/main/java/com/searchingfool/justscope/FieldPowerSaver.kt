@@ -67,6 +67,8 @@ class FieldPowerSaver(context: Context) {
     private var unpluggedPercent: Int? = null
     /** Called with the new on/off (RemoteFrames slows down). */
     @Volatile var onChange: ((Boolean) -> Unit)? = null
+    /** Called with the new on/off for the camera (frame rate, motion sensor; PowerSaverPolicy.kt). */
+    @Volatile var onCameraChange: ((Boolean) -> Unit)? = null
 
     private val automaticNow get() = FieldPowerRules.automatic(_state.value.threshold, unpluggedPercent)
 
@@ -104,9 +106,10 @@ class FieldPowerSaver(context: Context) {
         if (enabled == _state.value.on) return
         _state.update { it.copy(on = enabled) }
         DiagnosticsLog.info("power_saver.change", mapOf("on" to enabled, "why" to why,
-            "effect" to if (enabled) "Original preview, Bright view off, remote up to ${FieldPowerRules.REMOTE_MAX_FPS} fps" else "off",
+            "effect" to PowerSaverPolicy.summary(enabled),
             "manual" to manual, "threshold" to _state.value.threshold))
         onChange?.invoke(enabled)
+        onCameraChange?.invoke(enabled)
     }
 
     companion object { private const val KEY_THRESHOLD = "threshold" }

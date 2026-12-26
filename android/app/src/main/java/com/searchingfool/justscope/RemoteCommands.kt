@@ -59,6 +59,8 @@ sealed class RemoteCommand {
      *  [seenSeq]: the number of the live frame the page showed at the click (X-Frame-Seq), [shownForMs]: how long it
      *  had been shown; both only for the "frame seen on the remote" photo (RemoteSeenFrame.kt). */
     data class Shutter(val expectRunning: Boolean?, val seenSeq: Long? = null, val shownForMs: Long? = null) : RemoteCommand()
+    /** Mounting mode on or off (Design/Mounting-Mode.md; the iPhone's setMounting, same JSON name). */
+    data class SetMounting(val on: Boolean) : RemoteCommand()
     object CancelTimer : RemoteCommand()
     data class Mode(val mode: ShootMode) : RemoteCommand()
     data class Timer(val seconds: Int) : RemoteCommand()
@@ -144,7 +146,7 @@ sealed class RemoteCommand {
         is WbMode -> "wbMode"; is WbTemp -> "wbTemp"; is WbTint -> "wbTint"; is Picture -> "picture"
         is UseFraming -> "framing"; is LoadConfig -> "config"; is ShootOptions -> "shootOptions"; is Options -> "options"
         is ResetTabCmd -> "resetTab"; is ResetControlCmd -> "resetControl"; is LastPhoto -> "lastPhoto"; is Pin -> "pin"
-        is HoldShortcut -> "hold"; is SetTheme -> "theme"
+        is HoldShortcut -> "hold"; is SetTheme -> "theme"; is SetMounting -> "setMounting"
     }
 
     /** White balance as the Colour tab offers it. */
@@ -176,6 +178,7 @@ sealed class RemoteCommand {
                 "shutter" -> Shutter(if (o.has("expectRunning")) bool(o, "expectRunning") else null,
                     // Extras for the seen-frame photo only: a bad value is dropped, it never refuses the shutter.
                     seenSeq = optWhole(o, "seenSeq", 1L..Long.MAX_VALUE), shownForMs = optWhole(o, "shownForMs", 0L..SHOWN_LIMIT_MS))
+                "setMounting" -> SetMounting(bool(o, "value"))
                 "cancelTimer" -> CancelTimer
                 "mode" -> Mode(enumOf<ShootMode>(o, "value"))
                 "timer" -> Timer(int(o, "value").also { if (it !in CameraSettings.TIMER_CHOICES) bad("value", "not a timer choice") })

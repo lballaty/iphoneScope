@@ -89,6 +89,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -826,10 +831,57 @@ private fun PhotoScreen(
         }
         // Press and hold the photo (this view only; in the grid a hold selects): how it was taken, while held
         // (ReviewHoldOverlay.kt). TalkBack's action opens Info.
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            HorizontalPager(pager, Modifier.fillMaxSize().pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
+        // Swipe left or right on the fitted photo: the next or previous photo, the photo following the finger, with the
+        // iPhone's thresholds (ReviewSwipe.kt). At 100 % the finger scrolls the photo instead.
+        var swipeOffset by remember { mutableStateOf(0f) }
+        val currentIndex by androidx.compose.runtime.rememberUpdatedState(index)
+        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(fullSize, photos.size) {
+            if (fullSize) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                tracker.addPosition(down.uptimeMillis, down.position)
+                var last = down.position
+                var taken = true
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    // A second finger, or a press and hold that fired, ends the swipe.
+                    if (ev.changes.count { it.pressed } > 1 || (ch.isConsumed && swipeOffset == 0f)) { taken = false }
+                    if (!ch.pressed) { last = ch.position; break }
+                    tracker.addPosition(ch.uptimeMillis, ch.position)
+                    last = ch.position
+                    val t = (ch.position - down.position) / density
+                    if (taken) {
+                        swipeOffset = ReviewSwipe.follow(t.x, t.y, currentIndex == 0, currentIndex >= photos.size - 1) * density
+                        if (swipeOffset != 0f) ch.consume()
+                    }
+                }
+                val t = (last - down.position) / density
+                val v = tracker.calculateVelocity()
+                val px = ReviewSwipe.predicted(t.x, v.x / density)
+                val move = if (taken) ReviewSwipe.step(t.x, t.y, px) else 0
+                val dx = t.x.roundToInt(); val dy = t.y.roundToInt()
+                if (move != 0) {
+                    val target = currentIndex + move
+                    if (target in photos.indices) {
+                        DiagnosticsLog.info("review.swipe", mapOf("direction" to if (move > 0) "left" else "right", "dx" to dx, "dy" to dy,
+                            "predictedDx" to px.roundToInt(), "to" to target + 1, "of" to photos.size))
+                        scope.launch { pager.animateScrollToPage(target) }
+                    } else {
+                        DiagnosticsLog.info("review.swipe", mapOf("direction" to if (move > 0) "left" else "right", "dx" to dx, "dy" to dy,
+                            "result" to "no ${if (move > 0) "next" else "previous"} photo", "at" to currentIndex + 1, "of" to photos.size))
+                    }
+                } else if (kotlin.math.abs(dx) > 12) {
+                    DiagnosticsLog.info("review.swipe_not_taken", mapOf("dx" to dx, "dy" to dy, "predictedDx" to px.roundToInt()))
+                }
+                swipeOffset = 0f
+            }
+        }) {
+            HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationX = swipeOffset }
+                .pressAndHold(stringResource(R.string.hold_action_details), enabled = !fullSize,
                 onRelease = { holdDetails = false }, accessibilityAction = { showInfo = true }) { logReviewHold(photo); holdDetails = true },
-                userScrollEnabled = !fullSize, key = { photos[it].id }) { page ->
+                userScrollEnabled = false, key = { photos[it].id }) { page ->
                 ReviewImage(lib, photos[page], fullSize = fullSize && page == index, reloadToken = reloadToken, modifier = Modifier.fillMaxSize())
             }
             if (holdDetails) ReviewSetupOverlay(lib, photo, Modifier.align(Alignment.Center))

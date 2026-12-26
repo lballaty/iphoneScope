@@ -200,3 +200,27 @@ class PinchSession(private val phone: String) {
         }
     }
 }
+
+/**
+ * A tap on the picture that comes from fingers lifting at the end of a pinch is not a tap (the iPhone's PinchTapGuard,
+ * PinchMapping.swift, 2026-12-26: on the iPhone 13 such a tap 0.12 s after a pinch autofocused at the photo's edge and
+ * locked the lens there). Every pointer event with two or more fingers down is noted; a tap within [WINDOW_MS] of it
+ * is ignored and logged. Main thread only (the picture's pointer handlers).
+ * Added 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2).
+ */
+class PinchTapGuard {
+    private var lastMultiTouchMs = Long.MIN_VALUE / 2
+
+    fun noteMultiTouch(nowMs: Long) { lastMultiTouchMs = nowMs }
+
+    /** Why a tap at [nowMs] is ignored, or null when it is a real tap. */
+    fun ignoreReason(nowMs: Long): String? {
+        val since = nowMs - lastMultiTouchMs
+        if (since < 0 || since >= WINDOW_MS) return null
+        return String.format(java.util.Locale.US, "two or more fingers were on the screen %.2f s before (the end of a pinch)", since / 1000.0)
+    }
+
+    companion object {
+        const val WINDOW_MS = 500L
+    }
+}

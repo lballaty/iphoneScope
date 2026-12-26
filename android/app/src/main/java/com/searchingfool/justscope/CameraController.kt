@@ -50,6 +50,11 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executor
 import kotlin.math.abs
 
+/** Mounting mode kept between launches (the iPhone's MountingDefaults keys), and "Side buttons take a photo". */
+private const val MOUNTING_ON_KEY = "mountingMode.on"
+private const val MOUNTING_BY_KEY = "mountingMode.by"
+private const val SIDE_BUTTONS_KEY = "sideButtonsShutter"
+
 data class CameraCaps(
     val cameraId: String,
     val sensorOrientation: Int,
@@ -84,6 +89,8 @@ data class CameraCaps(
     val zsl: Boolean = false,
     /** SENSOR_INFO_TIMESTAMP_SOURCE (1 = REALTIME, same clock as elapsedRealtimeNanos; 0 = UNKNOWN; null = not reported). */
     val timestampSource: Int? = null,
+    /** The auto-exposure frame-rate ranges the camera offers (Field power saver's 15 fps cap, PowerSaverPolicy.kt). */
+    val fpsRanges: List<Pair<Int, Int>> = emptyList(),
 )
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
@@ -144,6 +151,10 @@ data class CameraUiState(
     val preflight: Preflight? = null,
     /** The eyepiece's image circle as seen in the live picture (EyepieceRing.kt), or null when no ring is seen. */
     val eyepieceRing: EyepieceRing.Info? = null,
+    /** Mounting mode (Mounting.kt): shutter off, zoom 1x, focus at infinity, touches ignored. */
+    val mounting: Boolean = false,
+    /** The drift arrow's reading (DriftArrow.kt), or null while no steady drift is measured. */
+    val driftArrow: DriftArrowReading? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -163,6 +174,17 @@ class CameraController(private val context: Context) {
     // Lock AE is kept between launches (as on the iPhone): the saved lock is in force from the start.
     private val _state = MutableStateFlow(SettingsStore.load(context).let { CameraUiState(settings = it, aeLocked = it.aeLocked) })
     val state: StateFlow<CameraUiState> = _state
+
+    // Mounting mode (Mounting.kt, Design/Mounting-Mode.md). Declared first: updateSettings reads it from the start.
+    private val mounting = MountingMachine()
+    /** Read on any thread by the capture guards. */
+    @Volatile private var mountingFlag = false
+    private val mountingPrefs = context.getSharedPreferences("mounting", Context.MODE_PRIVATE)
+    private var mountingMessageMs = 0L
+    private val mainHandler = Handler(android.os.Looper.getMainLooper())
+    private val _sideButtons = MutableStateFlow(mountingPrefs.getBoolean(SIDE_BUTTONS_KEY, true))
+    /** "Side buttons take a photo" (Shoot → More…; this phone's setting, on by default as before). */
+    val sideButtons: StateFlow<Boolean> = _sideButtons
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
@@ -330,6 +352,7 @@ class CameraController(private val context: Context) {
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         session = s
+                        readyAtMs = SystemClock.elapsedRealtime()
                         _state.update { it.copy(ready = true, message = if (videoSurface == null) it.message else null) }
                         DiagnosticsLog.info("camera.ready", mapOf("preview" to caps.previewSize.toString(), "jpeg" to caps.jpegSize.toString(),
                             "raw" to (rawReader != null && videoSurface == null), "video" to (videoSurface != null)))
@@ -452,6 +475,14 @@ class CameraController(private val context: Context) {
     private fun closeCamera(reason: String) {
         if (device == null && thread == null) return
         DiagnosticsLog.info("camera.close", mapOf("reason" to reason))
+        // A tap focus lock is kept over the pause as a fixed distance (PauseFocusLock.kt); a second close keeps the first.
+        if (pauseLockedFocus == null) {
+            val ui = _state.value
+            pauseLockedFocus = PauseFocusLock.remember(ui.afLocked, afRegion != null, ui.settings.focusMode == FocusMode.MANUAL,
+                ui.scopeFocusOn, hwCaps?.manualFocus == true, ui.readout.focusDiopters)
+            pauseLockedFocus?.let { DiagnosticsLog.info("focus.pause_lock_kept", mapOf("diopters" to it, "line" to PauseFocusLock.keptLine(it))) }
+        }
+        pauseLockCheckDue = pauseLockedFocus != null
         // An interrupted video is stopped and saved, and a Repeat series ends (and still makes its timelapse).
         if (recording) stopVideo(reconfigure = false)
         if (repeatRun != null) stopRepeat(RepeatStop.INTERRUPTED)
@@ -471,6 +502,7 @@ class CameraController(private val context: Context) {
         analysisReader?.close(); analysisReader = null
         analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
         prevGrid = null; imageShiftPxPerS = null
+        resetDrift()
         previewSurface?.release()
         session = null; device = null; jpegReader = null; previewSurface = null
         thread?.quitSafely(); thread = null; handler = null; executor = null
@@ -518,6 +550,7 @@ class CameraController(private val context: Context) {
         val focalPx = if (focalMm > 0f && sensorMm != null && sensorMm.width > 0f) focalMm / sensorMm.width * jpeg.width
             else jpeg.width * 0.8f
         return CameraCaps(
+            fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.map { it.lower to it.upper } ?: emptyList(),
             analysisSize = analysis,
             focalPx = focalPx,
             raw = capsList.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) &&
@@ -605,12 +638,15 @@ class CameraController(private val context: Context) {
         val dropAf = next.focusMode == FocusMode.MANUAL && before.focusMode != FocusMode.MANUAL
         val dropAe = next.exposureMode == ExposureMode.MANUAL && before.exposureMode != ExposureMode.MANUAL
         if (dropAe && next.aeLocked) next = next.copy(aeLocked = false)
+        if (dropAf) forgetPauseLock("manual focus")
         _state.update {
             it.copy(settings = next,
                 afLocked = if (dropAf) false else it.afLocked,
                 aeLocked = if (dropAe) false else it.aeLocked)
         }
-        SettingsStore.save(context, next)
+        // While mounting, the person's zoom, focus and exposure are what is saved, never the mounted ones, so they come
+        // back even if the app is closed while mounting (as the iPhone).
+        SettingsStore.save(context, mounting.saved?.takeIf { mounting.isOn }?.applyTo(next) ?: next)
         // Repeat and the motion trigger exclude each other: arming ends a running series.
         if (next.armed && !before.armed && repeatRun != null) {
             handler?.post {
@@ -641,7 +677,7 @@ class CameraController(private val context: Context) {
         val (sx, sy) = CameraMath.viewToSensor(nx, ny, caps.sensorOrientation)
         val r = sensorRect(sx, sy, caps)
         val region = arrayOf(MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1))
-        if (wantsFocus) afRegion = region
+        if (wantsFocus) { afRegion = region; forgetPauseLock("tap") }
         if (wantsExposure) aeRegion = region
         // A plain tap after a hold re-focuses as today's tap does, and the hold's "AE/AF LOCK" label goes.
         _state.update { it.copy(tapPoint = nx to ny, holdLock = fromHold,
@@ -689,7 +725,7 @@ class CameraController(private val context: Context) {
         val next = if (infinity) 0f else (current + (stepDiopters ?: 0f)).coerceIn(0f, caps.minFocusDiopters)
         DiagnosticsLog.info("focus.nudge", mapOf("from" to current, "to" to next, "infinity" to infinity))
         _state.update { it.copy(afLocked = false) }
-        afRegion = null
+        afRegion = null; forgetPauseLock("manual focus")
         updateSettings { it.copy(focusMode = FocusMode.MANUAL, focusDiopters = next) }
     }
 
@@ -711,7 +747,7 @@ class CameraController(private val context: Context) {
 
     /** Back to continuous auto focus and auto exposure (clears a tap lock). */
     fun unlockTap() {
-        afRegion = null; aeRegion = null
+        afRegion = null; aeRegion = null; forgetPauseLock("unlock")
         _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
         if (_state.value.settings.aeLocked) updateSettings { it.copy(aeLocked = false) }
         DiagnosticsLog.info("tap.unlock")
@@ -806,7 +842,7 @@ class CameraController(private val context: Context) {
 
     /** Auto focus without a tap lock (as the Unlock button, for focus only). */
     private fun clearAfLock() {
-        afRegion = null
+        afRegion = null; forgetPauseLock("focus back to automatic")
         _state.update { it.copy(afLocked = false, holdLock = it.holdLock && it.aeLocked) }
         val h = handler ?: return
         h.post {
@@ -929,6 +965,8 @@ class CameraController(private val context: Context) {
     fun shutter(source: String, confirmed: Boolean = false) {
         val pressNs = SystemClock.elapsedRealtimeNanos()   // shutter delay is measured from here (shot.timing)
         val st = _state.value
+        // Mounting mode: every press is blocked and logged with where it came from (a clamp on the volume keys too).
+        if (mountingBlocks(MountingPath.ofShutterSource(source), CaptureSource.of(source))) return
         // In Video mode a press while recording stops and saves at once (no timer).
         if (recording) {
             DiagnosticsLog.info("shutter", mapOf("source" to source, "action" to "stop video"))
@@ -1019,11 +1057,17 @@ class CameraController(private val context: Context) {
     /** After the timer: a Repeat series, or one shot. */
     private fun fire(h: Handler) {
         val st = _state.value.settings
+        // A timer or Steady press from before mounting comes due while mounting: blocked.
+        val pressSource = pendingPress?.source ?: "timer"
+        if (mountingBlocks(if (st.timerSeconds == CameraSettings.STEADY) MountingPath.Steady else MountingPath.Timer,
+                CaptureSource.of(pressSource))) { pendingPress = null; return }
         if (st.repeatOn && st.shootMode != ShootMode.VIDEO) startRepeat(h) else shootOnce(h)
     }
 
     /** One shot in the current mode; with Steady, after the scope has been still. */
     private fun shootOnce(h: Handler) {
+        if (mountingBlocks(MountingPath.Capture(_state.value.settings.shootMode.name, if (repeatRun != null) "Repeat shot" else "shot"),
+                if (repeatRun != null) CaptureSource.REPEAT else CaptureSource.of(pendingPress?.source ?: "other"))) return
         shotAtMs = System.currentTimeMillis()
         if (_state.value.settings.timerSeconds == CameraSettings.STEADY) waitForSteady(h) else takePhoto()
     }
@@ -1245,6 +1289,11 @@ class CameraController(private val context: Context) {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, s.focusDiopters)
             }
+            // A tap lock from before a camera pause: the distance it had, held with auto focus off (PauseFocusLock.kt).
+            afRegion != null && pauseLockedFocus != null && caps.manualFocus -> {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, pauseLockedFocus)
+            }
             afRegion != null -> {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
                 b.set(CaptureRequest.CONTROL_AF_REGIONS, afRegion)
@@ -1334,7 +1383,31 @@ class CameraController(private val context: Context) {
                 kelvin = gains?.let { if (it.red > 0f && it.blue > 0f) WhiteBalance.kelvinFromGains(it.red, it.blue) else null },
             )
             if (r != _state.value.readout) _state.update { it.copy(readout = r) }
+            // Field power saver: a shot or a live-frame mode started or ended, so the frame-rate cap changes (5 checks a second).
+            if (saverCapNow() != saverCapApplied) handler?.post { updateRepeating() }
+            // After a reopen, once the lens has had time to move: did the kept focus lock come back?
+            val wanted = pauseLockedFocus
+            if (pauseLockCheckDue && wanted != null && _state.value.ready && now - readyAtMs >= PauseFocusLock.CHECK_AFTER_MS) {
+                pauseLockCheckDue = false
+                val ok = PauseFocusLock.reached(wanted, r.focusDiopters, hwCaps?.minFocusDiopters ?: 0f)
+                val line = PauseFocusLock.putBackLine(wanted, r.focusDiopters, ok)
+                val details = mapOf("wanted" to wanted, "now" to r.focusDiopters, "line" to line)
+                if (ok) DiagnosticsLog.info("focus.pause_lock_restored", details)
+                else DiagnosticsLog.error("focus.pause_lock_restored", details + mapOf("code" to "FOCUS_LOCK_NOT_RESTORED"))
+            }
         }
+    }
+
+    /** The tap lock's distance kept over a camera pause (PauseFocusLock.kt); null once focus is chosen again. */
+    @Volatile private var pauseLockedFocus: Float? = null
+    @Volatile private var pauseLockCheckDue = false
+    @Volatile private var readyAtMs = 0L
+
+    /** A new focus choice (tap, unlock, manual focus, mounting) replaces a lock kept over a pause. */
+    private fun forgetPauseLock(why: String) {
+        val d = pauseLockedFocus ?: return
+        pauseLockedFocus = null; pauseLockCheckDue = false
+        DiagnosticsLog.info("focus.pause_lock_ended", mapOf("diopters" to d, "why" to why))
     }
 
     private fun updateRepeating() {
@@ -1351,12 +1424,110 @@ class CameraController(private val context: Context) {
                 b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
                     if (stab) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
             }
+            applySaverFrameRate(b)
             s.setRepeatingRequest(b.build(), readoutCallback, handler)
         } catch (e: CameraAccessException) {
             fail("PREVIEW_FAILED", str(R.string.err_preview), e, fatal = false)
         } catch (e: IllegalStateException) {
             DiagnosticsLog.warn("preview.session_closed", mapOf("message" to e.message))
         }
+    }
+
+    // ---- Drift arrow (DriftArrow.kt, DriftMeasure.kt; Design/Night-and-Astro.md section 8) ---------------------------
+
+    private val drift = PictureDrift()
+    private val driftTracker = DriftArrowTracker()
+    private val driftLog = DriftArrowLog()
+    private var driftCheckMs = 0L
+    private var driftZoom = Float.NaN
+    private val driftPrefs = context.getSharedPreferences("drift_arrow", Context.MODE_PRIVATE)
+    private val _driftArrowOn = MutableStateFlow(driftPrefs.getBoolean("on", true))
+    /** ⋯ → Screen and power → Drift arrow (this phone's switch, on by default and saved, like Grid). */
+    val driftArrowOn: StateFlow<Boolean> = _driftArrowOn
+
+    fun setDriftArrow(on: Boolean, source: String) {
+        _driftArrowOn.value = on
+        driftPrefs.edit().putBoolean("on", on).apply()
+        DiagnosticsLog.info("drift_arrow.switch", mapOf("on" to on, "source" to source,
+            "line" to "drift arrow switched ${if (on) "on" else "off"} (camera phone)"))
+    }
+
+    /** Analysis thread: one picture match; once a second the arrow's state (logged whether or not it is shown). */
+    private fun driftFrame(match: FloatArray, detailed: Boolean, dtS: Float, nowMs: Long, caps: CameraCaps, swZoom: Float) {
+        val zoom = _state.value.settings.zoom
+        // A zoom change starts the measurement again (the subject is re-centred, the scale changed).
+        if (zoom != driftZoom) { driftZoom = zoom; drift.reset(); driftTracker.reset() }
+        val (vx, vy) = DriftMeasure.uprightVelocity(match[0], match[1], dtS, caps.sensorOrientation, FrameAnalyzer.MOTION_GRID_W,
+            FrameAnalyzer.MOTION_GRID_H, caps.jpegSize.width, caps.jpegSize.height, swZoom)
+        drift.add(nowMs / 1000.0, vx, vy, measurable = detailed, jumped = match[2] > 0f)
+        if (nowMs - driftCheckMs < 1000) return
+        driftCheckMs = nowMs
+        val field = DriftMeasure.field(caps.jpegSize.width, caps.jpegSize.height, caps.sensorOrientation, frameRing, swZoom)
+        val reading = drift.reading()
+        val status = driftTracker.update(reading, nowMs / 1000.0, field)
+        driftLog.line(status, nowMs / 1000.0)?.let { line ->
+            DiagnosticsLog.info("drift_arrow.state", mapOf("line" to line, "spread" to reading?.spread,
+                "eyepieceCircle" to (field.circle != null)))
+        }
+        val shown = status.reading
+        if (shown != _state.value.driftArrow) _state.update { it.copy(driftArrow = shown) }
+    }
+
+    /** The camera (re)started: the measurement starts again. */
+    private fun resetDrift() {
+        drift.reset(); driftTracker.reset(); driftZoom = Float.NaN
+        if (_state.value.driftArrow != null) _state.update { it.copy(driftArrow = null) }
+    }
+
+    // ---- Field power saver on the camera (PowerSaverPolicy.kt; the iPhone's feat/powersaver) --------------------------
+
+    /** The cap the repeating request has now (logged when it changes). */
+    @Volatile private var saverCapApplied = false
+    private var saverRangeLogged: String? = null
+
+    /** Something that needs the camera's full rate: a shot, a recording, Repeat, or a mode that uses the live frames. */
+    private fun busyForSaver(): Boolean {
+        val ui = _state.value
+        return recording || repeatRun != null || lucky != null || longRun != null || hsFrames != null || collector != null ||
+            darkCollect != null || ui.capturing || ui.countdown != null || ui.waitingSteady || ui.settings.preCaptureS > 0f ||
+            ui.settings.shootMode == ShootMode.VIDEO
+    }
+
+    private fun saverCapNow(): Boolean = PowerSaverPolicy.idleCap(powerSaver.state.value.on, busyForSaver())
+
+    /** The repeating request at 15 fps while the saver is on and nothing is being taken, else the camera's own rate. */
+    private fun applySaverFrameRate(b: CaptureRequest.Builder) {
+        val capped = saverCapNow()
+        val caps = hwCaps ?: _state.value.caps
+        val s = _state.value.settings
+        val range = PowerSaverPolicy.cameraFpsRange(caps?.fpsRanges ?: emptyList(), capped)
+        if (s.exposureMode == ExposureMode.MANUAL && caps?.manualExposure == true) {
+            val normal = maxOf(s.exposureNs, 33_333_333L)
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION, PowerSaverPolicy.frameDurationNs(s.exposureNs, normal, capped))
+        } else if (range != null) {
+            b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(range.first, range.second))
+        }
+        saverCapApplied = capped
+        val text = when {
+            !capped -> "full rate"
+            s.exposureMode == ExposureMode.MANUAL -> "frame duration ≥ 1/${PowerSaverPolicy.IDLE_CAMERA_FPS} s (manual exposure)"
+            range != null -> "AE target ${range.first}-${range.second} fps"
+            else -> "no range at or under ${PowerSaverPolicy.IDLE_CAMERA_FPS} fps offered: full rate"
+        }
+        if (text != saverRangeLogged) {
+            saverRangeLogged = text
+            DiagnosticsLog.info("power_saver.camera_rate", mapOf("capped" to capped, "rate" to text, "saverOn" to powerSaver.state.value.on,
+                "busy" to busyForSaver(), "offered" to caps?.fpsRanges?.joinToString { "${it.first}-${it.second}" }))
+        }
+    }
+
+    init {
+        // The saver's switch reaches the camera's frame rate and the motion sensor at once.
+        powerSaver.onCameraChange = { on ->
+            motion.setRate(PowerSaverPolicy.motionHz(on), if (on) "field power saver on" else "field power saver off")
+            handler?.post { updateRepeating() }
+        }
+        motion.setRate(PowerSaverPolicy.motionHz(powerSaver.state.value.on), "start")
     }
 
     // ---- photo -----------------------------------------------------------------------------------
@@ -1394,6 +1565,12 @@ class CameraController(private val context: Context) {
     private fun takePhoto() {
         val nowNs = SystemClock.elapsedRealtimeNanos()
         val press = pendingPress.also { pendingPress = null }
+        // The last guard: reaching it while mounting means a path above missed its check (logged as an error).
+        if (mountingFlag) {
+            DiagnosticsLog.error("mounting.capture_blocked", mapOf("code" to "MOUNTING_CAPTURE_BLOCKED",
+                "line" to MountingLog.blocked(MountingPath.Photo, CaptureSource.UNKNOWN, "a capture path above did not check mounting mode")))
+            return
+        }
         val s = session ?: return
         val reader = jpegReader ?: return
         val caps = hwCaps ?: _state.value.caps ?: return
@@ -1626,14 +1803,22 @@ class CameraController(private val context: Context) {
                 val manual = ui.settings.exposureMode == ExposureMode.MANUAL
                 val expNs = if (manual) ui.settings.exposureNs else ui.readout.exposureNs ?: 0L
                 val isoNow = if (manual) ui.settings.iso else ui.readout.iso ?: 0
-                val saved = if (mode == ShootMode.STACK) listOf(ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
-                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()))
-                    else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
+                val stacked = if (mode == ShootMode.STACK) ShotProcessing.saveStack(context, list, swZoom, adjust, dark,
+                        if (ui.darkInfo != null) DarkFrames.load(darkDir) else null, expNs / 1e9, isoNow.toFloat()) else null
+                val saved = if (stacked != null) listOf(stacked.uri) else ShotProcessing.saveBurst(context, list, burst, swZoom, adjust, dark)
+                // Fewer than half of the sharpest frames lined up: worth saying (iPhone FewFramesLinedUp).
+                val few = stacked != null && FewFramesLinedUp.isFew(stacked.used, stacked.intended)
+                if (few) DiagnosticsLog.warn("stack.few_frames", mapOf("code" to "STACK_FEW_FRAMES", "used" to stacked!!.used,
+                    "intended" to stacked.intended, "note" to "the view moved or too little detail; person told"))
                 saved.forEach { recordSetup(it, mode, g) }
                 logShotTiming(clock, SystemClock.elapsedRealtimeNanos())
                 val last = saved.firstOrNull()
                 last?.let { run?.uris?.add(it) }   // a series' timelapse uses each shot's best photo
-                _state.update { it.copy(message = str(if (mode == ShootMode.STACK) R.string.stack_saved else R.string.burst_saved),
+                _state.update { it.copy(message = when {
+                        few -> qty(R.plurals.stack_saved_few, stacked!!.used)
+                        mode == ShootMode.STACK -> str(R.string.stack_saved)
+                        else -> str(R.string.burst_saved)
+                    },
                     photosSaved = it.photosSaved + 1, lastPhoto = last ?: it.lastPhoto, pendingSaves = it.pendingSaves - 1, progress = null) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1, progress = null) }
@@ -1706,12 +1891,15 @@ class CameraController(private val context: Context) {
             val grid = FrameAnalyzer.motionGrid(frame)
             val prev = prevGrid
             if (prev != null && now > prevGridMs) {
-                val cells = FrameAnalyzer.shift(prev, grid)
+                val match = FrameAnalyzer.shiftVector(prev, grid)
+                val cells = kotlin.math.sqrt(match[0] * match[0] + match[1] * match[1])
                 val photoPxPerCell = caps.jpegSize.width.toFloat() / FrameAnalyzer.MOTION_GRID_W
-                imageShiftPxPerS = if (FrameAnalyzer.detail(grid) < 6f) null
+                val detailed = FrameAnalyzer.detail(grid) >= DriftMeasure.MIN_DETAIL
+                val swZoom = if (caps.zoomKind == ZoomKind.SOFTWARE) _state.value.settings.zoom else 1f
+                imageShiftPxPerS = if (!detailed) null
                     // Camera zoom (ratio or crop) is already in the analysis frames; in-app zoom is not.
-                    else cells * photoPxPerCell * (if (caps.zoomKind == ZoomKind.SOFTWARE) _state.value.settings.zoom else 1f) *
-                        1000f / (now - prevGridMs)
+                    else cells * photoPxPerCell * swZoom * 1000f / (now - prevGridMs)
+                driftFrame(match, detailed, (now - prevGridMs) / 1000f, now, caps, swZoom)
             }
             prevGrid = grid; prevGridMs = now
             // Lucky: every live frame is scored; only frames that will be kept are copied.
@@ -2130,8 +2318,13 @@ class CameraController(private val context: Context) {
                 repeat?.uris?.add(uri)
                 DiagnosticsLog.info("lucky.saved", mapOf("uri" to uri.toString(), "bytes" to jpeg.size, "size" to "${out.w}x${out.h}",
                     "used" to out.result.used.size, "of" to run.measured, "ms" to SystemClock.elapsedRealtime() - t0))
-                _state.update { it.copy(message = str(R.string.lucky_saved, str(if (run.target == LuckyImaging.Target.MOON) R.string.lucky_moon
-                        else R.string.lucky_planet), out.result.used.size, run.measured),
+                // Fewer than half of the sharpest frames kept lined up: the view moved (iPhone FewFramesLinedUp).
+                val targetName = str(if (run.target == LuckyImaging.Target.MOON) R.string.lucky_moon else R.string.lucky_planet)
+                val few = FewFramesLinedUp.isFew(out.result.used.size, kept.size)
+                if (few) DiagnosticsLog.warn("lucky.few_frames", mapOf("code" to "LUCKY_FEW_FRAMES", "used" to out.result.used.size,
+                    "intended" to kept.size, "note" to "the view moved or too little detail; person told"))
+                _state.update { it.copy(message = if (few) str(R.string.lucky_saved_few, targetName, out.result.used.size, kept.size)
+                        else str(R.string.lucky_saved, targetName, out.result.used.size, run.measured),
                     photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
@@ -2340,6 +2533,7 @@ class CameraController(private val context: Context) {
 
     /** "Take dark frames (cap the scope first)" (iPhone: DarkFrameCapture.takeDarkFrames). */
     fun takeDarkFrames() {
+        if (mountingBlocks(MountingPath.DarkFrames, CaptureSource.ON_SCREEN_SHUTTER)) return
         val h = handler ?: return
         h.post {
             val ui = _state.value
@@ -2486,6 +2680,7 @@ class CameraController(private val context: Context) {
         geo.setEnabled(_setups.value.recordLocation)
         offerNightConfigurationsOnce()
         Thread({ restoreLastPhoto() }, "last-photo-restore").start()
+        mountingAtLaunch()
     }
 
     /** After a restart, the thumbnail shows the newest justScope photo again, so Review can be opened (LastPhotoRestore). */
@@ -2788,6 +2983,11 @@ class CameraController(private val context: Context) {
         val st = triggerGate.update(SceneMotionDetector.grid(frame, caps.sensorOrientation), s.trigger, motion.rotationSpeed, now)
         val shown = if (st == TriggerState.PAUSED) TriggerState.PAUSED else TriggerState.ARMED
         if (shown != ui.triggerState) _state.update { it.copy(triggerState = shown) }
+        // Mounting: the trigger stays armed and takes nothing.
+        if (st == TriggerState.FIRE && mountingBlocks(MountingPath.MotionTrigger, CaptureSource.MOTION_TRIGGER)) {
+            triggerGate.shotTaken(now)
+            return
+        }
         if (st == TriggerState.FIRE) {
             DiagnosticsLog.info("trigger.fire", mapOf("sensitivity" to s.trigger.name, "mode" to s.shootMode.name))
             _state.update { it.copy(message = str(R.string.motion_detected)) }
@@ -2801,6 +3001,162 @@ class CameraController(private val context: Context) {
                 } else takePhoto()
             }
         }
+    }
+
+    // ---- Mounting mode (Mounting.kt, Design/Mounting-Mode.md; the iPhone's MountingCapture.swift) -------------------
+
+    /** True (logged, with a short message at most every 2 s) when mounting mode is on and the capture must not start. */
+    private fun mountingBlocks(path: MountingPath, source: CaptureSource): Boolean {
+        if (!mountingFlag) return false
+        DiagnosticsLog.warn("mounting.capture_blocked", mapOf("code" to "MOUNTING_CAPTURE_BLOCKED", "path" to path.name,
+            "source" to source.text, "line" to MountingLog.blocked(path, source)))
+        val now = SystemClock.elapsedRealtime()
+        if (now - mountingMessageMs >= 2000) {
+            mountingMessageMs = now
+            _state.update { it.copy(message = str(R.string.mounting_banner)) }
+        }
+        return true
+    }
+
+    /** A browser-remote command while mounting: true when it is refused (logged here as blocked or refused). */
+    fun mountingRefuses(cmd: RemoteCommand, source: String): Boolean {
+        if (!mountingFlag) return false
+        return when (MountingRules.decide(cmd)) {
+            MountingDecision.ALLOW -> false
+            MountingDecision.CAPTURE -> { mountingBlocks(MountingPath.Command(cmd.logName()), CaptureSource.REMOTE); true }
+            MountingDecision.REFUSE -> {
+                DiagnosticsLog.warn("mounting.command_refused", mapOf("code" to "MOUNTING_COMMAND_REFUSED", "command" to cmd.logName(),
+                    "source" to source, "line" to MountingLog.refused(cmd.logName(), source)))
+                true
+            }
+        }
+    }
+
+    /** Volume keys: whether they take a photo ("Side buttons take a photo" off: left to Android, so the volume changes). */
+    fun volumeKeyTakesPhoto(): Boolean = _sideButtons.value
+
+    /** A volume-key press that takes a photo: logged with what came of it (a clamp pressing the keys shows up here). */
+    fun sideButtonPressed() {
+        DiagnosticsLog.info("side_button.event", mapOf("code" to "SIDE_BUTTON_EVENT",
+            "line" to MountingLog.sideButton(if (mountingFlag) "mounting mode: ignored" else "shutter sent")))
+        shutter("volume")
+    }
+
+    fun setSideButtons(on: Boolean, source: String) {
+        _sideButtons.value = on
+        mountingPrefs.edit().putBoolean(SIDE_BUTTONS_KEY, on).apply()
+        DiagnosticsLog.info("side_buttons.setting", mapOf("on" to on, "source" to source))
+    }
+
+    fun setMounting(on: Boolean, source: String) = if (on) enterMounting(source) else leaveMounting(source)
+
+    private fun enterMounting(source: String) {
+        if (mounting.isOn) {
+            DiagnosticsLog.info("mounting.already_on", mapOf("code" to "MOUNTING_ALREADY_ON",
+                "line" to MountingLog.alreadyOn(source, mounting.askedBy ?: "?")))
+            return
+        }
+        if (_state.value.scopeFocusOn) {
+            DiagnosticsLog.warn("mounting.refused", mapOf("code" to "MOUNTING_REFUSED", "line" to MountingLog.refusedOn(source)))
+            _state.update { it.copy(message = str(R.string.mounting_finish_assistant)) }
+            return
+        }
+        // Android keeps the person's settings from the start, so they are saved even before the camera runs.
+        val saved = MountingSettings.of(_state.value.settings)
+        mounting.turnOn(source, saved, SystemClock.elapsedRealtime())
+        mountingFlag = true
+        mountingPrefs.edit().putBoolean(MOUNTING_ON_KEY, true).putString(MOUNTING_BY_KEY, source).apply()
+        _state.update { it.copy(mounting = true, preflight = null) }
+        DiagnosticsLog.info("mounting.on", mapOf("code" to "MOUNTING_ON", "source" to source, "line" to MountingLog.on(source)))
+        stopCapturesForMounting()
+        DiagnosticsLog.info("mounting.saved", mapOf("code" to "MOUNTING_SAVED", "line" to MountingLog.saved(saved)))
+        applyMountedCamera(saved)
+    }
+
+    private fun leaveMounting(source: String) {
+        val t = mounting.turnOff(SystemClock.elapsedRealtime())
+        if (t !is MountingMachine.Transition.Left) {
+            DiagnosticsLog.info("mounting.not_on", mapOf("code" to "MOUNTING_NOT_ON", "line" to MountingLog.notOn(source)))
+            return
+        }
+        mountingFlag = false
+        mountingPrefs.edit().remove(MOUNTING_ON_KEY).remove(MOUNTING_BY_KEY).apply()
+        _state.update { it.copy(mounting = false) }
+        DiagnosticsLog.info("mounting.off", mapOf("code" to "MOUNTING_OFF", "source" to source, "afterS" to t.afterSeconds,
+            "line" to MountingLog.off(source, t.afterSeconds)))
+        val restore = t.restore
+        if (restore == null) {
+            DiagnosticsLog.info("mounting.restored", mapOf("code" to "MOUNTING_RESTORED", "line" to MountingLog.nothingToRestore()))
+            return
+        }
+        restoreAfterMounting(restore)
+    }
+
+    /** At start: mounting mode was on when the app closed, so the camera is set again (the saved settings are the person's). */
+    private fun mountingAtLaunch() {
+        if (!mountingPrefs.getBoolean(MOUNTING_ON_KEY, false)) return
+        val first = mountingPrefs.getString(MOUNTING_BY_KEY, null) ?: "?"
+        enterMounting("launch (on when the app closed; first asked by $first)")
+    }
+
+    /** Ends what is running or waiting, so nothing is taken while mounting. A photo already being taken finishes and is saved. */
+    private fun stopCapturesForMounting() {
+        if (recording) {
+            handler?.post { stopVideo() }
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "recording", "note" to "the video is saved"))
+        }
+        if (repeatRun != null) {
+            handler?.post { stopRepeat(RepeatStop.USER) }
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "Repeat"))
+        }
+        longRun?.let { it.stopAsked = true; DiagnosticsLog.info("mounting.stopped", mapOf("what" to "long stack", "note" to "what was combined is kept")) }
+        if (lucky != null) {
+            handler?.post { finishLucky("mounting mode") }
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "Lucky", "note" to "the frames so far are combined and saved"))
+        }
+        val ui = _state.value
+        if (ui.countdown != null || ui.waitingSteady) {
+            DiagnosticsLog.info("mounting.stopped", mapOf("what" to "timer or Steady wait", "note" to "blocked when it comes due"))
+        }
+        if (ui.capturing) DiagnosticsLog.info("mounting.stopped", mapOf("what" to "photo being taken", "note" to "it finishes and is saved"))
+    }
+
+    /** Zoom 1x, manual focus at infinity (LENS_FOCUS_DISTANCE 0), automatic exposure at EV 0; read back 1.5 s later. */
+    private fun applyMountedCamera(saved: MountingSettings) {
+        // A tap or hold lock is momentary: ended, not restored (as the iPhone's press-and-hold lock).
+        afRegion = null; aeRegion = null; forgetPauseLock("mounting mode")
+        _state.update { it.copy(tapPoint = null, afLocked = false, aeLocked = false, holdLock = false) }
+        val mounted = saved.mounted()
+        updateSettings { mounted.applyTo(it) }
+        DiagnosticsLog.info("mounting.set", mapOf("code" to "MOUNTING_SET", "line" to MountingLog.set(mounted),
+            "manualFocusAvailable" to (hwCaps?.manualFocus)))
+        mainHandler.postDelayed({
+            if (!mountingFlag) return@postDelayed
+            val ui = _state.value
+            DiagnosticsLog.info("mounting.readback", mapOf("code" to "MOUNTING_READBACK", "zoom" to ui.settings.zoom,
+                "focusDiopters" to ui.readout.focusDiopters, "afState" to ui.readout.afState, "iso" to ui.readout.iso,
+                "exposureNs" to ui.readout.exposureNs, "ready" to ui.ready))
+        }, 1500)
+    }
+
+    /** The settings saved at "on" put back, Lock AE once auto exposure has settled; checked 3 s later. */
+    private fun restoreAfterMounting(s: MountingSettings) {
+        updateSettings { s.copy(aeLocked = false).applyTo(it) }
+        DiagnosticsLog.info("mounting.restored", mapOf("code" to "MOUNTING_RESTORED", "line" to MountingLog.restoring(s)))
+        if (s.aeLocked && !s.exposureManual) {
+            // Locked again once automatic exposure has settled, as at launch (it holds the light of now).
+            mainHandler.postDelayed({
+                if (mountingFlag || _state.value.aeLocked) return@postDelayed
+                setAeLock(true)
+                DiagnosticsLog.info("mounting.ae_relocked", mapOf("note" to "exposure locked again after settling"))
+            }, 1500)
+        }
+        mainHandler.postDelayed({
+            if (mountingFlag) return@postDelayed
+            val (line, ok) = MountingLog.restoreCheck(s, MountingSettings.of(_state.value.settings))
+            if (ok) DiagnosticsLog.info("mounting.restore_check", mapOf("code" to "MOUNTING_RESTORE_CHECK", "result" to "PASS", "line" to line))
+            else DiagnosticsLog.error("mounting.restore_check", mapOf("code" to "MOUNTING_RESTORE_CHECK", "result" to "FAIL", "line" to line))
+        }, 3000)
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

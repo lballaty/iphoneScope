@@ -44,7 +44,7 @@ class MenuGroupsTest {
             "menu-language", "menu-about-diagnostics"), MenuGroups.rows(MenuPage.MAIN, false, true, langs))
         // Without the per-app language (Android 12 and older) the Language row is not there.
         assertEquals(7, MenuGroups.rows(MenuPage.MAIN, false, false, langs).size)
-        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-bright"),
+        assertEquals(listOf("menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-bright"),
             MenuGroups.rows(MenuPage.SCREEN_POWER, false, true, langs))
         assertEquals(listOf("menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote"),
             MenuGroups.rows(MenuPage.ABOUT_DIAGNOSTICS, false, true, langs))
@@ -80,7 +80,7 @@ class MenuGroupsTest {
     @Test fun cameraScreenDrawsEveryRowAndLogsTheMenu() {
         val screen = File("src/main/java/com/searchingfool/justscope/CameraScreen.kt").readText()
         for (tag in listOf("menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-names", "menu-screen-off",
-            "menu-power-saver", "menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")) {
+            "menu-power-saver", "menu-drift", "menu-about", "menu-manual", "menu-diagnostics", "menu-feedback", "menu-log", "menu-remote")) {
             assertTrue("CameraScreen.kt does not draw $tag", "\"$tag\"" in screen)
         }
         for (prefix in listOf("power-auto-", "bright-", "language-")) assertTrue(prefix, "tag.startsWith(\"$prefix\")" in screen)
