@@ -225,18 +225,45 @@ enum ExposureMerge {
         for (i, s) in sources.enumerated() {
             log("input \(i + 1): \(Int(s.image.extent.width))x\(Int(s.image.extent.height)) \(s.isHEIC ? "HEIC" : "JPEG"), \(s.facts.summary)")
         }
-        // 1. One size.
+        // 1. One shape: the one most photos have (wide or tall). A photo whose shape is exactly that one turned a quarter
+        // is turned back, whichever way lines up with the others: the phone's orientation guess flipped between shots
+        // (phone lying flat or on a scope; iPhone 13 bracket, 2026-12-26: 4032x3024, 4032x3024, 3024x4032).
         let aspects = sources.map { $0.image.extent.width / $0.image.extent.height }
-        if let bad = aspects.first(where: { abs($0 - aspects[0]) / aspects[0] > 0.01 }) {
-            return .failure(.differentShapes(String(format: "%.3f vs %.3f", Double(aspects[0]), Double(bad))))
+        func same(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) / b <= 0.01 }
+        let wideCount = aspects.filter { $0 >= 1 }.count
+        let target = (wideCount * 2 >= aspects.count ? aspects.first { $0 >= 1 } : aspects.first { $0 < 1 }) ?? aspects[0]
+        var upright = sources.map(\.image)
+        var turned: [Int] = []
+        for (i, a) in aspects.enumerated() where !same(a, target) {
+            guard same(a, 1 / target) else {
+                return .failure(.differentShapes(String(format: "%.3f vs %.3f", Double(target), Double(a))))
+            }
+            turned.append(i)
         }
-        let smallest = sources.min { $0.image.extent.width < $1.image.extent.width }!.image.extent.size
+        if !turned.isEmpty, let anchor = aspects.firstIndex(where: { same($0, target) }) {
+            let a = upright[anchor].extent
+            let s = min(1, workLongSide / max(a.width, a.height))
+            let ww = Int((a.width * s).rounded()), wh = Int((a.height * s).rounded())
+            let anchorGrey = workGrey(upright[anchor], scale: s, width: ww, height: wh, context: context)
+            for i in turned {
+                let options = [quarterTurn(upright[i], clockwise: true), quarterTurn(upright[i], clockwise: false)]
+                let agree = options.map { img -> Int in
+                    let g = workGrey(img, scale: CGFloat(ww) / img.extent.width, width: ww, height: wh, context: context)
+                    if case .success(let f) = align(g, to: anchorGrey, width: ww, height: wh) { return f.used }
+                    return -1
+                }
+                let pick = agree[1] > agree[0] ? 1 : 0
+                upright[i] = options[pick]
+                log("photo \(i + 1) was turned a quarter (orientation flipped between shots): turned back \(pick == 0 ? "clockwise" : "anticlockwise") (\(agree[0]) vs \(agree[1]) tiles agree)")
+            }
+        }
+        let smallest = upright.min { $0.extent.width < $1.extent.width }!.extent.size
         let size = CGSize(width: smallest.width.rounded(.down), height: smallest.height.rounded(.down))
-        let images: [CIImage] = sources.map { s in
-            let e = s.image.extent
-            guard e.size != size else { return s.image }
+        let images: [CIImage] = upright.map { image in
+            let e = image.extent
+            guard e.size != size else { return image }
             let k = size.width / e.width
-            return s.image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: k, kCIInputAspectRatioKey: 1.0])
+            return image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: k, kCIInputAspectRatioKey: 1.0])
                 .cropped(to: CGRect(origin: .zero, size: size))
         }
         // 2. Grey copies, brightness, reference.
@@ -740,6 +767,13 @@ enum ExposureMerge {
         // Core Image keeps the decoded full-size photo otherwise (about 100 MB per 12 MP photo, measured on the Mac).
         context.clearCaches()
         return grey
+    }
+
+    /// The image turned a quarter, origin (0, 0).
+    static func quarterTurn(_ image: CIImage, clockwise: Bool) -> CIImage {
+        let turned = image.oriented(clockwise ? .right : .left)
+        let e = turned.extent
+        return turned.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
     }
 
     /// Histogram-equalised copy: each value replaced by the fraction of pixels at or below it.

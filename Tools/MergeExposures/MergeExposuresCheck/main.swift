@@ -476,6 +476,35 @@ do {
     }
 }
 
+// MARK: 9. One photo turned a quarter (the phone's orientation guess flipped between shots)
+
+do {
+    // Photo 3's pixels turned a quarter clockwise: H x W instead of W x H.
+    var turnedPx = [UInt8](repeating: 255, count: W * H * 4)
+    for y in 0..<H { for x in 0..<W {
+        let nx = H - 1 - y, ny = x   // (x, y) -> (H-1-y, x) in an H-wide picture
+        for c in 0..<4 { turnedPx[(ny * H + nx) * 4 + c] = raw[2][(y * W + x) * 4 + c] }
+    } }
+    let turnedSource = ExposureMerge.source(encoded(turnedPx, H, W, ev: 2, heic: true, metadata: true), name: "turned-3")!
+    var lines: [String] = []
+    switch ExposureMerge.plan([sources[0], sources[1], turnedSource], context: context, log: { lines.append($0); log($0) }) {
+    case .failure(let r):
+        gate(false, "a photo turned a quarter is turned back: refused \(r.code) (\(r.logText))")
+    case .success(let tp):
+        var worst = 0.0
+        for gy in stride(from: 100.0, through: Double(H) - 100, by: 250) {
+            for gx in stride(from: 100.0, through: Double(W) - 100, by: 280) {
+                let e = poses[2].map(gx, gy)
+                let q = CGPoint(x: gx, y: Double(H) - gy).applying(tp.alignments[2].transform)
+                let level = pow(Double(radiance(gx, gy)) * 4, 1 / 2.2)
+                if level < 0.95 { worst = max(worst, hypot(Double(q.x) - e.0, Double(H) - Double(q.y) - e.1)) }
+            }
+        }
+        gate(lines.contains { $0.contains("turned a quarter") } && worst < 0.5,
+             String(format: "a photo turned a quarter is turned back and lines up: worst error %.2f px", worst))
+    }
+}
+
 // MARK: 7. Phone size (12 MP): time and memory
 
 /// The process's memory footprint (what iOS limits), MB.
