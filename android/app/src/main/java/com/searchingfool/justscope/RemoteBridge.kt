@@ -410,6 +410,9 @@ class RemoteBridge(private val controller: CameraController, private val frames:
         // Mounting mode (same JSON names as the iPhone's link state).
         o.put("mounting", ui.mounting)
         o.put("mountingSupported", true)
+        // The drift arrow (same JSON names as the iPhone's RemoteState: degrees, leavesIn); the page has its own switch.
+        o.put("driftArrow", ui.driftArrow?.toJson() ?: JSONObject.NULL)
+        o.put("driftArrowSupported", true)
         o.put("mode", s.shootMode.name)
         o.put("timer", s.timerSeconds)
         o.put("zoom", s.zoom.toDouble())

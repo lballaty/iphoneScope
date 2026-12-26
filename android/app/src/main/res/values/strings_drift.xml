@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File: android/app/src/main/res/values/strings_drift.xml
+  Description: English strings for the drift arrow (Design/Night-and-Astro.md section 8; the iPhone's DriftArrowView.swift
+               texts). Czech in values-cs/strings_drift.xml (from the iPhone's catalog, Design/Czech-Glossary.md).
+  Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, androidparity2)
+  Created: 2026-12-26
+-->
+<resources>
+    <string name="drift_arrow">Drift arrow</string>
+    <string name="drift_leaves_s">Leaves view in %1$d s</string>
+    <string name="drift_leaves_min">Leaves view in %1$d min</string>
+    <string name="drift_recentre_long">Left view? Re-centre</string>
+    <string name="drift_short_s">%1$d s</string>
+    <string name="drift_short_min">%1$d min</string>
+    <string name="drift_recentre">Re-centre</string>
+    <string name="drift_right">Moving right</string>
+    <string name="drift_down_right">Moving down and right</string>
+    <string name="drift_down">Moving down</string>
+    <string name="drift_down_left">Moving down and left</string>
+    <string name="drift_left">Moving left</string>
+    <string name="drift_up_left">Moving up and left</string>
+    <string name="drift_up">Moving up</string>
+    <string name="drift_up_right">Moving up and right</string>
+</resources>

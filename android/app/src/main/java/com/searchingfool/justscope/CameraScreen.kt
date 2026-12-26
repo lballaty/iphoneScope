@@ -304,6 +304,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                    onManual: () -> Unit, onLog: () -> Unit, onAppearance: () -> Unit) {
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
+    val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
     // The page the ⋯ menu shows (MenuGroups.kt): the first page, Screen and power, About and diagnostics, or a choice
     // list; each opens in place of the one before so no page runs below the fold at 320 dp.
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
@@ -395,6 +396,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // Bright view (hidden while the saver is on).
                         tag == "menu-screen-off" -> MenuAction(stringResource(R.string.menu_screen_off), tag) { pick { onScreenOff() } }
                         tag == "menu-power-saver" -> PowerSaverMenuRow(c) { closeMenu("chosen", tag) }
+                        // The drift arrow on the picture (where the subject drifts, and when it leaves the view).
+                        tag == "menu-drift" -> MenuToggle(stringResource(R.string.drift_arrow), driftOn, tag) {
+                            pick { c.setDriftArrow(!driftOn, "menu") }
+                        }
                         tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
                         tag.startsWith("bright-") -> {
@@ -729,6 +734,14 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
                         .border(if (r.atBest) 2.dp else 0.dp, if (r.atBest) th.on else Color.Transparent, RoundedCornerShape(6.dp))
                         .clickable { c.resetFocusBest() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("focus-number"))
             }
+            // Drift arrow (DriftArrowBadge.kt): bottom middle, clear of the Repeat line; with the loupe, lifted above its
+            // position box and the focus number (DriftArrow.loupeLift with the 54 dp box).
+            val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val pictureWidthDp = with(density) { pictureSize.width.toDp().value }
+            val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
+            DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))

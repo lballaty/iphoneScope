@@ -153,6 +153,8 @@ data class CameraUiState(
     val eyepieceRing: EyepieceRing.Info? = null,
     /** Mounting mode (Mounting.kt): shutter off, zoom 1x, focus at infinity, touches ignored. */
     val mounting: Boolean = false,
+    /** The drift arrow's reading (DriftArrow.kt), or null while no steady drift is measured. */
+    val driftArrow: DriftArrowReading? = null,
 )
 
 /** "Phone too hot – start anyway?": the warning that asks, and where the press came from. */
@@ -500,6 +502,7 @@ class CameraController(private val context: Context) {
         analysisReader?.close(); analysisReader = null
         analysisThread?.quitSafely(); analysisThread = null; analysisHandler = null
         prevGrid = null; imageShiftPxPerS = null
+        resetDrift()
         previewSurface?.release()
         session = null; device = null; jpegReader = null; previewSurface = null
         thread?.quitSafely(); thread = null; handler = null; executor = null
@@ -1430,6 +1433,52 @@ class CameraController(private val context: Context) {
         }
     }
 
+    // ---- Drift arrow (DriftArrow.kt, DriftMeasure.kt; Design/Night-and-Astro.md section 8) ---------------------------
+
+    private val drift = PictureDrift()
+    private val driftTracker = DriftArrowTracker()
+    private val driftLog = DriftArrowLog()
+    private var driftCheckMs = 0L
+    private var driftZoom = Float.NaN
+    private val driftPrefs = context.getSharedPreferences("drift_arrow", Context.MODE_PRIVATE)
+    private val _driftArrowOn = MutableStateFlow(driftPrefs.getBoolean("on", true))
+    /** ⋯ → Screen and power → Drift arrow (this phone's switch, on by default and saved, like Grid). */
+    val driftArrowOn: StateFlow<Boolean> = _driftArrowOn
+
+    fun setDriftArrow(on: Boolean, source: String) {
+        _driftArrowOn.value = on
+        driftPrefs.edit().putBoolean("on", on).apply()
+        DiagnosticsLog.info("drift_arrow.switch", mapOf("on" to on, "source" to source,
+            "line" to "drift arrow switched ${if (on) "on" else "off"} (camera phone)"))
+    }
+
+    /** Analysis thread: one picture match; once a second the arrow's state (logged whether or not it is shown). */
+    private fun driftFrame(match: FloatArray, detailed: Boolean, dtS: Float, nowMs: Long, caps: CameraCaps, swZoom: Float) {
+        val zoom = _state.value.settings.zoom
+        // A zoom change starts the measurement again (the subject is re-centred, the scale changed).
+        if (zoom != driftZoom) { driftZoom = zoom; drift.reset(); driftTracker.reset() }
+        val (vx, vy) = DriftMeasure.uprightVelocity(match[0], match[1], dtS, caps.sensorOrientation, FrameAnalyzer.MOTION_GRID_W,
+            FrameAnalyzer.MOTION_GRID_H, caps.jpegSize.width, caps.jpegSize.height, swZoom)
+        drift.add(nowMs / 1000.0, vx, vy, measurable = detailed, jumped = match[2] > 0f)
+        if (nowMs - driftCheckMs < 1000) return
+        driftCheckMs = nowMs
+        val field = DriftMeasure.field(caps.jpegSize.width, caps.jpegSize.height, caps.sensorOrientation, frameRing, swZoom)
+        val reading = drift.reading()
+        val status = driftTracker.update(reading, nowMs / 1000.0, field)
+        driftLog.line(status, nowMs / 1000.0)?.let { line ->
+            DiagnosticsLog.info("drift_arrow.state", mapOf("line" to line, "spread" to reading?.spread,
+                "eyepieceCircle" to (field.circle != null)))
+        }
+        val shown = status.reading
+        if (shown != _state.value.driftArrow) _state.update { it.copy(driftArrow = shown) }
+    }
+
+    /** The camera (re)started: the measurement starts again. */
+    private fun resetDrift() {
+        drift.reset(); driftTracker.reset(); driftZoom = Float.NaN
+        if (_state.value.driftArrow != null) _state.update { it.copy(driftArrow = null) }
+    }
+
     // ---- Field power saver on the camera (PowerSaverPolicy.kt; the iPhone's feat/powersaver) --------------------------
 
     /** The cap the repeating request has now (logged when it changes). */
@@ -1842,12 +1891,15 @@ class CameraController(private val context: Context) {
             val grid = FrameAnalyzer.motionGrid(frame)
             val prev = prevGrid
             if (prev != null && now > prevGridMs) {
-                val cells = FrameAnalyzer.shift(prev, grid)
+                val match = FrameAnalyzer.shiftVector(prev, grid)
+                val cells = kotlin.math.sqrt(match[0] * match[0] + match[1] * match[1])
                 val photoPxPerCell = caps.jpegSize.width.toFloat() / FrameAnalyzer.MOTION_GRID_W
-                imageShiftPxPerS = if (FrameAnalyzer.detail(grid) < 6f) null
+                val detailed = FrameAnalyzer.detail(grid) >= DriftMeasure.MIN_DETAIL
+                val swZoom = if (caps.zoomKind == ZoomKind.SOFTWARE) _state.value.settings.zoom else 1f
+                imageShiftPxPerS = if (!detailed) null
                     // Camera zoom (ratio or crop) is already in the analysis frames; in-app zoom is not.
-                    else cells * photoPxPerCell * (if (caps.zoomKind == ZoomKind.SOFTWARE) _state.value.settings.zoom else 1f) *
-                        1000f / (now - prevGridMs)
+                    else cells * photoPxPerCell * swZoom * 1000f / (now - prevGridMs)
+                driftFrame(match, detailed, (now - prevGridMs) / 1000f, now, caps, swZoom)
             }
             prevGrid = grid; prevGridMs = now
             // Lucky: every live frame is scored; only frames that will be kept are copied.

@@ -83,6 +83,8 @@
   #overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .badges { position:absolute; left:8px; top:8px; display:flex; flex-direction:column; gap:4px; align-items:flex-start; pointer-events:none; }
   .badge { font-weight:700; font-size:12px; padding:2px 6px; border-radius:4px; background:rgba(var(--panelrgb),.9); }
+  #drift { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); padding:3px 10px; border-radius:12px; background:var(--panel); color:var(--text); font-size:13px; font-weight:600; white-space:nowrap; pointer-events:none; }
+  #driftArrowIcon { display:inline-block; }
   #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:110px; font-weight:700; text-shadow:0 0 12px var(--bg); pointer-events:none; }
   #loupetag { position:absolute; right:8px; bottom:8px; color:var(--onyellow); background:var(--yellow); border-radius:4px; padding:0 5px; font-size:12px; font-weight:700; display:none; pointer-events:none; }
   /* The loupe gets a clear frame and "Loupe 4×" in words, so it cannot be taken for the whole picture (2026-12-25). */
@@ -218,6 +220,7 @@
     <span class="spacer"></span>
     <button id="gridBtn" data-t="grid"></button>
     <button id="loupeBtn" data-t="loupe"></button>
+    <button id="driftBtn" data-t="driftArrow" class="hidden"></button>
     <button id="photosBtn" data-t="photosOpen"></button>
     <a class="manualLink" target="_blank" rel="noopener"></a>
     <button id="logoutBtn" data-t="disconnect"></button>
@@ -231,6 +234,7 @@
           <div id="nopic" data-t="waitingPicture"></div>
           <div class="badges" id="badges"></div>
           <div id="countdown"></div>
+          <div id="drift" class="hidden"><span id="driftArrowIcon">➜</span> <span id="driftText"></span></div>
           <div id="overview"><div></div></div>
           <div id="loupetag" data-t="loupe"></div>
           <div id="banner"></div>
@@ -463,6 +467,7 @@ const T = {
     busy: n => `The phone is connected to another computer (${n}). Disconnect it on the phone first.`,
     disconnected: "Disconnected. Type the code shown on the phone to connect again.", noPhone: "Cannot reach the phone. Is the remote still on and the camera screen open?",
     grid: "Grid", loupe: "Loupe 4×", disconnect: "Disconnect", waitingPicture: "Waiting for the picture…",
+    driftArrow: "Drift arrow", driftRecentre: "Left view? Re-centre", driftSec: n => `Leaves view in ${n} s`, driftMin: n => `Leaves view in ${n} min`,
     mountingOn: "🔒 Mounting mode", mountingBanner: "Mounting – shutter off", mountingDone: "Done",
     mountingHint: "Turns the phone's shutter off while it is put on the scope (zoom 1×, focus ∞)",
     unlock: "Unlock", timer: "Timer", lastPhoto: "Last photo", open: "Open", download: "Download", zoom: "Zoom", focus: "Focus",
@@ -527,6 +532,7 @@ const T = {
     busy: n => `Telefon je připojen k jinému počítači (${n}). Nejdřív ho v telefonu odpojte.`,
     disconnected: "Odpojeno. Pro nové připojení zadejte kód zobrazený v telefonu.", noPhone: "Telefon není dostupný. Je ovládání stále zapnuté a obrazovka kamery otevřená?",
     grid: "Mřížka", loupe: "Lupa 4×", disconnect: "Odpojit", waitingPicture: "Čeká se na obraz…",
+    driftArrow: "Šipka pohybu", driftRecentre: "Mimo záběr? Vystřeďte znovu", driftSec: n => `Opustí záběr za ${n} s`, driftMin: n => `Opustí záběr za ${n} min`,
     mountingOn: "🔒 Režim upevnění", mountingBanner: "Upevňování – spoušť vypnuta", mountingDone: "Hotovo",
     mountingHint: "Vypne spoušť telefonu, zatímco ho upevňujete na dalekohled (zoom 1×, ostření ∞)",
     unlock: "Odemknout", timer: "Časovač", lastPhoto: "Poslední fotka", open: "Otevřít", download: "Stáhnout", zoom: "Zoom", focus: "Ostření",
@@ -848,6 +854,9 @@ function drawOverview() {
 window.addEventListener("resize", drawOverlay);
 setInterval(() => { if (tapMark && Date.now() - tapMark.at < 3000) drawOverlay(); }, 500);
 
+// Drift arrow: this page's own switch (each display has its own, as on the iPhone), kept in the browser.
+let driftOn = localStorage.getItem("js-drift") !== "0";
+$("driftBtn").addEventListener("click", () => { driftOn = !driftOn; localStorage.setItem("js-drift", driftOn ? "1" : "0"); if (state) render(state); });
 $("gridBtn").addEventListener("click", () => { grid = !grid; localStorage.setItem("js-grid", grid ? "1" : "0"); $("gridBtn").classList.toggle("on", grid); drawOverlay(); });
 $("loupeBtn").addEventListener("click", () => { if (!state) return; cmd({ cmd: "loupe", on: !state.loupe.on, x: state.loupe.x, y: state.loupe.y }); });
 
@@ -1253,6 +1262,15 @@ function render(s) {
   if (s.trigger.state === "ARMED") bd.appendChild(badge(t().armedBadge, "var(--yellow)"));
   if (s.trigger.state === "PAUSED") bd.appendChild(badge(t().pausedBadge, "var(--orange)"));
   if (s.waitingSteady) bd.appendChild(badge(t().waitingSteady, "var(--yellow)"));
+  // drift arrow: shown only when the phone offers it and this page's switch is on
+  $("driftBtn").classList.toggle("hidden", !s.driftArrowSupported);
+  $("driftBtn").classList.toggle("on", driftOn);
+  const dr = s.driftArrow, showDrift = !!(dr && driftOn && s.driftArrowSupported);
+  $("drift").classList.toggle("hidden", !showDrift);
+  if (showDrift) {
+    $("driftArrowIcon").style.transform = `rotate(${dr.degrees}deg)`;
+    $("driftText").textContent = dr.leavesIn <= 0 ? t().driftRecentre : dr.leavesIn < 120 ? t().driftSec(dr.leavesIn) : t().driftMin(Math.round(dr.leavesIn / 60));
+  }
   // phone message / error
   const bn = $("banner"), msg = s.error || s.message || (!s.camera ? t().noCamera : null);
   bn.style.display = msg ? "block" : "none"; bn.textContent = msg || ""; bn.classList.toggle("err", !!s.error);

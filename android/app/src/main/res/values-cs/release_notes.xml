@@ -14,6 +14,7 @@
         <item>Zvednutí prstů po roztažení nebo stažení už nezaostří na místo, kde byl poslední prst.</item>
         <item>Lucky a Skládání řeknou, když se srovnala méně než polovina snímků, takže víte, že máte dalekohled držet v klidu.</item>
         <item>Úspora energie v terénu šetří víc: když se nefotí, kamera běží pomaleji, pohybový senzor se čte méně často a displej se ztlumí na 60 % vašeho jasu. Vše se vrátí, když ji vypnete nebo aplikaci opustíte.</item>
+        <item>Šipka pohybu: při velkém zvětšení bez montáže s pointací ukazuje malá šipka dole na obrazu, kterým směrem se objekt posouvá a za jak dlouho opustí záběr. ⋯ → Displej a napájení → Šipka pohybu; ukazuje ji i stránka na počítači.</item>
     </string-array>
 
     <string-array name="release_0_3_0">

@@ -124,6 +124,16 @@ object FrameAnalyzer {
      * refinement. Returns the shift length in grid cells.
      */
     fun shift(prev: IntArray, cur: IntArray, range: Int = 4): Float {
+        val v = shiftVector(prev, cur, range)
+        return sqrt(v[0] * v[0] + v[1] * v[1])
+    }
+
+    /**
+     * The whole-picture match from [prev] to [cur] as a vector in grid cells (sensor layout): cur(x, y) best matches
+     * prev(x + v[0], y + v[1]), so the picture's content moved by −v. v[2] is 1 when the best match lies at the edge of
+     * the search (the picture moved further than it can follow: a bump), else 0. For the drift arrow (DriftMeasure.kt).
+     */
+    fun shiftVector(prev: IntArray, cur: IntArray, range: Int = 4): FloatArray {
         val w = MOTION_GRID_W; val h = MOTION_GRID_H
         fun sad(dx: Int, dy: Int): Double {
             var s = 0L; var n = 0
@@ -143,7 +153,7 @@ object FrameAnalyzer {
         }
         val fx = if (abs(bx) < range) bx + refine(sad(bx - 1, by), best, sad(bx + 1, by)) else bx.toDouble()
         val fy = if (abs(by) < range) by + refine(sad(bx, by - 1), best, sad(bx, by + 1)) else by.toDouble()
-        return sqrt(fx * fx + fy * fy).toFloat()
+        return floatArrayOf(fx.toFloat(), fy.toFloat(), if (abs(bx) >= range || abs(by) >= range) 1f else 0f)
     }
 
     /**

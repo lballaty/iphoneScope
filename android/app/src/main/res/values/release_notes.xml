@@ -33,6 +33,7 @@
         <item>Lifting your fingers after a pinch no longer focuses where the last finger was.</item>
         <item>Lucky and Stack tell you when fewer than half of their frames lined up, so you know to hold the scope still.</item>
         <item>Field power saver saves more: while nothing is being taken the camera runs slower, the motion sensor is read less often and the screen is dimmed to 60 % of your brightness. Everything comes back when you switch it off or leave the app.</item>
+        <item>Drift arrow: at high magnification without a tracking mount, a small arrow at the bottom of the picture shows which way the subject is drifting and how soon it leaves the view. ⋯ → Screen and power → Drift arrow; the computer page shows it too.</item>
     </string-array>
 
     <string-array name="release_0_3_0">
