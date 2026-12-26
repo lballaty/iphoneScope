@@ -28,6 +28,9 @@
 //               the ⋯ menu is recognised by its first item (About justScope), not Send diagnostics (below the fold at 320 pt); a row's own title inside its combined row element is not an overlap
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes):
 //               "fits" check for the ⋯ menu: every row wholly on screen, none cut by the menu's scrolling or below the fold
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               merge exposures): Review's select bar, Merge exposures and its ⋯ hint (REVIEW-SELECT, REVIEW-MERGE,
+//               REVIEW-MERGE-HINT); LAYOUT_ONLY=review walks only Review
 //
 import XCTest
 
@@ -126,6 +129,7 @@ final class LayoutMatrixUITests: XCTestCase {
     // MARK: The walk
 
     private func walk(prefix p: String) {
+        if env["LAYOUT_ONLY"] == "review" { walkReview(prefix: p); return }
         let tabs = ["FOCUS", "EXPO", "COLOUR", "ZOOM", "SHOOT"]
         let row = app.segmentRow("panelTabs")
         for (i, tab) in tabs.enumerated() {
@@ -224,18 +228,65 @@ final class LayoutMatrixUITests: XCTestCase {
             if leave.exists { leave.tap(); pause(0.6) }
         } else { skip("\(p)-STATE-FULLSCREEN", "Full screen button not reachable") }
 
-        // Review module from the last-photo thumbnail (only after a photo was taken).
+        walkReview(prefix: p)
+    }
+
+    /// Review module from the last-photo thumbnail (only after a photo was taken): the grid, then with two photos or
+    /// more the select bar (six buttons at 320 pt), Merge exposures for the two newest photos (preview or refusal,
+    /// whichever the photos give) and ⋯ → Merge exposures (experimental)… with its hint line.
+    /// LAYOUT_ONLY=review walks only this part (a short run for Review's screens).
+    private func walkReview(prefix p: String) {
         let review = app.buttons["shutter.review"].firstMatch
-        if review.exists && review.isEnabled && review.isHittable {
-            review.tap()
-            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
-            if allow.waitForExistence(timeout: 3) { allow.tap() }
-            if app.buttons["review.close"].waitForExistence(timeout: 15) {
-                pause(1.5)
-                inspect("\(p)-REVIEW", "Review module (grid)", anchor: { $0.id == "review.close" })
-                app.buttons["review.close"].firstMatch.tap(); pause(0.8)
-            } else { report("\(p)-REVIEW", "open", "FAIL", "Review did not open from the thumbnail") }
-        } else { skip("\(p)-REVIEW", "no Review thumbnail (no photo taken yet)") }
+        guard review.exists && review.isEnabled && review.isHittable else {
+            skip("\(p)-REVIEW", "no Review thumbnail (no photo taken yet)"); return
+        }
+        review.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        guard app.buttons["review.close"].waitForExistence(timeout: 15) else {
+            report("\(p)-REVIEW", "open", "FAIL", "Review did not open from the thumbnail"); return
+        }
+        pause(1.5)
+        inspect("\(p)-REVIEW", "Review module (grid)", anchor: { $0.id == "review.close" })
+        let cell0 = app.buttons["review.cell.0"], cell1 = app.buttons["review.cell.1"]
+        if cell0.exists && cell1.exists {
+            cell0.press(forDuration: 0.8)
+            if app.staticTexts["review.select.count"].waitForExistence(timeout: 4) {
+                cell1.tap(); pause(0.6)
+                inspect("\(p)-REVIEW-SELECT", "Review select mode, two chosen (bar with Merge)", anchor: { $0.id == "review.select.count" })
+                let merge = app.buttons["review.select.merge"].firstMatch
+                if merge.exists && merge.isEnabled {
+                    merge.tap()
+                    // The preview, a refusal or a failure, whichever these two photos give.
+                    let start = Date()
+                    while Date().timeIntervalSince(start) < 60, app.otherElements["merge.working"].exists
+                            || !(app.buttons["merge.save"].exists || app.staticTexts["merge.refused"].exists || app.staticTexts["merge.failed"].exists) {
+                        pause(0.5)
+                    }
+                    let state = app.buttons["merge.save"].exists ? "preview" : app.staticTexts["merge.refused"].exists ? "refused" : "other"
+                    inspect("\(p)-REVIEW-MERGE", "Merge exposures (\(state))", anchor: { $0.id == "merge.experimental" })
+                    app.navigationBars.buttons.element(boundBy: 0).tap(); pause(0.8)
+                } else { report("\(p)-REVIEW-MERGE", "reach", "FAIL", "Merge not offered for two photos") }
+                let done = app.buttons["review.select.done"].firstMatch
+                if done.exists { done.tap(); pause(0.6) }
+            } else { report("\(p)-REVIEW-SELECT", "open", "FAIL", "a long-press did not start select mode") }
+            // ⋯ → Merge exposures (experimental)… : select mode with the hint line over the bar.
+            let more = app.buttons["review.more"].firstMatch
+            if more.exists && more.isHittable {
+                more.tap()
+                let item = app.buttons["review.mergeExposures"].firstMatch
+                if item.waitForExistence(timeout: 3) {
+                    item.tap(); pause(0.8)
+                    inspect("\(p)-REVIEW-MERGE-HINT", "Review select mode from ⋯ → Merge exposures (hint line)", anchor: { $0.id == "review.select.count" })
+                    let done = app.buttons["review.select.done"].firstMatch
+                    if done.exists { done.tap(); pause(0.6) }
+                } else {
+                    report("\(p)-REVIEW-MERGE-HINT", "reach", "FAIL", "⋯ has no Merge exposures item")
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pause(0.6)
+                }
+            }
+        } else { skip("\(p)-REVIEW-SELECT", "fewer than two photos in Review") }
+        app.buttons["review.close"].firstMatch.tap(); pause(0.8)
     }
 
     // MARK: Navigation helpers

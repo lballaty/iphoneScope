@@ -28,6 +28,9 @@
 //               Mac: ⋯ → Use this Mac as remote
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               device evidence): the top bar check leaves the Mac's title-bar toolbar items out (false overlaps)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               merge exposures): Merge in the select bar for 2–5 photos opens Merge exposures (MergeExposuresView);
+//               ⋯ → "Merge exposures (experimental)…" starts select mode with a hint line
 //
 
 import Photos
@@ -59,6 +62,8 @@ struct ReviewRootView: View {
     @State private var sharing = false
     @State private var message: String?
     @State private var messageTask: Task<Void, Never>?
+    /// Select mode was started from ⋯ → Merge exposures: a hint line stays over the bar until select mode ends.
+    @State private var mergeHint = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -100,6 +105,7 @@ struct ReviewRootView: View {
                         path.append(.compare([a, b]))
                     })
                 case .compare(let ids): ReviewCompareView(library: library, ids: ids)
+                case .merge(let ids): MergeExposuresView(ids: ids)
                 case .connector: ConnectorScreen()
                 }
             }
@@ -157,6 +163,10 @@ struct ReviewRootView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 4) {
                 if let message { ReviewMessageLine(text: message) }
+                if selection.active && mergeHint {
+                    ReviewMessageLine(text: String(localized: "Choose 2 to 5 photos of the same scene, then tap Merge.",
+                                                   comment: "Review select mode: hint after ⋯ → Merge exposures"))
+                }
                 if selection.active { selectBar }
             }
         }
@@ -365,6 +375,14 @@ struct ReviewRootView: View {
                     Button("Choose photos…", systemImage: "checkmark.circle") { beginSelectFromMenu() }
                         .disabled(library.assets.isEmpty)
                         .accessibilityIdentifier("review.choose")
+                    // Merge exposures (experimental): choose 2–5 photos, then Merge in the select bar.
+                    Button("Merge exposures (experimental)…", systemImage: "square.stack.3d.up") {
+                        beginSelectFromMenu()
+                        mergeHint = true
+                        ReviewLog.mark("merge: chosen from the ⋯ menu; select mode with the hint")
+                    }
+                    .disabled(library.assets.count < ExposureMerge.countRange.lowerBound)
+                    .accessibilityIdentifier("review.mergeExposures")
                     Button("Delete rejected (\(rejectedHere.count))", systemImage: "trash", role: .destructive) {
                         Task { _ = await library.delete(rejectedHere) }
                     }
@@ -411,6 +429,7 @@ struct ReviewRootView: View {
             count: selection.count,
             hidden: selection.hidden(visible: visible),
             canCompare: selection.canCompare,
+            canMerge: ExposureMerge.countRange.contains(selection.count),
             canDelete: !selection.deletable(appIDs: library.appIDs).ids.isEmpty,
             allFlagged: !list.isEmpty && list.allSatisfy(\.isFavorite),
             allRejected: !list.isEmpty && list.allSatisfy { library.isRejected($0) },
@@ -449,6 +468,12 @@ struct ReviewRootView: View {
                 let ids = selection.order
                 ReviewLog.mark("select: compare \(ids.count)")
                 path.append(.compare(ids))
+            },
+            onMerge: {
+                let ids = selection.order
+                ReviewLog.mark("select: merge exposures \(ids.count)")
+                mergeHint = false
+                path.append(.merge(ids))
             })
     }
 
@@ -473,6 +498,7 @@ struct ReviewRootView: View {
     private func endSelect(_ why: String) {
         ReviewLog.mark("select mode off (\(why)), \(selection.count) were selected")
         selection.end()
+        mergeHint = false
     }
 
     private var shownDeleteTitle: String {
@@ -626,6 +652,8 @@ enum ReviewRoute: Hashable {
     case photo(Int)
     /// Two to four photos, in the order they were ticked.
     case compare([String])
+    /// Merge exposures (experimental): two to five photos, in the order they were ticked.
+    case merge([String])
     /// The assistants (connector) screen (DigiScope/Connector/ConnectorScreen.swift).
     case connector
 }

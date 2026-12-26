@@ -666,6 +666,17 @@
         }
       }
     },
+    "%lld photos lined up, %lld %% of the frame kept." : {
+      "comment" : "Merge exposures: summary under the pictures",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zarovnané fotky: %1$lld, zachováno %2$lld %% záběru."
+          }
+        }
+      }
+    },
     "%lld photos taken" : {
       "localizations" : {
         "cs" : {
@@ -1040,6 +1051,17 @@
         }
       }
     },
+    "(log ref %@)" : {
+      "comment" : "Merge exposures: failure reference",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(ref. protokolu %@)"
+          }
+        }
+      }
+    },
     "+" : {
       "shouldTranslate" : false
     },
@@ -1299,6 +1321,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível colocar uma fotografia na fila para o comando; foi guardada no iPhone da câmara"
+          }
+        }
+      }
+    },
+    "A photo couldn't be read." : {
+      "comment" : "Merge exposures: failure",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotku se nepodařilo načíst."
           }
         }
       }
@@ -3743,6 +3776,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Verificar passo de teste"
+          }
+        }
+      }
+    },
+    "Choose 2 to 5 photos of the same scene, then tap Merge." : {
+      "comment" : "Review select mode: hint after ⋯ → Merge exposures",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte 2 až 5 fotek stejné scény a klepněte na Sloučit."
+          }
+        }
+      }
+    },
+    "Choose 2 to 5 photos to merge." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte 2 až 5 fotek ke sloučení."
           }
         }
       }
@@ -6424,6 +6479,17 @@
         }
       }
     },
+    "Experimental: check the result before relying on it." : {
+      "comment" : "Merge exposures: note under the title",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentální: než se na výsledek spolehnete, zkontrolujte ho."
+          }
+        }
+      }
+    },
     "Expo" : {
       "comment" : "Control panel tab: exposure (short, five tabs share the width)",
       "localizations" : {
@@ -8887,6 +8953,17 @@
         }
       }
     },
+    "Lining up and merging…" : {
+      "comment" : "Merge exposures: progress",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zarovnává se a slučuje…"
+          }
+        }
+      }
+    },
     "Listening: assistants on this Mac can reach justScope." : {
       "comment" : "Assistants screen state.",
       "localizations" : {
@@ -10158,6 +10235,61 @@
         }
       }
     },
+    "Merge" : {
+      "comment" : "Review select bar: Merge exposures for 2–5 photos (short label)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit"
+          }
+        }
+      }
+    },
+    "Merge exposures" : {
+      "comment" : "Merge exposures: screen title",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučení expozic"
+          }
+        }
+      }
+    },
+    "Merge exposures (experimental)" : {
+      "comment" : "Review select bar: VoiceOver name of the Merge button",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit expozice (experimentální)"
+          }
+        }
+      }
+    },
+    "Merge exposures (experimental)…" : {
+      "comment" : "Review ⋯ menu: starts select mode for Merge exposures",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit expozice (experimentální)…"
+          }
+        }
+      }
+    },
+    "Merged" : {
+      "comment" : "Merge exposures: label on the merged picture",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučeno"
+          }
+        }
+      }
+    },
     "Minus 1" : {
       "localizations" : {
         "cs" : {
@@ -10579,6 +10711,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Movidas para Apagados recentemente: %lld"
+          }
+        }
+      }
+    },
+    "Moving parts taken from the reference photo (up to %lld %%)." : {
+      "comment" : "Merge exposures: summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pohyblivé části převzaty z původní fotky (až %lld %%)."
           }
         }
       }
@@ -12151,6 +12294,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Na střed"
+          }
+        }
+      }
+    },
+    "Only HEIC or JPEG photos can be merged." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit lze jen fotky HEIC nebo JPEG."
+          }
+        }
+      }
+    },
+    "Only photos can be merged, not videos." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučit lze jen fotky, ne videa."
           }
         }
       }
@@ -13919,6 +14084,17 @@
         }
       }
     },
+    "Reading the photos…" : {
+      "comment" : "Merge exposures: progress",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Načítají se fotky…"
+          }
+        }
+      }
+    },
     "Reads the camera phone's battery, temperature, storage, the connection and the current settings. Changes nothing." : {
       "localizations" : {
         "cs" : {
@@ -13947,6 +14123,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Os temas prontos não podem ser alterados. Duplique um para o alterar."
+          }
+        }
+      }
+    },
+    "Reason: %@" : {
+      "comment" : "Merge exposures: machine-readable reason under a refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Důvod: %@"
           }
         }
       }
@@ -14130,6 +14317,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "A gravar…"
+          }
+        }
+      }
+    },
+    "Reference" : {
+      "comment" : "Merge exposures: label on the original photo",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Původní"
           }
         }
       }
@@ -15208,6 +15406,17 @@
         }
       }
     },
+    "Save merged photo" : {
+      "comment" : "Merge exposures: save button",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložit sloučenou fotku"
+          }
+        }
+      }
+    },
     "Save over it" : {
       "localizations" : {
         "cs" : {
@@ -15540,6 +15749,17 @@
         }
       }
     },
+    "Saved as a new photo. The originals are unchanged." : {
+      "comment" : "Merge exposures: after saving",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uloženo jako nová fotka. Původní fotky zůstaly beze změny."
+          }
+        }
+      }
+    },
     "Saved photo + RAW" : {
       "localizations" : {
         "cs" : {
@@ -15782,6 +16002,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vídeo guardado (%@)"
+          }
+        }
+      }
+    },
+    "Saving at full resolution…" : {
+      "comment" : "Merge exposures: progress",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukládá se v plném rozlišení…"
           }
         }
       }
@@ -19039,6 +19270,17 @@
         }
       }
     },
+    "The framing changed too much between the photos (turned, zoomed or moved)." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záběr se mezi fotkami změnil příliš (otočení, přiblížení nebo posun)."
+          }
+        }
+      }
+    },
     "The justScope albums are empty." : {
       "localizations" : {
         "cs" : {
@@ -19057,6 +19299,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Os álbuns justScope estão vazios."
+          }
+        }
+      }
+    },
+    "The merged photo couldn't be made." : {
+      "comment" : "Merge exposures: failure",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučenou fotku se nepodařilo vytvořit."
+          }
+        }
+      }
+    },
+    "The merged photo couldn't be saved." : {
+      "comment" : "Merge exposures: failure",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sloučenou fotku se nepodařilo uložit."
           }
         }
       }
@@ -19168,6 +19432,50 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Não foi possível preparar as fotografias para partilhar."
+          }
+        }
+      }
+    },
+    "The photos don't line up: they overlap too little or show different scenes." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky nejdou zarovnat: překrývají se příliš málo nebo zachycují různé scény."
+          }
+        }
+      }
+    },
+    "The photos have about the same exposure, so the merge changes little." : {
+      "comment" : "Merge exposures: summary",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají zhruba stejnou expozici, sloučení proto změní málo."
+          }
+        }
+      }
+    },
+    "The photos have different shapes. Choose photos taken with the same camera and framing." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají různý tvar. Vyberte fotky pořízené stejným fotoaparátem a se stejným záběrem."
+          }
+        }
+      }
+    },
+    "The photos share only %lld %% of the frame; at least 60 %% is needed." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají společných jen %lld %% záběru; potřeba je alespoň 60 %%."
           }
         }
       }
@@ -19300,6 +19608,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "O tema em uso não pode ser apagado. Escolha outro primeiro."
+          }
+        }
+      }
+    },
+    "There is too little detail in the photos to line them up." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky mají příliš málo detailů, aby je šlo zarovnat."
           }
         }
       }
@@ -19918,6 +20237,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Hoje"
+          }
+        }
+      }
+    },
+    "Too much of the scene moved between the photos (%lld %%)." : {
+      "comment" : "Merge exposures: refusal",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mezi fotkami se pohnula příliš velká část scény (%lld %%)."
           }
         }
       }

@@ -4,8 +4,8 @@
 **Description:** One behaviour for the iPhone and Android Review modules: multi-select (delete, flag, reject, share, compare) and a slide-out search-and-filter panel over each photo's recorded setup. Source of truth for both implementations.
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, review-filter)
 **Created:** 2026-12-25
-**Last Updated:** 2026-12-25
-**Last Updated By:** Claude Opus 5.5 (iphonescope lead-f11abb)
+**Last Updated:** 2026-12-26
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, merge exposures): Merge in the iPhone/iPad/Mac select bar (experimental)
 
 Operator, 2026-12-25: "for the photo review when i look at the justscope tab which is photos taken with just scope I should be able to choose those I want to delete - also I should be able to search and filter based on the metadata perhaps using a slideout to configure that".
 
@@ -18,6 +18,7 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 - Grid (any tab): **long-press a thumbnail** starts select mode with that photo ticked (no Select button). In select mode a tap ticks/unticks (tick mark top-right, dimmed tile); the top bar shows **Select all / Select none / Done**; Back (Android) or Done ends select mode. Outside select mode a tap opens the photo as today.
 - **Compare** moves into selection (tick 2–4, tap Compare); the separate Compare button in the iPhone's top bar is removed (also frees width at 320 pt).
 - Bottom bar: "**N selected**" with **Delete**, **Flag**, **Reject**, **Share**, **Compare** (enabled for 2–4).
+- iPhone/iPad/Mac, experimental (2026-12-26, `feat/mergeexposures`): a sixth button **Merge** (enabled for 2–5; VoiceOver "Merge exposures (experimental)") opens Merge exposures (`Design/Development-Plan.md`, "Merge Exposures"); ⋯ → **Merge exposures (experimental)…** starts select mode with a hint line. Not on Android yet.
 - **Delete**: one system confirmation for all (iPhone: PhotoKit's own; Android: `MediaStore.createDeleteRequest`/trash request as Review already uses). Items go to Recently deleted / trash where the system has it. Result message "N photos deleted"; partial failures name the count and carry a log ref.
 - Leaving select mode or opening a photo keeps the selection only while in the grid. Selection survives scrolling and filter changes (hidden items stay selected; the bar says "N selected, M hidden by the filter").
 - Logged: select mode on/off, counts per action, deletions requested/confirmed/refused (counts only, no names).

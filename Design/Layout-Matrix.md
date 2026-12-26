@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, merge exposures): REVIEW-SELECT, REVIEW-MERGE, REVIEW-MERGE-HINT and `LAYOUT_ONLY=review`. Before that (build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
 
 ## Why
 
@@ -148,7 +148,9 @@ First run (2026-12-25, commit 6d15c18): **40 FAIL, all contrast, all real**: the
 
 Browser gaps: the folder-saving part of Photos (Chrome does not offer the folder picker over plain http, as on the real phone connection, so the "cannot save into a folder" note is what is checked).
 
-### iPhone camera phone and iPhone/iPad remote (18 entries per role, auto)
+### iPhone camera phone and iPhone/iPad remote (21 entries per role, auto)
+
+`LAYOUT_ONLY=review` (runner variable `TEST_RUNNER_LAYOUT_ONLY=review`) walks only the four Review entries, for a short run on Review's screens.
 
 `<p>` is `IOS-CAM` (testCameraScreens, camera role) or `IOS-REM` (testRemoteScreens, remote role, iPad sideways and upright). Each entry is screenshotted (an XCTAttachment named `<ID>-<lang>[-<orientation>]`) and checked on one accessibility snapshot.
 
@@ -168,8 +170,11 @@ Browser gaps: the folder-saving part of Photos (Chrome does not offer the folder
 | `<p>-STATE-LOUPE` | Loupe on | Taps `loupe` | a b c d |
 | `<p>-STATE-FULLSCREEN` | Full screen | Full screen, then Leave full screen | a b c d |
 | `<p>-REVIEW` | Review module (grid) | Taps the last-photo thumbnail, allows Photos access if asked; SKIP without a photo | a b c d |
+| `<p>-REVIEW-SELECT` | Review select mode, two chosen: the bar with six buttons (Delete, Flag, Reject, Share, Compare, Merge) | Long-press on photo 1, tap photo 2; SKIP with fewer than two photos | a b c d |
+| `<p>-REVIEW-MERGE` | Merge exposures (experimental): reference and merged pictures, or a refusal, whichever the two newest photos give | Merge in the select bar, waits up to 60 s for the preview or the refusal; back | a b c d |
+| `<p>-REVIEW-MERGE-HINT` | Select mode started from ⋯ → Merge exposures (experimental)…, with its hint line over the bar | `review.more` → `review.mergeExposures`; Done | a b c d |
 
-iPhone/iPad gaps: Review's photo, Details, Edit, Compare and the select bar on the device (covered on the simulator by `ReviewModuleTests.testTopFitsAt320InEveryState`, 320 pt, in English only); the Focus helper strip; Send diagnostics' note sheet; View the log; the connector screen; the RAW-unavailable and start-anyway alerts; Settings' dialogs (new configuration, rename, framing editor); the photo-transfer banner (its own self-check line covers cut-off text). Contrast is not measured on iOS.
+iPhone/iPad gaps: Review's photo, Details, Edit and Compare on the device (the select bar is now REVIEW-SELECT; covered on the simulator by `ReviewModuleTests.testTopFitsAt320InEveryState`, 320 pt, in English only); the Focus helper strip; Send diagnostics' note sheet; View the log; the connector screen; the RAW-unavailable and start-anyway alerts; Settings' dialogs (new configuration, rename, framing editor); the photo-transfer banner (its own self-check line covers cut-off text). Contrast is not measured on iOS.
 
 The ⋯ menu (build9-fixes, 2026-12-26): thirteen rows ran past the bottom of a 320 x 693 pt phone in Czech ("40 %" half hidden: the auto power saver's eight values were inline rows). It is now seven rows on the camera phone and the remote: Grid, Exposure warnings, Night mode, Appearance…, **Screen and power ›** (screen off, field power saver, auto power saver at ›, bright view ›), Save photos on, **About and diagnostics ›** (About, Send diagnostics, View the log, switch role). The "fits" check fails any of the three menus that scrolls. Verified on the iPhone 12: camera role at 320 x 693 pt and 390 x 844 pt, EN and CS; remote role (sample camera) at 320 x 693 pt, EN and CS. The iPad shows the same menu as a popover with room to spare (not run: the iPad was not connected); on `feat/macremote` the Mac remote has the same ⋯ menu plus "Review and edit photos" at the top level, in a window with room for it (not clicked by a test yet: see the Mac remote gaps below).
 

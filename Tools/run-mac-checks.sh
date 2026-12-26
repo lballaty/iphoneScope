@@ -18,10 +18,11 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes): ThemesCheck; HoldRulesCheck covers the part-2 holds
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, themes-everywhere): FixedColourCheck (no fixed colours on the screens outside its allowlist)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build 9): ShownRawValue
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, merge exposures): MergeExposuresCheck (before/after pictures in merge-out)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
-mkdir -p "$OUT/geocheck-out" "$OUT/edge-out"
+mkdir -p "$OUT/geocheck-out" "$OUT/edge-out" "$OUT/merge-out"
 D=DigiScope
 # PictureFilter.swift needs EdgeProtection.swift (edge protection, merged 2026-12-16): every check below that
 # compiles the picture filter lists both.
@@ -54,6 +55,7 @@ CHECKS=(
   "StabilizeMeasurements/FrameBurstCheck|$D/FrameBurst.swift $D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/DiagnosticsText.swift $D/ImageMotionMeter.swift|"
   "StabilizeMeasurements/ImageMotionMeterCheck|$D/ImageMotionMeter.swift|"
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
+  "MergeExposures/MergeExposuresCheck|$D/Review/ExposureMerge.swift $D/Review/ExposureFusion.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/CaptureGeo.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|$OUT/merge-out"
 )
 WANT=("$@")
 wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }

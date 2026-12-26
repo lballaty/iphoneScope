@@ -30,6 +30,8 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               device evidence): --no-ui drops only the part "ui" (it cut "ui" out of script paths: "build9" became
 #               "bld9"); a script: part that cannot be read gives a FAIL result line
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               merge exposures): optional part mergeexposures (--only mergeexposures; not in the default run)
 if [[ ${1:-} == --framing-simulator ]]; then
   exec zsh "${0:A:h}/ui-tests.sh" "$@"
 fi
@@ -147,7 +149,9 @@ for t in ${=ONLY}; do
     linkstop) zsh "$HERE/linkstop.sh" || result linkstop FAIL "check exited before completion ($?)" ;;
     reviewselect) zsh "$HERE/reviewselect.sh" || result reviewselect FAIL "check exited before completion ($?)" ;;
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
-    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
+    # Merge exposures (experimental): not in the default run while the feature is experimental (it adds 4 test photos).
+    mergeexposures) zsh "$HERE/mergeexposures.sh" || result mergeexposures FAIL "check exited before completion ($?)" ;;
+    *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails layoutmatrix crashlog linkstop reviewselect holdsthemes mergeexposures transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
 done
 
