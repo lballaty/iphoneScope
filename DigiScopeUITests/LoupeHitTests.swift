@@ -104,8 +104,9 @@ final class LoupeHitTests: XCTestCase {
             tapLogged(app.buttons["menu"].firstMatch, "\(name) menu")
             // The menu's first item proves it opened: the menu grew (field power saver rows, commit 3d966a3) and
             // "Send diagnostics" fell below the fold (build 7 device run 2026-12-25).
-            let menuItem = app.buttons["About justScope"].firstMatch
-            report("\(name) menu", menuItem.waitForExistence(timeout: 4), "menu opens (first item About justScope)")
+            // Its top row is Grid since build9-fixes (About moved into About and diagnostics).
+            let menuItem = app.menuTopRow
+            report("\(name) menu", menuItem.waitForExistence(timeout: 4), "menu opens (top row Grid)")
             // Always closed, at the top of the main window: an open menu made the next tap (on the Expo tab) choose
             // 15 % in the field power saver rows, and app.coordinate is the test-step strip's window, so the old close
             // tap pressed the strip (build 7 device run 2026-12-25).

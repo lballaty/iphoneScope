@@ -30,6 +30,16 @@ struct BrightViewPicker: View {
         }
         .pickerStyle(.menu)
     }
+
+    /// The ⋯ menu's row (HoldMenuButton): the same submenu.
+    static func menuRow(stops: Binding<Int>) -> HoldMenuItem {
+        .choice(String(localized: "Bright view (screen only)"), image: "sun.max",
+                options: BrightView.range.map { s in
+                    (s == 0 ? String(localized: "Off", comment: "Bright view: off")
+                            : String(localized: "+\(s) stops", comment: "Bright view: screen brightened by this many stops (plural)"), s)
+                },
+                selected: stops)
+    }
 }
 
 /// Shown in the status row while Bright view is on; tap to turn it off.

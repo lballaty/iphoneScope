@@ -571,6 +571,15 @@ final class UserSimulation {
 
     func menu(_ item: String) {
         tap("menu")
+        // A row behind one of the ⋯ menu's submenus: open it first (MenuGroups, build9-fixes).
+        if XCUIApplication.menuSubmenus.contains(where: { $0.rows.contains(item) }) {
+            if let row = app.menuRow(item) { row.tap() } else {
+                report(stepName, ok: false, "menu item “\(item)” not found in its submenu")
+                app.closeMenuTap()
+            }
+            pause(0.5)
+            return
+        }
         let i = app.buttons[item].firstMatch
         // The ⋯ menu is taller than the iPhone 12's screen since the field power saver rows (commit 3d966a3); its lower
         // items exist only once scrolled into view (build 7 device run 2026-12-25 14:00: "Screen off (tap to show)" not
@@ -695,6 +704,32 @@ extension XCUIApplication {
                                 "timerPicker", "destinationPicker"]
 
     func segmentRow(_ id: String) -> XCUIElement { descendants(matching: .any).matching(identifier: id).firstMatch }
+
+    /// The ⋯ menu's submenus (DigiScope/HoldMenuButton.swift MenuGroups, build9-fixes) and the rows behind each, in
+    /// English and Czech: the top level is Grid, Exposure warnings, Night mode, Appearance…, Screen and power ›,
+    /// Save photos on, About and diagnostics ›, so the whole menu fits a 320 x 693 pt phone.
+    static let menuSubmenus: [(group: [String], rows: [String])] = [
+        (["Screen and power", "Displej a napájení"],
+         ["Screen off (tap to show)", "Field power saver", "Camera phone screen off", "Auto power saver at", "Bright view (screen only)",
+          "Displej vypnutý (klepnutím zobrazíte)", "Úspora energie v terénu", "Displej iPhonu s kamerou vypnutý"]),
+        (["About and diagnostics", "O aplikaci a diagnostika"],
+         ["About justScope", "Send diagnostics", "View the log", "Use this phone as remote", "Use this phone as camera",
+          "O aplikaci justScope", "Odeslat diagnostiku", "Zobrazit protokol"]),
+    ]
+
+    /// The ⋯ menu's top row, proof that it is open (Grid; Mřížka in Czech).
+    var menuTopRow: XCUIElement { buttons.matching(NSPredicate(format: "label IN %@", ["Grid", "Mřížka"])).firstMatch }
+
+    /// With the ⋯ menu open: the row `label`, after opening the submenu that holds it; nil when it is not there.
+    func menuRow(_ label: String, timeout: TimeInterval = 3) -> XCUIElement? {
+        let row = buttons[label].firstMatch
+        if let sub = Self.menuSubmenus.first(where: { $0.rows.contains(label) }) {
+            let group = buttons.matching(NSPredicate(format: "label IN %@", sub.group)).firstMatch
+            guard group.waitForExistence(timeout: timeout) else { return nil }
+            if !row.exists { group.tap() }
+        }
+        return row.waitForExistence(timeout: timeout) ? row : nil
+    }
 
     /// Every row of choices on screen: the app's FitSegments rows and the system segmented controls left (Repeat sheet,
     /// review module).

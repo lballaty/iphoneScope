@@ -9,6 +9,9 @@
 //              copy of the last photo). Every step is logged as hold.lastPhoto lines.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-holds-themes)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build9-fixes): the menu is a system menu on the slot (HoldMenuButton) instead of a confirmationDialog on
+//               the whole screen, which never appeared on iOS 26; "menu shown" is logged once iOS displays it
 //
 
 import Photos
@@ -93,27 +96,38 @@ enum LastPhotoActions {
     }
 }
 
-/// The hold's menu on the camera phone (or a phone that saves its own photos): opened with `open()`.
+/// The hold's menu on the camera phone (or a phone that saves its own photos). The hold shows a system menu on the
+/// slot (HoldMenuButton), which asks `rows` when it opens; it logs "menu shown" only once iOS displays it.
 @MainActor
 final class LastPhotoHoldModel: ObservableObject {
     @Published var target: LastPhotoActions.Target?
-    @Published var showMenu = false
     @Published var shareURLs: [URL]?
     @Published var rejected = false
     let library = ReviewPhotoLibrary()
     /// Where messages go (the camera's message line).
     var show: (LocalizedStringResource) -> Void = { _ in }
 
-    func open() {
+    /// The menu's rows for the newest justScope photo, under its name (a spinner row shows while it is found).
+    func rows(_ done: @escaping ([HoldMenuItem]) -> Void) {
         Task {
             guard let t = await LastPhotoActions.newest(library) else {
                 show("No justScope photo to act on")
+                done([.action(String(localized: "No justScope photo to act on"), disabled: true) {}])
                 return
             }
             target = t
             rejected = library.isRejected(t.asset)
-            showMenu = true
-            LastPhotoActions.log("menu shown for \(ReviewLog.ref(t.asset))")
+            LastPhotoActions.log("menu rows ready for \(ReviewLog.ref(t.asset))")
+            done([.section(t.name, [
+                .action(String(localized: "Delete…"), image: "trash", destructive: true) { self.choose(.delete) },
+                .action(t.flagged ? String(localized: "Remove flag") : String(localized: "Flag"), image: "flag") {
+                    self.choose(.flag)
+                },
+                .action(rejected ? String(localized: "Keep (not rejected)") : String(localized: "Reject"), image: "xmark.circle") {
+                    self.choose(.reject)
+                },
+                .action(String(localized: "Share"), image: "square.and.arrow.up") { self.choose(.share) },
+            ])])
         }
     }
 
@@ -132,27 +146,32 @@ final class LastPhotoHoldModel: ObservableObject {
 }
 
 /// The remote's menu: Delete / Flag / Reject go to the camera phone; Share shares the remote's copy of the last photo.
+/// The menu itself is a system menu on the thumbnail (HoldMenuButton, `rows`); this modifier holds what it opens: the
+/// delete question and the share sheet.
 struct RemoteLastPhotoMenu: ViewModifier {
-    @Binding var isPresented: Bool
-    let image: UIImage?
+    @Binding var confirmDelete: Bool
+    @Binding var shareImage: ShareImageItem?
     let send: (LastPhotoAction) -> Void
-    @State private var confirmDelete = false
-    @State private var shareImage: ShareImageItem?
+
+    /// The hold menu's rows (the same choices the confirmation dialog had, under its title).
+    static func rows(image: UIImage?, send: @escaping (LastPhotoAction) -> Void, confirmDelete: Binding<Bool>,
+                     shareImage: Binding<ShareImageItem?>) -> [HoldMenuItem] {
+        var rows: [HoldMenuItem] = [
+            .action(String(localized: "Delete…"), image: "trash", destructive: true) { confirmDelete.wrappedValue = true },
+            .action(String(localized: "Flag or unflag"), image: "flag") { send(.flag) },
+            .action(String(localized: "Reject or keep"), image: "xmark.circle") { send(.reject) },
+        ]
+        if let image {
+            rows.append(.action(String(localized: "Share"), image: "square.and.arrow.up") {
+                HoldCenter.log(.lastPhoto, "share chosen on the remote (its own copy)")
+                shareImage.wrappedValue = ShareImageItem(image: image)
+            })
+        }
+        return [.section(String(localized: "Last photo on the camera phone"), rows)]
+    }
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(Text("Last photo on the camera phone"), isPresented: $isPresented, titleVisibility: .visible) {
-                Button("Delete…", role: .destructive) { confirmDelete = true }
-                Button("Flag or unflag") { send(.flag) }
-                Button("Reject or keep") { send(.reject) }
-                if image != nil {
-                    Button("Share") {
-                        HoldCenter.log(.lastPhoto, "share chosen on the remote (its own copy)")
-                        shareImage = image.map(ShareImageItem.init)
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            }
             .alert(Text("Delete the last photo on the camera phone?"), isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) { send(.delete) }
                 Button("Cancel", role: .cancel) { HoldCenter.log(.lastPhoto, "delete cancelled on the remote") }
@@ -182,21 +201,12 @@ struct ImageShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
-/// The camera phone's menu, attached to the camera screen.
+/// What the camera phone's hold menu opens (the menu itself is on the slot, LastPhotoHoldModel.rows): the share sheet.
 struct LastPhotoHoldMenu: ViewModifier {
     @ObservedObject var model: LastPhotoHoldModel
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(Text(verbatim: model.target?.name ?? ""), isPresented: $model.showMenu, titleVisibility: .visible) {
-                Button("Delete…", role: .destructive) { model.choose(.delete) }
-                Button(model.target?.flagged == true ? "Remove flag" : "Flag") { model.choose(.flag) }
-                Button(model.rejected ? "Keep (not rejected)" : "Reject") { model.choose(.reject) }
-                Button("Share") { model.choose(.share) }
-                Button("Cancel", role: .cancel) { LastPhotoActions.log("menu cancelled") }
-            } message: {
-                Text("The newest justScope photo. Delete asks to confirm; deleted photos stay in Recently Deleted for 30 days.")
-            }
             .sheet(isPresented: Binding(get: { model.shareURLs != nil }, set: { if !$0 { model.shareURLs = nil } })) {
                 ReviewShareSheet(urls: model.shareURLs ?? [])
             }

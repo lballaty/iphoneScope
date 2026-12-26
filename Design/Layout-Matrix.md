@@ -5,7 +5,7 @@
 **Author:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, layout-matrix)
 **Created:** 2026-12-25
 **Last Updated:** 2026-12-26
-**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote): the Mac remote's states and sizes
+**Last Updated By:** Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes merged into Mac remote): "fits" check, the ⋯ menu's submenus, the hold-hint allowlist entry; the Mac remote's states and sizes
 
 ## Why
 
@@ -33,6 +33,7 @@ Operator, 2026-12-25: "I hate to find the same things over and over again." The 
 | (d) small control | A control smaller than 44 dp / px / pt | WARN | WARN | WARN (the app's `hit.small` readback) |
 | (e) Czech only | Czech text cut short where the same text in English fits | FAIL | FAIL | from the app's self-check lines |
 | (f) contrast | Text contrast under 3:1 (FAIL); Android also warns under 4.5:1. The browser fails under 4.5:1 for normal text and under 3:1 for large text | FAIL/WARN | FAIL | not measured (no pixel access per element) |
+| fits (iPhone/iPad menus) | A menu that must show whole does not: a row cut by the menu's own scrolling or below the bottom edge (the Czech ⋯ menu's "40 %" half hidden at 320 x 693 pt, build 9) | n/a | n/a | FAIL |
 | self-check logs | The app's own always-on lines: `layout self-check FAILED`, `layout ERROR`, `hit check FAILED` | n/a | n/a | FAIL |
 
 Allowlists (each entry carries its reason): `android/tools/layout_matrix_allowlist.json`, `ALLOWLIST` in `android/tools/remote_layout_matrix.py`, and `allowedOverlaps` in `DigiScopeUITests/LayoutMatrixUITests.swift`. An allowlist entry hides a finding on every form factor and language, so add one only for an overlay that is intended design.
@@ -156,7 +157,8 @@ Browser gaps: the folder-saving part of Photos (Chrome does not offer the folder
 | `<p>-TAB-FOCUS`, `-EXPO`, `-COLOUR`, `-ZOOM`, `-SHOOT` | The five panel tabs | Taps tab 1 to 5 by position in the `panelTabs` row (any language) | a b c d, self-check logs |
 | `<p>-TAB-<TAB>-MORE` | More… page (Focus, Colour, Shoot, wherever the button shows) | Taps `more`, closes with `more.done` | a b c d |
 | `<p>-SHEET-REPEAT` | Repeat sheet | Shoot tab → Repeat (Opakovat); SKIP in Video mode | a b c d |
-| `<p>-MENU` | ⋯ menu open | Taps `menu`, waits for Send diagnostics | a b c d |
+| `<p>-MENU` | ⋯ menu open | Taps `menu`, waits for its top row Grid | a b c d, **fits** |
+| `<p>-MENU-SCREEN`, `<p>-MENU-ABOUT` | ⋯ → Screen and power, ⋯ → About and diagnostics (the two submenus) | Taps `menu`, then the submenu's row | a b c d, **fits** |
 | `<p>-STATE-WARNINGS` | Exposure warnings on (histogram) | ⋯ → Exposure warnings, off again afterwards | a b c d |
 | `<p>-STATE-NIGHT` | Night mode on | ⋯ → Night mode (red), off again afterwards | a b c d |
 | `<p>-SHEET-ABOUT` | About | ⋯ → About justScope, closes with `about.done` | a b c d |
@@ -168,6 +170,10 @@ Browser gaps: the folder-saving part of Photos (Chrome does not offer the folder
 | `<p>-REVIEW` | Review module (grid) | Taps the last-photo thumbnail, allows Photos access if asked; SKIP without a photo | a b c d |
 
 iPhone/iPad gaps: Review's photo, Details, Edit, Compare and the select bar on the device (covered on the simulator by `ReviewModuleTests.testTopFitsAt320InEveryState`, 320 pt, in English only); the Focus helper strip; Send diagnostics' note sheet; View the log; the connector screen; the RAW-unavailable and start-anyway alerts; Settings' dialogs (new configuration, rename, framing editor); the photo-transfer banner (its own self-check line covers cut-off text). Contrast is not measured on iOS.
+
+The ⋯ menu (build9-fixes, 2026-12-26): thirteen rows ran past the bottom of a 320 x 693 pt phone in Czech ("40 %" half hidden: the auto power saver's eight values were inline rows). It is now seven rows on the camera phone and the remote: Grid, Exposure warnings, Night mode, Appearance…, **Screen and power ›** (screen off, field power saver, auto power saver at ›, bright view ›), Save photos on, **About and diagnostics ›** (About, Send diagnostics, View the log, switch role). The "fits" check fails any of the three menus that scrolls. Verified on the iPhone 12: camera role at 320 x 693 pt and 390 x 844 pt, EN and CS; remote role (sample camera) at 320 x 693 pt, EN and CS. The iPad shows the same menu as a popover with room to spare (not run: the iPad was not connected); on `feat/macremote` the Mac remote has the same ⋯ menu plus "Review and edit photos" at the top level, in a window with room for it (not clicked by a test yet: see the Mac remote gaps below).
+
+Allowlisted overlap: the one-time hold hint ("Tip: …" and its ×) is an overlay by design on every screen, 10 s or until dismissed; first met over the Review grid at 390 pt.
 
 ### Mac remote (screenshots, `feat/macremote`)
 

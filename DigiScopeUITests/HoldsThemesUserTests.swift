@@ -10,6 +10,9 @@
 // Created: 2026-12-25
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               first device run: the last-photo menu and the theme refusal are looked for as any element, the menu up to 15 s
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build9-fixes):
+//               both menus are system menus now (HoldMenuButton.swift): the last-photo menu is found by Delete… and closed
+//               by tapping outside (no Cancel row); after the holds, a tap must still open ⋯'s menu and the slot's Review
 //
 
 import XCTest
@@ -83,13 +86,22 @@ final class HoldsThemesUserTests: XCTestCase {
             let want = was == "true" ? "false" : "true"
             let ok = waitFor("shown.night", { $0 == want }, 4)
             // The menu must not also open (Design/Press-And-Hold.md, lead 2026-12-25).
-            let opened = app.buttons["About justScope"].firstMatch.waitForExistence(timeout: 1)
+            let opened = app.menuTopRow.waitForExistence(timeout: 1)
             shot("⋯ hold \(round): night \(was) → \(state()["shown.night"] ?? "?"), menu \(opened ? "OPEN" : "closed")")
             print("HOLD ⋯ round \(round): night \(was) → \(state()["shown.night"] ?? "?"), menu \(opened ? "opened" : "not opened")")
             XCTAssertTrue(ok, "round \(round): the ⋯ hold turns Night \(want == "true" ? "on" : "off")")
             XCTAssertFalse(opened, "round \(round): the ⋯ hold also opened the menu")
             if opened { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap() }
             sleep(1)
+        }
+        // And a tap still opens the menu (the hold must not have taken the tap's place; HoldMenuButton.swift).
+        menu.tap()
+        let tapOpened = app.menuTopRow.waitForExistence(timeout: 4)
+        shot("⋯ tap: menu \(tapOpened ? "OPEN" : "closed")")
+        XCTAssertTrue(tapOpened, "a tap on ⋯ opens the menu")
+        if tapOpened {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            XCTAssertTrue(app.menuTopRow.waitForNonExistence(timeout: 4), "the menu closes")
         }
     }
 
@@ -98,18 +110,27 @@ final class HoldsThemesUserTests: XCTestCase {
         let slot = app.buttons["shutter.review"].firstMatch
         try XCTSkipUnless(slot.waitForExistence(timeout: 5), "Review is not on this phone (Save photos on: remote only)")
         slot.press(forDuration: 0.8)
-        // The menu (or iOS's Photos access question on first use, which the person answers).
-        // The app finds the newest justScope photo first (2 s with 48 photos, iPhone 12 run 2026-12-26 00:27: the menu
-        // came at +2 s and this test, looking for a Button only, missed it): any element named Cancel, up to 15 s.
-        let cancel = app.descendants(matching: .any).matching(identifier: "Cancel").firstMatch
-        let cancelButton = app.buttons["Cancel"].firstMatch
+        // A system menu on the slot (HoldMenuButton.swift; build 9's confirmationDialog never appeared). It shows a
+        // spinner row while the app finds the newest justScope photo (2 s with 48 photos), then Delete… and the rest.
+        let delete = app.buttons["Delete…"].firstMatch
+        let none = app.buttons["No justScope photo to act on"].firstMatch
         let deadline = Date().addingTimeInterval(15)
         var shown = false
-        while Date() < deadline, !shown { shown = cancel.exists || cancelButton.exists; if !shown { Thread.sleep(forTimeInterval: 0.3) } }
+        while Date() < deadline, !shown { shown = delete.exists || none.exists; if !shown { Thread.sleep(forTimeInterval: 0.3) } }
         shot("last-photo hold menu")
-        XCTAssertTrue(shown || app.staticTexts["No justScope photo to act on"].exists, "the last-photo hold opens its menu")
-        XCTAssertTrue(app.buttons["Delete…"].firstMatch.exists || !shown, "Delete… offered")
-        if shown { (cancelButton.exists ? cancelButton : cancel).tap() }  // never delete in this test
+        XCTAssertTrue(shown, "the last-photo hold opens its menu")
+        XCTAssertTrue(delete.exists || none.exists, "Delete… offered (or: no justScope photo)")
+        XCTAssertTrue(app.buttons["Share"].firstMatch.exists || none.exists, "Share offered")
+        XCTAssertFalse(app.buttons["review.close"].exists, "the hold did not also open Review")
+        // Never delete in this test: close the menu by tapping outside it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 4), "the menu closes")
+        // A tap on the slot still opens Review (the hold did not take the tap's place).
+        slot.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        XCTAssertTrue(app.buttons["review.close"].waitForExistence(timeout: 15), "a tap on the slot opens Review")
+        if app.buttons["review.close"].exists { app.buttons["review.close"].firstMatch.tap() }
     }
 
     /// ⋯ → Appearance: Daylight is used at once (the camera phone's state says so), the editor refuses an unreadable
