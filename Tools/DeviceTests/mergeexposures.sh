@@ -24,6 +24,10 @@ say "mergeexposures: UI test (bracket -2/0/+2 EV, merge, save)"
 xcui_test "$C" "$OUT/ui-mergeexposures.xcresult" "$OUT/ui-mergeexposures.txt" MergeExposuresDeviceTests
 rc=$?
 pull "$C" Documents/Diagnostics/app-log.jsonl "$OUT/mergeexposures-app-log.jsonl"
+# The bracket itself (kept by the app in test runs), for the Mac check on real photos:
+#   MERGE_CHECK_INPUTS=$OUT/merge-inputs <check binary> <output folder>
+mkdir -p "$OUT/merge-inputs"
+for i in 1 2 3; do pull "$C" Documents/Diagnostics/merge-inputs/input-$i.heic "$OUT/merge-inputs/input-$i.heic"; done
 python3 -I - "$OUT/mergeexposures-app-log.jsonl" "$since" "$OUT/mergeexposures-merge-lines.txt" > "$OUT/mergeexposures-logs.txt" <<'EOF'
 import json, sys
 path, since, keep = sys.argv[1:4]

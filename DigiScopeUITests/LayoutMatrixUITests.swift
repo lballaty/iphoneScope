@@ -268,8 +268,14 @@ final class LayoutMatrixUITests: XCTestCase {
                     // Back to the grid (the system back button; its first-button position missed it on the iPhone 12).
                     let back = app.navigationBars.buttons["BackButton"].firstMatch
                     if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+                    if !app.buttons["review.select.done"].waitForExistence(timeout: 3) {
+                        // The edge swipe a person uses (the back button tap did not land on the iPhone 12, 2026-12-26).
+                        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+                            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+                    }
                     if !app.buttons["review.select.done"].waitForExistence(timeout: 4) {
-                        report("\(p)-REVIEW-MERGE", "back", "FAIL", "the back button did not return to the grid")
+                        let bar = app.navigationBars.buttons.allElementsBoundByIndex.map { "\($0.identifier)/\($0.label)" }
+                        report("\(p)-REVIEW-MERGE", "back", "FAIL", "neither the back button nor the edge swipe returned to the grid (bar buttons: \(bar))")
                     }
                     pause(0.8)
                 } else { report("\(p)-REVIEW-MERGE", "reach", "FAIL", "Merge not offered for two photos") }

@@ -85,6 +85,18 @@ final class MergeExposuresRun: ObservableObject {
             datas.append((data, name))
         }
         Self.log("read \(datas.count) photo(s), \(datas.map { $0.0.count }.reduce(0, +) / 1024) KB, \(ReviewLog.ms(since: begin)) ms")
+        // Test launches only (-diagCapture YES, test photos): the inputs go to Documents/Diagnostics/merge-inputs, so
+        // the device script can bring them to the Mac and the Mac check can run on exactly these photos.
+        if CaptureDiagnostics.isEnabled, let dir = try? DiagnosticsLog.folder().appendingPathComponent("merge-inputs") {
+            try? FileManager.default.removeItem(at: dir)
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                for (i, d) in datas.enumerated() { try d.0.write(to: dir.appendingPathComponent("input-\(i + 1).heic")) }
+                Self.log("test run: inputs kept in Diagnostics/merge-inputs (\(datas.count) files)")
+            } catch {
+                Self.log("test run: inputs not kept: \(ReviewLog.describe(error))", level: .warning)
+            }
+        }
         phase = .working(String(localized: "Lining up and merging…", comment: "Merge exposures: progress"))
         let context = ReviewRenderer.context
         let outcome: Result<(ExposureMerge.Plan, ExposureMerge.Rendered, CIImage), ExposureMerge.Refusal>? = await Task.detached(priority: .userInitiated) {

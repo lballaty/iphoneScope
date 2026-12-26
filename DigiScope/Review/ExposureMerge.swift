@@ -263,7 +263,7 @@ enum ExposureMerge {
         let t0 = Date()
         var alignments = [Alignment](repeating: .identity, count: images.count)
         for i in images.indices where i != ref {
-            switch align(greys[i], to: greys[ref], width: ww, height: wh) {
+            switch align(greys[i], to: greys[ref], width: ww, height: wh, log: { log("align photo \(i + 1) step: \($0)") }) {
             case .failure(let why):
                 switch why {
                 case .notEnoughDetail: return .failure(.notEnoughDetail(i))
@@ -489,7 +489,12 @@ enum ExposureMerge {
     /// Lines `floating` up with `reference` (grey 0...1, same size): the similarity that maps reference positions to
     /// floating ones. Both are histogram-equalised first, so different exposures look alike; tiles with more than
     /// 15 % clipped pixels in either are not used (a clipping edge is not where the detail is in the other photo).
-    static func align(_ floatingGrey: [Float], to referenceGrey: [Float], width w: Int, height h: Int) -> Result<Fit, Refusal> {
+    static func align(_ floatingGrey: [Float], to referenceGrey: [Float], width w: Int, height h: Int,
+                      log: (String) -> Void = { _ in }) -> Result<Fit, Refusal> {
+        func text(_ name: String, _ f: Fit) -> String {
+            String(format: "%@ %d of %d agree (%d with detail), shift %+.1f,%+.1f, turn %+.2f°, scale %.4f, peak %.2f", name,
+                   f.used, f.tried, f.textured, f.sim.tx, f.sim.ty, atan2(f.sim.b, f.sim.a) * 180 / .pi, hypot(f.sim.a, f.sim.b), f.peak)
+        }
         let floating = equalised(floatingGrey), reference = equalised(referenceGrey)
         let usable = zip(floatingGrey, referenceGrey).map { f, r -> Bool in f > 0.02 && f < 0.98 && r > 0.02 && r < 0.98 }
         // Coarse: the whole frame squeezed into 256 x 256, one correlation.
@@ -511,6 +516,8 @@ enum ExposureMerge {
                                   tolerance: 3 * Double(k)),
                fit.used > (best?.used ?? -1) { best = fit }
         }
+        log(String(format: "coarse shift %+.1f,%+.1f; ", starts[starts.count - 1].tx, starts[starts.count - 1].ty)
+            + (best.map { text("big tiles", $0) } ?? "big tiles: none with detail"))
         // The big tiles only give a start: with detail in one corner (a plain wall elsewhere) few of them have any, so
         // with fewer than 2 agreeing the coarse shift is the start. Detail and agreement are judged on the small tiles.
         var fit = best ?? Fit(sim: starts[starts.count - 1], used: 0, tried: 0, peak: 0)
@@ -522,6 +529,7 @@ enum ExposureMerge {
                                       tolerance: tolerance * Double(k)) else { break }
             textured = max(textured, next.textured)
             lastFine = next
+            log(text(String(format: "small tiles (%.1f px)", tolerance * Double(k)), next))
             guard next.used >= 3 else { break }
             fit = next
         }

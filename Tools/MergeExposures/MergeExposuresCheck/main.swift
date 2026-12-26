@@ -199,6 +199,27 @@ let poses = [Pose(dx: 17.3, dy: -9.6, degrees: 0.6, scale: 1.0),   // -2 EV
              Pose(dx: -11.8, dy: 6.4, degrees: -0.4, scale: 1.012)] // +2 EV
 let evs = [-2.0, 0.0, 2.0]
 var t = Date()
+// MERGE_CHECK_INPUTS=<folder>: merge real photos (e.g. the bracket Tools/DeviceTests/mergeexposures.sh brings back from
+// the phone), print every log line, write reference.png, merged.png and side-by-side.png to the output folder.
+if let dir = ProcessInfo.processInfo.environment["MERGE_CHECK_INPUTS"] {
+    let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+    let real = files.compactMap { f in
+        (try? Data(contentsOf: URL(fileURLWithPath: dir).appendingPathComponent(f))).flatMap { ExposureMerge.source($0, name: f) }
+    }
+    print("real photos: \(real.count) of \(files.count) readable in \(dir)")
+    switch ExposureMerge.plan(real, context: context, log: log) {
+    case .failure(let r):
+        gate(false, "real photos merge: refused \(r.code) (\(r.logText))")
+    case .success(let rp):
+        let m = ExposureMerge.render(rp, longSide: ExposureMerge.previewLongSide, context: context, log: log)
+        let refImage = context.createCGImage(ExposureMerge.reference(rp, longSide: ExposureMerge.previewLongSide),
+                                             from: CGRect(x: 0, y: 0, width: m.width, height: m.height), format: .RGBA8, colorSpace: rp.colorSpace)!
+        savePNG(refImage, "real-reference.png")
+        savePNG(m.cgImage!, "real-merged.png")
+        gate(true, "real photos merge: \(m.width)x\(m.height) preview, crop \(Int(rp.coverage * 100)) %")
+    }
+    exit(failures == 0 ? 0 : 1)
+}
 // MERGE_CHECK_PHONE_ONLY=1: only the 12 MP time and memory part, in a fresh process (clean memory numbers).
 if ProcessInfo.processInfo.environment["MERGE_CHECK_PHONE_ONLY"] != nil {
     phoneSizeCheck()
