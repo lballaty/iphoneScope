@@ -190,6 +190,13 @@ enum LastPhotoRules {
     static func target(newestFirst ids: [String], appIDs: Set<String>) -> String? {
         ids.first(where: appIDs.contains)
     }
+
+    /// Where the remote's hold menu acts: on the camera phone's newest photo while the camera keeps its photos (Save
+    /// photos on: Camera phone or Both), on this device's own copy when it keeps none (Remote). Mac remote device run
+    /// 2026-12-26 08:13: with Remote, Flag went to the iPhone 12's newest photo, an older one than the slot showed
+    /// (the shown photo was saved on the Mac only and deleted on the camera after the hashes matched), so Delete…
+    /// would have deleted a different photo.
+    static func remoteActsHere(cameraKeepsPhotos: Bool) -> Bool { !cameraKeepsPhotos }
 }
 
 /// A hold on an item of the Settings quick choice: pin or unpin it (five at most, as the Settings screen's pins).

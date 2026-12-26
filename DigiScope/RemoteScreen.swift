@@ -23,6 +23,9 @@
 //               camera phone's theme; ⋯ → Appearance
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every colour from the theme's roles (Design/Themes.md)
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               device evidence): with Save photos on Remote the last-photo hold acts on this device's own copy (the
+//               camera keeps none; its newest photo was an older one)
 //
 
 import SwiftUI
@@ -70,6 +73,9 @@ struct RemoteScreen: View {
     /// Press and hold on the last-photo thumbnail: its menu (LastPhotoHold.swift) opens the delete question or Share.
     @State private var confirmLastPhotoDelete = false
     @State private var lastPhotoShare: ShareImageItem?
+    /// The same hold when the camera keeps no copy (Save photos on: Remote): the menu acts on this device's own copy,
+    /// as on a camera phone (LastPhotoRules.remoteActsHere).
+    @StateObject private var lastPhotoHere = LastPhotoHoldModel()
     @State private var showReview = false
     /// Build 6: the review module, from the photo icon next to the shutter.
     @State private var showReviewModule = false
@@ -249,6 +255,7 @@ struct RemoteScreen: View {
             }
         }
         .modifier(RemoteLastPhotoMenu(confirmDelete: $confirmLastPhotoDelete, shareImage: $lastPhotoShare) { sendLastPhoto($0) })
+        .modifier(LastPhotoHoldMenu(model: lastPhotoHere))
         .sheet(isPresented: $showReview) {
             if let review = link.review {
                 ReviewView(review: review, nightMode: nightMode)
@@ -372,7 +379,7 @@ struct RemoteScreen: View {
                      reviewThumbnail: link.review?.overview,
                      onShowReview: { openPhotoIcon() },
                      onOpenReview: iconAction == .module ? { openPhotoIcon() } : nil,
-                     lastPhotoMenu: link.connectedPeer != nil ? { done in done(lastPhotoMenuRows()) } : nil,
+                     lastPhotoMenu: link.connectedPeer != nil ? { done in lastPhotoMenu(done) } : nil,
                      scopeFocusOwner: .remote, scopeFocusSound: $scopeFocusSound, scopeFocusHaptic: $scopeFocusHaptic,
                      moreRoom: room)
         .overlay(alignment: .top) { TransferReminder { showPhotoDestination = true } }
@@ -854,7 +861,22 @@ struct RemoteScreen: View {
         }
     }
 
-    /// Hold on the last-photo thumbnail: the menu's rows (Delete / Flag / Reject on the camera phone, Share here).
+    /// Hold on the last-photo thumbnail: the menu's rows. While the camera keeps its photos, Delete / Flag / Reject go
+    /// to the camera phone (Share here); with Save photos on Remote the camera keeps none, so the menu acts on this
+    /// device's own copy, the photo the slot shows (LastPhotoRules.remoteActsHere; Mac remote device run 2026-12-26).
+    private func lastPhotoMenu(_ done: @escaping ([HoldMenuItem]) -> Void) {
+        let destination = transfer.status.settings.destination
+        if LastPhotoRules.remoteActsHere(cameraKeepsPhotos: destination != .remote) {
+            HoldCenter.log(.lastPhoto, "menu acts on this device's copy (Save photos on \(destination.rawValue): the camera phone keeps none)")
+            lastPhotoHere.show = { [self] text in remoteNote(text) }
+            lastPhotoHere.rows(done)
+        } else {
+            HoldCenter.log(.lastPhoto, "menu acts on the camera phone's newest photo (Save photos on \(destination.rawValue))")
+            done(lastPhotoMenuRows())
+        }
+    }
+
+    /// The camera phone's rows (Delete / Flag / Reject sent over the link, Share of this device's copy).
     private func lastPhotoMenuRows() -> [HoldMenuItem] {
         guard link.remoteState?.lastPhotoActionsSupported == true else {
             HoldCenter.log(.lastPhoto, "not offered: the camera phone's build has no last-photo actions", level: .warning)

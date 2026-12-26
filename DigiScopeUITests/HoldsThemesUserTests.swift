@@ -133,6 +133,61 @@ final class HoldsThemesUserTests: XCTestCase {
         if app.buttons["review.close"].exists { app.buttons["review.close"].firstMatch.tap() }
     }
 
+    /// The remote's last-photo hold (Tools/DeviceTests/holds-remote.sh, the camera phone running): a photo is taken from
+    /// the remote, the slot shows its thumbnail, a 0.8 s hold opens the menu and must not open the photo, the menu is
+    /// closed by tapping outside (never deletes), and a tap on the slot still opens the photo. TEST_RUNNER_HOLD_SIDE says
+    /// where the menu must act: "camera" (Save photos on Camera phone or Both: "Last photo on the camera phone", rows
+    /// Delete… / Flag or unflag / Reject or keep / Share) or "here" (Save photos on Remote: the camera keeps no copy, so
+    /// the rows are this device's own, under the photo's name, never the camera phone's title; Mac remote device run
+    /// 2026-12-26: Flag went to an older photo on the camera phone).
+    func testRemoteHoldOnLastPhotoOpensItsMenu() throws {
+        let side = ProcessInfo.processInfo.environment["HOLD_SIDE"] ?? "camera"
+        let u = UserSimulation(role: .remote)
+        try u.launch(extra: ["-holdHintsShown.v1", "reviewSelect,reviewDetails,livePicture,lastPhoto,tab,slider,zoomOne,settings,quickPin,more"])
+        let slot = u.app.buttons["Last photo"].firstMatch
+        u.app.buttons["Shutter"].firstMatch.tap()
+        let thumb = slot.waitForExistence(timeout: 20)
+        u.report("remote: photo taken, the slot shows its thumbnail", ok: thumb, thumb ? "Last photo shown" : "no Last photo button 20 s after the shutter")
+        guard thumb else { u.summary("remote last-photo hold"); return }
+        sleep(2)   // with Save photos on Remote the photo is saved here a moment after the thumbnail arrives
+        slot.press(forDuration: 0.8)
+        // Reading the library may ask once (Allow Full Access) before the rows come.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        let delete = u.app.buttons["Delete…"].firstMatch
+        let none = u.app.buttons["No justScope photo to act on"].firstMatch
+        var shown = false
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, !shown { shown = delete.exists || none.exists; if !shown { Thread.sleep(forTimeInterval: 0.3) } }
+        shot("remote last-photo hold menu (\(side))")
+        u.report("remote: the hold opens the last-photo menu", ok: shown && delete.exists, delete.exists ? "Delete… offered" : (none.exists ? "no justScope photo to act on" : "no menu in 15 s"))
+        let cameraTitle = u.app.descendants(matching: .any)["Last photo on the camera phone"].firstMatch.exists
+        let share = u.app.buttons["Share"].firstMatch.exists
+        if side == "here" {
+            let flag = u.app.buttons["Flag"].firstMatch.exists || u.app.buttons["Remove flag"].firstMatch.exists
+            u.report("remote, Save photos on Remote: the menu acts on this device's copy", ok: !cameraTitle && flag && share,
+                     "camera phone's title \(cameraTitle ? "SHOWN (acts on the camera's older photo)" : "not shown"), Flag \(flag ? "offered" : "missing"), Share \(share ? "offered" : "missing")")
+        } else {
+            let flag = u.app.buttons["Flag or unflag"].firstMatch.exists
+            u.report("remote, the camera keeps its photos: the menu acts on the camera phone's photo", ok: cameraTitle && flag && share,
+                     "title \(cameraTitle ? "Last photo on the camera phone" : "MISSING"), Flag or unflag \(flag ? "offered" : "missing"), Share \(share ? "offered" : "missing")")
+        }
+        u.report("remote: the hold did not also open the photo", ok: !u.app.buttons["review.close"].exists && !u.app.buttons["Done"].firstMatch.exists, "")
+        // Never delete in this test: close the menu by tapping outside it.
+        u.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        u.report("remote: the menu closes", ok: delete.waitForNonExistence(timeout: 4), "")
+        sleep(1)
+        slot.tap()
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        let opened = u.app.buttons["review.close"].waitForExistence(timeout: 10) || u.app.buttons["Done"].firstMatch.waitForExistence(timeout: 2)
+        shot("remote slot tap after the hold")
+        u.report("remote: a tap on the slot still opens the photo", ok: opened, opened ? "opened" : "nothing opened in 12 s")
+        if u.app.buttons["review.close"].exists { u.app.buttons["review.close"].firstMatch.tap() }
+        else if u.app.buttons["Done"].firstMatch.exists { u.app.buttons["Done"].firstMatch.tap() }
+        u.summary("remote last-photo hold")
+        XCTAssertTrue(u.failed.isEmpty, "remote last-photo hold: \(u.failed.joined(separator: ", "))")
+    }
+
     /// ⋯ → Appearance: Daylight is used at once (the camera phone's state says so), the editor refuses an unreadable
     /// Action colour and names the pair, and Standard is chosen again at the end (Design/Themes.md).
     func testAppearanceChoosesAThemeAndRefusesAnUnreadableOne() throws {

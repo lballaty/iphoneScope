@@ -4,11 +4,13 @@
 //              0.5 s duration, log names hold.<name>, the tap that ends a hold is swallowed (and only that one), the
 //              one-time hints (once per hold, remembered, unknown names dropped), and what a hold resets (tabs:
 //              Focus / Expo / Colour, none on Zoom and Shoot, AE unlocked before Auto; sliders: their defaults).
-//              Exit 1 on any failure.
+//              Where the remote's last-photo menu acts (its own copy when the camera keeps none). Exit 1 on any failure.
 //              Build: xcrun swiftc -o /tmp/HoldRulesCheck Tools/PinchControls/HoldRulesCheck/main.swift DigiScope/PressAndHold.swift
 //              (run by Tools/run-mac-checks.sh)
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, iphone-review-hold)
 // Created: 2026-12-25
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               device evidence): LastPhotoRules.remoteActsHere
 //
 
 import Foundation
@@ -74,6 +76,10 @@ check(!LastPhotoRules.deleteAllowed(isAppPhoto: true, testMode: true, recordedBy
 check(LastPhotoRules.deleteAllowed(isAppPhoto: true, testMode: true, recordedByTest: true), "a test's own capture may be deleted")
 check(LastPhotoRules.target(newestFirst: ["x", "a", "b"], appIDs: ["a", "b"]) == "a", "the newest justScope photo, not a newer one from another app")
 check(LastPhotoRules.target(newestFirst: ["x"], appIDs: []) == nil, "no justScope photo: no menu target")
+// Mac remote device run 2026-12-26: with Save photos on Remote the camera keeps no copy, so the remote's hold must act
+// on its own copy (the photo the slot shows), never on the camera phone's newest (an older photo).
+check(LastPhotoRules.remoteActsHere(cameraKeepsPhotos: false), "Save photos on Remote: the remote's menu acts on its own copy")
+check(!LastPhotoRules.remoteActsHere(cameraKeepsPhotos: true), "Camera phone or Both: the remote's menu acts on the camera phone's photo")
 check(LastPhotoAction.allCases == [.delete, .flag, .reject, .share], "menu: Delete, Flag, Reject, Share")
 check(HoldQuickPin.change("Moon", pinned: []) == true, "hold pins")
 check(HoldQuickPin.change("Moon", pinned: ["Moon"]) == false, "hold on a pinned one unpins")
