@@ -89,6 +89,14 @@ struct ReviewRootView: View {
                 }
             }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ReviewTopBar.shared.screen($0) }
+            .onChange(of: path.isEmpty, initial: true) { _, empty in
+                // Back on the grid: checked again once the slide back has ended.
+                if empty {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if path.isEmpty { ReviewTopBar.shared.covered = false } }
+                } else {
+                    ReviewTopBar.shared.covered = true
+                }
+            }
             .onChange(of: selection.active, initial: true) { _, s in
                 ReviewTopBar.shared.state = s ? "selecting" : (quickCheck != nil ? "browsing, with quick check" : "browsing")
             }
@@ -155,20 +163,26 @@ struct ReviewRootView: View {
                 .reviewTopBarItem("source row")
             if filter.isActive { filteredLine }
             content
+            // Select mode's hint and bar under the grid, not over it: the grid's last row no longer scrolls beneath the
+            // opaque bar (the layout matrix's REVIEW-SELECT counted those cells as overlapping the bar, 2026-12-26).
+            if selection.active {
+                VStack(spacing: 4) {
+                    if let message { ReviewMessageLine(text: message) }
+                    if mergeHint {
+                        ReviewMessageLine(text: String(localized: "Choose 2 to 5 photos of the same scene, then tap Merge.",
+                                                       comment: "Review select mode: hint after ⋯ → Merge exposures"))
+                    }
+                    selectBar
+                }
+            }
         }
         // The theme's Background and light or dark appearance (Design/Themes.md), on the iPhone, iPad and the Mac
         // review window alike.
         .background(Rectangle().fill(.themeBackground).ignoresSafeArea())
         .themeColorScheme()
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                if let message { ReviewMessageLine(text: message) }
-                if selection.active && mergeHint {
-                    ReviewMessageLine(text: String(localized: "Choose 2 to 5 photos of the same scene, then tap Merge.",
-                                                   comment: "Review select mode: hint after ⋯ → Merge exposures"))
-                }
-                if selection.active { selectBar }
-            }
+            // Outside select mode the message floats over the grid (in select mode it sits above the bar).
+            if !selection.active, let message { ReviewMessageLine(text: message) }
         }
     }
 
@@ -606,6 +620,9 @@ final class ReviewTopBar {
     private var lastLine = ""
     /// "browsing", "selecting", "browsing, with quick check".
     var state = "browsing" { didSet { if state != oldValue { schedule() } } }
+    /// A photo, Compare or Merge exposures is pushed over the grid: no check. During the push iOS slides the grid about
+    /// 30 % to the left, which read as "Done (select) outside the screen -96–224 pt" (layout matrix run, 2026-12-26).
+    var covered = false { didSet { if covered != oldValue && !covered { schedule() } } }
 
     func report(_ name: String, _ frame: CGRect?) {
         guard frames[name] != frame else { return }
@@ -629,7 +646,7 @@ final class ReviewTopBar {
     }
 
     private func run() {
-        guard screenFrame.width > 1, !frames.isEmpty else { return }
+        guard !covered, screenFrame.width > 1, !frames.isEmpty else { return }
         let items = frames.sorted { $0.value.minX < $1.value.minX }.map { (name: $0.key, frame: $0.value) }
         // On a Mac the toolbar items sit in the title bar, each in its own host view: not comparable (ReviewTopBarCheck).
         let line = ReviewTopBarCheck.line(items, screen: screenFrame, state: state, language: Locale.preferredLanguages.first ?? "?",

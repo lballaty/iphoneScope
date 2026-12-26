@@ -8,9 +8,10 @@
 //              2. Reference: the photo of middle brightness (its framing, metadata and the "before" picture).
 //              3. Alignment on a 2048 px grey copy, each photo's brightness equalised (histogram) so different
 //                 exposures look alike: a whole-frame phase correlation (TileCorrelator, ImageMotionMeter.swift)
-//                 finds a coarse shift, then up to 70 tiles are correlated and a shift + rotation + scale is fitted
-//                 to them (all tile pairs tried, then least squares on the tiles that agree). Refused when too few
-//                 tiles agree (the photos don't overlap or show different things) or the framing changed too much.
+//                 finds a coarse shift, then up to 140 tiles with real detail are correlated and a shift + rotation +
+//                 scale is fitted to them (all tile pairs tried, then least squares weighted by each tile's match).
+//                 Refused when fewer than 8 tiles (or under 20 % of the clearly matched ones) agree, or when the
+//                 framing changed too much.
 //              4. Crop to the area every aligned photo covers; refused below 60 % of the frame.
 //              5. Motion: where a photo's local pattern disagrees with the reference's (windowed correlation, after
 //                 matching its brightness to the reference's), it is left out there, so moving things come from
@@ -48,7 +49,9 @@ enum ExposureMerge {
     static let minCoverage = 0.6
     static let maxMovingFraction = 0.3
     static let minTilesUsed = 8
-    static let minTilesAgreeing = 0.35
+    /// Share of the tiles with a clear peak that must agree. Unrelated photos and a 12° turn agree on 2–5 tiles (Mac
+    /// check), so the 8-tile minimum is the real test; 35 % refused a real bracket of a hallway (34 of 106, 2026-12-26).
+    static let minTilesAgreeing = 0.2
 
     // MARK: Inputs
 
@@ -476,8 +479,10 @@ enum ExposureMerge {
 
     struct Fit {
         var sim: Similarity
+        /// Tiles that agree with `sim`, tiles with a clear correlation peak, and tiles with detail at all.
         var used: Int
         var tried: Int
+        var textured = 0
         var peak: Float
     }
 
@@ -502,20 +507,27 @@ enum ExposureMerge {
         // Middle: big tiles from each start; keep the start more tiles agree with.
         var best: Fit?
         for start in starts {
-            if let fit = fitTiles(floating, reference, usable, w, h, side: 128 * k, columns: 6, rows: 4, start: start,
+            if let fit = fitTiles(floating, reference, raw: (floatingGrey, referenceGrey), usable, w, h, side: 128 * k, columns: 6, rows: 4, start: start,
                                   tolerance: 3 * Double(k)),
                fit.used > (best?.used ?? -1) { best = fit }
         }
-        guard var fit = best, fit.tried >= minTilesUsed else { return .failure(.notEnoughDetail(0)) }
-        // Too few big tiles agree: the photos show different things (or turned far past the limit).
-        if fit.used < 3 { return .failure(.noOverlap(photo: 0, agreeing: fit.used, tried: fit.tried)) }
+        // The big tiles only give a start: with detail in one corner (a plain wall elsewhere) few of them have any, so
+        // with fewer than 2 agreeing the coarse shift is the start. Detail and agreement are judged on the small tiles.
+        var fit = best ?? Fit(sim: starts[starts.count - 1], used: 0, tried: 0, peak: 0)
+        if fit.used < 2 { fit = Fit(sim: starts[starts.count - 1], used: 0, tried: 0, peak: 0) }
         // Fine: small tiles, three times, the last with a tighter tolerance.
+        var textured = 0, lastFine: Fit?
         for tolerance in [1.0, 1.0, 0.6] {
-            guard let next = fitTiles(floating, reference, usable, w, h, side: 64 * k, columns: 14, rows: 10, start: fit.sim,
-                                      tolerance: tolerance * Double(k)),
-                  next.used >= 3 else { break }
+            guard let next = fitTiles(floating, reference, raw: (floatingGrey, referenceGrey), usable, w, h, side: 64 * k, columns: 14, rows: 10, start: fit.sim,
+                                      tolerance: tolerance * Double(k)) else { break }
+            textured = max(textured, next.textured)
+            lastFine = next
+            guard next.used >= 3 else { break }
             fit = next
         }
+        if textured < minTilesUsed { return .failure(.notEnoughDetail(0)) }
+        // Nothing agreed on the small tiles: report what they said.
+        if fit.tried == 0, let lastFine { fit = lastFine }
         if fit.used < minTilesUsed || Double(fit.used) < Double(fit.tried) * minTilesAgreeing {
             return .failure(.noOverlap(photo: 0, agreeing: fit.used, tried: fit.tried))
         }
@@ -524,7 +536,8 @@ enum ExposureMerge {
 
     /// Correlates a grid of tiles at the positions `start` predicts and fits a similarity to the tiles that agree.
     /// Nil when fewer than 3 tiles have detail.
-    static func fitTiles(_ floating: [Float], _ reference: [Float], _ usable: [Bool], _ w: Int, _ h: Int, side: Int, columns: Int, rows: Int,
+    static func fitTiles(_ floating: [Float], _ reference: [Float], raw: ([Float], [Float]), _ usable: [Bool], _ w: Int, _ h: Int,
+                         side: Int, columns: Int, rows: Int,
                          start: Similarity, tolerance: Double) -> Fit? {
         let correlator = TileCorrelator(side: side)
         let half = side / 2, margin = half + 4
@@ -539,7 +552,7 @@ enum ExposureMerge {
                 let q = start.apply(Double(rx + half), Double(ry + half))
                 let fx = Int(q.0.rounded()) - half, fy = Int(q.1.rounded()) - half
                 guard fx >= 0, fy >= 0, fx + side <= w, fy + side <= h,
-                      textured(reference, w, rx, ry, side), textured(floating, w, fx, fy, side),
+                      textured(raw.1, w, rx, ry, side), textured(raw.0, w, fx, fy, side),
                       unclipped(usable, w, rx, ry, side) else { continue }
                 refOrigins.append((rx, ry)); floOrigins.append((fx, fy))
                 centres.append((Double(rx + half), Double(ry + half)))
@@ -556,8 +569,9 @@ enum ExposureMerge {
             q.append((Double(floOrigins[i].0 + half) + Double(s.dx), Double(floOrigins[i].1 + half) + Double(s.dy)))
             peaks.append(s.confidence)
         }
-        let tried = centres.count
-        guard p.count >= 2 else { return Fit(sim: start, used: p.count, tried: tried, peak: 0) }
+        // Tried = tiles with a clear correlation peak (a tile of plain noise has none and says nothing either way).
+        let tried = p.count
+        guard p.count >= 2 else { return Fit(sim: start, used: p.count, tried: tried, textured: centres.count, peak: 0) }
         // Every pair of tiles proposes a similarity; keep the one most tiles agree with.
         func inliers(_ sim: Similarity) -> [Int] {
             p.indices.filter { i in let m = sim.apply(p[i].0, p[i].1); return hypot(m.0 - q[i].0, m.1 - q[i].1) <= tolerance }
@@ -583,13 +597,13 @@ enum ExposureMerge {
             let set = inliers(sim)
             if set.count > bestSet.count { bestSet = set }
         }
-        guard bestSet.count >= 2 else { return Fit(sim: start, used: bestSet.count, tried: tried, peak: 0) }
+        guard bestSet.count >= 2 else { return Fit(sim: start, used: bestSet.count, tried: tried, textured: centres.count, peak: 0) }
         func fit(_ set: [Int]) -> Similarity { leastSquares(set.map { p[$0] }, set.map { q[$0] }, weights: set.map { Double(peaks[$0]) }) }
         var sim = fit(bestSet)
         let refined = inliers(sim)
         if refined.count >= bestSet.count { sim = fit(refined); bestSet = refined }
         let peak = bestSet.map { peaks[$0] }.reduce(0, +) / Float(bestSet.count)
-        return Fit(sim: sim, used: bestSet.count, tried: tried, peak: peak)
+        return Fit(sim: sim, used: bestSet.count, tried: tried, textured: centres.count, peak: peak)
     }
 
     /// Least-squares similarity, each pair weighted (the tile's correlation peak: a clearer match counts more).
@@ -738,16 +752,20 @@ enum ExposureMerge {
         return out
     }
 
-    /// Enough variation to correlate (standard deviation of the equalised values above 0.03).
+    /// Enough detail to correlate, judged on the grey before equalising (equalising stretches a plain wall's noise until
+    /// it looks like detail): the standard deviation of 4 x 4 pixel averages (noise mostly averaged away) above 0.012.
     static func textured(_ g: [Float], _ w: Int, _ x0: Int, _ y0: Int, _ side: Int) -> Bool {
-        var s: Float = 0, s2: Float = 0
-        let step = 2
-        var n: Float = 0
-        for y in stride(from: y0, to: y0 + side, by: step) {
-            for x in stride(from: x0, to: x0 + side, by: step) { let v = g[y * w + x]; s += v; s2 += v * v; n += 1 }
+        var s: Float = 0, s2: Float = 0, n: Float = 0
+        for y in stride(from: y0, to: y0 + side - 3, by: 4) {
+            for x in stride(from: x0, to: x0 + side - 3, by: 4) {
+                var b: Float = 0
+                for yy in y..<(y + 4) { for xx in x..<(x + 4) { b += g[yy * w + xx] } }
+                b /= 16
+                s += b; s2 += b * b; n += 1
+            }
         }
         let mean = s / n
-        return s2 / n - mean * mean > 0.03 * 0.03
+        return s2 / n - mean * mean > 0.012 * 0.012
     }
 
     /// At most 15 % of a tile's pixels clipped in either photo (`usable` is false there).

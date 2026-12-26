@@ -265,7 +265,13 @@ final class LayoutMatrixUITests: XCTestCase {
                     }
                     let state = app.buttons["merge.save"].exists ? "preview" : app.staticTexts["merge.refused"].exists ? "refused" : "other"
                     inspect("\(p)-REVIEW-MERGE", "Merge exposures (\(state))", anchor: { $0.id == "merge.experimental" })
-                    app.navigationBars.buttons.element(boundBy: 0).tap(); pause(0.8)
+                    // Back to the grid (the system back button; its first-button position missed it on the iPhone 12).
+                    let back = app.navigationBars.buttons["BackButton"].firstMatch
+                    if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+                    if !app.buttons["review.select.done"].waitForExistence(timeout: 4) {
+                        report("\(p)-REVIEW-MERGE", "back", "FAIL", "the back button did not return to the grid")
+                    }
+                    pause(0.8)
                 } else { report("\(p)-REVIEW-MERGE", "reach", "FAIL", "Merge not offered for two photos") }
                 let done = app.buttons["review.select.done"].firstMatch
                 if done.exists { done.tap(); pause(0.6) }

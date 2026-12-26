@@ -13,6 +13,9 @@
 //              - a thing that moves between the photos comes from the reference alone (no ghost), while the
 //                same merge without the motion mask shows the ghost;
 //              - refusals: one photo, six photos, different shapes, an unrelated scene, a 12° turn;
+//              - a mostly plain, noisy scene with detail in one quarter still lines up (the first real bracket on the
+//                iPhone 12, a hallway, was refused before plain-noise tiles stopped counting as detail);
+//              - 12 MP: time and memory (MERGE_CHECK_PHONE_ONLY=1 runs only this part, in a fresh process);
 //              - the saved file is upright at the crop size and carries the caption and merge provenance.
 //              Optional argument: a folder for the before/after pictures (reference.png, merged.png,
 //              side-by-side.png, the inputs, and the motion case).
@@ -78,10 +81,17 @@ func region(_ x: Double, _ y: Double) -> Region {
     return .other
 }
 
+/// The flat-wall case (section 8): most of the frame a nearly plain wall, like the first real bracket on the iPhone 12
+/// (2026-12-26: a hallway wall and floor; refused with 34 of 106 tiles agreeing before the agreement rule was eased).
+var flatWall = false
+/// Noise of the photos made, ± levels (the flat-wall case raises it, like ISO 640).
+var noiseLevels: Float = 1.5
+
 /// Linear light at a scene point. `moverAt`: where the moving thing is (nil = absent).
 func radiance(_ x: Double, _ y: Double, seed: Int = 1, moverAt: (Double, Double)? = nil) -> Float {
     let tex = texture(x, y, seed: seed)
     if let m = moverAt, hypot(x - m.0, y - m.1) < mover.r { return 0.05 * texture(x * 3, y * 3, seed: 99) }
+    if flatWall, x > 0.5 * Double(W) || y < 0.5 * Double(H) { return 0.12 * (1 + 0.01 * (tex - 1)) }
     switch region(x, y) {
     case .disc: return 2.5 * tex
     case .shadow: return 0.002 * tex
@@ -119,7 +129,7 @@ func photo(ev: Double, pose: Pose, width: Int = W, height: Int = H, seed: Int = 
             let l = radiance(p.0, p.1, seed: seed, moverAt: moverAt) * gain
             let tint: [Float] = [1.0, 0.95, 0.85]
             for c in 0..<3 {
-                let v = pow(min(max(l * tint[c], 0), 1), 1 / 2.2) * 255 + (hash(x, y, noiseSeed + c) - 0.5) * 3
+                let v = pow(min(max(l * tint[c], 0), 1), 1 / 2.2) * 255 + (hash(x, y, noiseSeed + c) - 0.5) * 2 * noiseLevels
                 px[(y * width + x) * 4 + c] = UInt8(min(max(v.rounded(), 0), 255))
             }
         }
@@ -418,6 +428,32 @@ gate(r.hasPrefix("no-overlap") || r.hasPrefix("not-enough-detail"), "unrelated s
 let turned = photo(ev: 0, pose: Pose(degrees: 12))
 r = refusal([sources[1], ExposureMerge.source(encoded(turned, W, H, ev: 0, heic: true, metadata: true), name: "turned")!], verbose: true)
 gate(r.hasPrefix("framing-changed") || r.hasPrefix("no-overlap"), "12° turn refused: \(r)")
+
+// MARK: 8. Flat wall and noise (the first real bracket's kind of scene)
+
+do {
+    // Detail in a quarter of the frame (bottom left), ±3 levels of noise everywhere (a denoised ISO 640 phone photo).
+    flatWall = true; noiseLevels = 3
+    let wallSources = zip(evs, poses).enumerated().map { i, pe in
+        ExposureMerge.source(encoded(photo(ev: pe.0, pose: pe.1), W, H, ev: pe.0, heic: true, metadata: true), name: "wall-\(i + 1)")!
+    }
+    flatWall = false; noiseLevels = 1.5
+    switch ExposureMerge.plan(wallSources, context: context, log: log) {
+    case .failure(let r):
+        gate(false, "a mostly flat, noisy scene lines up: refused \(r.code) (\(r.logText))")
+    case .success(let wp):
+        var worst = 0.0
+        for i in [0, 2] {
+            for (gx, gy) in [(200.0, 1000.0), (400.0, 800.0), (120.0, 700.0)] {   // the textured corner
+                let e = poses[i].map(gx, gy)
+                let q = CGPoint(x: gx, y: Double(H) - gy).applying(wp.alignments[i].transform)
+                worst = max(worst, hypot(Double(q.x) - e.0, Double(H) - Double(q.y) - e.1))
+            }
+        }
+        gate(worst < 1.0, String(format: "a mostly flat, noisy scene lines up: worst error %.2f px in its textured corner (%d and %d tiles)",
+                                 worst, wp.alignments[0].tilesUsed, wp.alignments[2].tilesUsed))
+    }
+}
 
 // MARK: 7. Phone size (12 MP): time and memory
 
