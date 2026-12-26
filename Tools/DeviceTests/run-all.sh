@@ -216,6 +216,13 @@ for found_p, after_p, name in ((sys.argv[1], sys.argv[2], "camera"), (sys.argv[3
                     and without_ready_made(f_) == without_ready_made(a_):
                 print(f"note: {name}: setupLibrary migrated once (ready-made configuration ids added, as for any user's update); otherwise as found")
                 continue
+            # The final plain launch shows the camera screen's first one-time hold hints (panel tab, slider), as a user's
+            # first launch of build 9 does; any other hint left shown is the tests' and counts (iPhone 13, 2026-12-26).
+            if k == "holdHintsShown.v1":
+                hints = lambda v: set(str(v or "").split(",")) - {""}
+                if hints(a_) - hints(f_) <= {"slider", "tab"}:
+                    print(f"note: {name}: {k} {f_!r} -> {a_!r}: the final plain launch's first hints (panel tab, slider)")
+                    continue
             bad += 1
             print(f"{name}: {k} found {norm(found.get(k))!r} now {norm(after.get(k))!r}")
 print(f"settings differences: {bad}")

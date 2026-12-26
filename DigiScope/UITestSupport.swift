@@ -34,7 +34,7 @@
 //               themes-everywhere): the diagnostics test strip on the theme's chip
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
 //               named diag.set commands: "wbcheck" (white-balance self-check on the real camera) and "raise:<token>"
-//               (a deliberate exception for the crash-logging test)
+//               (a deliberate exception for the crash-logging test); holdHintsShown.v1 put back as found
 //
 
 import SwiftUI
@@ -56,7 +56,10 @@ enum UITestSupport {
                              // Camera phone's screen off: the user-simulation tests start with it on (UserSimulation
                              // launch), and overlays.sh puts it back after its sweeps; build 7 device run (2026-12-25):
                              // saved on by the overlays part, the first UI test's tab tap hit the dark cover.
-                             "cameraScreenDark"]
+                             "cameraScreenDark",
+                             // The press-and-hold one-time hints already shown (PressAndHold.swift): UI tests show more of
+                             // them; build 9 iPhone 13 run (2026-12-26 00:09): found "slider,tab", left with six (found-state FAIL).
+                             "holdHintsShown.v1"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// keys back exactly as found (absent ones removed), before any screen reads them. Only screenKeys.

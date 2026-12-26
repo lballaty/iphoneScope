@@ -13,7 +13,8 @@
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, build7-devicefix):
 #               require_unlocked checks the camera phone only when DEVICE_CAMERA_ONLY=1
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9):
-#               xcui_test: one XCUITest run with one retry when iOS timed out enabling automation mode
+#               xcui_test: one XCUITest run with one retry when iOS timed out enabling automation mode; putback_json
+#               includes holdHintsShown.v1 (found-state FAIL on the iPhone 13)
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -178,7 +179,7 @@ putback_json() {
 import json, plistlib, sys
 keys = ["panelTab", "colourView", "timerSeconds", "remoteTimerSeconds", "cameraLoupe", "remoteLoupe", "cameraLoupeArea",
         "remoteLoupeArea", "cameraFullScreen", "remoteFullScreen", "showGrid", "exposureWarnings", "nightMode",
-        "linkLastCamera", "fieldPowerThreshold"]
+        "linkLastCamera", "fieldPowerThreshold", "holdHintsShown.v1"]
 with open(sys.argv[1], "rb") as f:
     p = plistlib.load(f)
 print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p],
