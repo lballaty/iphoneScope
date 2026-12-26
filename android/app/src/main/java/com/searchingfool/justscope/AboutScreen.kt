@@ -5,6 +5,8 @@
 //              About screen (feat/photonaming d2f184a, 97876a4).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 // Created: 2026-12-24
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): Send feedback next to Send diagnostics (FeedbackSend.kt)
 
 package com.searchingfool.justscope
 
@@ -47,6 +49,7 @@ fun AboutScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     var notesOpen by remember { mutableStateOf(false) }
     var noteOpen by remember { mutableStateOf(false) }
+    var feedbackOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(th.background).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(16.dp).testTag("about")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -74,8 +77,10 @@ fun AboutScreen(onClose: () -> Unit) {
                 .onFailure { DiagnosticsLog.warn("about.open_issues_failed", mapOf("message" to it.message)) }
         }
         AboutButton(stringResource(R.string.send_diagnostics), "about-diagnostics") { noteOpen = true }
+        AboutButton(stringResource(R.string.send_feedback), "about-feedback") { feedbackOpen = true }
     }
     if (noteOpen) DiagnosticsNoteDialog(from = "about") { noteOpen = false }
+    if (feedbackOpen) FeedbackDialog(from = "about") { feedbackOpen = false }
 }
 
 /** Every release up to the installed one, newest first, in the app's language (as the iPhone's Release Notes list). */

@@ -25,6 +25,8 @@
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               android-themes): every colour is a theme role (Design/Themes.md, ThemeUi.kt `th`); ⋯ → Appearance…;
 //               Night (menu and the ⋯ hold) is the Night theme
+// Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               send-feedback): ⋯ → Send feedback below Send diagnostics (FeedbackSend.kt)
 
 package com.searchingfool.justscope
 
@@ -263,6 +265,8 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     val saverOn = c.powerSaver.state.collectAsStateWithLifecycle().value.on
     if (namesOpen) PhotoNamesDialog { namesOpen = false }
     if (diagnosticsOpen) DiagnosticsNoteDialog(from = "menu") { diagnosticsOpen = false }
+    var feedbackOpen by remember { mutableStateOf(false) }
+    if (feedbackOpen) FeedbackDialog(from = "menu") { feedbackOpen = false }
     Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // MF while the focus is held by hand (or locked by AF centre or a tap); AF while it focuses by itself (iPhone
         // 470a70e). The test tag stays "ind-AF".
@@ -313,6 +317,9 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                 // Send diagnostics: the optional note first (iPhone 97876a4), then the share sheet.
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.send_diagnostics)) }, modifier = Modifier.testTag("menu-diagnostics"),
                     onClick = { menu = false; diagnosticsOpen = true })
+                // Send feedback (build 10): Idea / Problem / Praise and a note, by e-mail; nothing attached.
+                DropdownMenuItem(text = { Text("     " + stringResource(R.string.send_feedback)) }, modifier = Modifier.testTag("menu-feedback"),
+                    onClick = { menu = false; feedbackOpen = true })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.remote_menu)) }, modifier = Modifier.testTag("menu-remote"),
                     onClick = { menu = false; c.remote.openSheet() })
                 DropdownMenuItem(text = { Text("     " + stringResource(R.string.manual_title)) }, modifier = Modifier.testTag("menu-manual"),
