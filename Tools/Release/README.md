@@ -39,14 +39,18 @@ Android, after `android/tools/make_tester_folder.sh` (it already enforces the la
 
     zsh Tools/Release/publish-github-release.sh android ~/Downloads/justScope-android-<version>-<date>
 
-Mac, from a release branch (the archive and the export need the Developer ID setup below):
+Mac, from a clean checkout of the release commit (never from a worktree with uncommitted changes). Xcode signs
+with a cloud-managed Developer ID certificate and sends the app to Apple's notary service through the Apple
+account signed in to Xcode (no local certificate or notarytool password needed; verified 2026-12-26, notarized
+in about a minute):
 
     xcodebuild -project DigiScope.xcodeproj -scheme DigiScope -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' -archivePath /tmp/justscope-mac.xcarchive -allowProvisioningUpdates archive
-    xcodebuild -exportArchive -archivePath /tmp/justscope-mac.xcarchive -exportOptionsPlist Tools/Release/export-developer-id.plist -exportPath /tmp/justscope-mac-devid -allowProvisioningUpdates
-    ditto -c -k --keepParent /tmp/justscope-mac-devid/DigiScope.app /tmp/justscope-mac-notarize.zip
-    xcrun notarytool submit /tmp/justscope-mac-notarize.zip --keychain-profile justscope-notary --wait
-    xcrun stapler staple /tmp/justscope-mac-devid/DigiScope.app
-    zsh Tools/Release/publish-github-release.sh mac /tmp/justscope-mac-devid/DigiScope.app
+    xcodebuild -exportArchive -archivePath /tmp/justscope-mac.xcarchive -exportOptionsPlist Tools/Release/export-developer-id-notarize.plist -exportPath /tmp/justscope-mac-upload -allowProvisioningUpdates
+    xcodebuild -exportNotarizedApp -archivePath /tmp/justscope-mac.xcarchive -exportPath /tmp/justscope-mac-notarized
+    zsh Tools/Release/publish-github-release.sh mac /tmp/justscope-mac-notarized/DigiScope.app
+
+The third command says "processing and not ready" until Apple has finished; repeat it every 30 s.
+`export-developer-id.plist` (signing only, no notarization) is for local checks.
 
 iPhone / iPad, once a public TestFlight link exists:
 
@@ -63,13 +67,10 @@ replaced), and publishing with placeholder notes. `--dry-run` checks and changes
 ## One-time Mac setup (operator)
 
 A downloaded Mac app opens without warnings only when it is signed with a **Developer ID Application**
-certificate and notarized by Apple. On 2026-12-26 this Mac had neither (export said "No signing certificate
-Developer ID Application found", and Xcode had no account signed in for command-line export).
+certificate and notarized by Apple. The only setup is an Apple account signed in to Xcode: Xcode → Settings… →
+**Apple Accounts** (Xcode 27) → + → sign in with the developer account (done 2026-12-26). Xcode then creates
+the Developer ID certificate in the cloud during export and notarizes through that account.
 
-1. Xcode → Settings… → Accounts. If the Apple account is not listed, click + and sign in.
-2. Select the account, select the team, click "Manage Certificates…".
-3. Click + (bottom left) → "Developer ID Application". Only the account holder can create it.
-4. Make an app-specific password: account.apple.com → Sign-In and Security → App-Specific Passwords.
-5. In Terminal, store it for notarization (it asks for the password):
-
-       xcrun notarytool store-credentials justscope-notary --apple-id <apple id email> --team-id <team id>
+Mac through TestFlight instead (agreed with searchingfool-publishing as the simpler beta route) needs no
+Developer ID at all: the Mac platform on the App Store Connect app record and an App Store upload of the Mac
+archive (the operator's).
