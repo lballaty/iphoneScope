@@ -37,11 +37,13 @@ struct DriftArrowBadge: View {
             Image(systemName: "arrow.right")
                 .rotationEffect(.degrees(Double(reading.degrees)))
                 .accessibilityHidden(true)
-            // Already in the phone's language (String(localized:) in text(_:)).
-            Text(verbatim: Self.text(reading))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            // Already in the phone's language (String(localized:) in text(_:)). On a small photo (the More… card open
+            // on a 320 pt phone: 166 pt wide) the full text was cut to "Leaves vie…" (iPhone 12, 2026-12-26): the
+            // short form ("84 s", "Re-centre") then.
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: Self.text(reading)).monospacedDigit().lineLimit(1).fixedSize()
+                Text(verbatim: Self.shortText(reading)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            }
         }
         .font(.caption.weight(.semibold))
         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -62,6 +64,16 @@ struct DriftArrowBadge: View {
             return String(localized: "Leaves view in \(m) min", comment: "Drift arrow: minutes until the subject leaves the view")
         case .recentre:
             return String(localized: "Left view? Re-centre", comment: "Drift arrow: the time to leave the view has run out; aim at the subject again")
+        }
+    }
+
+    /// The badge's short text, where the full one does not fit.
+    static func shortText(_ r: DriftArrowReading) -> String {
+        switch DriftArrow.label(leavesIn: r.leavesIn) {
+        case .seconds(let s): return String(localized: "\(s) s", comment: "A duration in seconds")
+        case .minutes(let m): return String(localized: "\(m) min", comment: "A duration in minutes")
+        case .recentre:
+            return String(localized: "Re-centre", comment: "Drift arrow, short: the time to leave the view has run out; aim at the subject again")
         }
     }
 
@@ -91,21 +103,28 @@ struct DriftArrowOverlay: View {
     let pictureRect: CGRect
     let containerSize: CGSize
     var bottomInset: CGFloat = 8
+    /// Extra lift while the loupe is on (DriftArrow.loupeLift), clear of its position box and the focus aid.
+    var lift: CGFloat = 0
     let phone: String
 
     var body: some View {
-        let bottom = min(pictureRect.maxY, containerSize.height - bottomInset)
+        let bottom = min(pictureRect.maxY, containerSize.height - bottomInset) - lift
         ZStack {
             if let reading, pictureRect.width > 0 {
+                // Measured as the badge itself (its capsule), before the frames that place it: through the width limit
+                // it was reported 304 pt wide, 8 % of a 320 pt photo (iPhone 12 run 2026-12-26).
                 DriftArrowBadge(reading: reading)
-                    .frame(maxWidth: max(0, pictureRect.width - 16))
                     .fixedSize(horizontal: false, vertical: true)
                     .photoOverlay("drift arrow", userOpened: true)
+                    .frame(maxWidth: max(0, pictureRect.width - 16))
                     .frame(width: pictureRect.width, height: max(0, bottom - pictureRect.minY - 8), alignment: .bottom)
                     .position(x: pictureRect.midX, y: pictureRect.minY + max(0, bottom - pictureRect.minY - 8) / 2)
             }
         }
-        .frame(width: containerSize.width, height: containerSize.height)
+        // Takes whatever room it is given and never asks for more: a fixed frame of the last measured size held the
+        // camera screen at the picture's old size when the More… card opened, and pushed the top bar and the card
+        // off a 320 x 693 pt screen (layout matrix, iPhone 12, 2026-12-26: IOS-CAM-TAB-SHOOT-MORE and -COLOUR-MORE).
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .onAppear { if let reading { Self.logShown(reading, phone: phone) } }
         .onChange(of: reading != nil) { _, shown in
@@ -115,7 +134,15 @@ struct DriftArrowOverlay: View {
         }
     }
 
+    /// No quoted text in the line: the log hides quoted text as ‹text N› (first Mac run 2026-12-26), so the badge's words
+    /// are described instead.
     private static func logShown(_ r: DriftArrowReading, phone: String) {
-        CaptureDiagnostics.mark("drift arrow on screen (\(phone)): heading \(r.degrees)° (\(DriftArrow.compass(r.degrees).rawValue)), “\(DriftArrowBadge.text(r))”")
+        let shows: String
+        switch DriftArrow.label(leavesIn: r.leavesIn) {
+        case .seconds(let s): shows = "leaves view in \(s) s"
+        case .minutes(let m): shows = "leaves view in \(m) min"
+        case .recentre: shows = "time run out: re-centre"
+        }
+        CaptureDiagnostics.mark("drift arrow on screen (\(phone)): heading \(r.degrees)° (\(DriftArrow.compass(r.degrees).rawValue)), \(shows)")
     }
 }

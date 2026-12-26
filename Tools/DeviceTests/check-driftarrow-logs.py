@@ -58,7 +58,7 @@ def main():
         notes.append("%d reading lines" % len(readings))
         on_screen = has(r"^drift arrow on screen \(camera phone\)")
         if a.phase == "fake":
-            ok = [e for e in on_screen if "heading 335°" in e and ("Leaves view in" in e or "Re-centre" in e)]
+            ok = [e for e in on_screen if "heading 335°" in e and ("leaves view in" in e or "re-centre" in e)]
             (notes if ok else problems).append("badge on screen: " + ok[0][:120] if ok else "no 'drift arrow on screen (camera phone): heading 335° …' line")
             overlay = has(r"^overlays on the photo \(camera phone\): .*drift arrow \d+% \(opened by the user\)")
             (notes if overlay else problems).append(

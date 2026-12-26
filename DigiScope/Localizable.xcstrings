@@ -14173,6 +14173,29 @@
         }
       }
     },
+    "Re-centre" : {
+      "comment" : "Drift arrow, short: the time to leave the view has run out; aim at the subject again",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vystřeďte"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neu zentrieren"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Centrar de novo"
+          }
+        }
+      }
+    },
     "Readability" : {
       "localizations" : {
         "cs" : {

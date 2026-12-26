@@ -13,6 +13,8 @@
 #              Then look at every picture: nothing cut off, nothing overlapping, no small scrolling boxes.
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote)
 # Created: 2026-12-26
+# Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker):
+#               the sample camera drifts (-diagFakeDrift), so the drift arrow is in the pictures
 HERE="${0:A:h}"
 APP="${1:?usage: run.sh <DigiScope.app> [out dir] [state …]}"
 OUT="${2:-/tmp/justscope-mac-remote-layout-$(date -u +%Y%m%d-%H%M%S)}"
@@ -25,7 +27,8 @@ PREFS="$HOME/Library/Containers/com.liborballaty.digiscope/Data/Library/Preferen
 PROC="${APP:A}/Contents/MacOS/DigiScope"
 [[ -f $PREFS ]] && plutil -convert xml1 -o "$OUT/prefs-found.plist" "$PREFS"
 HINTS="reviewSelect,reviewDetails,livePicture,lastPhoto,tab,slider,zoomOne,settings,quickPin,more"
-COMMON=(-diagCapture YES -diagLinkService digiscope-t -holdHintsShown.v1 "$HINTS")
+# -diagFakeDrift: the sample camera reports a steady drift, so the drift arrow's badge is in every picture with a camera.
+COMMON=(-diagCapture YES -diagLinkService digiscope-t -holdHintsShown.v1 "$HINTS" -diagFakeDrift 18,-9)
 typeset -A STATE
 STATE=(
   start    "-diagMacMode ask"

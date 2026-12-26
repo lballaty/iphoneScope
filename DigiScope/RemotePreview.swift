@@ -111,7 +111,8 @@ struct RemotePreview: View {
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
-                                  bottomInset: bottomInset, phone: "remote")
+                                  bottomInset: bottomInset,
+                                  lift: loupeArea != nil ? DriftArrow.loupeLift(mapWidth: Self.miniMapWidth) : 0, phone: "remote")
                 if let loupeArea {
                     LoupeTouchSurface(
                         onDrag: { delta in

@@ -189,6 +189,12 @@ enum DriftArrow {
         return max(secondsShownBelow / 60, Int((t / 60).rounded())) * 60
     }
 
+    /// How far the badge moves up while the loupe is on (points), clear of the loupe's position box (`mapWidth` wide,
+    /// 4:3, with its "Loupe 4×" label: about 30 pt over and above the box) at the bottom left and the focus aid badge at
+    /// the bottom right (its top about 72 pt above the photo's bottom). On the iPhone 12 the badge sat over the box and its
+    /// label (layout matrix screenshot IOS-CAM-STATE-LOUPE, 2026-12-26).
+    static func loupeLift(mapWidth: Double) -> Double { max(mapWidth * 4 / 3 + 30, 72) }
+
     static func label(leavesIn: Int) -> Label {
         if leavesIn <= 0 { return .recentre }
         if leavesIn < secondsShownBelow { return .seconds(leavesIn) }

@@ -532,7 +532,9 @@ struct CameraScreen: View {
                 // never magnified by the loupe.
                 DriftArrowOverlay(reading: driftArrow && !camera.screenDark ? camera.driftArrow : nil,
                                   pictureRect: LoupeView.pictureRect(in: previewSize), containerSize: previewSize,
-                                  bottomInset: fullScreen ? 96 : 8, phone: "camera phone")
+                                  bottomInset: fullScreen ? 96 : 8,
+                                  lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
+                                  phone: "camera phone")
                 // Status row over the photo only in full screen (no room elsewhere): small, top left,
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {

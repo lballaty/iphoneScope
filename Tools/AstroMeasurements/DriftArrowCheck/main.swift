@@ -317,6 +317,12 @@ check("log: hidden again says why", l4?.contains("direction not steady (turned 1
 let l5 = arrowLog.line(.shown(DriftArrowReading(degrees: 0, leavesIn: 0), speed: 40, fromCentre: 37.8, elapsed: 45), now: 15)
 check("log: run-out says re-centre", l5?.contains("re-centre") == true, l5 ?? "nil")
 
+// MARK: Place with the loupe on
+
+check("loupe lift on a phone (36 pt box, 48 pt high): 78 pt, above the box and its label", DriftArrow.loupeLift(mapWidth: 36) == 78)
+check("loupe lift on an iPad or Mac (56 pt box): 104.7 pt", abs(DriftArrow.loupeLift(mapWidth: 56) - 104.67) < 0.01)
+check("loupe lift never under 72 pt (the focus aid badge's top)", DriftArrow.loupeLift(mapWidth: 10) == 72)
+
 // MARK: Fake drift and the wire
 
 check("fake drift \"12,-5\"", DriftArrow.fakeReading("12,-5").map { $0.x == 12 && $0.y == -5 && $0.seconds == PictureDrift.window } == true)
