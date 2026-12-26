@@ -28,6 +28,7 @@
 
     <string-array name="release_0_4_0">
         <item>Mounting mode (lock button beside the shutter): while you put the phone on the scope the shutter is off, the zoom is 1× and the focus is at infinity, and touches do nothing. Hold Done to finish; your zoom, focus and exposure come back. The computer page can turn it on and off too. Shoot → More… → Side buttons take a photo can be switched off for a clamp that presses them.</item>
+        <item>Review: swipe left or right on a photo for the next or previous one; the photo follows your finger, the same as on the iPhone.</item>
     </string-array>
 
     <string-array name="release_0_3_0">
