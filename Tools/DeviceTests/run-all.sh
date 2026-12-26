@@ -278,8 +278,8 @@ newr=$(comm -13 <(sort "$OUT/crashes-remote-before.txt") <(sort "$OUT/crashes-re
 if [[ $newc -eq 0 && $newr -eq 0 ]]; then result crash-reports PASS "none new$( (( expc > 0 )) && echo " (besides the crash-log test's deliberate one)")"; else result crash-reports FAIL "$newc new on the camera phone, $newr on the remote"; fi
 
 if [[ -n $HANDBACK_APP && -d $HANDBACK_APP ]]; then
-  install_app "$C" "$HANDBACK_APP" camera
-  [[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$HANDBACK_APP" remote
+  install_app "$C" "$HANDBACK_APP" camera closed
+  [[ $CAMERA_ONLY == 1 ]] || install_app "$R" "$HANDBACK_APP" remote closed
   say "handed back with $HANDBACK_APP on both"
 fi
 

@@ -99,6 +99,10 @@ rem() {
 install_app() {
   say "install $(basename "$(dirname "$(dirname "$2")")") on $3"
   xcrun devicectl device install app --device "$1" "$2" >/dev/null 2>&1 || { say "STOP: install on $3 failed"; exit 2; }
+  # A 4th argument "closed" (the final hand-back) leaves the app installed but not running: an app left open as camera or
+  # remote joined other benches' runs on 2026-12-26 (the iPad Air held the iPhone 12 another bench needed). Installing
+  # replaces the running copy, so nothing is left open.
+  if [[ ${4:-} == closed ]]; then say "$3: left closed after the hand-back"; return 0; fi
   if [[ $3 == camera ]]; then launch "$1" camera -isRemoteMode NO; else launch "$1" remote -isRemoteMode YES; fi
 }
 
