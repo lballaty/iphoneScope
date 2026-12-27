@@ -161,6 +161,8 @@ for t in ${=ONLY}; do
     linkstop) zsh "$HERE/linkstop.sh" || result linkstop FAIL "check exited before completion ($?)" ;;
     reviewselect) zsh "$HERE/reviewselect.sh" || result reviewselect FAIL "check exited before completion ($?)" ;;
     holdsthemes) zsh "$HERE/holds-themes.sh" || result holds-themes FAIL "check exited before completion ($?)" ;;
+    # Role switch both ways and "When justScope starts" (camera phone, iPhone only; build 10 2026-12-27).
+    rolestartup) zsh "$HERE/rolestartup.sh" || result rolestartup FAIL "check exited before completion ($?)" ;;
     *) say "unknown part '$t' (regression settings controls focushelper loupe peaking shutter overlays morecard screens afhang assistant connector lucky dark nightsetups longstack trails driftarrow mounting layoutmatrix crashlog linkstop reviewselect holdsthemes transfer link linknw linkdecoy linknwdecoy script:<path> ui)" ;;
   esac
   # No part may leave the camera phone in mounting mode (lib.sh; build 10 regression 2026-12-26): FAIL naming the part,
