@@ -67,6 +67,7 @@ MENU_ROW_PAGE = {
     "menu-power-saver": "menu-screen-power",
     "menu-power-auto": "menu-screen-power",
     "menu-drift": "menu-screen-power",
+    "menu-tips": "menu-screen-power",
     "menu-bright": "menu-screen-power",
     "menu-about": "menu-about-diagnostics",
     "menu-manual": "menu-about-diagnostics",
@@ -2264,7 +2265,7 @@ def menu_groups_checks(d):
     pages = [  # (opener taps after ⋯, page logName, rows expected on it, screenshot)
         ([], "main", ["menu-grid", "menu-warnings", "menu-night", "menu-appearance", "menu-screen-power", "menu-names",
                       "menu-language", "menu-about-diagnostics"], "90-menu"),
-        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-bright"],
+        (["menu-screen-power"], "screen_power", ["menu-back", "menu-screen-off", "menu-power-saver", "menu-power-auto", "menu-drift", "menu-tips", "menu-bright"],
          "91-menu-screen-power"),
         (["menu-screen-power", "menu-power-auto"], "power_auto",
          ["menu-back"] + [f"power-auto-{p}" for p in (0, 10, 15, 20, 25, 30, 40, 50)], "92-menu-power-auto"),

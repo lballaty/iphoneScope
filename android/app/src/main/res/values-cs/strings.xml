@@ -360,4 +360,12 @@
         <item quantity="many">Uloženo %1$d fotky z doby před stiskem</item>
         <item quantity="other">Uloženo %1$d fotek z doby před stiskem</item>
     </plurals>
+    <!-- Tipy „!“ na obraze (plán E16, TipBadge.kt). -->
+    <string name="tips">Tipy</string>
+    <string name="tip_badge">Rada</string>
+    <string name="tip_ok">OK</string>
+    <string name="tip_dont_show">Tento tip už neukazovat</string>
+    <string name="tip_shake">Obraz se třese. Použijte časovač Klid, který počká, až se uklidní, nebo foťte z ovladače, ať se telefonu nedotýkáte.</string>
+    <string name="tip_highlights">Část obrazu je úplně bílá a nebude mít žádnou kresbu. Zapněte Upozornění na expozici, ať vidíte kde, a na kartě Expozice obraz trochu ztmavte.</string>
+    <string name="tip_dark">Je tma, takže jedna fotka bude zrnitá. Zkuste Skládání: spojí několik fotek do jedné čistší.</string>
 </resources>

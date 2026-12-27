@@ -314,6 +314,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
     val s = ui.settings
     var menu by remember { mutableStateOf(false) }
     val driftOn by c.driftArrowOn.collectAsStateWithLifecycle()
+    val tipsOn by c.tipsOn.collectAsStateWithLifecycle()
     // The page the ⋯ menu shows (MenuGroups.kt): the first page, Screen and power, About and diagnostics, or a choice
     // list; each opens in place of the one before so no page runs below the fold at 320 dp.
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
@@ -408,6 +409,10 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         // The drift arrow on the picture (where the subject drifts, and when it leaves the view).
                         tag == "menu-drift" -> MenuToggle(stringResource(R.string.drift_arrow), driftOn, tag) {
                             pick { c.setDriftArrow(!driftOn, "menu") }
+                        }
+                        // The "!" tips on the picture (TipBadge.kt, plan E16).
+                        tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
+                            pick { c.setTips(!tipsOn, "menu") }
                         }
                         tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
@@ -751,6 +756,15 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             val driftLift = (if (s.loupe) DriftArrow.loupeLift(54.0).toFloat() else 8f) + (if (ui.repeatStatus != null) 28f else 0f)
             DriftArrowBadge(if (driftOn && !ui.scopeFocusOn) ui.driftArrow else null, short = pictureWidthDp < DRIFT_SHORT_BELOW_DP,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = driftLift.dp))
+            // The "!" tips (TipBadge.kt, plan E16): top right of the photo.
+            val tipsEnabled by c.tipsOn.collectAsStateWithLifecycle()
+            val tipsOff by c.tipsOff.collectAsStateWithLifecycle()
+            val tipInputs = TipInputs(singleMode = s.shootMode == ShootMode.SINGLE, videoMode = s.shootMode == ShootMode.VIDEO,
+                mounting = ui.mounting, busy = ui.capturing || ui.repeatStatus != null || ui.recordingSince != null || ui.astroRunning,
+                autoExposure = s.exposureMode != ExposureMode.MANUAL, iso = ui.readout.iso ?: 100,
+                meanBrightness = ui.frameStats?.let { Tips.meanBrightness(it.histogram) },
+                clippedFraction = ui.frameStats?.blownFraction?.toDouble(), shaking = ui.shake == Shake.SHAKING)
+            TipBadge(tipInputs, tipsEnabled, tipsOff, onTurnOff = c::turnOffTip, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
             ui.countdown?.let {
                 Text("$it", color = th.text, fontSize = 96.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center).clickable { c.cancelTimer() }.testTag("countdown"))
