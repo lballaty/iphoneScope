@@ -9,6 +9,8 @@
 //              the fine-focus step the arrow keys send (the control panel's −/+ rule).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote)
 // Created: 2026-12-25
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): RemoteLayoutLog (a layout flip on a squeezed screen is an error)
 //
 
 import Foundation
@@ -155,6 +157,19 @@ enum MacRemoteKeys {
             if let other = seen[id] { out.append("\(id): \(other) and \(k.action)") } else { seen[id] = k.action }
         }
         return out
+    }
+}
+
+/// The remote's layout line (RemoteScreen): which layout, at what screen size. A flip on a squeezed screen (either side
+/// under `squeezed` points) is an error: build 10 regression (iPad Air upright, 2026-12-27), a keyboard squeezed the
+/// screen to 954x25 pt, the layout flipped to wide and back, and the rebuilt control panel lost its open More… card.
+enum RemoteLayoutLog {
+    static let squeezed = 200.0
+
+    static func flip(wide: Bool, width: Double, height: Double) -> (text: String, ok: Bool) {
+        let ok = width >= squeezed && height >= squeezed
+        let text = "remote layout: \(wide ? "wide (picture left, controls right)" : "upright (picture above controls)"), screen \(Int(width))x\(Int(height)) pt"
+        return ok ? (text, true) : (text + " – ERROR: chosen on a squeezed screen (a keyboard or a resize?); the control panel is rebuilt and loses an open More… card [REMOTE_LAYOUT_SQUEEZED]", false)
     }
 }
 

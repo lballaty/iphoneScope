@@ -37,6 +37,9 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): every sheet page-sized on the iPad (roomySheet), the Photos explanation too; the
 //               connected camera's label is remote.camera (the device tests check the bench's own camera)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): the keyboard no longer resizes the screen (it flipped the upright iPad to the
+//               wide layout and closed the More… card); a layout flip on a squeezed screen is logged as an error
 //
 
 import SwiftUI
@@ -129,10 +132,16 @@ struct RemoteScreen: View {
                 // Which layout is on screen, so a report about the iPad sideways or upright can be
                 // matched to it (and the loupe's picture size with it).
                 .onChange(of: wide, initial: true) { _, isWide in
-                    CaptureDiagnostics.mark("remote layout: \(isWide ? "wide (picture left, controls right)" : "upright (picture above controls)"), screen \(Int(geo.size.width))x\(Int(geo.size.height)) pt")
+                    let line = RemoteLayoutLog.flip(wide: isWide, width: geo.size.width, height: geo.size.height)
+                    CaptureDiagnostics.mark(line.text, level: line.ok ? .info : .error)
                 }
                 .onChange(of: geo.size, initial: true) { _, size in screenSize = size }
         }
+        // The keyboard never resizes this screen. Build 10 regression (iPad Air upright, 2026-12-27 00:21): a keyboard
+        // (the UI test strip's field) squeezed it to 954x25 pt, which is wider than tall, so the layout flipped to wide
+        // and back; the control panel was rebuilt, the More… card closed, and the Temperature slider in it was gone
+        // (UR26 "slider.Temp" not found). The screen itself has no text field; sheets have their own keyboard room.
+        .ignoresSafeArea(.keyboard)
     }
 
     @ViewBuilder

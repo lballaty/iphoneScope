@@ -7,6 +7,8 @@
 //              Run: zsh Tools/run-mac-checks.sh MacRemoteCheck (the repo root is found from this file's path).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote)
 // Created: 2026-12-25
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): the remote's layout line and that the keyboard does not resize RemoteScreen
 
 import Foundation
 
@@ -70,6 +72,16 @@ let down = FocusNudge.step(lens: 0, steps: -1)
 check(down.target == 0 && down.asked == 0, "← at the closest stays at 0")
 let top = FocusNudge.step(lens: 1, steps: 1)
 check(top.target == 255, "→ at infinity stays at 255")
+
+// The remote's layout must not follow the keyboard (build 10 regression, iPad Air upright 2026-12-27: a keyboard squeezed
+// the screen to 954x25 pt, the layout flipped to wide, the More… card closed and UR26 found no Temperature slider).
+let upright = RemoteLayoutLog.flip(wide: false, width: 954, height: 1348)
+let squeezed = RemoteLayoutLog.flip(wide: true, width: 954, height: 25)
+check(upright.ok && upright.text == "remote layout: upright (picture above controls), screen 954x1348 pt", "layout line on a full screen: \(upright.text)")
+check(!squeezed.ok && squeezed.text.contains("[REMOTE_LAYOUT_SQUEEZED]"), "layout flip on a squeezed screen is an error: \(squeezed.text)")
+let remoteScreen = (try? String(contentsOf: root.appendingPathComponent("DigiScope/RemoteScreen.swift"), encoding: .utf8)) ?? ""
+check(remoteScreen.contains(".ignoresSafeArea(.keyboard)"), "RemoteScreen: the keyboard does not resize the screen (.ignoresSafeArea(.keyboard))")
+check(remoteScreen.contains("RemoteLayoutLog.flip("), "RemoteScreen logs its layout through RemoteLayoutLog")
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
