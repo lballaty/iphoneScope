@@ -34,6 +34,16 @@ struct SessionLogRow: Equatable {
 }
 
 enum SessionLog {
+    // Export errors can contain private paths and provider messages. Only emit fixed outcomes and counts.
+    static func writeFailure(photoCount: Int) -> String {
+        "select: session log FAILED: \(photoCount) photo(s) [SESSION_LOG_NOT_WRITTEN]"
+    }
+
+    static func shareResult(fileCount: Int, completed: Bool, error: Error?) -> String {
+        if error != nil { return "share FAILED: \(fileCount) file(s) [SHARE_FAILED]" }
+        return "share \(fileCount) file(s): \(completed ? "done" : "cancelled")"
+    }
+
     /// The CSV header (English, as the column names other programs read).
     static let header = ["Time (UTC)", "File", "Session", "Framing", "Configuration", "Mode", "Marked",
                          "Latitude", "Longitude", "Elevation angle (deg)", "Bearing (deg)"]

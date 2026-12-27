@@ -496,7 +496,7 @@ struct ReviewRootView: View {
             sharing = true
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            ReviewLog.mark("select: session log FAILED: \(ReviewLog.describe(error)) [SESSION_LOG_NOT_WRITTEN]", level: .error)
+            ReviewLog.mark(SessionLog.writeFailure(photoCount: rows.count), level: .error)
             show(String(localized: "The session log couldn't be made.", comment: "Review: writing the session log files failed"))
         }
     }

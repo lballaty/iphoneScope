@@ -22,6 +22,13 @@ let b = SessionLogRow(date: t0, fileName: "justScope_a.heic", session: "Dawn", f
                       mode: "Burst", rejected: true)
 let c = SessionLogRow(date: nil, fileName: "no-date.jpg")
 
+let forced = NSError(domain: "sentinel-provider", code: 17,
+                     userInfo: [NSLocalizedDescriptionKey: "sentinel-private-name.csv"])
+check("share failure exposes only a count and fixed code",
+      SessionLog.shareResult(fileCount: 2, completed: false, error: forced) == "share FAILED: 2 file(s) [SHARE_FAILED]")
+check("write failure uses a fixed code", SessionLog.writeFailure(photoCount: 3) == "select: session log FAILED: 3 photo(s) [SESSION_LOG_NOT_WRITTEN]")
+check("share completion omits destination", SessionLog.shareResult(fileCount: 2, completed: true, error: nil) == "share 2 file(s): done")
+
 let csv = SessionLog.csv([a, c, b])
 let lines = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
 check("header first", lines.first == "Time (UTC),File,Session,Framing,Configuration,Mode,Marked,Latitude,Longitude,Elevation angle (deg),Bearing (deg)",

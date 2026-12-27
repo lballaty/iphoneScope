@@ -101,12 +101,9 @@ struct ReviewShareSheet: UIViewControllerRepresentable {
     let urls: [URL]
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
-        vc.completionWithItemsHandler = { activity, done, _, error in
-            if let error {
-                ReviewLog.mark("share FAILED: \(ReviewLog.describe(error))", level: .error)
-            } else {
-                ReviewLog.mark("share \(urls.count) file(s): \(done ? "done" : "cancelled")\(activity.map { " (\($0.rawValue))" } ?? "")")
-            }
+        vc.completionWithItemsHandler = { _, done, _, error in
+            ReviewLog.mark(SessionLog.shareResult(fileCount: urls.count, completed: done, error: error),
+                           level: error == nil ? nil : .error)
             // The temporary copies go once the sheet is done with them.
             if let dir = urls.first?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: dir) }
         }
