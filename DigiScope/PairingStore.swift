@@ -14,7 +14,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-17)
 // Created: 2026-12-18
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
-//               feat/pairing): -diagPairWithAny on by default in a test run
+//               feat/pairgroups): -diagPairGroup <token>, the test key per test run's group (PairGroup.swift)
 //
 
 import CryptoKit
@@ -43,11 +43,28 @@ enum PairingStore {
         guard CaptureDiagnostics.isEnabled else { return false }
         return UserDefaults.standard.object(forKey: "diagPairWithAny") == nil || UserDefaults.standard.bool(forKey: "diagPairWithAny")
     }
-    private static let anyTestKey = SymmetricKey(data: SHA256.hash(data: Data("justScope test pairing, test runs only".utf8)))
+    /// Test runs only (-diagPairGroup <token>, PairGroup.swift): the run's group, so two runs at once never connect
+    /// with each other's devices. nil: no group (today's behaviour).
+    /// The UI tests launch the app themselves, without the scripts' arguments: for them the scripts also copy the token
+    /// into Documents/Diagnostics/test-pair-group.txt (lib.sh install_app; an empty file at the hand-back). Read once.
+    static var testGroupToken: String? {
+        guard CaptureDiagnostics.isEnabled else { return nil }
+        if let token = UserDefaults.standard.string(forKey: "diagPairGroup"), !token.isEmpty { return token }
+        return groupTokenFile
+    }
+    private static let groupTokenFile: String? = {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let text = try? String(contentsOf: docs.appendingPathComponent("Diagnostics/test-pair-group.txt"), encoding: .utf8)
+        else { return nil }
+        let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return token.isEmpty ? nil : token
+    }()
+    /// The run's group tag (6 hex characters; the only form of the group that is logged or advertised).
+    static var testGroupTag: String? { testGroupToken.map(PairGroup.tag) }
 
     /// The kept key for a device, if paired.
     static func key(for id: String) -> SymmetricKey? {
-        if pairsWithAnyForTests { return anyTestKey }
+        if pairsWithAnyForTests { return PairGroup.testKey(token: testGroupToken) }
         return pairing(id).map { SymmetricKey(data: $0.key) }
     }
 
