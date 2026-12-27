@@ -53,6 +53,24 @@ class BatteryReviewFixesTest {
     }
 
     // ---- 3. Providers ----
+    /** Parity with the iPhone (feat/batterypackage f2d74b2): a fix the phone has not moved away from is kept, however old. */
+    @Test fun stationaryFixIsKeptWhileFilteredUpdatesRunWithoutAGap() {
+        val since = 1_000_000L
+        val fix = since + 5_000L
+        // Made after the movement-filtered updates were registered, accurate: kept even 30 min later.
+        assertTrue(LocationPlan.stationaryFixGood(fix, since, 12.0))
+        assertFalse(LocationPlan.shotFixGood(30 * 60_000L, 12.0))   // the 60 s rule alone would have dropped it
+        // Updates not running (stopped, or another mode): never stationary.
+        assertFalse(LocationPlan.stationaryFixGood(fix, null, 12.0))
+        // A last-known fix from before the registration (beyond the 1 s slack) never qualifies.
+        assertFalse(LocationPlan.stationaryFixGood(since - 2_000L, since, 12.0))
+        assertTrue(LocationPlan.stationaryFixGood(since - 500L, since, 12.0))
+        // Too coarse for a photo, or no accuracy: not kept.
+        assertFalse(LocationPlan.stationaryFixGood(fix, since, 80.0))
+        assertFalse(LocationPlan.stationaryFixGood(fix, since, null))
+        assertFalse(LocationPlan.stationaryFixGood(fix, since, -1.0))
+    }
+
     @Test fun whenIMoveUsesNetworkOnlyWithoutFusedLocation() {
         assertEquals(listOf("network"), LocationPlan.continuousProviders(LocationMode.WHEN_MOVING, fused = false))
         assertEquals(listOf("fused"), LocationPlan.continuousProviders(LocationMode.WHEN_MOVING, fused = true))

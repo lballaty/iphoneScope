@@ -90,6 +90,17 @@ object LocationPlan {
         ageMs != null && ageMs in -60_000L..SHOT_FIX_MAX_AGE_MS &&
             accuracyM != null && accuracyM >= 0 && accuracyM <= SHOT_FIX_MAX_ACCURACY_M
 
+    /**
+     * "When I move" also keeps a fix the phone has not moved away from (parity with the iPhone, feat/batterypackage
+     * f2d74b2 LocationPlan.stationaryFixGood). The fix was made while the 30 m movement-filtered updates were registered
+     * without a gap ([trackingSinceMs], set when they were registered, cleared when they stop), so no newer update
+     * means the phone moved less than the filter, and it is accurate enough. However old, it is not dropped at the
+     * shutter. A last-known fix from before the registration never qualifies.
+     */
+    fun stationaryFixGood(fixTimeMs: Long, trackingSinceMs: Long?, accuracyM: Double?): Boolean =
+        trackingSinceMs != null && fixTimeMs >= trackingSinceMs - 1_000L &&
+            accuracyM != null && accuracyM >= 0 && accuracyM <= SHOT_FIX_MAX_ACCURACY_M
+
     /** A fix made at [fixTimeMs] that arrived after a press at [pressMs] may replace the photo's position. */
     fun lateFixForShot(pressMs: Long, fixTimeMs: Long, accuracyM: Double?): Boolean =
         fixTimeMs >= pressMs - SHOT_FIX_MAX_AGE_MS && fixTimeMs <= pressMs + SHOT_WAIT_MS &&
