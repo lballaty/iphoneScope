@@ -67,7 +67,7 @@ CHECKS=(
   "Themes/ThemesCheck|$D/Themes.swift|"
   "Themes/FixedColourCheck||$D"
   "EyepieceRing/EyepieceRingCheck|$D/EyepieceRing.swift|"
-  "LiveAnalysis/LiveLumaCheck|$D/LiveLuma.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/SceneMotionDetector.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift|"
+  "LiveAnalysis/LiveLumaCheck|$D/LiveLuma.swift $D/EyepieceRing.swift $D/ExposureAnalysis.swift $D/SceneMotionDetector.swift $D/FocusMeter.swift $D/LuckyImaging.swift $D/PhotoStacker.swift $D/FrameAlignment.swift|"
   "WhiteBalance/WhiteBalanceGainCheck|$D/WhiteBalanceGainLimits.swift|"
   "MoreCard/MoreCardSizingCheck|$D/MoreCardSizing.swift|"
   "ScopeAim/ScopeAimCheck|$D/CaptureGeo.swift $D/SetupRecord.swift $D/PhotoNamePattern.swift $D/ImageMotionMeter.swift $D/PhotoTools.swift $D/PictureFilter.swift $D/HazeFilter.swift $D/EdgeProtection.swift $D/DiagnosticsText.swift|"
