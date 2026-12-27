@@ -35,7 +35,9 @@
 #              row on screen, menu.page_fits PASS, back row, menu.submenu / menu.closed logs; screenshots 90-93); alone
 #              with --only menu-groups. tap() reaches a row on a ⋯ menu page through that page (MENU_ROW_PAGE).
 #              Usage: emulator_ui_test.py [--serial emulator-5554] [--out /tmp/justscope-ui-test]
-#                                         [--only more-card|themes|clicker|panel|menu-groups]
+#                                         [--only more-card|themes|clicker|panel|menu-groups|trigger]
+#              Also (motiondrift) trigger_checks: no false fire on the drifting still scene, trigger.check logged with
+#              the shift, score, threshold and decision; alone with --only trigger (30 s watch).
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
 # Created: 2026-12-24
 # Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, morecard): More…
@@ -46,6 +48,8 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               android-menu-groups): rows on the ⋯ menu's pages are reached through them (MENU_ROW_PAGE,
 #               open_menu_pages); menu_groups_checks
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               motiondrift): trigger_checks (drift does not fire Armed; trigger.check values), --only trigger
 
 import argparse
 import json
@@ -370,20 +374,7 @@ def run(d):
             str(x.get("ImageDescription")))
     d.tap("repeat"); time.sleep(0.4); d.tap("trails"); d.tap("repeat-on"); d.tap("repeat-done")
 
-    # Motion trigger: armed shows, no false fire on a still scene, pauses while the phone turns.
-    # The trigger is Off by default (iPhone): Armed appears once a sensitivity is chosen (Off → Low → Med).
-    d.check("trigger Off by default, no Armed switch", not d.find("armed"))
-    d.tap("trigger"); d.tap("trigger")
-    s = d.last_seq(); d.tap("armed"); time.sleep(2)
-    d.check("trigger armed shows ARMED", d.has_text("ARMED"))
-    time.sleep(6)
-    d.check("no false fire on a still scene", not [e for e in d.events() if e.get("event") == "trigger.fire" and e["seq"] > s])
-    subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0.6:0:0"], capture_output=True); time.sleep(1.0)
-    d.check("trigger pauses while the phone turns", d.has_text("PAUSED"))
-    subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0:0:0"], capture_output=True); time.sleep(2.5)
-    d.check("trigger re-arms when still", d.has_text("ARMED"))
-    d.tap("armed")
-    d.tap("trigger"); d.tap("trigger")   # Med → High → Off, as found
+    trigger_checks(d)
     d.tap(STEADY)
 
     # Night mode and screen off.
@@ -925,6 +916,49 @@ def review_select_filter_checks(d):
     d.check("message says moved to the trash", msg and "trash" in msg["text"], msg["text"] if msg else "")
     d.check("select mode ended after the delete", not d.find("review-select-bar"))
     d.tap("review-close"); time.sleep(0.6)
+
+
+def trigger_checks(d, watch_s=6):
+    """Motion trigger: armed shows, no false fire from the drifting room, pauses while the phone turns. The emulator's
+    scene drifts about 12.5 px/s at 3x (photo pixels); trigger.check logs the shift it takes out, the score left, the
+    threshold, the decision and where the change is (2026-12-27, Design/Motion-Trigger.md). The room also holds a TV
+    whose block jumps every second: fires located on it are correct, any other fire fails.
+    The trigger is Off by default (iPhone): Armed appears once a sensitivity is chosen (Off → Low → Med). Alone with
+    --only trigger (30 s watch, from a cleared app on the Shoot tab)."""
+    d.check("trigger Off by default, no Armed switch", not d.find("armed"))
+    d.tap("trigger"); d.tap("trigger")
+    s = d.last_seq(); d.tap("armed"); time.sleep(2)
+    d.check("trigger armed shows ARMED", d.has_text("ARMED"))
+    time.sleep(watch_s)
+    checks = [e["details"] for e in d.events() if e.get("event") == "trigger.check" and e["seq"] > s]
+    # The emulator's virtual room is not still: the TV on the right shows a checkerboard with a coloured block that
+    # jumps every second (screenshots 2026-12-27), a real moving object the trigger is right to fire on. Its picture
+    # sits at about x 0.55-0.92, y 0.25-0.55 of the upright frame (the analysis frame is never zoomed in the app).
+    # A false fire from the room drifting would show a change elsewhere (edges spread over the picture).
+    def on_tv(c):
+        return c.get("changeX") is not None and 0.5 <= c["changeX"] <= 0.95 and 0.2 <= c["changeY"] <= 0.6
+    fired = [c for c in checks if c.get("fired")]
+    away = [c for c in fired if not on_tv(c)]
+    d.check(f"no false fire from the drifting room ({watch_s} s; fires on the TV's moving block: {len(fired) - len(away)})",
+            not away, json.dumps(away[:2]))
+    d.check("trigger.check logs shift, score, threshold and decision",
+            checks and all(k in checks[-1] for k in ("shiftX", "shiftY", "score", "threshold", "fired")), json.dumps(checks[-1:]))
+    if checks:
+        print("  trigger.check last: " + json.dumps(checks[-1]) + f"; max score {max(c.get('score', 0) for c in checks)}")
+    subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0.6:0:0"], capture_output=True); time.sleep(1.0)
+    d.check("trigger pauses while the phone turns", d.has_text("PAUSED"))
+    subprocess.run([ADB, "emu", "sensor", "set", "gyroscope", "0:0:0"], capture_output=True); time.sleep(2.5)
+    d.check("trigger re-arms when still", d.has_text("ARMED"))
+    d.tap("armed")
+    d.tap("trigger"); d.tap("trigger")   # Med → High → Off, as found
+
+
+def trigger_only_checks(d):
+    """--only trigger: a cleared app (trigger Off by default), the Shoot tab, then trigger_checks with a 30 s watch."""
+    d.check("camera starts from a cleared app", d.launch(clear=True))
+    time.sleep(1.5)
+    d.tap("tab-Shoot")
+    trigger_checks(d, watch_s=30)
 
 
 def panel_fit_checks(d):
@@ -2320,7 +2354,7 @@ def main():
     p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     p.add_argument("--out", default="/tmp/justscope-ui-test")
     only = {"more-card": more_card_size_checks, "themes": theme_checks, "clicker": clicker_and_back_checks,
-            "panel": panel_fit_checks, "menu-groups": menu_groups_checks}
+            "panel": panel_fit_checks, "menu-groups": menu_groups_checks, "trigger": trigger_only_checks}
     p.add_argument("--only", choices=list(only), help="run only these checks (on the app as installed)")
     a = p.parse_args()
     d = Device(a.serial, a.out)

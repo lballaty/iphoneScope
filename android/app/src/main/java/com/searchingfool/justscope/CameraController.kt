@@ -3299,6 +3299,7 @@ class CameraController(private val context: Context) {
 
     private val triggerGate = TriggerGate()
     private var lastTriggerMs = 0L
+    private var lastTriggerLogMs = 0L
 
     /** Runs on the analysis thread. */
     private fun checkTrigger(frame: LumaFrame, caps: CameraCaps, now: Long) {
@@ -3310,7 +3311,22 @@ class CameraController(private val context: Context) {
         }
         val busy = !ui.ready || ui.capturing || ui.progress != null || ui.countdown != null || ui.waitingSteady || recording
         if (busy) return
-        val st = triggerGate.update(SceneMotionDetector.grid(frame, caps.sensorOrientation), s.trigger, motion.rotationSpeed, now)
+        // Only inside the eyepiece circle when there is one (its edge stays put while the scene drifts).
+        val circle = SceneMotionDetector.circle(frameRing, frame.w, frame.h, caps.sensorOrientation)
+        val st = triggerGate.update(SceneMotionDetector.grid(frame, caps.sensorOrientation), s.trigger, motion.rotationSpeed, now, circle)
+        // Always-on: the measured whole-picture shift, what is left after it is taken out, and the decision, once a second
+        // and on every fire (a drifting scene firing Armed was found this way, 0.4.0 emulator test 2026-12-27).
+        val r = triggerGate.last
+        if (r != null && (r.fire || now - lastTriggerLogMs >= 1000)) {
+            lastTriggerLogMs = now
+            val cellPx = SceneMotionDetector.CENTRE * DriftMeasure.uprightSize(frame.w, frame.h, caps.sensorOrientation).first / SceneMotionDetector.W
+            fun round(v: Float, places: Int): Double { val k = Math.pow(10.0, places.toDouble()); return Math.round(v * k) / k }
+            DiagnosticsLog.info("trigger.check", mapOf(
+                "shiftX" to round(r.shiftX, 2), "shiftY" to round(r.shiftY, 2), "cellPx" to round(cellPx, 1),
+                "score" to round(r.score, 4), "threshold" to s.trigger.threshold?.let { round(it, 4) },
+                "fired" to r.fire, "state" to st.name, "pictureMoved" to r.pictureMoved, "circleCells" to if (circle != null) r.insideCells else null,
+                "changeX" to r.changeX?.let { round(it, 2) }, "changeY" to r.changeY?.let { round(it, 2) }))
+        }
         val shown = if (st == TriggerState.PAUSED) TriggerState.PAUSED else TriggerState.ARMED
         if (shown != ui.triggerState) _state.update { it.copy(triggerState = shown) }
         // Mounting: the trigger stays armed and takes nothing.
