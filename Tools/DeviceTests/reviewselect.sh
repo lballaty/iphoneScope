@@ -9,6 +9,8 @@
 #              Usage: run-all.sh part "reviewselect", or alone: Tools/DeviceTests/reviewselect.sh
 # Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 9)
 # Created: 2026-12-25
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 10 regression fixes): the expected number of passes is counted from the test class, not fixed at 2
 
 source "${0:A:h}/lib.sh"
 PROJECT="$HERE/../../DigiScope.xcodeproj"
@@ -43,10 +45,15 @@ passed=$(grep -c "Test Case .*ReviewSelectDeviceTests.* passed" "$OUT/ui-reviews
 failed=$(grep -c "Test Case .*ReviewSelectDeviceTests.* failed" "$OUT/ui-reviewselect.txt")
 skipped=$(grep -c "Test Case .*ReviewSelectDeviceTests.* skipped" "$OUT/ui-reviewselect.txt")
 logs=$(tail -1 "$OUT/reviewselect-logs.txt")
-if [[ $rc -eq 0 && $failed -eq 0 && $skipped -eq 0 && $passed -eq 2 && $logs == PASS* ]]; then
-  result reviewselect PASS "2 UI tests passed (select, filter, delete two); log: ${logs#PASS }"
+# The class's test count, read from its source (build 10 added testSwipeBetweenPhotos; a fixed "2" turned 3 passes
+# into a FAIL, regression 2026-12-26 23:03). Zero found is a FAIL of its own (the class moved or was renamed).
+want=$(grep -cE '^[[:space:]]*func test[A-Za-z0-9_]*\(' "$HERE/../../DigiScopeUITests/ReviewSelectDeviceTests.swift" 2>/dev/null)
+if [[ ${want:-0} -eq 0 ]]; then
+  result reviewselect FAIL "no test functions found in DigiScopeUITests/ReviewSelectDeviceTests.swift"
+elif [[ $rc -eq 0 && $failed -eq 0 && $skipped -eq 0 && $passed -eq $want && $logs == PASS* ]]; then
+  result reviewselect PASS "$passed of $want UI tests passed (select, filter, swipe, delete two); log: ${logs#PASS }"
 else
   why=$(grep -m2 -o "error: .*" "$OUT/ui-reviewselect.txt" | cut -c1-200 | tr '\n' ' ')
-  result reviewselect FAIL "exit $rc, $passed passed, $failed failed, $skipped skipped; log: $logs; $why ($OUT/ui-reviewselect.txt)"
+  result reviewselect FAIL "exit $rc, $passed of $want passed, $failed failed, $skipped skipped; log: $logs; $why ($OUT/ui-reviewselect.txt)"
 fi
 launch "$C" camera -isRemoteMode NO

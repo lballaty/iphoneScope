@@ -38,6 +38,8 @@
 //               Send feedback screen's Cancel tapped with the test strip moved away (the strip took the tap, every later entry SKIP)
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 //               STATE-MOUNTING: the camera phone's mounting screen (left by holding Done), the remote's banner row (its Done)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): STATE-MOUNTING prints the banner's delay and turns a late banner off again
 //
 import XCTest
 
@@ -295,8 +297,15 @@ final class LayoutMatrixUITests: XCTestCase {
         let mount = app.buttons["mounting.on"].firstMatch
         let banner = app.descendants(matching: .any)["mounting.banner"].firstMatch
         if mount.exists && mount.isHittable {
+            let tapped = Date()
             mount.tap()
-            if banner.waitForExistence(timeout: 6) {
+            // 6 s on both (the remote's banner comes with the camera phone's next state, normally well under 1 s). Build
+            // 10 regression (iPad Air, 2026-12-26 22:53): the camera phone froze 9.1 s on its screen switch, so the banner
+            // came after the wait, and the FAIL path left the camera phone in mounting mode for the next tests.
+            let shown = banner.waitForExistence(timeout: 6)
+            print(String(format: "LAYOUTMATRIX mounting banner %@ %.1f s after the Mounting button (%@)",
+                         shown ? "shown" : "NOT shown", Date().timeIntervalSince(tapped), role))
+            if shown {
                 pause(2.5)
                 if role == "camera" {
                     inspect("\(p)-STATE-MOUNTING", "mounting mode (picture, banner, Done hold)", anchor: { $0.id == "mounting.done" })
@@ -306,7 +315,17 @@ final class LayoutMatrixUITests: XCTestCase {
                     app.buttons["mounting.remoteDone"].firstMatch.tap(); pause(2.5)
                 }
                 expectBack("\(p)-STATE-MOUNTING", gone: banner, "mounting mode")
-            } else { report("\(p)-STATE-MOUNTING", "open", "FAIL", "the Mounting button did not show the mounting banner") }
+            } else {
+                report("\(p)-STATE-MOUNTING", "open", "FAIL", "the Mounting button did not show the mounting banner within 6 s")
+                // Never leave it on: a late banner is still turned off (on the remote with its Done, on the camera phone
+                // by holding Done), so the next tests start on the camera screen.
+                if banner.waitForExistence(timeout: 15) {
+                    if role == "camera" { app.buttons["mounting.done"].firstMatch.press(forDuration: 2.2) }
+                    else { app.buttons["mounting.remoteDone"].firstMatch.tap() }
+                    pause(2.5)
+                    print("LAYOUTMATRIX mounting banner came late; mounting mode turned off again (\(banner.exists ? "STILL ON" : "off"))")
+                }
+            }
         } else { skip("\(p)-STATE-MOUNTING", "Mounting button not on screen (a camera phone without mounting mode?)") }
 
         // Review module from the last-photo thumbnail (only after a photo was taken).

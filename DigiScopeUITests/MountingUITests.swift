@@ -11,6 +11,9 @@
 //              Prints "UISIM Mounting <step> PASS|FAIL – <detail>". Camera phone only (an iPad is a remote).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): random touches kept clear of iOS's edge gestures (a top-edge swipe pulled the
+//               Notification Centre over the app); "app still in front" step; tearDown leaves mounting mode if still on
 //
 import XCTest
 
@@ -43,10 +46,15 @@ final class MountingUITests: XCTestCase {
         let strip = ["diag.mark", "diag.check", "diag.set"].map { app.descendants(matching: .any)[$0].firstMatch }
             .filter { $0.exists }.reduce(CGRect.null) { $0.union($1.frame.insetBy(dx: -10, dy: -10)) }
         var rng = SystemRandomNumberGenerator()
+        // Clear of iOS's own edge gestures: a swipe starting at the top edge pulls down the Notification Centre or
+        // Control Centre, one at the bottom goes home. Build 10 regression (iPhone 12, 2026-12-26 22:05): a swipe from
+        // y 5.5 pt pulled the Notification Centre over the app ("app inactive"), every later touch and the Done hold
+        // landed on it, and the phone was left in mounting mode, blocking every later camera test.
+        let edge = UIEdgeInsets(top: 60, left: 20, bottom: 50, right: 20)
         func randomPoint() -> CGPoint {
             for _ in 0..<50 {
-                let p = CGPoint(x: .random(in: window.minX + 4...window.maxX - 4, using: &rng),
-                                y: .random(in: window.minY + 4...window.maxY - 4, using: &rng))
+                let p = CGPoint(x: .random(in: window.minX + edge.left...window.maxX - edge.right, using: &rng),
+                                y: .random(in: window.minY + edge.top...window.maxY - edge.bottom, using: &rng))
                 if !doneFrame.contains(p) && !strip.contains(p) { return p }
             }
             return CGPoint(x: window.midX, y: window.minY + window.height * 0.4)
@@ -60,6 +68,9 @@ final class MountingUITests: XCTestCase {
         app.pinch(withScale: 2.0, velocity: 1.5)
         app.pinch(withScale: 0.5, velocity: -1.5)
         pause(1)
+        // The touches must have reached the app, not something iOS put over it: Done still hittable.
+        report("app still in front", done.isHittable, done.isHittable ? "Done hittable after the touches"
+               : "Done not hittable: something covers the app (Notification Centre, Control Centre, a dialog); the touches did not reach it")
         report("touches ignored", banner.exists && done.exists, "after 40 taps, 12 swipes, 2 holds, 2 pinches: mounting \(banner.exists ? "still on" : "LEFT")")
 
         done.tap()
@@ -72,5 +83,21 @@ final class MountingUITests: XCTestCase {
         report("hold Done", left && app.buttons["mounting.on"].waitForExistence(timeout: 4),
                left ? "left mounting mode; the camera screen is back" : "still mounting after holding Done 2 s")
         pause(5)  // the restore self-check is logged 3 s after off
+    }
+
+    /// Never leaves the phone in mounting mode (it is saved and survives launches): if the test ended with it on, the app
+    /// is brought to the front and Done held, and the result printed ("UISIM Mounting cleanup …"). run-all.sh's
+    /// mounting_left_on still FAILs the part if it stayed on.
+    override func tearDown() {
+        let banner = app.descendants(matching: .any)["mounting.banner"].firstMatch
+        if app.state == .runningForeground || app.state == .runningBackground, banner.exists {
+            app.activate()
+            let done = app.buttons["mounting.done"].firstMatch
+            if done.waitForExistence(timeout: 5) { done.press(forDuration: 2.0) }
+            let left = !banner.waitForExistence(timeout: 0.1) || XCTWaiter.wait(
+                for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: banner)], timeout: 4) == .completed
+            print("UISIM Mounting cleanup \(left ? "PASS – left mounting mode at the end" : "FAIL – still in mounting mode at the end")")
+        }
+        super.tearDown()
     }
 }

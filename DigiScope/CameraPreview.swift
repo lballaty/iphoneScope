@@ -7,6 +7,9 @@
 // Last Updated: 2026-12-11 by Claude Opus 5.5 (iphonescope worker-loupe): preview taps logged with position
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               iphone-holds-themes): press and hold (0.5 s, one finger) for AE/AF lock; the tap waits for the hold to fail
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb
+//               worker, build 10 regression fixes): one preview layer per session for the app's life (SharedPreview),
+//               moved between screens instead of a new layer each time; connecting a layer is timed and logged
 //
 
 import AVFoundation
@@ -20,12 +23,8 @@ struct CameraPreview: UIViewRepresentable {
     /// Press and hold (Design/Press-And-Hold.md): AE/AF lock there. Same points as onTap.
     var onHold: ((CGPoint, CGPoint, CGPoint?) -> Void)? = nil
 
-    func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.previewLayer.session = session
-        // Show the whole frame, so what you see is what you shoot.
-        view.previewLayer.videoGravity = .resizeAspect
-        view.backgroundColor = .black
+    func makeUIView(context: Context) -> PreviewHost {
+        let view = PreviewHost(preview: SharedPreview.view(for: session))
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         // Hold: one finger, 0.5 s, moving at most 10 pt. The tap waits for it to fail, which happens the moment a short
         // touch lifts, so a tap is not slowed; two-finger pinches are a separate view (PinchGestures.swift).
@@ -38,7 +37,7 @@ struct CameraPreview: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: PreviewView, context: Context) {
+    func updateUIView(_ uiView: PreviewHost, context: Context) {
         context.coordinator.parent = self
     }
 
@@ -49,7 +48,7 @@ struct CameraPreview: UIViewRepresentable {
         init(parent: CameraPreview) { self.parent = parent }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard let view = gesture.view as? PreviewView else { return }
+            guard let view = (gesture.view as? PreviewHost)?.preview else { return }
             let point = gesture.location(in: view)
             let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
             // Touch log: where the finger was and what it does (the preview is the whole frame).
@@ -67,7 +66,7 @@ struct CameraPreview: UIViewRepresentable {
         }
 
         @objc func handleHold(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, let view = gesture.view as? PreviewView, let onHold = parent.onHold else { return }
+            guard gesture.state == .began, let view = (gesture.view as? PreviewHost)?.preview, let onHold = parent.onHold else { return }
             let point = gesture.location(in: view)
             let devicePoint = view.previewLayer.captureDevicePointConverted(fromLayerPoint: point)
             let screen = gesture.location(in: nil)
@@ -89,6 +88,81 @@ struct CameraPreview: UIViewRepresentable {
                 connection.videoRotationAngle = 90
             }
         }
+    }
+
+    /// What a screen holds: the shared preview view (SharedPreview), taken over when the screen appears, filling it.
+    /// The gestures are the host's, so each screen keeps its own taps and holds.
+    final class PreviewHost: UIView {
+        let preview: PreviewView
+
+        init(preview: PreviewView) {
+            self.preview = preview
+            super.init(frame: .zero)
+            backgroundColor = .black
+            adopt()
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        /// Moves the shared view here (from the screen that had it). A view has one superview, so the screen going
+        /// away simply loses it; the layer stays connected to the session (no reconnect, no freeze).
+        func adopt() {
+            guard preview.superview !== self else { return }
+            let from = preview.superview == nil ? "nothing (first screen)" : "the previous screen"
+            preview.removeFromSuperview()
+            preview.frame = bounds
+            preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(preview)
+            CaptureDiagnostics.mark("camera preview: the live picture's layer taken over from \(from), no reconnect [PREVIEW_LAYER_REUSED]")
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { adopt() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if preview.superview === self { preview.frame = bounds }
+        }
+    }
+}
+
+/// One preview layer per capture session for the app's life. Build 10 regression (iPhone 12, 2026-12-26): every switch
+/// between the camera screen and the mounting screen froze the camera phone for 8.4–9.2 s (no log line, no touch, no
+/// link reply; the remote's Mounting button seemed to do nothing for 9 s). Each screen made its own
+/// AVCaptureVideoPreviewLayer, and connecting a new layer to the running session blocks the main thread. Now the layer is
+/// made once and moved between screens (CameraPreview.PreviewHost). Connecting it is timed: over 1 s is logged as an
+/// error [PREVIEW_LAYER_SLOW], so a freeze of this kind shows in the log next time.
+@MainActor
+enum SharedPreview {
+    private static var views: [ObjectIdentifier: CameraPreview.PreviewView] = [:]
+
+    static func view(for session: AVCaptureSession) -> CameraPreview.PreviewView {
+        if let view = views[ObjectIdentifier(session)] { return view }
+        let view = CameraPreview.PreviewView()
+        let started = Date()
+        view.previewLayer.session = session
+        let ms = Date().timeIntervalSince(started) * 1000
+        // Show the whole frame, so what you see is what you shoot.
+        view.previewLayer.videoGravity = .resizeAspect
+        view.backgroundColor = .black
+        views[ObjectIdentifier(session)] = view
+        CaptureDiagnostics.mark(PreviewLayerLog.connected(ms: ms, sessionRunning: session.isRunning),
+                                level: ms > PreviewLayerLog.slowMs ? .error : .info)
+        return view
+    }
+}
+
+/// The preview layer's log line.
+enum PreviewLayerLog {
+    /// Connecting the layer for longer than this is a freeze the user notices.
+    static let slowMs = 1000.0
+
+    static func connected(ms: Double, sessionRunning: Bool) -> String {
+        let text = String(format: "camera preview: layer connected to the session in %.0f ms (session %@)", ms,
+                          sessionRunning ? "running" : "not running yet")
+        return ms > slowMs ? text + " – SLOW, the screen was frozen meanwhile [PREVIEW_LAYER_SLOW]" : text + " [PREVIEW_LAYER_CONNECTED]"
     }
 }
 

@@ -265,5 +265,24 @@ let mountingScreen = source("MountingScreen.swift")
 check("mounting screen: the picture takes no touches", mountingScreen.contains(".allowsHitTesting(false)"))
 check("mounting screen: Done needs a 1.5 s hold", mountingScreen.contains("static let seconds = 1.5") && mountingScreen.contains("onLongPressGesture(minimumDuration: Self.seconds"))
 
+// Build 10 regression (2026-12-26): every switch to and from the mounting screen froze the camera phone 8.4–9.2 s,
+// because each screen connected its own preview layer to the running session. One shared layer now; the switch is timed.
+let fast = MountingLog.screenSwitch("to the mounting screen", lateSeconds: 0.05)
+let frozen = MountingLog.screenSwitch("back to the camera screen", lateSeconds: 9.1)
+check("screen switch: a quick switch is a PASS line with its code", fast.ok && fast.line.contains("SELF-CHECK PASS [MOUNTING_SWITCH_TIME]"), fast.line)
+check("screen switch: a 9 s freeze is a FAIL line", !frozen.ok && frozen.line.contains("SELF-CHECK FAIL [MOUNTING_SWITCH_TIME]") && frozen.line.contains("9.10 s"), frozen.line)
+check("screen switch: 1 s is the limit", MountingLog.screenSwitch("x", lateSeconds: 1.0).ok && !MountingLog.screenSwitch("x", lateSeconds: 1.01).ok)
+check("first asker kept across launches (not wrapped again)", MountingLog.firstAsker(saved: "remote", source: "launch (on when the app closed; first asked by remote)") == "remote")
+check("first asker: a fresh on records who asked", MountingLog.firstAsker(saved: nil, source: "camera phone") == "camera phone"
+      && MountingLog.firstAsker(saved: "", source: "remote") == "remote")
+check("enterMounting keeps the first asker (MountingLog.firstAsker) and times the switch",
+      capture.contains("MountingLog.firstAsker(saved:") && capture.components(separatedBy: "timeScreenSwitch(\"").count - 1 == 2)
+let preview = source("CameraPreview.swift")
+let layerConnects = allFiles.filter { $0.1.contains("previewLayer.session =") }.map(\.0)
+check("one preview layer for the app: only SharedPreview connects a layer to the session", layerConnects == ["CameraPreview.swift"]
+      && preview.components(separatedBy: "previewLayer.session =").count - 1 == 1, "\(layerConnects)")
+check("CameraPreview takes the shared layer (SharedPreview.view(for:))", preview.contains("PreviewHost(preview: SharedPreview.view(for: session))"))
+check("connecting the layer is timed and a slow one logged as an error", preview.contains("PreviewLayerLog.connected(ms:") && preview.contains("[PREVIEW_LAYER_SLOW]"))
+
 print(failures == 0 ? "MountingModeCheck: all checks passed" : "MountingModeCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

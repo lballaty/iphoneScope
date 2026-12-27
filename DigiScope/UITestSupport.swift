@@ -41,6 +41,8 @@
 //               build10-verify): diag.set "strip:away" / "strip:home" move the strip to the other end of the screen and back,
 //               for a tap on an app control it covers (the Send feedback screen's Cancel on the iPhone); the put-back log line
 //               no longer prints linkLastCamera's value (a link identifier)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): mountingMode.on / mountingMode.by put back as found (or removed)
 //
 
 import SwiftUI
@@ -67,7 +69,11 @@ enum UITestSupport {
                              // them; build 9 iPhone 13 run (2026-12-26 00:09): found "slider,tab", left with six (found-state FAIL).
                              "holdHintsShown.v1",
                              // The drift arrow's switch (⋯ → Screen and power): the drift arrow device test turns it off.
-                             "driftArrow"]
+                             "driftArrow",
+                             // Mounting mode (MountingDefaults): saved on survives launches, so a part that leaves it on
+                             // blocks every later camera test (build 10 regression 2026-12-26: "camera screen never
+                             // appeared"); run-all.sh's mounting_left_on removes them, and the final put-back too.
+                             "mountingMode.on", "mountingMode.by"]
 
     /// Diagnostics: -diagPutBackKeys '<JSON {"present": {key: value}, "absent": [key]}>' sets the screen
     /// Put-back keys whose values are link identifiers: never logged.

@@ -10,6 +10,9 @@
 //              saved, and a launch with it on sets the camera again.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): both screen switches timed ([MOUNTING_SWITCH_TIME]); who first asked is kept
+//               across launches instead of being wrapped again at each one
 //
 
 import Foundation
@@ -121,8 +124,11 @@ extension CameraModel {
         _ = mounting.turnOn(by: source, saved: saved)
         mountingFlag.withLock { $0 = true }
         UserDefaults.standard.set(true, forKey: MountingDefaults.onKey)
-        UserDefaults.standard.set(source, forKey: MountingDefaults.byKey)
+        // Who first asked is kept across launches (a launch restoring it does not wrap it again).
+        UserDefaults.standard.set(MountingLog.firstAsker(saved: UserDefaults.standard.string(forKey: MountingDefaults.byKey), source: source),
+                                  forKey: MountingDefaults.byKey)
         CaptureDiagnostics.mark(MountingLog.on(by: source))
+        timeScreenSwitch("to the mounting screen")
         stopCapturesForMounting()
         guard let saved else {
             CaptureDiagnostics.mark("mounting: the camera is not running yet; zoom 1× and focus ∞ are set when it starts")
@@ -148,11 +154,22 @@ extension CameraModel {
         UserDefaults.standard.removeObject(forKey: MountingDefaults.onKey)
         UserDefaults.standard.removeObject(forKey: MountingDefaults.byKey)
         CaptureDiagnostics.mark(MountingLog.off(by: source, after: after))
+        timeScreenSwitch("back to the camera screen")
         guard let restore else {
             CaptureDiagnostics.mark(MountingLog.nothingToRestore())
             return
         }
         restoreAfterMounting(restore)
+    }
+
+    /// How long the screen switch after on or off froze the app: a call asked for 0.1 s later runs only once SwiftUI has
+    /// drawn the new screen (MountingLog.screenSwitch; a FAIL line is an error, check-mounting-logs.py fails on it).
+    private func timeScreenSwitch(_ what: String) {
+        let asked = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            let check = MountingLog.screenSwitch(what, lateSeconds: Date().timeIntervalSince(asked) - 0.1)
+            CaptureDiagnostics.mark(check.line, level: check.ok ? .info : .error)
+        }
     }
 
     /// At start, once the saved settings are back (restoreSettings): mounting mode on when the app closed, or turned on

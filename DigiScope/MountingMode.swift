@@ -17,6 +17,8 @@
 //                - MountingLog: the always-on log lines, each with a code ("MOUNTING_ON", "MOUNTING_CAPTURE_BLOCKED", …).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 regression fixes): MountingLog.screenSwitch (freeze self-check) and firstAsker
 //
 
 import Foundation
@@ -267,6 +269,23 @@ enum MountingLog {
     /// A side-button capture event (volume buttons, Camera Control, a Bluetooth shutter that sends volume up).
     static func sideButtonEvent(phase: String, outcome: String) -> String {
         "side button: capture event \(phase) [SIDE_BUTTON_EVENT] – \(outcome)"
+    }
+    /// The screen switch after on or off: how late the main thread answered a call asked for 0.1 s later. Over
+    /// `slowSwitchSeconds` the screen was frozen (build 10 regression 2026-12-26: 8.4–9.2 s at every switch, a new
+    /// preview layer per screen; the remote's Mounting button seemed to do nothing).
+    static let slowSwitchSeconds = 1.0
+    static func screenSwitch(_ what: String, lateSeconds: Double) -> (line: String, ok: Bool) {
+        let ok = lateSeconds <= slowSwitchSeconds
+        let line = String(format: "mounting: screen switch (%@) SELF-CHECK %@ [MOUNTING_SWITCH_TIME]: the app answered %.2f s late%@",
+                          what, ok ? "PASS" : "FAIL", max(0, lateSeconds), ok ? "" : " – the screen was frozen")
+        return (line, ok)
+    }
+    /// What a launch with mounting mode on records as who first asked: the first asker kept, not wrapped again at every
+    /// launch (build 10 regression: "first asked by launch (on when the app closed; first asked by launch (…" grew at
+    /// every relaunch).
+    static func firstAsker(saved: String?, source: String) -> String {
+        guard let saved, !saved.isEmpty else { return source }
+        return saved
     }
 }
 

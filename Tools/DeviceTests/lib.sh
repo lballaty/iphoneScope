@@ -19,6 +19,8 @@
 #               putback_json includes driftArrow (the drift arrow device test switches it)
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 #               putback_json includes mounting mode's saved on/off and "Side buttons take a photo"
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               build 10 regression fixes): mounting_on / mounting_left_on (a part that leaves mounting mode on is a FAIL)
 
 HERE="${0:A:h}"
 if [[ ! -f "$HERE/config.local.sh" ]]; then
@@ -196,6 +198,42 @@ with open(sys.argv[1], "rb") as f:
 print(json.dumps({"present": {k: p[k] for k in keys if k in p}, "absent": [k for k in keys if k not in p],
                   "found": sorted(p)}))
 EOF
+}
+
+# mounting_on <preferences plist>: prints "on <first asker>" when the saved mounting mode is on, nothing otherwise.
+# (The key has a dot in its name, so plutil -extract would read it as a key path.)
+mounting_on() {
+  python3 -I - "$1" <<'EOF'
+import plistlib, sys
+try:
+    with open(sys.argv[1], "rb") as f:
+        p = plistlib.load(f)
+except Exception:
+    sys.exit()
+if p.get("mountingMode.on") is True:
+    print("on", p.get("mountingMode.by", "?"))
+EOF
+}
+
+# mounting_left_on <part>: after each run-all part, the camera phone must not be left in mounting mode. Build 10
+# regression (2026-12-26 22:05): the mounting part's UI test pulled down iOS's Notification Centre with a swipe from the
+# top edge, its Done hold never reached the app, and mounting mode (saved, so it survives launches by design) blocked
+# every later camera test ("camera screen never appeared"); nothing said why. Now: a FAIL line naming the part that
+# left it on, then mounting mode is ended (the keys removed by -diagPutBackKeys, the app opened once) and checked again.
+mounting_left_on() {
+  local part=$1 f="$OUT/mounting-state-after-$1.plist" state
+  prefs "$C" "$f" >/dev/null 2>&1 || { say "mounting state after $part: the camera's settings could not be read"; return 0; }
+  state=$(mounting_on "$f")
+  [[ -z $state ]] && return 0
+  say "mounting mode left ON after the $part part (${state#on }); ending it"
+  launch "$C" camera -isRemoteMode NO -diagPutBackKeys '{"present":{},"absent":["mountingMode.on","mountingMode.by"]}'
+  sleep "${MOUNTING_END_WAIT:-10}"
+  prefs "$C" "$f.after" >/dev/null 2>&1
+  if [[ -z $(mounting_on "$f.after") ]]; then
+    result "mounting-left-on-$part" FAIL "mounting mode was still on after the $part part (first asked by ${state#on }); ended for the next part"
+  else
+    result "mounting-left-on-$part" FAIL "mounting mode was still on after the $part part (first asked by ${state#on }) and could NOT be ended; later camera tests will fail"
+  fi
 }
 
 # The setups keys (lists, unreadable copy, "offered" flags) of a found preferences file, as the app's
