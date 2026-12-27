@@ -109,6 +109,39 @@ class SetupsTest {
         assertFalse(again.first.configs.containsKey("Stars")); assertTrue(again.second.isEmpty())
     }
 
+    /** Meteors and Aurora (plan E10, iPhone NightSetups.swift): values, offered once by their own flag. */
+    @Test fun skyConfigurationsOfferedOnce() {
+        val start = base.copy(zoom = 3f, raw = true, trigger = TriggerSensitivity.HIGH, armed = true, evIndex = 2,
+            wbLocked = true, repeatBattery = 0)
+        // A phone that already had the night ones still gets these two.
+        val night = SetupsModel().withNightOnce(start).first
+        val (m, outcome) = night.withSkyOnce(start)
+        assertEquals(listOf("Meteors" to true, "Aurora" to true), outcome)
+        assertTrue(m.skyAdded)
+        fun cfg(name: String) = SetupsModel.apply(m.configs[name]!!, CameraSettings())
+        val meteors = cfg("Meteors"); val aurora = cfg("Aurora")
+        assertEquals(1_000_000_000L, meteors.exposureNs); assertEquals(1250, meteors.iso)
+        assertEquals(1, meteors.repeatEvery); assertEquals(60, meteors.repeatMinutes); assertEquals(0, meteors.repeatShots)
+        assertFalse(meteors.repeatTimelapse)
+        assertEquals(500_000_000L, aurora.exposureNs); assertEquals(1600, aurora.iso)
+        assertEquals(2, aurora.repeatEvery); assertEquals(30, aurora.repeatMinutes); assertTrue(aurora.repeatTimelapse)
+        assertEquals(15, aurora.repeatFps)
+        for (c in listOf(meteors, aurora)) {
+            assertEquals(ShootMode.SINGLE, c.shootMode); assertEquals(ExposureMode.MANUAL, c.exposureMode)
+            assertTrue(c.repeatOn); assertTrue(c.nightMode); assertEquals(1f, c.zoom, 0f); assertFalse(c.raw)
+            assertEquals(TriggerSensitivity.OFF, c.trigger); assertFalse(c.armed); assertEquals(0, c.evIndex)
+            assertFalse(c.repeatTrails); assertEquals(20, c.repeatBattery)
+            // The plan keeps a time limit and no count limit.
+            assertEquals(0, c.repeatPlan.stopAfterShots)
+        }
+        assertEquals("meteors", m.readyMade["Meteors"]); assertEquals("aurora", m.readyMade["Aurora"])
+        // Never over the user's own name; offered once, also after a restart.
+        val (mine, mineOutcome) = SetupsModel().saveNew("aurora", base).withSkyOnce(start)
+        assertEquals("Aurora" to false, mineOutcome[1]); assertFalse(mine.configs.containsKey("Aurora"))
+        val again = SetupsStore.parse(m.deleteConfig("Meteors").toJson()).withSkyOnce(start)
+        assertFalse(again.first.configs.containsKey("Meteors")); assertTrue(again.second.isEmpty())
+    }
+
     @Test fun jsonRoundTrip() {
         val m = SetupsModel(fieldNames = listOf("Scope", "Eyepiece", "Power", "Adapter", "Notes")).saveNew("Day", base)
             .addFraming(Framing("Railing", listOf("Swaro", "25-60", "40x", "PhoneSkope", "windy"), "Day"))
@@ -125,7 +158,8 @@ class SetupsTest {
     // ---- Ready-made configurations: stable ids, shown names, one-time migration (operator 2026-12-25) ----------------
 
     private val en = ReadyMade.STORED
-    private val cs = mapOf("action" to "Akce", "moon" to "Měsíc", "planets" to "Planety", "stars" to "Hvězdy", "nightScene" to "Noční scéna")
+    private val cs = mapOf("action" to "Akce", "moon" to "Měsíc", "planets" to "Planety", "stars" to "Hvězdy", "nightScene" to "Noční scéna",
+        "meteors" to "Meteory", "aurora" to "Polární záře")
     private val labels: (String) -> List<String> = { id -> listOf(en[id]!!, cs[id]!!) }
 
     /** A list saved before the ids: the ready-made ones under their exact names, a user's look-alike, a user's own. */
@@ -135,7 +169,7 @@ class SetupsTest {
         .copy(configInUse = "Moon", pinned = listOf("Moon", "Day"), recent = listOf("Action"), actionAdded = true, nightAdded = true)
 
     @Test fun readyMadeIdsMatchTheIphone() {
-        assertEquals(listOf("action", "moon", "planets", "stars", "nightScene"), en.keys.toList())
+        assertEquals(listOf("action", "moon", "planets", "stars", "nightScene", "meteors", "aurora"), en.keys.toList())
         assertEquals("Night scene", en["nightScene"]); assertEquals("moon", ReadyMade.idOf("Moon"))
         assertEquals(null, ReadyMade.idOf("moon")); assertEquals(null, ReadyMade.idOf("Day"))
         for (id in en.keys) assertTrue(id, ReadyMade.res(id) != null)
@@ -213,7 +247,8 @@ class SetupsTest {
     @Test fun readyMadeNamesInBothLanguages() {
         fun strings(dir: String) = Regex("""<string name="ready_made_(\w+)">([^<]*)</string>""")
             .findAll(java.io.File("src/main/res/$dir/strings.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
-        val keys = mapOf("action" to "action", "moon" to "moon", "planets" to "planets", "stars" to "stars", "nightScene" to "night_scene")
+        val keys = mapOf("action" to "action", "moon" to "moon", "planets" to "planets", "stars" to "stars", "nightScene" to "night_scene",
+            "meteors" to "meteors", "aurora" to "aurora")
         val enRes = strings("values"); val csRes = strings("values-cs")
         for ((id, key) in keys) { assertEquals(en[id], enRes[key]); assertEquals(cs[id], csRes[key]) }
         val page = java.io.File("src/main/assets/remote/index.html").readText()

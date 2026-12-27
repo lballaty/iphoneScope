@@ -2718,7 +2718,10 @@ class CameraController(private val context: Context) {
      * and compared (self-check).
      */
     private fun offerNightConfigurationsOnce() {
-        val (next, outcome) = _setups.value.withNightOnce(_state.value.settings)
+        // Two batches, each offered once by its own flag: the four night ones, then Meteors and Aurora (build 12).
+        val (night, nightOutcome) = _setups.value.withNightOnce(_state.value.settings)
+        val (next, skyOutcome) = night.withSkyOnce(_state.value.settings)
+        val outcome = nightOutcome + skyOutcome
         if (outcome.isEmpty()) return
         _setups.value = next
         SetupsStore.save(context, next)

@@ -34,7 +34,7 @@ import java.io.File
 object ReadyMade {
     /** id → stored (English) name. */
     val STORED: Map<String, String> = linkedMapOf("action" to "Action", "moon" to "Moon", "planets" to "Planets",
-        "stars" to "Stars", "nightScene" to "Night scene")
+        "stars" to "Stars", "nightScene" to "Night scene", "meteors" to "Meteors", "aurora" to "Aurora")
 
     /** The id of a ready-made stored name (exact, case-sensitive), or null. */
     fun idOf(storedName: String): String? = STORED.entries.firstOrNull { it.value == storedName }?.key
@@ -45,6 +45,8 @@ object ReadyMade {
         "planets" -> R.string.ready_made_planets
         "stars" -> R.string.ready_made_stars
         "nightScene" -> R.string.ready_made_night_scene
+        "meteors" -> R.string.ready_made_meteors
+        "aurora" -> R.string.ready_made_aurora
         else -> null
     }
 
@@ -82,6 +84,9 @@ data class SetupsModel(
     val readyMade: Map<String, String> = emptyMap(),
     /** The one-time migration that gave existing ready-made entries their id has run (2026-12-25). */
     val readyMadeIds: Boolean = false,
+    /** Meteors and Aurora (build 12, plan E10) have been offered: their own flag, so a phone that already had the
+     *  night ones gets them too. */
+    val skyAdded: Boolean = false,
 ) {
     /** The quick choice as the Settings button shows it (five at most). */
     val quickList: List<QuickSettings.Item> get() = QuickSettings.list(pinned, recent, configs.keys.toList())
@@ -162,6 +167,28 @@ data class SetupsModel(
          * 800, Detail 2; Stars = long Stack 100 frames, 1 s ISO 1250, night mode (red); Night scene = long Stack 50,
          * 1/4 s ISO 800, night mode. All: RAW off, Repeat off, motion trigger off, EV 0, auto white balance.
          */
+        val SKY_NAMES = listOf("Meteors", "Aurora")
+
+        /**
+         * Meteors and Aurora (iPhone NightSetups.swift skyEventConfigurations, plan E10): the night ones' common settings
+         * (manual exposure, RAW off, trigger off, auto white balance, night mode) with zoom 1x (a wide view of the sky)
+         * and Repeat on with a time limit. Meteors = Single, 1 s ISO 1250, a photo every 1 s for 60 min, no timelapse
+         * (look through the photos for the streaks); Aurora = Single, 1/2 s ISO 1600, every 2 s for 30 min, a 15 fps
+         * timelapse. The battery stop stays the user's (20 % if it was off).
+         */
+        fun skyConfigs(base: CameraSettings): List<Pair<String, Map<String, Any>>> {
+            fun sky(exposureNs: Long, iso: Int, every: Int, minutes: Int, timelapse: Boolean) = configOf(base.copy(
+                shootMode = ShootMode.SINGLE, exposureMode = ExposureMode.MANUAL, exposureNs = exposureNs, iso = iso,
+                aeLocked = false, evIndex = 0, wbLocked = false, wbManual = false, raw = false, trigger = TriggerSensitivity.OFF,
+                armed = false, nightMode = true, zoom = 1f, repeatOn = true, repeatEvery = every, repeatShots = 0,
+                repeatMinutes = minutes, repeatTimelapse = timelapse, repeatFps = 15, repeatTrails = false,
+                repeatBattery = if (base.repeatBattery == 0) 20 else base.repeatBattery))
+            return listOf(
+                "Meteors" to sky(1_000_000_000L, 1250, every = 1, minutes = 60, timelapse = false),
+                "Aurora" to sky(500_000_000L, 1600, every = 2, minutes = 30, timelapse = true),
+            )
+        }
+
         fun nightConfigs(base: CameraSettings): List<Pair<String, Map<String, Any>>> {
             fun night(mode: ShootMode, exposureNs: Long, iso: Int, red: Boolean, detail: Int?, target: LuckyImaging.Target = LuckyImaging.Target.MOON,
                       frames: Int = Stacker.FRAMES) = configOf(base.copy(
@@ -193,6 +220,19 @@ data class SetupsModel(
             name to !taken
         }
         return Pair(copy(configs = next, nightAdded = true, readyMade = ids), outcome)
+    }
+
+    /** Meteors and Aurora, offered once by their own flag, with the night ones' rules (never over a user's name). */
+    fun withSkyOnce(base: CameraSettings): Pair<SetupsModel, List<Pair<String, Boolean>>> {
+        if (skyAdded) return Pair(this, emptyList())
+        var next = configs
+        var ids = readyMade
+        val outcome = skyConfigs(base).map { (name, c) ->
+            val taken = next.keys.any { it.equals(name, ignoreCase = true) }
+            if (!taken) { next = next + (name to c); ReadyMade.idOf(name)?.let { ids = ids + (name to it) } }
+            name to !taken
+        }
+        return Pair(copy(configs = next, skyAdded = true, readyMade = ids), outcome)
     }
 
     fun withActionOnce(base: CameraSettings): SetupsModel =
@@ -252,6 +292,7 @@ data class SetupsModel(
         put("recent", JSONArray(recent))
         put("readyMade", JSONObject(readyMade))
         put("readyMadeIds", readyMadeIds)
+        put("skyAdded", skyAdded)
     }
 }
 
@@ -296,7 +337,9 @@ object SetupsStore {
             strings(o.optJSONArray("pinned")), strings(o.optJSONArray("recent")),
             // Optional: files saved before the ready-made ids (2026-12-25) have neither; migrateReadyMadeIds tags them.
             readyMade = o.optJSONObject("readyMade")?.let { r -> r.keys().asSequence().associateWith { r.getString(it) } } ?: emptyMap(),
-            readyMadeIds = o.optBoolean("readyMadeIds", false))
+            readyMadeIds = o.optBoolean("readyMadeIds", false),
+            // Optional: files saved before build 12 have none.
+            skyAdded = o.optBoolean("skyAdded", false))
     }
 
     /**
