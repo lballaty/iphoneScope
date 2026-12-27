@@ -11,6 +11,8 @@
 //               opens the assistants (connector) screen
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               the Photo menu only in Review (the Mac remote has its Remote menu)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               assistants-off-by-default): "Assistants… (Off)" while off
 //
 
 import SwiftUI
@@ -89,9 +91,11 @@ struct ReviewCommands: Commands {
             item("Revert to Original…", .revert, actions?.revert)
             Divider()
             // The assistants screen (DigiScope/Connector/ConnectorScreen.swift): on/off, Stop, setup, last requests.
-            Button("Assistants…") {
+            Button {
                 ReviewLog.mark("menu Assistants…")
                 ConnectorCenter.shared.openScreen(from: "the Photo menu")
+            } label: {
+                AssistantsMenuTitle()
             }
             .keyboardShortcut("a", modifiers: [.command, .option])
         }
@@ -106,6 +110,17 @@ struct ReviewCommands: Commands {
         }
         .keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
         .disabled(action == nil)
+    }
+}
+
+/// The Photo menu's Assistants item: "Assistants… (Off)" while off (off by default, ConnectorSwitch), so the menu
+/// itself says it is there to be turned on.
+struct AssistantsMenuTitle: View {
+    @ObservedObject private var connector = ConnectorCenter.shared
+
+    var body: some View {
+        connector.enabled ? Text("Assistants…")
+                          : Text("Assistants… (Off)", comment: "Mac menu item (Review's ⋯ menu and the Photo menu) while Assistants is off.")
     }
 }
 #endif

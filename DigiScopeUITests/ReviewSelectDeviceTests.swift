@@ -124,6 +124,14 @@ final class ReviewSelectDeviceTests: XCTestCase {
         for i in 1...2 {
             let ended = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
             u.tap("Shutter")
+            // A hot phone asks first ("Phone too hot – start anyway?", the preflight before Stack and other long
+            // shots): answer it as a person would. Build 10 run 12 (iPhone 12 at thermal critical): unanswered, no
+            // photo came and the test failed on a correct app.
+            let anyway = u.app.buttons["Start anyway"].firstMatch
+            if anyway.waitForExistence(timeout: 2) {
+                print("REVIEWSELECT preflight asked before photo \(i): Start anyway")
+                anyway.tap()
+            }
             let deadline = Date().addingTimeInterval(15)
             while Date() < deadline, (Int(u.state()["local.capturesEnded"] ?? "") ?? -1) <= ended { u.pause(0.3) }
             let now = Int(u.state()["local.capturesEnded"] ?? "") ?? -1

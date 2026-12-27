@@ -304,7 +304,24 @@ final class UserSimulation {
 
     func tap(_ label: String) {
         let b = button(label)
-        if waitFor(b, 3) { waitUncovered(b, "button “\(label)”"); b.tap() } else { report(stepName, ok: false, "button “\(label)” not on screen") }
+        guard waitFor(b, 3) else { return report(stepName, ok: false, "button “\(label)” not on screen") }
+        // The test strip over the button: moved away for the touch and back after it. Sideways iPad Pro remote, build 10
+        // run 8 (2026-12-27, UR37): the Live view chip (48,967 28×28) sat under the strip at the bottom left, the touch
+        // went to the strip, the chip never changed, and UR37 failed ("enhanced: expected true, got false").
+        let strip = stripFrame
+        if !strip.isNull, strip.width > 0, b.frame.intersects(strip) {
+            print("UISIM \(role.rawValue) strip: button “\(label)” at \(Int(b.frame.minX)),\(Int(b.frame.minY)) is under the test strip "
+                  + "\(Int(strip.minX)),\(Int(strip.minY)) \(Int(strip.width))x\(Int(strip.height)); strip moved away for the touch")
+            sendCommand("strip:away")
+            pause(0.6)
+            b.tap()
+            pause(0.4)
+            sendCommand("strip:home")
+            pause(0.6)
+            return
+        }
+        waitUncovered(b, "button “\(label)”")
+        b.tap()
     }
 
     /// A double tap on a button; FAIL (the test goes on) when it is not on screen. XCUITest's own doubleTap on a
@@ -343,8 +360,20 @@ final class UserSimulation {
 
     func segment(_ label: String, in member: String) {
         guard let c = segmented(containing: member) else { return report(stepName, ok: false, "segmented control with “\(member)” not on screen") }
-        waitUncovered(c.buttons[label], "segment “\(label)”")
-        c.buttons[label].tap()
+        let b = c.buttons[label]
+        waitUncovered(b, "segment “\(label)”")
+        let before = b.frame
+        b.tap()
+        // The segment must end selected. Upright iPad Pro remote, build 10 run 9 (2026-12-27, UR28): the tap meant for
+        // "20%" landed at 512,1037, the app set 30 (the row had moved under the finger after the frames were read), and
+        // the step failed "battery stop: expected 20, got 30". Not selected 1.5 s later: logged with both frames and
+        // touched once more at its current place.
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: b)
+        if XCTWaiter.wait(for: [selected], timeout: 1.5) != .completed, b.exists {
+            print("UISIM \(role.rawValue) segment “\(label)” not selected 1.5 s after the touch (frame then \(before), now \(b.frame)); touched again")
+            pause(0.4)
+            b.tap()
+        }
     }
 
     /// Shows a panel tab and waits until it is selected; FAIL with the reason when it is not (build 7 device run
@@ -473,12 +502,31 @@ final class UserSimulation {
     /// finger drags near its left edge (on row titles, never on a slider or switch). FAIL with the reason if not.
     @discardableResult
     func reveal(_ e: XCUIElement, in container: XCUIElement, what: String, swipes: Int = 6) -> Bool {
+        // The frame first, hittability only for an element wholly in view: asking isHittable of a row scrolled out of a
+        // sheet's list raises an error instead of returning false (build 10 run 9, sideways iPad Pro remote, UR30: "Failed
+        // to determine hittability of "10 s" Button: Activation point invalid", after the battery rows had scrolled the
+        // Every rows above the top).
         func shown() -> Bool {
-            guard e.exists, e.isHittable else { return false }
-            guard container.exists else { return true }
-            return container.frame.insetBy(dx: -1, dy: -1).contains(e.frame)
+            guard e.exists else { return false }
+            let f = e.frame
+            guard !f.isEmpty, f.width > 0, f.height > 0 else { return false }
+            if container.exists, !container.frame.insetBy(dx: -1, dy: -1).contains(f) { return false }
+            return e.isHittable
         }
-        if shown() { return true }
+        // Shown, and no longer moving: a list still settling after a drag (or after a row above it changed) moves the
+        // element between reading its frame and the touch (run 9, UR28). Up to 2 s for two equal frames 0.25 s apart.
+        func settled() -> Bool {
+            var last = e.frame
+            for _ in 0..<8 {
+                pause(0.25)
+                let now = e.frame
+                if now == last { return true }
+                last = now
+            }
+            print("UISIM \(role.rawValue) \(what) still moving 2 s after it came into view (now \(last)); touched anyway")
+            return true
+        }
+        if shown() { return settled() }
         guard container.exists else {
             report(stepName, ok: false, "\(what) not reachable: \(e.exists ? "at \(e.frame), not hittable" : "not on screen"), and no scroll view to bring it into view")
             return false
@@ -492,7 +540,7 @@ final class UserSimulation {
             let high = container.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.38))
             (up ? low : high).press(forDuration: 0.05, thenDragTo: up ? high : low, withVelocity: .slow, thenHoldForDuration: 0.1)
             pause(0.3)
-            if shown() { return true }
+            if shown() { return settled() }
         }
         report(stepName, ok: false, "\(what) could not be scrolled fully into view (\(e.exists ? "at \(e.frame)" : "not on screen"), container \(container.frame))")
         return false
