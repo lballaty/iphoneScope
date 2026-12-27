@@ -13907,13 +13907,13 @@
         }
       }
     },
-    "Places: %lld" : {
-      "comment" : "Session log text file: how many different places (closer than about 100 m count as one)",
+    "Estimated places (0.001° grid): %lld" : {
+      "comment" : "Session log: count of occupied coordinate grid cells",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Míst: %lld"
+            "value" : "Odhad počtu míst (mřížka 0,001°): %lld"
           }
         }
       }

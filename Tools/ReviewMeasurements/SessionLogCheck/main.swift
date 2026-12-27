@@ -54,12 +54,15 @@ let tl = text.components(separatedBy: "\n")
 check("summary title and count", tl[0] == "justScope session log" && tl[1] == "3 photos", text)
 check("summary span", tl[2] == "From 2025-12-29T09:20:00Z to 2025-12-29T09:22:00Z", tl[2])
 check("summary flagged count", tl[3] == "Flagged: 1", tl[3])
-check("summary places", tl[4] == "Places: 1", tl[4])
+check("summary explains the grid estimate", tl[4] == "Estimated places (0.001° grid): 1", tl[4])
+check("nearby points can cross grid boundaries", SessionLog.placeCount([
+    SessionLogRow(latitude: 49.00049, longitude: 14), SessionLogRow(latitude: 49.00051, longitude: 14)
+]) == 2)
 check("summary line has the place and bearing", text.contains("38.69083, -9.21667 · bearing 271° · elevation 12°"), text)
 let none = SessionLog.summary([b])
 check("no place: says why", none.contains("Photos with a place: none"), none)
 a.latitude = 38.6902   // about 10 m away: the same place
-check("places closer than ~100 m count once", SessionLog.placeCount([a, SessionLogRow(latitude: 38.6903, longitude: -9.2168)]) == 1)
+check("points in one grid cell count once", SessionLog.placeCount([a, SessionLogRow(latitude: 38.6903, longitude: -9.2168)]) == 1)
 check("file name from the first photo's UTC time", SessionLog.baseName([a, b], now: Date()) == "justScope-log-20251229-0920",
       SessionLog.baseName([a, b], now: Date()))
 check("empty list: header only", SessionLog.csv([]) == SessionLog.header.joined(separator: ",") + "\r\n")

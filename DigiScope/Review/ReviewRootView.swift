@@ -475,7 +475,7 @@ struct ReviewRootView: View {
         words.from = String(localized: "From", comment: "Session log text file: 'From <time> to <time>'")
         words.to = String(localized: "to", comment: "Session log text file: 'From <time> to <time>'")
         words.flagged = { String(localized: "Flagged: \($0)", comment: "Session log text file: how many photos are flagged") }
-        words.places = { String(localized: "Places: \($0)", comment: "Session log text file: how many different places (closer than about 100 m count as one)") }
+        words.places = { String(localized: "Estimated places (0.001° grid): \($0)", comment: "Session log: count of occupied coordinate grid cells") }
         words.noPlace = String(localized: "Photos with a place: none (the place is only in photos taken with Record location and direction on)",
                                comment: "Session log text file: no photo has a location")
         words.bearing = String(localized: "bearing", comment: "Session log text file: compass direction the phone pointed, e.g. 'bearing 271°'")

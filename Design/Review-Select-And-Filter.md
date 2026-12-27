@@ -27,7 +27,7 @@ Operator, same day: "maybe a long press can be used here rather than adding a bu
 - **Where:** in select mode, **Share** opens a small menu: **Photos** (as before) or **Session log**. One button, so the bar keeps five places and fits 320 pt in Czech. To log a whole outing, filter (for example by session), select all, then Share → Session log.
 - **What it makes:** two files shared together, `justScope-log-<first photo's UTC date>-<time>.csv` and `.txt`.
   - **CSV** (one row per photo, oldest first; English column names; UTF-8; RFC 4180 quoting; numbers always with a point): Time (UTC, ISO 8601), File, Session, Framing, Configuration, Mode, Marked (flagged / rejected), Latitude, Longitude, Elevation angle (deg), Bearing (deg).
-  - **Text summary** in the phone's language: the number of photos, the time span (local time), how many are flagged, how many places (closer than about 100 m count as one), then one line per photo.
+  - **Text summary** in the phone's language: the number of photos, the time span (local time), how many are flagged, an estimate of places on a 0.001° grid, then one line per photo. Nearby photos on opposite sides of a grid boundary count separately.
 - **Privacy:** only what is already in each photo. A photo without a location has empty place cells; if none has one, the summary says the place is only recorded with Record location and direction on.
 - **Logged:** counts only (photos, with a place, flagged); a failure to write is an error with code `SESSION_LOG_NOT_WRITTEN` and a message on screen.
 - **Tests:** `Tools/ReviewMeasurements/SessionLogCheck` (Mac check: columns, quoting, numbers, order, privacy, summary counts, file name); Android `SessionLogTest`.

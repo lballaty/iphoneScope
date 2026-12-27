@@ -108,13 +108,13 @@ enum SessionLog {
         var from = "From"
         var to = "to"
         var flagged: (Int) -> String = { "Flagged: \($0)" }
-        var places: (Int) -> String = { "Places: \($0)" }
+        var places: (Int) -> String = { "Estimated places (0.001° grid): \($0)" }
         var noPlace = "Photos with a place: none (the place is only in photos taken with Record location and direction on)"
         var bearing = "bearing"
         var elevation = "elevation"
     }
 
-    /// Places closer than about 100 m count as one (3 decimals of latitude and longitude).
+    /// Count occupied grid cells. Nearby photos can straddle a boundary.
     static func placeCount(_ rows: [SessionLogRow]) -> Int {
         Set(rows.compactMap { r -> String? in
             guard let la = r.latitude, let lo = r.longitude else { return nil }
