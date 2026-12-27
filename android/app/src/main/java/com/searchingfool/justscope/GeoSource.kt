@@ -10,6 +10,11 @@
 // Created: 2026-12-24
 // Last Updated: 2026-12-27 (batterypackageandroid): Location updates setting (When I move / Once per session / Always
 //               precise, BatteryPolicy.kt LocationPlan) instead of high accuracy every 2 s all the time.
+//               Review fixes the same day: Once per session processes last-known fixes before working out its request,
+//               ignores fixes over 2 min old and ends after 60 s by a cancellable deadline; a photo's position is bound
+//               to the shot (snapshotForShot / refineForShot); each session has a generation, so callbacks from an
+//               ended one are dropped and single requests are cancelled on opt-out; mode change and re-enable reset
+//               the session; "When I move" without fused location uses the network provider only.
 
 package com.searchingfool.justscope
 
@@ -56,6 +61,14 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     private var onceStartMs = 0L
     private var onceDone = false
     private val main = android.os.Handler(Looper.getMainLooper())
+    /**
+     * Review 2026-12-27: every start, stop, mode change and opt-out moves the generation on; the continuous listener
+     * and single requests of an earlier generation are ignored (and the single requests cancelled), so a late fix can
+     * neither refill the cache after opt-out nor complete a different mode's session.
+     */
+    private val generation = LocationGeneration()
+    private var listener: SessionListener? = null
+    private val singles = mutableListOf<android.os.CancellationSignal>()
     /** "When I move": a single check every 5 min, so a still phone's fix never passes the 10-minute limit. */
     private val refreshTick = object : Runnable {
         override fun run() {
@@ -65,6 +78,23 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             main.postDelayed(this, 60_000L)
         }
     }
+    /** "Once per session": ends the attempt after ONCE_MAX_MS even when no fix was ever accepted (review 2026-12-27). */
+    private val onceDeadline = Runnable { onceTimeUp() }
+
+    /** The continuous updates of one generation; anything it delivers after that generation ended is dropped. */
+    private inner class SessionListener(val gen: Long) : LocationListener {
+        override fun onLocationChanged(l: Location) = accept(l, gen, "continuous")
+        override fun onProviderDisabled(provider: String) { refreshPermission() }
+        override fun onProviderEnabled(provider: String) { refreshPermission() }
+        @Deprecated("Deprecated in Java") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
+
+    /** A new session of the mode's fields (start time and session-fix flag): a mode change, and the switch turned back on. */
+    private fun resetOnceSession(why: String) {
+        if (onceStartMs != 0L || onceDone) DiagnosticsLog.info("location.session_reset", mapOf("why" to why, "wasDone" to onceDone))
+        onceStartMs = 0L
+        onceDone = false
+    }
 
     @Synchronized fun setMode(m: LocationMode) {
         if (m == _mode.value) return
@@ -72,41 +102,102 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         _mode.value = m
         prefs.edit().putString("locationMode", m.key).apply()
         DiagnosticsLog.info("location.mode", mapOf("from" to old.key, "to" to m.key))
-        onceDone = false
-        if (running) { stopUpdates(); startUpdates() }
+        if (running) stopUpdates()
+        resetOnceSession("mode changed")
+        if (running) startUpdates()
         publish()
     }
 
-    /** A shutter press: "When I move" asks for a fresh precise fix when the last is over a minute old. */
-    fun atShutterPress() {
-        if (!running) return
-        val age = cache.current().first?.let { System.currentTimeMillis() - it.timeMs }
-        if (LocationPlan.refixAtPhoto(_mode.value, age)) singleFix(LocationPlan.QUALITY_HIGH, "shutter press (last fix ${age?.div(1000) ?: "none"} s old)")
+    // ---- A photo's position ("When I move"; review 2026-12-27) -------------------------------------
+    // The press snapshots the position as before. When that fix is not good for a photo (over a minute old or worse
+    // than 50 m), a precise fix is asked for at once and the photo's metadata, written later on the save thread, waits
+    // up to 1.5 s from the press for it; it never delays the shutter. Without one, the position is left out (logged).
+    private val shotLock = Object()
+    private val pendingShots = java.util.IdentityHashMap<CaptureGeo, Long>()
+
+    /**
+     * The position and aim for a photo or video, taken at the press (every capture path: shutter, timer, Steady,
+     * Repeat, motion trigger, the remote). "When I move" also asks for a fresh precise fix unless the cached one is
+     * good for a photo.
+     */
+    fun snapshotForShot(nowMs: Long = System.currentTimeMillis()): CaptureGeo? {
+        val g = snapshot(nowMs) ?: return null
+        if (!running || _mode.value != LocationMode.WHEN_MOVING) return g
+        val (pos, _) = cache.current()
+        val age = pos?.let { nowMs - it.timeMs }
+        if (LocationPlan.refixAtPhoto(_mode.value, age, pos?.horizontalAccuracyM)) {
+            synchronized(shotLock) {
+                if (pendingShots.size > 32) pendingShots.clear()   // never grows: a press's entry is read once
+                pendingShots[g] = nowMs
+            }
+            main.post { singleFix(LocationPlan.QUALITY_HIGH, "photo (last fix ${age?.div(1000) ?: "none"} s old, ${pos?.horizontalAccuracyM?.toInt() ?: "?"} m)") }
+        }
+        return g
     }
 
-    /** One fix (Android 11+ getCurrentLocation); it lands in the cache like any other. */
+    /**
+     * On the save thread, just before a photo's metadata is written: [g] as taken at the press, or, when the press asked
+     * for a fresh fix, the position bound to the shot (a fix made within a minute before and 1.5 s after the press, at
+     * least 50 m accurate), waiting for it until 1.5 s after the press. Never waits on the main thread.
+     */
+    fun refineForShot(g: CaptureGeo?): CaptureGeo? {
+        if (g == null) return null
+        val pressMs = synchronized(shotLock) { pendingShots.remove(g) } ?: return g
+        val deadline = pressMs + LocationPlan.SHOT_WAIT_MS
+        val mayWait = Looper.myLooper() != Looper.getMainLooper()
+        synchronized(shotLock) {
+            while (true) {
+                val p = cache.current().first
+                if (p != null && p != g.position && LocationPlan.lateFixForShot(pressMs, p.timeMs, p.horizontalAccuracyM)) {
+                    DiagnosticsLog.info("location.shot_fix", mapOf("result" to "fresh fix used", "accuracyM" to p.horizontalAccuracyM,
+                        "afterPressMs" to System.currentTimeMillis() - pressMs))
+                    return g.copy(position = p, omitted = g.omitted.filterNot { it.startsWith("location") })
+                }
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0 || !mayWait) break
+                shotLock.wait(left)
+            }
+        }
+        val kept = g.position?.let { LocationPlan.shotFixGood(pressMs - it.timeMs, it.horizontalAccuracyM) } == true
+        DiagnosticsLog.info("location.shot_fix", mapOf("result" to if (kept) "press fix kept" else "position left out (no fix within 1 min and 50 m)",
+            "waitedMs" to System.currentTimeMillis() - pressMs, "onMainThread" to !mayWait))
+        return if (kept) g else g.copy(position = null, omitted = g.omitted + "location: no fix within 1 min and 50 m of the photo")
+    }
+
+    /** One fix (Android 11+ getCurrentLocation); it lands in the cache like any other, if its generation is still current. */
     @SuppressLint("MissingPermission")
     private fun singleFix(quality: Int, why: String) {
-        if (cache.currentPermission !is GeoPositionCache.Permission.Allowed) return
+        if (!running || cache.currentPermission !is GeoPositionCache.Permission.Allowed) return
         try {
             val provider = if (Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER))
                 LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
             if (!lm.allProviders.contains(provider)) return
             val t0 = android.os.SystemClock.elapsedRealtime()
+            val gen = generation.current()
+            val signal = android.os.CancellationSignal()
+            synchronized(this) { singles += signal }
             // The platform may hand null (no fix in time), so the parameter is read as nullable.
             val onFix = java.util.function.Consumer<Location> { fix ->
                 val l: Location? = fix
+                synchronized(this) { singles.remove(signal) }
                 DiagnosticsLog.info("location.single_fix", mapOf("why" to why, "got" to (l != null),
                     "accuracyM" to l?.accuracy, "ms" to android.os.SystemClock.elapsedRealtime() - t0))
-                l?.let { onLocationChanged(it) }
+                l?.let { accept(it, gen, "single") }
             }
             if (Build.VERSION.SDK_INT >= 31) {
                 val req = android.location.LocationRequest.Builder(0L).setQuality(quality).setDurationMillis(30_000L).build()
-                lm.getCurrentLocation(provider, req, null, context.mainExecutor, onFix)
-            } else lm.getCurrentLocation(provider, null, context.mainExecutor, onFix)
+                lm.getCurrentLocation(provider, req, signal, context.mainExecutor, onFix)
+            } else lm.getCurrentLocation(provider, signal, context.mainExecutor, onFix)
         } catch (e: Exception) {
             DiagnosticsLog.warn("location.single_fix_failed", mapOf("why" to why, "exception" to e.javaClass.simpleName))
         }
+    }
+
+    /** Cancels the single requests still out (opt-out, stop, mode change). */
+    private fun cancelSingles() {
+        val out = synchronized(this) { singles.toList().also { singles.clear() } }
+        out.forEach { try { it.cancel() } catch (_: Exception) {} }
+        if (out.isNotEmpty()) DiagnosticsLog.info("location.single_fix_cancelled", mapOf("count" to out.size))
     }
     private var loggedFirstFix = false
     private var loggedClockGap = false
@@ -126,8 +217,15 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
 
     /** The switch. [asked]: the permission question was just put to the user. */
     @Synchronized fun setEnabled(on: Boolean) {
+        if (on && !enabled) resetOnceSession("switch turned back on")
         enabled = on
-        if (!on) cache.clear()
+        if (!on) {
+            // Opt-out: the session ends now, outstanding single requests are cancelled, and anything still in flight
+            // is from an old generation, so it cannot refill the cache.
+            generation.next()
+            cancelSingles()
+            cache.clear()
+        }
         update()
     }
 
@@ -174,8 +272,8 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             DiagnosticsLog.info("location.start", mapOf("permission" to cache.currentPermission.toString(),
                 "sensor" to (if (rotationSensor != null) "rotation vector" else if (accel != null && magnet != null) "accelerometer+magnetometer" else "none")))
         } else if (!want && running) {
-            running = false
             stopUpdates()
+            running = false
             sm.unregisterListener(this)
             axis = null
             DiagnosticsLog.info("location.stop", mapOf("enabled" to enabled))
@@ -187,29 +285,40 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     private fun startUpdates() {
         if (cache.currentPermission !is GeoPositionCache.Permission.Allowed) return
         try {
-            val providers = if (Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER))
-                listOf(LocationManager.FUSED_PROVIDER) else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            val fused = Build.VERSION.SDK_INT >= 31 && lm.allProviders.contains(LocationManager.FUSED_PROVIDER)
             // Battery package: the request follows Location updates (LocationPlan). "Always precise" is the old
             // high-accuracy request every 2 s (satellites on: the default "balanced" one uses only Wi-Fi and cell
             // towers, vague outdoors and absent on the emulator, found 2026-12-24). "When I move" is balanced power
-            // with a 30 m step, plus a precise fix at a shutter press and a check every 5 min. "Once per session"
-            // runs precise until 20 m or 60 s, then stops.
+            // with a 30 m step, plus a precise fix at a photo and a check every 5 min; without fused location (Android
+            // 11, or a phone without it) it uses the network provider only, not GPS (review 2026-12-27). "Once per
+            // session" runs precise until 20 m or 60 s, then stops.
             val mode = _mode.value
+            val providers = LocationPlan.continuousProviders(mode, fused).map {
+                when (it) { "fused" -> LocationManager.FUSED_PROVIDER; "network" -> LocationManager.NETWORK_PROVIDER; else -> LocationManager.GPS_PROVIDER }
+            }.filter { lm.allProviders.contains(it) }
+            val gen = generation.next()
             if (mode == LocationMode.ONCE && onceStartMs == 0L) onceStartMs = android.os.SystemClock.elapsedRealtime()
+            // The last known fixes first (review 2026-12-27): they may complete "Once per session", and the request
+            // is worked out only after them, so it is never registered after the session is already done.
+            for (p in providers) lm.getLastKnownLocation(p)?.let { accept(it, gen, "last known ($p)") }
             val plan = LocationPlan.request(mode, onceDone)
-            for (p in providers) {
-                if (!lm.allProviders.contains(p)) continue
-                lm.getLastKnownLocation(p)?.let { onLocationChanged(it) }
-                if (plan == null) continue
+            val l = SessionListener(gen).also { listener = it }
+            if (plan != null) for (p in providers) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     val req = android.location.LocationRequest.Builder(plan.intervalMs)
                         .setQuality(plan.quality).setMinUpdateDistanceMeters(plan.minDistanceM).build()
-                    lm.requestLocationUpdates(p, req, context.mainExecutor, this)
-                } else lm.requestLocationUpdates(p, plan.intervalMs, plan.minDistanceM, this, Looper.getMainLooper())
+                    lm.requestLocationUpdates(p, req, context.mainExecutor, l)
+                } else lm.requestLocationUpdates(p, plan.intervalMs, plan.minDistanceM, l, Looper.getMainLooper())
             }
             if (mode == LocationMode.WHEN_MOVING) { main.removeCallbacks(refreshTick); main.postDelayed(refreshTick, 60_000L) }
             if (mode == LocationMode.WHEN_MOVING && cache.current().first == null) singleFix(LocationPlan.QUALITY_HIGH, "start")
+            main.removeCallbacks(onceDeadline)
+            if (mode == LocationMode.ONCE && !onceDone) {
+                val left = LocationPlan.ONCE_MAX_MS - (android.os.SystemClock.elapsedRealtime() - onceStartMs)
+                main.postDelayed(onceDeadline, left.coerceAtLeast(0L))
+            }
             DiagnosticsLog.info("location.updates", mapOf("providers" to providers.joinToString(), "mode" to mode.key,
+                "fusedAvailable" to fused, "gpsKept" to providers.contains(LocationManager.GPS_PROVIDER),
                 "quality" to (plan?.qualityName ?: "none (session fix in)"), "intervalMs" to plan?.intervalMs, "minDistanceM" to plan?.minDistanceM))
         } catch (e: Exception) {
             DiagnosticsLog.warn("location.updates_failed", mapOf("exception" to e.javaClass.simpleName, "message" to e.message))
@@ -218,7 +327,22 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
 
     private fun stopUpdates() {
         main.removeCallbacks(refreshTick)
-        try { lm.removeUpdates(this) } catch (_: Exception) {}
+        main.removeCallbacks(onceDeadline)
+        generation.next()
+        cancelSingles()
+        listener?.let { try { lm.removeUpdates(it) } catch (_: Exception) {} }
+        listener = null
+    }
+
+    /** "Once per session" ran ONCE_MAX_MS without a good fix: it ends here, keeping whatever fix there is. */
+    @Synchronized private fun onceTimeUp() {
+        if (!running || _mode.value != LocationMode.ONCE || onceDone) return
+        onceDone = true
+        listener?.let { try { lm.removeUpdates(it) } catch (_: Exception) {} }
+        val p = cache.current().first
+        DiagnosticsLog.info("location.once_done", mapOf("why" to "time up", "hasFix" to (p != null), "accuracyM" to p?.horizontalAccuracyM,
+            "afterS" to (android.os.SystemClock.elapsedRealtime() - onceStartMs) / 1000))
+        publish()
     }
 
     private fun startSensors() {
@@ -244,26 +368,38 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
 
     // ---- location --------------------------------------------------------------------------------
 
-    override fun onLocationChanged(l: Location) {
+    /** A fix from generation [gen] ([via]: continuous, single, last known); dropped when that generation has ended. */
+    @Synchronized private fun accept(l: Location, gen: Long, via: String) {
+        if (!generation.isCurrent(gen) || !enabled) {
+            DiagnosticsLog.info("location.fix_dropped", mapOf("via" to via, "why" to if (!enabled) "switch off" else "from an earlier session"))
+            return
+        }
         val fix = toPosition(l)
         if (cache.offer(fix)) {
+            synchronized(shotLock) { shotLock.notifyAll() }   // a photo may be waiting for this fix
             if (!loggedFirstFix) {
                 loggedFirstFix = true
                 DiagnosticsLog.info("location.first_fix", mapOf("accuracyM" to fix.horizontalAccuracyM, "provider" to l.provider,
                     "mslAltitude" to (fix.altitudeM != null), "ageS" to (System.currentTimeMillis() - fix.timeMs) / 1000))
             }
             // "Once per session": precise until 20 m or 60 s, then updates stop and the fix is kept for the session.
+            // A fix over 2 minutes old (a last known one) never completes it (review 2026-12-27).
+            val ageMs = System.currentTimeMillis() - fix.timeMs
             if (_mode.value == LocationMode.ONCE && !onceDone && running &&
-                LocationPlan.onceDone(fix.horizontalAccuracyM, android.os.SystemClock.elapsedRealtime() - onceStartMs)) {
+                LocationPlan.onceDone(fix.horizontalAccuracyM, android.os.SystemClock.elapsedRealtime() - onceStartMs, ageMs)) {
                 onceDone = true
-                try { lm.removeUpdates(this) } catch (_: Exception) {}
-                DiagnosticsLog.info("location.once_done", mapOf("accuracyM" to fix.horizontalAccuracyM,
-                    "afterS" to (android.os.SystemClock.elapsedRealtime() - onceStartMs) / 1000))
+                main.removeCallbacks(onceDeadline)
+                listener?.let { try { lm.removeUpdates(it) } catch (_: Exception) {} }
+                DiagnosticsLog.info("location.once_done", mapOf("why" to "good fix", "via" to via, "accuracyM" to fix.horizontalAccuracyM,
+                    "ageS" to ageMs / 1000, "afterS" to (android.os.SystemClock.elapsedRealtime() - onceStartMs) / 1000))
             }
             publish()
         }
     }
 
+    // The class itself no longer registers for updates (each generation has its own SessionListener); kept for the
+    // LocationListener contract.
+    override fun onLocationChanged(l: Location) = accept(l, generation.current(), "direct")
     override fun onProviderDisabled(provider: String) { refreshPermission() }
     override fun onProviderEnabled(provider: String) { refreshPermission() }
     @Deprecated("Deprecated in Java") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}

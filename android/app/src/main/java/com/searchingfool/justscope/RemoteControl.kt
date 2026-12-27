@@ -133,7 +133,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         if (endedSession) {
             frames.stop()
             lastConnected = null
-            controller.powerSaver.setRemoteWatching(false)
+            controller.powerSaver.setRemoteWatching(false); lastShowing = false; controller.remoteConnectionChanged(false)
             _ui.update { it.copy(client = null, clientIp = null) }
         }
         DiagnosticsLog.info("remote.forget", mapOf("client" to computer.name, "was_remembered" to had, "session_ended" to endedSession,
@@ -149,6 +149,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
     @Volatile private var ifacePrefix = 0
     private var visible = false
     private var lastConnected: String? = null
+    private var lastShowing = false
     private val page: String by lazy { context.assets.open("remote/index.html").use { it.readBytes().toString(Charsets.UTF_8) } }
 
     /** The page in the app's language ("cs"/"en"): it starts in it, before pairing too. */
@@ -187,7 +188,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         main.removeCallbacks(tick)
         _ui.value = Ui()
         lastConnected = null
-        controller.powerSaver.setRemoteWatching(false)
+        controller.powerSaver.setRemoteWatching(false); lastShowing = false; controller.remoteConnectionChanged(false)
         DiagnosticsLog.info("remote.off", mapOf("reason" to reason))
     }
 
@@ -203,7 +204,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
         DiagnosticsLog.info("remote.disconnect", mapOf("by" to "phone", "client" to s?.name, "forgotten" to forgot))
         publishRemembered()
         lastConnected = null
-        controller.powerSaver.setRemoteWatching(false)
+        controller.powerSaver.setRemoteWatching(false); lastShowing = false; controller.remoteConnectionChanged(false)
         _ui.update { it.copy(client = null, clientIp = null, code = pairing.code) }
     }
 
@@ -276,7 +277,16 @@ class RemoteControl(private val context: Context, private val controller: Camera
             }
             _ui.update { it.copy(client = c?.name, clientIp = c?.ip, lockedSeconds = pairing.lockedSeconds()) }
             // With a browser connected, the field power saver also darkens the phone's screen (as the iPhone's remote).
-            controller.powerSaver.setRemoteWatching(c != null)
+            // Review 2026-12-27: "watching" for the saver means showing the picture (a frame asked for in the last
+            // 3 s), not just paired: a hidden tab's state polls keep the pairing but stop the frame requests. A Lucky or
+            // long-stack run keeps the page asking (answered "paused"), so a capture pause still counts.
+            val showing = RemoteWatch.showingPicture(c != null, frames.watching)
+            if (showing != lastShowing) {
+                DiagnosticsLog.info("remote.browser_showing", mapOf("showing" to showing, "connected" to (c != null)))
+                lastShowing = showing
+            }
+            controller.powerSaver.setRemoteWatching(showing)
+            controller.remoteConnectionChanged(c != null)
             if (pairing.idleMs() >= IDLE_OFF_MS) {
                 switchOff("no browser connected for 10 minutes")
                 return

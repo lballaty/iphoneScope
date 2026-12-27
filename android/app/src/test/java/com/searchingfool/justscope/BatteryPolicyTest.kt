@@ -64,6 +64,7 @@ class BatteryPolicyTest {
         // A precise fix at the shutter press only when the last is over a minute old, only in "When I move".
         assertFalse(LocationPlan.refixAtPhoto(LocationMode.WHEN_MOVING, 30_000L))
         assertTrue(LocationPlan.refixAtPhoto(LocationMode.WHEN_MOVING, 61_000L))
+        assertTrue("review 2026-12-27: a recent but coarse fix asks too", LocationPlan.refixAtPhoto(LocationMode.WHEN_MOVING, 30_000L, 300.0))
         assertFalse(LocationPlan.refixAtPhoto(LocationMode.ALWAYS_PRECISE, 600_000L))
         assertFalse(LocationPlan.refixAtPhoto(LocationMode.ONCE, 600_000L))
     }

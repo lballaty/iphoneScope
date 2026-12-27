@@ -194,6 +194,13 @@ class RemoteFrames {
     private val lock = Object()
     private var latest: Frame? = null
     private val seq = AtomicLong(0)
+    /**
+     * Review 2026-12-27: stop() moves this on; an encode that started before it finishes into nothing, so a late frame
+     * can never be republished to the next paired viewer after the stream was cleared.
+     */
+    private val generation = AtomicLong(0)
+    /** The generation an encoder result must still match to be published (pure, for the unit test). */
+    fun publishable(startedIn: Long): Boolean = startedIn == generation.get()
     @Volatile private var watchedUntilMs = 0L
     @Volatile private var encoding = false
     @Volatile private var lastOfferMs = 0L
@@ -216,6 +223,7 @@ class RemoteFrames {
     /** Stop encoding at once and drop the last frame (remote switched off, browser disconnected). */
     fun stop() {
         watchedUntilMs = 0L
+        generation.incrementAndGet()
         // The next browser measures the Enhanced look's cost afresh, from 960 px.
         adjustSizeIndex = 0; adjustedFrames = 0L
         synchronized(lock) { latest = null; lock.notifyAll() }
@@ -248,6 +256,7 @@ class RemoteFrames {
         val loupe = loupeOn
         val region = RemoteGeometry.frameRegion(softwareZoom, loupe, loupeX, loupeY)
         val look = if (saving) null else adjustments
+        val gen = generation.get()
         encoder.execute {
             try {
                 val maxLong = when {
@@ -260,8 +269,14 @@ class RemoteFrames {
                 val out = ByteArrayOutputStream(64 * 1024)
                 YuvImage(r.nv21, ImageFormat.NV21, r.w, r.h, null).compressToJpeg(Rect(0, 0, r.w, r.h), plan.quality, out)
                 val f = Frame(seq.incrementAndGet(), out.toByteArray(), region, SystemClock.elapsedRealtime())
-                seen.record(f.seq, sensorNs, now)
-                synchronized(lock) { latest = f; lock.notifyAll() }
+                synchronized(lock) {
+                    if (!publishable(gen)) {
+                        DiagnosticsLog.info("remote.frame_discarded", mapOf("why" to "stream stopped while it was encoding"))
+                        return@execute
+                    }
+                    seen.record(f.seq, sensorNs, now)
+                    latest = f; lock.notifyAll()
+                }
             } catch (e: Throwable) {
                 failed("encode", e)
             } finally {
