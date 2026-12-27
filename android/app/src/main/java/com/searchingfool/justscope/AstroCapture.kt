@@ -101,14 +101,19 @@ class LazyLuma(override val size: Int, private val keep: Int = 2, private val ma
 /**
  * Memory a Lucky run needs, checked before it starts (review H1, 2026-12-27). Held during the run: the kept and spare
  * live frames (NV21, 1.5 bytes a pixel). Then while combining: two float brightness images (4 bytes a pixel each),
- * one colour frame and the result (4 each), the running mean (12) and the JPEG on its way out (about 4): 32 bytes a
- * pixel. The run may use [BUDGET] of the app's heap limit (Runtime.maxMemory: ~512 MB with largeHeap on the S21 FE,
- * not measured); spares are cut first, then the larger frame size is given up.
+ * one colour frame and the result (4 each), the running mean (12), the JPEG on its way out (about 4), and the
+ * reference brightness image held a third time outside the two-image cache, by combine and by the fine step's
+ * Refiner (LuckyImaging.combine: 4; re-review 2026-12-27): 36 bytes a pixel. The run may use [BUDGET] of the app's
+ * heap limit (Runtime.maxMemory: ~512 MB with largeHeap on the S21 FE, not measured), and never more than
+ * [FREE_SHARE] of what is free when it starts (the heap already in use: the pre-capture ring, the preview, Review's
+ * thumbnails), so the rest of the app keeps headroom while the run grows. Spares are cut first, then the larger frame
+ * size is given up.
  */
 object LuckyMemory {
     const val BUDGET = 0.6
+    const val FREE_SHARE = 0.8
     const val HELD_PER_PIXEL = 1.5
-    const val WORKING_PER_PIXEL = 32.0
+    const val WORKING_PER_PIXEL = 36.0
 
     /** Bytes a run of [frames] held frames of [w] × [h] needs at its peak. */
     fun estimate(w: Int, h: Int, frames: Int): Long {
@@ -119,8 +124,12 @@ object LuckyMemory {
     /** The decision: [spares] allowed (≤ the wanted number), whether the size fits at all, and the estimate. */
     data class Plan(val fits: Boolean, val spares: Int, val estimateBytes: Long, val budgetBytes: Long)
 
-    fun plan(maxMemory: Long, w: Int, h: Int, keep: Int, wantedSpares: Int): Plan {
-        val budget = (maxMemory * BUDGET).toLong()
+    /** [usedBytes]: heap already in use when the run starts (Runtime.totalMemory − freeMemory). */
+    fun budget(maxMemory: Long, usedBytes: Long = 0): Long =
+        minOf((maxMemory * BUDGET).toLong(), ((maxMemory - usedBytes).coerceAtLeast(0) * FREE_SHARE).toLong())
+
+    fun plan(maxMemory: Long, w: Int, h: Int, keep: Int, wantedSpares: Int, usedBytes: Long = 0): Plan {
+        val budget = budget(maxMemory, usedBytes)
         val px = w.toDouble() * h
         val fixed = px * (HELD_PER_PIXEL * keep + WORKING_PER_PIXEL)
         if (fixed > budget) return Plan(false, 0, fixed.toLong(), budget)

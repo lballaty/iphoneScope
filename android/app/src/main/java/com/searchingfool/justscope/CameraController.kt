@@ -2238,17 +2238,19 @@ class CameraController(private val context: Context) {
         // would not fit at it.
         val keep = LuckyImaging.keepCount(target.frameCount, target.keepFraction)
         val wantedSpares = AlignmentFallback.spareCount(keep)
-        val maxMemory = Runtime.getRuntime().maxMemory()
+        val rt = Runtime.getRuntime()
+        val maxMemory = rt.maxMemory()
+        val usedMemory = rt.totalMemory() - rt.freeMemory()
         val bigSize = st.caps?.luckySize
-        val bigPlan = bigSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares) }
+        val bigPlan = bigSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares, usedMemory) }
         val useBig = bigPlan?.fits == true
         val normalSize = st.caps?.analysisSize
-        val plan = if (useBig) bigPlan else normalSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares) }
+        val plan = if (useBig) bigPlan else normalSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares, usedMemory) }
         val planned = if (useBig) bigSize else normalSize
         DiagnosticsLog.info("lucky.memory", mapOf("size" to planned?.let { "${it.width}x${it.height}" }, "keep" to keep,
             "spares" to (plan?.spares ?: wantedSpares), "sparesWanted" to wantedSpares, "fits" to plan?.fits,
             "estimateMB" to plan?.estimateBytes?.div(1_000_000), "budgetMB" to plan?.budgetBytes?.div(1_000_000),
-            "maxMemoryMB" to maxMemory / 1_000_000, "largerSizeDropped" to (bigSize != null && !useBig)))
+            "maxMemoryMB" to maxMemory / 1_000_000, "usedMB" to usedMemory / 1_000_000, "largerSizeDropped" to (bigSize != null && !useBig)))
         if (plan != null && !plan.fits) DiagnosticsLog.warn("lucky.memory_tight", mapOf("estimateMB" to plan.estimateBytes / 1_000_000,
             "budgetMB" to plan.budgetBytes / 1_000_000, "note" to "no spares; the run may still run out of memory"))
         val run = LuckyImaging.Run<LiveFrame>(target, spares = plan?.spares ?: wantedSpares)

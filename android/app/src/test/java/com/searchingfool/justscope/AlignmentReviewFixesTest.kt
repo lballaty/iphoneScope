@@ -73,6 +73,25 @@ class AlignmentReviewFixesTest {
         assertTrue(40L * 2016 * 1512 * 4 > 480 * mb)
     }
 
+    @Test fun memoryPlanCountsTheThirdReferenceCopyAndLeavesHeadroomForTheApp() {
+        val mb = 1_000_000L
+        val px = 2016L * 1512
+        // The reference brightness image held a third time (combine + Refiner): 4 bytes a pixel in the working set.
+        val noSpares = LuckyMemory.estimate(2016, 1512, 20)
+        assertEquals((px * (1.5 * 20 + 36.0)).toLong(), noSpares)
+        assertTrue("about 12 MB more than the old 32 bytes a pixel", noSpares - (px * (1.5 * 20 + 32.0)).toLong() in 11 * mb..13 * mb)
+        // The budget never takes more than 80% of the heap that is free when the run starts.
+        assertEquals((512 * mb * 0.6).toLong(), LuckyMemory.budget(512 * mb, 0))
+        assertEquals(((512 * mb - 200 * mb) * 0.8).toLong(), LuckyMemory.budget(512 * mb, 200 * mb))
+        // With 200 MB already in use (pre-capture ring, preview, thumbnails) the same run keeps fewer spares.
+        val idle = LuckyMemory.plan(512 * mb, 2016, 1512, 20, 20, usedBytes = 0)
+        val busy = LuckyMemory.plan(512 * mb, 2016, 1512, 20, 20, usedBytes = 200 * mb)
+        assertTrue("busy plan within its smaller budget: $busy", !busy.fits || busy.estimateBytes <= busy.budgetBytes)
+        assertTrue("fewer spares when the heap is busy: $idle vs $busy", !busy.fits || busy.spares <= idle.spares)
+        // A heap almost full refuses the larger size even for the kept frames.
+        assertFalse(LuckyMemory.plan(512 * mb, 2016, 1512, 20, 20, usedBytes = 400 * mb).fits)
+    }
+
     @Test fun brightnessImagesAreMadeOnDemandTwoAtATime() {
         var live = 0
         val made = ArrayList<Int>()
