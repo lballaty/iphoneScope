@@ -223,5 +223,25 @@ for _ in 0..<50 { cs += FocusMeter.gaussianWidthReference(costImg, width: W, hei
 let oldMs = (CFAbsoluteTimeGetCurrent() - c1) * 1000 / 50
 print(String(format: "  info: star size on a 282 × 376 area: half-flux %.2f ms, old Gaussian width %.2f ms per reading (both include the smoothing and peak search; sink %.0f)", hfdMs, oldMs, cs))
 
+// Shared focus measurement (review 2026-12-27): reused only for exactly the same crop of exactly the same frame.
+do {
+    var share = FocusMeter.SharedMeasurement()
+    let rect = CGRect(x: 100, y: 200, width: 282, height: 376)
+    let sample: FocusMeter.Sample = (score: 0.5, starSize: 3, brightness: 0.4)
+    gate(share.reuse(frame: 1.0, rect: rect) == nil, "shared focus: nothing cached yet, so measure")
+    share.store(frame: 1.0, rect: rect, sample: sample)
+    gate(share.reuse(frame: 1.0, rect: rect)??.score == 0.5, "shared focus: same frame, same crop: reused")
+    gate(share.reuse(frame: 1.0, rect: rect.offsetBy(dx: 1, dy: 0)) == nil, "shared focus: same frame, crop one pixel off: measured again")
+    gate(share.reuse(frame: 1.0, rect: CGRect(x: 100, y: 200, width: 283, height: 376)) == nil,
+         "shared focus: same frame, crop one pixel larger: measured again")
+    gate(share.reuse(frame: 1.0 + 1.0 / 30, rect: rect) == nil, "shared focus: next frame, same crop: measured again")
+    share.store(frame: 2.0, rect: rect, sample: nil)
+    gate(share.reuse(frame: 2.0, rect: rect).map { $0 == nil } == true,
+         "shared focus: an unreadable measurement is reused as unreadable, not measured twice")
+    var noTime = FocusMeter.SharedMeasurement()
+    noTime.store(frame: .nan, rect: rect, sample: sample)
+    gate(noTime.reuse(frame: .nan, rect: rect) == nil, "shared focus: a frame without a time is never shared")
+}
+
 print(failures.isEmpty ? "\nALL GATES PASSED" : "\n\(failures.count) GATE(S) FAILED:\n  " + failures.joined(separator: "\n  "))
 exit(failures.isEmpty ? 0 : 1)

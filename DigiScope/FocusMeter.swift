@@ -53,6 +53,21 @@ enum FocusMeter {
     /// One reading: sharpness, star size (live-frame pixels) and mean brightness.
     typealias Sample = (score: Float, starSize: Float?, brightness: Float)
 
+    /// One frame's focus measurement, shared by the loupe's focus aid and the scope focus helper (research 2026-12-27,
+    /// item 8). Review 2026-12-27: it is reused only for exactly the same crop of exactly the same frame; a crop even a
+    /// pixel off, or a later frame, is measured again (a nearby crop is not the same measurement).
+    struct SharedMeasurement {
+        private var cached: (frame: Double, rect: CGRect, sample: Sample?)?
+
+        /// The cached sample for this frame and crop, or nil (outer) when it must be measured.
+        func reuse(frame: Double, rect: CGRect) -> Sample?? {
+            guard let c = cached, c.frame == frame, c.rect == rect else { return nil }
+            return .some(c.sample)
+        }
+
+        mutating func store(frame: Double, rect: CGRect, sample: Sample?) { cached = (frame, rect, sample) }
+    }
+
     /// Sharpness and star size of an area (any extent; it is measured at its own resolution, at most 512 px).
     static func measure(_ area: CIImage, context: CIContext) -> Sample? {
         let e = area.extent

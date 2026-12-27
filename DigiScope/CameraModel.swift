@@ -531,6 +531,8 @@ final class CameraModel: NSObject, ObservableObject {
     private var streamHazeBlack: (levels: HazeFilter.BlackLevels, at: Date, loupe: Bool)?
     /// Frame-queue time per part since the last load line (frameQueue).
     private var frameWork = FrameWork()
+    /// Reasons the live grey copy fell back to Core Image, each logged once (video queue only).
+    private var lumaFallbackLogged = Set<String>()
     struct FrameWork {
         var local = 0.0, localFrames = 0
         var stream = 0.0, streamFrames = 0
@@ -4272,7 +4274,15 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             sharedLuma = LiveLuma.upright(pixelBuffer)
             frameWork.luma += CACurrentMediaTime() - t0
             frameWork.lumaCount += 1
-            if sharedLuma == nil { frameWork.lumaFallback += 1 }
+            if sharedLuma == nil {
+                frameWork.lumaFallback += 1
+                // Why the copy fell back to Core Image, logged once per reason (review 2026-12-27: an unknown tone curve
+                // must not be silently treated as BT.709).
+                if let reason = LiveLuma.unsupportedReason(pixelBuffer), !lumaFallbackLogged.contains(reason) {
+                    lumaFallbackLogged.insert(reason)
+                    CaptureDiagnostics.mark("live grey copy: \(reason); the ring, trigger and histogram use Core Image for these frames")
+                }
+            }
         }
 
         // The loupe's focus aid and the scope focus helper on the same area: one measurement serves both (item 8). When
@@ -4286,18 +4296,18 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             focusPick = forced
         }
         if let pick = focusPick, !wantScopeFocus, let scopeArea, sameArea(pick.area, scopeArea) { wantScopeFocus = true }
-        var focusCache: (rect: CGRect, sample: FocusMeter.Sample?)?
+        // Shared only for exactly the same crop of this same frame (review 2026-12-27); anything else is measured.
+        var focusShare = FocusMeter.SharedMeasurement()
         let meterFocus: (CGRect) -> FocusMeter.Sample? = { [self] rect in
-            if let cached = focusCache, abs(cached.rect.minX - rect.minX) <= 1, abs(cached.rect.minY - rect.minY) <= 1,
-               abs(cached.rect.width - rect.width) <= 1, abs(cached.rect.height - rect.height) <= 1 {
+            if let cached = focusShare.reuse(frame: frameTime, rect: rect) {
                 frameWork.focusShared += 1
-                return cached.sample
+                return cached
             }
             let t0 = CACurrentMediaTime()
             let sample = FocusMeter.measure(frame.cropped(to: rect), context: ciContext)
             frameWork.focus += CACurrentMediaTime() - t0
             frameWork.focusCount += 1
-            focusCache = (rect, sample)
+            focusShare.store(frame: frameTime, rect: rect, sample: sample)
             return sample
         }
 

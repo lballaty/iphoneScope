@@ -216,5 +216,39 @@ let f1 = time(50) { _ = FocusMeter.linearLuma(ci, rect: area, scale: 1, width: 2
 print(String(format: "info: focus area 282 × 376 read back: four channels %.2f ms, one channel %.2f ms", f4, f1))
 check("the shared copy is cheaper than the three Core Image renders on this Mac", newMs < oldMs, String(format: "%.2f vs %.2f ms", newMs, oldMs))
 
+// Tone curves (review 2026-12-27): BT.709 and sRGB use their tables, anything else gets no copy (Core Image keeps it).
+do {
+    let p709 = frame(Scene(), fullRange: true)
+    check("tone curve: a BT.709 frame gets a copy", LiveLuma.Transfer.of(p709) == .itu709 && LiveLuma.upright(p709) != nil)
+    check("tone curve: a BT.709 frame has no fallback reason", LiveLuma.unsupportedReason(p709) == nil)
+    let pS = frame(Scene(), fullRange: true)
+    CVBufferSetAttachment(pS, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, .shouldPropagate)
+    let sCopy = LiveLuma.upright(pS), c709 = LiveLuma.upright(p709)
+    check("tone curve: an sRGB frame gets a copy", LiveLuma.Transfer.of(pS) == .srgb && sCopy != nil)
+    // Same Y samples: the sRGB table only stretches, the 709 table re-encodes, so mid-tones differ (darker for sRGB).
+    if let s = sCopy, let c = c709 {
+        let meanS = s.pixels.reduce(0) { $0 + Int($1) } / s.pixels.count, mean7 = c.pixels.reduce(0) { $0 + Int($1) } / c.pixels.count
+        check("tone curve: sRGB and BT.709 frames use different tables", meanS != mean7, "means \(meanS) and \(mean7)")
+    }
+    let pH = frame(Scene(), fullRange: true)
+    CVBufferSetAttachment(pH, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
+    check("tone curve: an HLG frame gets no copy (Core Image path)", LiveLuma.upright(pH) == nil)
+    check("tone curve: an HLG frame names its reason", LiveLuma.unsupportedReason(pH)?.contains("not BT.709 or sRGB") == true,
+          LiveLuma.unsupportedReason(pH) ?? "nil")
+    let pN = frame(Scene(), fullRange: true)
+    CVBufferRemoveAttachment(pN, kCVImageBufferTransferFunctionKey)
+    check("tone curve: a frame with no curve attached gets no copy", LiveLuma.upright(pN) == nil)
+    check("tone curve: the missing curve is named", LiveLuma.unsupportedReason(pN)?.contains("none") == true, LiveLuma.unsupportedReason(pN) ?? "nil")
+    // Cached tables equal freshly built ones.
+    var same = true
+    for full in [false, true] { for s in [false, true] {
+        same = same && LiveLuma.cachedTable(fullRange: full, srgbTransfer: s) == LiveLuma.toneTable(fullRange: full, srgbTransfer: s)
+    } }
+    check("tone tables: the cached tables equal freshly built ones", same)
+    let build = time(200) { _ = LiveLuma.toneTable(fullRange: true, srgbTransfer: false) }
+    let cached = time(200) { _ = LiveLuma.cachedTable(fullRange: true, srgbTransfer: false) }
+    print(String(format: "info: tone table per copy: built %.4f ms, cached %.4f ms", build, cached))
+}
+
 print(failures == 0 ? "LiveLumaCheck: all passed" : "LiveLumaCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

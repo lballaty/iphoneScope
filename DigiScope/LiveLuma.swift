@@ -12,6 +12,8 @@
 //              Video-range frames (16–235) are stretched to 0–255, and the camera's BT.709 tone curve is re-encoded as
 //              sRGB's (one 256-entry table), so the numbers match what the Core Image path gave and the tuned thresholds
 //              (ring, trigger, histogram) keep their meaning.
+//              The four tone tables are built once and cached; a frame with any other tone curve (HLG, PQ, none) gets no
+//              copy and the caller keeps the Core Image path, logging why once (review 2026-12-27).
 //              Checked on a Mac against the Core Image path (Tools/LiveAnalysis/LiveLumaCheck): same orientation, grey
 //              levels within a few steps, ring and trigger results unchanged, and the time per frame of both paths.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis)
@@ -33,12 +35,46 @@ enum LiveLuma {
     /// The shared copy's width (portrait), the exposure histogram's width up to build 11.
     static let sharedWidth = 240
 
+    /// The frame's tone curve, from its transfer-function attachment (review 2026-12-27): only the two curves the table
+    /// knows are used; anything else (HLG, PQ, linear, a missing attachment) is `.unknown` and the caller keeps the Core
+    /// Image path, whose colour matching handles every curve.
+    enum Transfer: Equatable {
+        case itu709, srgb
+        case unknown(String)
+
+        init(attachment: String?) {
+            if attachment == kCVImageBufferTransferFunction_ITU_R_709_2 as String {
+                self = .itu709
+            } else if attachment == kCVImageBufferTransferFunction_sRGB as String {
+                self = .srgb
+            } else {
+                self = .unknown(attachment ?? "none")
+            }
+        }
+
+        static func of(_ pb: CVPixelBuffer) -> Transfer {
+            Transfer(attachment: CVBufferCopyAttachment(pb, kCVImageBufferTransferFunctionKey, nil) as? String)
+        }
+    }
+
+    /// Why a frame gets no copy from its Y plane (the caller then uses Core Image and logs the reason once).
+    static func unsupportedReason(_ pb: CVPixelBuffer) -> String? {
+        let format = CVPixelBufferGetPixelFormatType(pb)
+        guard format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+              CVPixelBufferIsPlanar(pb) else { return "pixel format \(format) is not 4:2:0 YCbCr" }
+        if case .unknown(let name) = Transfer.of(pb) { return "tone curve \(name) is not BT.709 or sRGB" }
+        return nil
+    }
+
     /// The frame's Y plane scaled and turned upright (portrait, as CIImage.oriented(.right) shows it), `width` px wide.
-    /// Nil for a frame that is not 4:2:0 YCbCr (the camera's own format).
+    /// Nil for a frame that is not 4:2:0 YCbCr (the camera's own format) or whose tone curve is not BT.709 or sRGB
+    /// (`unsupportedReason`): the caller keeps the Core Image path for it.
     static func upright(_ pb: CVPixelBuffer, width: Int = sharedWidth) -> LumaImage? {
         let format = CVPixelBufferGetPixelFormatType(pb)
         let fullRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         guard fullRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, CVPixelBufferIsPlanar(pb) else { return nil }
+        let transfer = Transfer.of(pb)
+        if case .unknown = transfer { return nil }
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return nil }
@@ -60,10 +96,25 @@ enum LiveLuma {
             }
         }
         guard ok else { return nil }
-        let transfer = CVBufferCopyAttachment(pb, kCVImageBufferTransferFunctionKey, nil) as? String
-        let table = toneTable(fullRange: fullRange, srgbTransfer: transfer == (kCVImageBufferTransferFunction_sRGB as String))
-        for i in upright.indices { upright[i] = table[Int(upright[i])] }
+        // The table is built once per (range, curve) and reused (review 2026-12-27: it was rebuilt, 256 pow() pairs, on
+        // every copy).
+        let table = cachedTable(fullRange: fullRange, srgbTransfer: transfer == .srgb)
+        table.withUnsafeBufferPointer { tab in
+            for i in upright.indices { upright[i] = tab[Int(upright[i])] }
+        }
         return LumaImage(pixels: upright, width: outW, height: outH)
+    }
+
+    /// The four tone tables (video/full range × BT.709/sRGB), each built once on first use (Swift initialises static
+    /// lets once, thread-safely).
+    private static let tables: [[UInt8]] = [
+        toneTable(fullRange: false, srgbTransfer: false), toneTable(fullRange: false, srgbTransfer: true),
+        toneTable(fullRange: true, srgbTransfer: false), toneTable(fullRange: true, srgbTransfer: true),
+    ]
+
+    /// The cached table for a frame's range and curve.
+    static func cachedTable(fullRange: Bool, srgbTransfer: Bool) -> [UInt8] {
+        tables[(fullRange ? 2 : 0) + (srgbTransfer ? 1 : 0)]
     }
 
     /// The table turning the Y plane's values into the sRGB-encoded grey Core Image gave (its colour matching): a
