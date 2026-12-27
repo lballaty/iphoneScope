@@ -76,4 +76,24 @@ class CameraMathTest {
         assertEquals("∞", CameraMath.focusText(0f))
         assertEquals("2.00 m", CameraMath.focusText(0.5f))
     }
+
+    @Test fun luckyTakesTheLargestFourByThreeAtThirtyFrames() {
+        val s = { w: Int, h: Int, fps: Int -> CameraMath.StreamSize(w, h, 1_000_000_000L / fps) }
+        val offered = listOf(s(4032, 3024, 15), s(2016, 1512, 30), s(1920, 1080, 60), s(1600, 1200, 30), s(1280, 960, 30), s(640, 480, 30))
+        assertEquals(CameraMath.StreamSize(2016, 1512, 1_000_000_000L / 30), CameraMath.luckyStreamSize(offered, 1280 to 960))
+    }
+
+    @Test fun luckySkipsSizesTooSlowOrTooBig() {
+        val s = { w: Int, h: Int, ns: Long -> CameraMath.StreamSize(w, h, ns) }
+        // 2016 x 1512 only at 20 frames a second, 4032 x 3024 too big: 1600 x 1200 is the one.
+        val offered = listOf(s(2016, 1512, 50_000_000L), s(4032, 3024, 33_333_333L), s(1600, 1200, 33_333_333L), s(1280, 960, 33_333_333L))
+        assertEquals(1600, CameraMath.luckyStreamSize(offered, 1280 to 960)?.width)
+        // An unknown frame time is not trusted.
+        assertEquals(null, CameraMath.luckyStreamSize(listOf(s(1600, 1200, 0L)), 1280 to 960))
+    }
+
+    @Test fun luckyKeepsTheNormalSizeWhenNothingIsLarger() {
+        val offered = listOf(CameraMath.StreamSize(1280, 960, 33_333_333L), CameraMath.StreamSize(640, 480, 16_666_666L))
+        assertEquals(null, CameraMath.luckyStreamSize(offered, 1280 to 960))
+    }
 }
