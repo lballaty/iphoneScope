@@ -178,6 +178,9 @@ struct ControlPanel: View {
                     }
                 }
             }
+            // Every switch in the tabs and the More… card: one tap anywhere on its row, knob included (iOS 26 ignored
+            // about one knob tap in three on an ON switch, build 10 run 2026-12-27; WholeRowSwitch.swift).
+            .toggleStyle(.wholeRow)
             .frame(minHeight: 120, alignment: .top)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tabZoneHeight = $0 }
             // Mounting mode (remote): the camera phone refuses these anyway; disabled so nothing seems to work and not.
