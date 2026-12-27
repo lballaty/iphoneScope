@@ -22,6 +22,9 @@
 #               the remote role pins the bench's camera (TEST_RUNNER_LINK_PREFER_CAMERA) and fails a "bench camera" check if
 #               the remote drives any other (the iPad Air joined another worker's iPhone 13, 2026-12-26); the camera phone
 #               drifts on purpose for the remote role (-diagFakeDrift), so the remote's screens show the drift arrow
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes):
+#               the self-checks also fail on a sheet redrawn with nothing changed ([…_SHEET_REDRAWS] SELF-CHECK FAIL) and on the
+#               test strip placed outside the safe area ([TEST_STRIP_OUTSIDE])
 
 source "${0:A:h}/lib.sh"
 LANGS="en cs"; ORIENTATIONS="sideways upright"; FAKE=0; ROLES="camera remote"
@@ -123,7 +126,7 @@ for side in ${=ROLES}; do
     overall=1; result "layoutmatrix-selfchecks-$side" FAIL "log not copied"; continue
   fi
   log_since "$LM/log-$side.jsonl" "$since" > "$LM/log-$side-run.jsonl"
-  bad=$(grep -E "layout self-check FAILED|layout ERROR|hit check FAILED" "$LM/log-$side-run.jsonl")
+  bad=$(grep -E "layout self-check FAILED|layout ERROR|hit check FAILED|SELF-CHECK FAIL \[[A-Z_]*SHEET_REDRAWS\]|\[TEST_STRIP_OUTSIDE\]" "$LM/log-$side-run.jsonl")
   topbar=$(grep -c "review top bar check PASS" "$LM/log-$side-run.jsonl")
   hits=$(grep -c "hit check PASS" "$LM/log-$side-run.jsonl")
   if [[ -z $bad ]]; then

@@ -6,9 +6,13 @@
 //              app never went idle and the Repeat choices landed a step late. Checks: redraws with nothing changed at
 //              the live-picture rate are reported once; a held stepper (every redraw a change), a short burst and a
 //              slow trickle are not; the sheet is Equatable and presented with .equatable().
+//              Also (batch fixes): every menu in the control panel sits in a StableMenu; the Settings and Appearance
+//              sheets are Equatable, presented with .equatable() on both screens, and run the redraw self-check.
 //              Usage: RedrawRateWatchCheck <DigiScope folder>
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 Repeat idle)
 // Created: 2026-12-27
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): panel menus in StableMenu; Settings and Appearance sheets stable
 //
 
 import Foundation
@@ -68,8 +72,47 @@ if let source = try? String(contentsOfFile: folder + "/ControlPanel.swift", enco
         check("the Repeat sheet is presented", false, "RepeatPanel(settings: not found")
     }
     check("RepeatPanel runs the redraw self-check", source.contains("redraws.note(") && source.contains("redraws.closed()"))
+    // The panel's own menus: the panel is drawn again with every live picture on the remote, so each menu sits in a
+    // StableMenu (key: what it shows) and is not rebuilt while open (batch fixes 2026-12-27).
+    for (what, marker) in [("Stack frames", "Picker(\"Stack frames\""), ("Dark frames", "Button(\"Take dark frames"),
+                           ("Burst Keep", "Picker(\"Keep\""), ("Pre-capture", "Picker(\"Pre-capture\"")] {
+        guard let i = lines.firstIndex(where: { $0.contains(marker) }) else {
+            check("\(what) menu found", false, marker); continue
+        }
+        let before = lines[max(0, i - 3)..<i]
+        check("\(what) menu inside a StableMenu", before.contains { $0.contains("StableMenu(key:") }, "no StableMenu(key: in the 3 lines before \(marker)")
+    }
+    let menus = lines.indices.filter { lines[$0].contains(".pickerStyle(.menu)") || lines[$0].trimmingCharacters(in: .whitespaces) == "Menu {" }
+    for i in menus {
+        let before = lines[max(0, i - 12)..<i]
+        check("ControlPanel.swift:\(i + 1) menu inside a StableMenu", before.contains { $0.contains("StableMenu(key:") },
+              "a menu in the panel without StableMenu is rebuilt with every live picture: \(lines[i].trimmingCharacters(in: .whitespaces))")
+    }
 } else {
     check("ControlPanel.swift readable", false, folder + "/ControlPanel.swift")
+}
+
+// The Settings and Appearance sheets (they hold a closure, so the screens' per-picture redraws drew them again and
+// rebuilt their open menus): Equatable, presented with .equatable() at every call site, with the redraw self-check.
+for (sheet, file, code) in [("SetupsSheet", "SetupsView.swift", "SETTINGS_SHEET_REDRAWS"), ("AppearanceSheet", "AppearanceView.swift", "APPEARANCE_SHEET_REDRAWS")] {
+    guard let source = try? String(contentsOfFile: folder + "/" + file, encoding: .utf8) else {
+        check("\(file) readable", false, folder + "/" + file); continue
+    }
+    check("\(sheet) is Equatable", source.contains("struct \(sheet): View, Equatable"))
+    check("\(sheet) runs the redraw self-check", source.contains("SheetRedrawMeter(") && source.contains(code)
+          && source.contains("redraws.note(") && source.contains("redraws.closed()"))
+    var sites = 0
+    for screen in ["RemoteScreen.swift", "CameraScreen.swift"] {
+        guard let s = try? String(contentsOfFile: folder + "/" + screen, encoding: .utf8) else { continue }
+        let l = s.components(separatedBy: "\n")
+        for i in l.indices where l[i].contains("\(sheet)(") {
+            sites += 1
+            // The first modifier after the call (a trailing closure may take a few lines) must be .equatable().
+            let next = l[(i + 1)..<min(l.count, i + 6)].map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix(".") }
+            check("\(screen):\(i + 1) \(sheet) presented with .equatable()", next?.hasPrefix(".equatable()") == true, "first modifier: \(next ?? "none")")
+        }
+    }
+    check("\(sheet) presented on both screens", sites >= 2, "\(sites) call sites")
 }
 
 print(failures == 0 ? "RedrawRateWatchCheck: all passed" : "RedrawRateWatchCheck: \(failures) failed")

@@ -9,6 +9,8 @@
 //              drawn again only when `key` changes: the key holds every value the menu shows.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 // Created: 2026-12-19
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): SheetRedrawMeter, the sheets' shared redraw self-check (was the Repeat sheet's own)
 //
 
 import SwiftUI
@@ -34,4 +36,39 @@ struct StableMenu<Content: View>: View, Equatable {
 extension StableMenu {
     /// As an EquatableView, so SwiftUI compares the key before drawing it again.
     func stable() -> EquatableView<Self> { EquatableView(content: self) }
+}
+
+/// The redraw self-check of a sheet presented over a screen that redraws with every live picture (RedrawRateWatch.swift):
+/// `note` on every drawing with what the sheet shows, `closed` when it goes. An error line when it is drawn more than 3
+/// times a second with nothing changed for 3 s (an open menu in it is rebuilt each time and the app never idles; build 10
+/// regression run 2, the Repeat sheet), and a PASS/FAIL summary line when it closes. Held in @State: a class, so
+/// counting never causes a drawing itself.
+final class SheetRedrawMeter {
+    /// "Repeat sheet", "Settings sheet", …: the log lines' subject.
+    let name: String
+    /// The log code, e.g. "REPEAT_SHEET_REDRAWS".
+    let code: String
+    private var watch = RedrawRateWatch()
+    private var lastKey: String?
+    private let opened = Date()
+
+    init(name: String, code: String) {
+        self.name = name
+        self.code = code
+    }
+
+    func note(_ key: String) {
+        let changed = key != lastKey
+        lastKey = key
+        if let r = watch.redraw(at: Date().timeIntervalSinceReferenceDate, changed: changed) {
+            let line = "\(name) SELF-CHECK FAIL [\(code)]: drawn again \(r.perSecond) times a second with nothing changed, \(r.consecutive) s in a row (an open menu in it is rebuilt each time; the app never idles)"
+            DispatchQueue.main.async { CaptureDiagnostics.mark(line, level: .error) }
+        }
+    }
+
+    func closed() {
+        let verdict = watch.passed ? "PASS" : "FAIL"
+        CaptureDiagnostics.mark("\(name) closed: SELF-CHECK \(verdict) [\(code)]: \(watch.summary(openSeconds: Date().timeIntervalSince(opened)))",
+                                level: watch.passed ? .info : .error)
+    }
 }

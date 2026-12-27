@@ -16,6 +16,8 @@
 //              quick choice "Pin or unpin…" (the press-and-hold pin), tap gate after a Settings hold; theme appearance
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): every colour from the theme's roles; lists and forms in the theme
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): SetupsSheet Equatable (presented with .equatable()), redraw self-check SETTINGS_SHEET_REDRAWS
 //
 
 import SwiftUI
@@ -160,7 +162,15 @@ enum SetupsDiagnostics {
     static var openOnLaunch: Bool { CaptureDiagnostics.isEnabled && UserDefaults.standard.bool(forKey: "diagOpenSetups") }
 }
 
-struct SetupsSheet: View {
+/// Equatable (presented with .equatable()): drawn again only when what it shows changes. The screens around it redraw
+/// with every live picture and camera state packet, and a view holding a closure is drawn again each time: the open
+/// "More for configuration" menus were rebuilt while open (the Repeat sheet's cause, build 10 regression run 2;
+/// StableMenu.swift). `send` is not compared: it calls into the same camera or link every time.
+struct SetupsSheet: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.state == b.state && a.nightMode == b.nightMode && a.timer == b.timer
+    }
+
     /// nil: the camera phone runs an older version without setups.
     let state: SetupsState?
     let nightMode: Bool
@@ -168,6 +178,8 @@ struct SetupsSheet: View {
     var timer: Int? = nil
     let send: (SetupAction) -> Void
     @Environment(\.dismiss) private var dismiss
+    /// Redraw self-check (StableMenu.swift SheetRedrawMeter).
+    @State private var redraws = SheetRedrawMeter(name: "Settings sheet", code: "SETTINGS_SHEET_REDRAWS")
 
     @State private var editing: FramingDraft?
     @State private var newConfigurationName = ""
@@ -183,6 +195,9 @@ struct SetupsSheet: View {
     }
 
     var body: some View {
+        // Self-check: every drawing, with what it shows (SheetRedrawMeter).
+        let _ = redraws.note("\(String(describing: state))|\(nightMode)|\(String(describing: timer))|\(editing?.hashValue ?? 0)|\(renaming ?? "")|"
+                             + "\(askingNewConfiguration)|\(confirmOverwrite ?? "")|\(confirmDeleteConfiguration ?? "")|\(confirmDeleteFraming ?? "")")
         NavigationStack {
             Group {
                 if let state {
@@ -216,6 +231,7 @@ struct SetupsSheet: View {
         }
         .themeColorScheme()
         .nightMode(nightMode)
+        .onDisappear { redraws.closed() }
         .alert("Save current settings as a new configuration", isPresented: $askingNewConfiguration) {
             TextField("Name", text: $newConfigurationName)
             Button("Save") {
