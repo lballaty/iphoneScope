@@ -1721,7 +1721,8 @@ class CameraController(private val context: Context) {
         _state.update { it.copy(capturing = false, pendingSaves = it.pendingSaves + 1, progress = null) }
         saver.execute {
             try {
-                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation) }
+                val captured = frames.map { CapturedFrame(Yuv.toJpeg(it, caps.sensorOrientation, context.cacheDir), it.rotation,
+                    if (it.sensorNs > 0) it.sensorNs else it.atMs * 1_000_000L) }
                 val saved = ShotProcessing.saveBurst(context, captured, burst, swZoom, adjust, dark)
                 saved.forEach { recordSetup(it, ShootMode.BURST, g) }
                 saved.firstOrNull()?.let { run?.uris?.add(it) }
@@ -1806,7 +1807,8 @@ class CameraController(private val context: Context) {
     private fun collect(bytes: ByteArray) {
         val list = collector ?: return
         val rot = synchronized(startRotations) { startRotations.pollFirst() ?: motion.rotationSpeed }
-        list += CapturedFrame(bytes, rot)
+        // Arrival time stands in for when the photo was taken (a near-constant delay after the exposure).
+        list += CapturedFrame(bytes, rot, SystemClock.elapsedRealtimeNanos())
         _state.update { it.copy(progress = "${list.size}/$collectTarget") }
         if (list.size < collectTarget) return
         collector = null
@@ -2231,7 +2233,25 @@ class CameraController(private val context: Context) {
         val st = _state.value
         val s = st.settings
         val target = s.luckyTarget
-        val run = LuckyImaging.Run<LiveFrame>(target)
+        // Memory first (review H1, 2026-12-27): the kept and spare frames are held until the run ends, then combined.
+        // Spares are cut to fit the heap budget, and the larger live-frame size is given up if even the kept frames
+        // would not fit at it.
+        val keep = LuckyImaging.keepCount(target.frameCount, target.keepFraction)
+        val wantedSpares = AlignmentFallback.spareCount(keep)
+        val maxMemory = Runtime.getRuntime().maxMemory()
+        val bigSize = st.caps?.luckySize
+        val bigPlan = bigSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares) }
+        val useBig = bigPlan?.fits == true
+        val normalSize = st.caps?.analysisSize
+        val plan = if (useBig) bigPlan else normalSize?.let { LuckyMemory.plan(maxMemory, it.width, it.height, keep, wantedSpares) }
+        val planned = if (useBig) bigSize else normalSize
+        DiagnosticsLog.info("lucky.memory", mapOf("size" to planned?.let { "${it.width}x${it.height}" }, "keep" to keep,
+            "spares" to (plan?.spares ?: wantedSpares), "sparesWanted" to wantedSpares, "fits" to plan?.fits,
+            "estimateMB" to plan?.estimateBytes?.div(1_000_000), "budgetMB" to plan?.budgetBytes?.div(1_000_000),
+            "maxMemoryMB" to maxMemory / 1_000_000, "largerSizeDropped" to (bigSize != null && !useBig)))
+        if (plan != null && !plan.fits) DiagnosticsLog.warn("lucky.memory_tight", mapOf("estimateMB" to plan.estimateBytes / 1_000_000,
+            "budgetMB" to plan.budgetBytes / 1_000_000, "note" to "no spares; the run may still run out of memory"))
+        val run = LuckyImaging.Run<LiveFrame>(target, spares = plan?.spares ?: wantedSpares)
         val exposureNs = if (s.exposureMode == ExposureMode.MANUAL) s.exposureNs else st.readout.exposureNs
         val iso = if (s.exposureMode == ExposureMode.MANUAL) s.iso else st.readout.iso
         val shutterText = exposureNs?.let { CameraMath.shutterText(it) } ?: "?"
@@ -2255,10 +2275,14 @@ class CameraController(private val context: Context) {
             Unit
         }
         // Larger live frames for the run where the camera delivers them at 30 a second (iPhone 12: 1504 x 1128).
-        val big = st.caps?.luckySize
+        val big = if (useBig) bigSize else null
         if (big == null || recording || !switchAnalysisSize(big, "lucky start", photoRaw = false, onReady = begin)) {
             DiagnosticsLog.info("lucky.frame_size", mapOf("size" to st.caps?.analysisSize?.let { "${it.width}x${it.height}" },
-                "why" to if (big == null) "no larger size at 30 frames a second" else "normal size kept"))
+                "why" to when {
+                    bigSize == null -> "no larger size at 30 frames a second"
+                    !useBig -> "larger size would not fit in memory"
+                    else -> "normal size kept"
+                }))
             begin()
         }
     }
@@ -2420,6 +2444,11 @@ class CameraController(private val context: Context) {
                     photosSaved = it.photosSaved + 1, lastPhoto = uri, pendingSaves = it.pendingSaves - 1) }
             } catch (e: Throwable) {
                 _state.update { it.copy(pendingSaves = it.pendingSaves - 1) }
+                // Out of memory is told apart (review H1): logged with the frame size and count, and told to the person
+                // through the same message (AppLanguage.cause names memory as the cause).
+                if (e is OutOfMemoryError) DiagnosticsLog.error("lucky.out_of_memory", mapOf("code" to "LUCKY_OUT_OF_MEMORY",
+                    "frames" to kept.size + spareFrames.size, "size" to kept.firstOrNull()?.first?.let { "${it.w}x${it.h}" },
+                    "maxMemoryMB" to Runtime.getRuntime().maxMemory() / 1_000_000))
                 fail("LUCKY_NOT_SAVED", str(R.string.lucky_not_saved, AppLanguage.cause(context, e)), e, fatal = false)
             }
         }

@@ -3,8 +3,9 @@
 //              LuckyCapture.swift save step): pure Kotlin, so it is unit-tested with synthetic frames.
 //              - LuckyCombine.run: the kept Lucky frames (NV21 live frames) are lined up (LuckyImaging.combine on
 //                their brightness plane), turned into colour one at a time (Yuv.nv21ToArgb) and averaged into a
-//                running mean, each moved by its shift. Memory: the kept copies plus one luma image each, one
-//                colour frame and the mean; never every frame in colour at once. The brightness self-check is
+//                running mean, each moved by its shift. Memory: the kept and spare copies, at most two luma images
+//                (LazyLuma), one colour frame and the mean; checked before the run starts (LuckyMemory, review H1
+//                2026-12-27); never every frame in colour or as floats at once. The brightness self-check is
 //                computed frame by frame on the same centre window as LuckyImaging.brightnessCheck.
 //              - FrameGaps: frames the analysis stream dropped while the app was busy (Android's camera keeps only
 //                the newest frame), estimated from the frames' timestamps, so the run's log can say how many
@@ -50,7 +51,9 @@ object LuckyCombine {
         val circle = eyepieceCircle(usable[0].first)
         // Frame times in seconds from the camera's own stamps (when the light was taken), else when the frame was copied.
         val times = usable.map { f -> if (f.first.sensorNs > 0) f.first.sensorNs / 1e9 else f.first.atMs / 1000.0 }
-        val result = LuckyImaging.combine(usable.map { AstroPixels.fromNv21(it.first.nv21, w, h) }, usable.map { it.second },
+        // Brightness images made on demand, at most two at a time (review H1: all 40 at once was ~490 MB at 2016 x 1512).
+        val luma = LazyLuma(usable.size) { AstroPixels.fromNv21(usable[it].first.nv21, w, h) }
+        val result = LuckyImaging.combine(luma, usable.map { it.second },
             spares = usableSpares.size, turns = usable.map { it.first.turn }, times = times, circle = circle, gyroAssist = gyroAssist)
             ?: return null
         val mean = RunningMean(w, h)
@@ -74,6 +77,56 @@ object LuckyCombine {
         val found = EyepieceRing.find(small, EyepieceRing.SEARCH_WIDTH, sh) as? EyepieceRing.Result.Found ?: return null
         val r = found.ring
         return Registration.Circle(r.centreX * frame.w, r.centreY * frame.h, r.radius * frame.h)
+    }
+}
+
+/**
+ * A list of brightness images made only when read, keeping the last [keep] (the reference and the frame being lined
+ * up), so a Lucky run never holds every kept and spare frame as floats at once (review H1, 2026-12-27). Each frame is
+ * converted again if read again (a few ms at 2016 × 1512; Lucky reads most frames once or twice). One thread.
+ */
+class LazyLuma(override val size: Int, private val keep: Int = 2, private val make: (Int) -> LumaImage) : AbstractList<LumaImage>() {
+    private val recent = LinkedHashMap<Int, LumaImage>(keep + 1, 0.75f, true)
+    var made = 0; private set
+
+    override fun get(index: Int): LumaImage {
+        recent[index]?.let { return it }
+        val img = make(index); made++
+        recent[index] = img
+        if (recent.size > keep) recent.remove(recent.keys.first())
+        return img
+    }
+}
+
+/**
+ * Memory a Lucky run needs, checked before it starts (review H1, 2026-12-27). Held during the run: the kept and spare
+ * live frames (NV21, 1.5 bytes a pixel). Then while combining: two float brightness images (4 bytes a pixel each),
+ * one colour frame and the result (4 each), the running mean (12) and the JPEG on its way out (about 4): 32 bytes a
+ * pixel. The run may use [BUDGET] of the app's heap limit (Runtime.maxMemory: ~512 MB with largeHeap on the S21 FE,
+ * not measured); spares are cut first, then the larger frame size is given up.
+ */
+object LuckyMemory {
+    const val BUDGET = 0.6
+    const val HELD_PER_PIXEL = 1.5
+    const val WORKING_PER_PIXEL = 32.0
+
+    /** Bytes a run of [frames] held frames of [w] × [h] needs at its peak. */
+    fun estimate(w: Int, h: Int, frames: Int): Long {
+        val px = w.toDouble() * h
+        return (px * (HELD_PER_PIXEL * frames + WORKING_PER_PIXEL)).toLong()
+    }
+
+    /** The decision: [spares] allowed (≤ the wanted number), whether the size fits at all, and the estimate. */
+    data class Plan(val fits: Boolean, val spares: Int, val estimateBytes: Long, val budgetBytes: Long)
+
+    fun plan(maxMemory: Long, w: Int, h: Int, keep: Int, wantedSpares: Int): Plan {
+        val budget = (maxMemory * BUDGET).toLong()
+        val px = w.toDouble() * h
+        val fixed = px * (HELD_PER_PIXEL * keep + WORKING_PER_PIXEL)
+        if (fixed > budget) return Plan(false, 0, fixed.toLong(), budget)
+        val room = ((budget - fixed) / (px * HELD_PER_PIXEL)).toInt()
+        val spares = minOf(wantedSpares, maxOf(0, room))
+        return Plan(true, spares, estimate(w, h, keep + spares), budget)
     }
 }
 

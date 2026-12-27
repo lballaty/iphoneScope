@@ -396,9 +396,11 @@ object LuckyImaging {
      * - reference: the sharpest frame in the middle half of the run in time ([times], seconds, null where unknown), so
      *   the drift to the farthest frame is halved;
      * - a Moon close-up (the object fills the frame) is found by phase correlation inside the eyepiece [circle] (the
-     *   black ring masked out), then refined ±[Registration.REFINE_RANGE] px; a planet disc by its centroid, refined
-     *   ±[FINE_RANGE] px; both refused when the refine lands on its edge, the phase correlation is unsure
-     *   ([Registration.MIN_PSR]) or the final match is poor ([Registration.MIN_NCC]);
+     *   black ring masked out), a planet disc from its centroid; both then go through the iPhone's fine step
+     *   (Registration.Refiner: a full-resolution phase correlation on a 256 px window, trusted to about ±89 px, then
+     *   ±[Registration.REFINE_RANGE] px), refused when a phase correlation is unsure ([Registration.MIN_PSR]) or
+     *   wrapped, the search lands on its edge, or the weighted match is poor ([Registration.MIN_NCC]) (B6 review H2,
+     *   2026-12-27: the coarse grid's 5 px cells were more than a bare ±2 px refine could absorb);
      * - the matched shifts must follow a straight-line drift in time (Registration.DriftModel): matches off the line
      *   are refused, and frames that failed are searched again around the line's prediction;
      * - spares: the last [spares] frames are spares, next sharpest first, tried for each kept frame still missing;
@@ -415,34 +417,31 @@ object LuckyImaging {
             .maxByOrNull { measures[it].quality }!!
         val reference = frames[refIndex]; val w = reference.w; val h = reference.h
         val refMeasure = measures[refIndex]
-        // The bright area is the eyepiece circle itself (a Moon close-up seen through the eyepiece): its centroid is the
-        // ring's, which never moves, so it is lined up by phase correlation as a filled frame.
-        val circleFilled = circle != null && refMeasure.objectSide >= 1.6 * circle.r
-        val filledRef = refMeasure.filled || circleFilled
-        val centreX = if (filledRef && circle != null) circle.cx else refMeasure.centreX
-        val centreY = if (filledRef && circle != null) circle.cy else refMeasure.centreY
-        val window = windowRect(centreX, centreY, w, h, margin = Registration.DRIFT_RANGE + 1)
-        val refWindow = AstroPixels.normalised(AstroPixels.crop(reference, window.x, window.y, window.w, window.h))
+        // The fine window (iPhone FrameAlignment.Aligner): on a planet disc, on the disc; on a filled Moon, on the tile
+        // inside the eyepiece circle with the most detail (review M1: the circle's centre may be blank sky or the dark
+        // side of a crescent). Found once on a quarter-size copy of the reference. No special "the object is as big as
+        // the circle" rule: the iPhone has none, and the full-resolution phase correlation below corrects a centroid
+        // pulled towards the fixed ring.
+        val side = Registration.pow2AtMost(min(WINDOW_SIDE, min(w, h) - 2 * (Registration.DRIFT_RANGE + 1)), WINDOW_SIDE)
+        val window = if (refMeasure.filled) {
+            val q = 0.25
+            val small = AstroPixels.resample(reference, q)
+            val (tx, ty) = Registration.bestTile(small, max(4, (side * q).toInt()), circle?.scaled(q))
+            PixelRect(((tx / q).toInt()).coerceIn(0, w - side), ((ty / q).toInt()).coerceIn(0, h - side), side, side)
+        } else windowRect(refMeasure.centreX, refMeasure.centreY, w, h, margin = Registration.DRIFT_RANGE + 1).let {
+            PixelRect(it.x + (it.w - side) / 2, it.y + (it.h - side) / 2, side, side)
+        }
+        val refiner = Registration.Refiner(reference, window.x, window.y, side, circle)
         val region = Registration.region(w, h, circle)
         var refGrid: Registration.Grid? = null
         val refTurn = turns.getOrNull(refIndex)
         val notes = ArrayList<String>()
 
-        /** The window match from a first estimate; null with the reason when refused. */
-        class Match(val shift: Shift?, val ncc: Double?, val why: String?)
-        fun fine(frame: LumaImage, coarseX: Double, coarseY: Double, range: Int): Match {
-            val cx = Math.round(coarseX).toDouble(); val cy = Math.round(coarseY).toDouble()
-            val frameWindow = AstroPixels.normalised(
-                AstroPixels.crop(frame, window.x - cx.toInt(), window.y - cy.toInt(), window.w, window.h))
-            val d = bestOffset(frameWindow, refWindow, window.w, window.h, range, range) ?: return Match(null, null, "edge")
-            val limit = if (range == FINE_RANGE) MAX_FINE_RESIDUAL else range - 0.5
-            if (abs(d.dx) > limit || abs(d.dy) > limit) return Match(null, null, "edge")
-            val shift = Shift(cx - d.dx, cy - d.dy)
-            if (abs(shift.dx) >= w / 2.0 || abs(shift.dy) >= h / 2.0) return Match(null, null, "too far")
-            val at = AstroPixels.normalised(AstroPixels.crop(frame, window.x - Math.round(shift.dx).toInt(),
-                window.y - Math.round(shift.dy).toInt(), window.w, window.h))
-            val c = Registration.ncc(refWindow, at)
-            return if (c < Registration.MIN_NCC) Match(null, c, "ncc") else Match(shift, c, null)
+        /** The fine step from a first estimate (iPhone Aligner.refine); null shift with the reason when refused. */
+        class Match(val shift: Shift?, val ncc: Double?, val why: String?, val psr: Double? = null)
+        fun fine(frame: LumaImage, coarseX: Double, coarseY: Double): Match {
+            val o = refiner.refine(frame, Shift(coarseX, coarseY))
+            return Match(o.shift, o.ncc, o.why, o.psr)
         }
 
         fun turnOf(i: Int) = AlignmentFallback.turn(refTurn, turns.getOrNull(i))
@@ -454,14 +453,20 @@ object LuckyImaging {
             val frame = frames[i]
             if (frame.w != w || frame.h != h) { notes += Registration.note(i, null, null, null, "size", timeOf(i), null); return null }
             val m: Match; var psr: Double? = null
-            if (refMeasure.filled || measures[i].filled || circleFilled) {
+            if (refMeasure.filled || measures[i].filled) {
                 val rg = refGrid ?: Registration.grid(reference.v, w, h, region, circle).also { refGrid = it }
                 val p = Registration.phaseShift(rg, Registration.grid(frame.v, w, h, region, circle))
                 psr = p?.psr
-                m = if (p == null || p.psr < Registration.MIN_PSR) Match(null, null, "psr")
-                    else fine(frame, p.shift.dx, p.shift.dy, Registration.REFINE_RANGE)
+                m = when {
+                    p == null -> Match(null, null, "coarse unreadable")
+                    p.beyondRange -> Match(null, null, "coarse beyond range")
+                    p.psr < Registration.MIN_PSR -> Match(null, null, "psr")
+                    else -> fine(frame, p.shift.dx, p.shift.dy).also { psr = it.psr ?: psr }
+                }
             } else {
-                m = fine(frame, refMeasure.centreX - measures[i].centreX, refMeasure.centreY - measures[i].centreY, FINE_RANGE)
+                // A planet disc: from the centroids' difference, then the same full-resolution step (iPhone: hint).
+                m = fine(frame, refMeasure.centreX - measures[i].centreX, refMeasure.centreY - measures[i].centreY)
+                psr = m.psr
             }
             notes += Registration.note(i, m.shift, psr, m.ncc, m.why, timeOf(i), gyroGuess(i), turnOf(i))
             return m.shift
@@ -496,8 +501,8 @@ object LuckyImaging {
             val t = timeOf(i) ?: return null
             if (frames[i].w != w || frames[i].h != h) return null
             val p = d.predict(t)
-            val m = fine(frames[i], p.dx, p.dy, Registration.DRIFT_RANGE)
-            notes += Registration.note(i, m.shift, null, m.ncc, m.why?.let { "drift: $it" } ?: "drift", t, gyroGuess(i))
+            val m = fine(frames[i], p.dx, p.dy)
+            notes += Registration.note(i, m.shift, m.psr, m.ncc, m.why?.let { "drift: $it" } ?: "drift", t, gyroGuess(i))
             val s = m.shift ?: return null
             if (d.miss(t, s) > d.tolerance) return null
             shiftOf[i] = s; byDrift++
@@ -513,8 +518,8 @@ object LuckyImaging {
             val a = turnOf(i) ?: return null
             if (frames[i].w != w || frames[i].h != h) return null
             val p = m.predict(a)
-            val r = fine(frames[i], p.dx, p.dy, MOTION_RANGE)
-            notes += Registration.note(i, r.shift, null, r.ncc, r.why?.let { "gyro: $it" } ?: "gyro", timeOf(i), p)
+            val r = fine(frames[i], p.dx, p.dy)
+            notes += Registration.note(i, r.shift, r.psr, r.ncc, r.why?.let { "gyro: $it" } ?: "gyro", timeOf(i), p)
             val s = r.shift ?: return null
             drift?.let { d -> timeOf(i)?.let { t -> if (d.miss(t, s) > d.tolerance) return null } }
             shiftOf[i] = s; byMotion++

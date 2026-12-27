@@ -45,8 +45,17 @@ object Registration {
     const val MIN_NCC = 0.5
     /** Pixels searched each way around the phase-correlation shift at full resolution. */
     const val REFINE_RANGE = 2
-    /** Pixels searched each way around the drift line's prediction (less exact than a phase correlation). */
+    /** Margin kept around windows (pixels) so a nearby shift stays inside the frame. */
     const val DRIFT_RANGE = 8
+    /** Phase correlation is trusted up to this fraction of its grid each way (beyond it the peak wraps). iPhone: same. */
+    const val RELIABLE_FRACTION = 0.35
+    /** Tukey window α (iPhone FrameAlignment.weights: 0.25). */
+    const val TUKEY_ALPHA = 0.25
+    /** Circle taper: full weight inside 86 % of the radius, zero from 96 % (iPhone: 4 % margin, 10 % taper). */
+    const val TAPER_INNER = 0.86
+    const val TAPER_OUTER = 0.96
+    /** Pixels counted by the weighted correlation (iPhone: weight ≥ 0.5). */
+    const val NCC_WEIGHT = 0.5f
 
     /** The eyepiece's image circle in a frame's pixels. */
     data class Circle(val cx: Double, val cy: Double, val r: Double) {
@@ -125,9 +134,9 @@ object Registration {
         return Grid(n, FloatArray(n * n) { (raw[it] - mean) * weight[it] }, scale, x0, y0)
     }
 
-    /** Tukey window (half cosine over the outer 25 % at each end). */
-    private fun tukey(i: Int, n: Int): Double {
-        val a = 0.5
+    /** Tukey window, α = 0.25 (half cosine over the outer 12.5 % at each end), as the iPhone's FrameAlignment. */
+    internal fun tukey(i: Int, n: Int): Double {
+        val a = TUKEY_ALPHA
         val x = (i + 0.5) / n
         return when {
             x < a / 2 -> 0.5 * (1 - cos(2 * PI * x / a))
@@ -136,18 +145,32 @@ object Registration {
         }
     }
 
-    /** 1 inside 90 % of the radius, falling as a cosine to 0 at the edge (the black ring is left out). */
-    private fun circleTaper(d: Double, r: Double): Double {
-        val inner = 0.9 * r
+    /**
+     * 1 inside 86 % of the radius, falling as a cosine to 0 at 96 % (the iPhone's 4 % margin and 10 % taper): the
+     * circle's soft edge and the black ring are left out.
+     */
+    internal fun circleTaper(d: Double, r: Double): Double {
+        val inner = TAPER_INNER * r; val outer = TAPER_OUTER * r
         return when {
             d <= inner -> 1.0
-            d >= r -> 0.0
-            else -> 0.5 * (1 + cos(PI * (d - inner) / (r - inner)))
+            d >= outer -> 0.0
+            else -> 0.5 * (1 + cos(PI * (d - inner) / (outer - inner)))
         }
     }
 
-    /** Result of a phase correlation: the shift onto the reference in frame pixels, and how sure it is. */
-    data class Phase(val shift: Shift, val psr: Double)
+    /** Weight of grid pixel (u, v) of an [n]-side grid at 1:1 whose top-left is frame pixel (x0, y0). */
+    fun weights(n: Int, x0: Double, y0: Double, circle: Circle?): FloatArray = FloatArray(n * n) { i ->
+        val u = i % n; val v = i / n
+        var wt = tukey(u, n) * tukey(v, n)
+        if (circle != null) wt *= circleTaper(hypot(x0 + u + 0.5 - circle.cx, y0 + v + 0.5 - circle.cy), circle.r)
+        wt.toFloat()
+    }
+
+    /**
+     * Result of a phase correlation: the shift onto the reference in frame pixels, how sure it is, and whether the
+     * peak lies beyond [RELIABLE_FRACTION] of the grid each way (a wrapped peak: not trusted, as on the iPhone).
+     */
+    data class Phase(val shift: Shift, val psr: Double, val beyondRange: Boolean = false)
 
     /**
      * Shift that moves [frame]'s content onto [reference]'s (both grids of the same region and size): the frame's
@@ -187,8 +210,9 @@ object Registration {
         val mean = s / c; val sd = sqrt(max(1e-18, s2 / c - mean * mean))
         val psr = (br[best] - mean) / sd
         val mx = if (px > n / 2.0) px - n else px; val my = if (py > n / 2.0) py - n else py
+        val limit = n * RELIABLE_FRACTION
         // The frame's content moved by +m grid pixels; the shift onto the reference is the opposite, in frame pixels.
-        return Phase(Shift(-mx / reference.scale, -my / reference.scale), psr)
+        return Phase(Shift(-mx / reference.scale, -my / reference.scale), psr, abs(mx) > limit || abs(my) > limit)
     }
 
     /**
@@ -200,6 +224,177 @@ object Registration {
         var s = 0.0
         for (i in a.indices) s += a[i].toDouble() * b[i]
         return s / a.size
+    }
+
+    /**
+     * Correlation of frame(x + dx, y + dy) with reference(x, y), both [w] × [h] (top row first), over the buffer minus
+     * [inset], counting only pixels whose [weights] are at least [NCC_WEIGHT] (the iPhone's FrameAlignment.ncc): the
+     * ring and the window's edges do not take part. 0 when too few pixels or no spread.
+     */
+    fun nccWeighted(frame: FloatArray, reference: FloatArray, w: Int, h: Int, inset: Int, dx: Int, dy: Int,
+                    weights: FloatArray?, frameWeights: FloatArray? = null): Double {
+        var n = 0.0; var sf = 0.0; var sr = 0.0; var sff = 0.0; var srr = 0.0; var sfr = 0.0
+        for (y in inset until h - inset) {
+            val fy = y + dy
+            if (fy < 0 || fy >= h) continue
+            for (x in inset until w - inset) {
+                val fx = x + dx
+                if (fx < 0 || fx >= w) continue
+                if (weights != null && weights[y * w + x] < NCC_WEIGHT) continue
+                if (frameWeights != null && frameWeights[fy * w + fx] < NCC_WEIGHT) continue
+                val a = frame[fy * w + fx].toDouble(); val b = reference[y * w + x].toDouble()
+                n++; sf += a; sr += b; sff += a * a; srr += b * b; sfr += a * b
+            }
+        }
+        if (n <= 16) return 0.0
+        val cov = sfr - sf * sr / n; val vf = sff - sf * sf / n; val vr = srr - sr * sr / n
+        if (vf <= 0 || vr <= 0) return 0.0
+        return cov / sqrt(vf * vr)
+    }
+
+    /** Zero mean, unit spread measured over the pixels whose [wt] is at least [NCC_WEIGHT] (the ring left out). */
+    fun normalisedWeighted(g: FloatArray, wt: FloatArray): FloatArray {
+        var n = 0; var m = 0.0
+        for (i in g.indices) if (wt[i] >= NCC_WEIGHT) { m += g[i]; n++ }
+        if (n < 16) return AstroPixels.normalised(g)
+        m /= n
+        var v = 0.0
+        for (i in g.indices) if (wt[i] >= NCC_WEIGHT) v += (g[i] - m) * (g[i] - m)
+        val sd = max(1e-6, sqrt(v / n))
+        return FloatArray(g.size) { ((g[it] - m) / sd).toFloat() }
+    }
+
+    /**
+     * The ±[range] search around ([cx], [cy]) of [LuckyImaging.bestOffset], weighted: each pixel's squared difference
+     * counts by the reference's weight times the frame's weight at the matched place, so neither window's eyepiece
+     * ring (fixed in the frame while the subject drifts) votes for "no shift" (found by the off-centre test: the ring
+     * in the window pulled every frame onto the search's edge). Null when the best match is on the edge of the search
+     * or too few pixels count.
+     */
+    fun bestOffsetWeighted(frame: FloatArray, reference: FloatArray, frameWeights: FloatArray, referenceWeights: FloatArray,
+                           w: Int, h: Int, inset: Int, range: Int, cx: Int, cy: Int): Shift? {
+        if (w <= 2 * inset + 4 || h <= 2 * inset + 4) return null
+        val side = 2 * range + 1
+        val cost = DoubleArray(side * side) { Double.MAX_VALUE }
+        for (oy in -range..range) for (ox in -range..range) {
+            val dx = cx + ox; val dy = cy + oy
+            var s = 0.0; var ws = 0.0
+            for (y in inset until h - inset) {
+                val fy = y + dy
+                if (fy < 0 || fy >= h) continue
+                for (x in inset until w - inset) {
+                    val fx = x + dx
+                    if (fx < 0 || fx >= w) continue
+                    val wt = referenceWeights[y * w + x] * frameWeights[fy * w + fx]
+                    if (wt <= 0f) continue
+                    val d = (frame[fy * w + fx] - reference[y * w + x]).toDouble()
+                    s += wt * d * d; ws += wt
+                }
+            }
+            if (ws > 16) cost[(oy + range) * side + (ox + range)] = s / ws
+        }
+        var best = 0
+        for (i in cost.indices) if (cost[i] < cost[best]) best = i
+        if (cost[best] == Double.MAX_VALUE) return null
+        val bx = best % side; val by = best / side
+        if (bx <= 0 || by <= 0 || bx >= side - 1 || by >= side - 1) return null
+        fun vertex(a: Double, b: Double, c: Double): Double {
+            val den = a - 2 * b + c
+            return if (den > 0) (0.5 * (a - c) / den).coerceIn(-0.5, 0.5) else 0.0
+        }
+        val fx = vertex(cost[best - 1], cost[best], cost[best + 1])
+        val fy = vertex(cost[best - side], cost[best], cost[best + side])
+        return Shift(cx + bx - range + fx, cy + by - range + fy)
+    }
+
+    /** Largest power of two up to [cap] that is at most [side] (at least 16). */
+    fun pow2AtMost(side: Int, cap: Int = GRID): Int {
+        var n = cap
+        while (n > 16 && n > side) n /= 2
+        return n
+    }
+
+    /**
+     * The fine step, the iPhone's FrameAlignment.Aligner.refine: from a starting shift (the coarse phase correlation,
+     * a planet's centroid difference, or the drift line's prediction), a phase correlation on an [n] × [n] window at
+     * full resolution of the image it is given (trusted to ±[RELIABLE_FRACTION]·n, about ±89 px for n = 256), then a
+     * ±[REFINE_RANGE] px search with a sub-pixel fit, accepted only when the phase correlation is clear
+     * ([MIN_PSR]), not wrapped, the search's best match is not on its edge, and the weighted correlation at the result
+     * reaches [MIN_NCC]. This removes the coarse-to-fine hand-off failure: a coarse grid pixel of the circle is about
+     * 5 full-resolution pixels, more than a ±2 px search can absorb (B6 review H2, 2026-12-27).
+     * The window's weights are made in frame coordinates for each frame, so the fixed eyepiece ring stays masked
+     * whatever the shift (review L1 on the iPhone).
+     * Cost: one n² FFT pair and inverse plus 25 window comparisons per frame (n = 256: a few ms on the JVM).
+     */
+    class Refiner(val reference: LumaImage, val x0: Int, val y0: Int, val n: Int, val circle: Circle?) {
+        private val refGrid = grid(reference.v, reference.w, reference.h, doubleArrayOf(x0.toDouble(), y0.toDouble(), n.toDouble()), circle)
+        private val refWeights = weights(n, x0.toDouble(), y0.toDouble(), circle)
+        private val refWindow = normalisedWeighted(AstroPixels.crop(reference, x0, y0, n, n), refWeights)
+
+        /** Outcome of one refine: the shift onto the reference (null when refused), its scores, and why refused. */
+        class Out(val shift: Shift?, val psr: Double?, val ncc: Double?, val why: String?, val edge: Boolean = false)
+
+        fun refine(frame: LumaImage, start: Shift): Out {
+            val w = reference.w; val h = reference.h
+            if (frame.w != w || frame.h != h) return Out(null, null, null, "size")
+            val cx = Math.round(start.dx).toInt(); val cy = Math.round(start.dy).toInt()
+            if (abs(cx) >= w / 2 || abs(cy) >= h / 2) return Out(null, null, null, "start outside the frame", true)
+            val fx0 = x0 - cx; val fy0 = y0 - cy
+            val fg = grid(frame.v, w, h, doubleArrayOf(fx0.toDouble(), fy0.toDouble(), n.toDouble()), circle)
+            val p = phaseShift(refGrid, fg) ?: return Out(null, null, null, "fine unreadable")
+            if (p.beyondRange) return Out(null, p.psr, null, "fine beyond range", true)
+            if (p.psr < MIN_PSR) return Out(null, p.psr, null, "fine psr")
+            // In the window, the frame's content at q belongs at q + s; the search's offset d (frame(x + d) ~ ref(x))
+            // is therefore −s, and the whole shift is the start minus d.
+            val ccx = Math.round(-p.shift.dx).toInt(); val ccy = Math.round(-p.shift.dy).toInt()
+            // The frame window's weights in frame coordinates: the ring is where it is in the frame, whatever the shift.
+            val frameWeights = weights(n, fx0.toDouble(), fy0.toDouble(), circle)
+            val frameWindow = normalisedWeighted(AstroPixels.crop(frame, fx0, fy0, n, n), frameWeights)
+            val inset = max(abs(ccx), abs(ccy)) + REFINE_RANGE + 1
+            if (n <= 2 * inset + 4) return Out(null, p.psr, null, "fine beyond range", true)
+            val d = bestOffsetWeighted(frameWindow, refWindow, frameWeights, refWeights, n, n, inset, REFINE_RANGE, ccx, ccy)
+                ?: return Out(null, p.psr, null, "edge", true)
+            val c = nccWeighted(frameWindow, refWindow, n, n, inset, Math.round(d.dx).toInt(), Math.round(d.dy).toInt(), refWeights, frameWeights)
+            if (c < MIN_NCC) return Out(null, p.psr, c, "ncc")
+            return Out(Shift(cx - d.dx, cy - d.dy), p.psr, c, null)
+        }
+    }
+
+    /**
+     * Where the fine window goes (review M1, 2026-12-27): the [side] × [side] tile with the most gradient energy inside
+     * the eyepiece [circle] (or the whole image), searched on [img] in steps of a quarter tile. A bird or a crescent off
+     * centre is then measured where its detail is, not in blank sky at the circle's centre. Returns the tile's
+     * top-left. Cost: one pass of absolute gradients over [img] (callers give a downscaled copy).
+     */
+    fun bestTile(img: LumaImage, side: Int, circle: Circle?): Pair<Int, Int> {
+        val w = img.w; val h = img.h
+        val s = min(side, min(w, h))
+        // Gradient energy per pixel, masked to the circle's inside.
+        val e = DoubleArray(w * h)
+        for (y in 1 until h - 1) for (x in 1 until w - 1) {
+            if (circle != null && hypot(x + 0.5 - circle.cx, y + 0.5 - circle.cy) > TAPER_INNER * circle.r) continue
+            val i = y * w + x
+            e[i] = (abs(img.v[i + 1] - img.v[i - 1]) + abs(img.v[i + w] - img.v[i - w])).toDouble()
+        }
+        // Summed-area table, so each tile's sum is four reads.
+        val sat = DoubleArray((w + 1) * (h + 1))
+        for (y in 0 until h) { var row = 0.0; for (x in 0 until w) { row += e[y * w + x]; sat[(y + 1) * (w + 1) + x + 1] = sat[y * (w + 1) + x + 1] + row } }
+        fun sum(x: Int, y: Int) = sat[(y + s) * (w + 1) + x + s] - sat[y * (w + 1) + x + s] - sat[(y + s) * (w + 1) + x] + sat[y * (w + 1) + x]
+        val step = max(1, s / 4)
+        val cxDefault = circle?.cx ?: (w / 2.0); val cyDefault = circle?.cy ?: (h / 2.0)
+        var best = Pair(((cxDefault - s / 2.0).toInt()).coerceIn(0, w - s), ((cyDefault - s / 2.0).toInt()).coerceIn(0, h - s))
+        var bestE = -1.0
+        var y = 0
+        while (y <= h - s) {
+            var x = 0
+            while (x <= w - s) {
+                val v = sum(x, y)
+                if (v > bestE) { bestE = v; best = Pair(x, y) }
+                x += step
+            }
+            y += step
+        }
+        return best
     }
 
     /**
@@ -218,7 +413,8 @@ object Registration {
 
         companion object {
             const val MINIMUM_SAMPLES = 4
-            const val MIN_TOLERANCE = 6.0
+            /** iPhone DriftLine.minTolerance: 8 px. */
+            const val MIN_TOLERANCE = 8.0
 
             /** Null with fewer than [MINIMUM_SAMPLES] samples or no spread in time. */
             fun fit(samples: List<Pair<Double, Shift>>): DriftModel? {
@@ -301,35 +497,33 @@ object StackAlign {
         val r = frames[ref]
         val region = Registration.region(r.sw, r.sh, circle)
         val refGrid = Registration.grid(r.small, r.sw, r.sh, region, circle)
-        val win = min(WINDOW, min(r.pw, r.ph) - 2 * (Registration.DRIFT_RANGE + 1))
+        // The fine step works on the half-resolution patch (the same place in every photo), at 1:1 of the patch: a
+        // power-of-two window in its middle, with the circle in patch pixels so the ring stays masked (review H2).
+        val win = Registration.pow2AtMost(min(WINDOW, min(r.pw, r.ph) - 2 * (Registration.DRIFT_RANGE + 1)), WINDOW)
         val wx = (r.pw - win) / 2; val wy = (r.ph - win) / 2
         fun patchImage(f: Frame) = LumaImage(f.pw, f.ph, f.patch)
-        val refWindow = AstroPixels.normalised(AstroPixels.crop(patchImage(r), wx, wy, win, win))
+        val k = r.patchScale
+        val patchCircle = circle?.let {
+            Registration.Circle((it.cx / r.smallScale - r.left) * k, (it.cy / r.smallScale - r.top) * k, it.r / r.smallScale * k)
+        }
+        val refiner = Registration.Refiner(patchImage(r), wx, wy, win, patchCircle)
         val notes = ArrayList<String>()
         val tooFar = ArrayList<Int>()
 
-        /** Refine around a first estimate (full-resolution shift); null with a reason. */
-        fun refine(i: Int, guess: Shift, range: Int, psr: Double?, label: String?): Shift? {
+        /** The fine step from a first estimate (full-resolution shift); null with a reason. */
+        fun refine(i: Int, guess: Shift, psr: Double?, label: String?): Shift? {
             val f = frames[i]
             if (f.pw != r.pw || f.ph != r.ph) { notes += Registration.note(i, null, psr, null, "size", f.time, null); return null }
-            val k = f.patchScale
-            val cx = Math.round(guess.dx * k).toInt(); val cy = Math.round(guess.dy * k).toInt()
-            val img = patchImage(f)
-            val frameWindow = AstroPixels.normalised(AstroPixels.crop(img, wx - cx, wy - cy, win, win))
-            val d = LuckyImaging.bestOffset(frameWindow, refWindow, win, win, range, range)
-            val why: String?; var ncc: Double? = null; var shift: Shift? = null
-            if (d == null || abs(d.dx) > range - 0.5 || abs(d.dy) > range - 0.5) why = "edge"
-            else {
-                val s = Shift((cx - d.dx) / k, (cy - d.dy) / k)
-                val at = AstroPixels.normalised(AstroPixels.crop(img, wx - Math.round(s.dx * k).toInt(), wy - Math.round(s.dy * k).toInt(), win, win))
-                ncc = Registration.ncc(refWindow, at)
-                why = when {
-                    ncc < Registration.MIN_NCC -> "ncc"
-                    max(abs(s.dx), abs(s.dy)) > fullWidth * 0.05 -> { tooFar += i; "too far" }
-                    else -> { shift = s; null }
+            val o = refiner.refine(patchImage(f), Shift(guess.dx * k, guess.dy * k))
+            var shift: Shift? = null
+            val why = when {
+                o.shift == null -> o.why
+                else -> {
+                    val s = Shift(o.shift.dx / k, o.shift.dy / k)
+                    if (max(abs(s.dx), abs(s.dy)) > fullWidth * 0.05) { tooFar += i; "too far" } else { shift = s; null }
                 }
             }
-            notes += Registration.note(i, shift ?: guess, psr, ncc, listOfNotNull(label, why).joinToString(": ").ifEmpty { null }, f.time, null)
+            notes += Registration.note(i, shift ?: guess, o.psr ?: psr, o.ncc, listOfNotNull(label, why).joinToString(": ").ifEmpty { null }, f.time, null)
             return shift
         }
 
@@ -337,11 +531,12 @@ object StackAlign {
             val f = frames[i]
             if (f.sw != r.sw || f.sh != r.sh) { notes += Registration.note(i, null, null, null, "size", f.time, null); return null }
             val p = Registration.phaseShift(refGrid, Registration.grid(f.small, f.sw, f.sh, region, circle))
-            if (p == null || p.psr < Registration.MIN_PSR) {
-                notes += Registration.note(i, p?.shift?.let { Shift(it.dx / f.smallScale, it.dy / f.smallScale) }, p?.psr, null, "psr", f.time, null)
+            if (p == null || p.beyondRange || p.psr < Registration.MIN_PSR) {
+                notes += Registration.note(i, p?.shift?.let { Shift(it.dx / f.smallScale, it.dy / f.smallScale) }, p?.psr, null,
+                    if (p?.beyondRange == true) "beyond range" else "psr", f.time, null)
                 return null
             }
-            return refine(i, Shift(p.shift.dx / f.smallScale, p.shift.dy / f.smallScale), Registration.REFINE_RANGE, p.psr, null)
+            return refine(i, Shift(p.shift.dx / f.smallScale, p.shift.dy / f.smallScale), p.psr, null)
         }
 
         val shifts = LinkedHashMap<Int, Shift>().apply { put(ref, Shift.ZERO) }
@@ -369,7 +564,7 @@ object StackAlign {
         var byDrift = 0
         fun byLine(i: Int): Shift? {
             val d = drift ?: return null
-            val s = refine(i, d.predict(frames[i].time), Registration.DRIFT_RANGE, null, "drift") ?: return null
+            val s = refine(i, d.predict(frames[i].time), null, "drift") ?: return null
             return if (d.miss(frames[i].time, s) > d.tolerance) null else s.also { byDrift++ }
         }
         // 3. Fill up: photos not tried yet the usual way (checked against the line), failed ones around the line.

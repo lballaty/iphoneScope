@@ -3,9 +3,11 @@
 //              - Burst: scores every frame's sharpness on a small grey copy, lowers frames taken while the phone
 //                moved, saves the sharpest [keep] (or all), each adjusted like a single photo;
 //              - Stack: scores each photo inside the eyepiece circle at half resolution (Lucky's brightness-normalised
-//                gradient measure), drops the 3 blurriest, lines the rest up on the sharpest photo of the middle half of
-//                the run (StackAlign: phase correlation inside the circle on a 1/8 copy, refined ±2 px at 1/2, refused on
-//                a weak or edge match, checked against the drift line; failures replaced by the next sharpest),
+//                gradient measure, on the patch with the most detail), drops the 3 blurriest, lines the rest up on the
+//                sharpest photo (StackAlign: phase correlation inside the circle on a 1/8 copy, then the iPhone's fine
+//                step on the half-resolution patch: phase correlation at 1:1 and ±2 px, refused on a weak, wrapped or
+//                edge match, checked against the drift line over the photos' times; failures replaced by the next
+//                sharpest; review fixes H2, M1, M3 of 2026-12-27),
 //                averages the rest at full resolution in bands of rows, then adjusts and saves one photo.
 //              Reworked 2026-12-27 after RESEARCH-alignment-lucky-stacking.md (B6): the old 1/8 SAD search returned
 //              edge-of-range minima as matches (a ~150 px move was accepted wrongly) and the Laplacian variance on a
@@ -24,8 +26,11 @@ import android.os.SystemClock
 import java.io.IOException
 import kotlin.math.roundToInt
 
-/** One captured frame: the camera's JPEG and how fast the phone was turning when it was taken. */
-class CapturedFrame(val jpeg: ByteArray, val rotation: Float)
+/**
+ * One captured frame: the camera's JPEG, how fast the phone was turning when it was taken, and when it was taken
+ * ([atNs], elapsed-realtime nanoseconds; 0 = unknown), for Stack's drift line (review M3, 2026-12-27).
+ */
+class CapturedFrame(val jpeg: ByteArray, val rotation: Float, val atNs: Long = 0L)
 
 object ShotProcessing {
     private const val BAND = 128
@@ -61,9 +66,15 @@ object ShotProcessing {
         val circle = StackRegion.circle(small[0].first, small[0].second, small[0].third)
         val (sw, sh) = small[0].second to small[0].third
         val fullW = sw * 8; val fullH = sh * 8
-        // Half-resolution patches around the circle's centre (the same place in every photo): the sharpness and the
-        // fine line-up are measured there, inside the circle, at half resolution (research note: one measure, as Lucky's).
-        val cx = circle?.cx?.times(8) ?: (fullW / 2.0); val cy = circle?.cy?.times(8) ?: (fullH / 2.0)
+        // Half-resolution patches (the same place in every photo) on the part of the circle with the most detail
+        // (review M1, 2026-12-27: at the circle's centre an off-centre bird or crescent left blank sky, every photo
+        // failed the gates and the stack fell back to one photo). Chosen on the small copy with the most detail.
+        val smallLuma = small.map { (g, w, h) -> LumaImage(w, h, FloatArray(g.size) { LinearLight.fromLevel(g[it]) }) }
+        val richest = smallLuma.indices.maxBy { LuckyImaging.sharpness(smallLuma[it].v, smallLuma[it].w, smallLuma[it].h,
+            AstroPixels.percentile(smallLuma[it].v, 0.2)) }
+        val tileSmall = StackRegion.PATCH * 2 / 8
+        val (tx, ty) = Registration.bestTile(smallLuma[richest], tileSmall, circle)
+        val cx = (tx + tileSmall / 2.0) * 8; val cy = (ty + tileSmall / 2.0) * 8
         val patches = frames.map { PhotoSaver.decodeGreyRegion(it.jpeg, 2, StackRegion.PATCH, cx, cy) }
         val luma = patches.map { p -> FloatArray(p.g.size) { LinearLight.fromLevel(p.g[it]) } }
         val sharp = luma.mapIndexed { i, v ->
@@ -71,12 +82,15 @@ object ShotProcessing {
             LuckyImaging.sharpness(v, p.w, p.h, AstroPixels.percentile(v, 0.2)).toDouble() / (1.0 + frames[i].rotation / 0.05)
         }
         val kept = Stacker.keep(sharp)
-        // Reference: the sharpest photo in the middle half of the run (the drift to the farthest one is halved).
-        val times = frames.indices.map { it.toDouble() }
-        val ref = Registration.middleInTime(kept, times).maxBy { sharp[it] }
+        // When each photo was taken, in seconds (review M3: photo numbers made uneven gaps look like a bent drift and
+        // good photos were refused); photo numbers only when a time is missing.
+        val times = StackTiming.seconds(frames.map { it.atNs })
+        // Reference: the sharpest photo, as the iPhone's Stack (a 12-photo run spans a few seconds, so the middle-of-run
+        // choice Lucky uses gains little here; both platforms decide the same way).
+        val ref = kept.maxBy { sharp[it] }
         val input = frames.indices.map { i ->
-            val (g, w, h) = small[i]
-            StackAlign.Frame(FloatArray(g.size) { LinearLight.fromLevel(g[it]) }, w, h, 1.0 / 8,
+            val (_, w, h) = small[i]
+            StackAlign.Frame(smallLuma[i].v, w, h, 1.0 / 8,
                 luma[i], patches[i].w, patches[i].h, 0.5, patches[i].left, patches[i].top, times[i])
         }
         // A photo that does not line up is replaced by the next sharpest, the dropped ones included (plan B6: stacks
@@ -89,11 +103,12 @@ object ShotProcessing {
         val d = aligned.drift
         DiagnosticsLog.info("stack.aligned", mapOf("frames" to frames.size, "kept" to kept.joinToString(), "reference" to ref,
             "circle" to (circle?.let { "%.0f,%.0f r%.0f (1/8)".format(java.util.Locale.US, it.cx, it.cy, it.r) } ?: "none"),
+            "patchCentre" to "%.0f,%.0f".format(java.util.Locale.US, cx, cy), "timed" to StackTiming.timed(frames.map { it.atNs }),
             "scores" to sharp.joinToString { "%.1f".format(java.util.Locale.US, it) },
             "shifts" to shifts.entries.sortedBy { it.key }.joinToString { "${it.key}:${it.value.first},${it.value.second}" },
             "movedTooFar" to aligned.tooFar.joinToString(), "fromSpares" to aligned.fromSpares, "offDrift" to aligned.offDrift,
             "byDrift" to aligned.byDrift,
-            "drift" to (d?.let { "%.1f,%.1f px/photo spread %.1f px".format(java.util.Locale.US, it.vx, it.vy, it.spread) } ?: "none")))
+            "drift" to (d?.let { "%.1f,%.1f px/s spread %.1f px".format(java.util.Locale.US, it.vx, it.vy, it.spread) } ?: "none")))
         DiagnosticsLog.info("stack.align_frames", mapOf("frames" to aligned.notes.joinToString(" | ")))
         // Average at full resolution, a band of rows at a time.
         var acc: StackAccumulator? = null
@@ -137,6 +152,17 @@ object ShotProcessing {
 
     /** A saved Stack: the photo, the frames averaged, and the sharpest frames meant to be (FewFramesLinedUp). */
     data class StackSaved(val uri: Uri, val used: Int, val intended: Int)
+}
+
+/** Stack's photo times (review M3): seconds from the first photo, or photo numbers when any time is missing. Pure. */
+object StackTiming {
+    fun timed(atNs: List<Long>) = atNs.isNotEmpty() && atNs.all { it > 0 }
+
+    fun seconds(atNs: List<Long>): List<Double> {
+        if (!timed(atNs)) return atNs.indices.map { it.toDouble() }
+        val first = atNs.min()
+        return atNs.map { (it - first) / 1e9 }
+    }
 }
 
 /**
