@@ -15,7 +15,12 @@
     <string name="remote_waiting">Čeká se na počítač…</string>
     <string name="remote_connected">Připojeno: %1$s (%2$s)</string>
     <string name="remote_disconnect">Odpojit</string>
-    <string name="remote_disconnect_note">Tlačítko Odpojit ihned ukončí relaci počítače a změní kód.</string>
+    <string name="remote_disconnect_note">Tlačítko Odpojit ihned ukončí relaci počítače, zapomene ho a změní kód.</string>
+    <string name="remote_remembered_title">Zapamatované počítače</string>
+    <string name="remote_remembered_none">Zatím žádný. Počítač si telefon zapamatuje, jakmile se připojí s kódem.</string>
+    <string name="remote_remembered_last_used">Naposledy %1$s</string>
+    <string name="remote_forget">Zapomenout</string>
+    <string name="remote_remembered_note">Zapamatovaný počítač se znovu připojí bez kódu, i když bylo ovládání mezitím vypnuté. Ostatní počítače kód tohoto telefonu potřebují vždy, takže se blízké telefony a počítače nikdy nespletou. Zapomenout nebo Odpojit ho odebere.</string>
     <string name="remote_locked">Příliš mnoho chybných kódů: párování je pozastaveno na %1$d s.</string>
     <string name="remote_no_wifi">Pro počítač není síť. Připojte telefon k Wi-Fi, nebo (venku) zapněte hotspot telefonu: Nastavení › Síť a internet › Hotspot a tethering, a připojte k němu počítač.</string>
     <string name="remote_via_wifi">Přes síť Wi-Fi: počítač musí být ve stejné Wi-Fi.</string>

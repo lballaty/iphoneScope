@@ -3,7 +3,8 @@
 //              computer (as text and as a QR code for a tablet), the 6-digit pairing code, which computer is
 //              connected (browser and address) with Disconnect, and why the remote is not listening when it cannot
 //              (no Wi-Fi, port in use, wrong codes), and the "Also save the picture seen in the browser" switch
-//              (android-play, RemoteSeenFrame.kt). RemoteHost is placed once on the camera screen: it tells the
+//              (android-play, RemoteSeenFrame.kt), and the remembered computers with Forget (pairing, 2026-12-27).
+//              RemoteHost is placed once on the camera screen: it tells the
 //              remote when the screen is shown and when the app goes to the background (the server then stops),
 //              and shows the sheet when asked.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
@@ -152,6 +153,27 @@ fun RemoteSheet(remote: RemoteControl, onHelp: (String) -> Unit = {}, onClose: (
                 }
             }
         }
+        // Remembered computers (operator 2026-12-27): they connect again without the code; Forget removes one.
+        val rememberedList by remote.rememberedList.collectAsStateWithLifecycle()
+        Text(stringResource(R.string.remote_remembered_title), color = th.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 18.dp))
+        if (rememberedList.isEmpty()) {
+            Text(stringResource(R.string.remote_remembered_none), color = SheetDim, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp).testTag("remote-remembered-none"))
+        }
+        val dateFormat = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
+        rememberedList.forEachIndexed { i, computer ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp).fillMaxWidth()
+                .testTag("remote-remembered-$i")) {
+                Column(Modifier.weight(1f)) {
+                    Text(computer.name, color = th.text, fontSize = 15.sp)
+                    Text(stringResource(R.string.remote_remembered_last_used, dateFormat.format(java.util.Date(computer.lastUsedMs))),
+                        color = SheetDim, fontSize = 12.sp)
+                }
+                SheetButton(stringResource(R.string.remote_forget), "remote-forget-$i") { remote.forget(computer) }
+            }
+        }
+        Text(stringResource(R.string.remote_remembered_note), color = SheetDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         // Also save the picture seen in the browser (off by default; RemoteSeenFrame.kt).
         val seenOn by remote.seenFrameOn.collectAsStateWithLifecycle()
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {

@@ -15,9 +15,12 @@
 //              Nothing else is served. The server runs only while the switch is on, the camera screen is shown and
 //              the app is in the foreground, and stops by itself after 10 minutes without a connected browser.
 //              Every start, stop (with the reason), pairing, refusal and command is logged; codes and tokens never.
+//              Remembered computers (operator 2026-12-27): pairing with the code also sets a long-lived js_paired
+//              cookie; GET /api/state from a browser without a session but with a remembered cookie opens a session
+//              without the code (RememberedComputers). Disconnect from either side and the sheet's Forget remove it.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
-// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebatteryandroid): fresh battery reading for the page's Scope phone ring, logged with gaps (E5)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb fork, pairingandroid): remembered computers connect without the code; Forget
 
 package com.searchingfool.justscope
 
@@ -68,6 +71,9 @@ class RemoteControl(private val context: Context, private val controller: Camera
     companion object {
         const val PORT = 8766
         const val COOKIE = "js_session"
+        /** The remembered computer's cookie (RememberedComputers). */
+        const val PAIRED_COOKIE = "js_paired"
+        const val REMEMBERED_KEY = "rememberedComputers"
         const val IDLE_OFF_MS = 10 * 60_000L
         const val FRAME_WAIT_MS = 1_500L
         const val THUMB_SIDE = 480
@@ -108,6 +114,33 @@ class RemoteControl(private val context: Context, private val controller: Camera
 
     private val bridge = RemoteBridge(controller, frames) { _seenFrameOn.value }
     private val pairing = RemotePairing({ SystemClock.elapsedRealtime() }, SecureRandom())
+
+    /** Computers that paired with the code once and connect again without it; the sheet lists them with Forget. */
+    private val remembered = RememberedComputers(
+        load = { prefs.getString(REMEMBERED_KEY, null) },
+        save = { prefs.edit().putString(REMEMBERED_KEY, it).apply() },
+        wallClock = { System.currentTimeMillis() },
+        random = SecureRandom(),
+    )
+    private val _rememberedList = MutableStateFlow(remembered.all())
+    val rememberedList: StateFlow<List<RememberedComputers.Computer>> = _rememberedList
+    private fun publishRemembered() { _rememberedList.value = remembered.all() }
+
+    /** The sheet's Forget: the computer needs the code again; if it is the one connected, its session ends now. */
+    fun forget(computer: RememberedComputers.Computer) {
+        val had = remembered.forget(computer.hash)
+        val s = pairing.connected()
+        val endedSession = s?.remembered == computer.hash
+        if (endedSession) {
+            pairing.revoke(); frames.stop()
+            lastConnected = null
+            controller.powerSaver.setRemoteWatching(false)
+            _ui.update { it.copy(client = null, clientIp = null) }
+        }
+        DiagnosticsLog.info("remote.forget", mapOf("client" to computer.name, "was_remembered" to had, "session_ended" to endedSession,
+            "remaining" to remembered.all().size))
+        publishRemembered()
+    }
     /** The Photos view's endpoints (RemotePhotos.kt). */
     private val photos by lazy { RemotePhotos(context) }
     private val allowLoopback = BuildConfig.DEBUG
@@ -161,12 +194,15 @@ class RemoteControl(private val context: Context, private val controller: Camera
 
     /**
      * The phone's Disconnect button: the browser's session ends at once and the code shown changes, so a browser
-     * that was not wanted cannot simply pair again with the old one.
+     * that was not wanted cannot simply pair again with the old one. A remembered computer is forgotten too, so it
+     * cannot come back without the new code.
      */
     fun disconnect() {
         val s = pairing.revokeAndRenew()
         frames.stop()
-        DiagnosticsLog.info("remote.disconnect", mapOf("by" to "phone", "client" to s?.name))
+        val forgot = s?.remembered?.let { remembered.forget(it) } ?: false
+        DiagnosticsLog.info("remote.disconnect", mapOf("by" to "phone", "client" to s?.name, "forgotten" to forgot))
+        publishRemembered()
         lastConnected = null
         controller.powerSaver.setRemoteWatching(false)
         _ui.update { it.copy(client = null, clientIp = null, code = pairing.code) }
@@ -312,7 +348,7 @@ class RemoteControl(private val context: Context, private val controller: Camera
                 HttpResponse(200, "text/html; charset=utf-8", context.assets.open("manual/${req.path.drop(1)}").use { it.readBytes() })
             }
             "/api/pair" -> only("POST") { pair(req, from) }
-            "/api/state" -> only("GET") { authed(req) { stateResponse(200) } }
+            "/api/state" -> only("GET") { resumeRemembered(req, from) ?: authed(req) { stateResponse(200) } }
             "/api/cmd" -> only("POST") { authed(req) { s -> command(req, s) } }
             "/api/frame" -> only("GET") { authed(req) { frame(req) } }
             "/api/photo" -> only("GET") { authed(req) { photo(req) } }
@@ -320,8 +356,13 @@ class RemoteControl(private val context: Context, private val controller: Camera
             "/api/photos", "/api/photos/thumb", "/api/photos/file", "/api/photos/delete", "/api/photos/mark" -> photosAuthed(req, from)
             "/api/logout" -> only("POST") { authed(req) { s ->
                 pairing.revoke(); frames.stop()
-                DiagnosticsLog.info("remote.disconnect", mapOf("by" to "browser", "client" to s.name))
-                HttpResponse.json(200, """{"ok":true}""", listOf("Set-Cookie" to "$COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"))
+                // The browser's own Disconnect forgets it as well: the next visit asks for the code.
+                val forgot = s.remembered?.let { remembered.forget(it) } ?: false
+                DiagnosticsLog.info("remote.disconnect", mapOf("by" to "browser", "client" to s.name, "forgotten" to forgot))
+                main.post { publishRemembered() }
+                HttpResponse.json(200, """{"ok":true}""", listOf(
+                    "Set-Cookie" to "$COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict",
+                    "Set-Cookie" to "$PAIRED_COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"))
             } }
             else -> HttpResponse.text(404, "not found")
         }
@@ -344,15 +385,56 @@ class RemoteControl(private val context: Context, private val controller: Camera
         return photos.handle(req, s)
     }
 
+    /**
+     * GET /api/state from a browser with no live session: when its js_paired cookie belongs to a remembered computer,
+     * a session is opened without the code and the state is answered with the new session cookie. Null otherwise
+     * (the usual check then answers, PAIR for an unknown browser). Every outcome with a remembered cookie is logged.
+     */
+    private fun resumeRemembered(req: HttpRequest, from: InetAddress): HttpResponse? {
+        val cookies = RemoteHttp.parseCookies(req.header("cookie"))
+        val pairedToken = cookies[PAIRED_COOKIE] ?: return null
+        if (pairing.check(cookies[COOKIE]) != null) return null
+        val name = RemoteAccess.browserName(req.header("user-agent"))
+        val ip = from.hostAddress ?: "?"
+        val computer = remembered.match(pairedToken)
+        if (computer == null) {
+            DiagnosticsLog.info("remote.remembered", mapOf("result" to "not remembered (forgotten or another phone's)", "client" to name, "ip" to ip))
+            return null
+        }
+        return when (val r = pairing.resume(name, ip, computer.hash)) {
+            is RemotePairing.PairResult.Ok -> {
+                DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip, "by" to "remembered computer"))
+                main.post { _ui.update { it.copy(client = name, clientIp = ip) }; publishRemembered() }
+                val s = stateResponse(200)
+                HttpResponse(s.status, s.contentType, s.body, s.headers + ("Set-Cookie" to "$COOKIE=${r.token}; Path=/; HttpOnly; SameSite=Strict"))
+            }
+            is RemotePairing.PairResult.Busy -> {
+                DiagnosticsLog.info("remote.remembered", mapOf("result" to "another computer connected", "client" to name, "ip" to ip, "other" to r.otherName))
+                null
+            }
+            is RemotePairing.PairResult.Locked -> {
+                DiagnosticsLog.warn("remote.remembered", mapOf("result" to "locked", "client" to name, "ip" to ip, "seconds" to r.secondsLeft))
+                null
+            }
+            is RemotePairing.PairResult.Wrong -> null
+        }
+    }
+
     private fun pair(req: HttpRequest, from: InetAddress): HttpResponse {
         val code = runCatching { JSONObject(req.bodyText).optString("code", "") }.getOrDefault("")
         val name = RemoteAccess.browserName(req.header("user-agent"))
         val ip = from.hostAddress ?: "?"
         return when (val r = pairing.pair(code, name, ip)) {
             is RemotePairing.PairResult.Ok -> {
-                DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip))
-                main.post { _ui.update { it.copy(client = name, clientIp = ip) } }
-                HttpResponse.json(200, """{"ok":true}""", listOf("Set-Cookie" to "$COOKIE=${r.token}; Path=/; HttpOnly; SameSite=Strict"))
+                // Remembered from now on: the next visit (also after the remote is switched off) needs no code.
+                val (pairedToken, entry) = remembered.add(name)
+                pairing.setRemembered(r.token, entry.hash)
+                DiagnosticsLog.info("remote.pair", mapOf("result" to "ok", "client" to name, "ip" to ip, "remembered" to true,
+                    "rememberedCount" to remembered.all().size))
+                main.post { _ui.update { it.copy(client = name, clientIp = ip) }; publishRemembered() }
+                HttpResponse.json(200, """{"ok":true}""", listOf(
+                    "Set-Cookie" to "$COOKIE=${r.token}; Path=/; HttpOnly; SameSite=Strict",
+                    "Set-Cookie" to "$PAIRED_COOKIE=$pairedToken; Path=/; Max-Age=${RememberedComputers.COOKIE_MAX_AGE_S}; HttpOnly; SameSite=Strict"))
             }
             is RemotePairing.PairResult.Wrong -> {
                 DiagnosticsLog.warn("remote.pair", mapOf("result" to "wrong code", "client" to name, "ip" to ip, "triesLeft" to r.triesLeft))

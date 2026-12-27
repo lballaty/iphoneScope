@@ -11,8 +11,14 @@
 //                this phone (stops DNS rebinding), and a command's Origin, when sent, must be this page. Without
 //                Wi-Fi, tetherLink picks the phone's own hotspot (or USB tethering) so the remote works in the field.
 //              - browserName: "Edge on Windows" from the User-Agent, for the phone's sheet and the log.
+//              - RememberedComputers (operator 2026-12-27, pairing so phones and remotes on one network never mix): a
+//                computer that paired with the code once is remembered (a second, long-lived HttpOnly cookie whose
+//                SHA-256 only is kept on the phone) and is let in again without the code, also after the remote was
+//                switched off; nobody else is. Disconnect (phone or browser) and Forget remove it. At most 8, and one
+//                unused for 180 days is dropped. Tokens and their hashes are never logged.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
 // Created: 2026-12-24
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb fork, pairingandroid): remembered computers
 
 package com.searchingfool.justscope
 
@@ -25,7 +31,9 @@ import java.util.Random
 
 class RemotePairing(private val clock: () -> Long, private val random: Random) {
 
-    data class Session(val token: String, val name: String, val ip: String, val startedMs: Long, val lastSeenMs: Long)
+    /** [remembered]: the hash of the remembered computer this session belongs to (RememberedComputers), if any. */
+    data class Session(val token: String, val name: String, val ip: String, val startedMs: Long, val lastSeenMs: Long,
+                       val remembered: String? = null)
 
     sealed class PairResult {
         data class Ok(val token: String) : PairResult()
@@ -79,13 +87,33 @@ class RemotePairing(private val clock: () -> Long, private val random: Random) {
             return PairResult.Wrong(MAX_WRONG - wrongInRow)
         }
         wrongInRow = 0
+        return open(clientName, clientIp, null, now)
+    }
+
+    /**
+     * A remembered computer (its cookie matched RememberedComputers): a session without the code. Still one browser
+     * at a time, and not during a lock-out (wrong codes typed from somewhere).
+     */
+    @Synchronized fun resume(clientName: String, clientIp: String, rememberedHash: String): PairResult {
+        val now = clock()
+        if (now < lockedUntil) return PairResult.Locked(((lockedUntil - now + 999) / 1000).toInt())
+        return open(clientName, clientIp, rememberedHash, now)
+    }
+
+    private fun open(clientName: String, clientIp: String, remembered: String?, now: Long): PairResult {
         val current = session
         if (current != null && now - current.lastSeenMs < ACTIVE_MS) return PairResult.Busy(current.name)
         val bytes = ByteArray(TOKEN_BYTES).also { random.nextBytes(it) }
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        session = Session(token, clientName, clientIp, now, now)
+        session = Session(token, clientName, clientIp, now, now, remembered)
         lastActivityMs = now
         return PairResult.Ok(token)
+    }
+
+    /** After a code pairing: the session's computer is now remembered under [hash]. */
+    @Synchronized fun setRemembered(token: String, hash: String) {
+        val s = session ?: return
+        if (same(token, s.token)) session = s.copy(remembered = hash)
     }
 
     /** The session the token belongs to (and marks it seen), or null. */
@@ -229,5 +257,95 @@ object RemoteAccess {
             else -> null
         }
         return if (os == null) browser else "$browser on $os"
+    }
+}
+
+/**
+ * Computers that paired with the code once and may connect again without it. Pure JVM: storage, wall clock and
+ * random source are passed in. Stored as one line per computer: hash|pairedAtMs|lastUsedMs|name. Only the
+ * SHA-256 of each token is kept, so the stored list cannot be used as a cookie.
+ */
+class RememberedComputers(
+    private val load: () -> String?,
+    private val save: (String) -> Unit,
+    private val wallClock: () -> Long,
+    private val random: Random,
+) {
+    data class Computer(val hash: String, val name: String, val pairedAtMs: Long, val lastUsedMs: Long)
+
+    companion object {
+        const val MAX = 8
+        const val UNUSED_MS = 180L * 24 * 3600_000L
+        const val TOKEN_BYTES = 32
+        /** Cookie lifetime: 400 days, the most Chrome keeps. */
+        const val COOKIE_MAX_AGE_S = 400L * 24 * 3600
+
+        fun hashOf(token: String): String =
+            MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+
+        fun encode(list: List<Computer>): String = list.joinToString("\n") {
+            "${it.hash}|${it.pairedAtMs}|${it.lastUsedMs}|${it.name.replace('|', ' ').replace('\n', ' ')}"
+        }
+
+        fun decode(text: String?): List<Computer> = text.orEmpty().lines().mapNotNull { line ->
+            val parts = line.split('|', limit = 4)
+            if (parts.size != 4 || parts[0].length != 64) return@mapNotNull null
+            val paired = parts[1].toLongOrNull() ?: return@mapNotNull null
+            val used = parts[2].toLongOrNull() ?: return@mapNotNull null
+            Computer(parts[0], parts[3], paired, used)
+        }
+    }
+
+    private var list: List<Computer> = decode(load())
+
+    /** The remembered computers, most recently used first (ones unused for 180 days are dropped). */
+    @Synchronized fun all(): List<Computer> {
+        prune()
+        return list.sortedByDescending { it.lastUsedMs }
+    }
+
+    /** Remembers a computer that just paired with the code; returns its new cookie token and its entry. */
+    @Synchronized fun add(name: String): Pair<String, Computer> {
+        val bytes = ByteArray(TOKEN_BYTES).also { random.nextBytes(it) }
+        val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        val now = wallClock()
+        val entry = Computer(hashOf(token), name, now, now)
+        prune()
+        list = (list + entry).sortedByDescending { it.lastUsedMs }.take(MAX)
+        save(encode(list))
+        return token to entry
+    }
+
+    /** The remembered computer this cookie token belongs to (and marks it used), or null. */
+    @Synchronized fun match(token: String?): Computer? {
+        if (token.isNullOrEmpty()) return null
+        prune()
+        val h = hashOf(token).toByteArray()
+        val found = list.firstOrNull { MessageDigest.isEqual(h, it.hash.toByteArray()) } ?: return null
+        val used = found.copy(lastUsedMs = wallClock())
+        list = list.map { if (it.hash == found.hash) used else it }
+        save(encode(list))
+        return used
+    }
+
+    /** Forgets one computer; true when it was remembered. */
+    @Synchronized fun forget(hash: String): Boolean {
+        val before = list.size
+        list = list.filter { it.hash != hash }
+        if (list.size != before) save(encode(list))
+        return list.size != before
+    }
+
+    @Synchronized fun forgetAll(): Int {
+        val n = list.size
+        list = emptyList()
+        save(encode(list))
+        return n
+    }
+
+    private fun prune() {
+        val now = wallClock()
+        val kept = list.filter { now - it.lastUsedMs < UNUSED_MS }
+        if (kept.size != list.size) { list = kept; save(encode(list)) }
     }
 }

@@ -16,7 +16,12 @@
     <string name="remote_waiting">Waiting for a computer…</string>
     <string name="remote_connected">Connected: %1$s (%2$s)</string>
     <string name="remote_disconnect">Disconnect</string>
-    <string name="remote_disconnect_note">Disconnect ends the computer\'s session at once and changes the code.</string>
+    <string name="remote_disconnect_note">Disconnect ends the computer\'s session at once, forgets the computer and changes the code.</string>
+    <string name="remote_remembered_title">Remembered computers</string>
+    <string name="remote_remembered_none">None yet. A computer is remembered once it connects with the code.</string>
+    <string name="remote_remembered_last_used">Last used %1$s</string>
+    <string name="remote_forget">Forget</string>
+    <string name="remote_remembered_note">A remembered computer connects again without the code, even after the remote was switched off. Other computers always need this phone\'s code, so phones and computers near each other never mix. Forget or Disconnect removes one.</string>
     <string name="remote_locked">Too many wrong codes: pairing is paused for %1$d s.</string>
     <string name="remote_no_wifi">No network for the computer. Connect this phone to Wi-Fi, or (outdoors) turn on this phone\'s hotspot: Settings › Network &amp; internet › Hotspot &amp; tethering, and connect the computer to it.</string>
     <string name="remote_via_wifi">Through the Wi-Fi network: the computer must be on the same Wi-Fi.</string>

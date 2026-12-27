@@ -1,0 +1,153 @@
+// File: android/app/src/test/java/com/searchingfool/justscope/RememberedComputersTest.kt
+// Description: Tests remembered computers (pairing, operator 2026-12-27: phones and remotes on one network never mix):
+//              a computer that paired with the code is let in again without it, also after the remote is switched
+//              off and the code changes; a cookie from another phone or a forgotten one is not; only the token's
+//              hash is stored; at most 8 kept; unused for 180 days dropped; resume is still one browser at a time and
+//              refused during a lock-out; the stored list survives a reload and ignores damaged lines.
+// Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb fork, pairingandroid)
+// Created: 2026-12-27
+
+package com.searchingfool.justscope
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Random
+
+class RememberedComputersTest {
+    private var wall = 1_700_000_000_000L
+    private var stored: String? = null
+    private fun store(seed: Long = 3) = RememberedComputers({ stored }, { stored = it }, { wall }, Random(seed))
+
+    @Test fun pairedComputerIsKnownByItsCookieOnly() {
+        val r = store()
+        val (token, entry) = r.add("Edge on Windows")
+        assertTrue(token.length >= 43)
+        assertEquals(entry.hash, r.match(token)?.hash)
+        assertNull(r.match("x$token"))
+        assertNull(r.match(null))
+        assertNull(r.match(""))
+    }
+
+    @Test fun onlyTheHashIsStored() {
+        val r = store()
+        val (token, entry) = r.add("Chrome on Windows")
+        assertFalse("token must not be stored", stored!!.contains(token))
+        assertTrue(stored!!.contains(entry.hash))
+        assertEquals(RememberedComputers.hashOf(token), entry.hash)
+        assertEquals(64, entry.hash.length)
+    }
+
+    @Test fun anotherPhonesCookieIsNotAccepted() {
+        val mine = store(1)
+        val other = RememberedComputers({ null }, { }, { wall }, Random(2))
+        val (otherToken, _) = other.add("Edge on Windows")
+        mine.add("Edge on Windows")
+        assertNull(mine.match(otherToken))
+    }
+
+    @Test fun survivesReloadAndIgnoresDamagedLines() {
+        val r = store()
+        val (token, _) = r.add("Safari on Mac")
+        stored = stored + "\nnot|a|valid line\n" + "x".repeat(64) + "|abc|1|bad number"
+        val again = store()
+        assertEquals(1, again.all().size)
+        assertEquals("Safari on Mac", again.all()[0].name)
+        assertNotNull(again.match(token))
+    }
+
+    @Test fun namesCannotBreakTheStoredFormat() {
+        val r = store()
+        r.add("odd|name\nwith breaks")
+        val again = store()
+        assertEquals(1, again.all().size)
+        assertEquals("odd name with breaks", again.all()[0].name)
+    }
+
+    @Test fun forgetAndForgetAll() {
+        val r = store()
+        val (t1, e1) = r.add("A")
+        val (t2, _) = r.add("B")
+        assertTrue(r.forget(e1.hash))
+        assertFalse(r.forget(e1.hash))
+        assertNull(r.match(t1))
+        assertNotNull(r.match(t2))
+        assertEquals(1, r.forgetAll())
+        assertNull(r.match(t2))
+        assertTrue(r.all().isEmpty())
+    }
+
+    @Test fun atMostEightKeepingTheMostRecentlyUsed() {
+        val r = store()
+        val tokens = (1..9).map { wall += 1000; r.add("PC $it").first }
+        assertEquals(RememberedComputers.MAX, r.all().size)
+        assertNull("oldest dropped", r.match(tokens[0]))
+        assertNotNull(r.match(tokens[8]))
+        assertEquals("PC 9", r.all()[0].name)
+    }
+
+    @Test fun unusedFor180DaysIsDropped() {
+        val r = store()
+        val (old, _) = r.add("Old PC")
+        wall += 100L * 24 * 3600_000L
+        val (recent, _) = r.add("New PC")
+        assertNotNull(r.match(old))   // used now: its clock restarts
+        wall += 179L * 24 * 3600_000L
+        assertNotNull(r.match(recent))
+        wall += 181L * 24 * 3600_000L
+        assertNull(r.match(old))
+        assertTrue(r.all().isEmpty())
+    }
+
+    @Test fun matchMarksUsed() {
+        val r = store()
+        val (token, e) = r.add("A")
+        wall += 5000
+        assertEquals(e.pairedAtMs + 5000, r.match(token)?.lastUsedMs)
+        assertEquals(e.pairedAtMs, r.all()[0].pairedAtMs)
+    }
+
+    // ---- RemotePairing with a remembered computer --------------------------------------------------------------
+
+    private var now = 1_000_000L
+    private fun pairing() = RemotePairing({ now }, Random(7))
+
+    @Test fun resumeOpensASessionWithoutTheCodeAfterSwitchingOff() {
+        val p = pairing()
+        val ok = p.pair(p.code, "Edge on Windows", "192.168.1.20") as RemotePairing.PairResult.Ok
+        p.setRemembered(ok.token, "h1")
+        assertEquals("h1", p.connected()?.remembered)
+        p.revoke(); p.reset()   // remote switched off and on: a new code
+        val r = p.resume("Edge on Windows", "192.168.1.20", "h1")
+        assertTrue(r is RemotePairing.PairResult.Ok)
+        val s = p.check((r as RemotePairing.PairResult.Ok).token)
+        assertEquals("h1", s?.remembered)
+        assertNull("the old session token is gone", p.check(ok.token))
+    }
+
+    @Test fun resumeIsStillOneBrowserAtATime() {
+        val p = pairing()
+        p.pair(p.code, "Chrome on Android", "192.168.1.30")
+        val r = p.resume("Edge on Windows", "192.168.1.20", "h1")
+        assertEquals("Chrome on Android", (r as RemotePairing.PairResult.Busy).otherName)
+        now += RemotePairing.ACTIVE_MS + 1
+        assertTrue(p.resume("Edge on Windows", "192.168.1.20", "h1") is RemotePairing.PairResult.Ok)
+    }
+
+    @Test fun resumeIsRefusedDuringALockOut() {
+        val p = pairing()
+        val bad = if (p.code == "000000") "000001" else "000000"
+        repeat(RemotePairing.MAX_WRONG) { p.pair(bad, "x", "192.168.1.40") }
+        assertTrue(p.resume("Edge on Windows", "192.168.1.20", "h1") is RemotePairing.PairResult.Locked)
+    }
+
+    @Test fun setRememberedNeedsTheSessionsToken() {
+        val p = pairing()
+        p.pair(p.code, "Edge on Windows", "192.168.1.20")
+        p.setRemembered("not-the-token", "h1")
+        assertNull(p.connected()?.remembered)
+    }
+}

@@ -1244,11 +1244,65 @@ def remote_checks(d):
     remote_power_saver_checks(d, post, get)
     remote_hold_checks(d, post, get)
     remote_theme_checks(d, post, get)
+    remote_remembered_checks(d, jar, base)
     st, _ = post("/api/logout", {})
     d.tap("remote-switch"); time.sleep(1.0)
     d.check("remote switched off", d.wait_event("remote.stopped", 5, after_seq=s))
     d.tap("remote-done"); time.sleep(0.4)
     d.adb("forward", "--remove", "tcp:8766", check=False)
+
+
+RememberedMax = 8  # RememberedComputers.MAX
+
+
+def remote_remembered_checks(d, jar, base):
+    """Remembered computers (pairing, operator 2026-12-27): pairing set a js_paired cookie; after the remote is
+    switched off and on (new code), a browser with only that cookie gets in without the code; a made-up one does not;
+    the sheet lists the computer, and Forget ends its session and makes the cookie useless."""
+    import urllib.request
+    paired = next((c.value for c in jar if c.name == "js_paired"), None)
+    d.check("pairing sets the remembered-computer cookie", bool(paired))
+    if not paired:
+        return
+
+    def state_with(cookie):
+        req = urllib.request.Request(base + "/api/state", headers={"Cookie": cookie})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.headers.get_all("Set-Cookie") or []
+        except urllib.error.HTTPError as e:
+            return e.code, []
+
+    def sheet_top():
+        # The sheet may be scrolled down by earlier checks (seen frame): back to its top, where the switch is.
+        for _ in range(3):
+            if d.find("remote-switch"):
+                return
+            d.shell("input swipe 540 900 540 1700 900"); time.sleep(0.6)
+
+    s = d.last_seq()
+    sheet_top()
+    d.tap("remote-switch"); time.sleep(1.0); d.tap("remote-switch"); time.sleep(2.0)
+    d.check("remote back on after off/on", d.wait_event("remote.listening", 5, after_seq=s))
+    st, cookies = state_with(f"js_paired={paired}")
+    d.check("remembered computer gets in without the code after off/on", st == 200 and any(c.startswith("js_session=") for c in cookies), str(st))
+    d.check("resume logged as a remembered computer", d.wait_event("remote.pair", 5, lambda x: x.get("by") == "remembered computer", s))
+    st, _ = state_with("js_paired=made-up-token")
+    d.check("a made-up remembered cookie is refused", st == 401, str(st))
+    d.check("sheet lists the remembered computer", scroll_to(d, "remote-forget-0"))
+    d.screenshot("41-remote-remembered")
+    s = d.last_seq()
+    d.tap("remote-forget-0"); time.sleep(0.8)
+    d.check("Forget logged and ends the session", d.wait_event("remote.forget", 5, lambda x: x.get("session_ended") is True, s))
+    st, _ = state_with(f"js_paired={paired}")
+    d.check("forgotten computer needs the code again", st == 401, str(st))
+    # Computers left from earlier runs (the photos check pairs too): forget them, so the run leaves none behind.
+    for _ in range(RememberedMax):
+        if not scroll_to(d, "remote-forget-0", tries=2):
+            break
+        d.tap("remote-forget-0"); time.sleep(0.6)
+    d.check("sheet shows no remembered computer", scroll_to(d, "remote-remembered-none"))
+    sheet_top()
 
 
 def hold(d, tag, ms=800):
