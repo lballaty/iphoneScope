@@ -776,6 +776,10 @@ struct RemoteScreen: View {
                                if connected, link.remoteState?.driftArrowSupported == true {
                                    screen.append(DriftArrowSetting.menuRow(isOn: $driftArrow))
                                }
+                               // Older phones as the remote (E6): fewer live pictures, less work on both phones.
+                               screen.append(.toggle(String(localized: "Light remote (older phones)",
+                                                            comment: "Remote ⋯ menu, Screen and power: fewer live pictures a second for an older remote phone"),
+                                                     isOn: Binding(get: { LightRemote.isOn }, set: { LightRemote.set($0) })))
                                if !screen.isEmpty { rows.append(.submenu(MenuGroups.screenAndPower, image: "battery.75percent", screen)) }
                                if screenOff != nil, connected {
                                    rows.append(.action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"),
