@@ -772,8 +772,8 @@ struct LocationModeRows: View {
                         .foregroundStyle(mode == current ? .themeOn : .themeDim)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(mode.title).foregroundStyle(.themeText)
-                        Text(mode.detail).font(.caption).foregroundStyle(.themeDim)
+                        mode.title.foregroundStyle(.themeText)
+                        mode.detail.font(.caption).foregroundStyle(.themeDim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -788,19 +788,19 @@ struct LocationModeRows: View {
 }
 
 extension LocationMode {
-    var title: LocalizedStringKey {
+    var title: Text {
         switch self {
-        case .whenMoving: return "Location: when I move"
-        case .oncePerSession: return "Location: once per session"
-        case .alwaysPrecise: return "Location: always precise"
+        case .whenMoving: return Text("Location: when I move")
+        case .oncePerSession: return Text("Location: once per session")
+        case .alwaysPrecise: return Text("Location: always precise")
         }
     }
 
-    var detail: LocalizedStringKey {
+    var detail: Text {
         switch self {
-        case .whenMoving: return "Updates as you walk; precise around each photo. Saves battery."
-        case .oncePerSession: return "One position when the camera starts, then location stops. Best on a tripod."
-        case .alwaysPrecise: return "The most accurate position all the time. Uses the most battery."
+        case .whenMoving: return Text("Updates as you walk; precise around each photo. Saves battery.")
+        case .oncePerSession: return Text("One position when the camera starts, then location stops. Best on a tripod.")
+        case .alwaysPrecise: return Text("The most accurate position all the time. Uses the most battery.")
         }
     }
 }
