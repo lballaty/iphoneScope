@@ -121,6 +121,10 @@ final class ReviewSelectDeviceTests: XCTestCase {
         // Two photos on the camera screen, each counted by the strip (local.capturesEnded).
         let u = UserSimulation(role: .camera)
         try u.launch()
+        // One photo per press: Single mode first. The camera phone keeps the mode an earlier part left (build 10 run 13:
+        // Stack, whose 12-frame capture held the shutter, so the second press found no tappable Shutter).
+        u.showTab("Shoot")
+        u.segment("Single", in: "Burst")
         for i in 1...2 {
             let ended = Int(u.state()["local.capturesEnded"] ?? "") ?? -1
             u.tap("Shutter")
