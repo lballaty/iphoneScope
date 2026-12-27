@@ -113,7 +113,11 @@ data class CaptureGeo(
     }
 
     /** The snapshot keeping only valid parts, each dropped part with its reason in [omitted]. */
-    fun validated(nowMs: Long): CaptureGeo {
+    /**
+     * [maxAgeMs]: the oldest fix recorded (10 min normally; "Once per session" keeps its session fix longer,
+     * LocationPlan.maxFixAgeMs, battery package 2026-12-27).
+     */
+    fun validated(nowMs: Long, maxAgeMs: Long = MAX_POSITION_AGE_MS): CaptureGeo {
         val out = omitted.toMutableList()
         var pos: GeoPosition? = null
         position?.let { p ->
@@ -123,8 +127,8 @@ data class CaptureGeo(
                     out += "location: invalid coordinates"
                 !(p.horizontalAccuracyM > 0) || p.horizontalAccuracyM > MAX_HORIZONTAL_ACCURACY_M ->
                     out += fmt("location: accuracy %.0f m not usable", p.horizontalAccuracyM)
-                age > MAX_POSITION_AGE_MS || age < -60_000 ->
-                    out += fmt("location: fix %.0f s old (limit %.0f s)", age / 1000.0, MAX_POSITION_AGE_MS / 1000.0)
+                age > maxAgeMs || age < -60_000 ->
+                    out += fmt("location: fix %.0f s old (limit %.0f s)", age / 1000.0, maxAgeMs / 1000.0)
                 else -> {
                     val alt = p.altitudeM; val va = p.verticalAccuracyM
                     pos = if (alt != null && va != null && alt.isFinite() && va > 0 && va <= MAX_VERTICAL_ACCURACY_M) p

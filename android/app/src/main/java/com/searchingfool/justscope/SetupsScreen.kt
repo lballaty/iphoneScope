@@ -240,6 +240,19 @@ fun SetupsScreen(c: CameraController, onHelp: (String) -> Unit = {}, onClose: ()
                         android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
+            // Battery package: how often location is read (operator 2026-12-27: configurable, "since the user may be
+            // walking around"). One choice per line so the Czech labels fit 320 dp.
+            val locMode by c.geo.mode.collectAsStateWithLifecycle()
+            Text(stringResource(R.string.location_updates), color = th.text, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            for ((m, label) in listOf(LocationMode.WHEN_MOVING to R.string.location_when_moving,
+                    LocationMode.ONCE to R.string.location_once, LocationMode.ALWAYS_PRECISE to R.string.location_always)) {
+                SheetButton((if (locMode == m) "✓ " else "") + stringResource(label), "location-mode-${m.key}") { c.geo.setMode(m) }
+            }
+            Text(stringResource(when (locMode) {
+                LocationMode.WHEN_MOVING -> R.string.location_when_moving_note
+                LocationMode.ONCE -> R.string.location_once_note
+                LocationMode.ALWAYS_PRECISE -> R.string.location_always_note
+            }), color = SheetDim, fontSize = 12.sp, modifier = Modifier.testTag("location-mode-note"))
             // Scope aim: calibrated after each mounting (the phone can sit at an angle to the scope, e.g. on an
             // angled eyepiece); until then the phone camera's direction is recorded.
             val cal = aimCal

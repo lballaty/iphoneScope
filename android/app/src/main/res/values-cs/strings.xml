@@ -244,6 +244,16 @@
     <string name="record_note">Každá fotka dostane krátký popisek se sestavou, konfigurací a nastavením. Při sdílení jde popisek s fotkou. Poloha se zaznamenává jen s přepínačem níže.</string>
     <string name="location">Poloha</string>
     <string name="record_location">Zaznamenat polohu a směr</string>
+    <!-- Balíček úspory baterie (2026-12-27): jak často se zjišťuje poloha. -->
+    <string name="location_updates">Zjišťování polohy</string>
+    <string name="location_when_moving">Když se pohybuji</string>
+    <string name="location_once">Jednou za relaci</string>
+    <string name="location_always">Vždy přesně</string>
+    <string name="location_when_moving_note">Šetří baterii: poloha se aktualizuje, když se posunete asi o 30 m, kontroluje se každých 5 minut a při focení se zpřesní.</string>
+    <string name="location_once_note">Nejméně baterie: jedna přesná poloha na začátku, platí po celou relaci. Nejlepší na stativu; když chodíte, fotky si ponechají první polohu.</string>
+    <string name="location_always_note">Nejvíce baterie: přesná poloha každé 2 sekundy, satelity stále zapnuté.</string>
+    <string name="power_saver_system_note">Zapnuto, protože je zapnutý Spořič baterie Androidu</string>
+    <string name="cool_down_wait">Telefon je teplý: před sérií odpočívá %1$d s</string>
     <string name="location_note">Každá fotka a video dostane místo pořízení (polohu a nadmořskou výšku z GPS), směr kompasu, kam dalekohled míří, a jeho úhel nad obzorem. Aplikace jednou požádá o přístup k poloze. Každý, s kým fotku sdílíte, uvidí, kde byla pořízena. Venkovní teplota se nezaznamenává: není nastaven žádný zdroj počasí.</string>
     <string name="loc_waiting_permission">Čeká se na povolení polohy.</string>
     <string name="loc_denied">Poloha není povolená (nebo je vypnutá): zapněte ji v Nastavení › Aplikace › justScope › Oprávnění › Poloha. Směr (magnetický) a úhel nad obzorem se zaznamenávají dál.</string>
