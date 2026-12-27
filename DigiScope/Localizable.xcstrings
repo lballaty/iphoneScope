@@ -252,6 +252,36 @@
         }
       }
     },
+    "%@ did not allow this remote." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tento ovladač nepovolil."
+          }
+        }
+      }
+    },
+    "%@ is connected to another remote." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ je připojen k jinému ovladači."
+          }
+        }
+      }
+    },
+    "%@ is not paired with this remote. Tap Pair to pair them." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ není s tímto ovladačem spárován. Klepněte na Spárovat."
+          }
+        }
+      }
+    },
     "%@ of %@" : {
       "comment" : "Repeat run: time elapsed of total, as clock times",
       "localizations" : {
@@ -281,9 +311,29 @@
         }
       }
     },
+    "%@ runs a different version of justScope. Update justScope on both devices." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ má jinou verzi justScope. Aktualizujte justScope na obou zařízeních."
+          }
+        }
+      }
+    },
     "%@ s" : {
       "comment" : "Pre-capture: seconds kept from before the press",
       "shouldTranslate" : false
+    },
+    "%@ was paired again or forgotten. Tap Pair to pair them again." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ byl spárován znovu nebo zapomenut. Klepněte na Spárovat a spárujte je znovu."
+          }
+        }
+      }
     },
     "%@ – setup not recorded: %@" : {
       "localizations" : {
@@ -1237,6 +1287,16 @@
         }
       }
     },
+    "A forgotten phone has to pair again, with the code, before it can connect." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapomenuté zařízení se musí před připojením znovu spárovat pomocí kódu."
+          }
+        }
+      }
+    },
     "A framing called “%@” already exists" : {
       "localizations" : {
         "cs" : {
@@ -2042,6 +2102,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Permitir que %@ altere esta fotografia?"
+          }
+        }
+      }
+    },
+    "Allow %@ to control this camera?" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Povolit zařízení %@ ovládat tuto kameru?"
           }
         }
       }
@@ -3482,6 +3552,26 @@
         }
       }
     },
+    "Camera phone, paired %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone s kamerou, spárováno %@"
+          }
+        }
+      }
+    },
+    "Camera phones nearby" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhony s kamerou poblíž"
+          }
+        }
+      }
+    },
     "Camera settings could not be changed: %@" : {
       "localizations" : {
         "cs" : {
@@ -3747,6 +3837,36 @@
         }
       }
     },
+    "Check that the camera phone shows the same code, then tap Allow there." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zkontrolujte, že iPhone s kamerou ukazuje stejný kód, a pak na něm klepněte na Povolit."
+          }
+        }
+      }
+    },
+    "Check that the remote shows the same code." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zkontrolujte, že ovladač ukazuje stejný kód."
+          }
+        }
+      }
+    },
+    "Checking the pairing with %@…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ověřování spárování s %@…"
+          }
+        }
+      }
+    },
     "Choose photos…" : {
       "localizations" : {
         "cs" : {
@@ -3978,6 +4098,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zavřít panel"
+          }
+        }
+      }
+    },
+    "Code %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kód %@"
           }
         }
       }
@@ -4567,6 +4697,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Configurações"
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připojit"
           }
         }
       }
@@ -5432,6 +5572,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Apagar, partilhar e enviar fotografias nunca está disponível para os assistentes. Anular uma edição pede sempre primeiro a sua confirmação aqui."
+          }
+        }
+      }
+    },
+    "Deny" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamítnout"
           }
         }
       }
@@ -7608,6 +7758,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Para sessões longas, ligue uma bateria externa."
+          }
+        }
+      }
+    },
+    "Forget" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapomenout"
           }
         }
       }
@@ -11168,6 +11328,16 @@
         }
       }
     },
+    "Needs a newer justScope to pair" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ke spárování potřebuje novější justScope"
+          }
+        }
+      }
+    },
     "Never fully steady; shot anyway" : {
       "localizations" : {
         "cs" : {
@@ -11500,6 +11670,16 @@
         }
       }
     },
+    "No answer from %@. Try again, and keep justScope open on it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ neodpovídá. Zkuste to znovu a nechte na něm justScope otevřený."
+          }
+        }
+      }
+    },
     "No answer in %lld s counts as Don't allow." : {
       "comment" : "Countdown on the assistant approval card.",
       "localizations" : {
@@ -11696,6 +11876,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sem sensor de movimento; a fotografar agora"
+          }
+        }
+      }
+    },
+    "No paired phones yet. A remote pairs with a camera phone the first time they connect: both show the same code, and the camera phone's Allow confirms it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zatím žádná spárovaná zařízení. Ovladač se s iPhonem s kamerou spáruje při prvním připojení: obě zařízení ukážou stejný kód a klepnutí na Povolit na iPhonu s kamerou to potvrdí."
           }
         }
       }
@@ -12747,6 +12937,66 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "EM PAUSA"
+          }
+        }
+      }
+    },
+    "Pair" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spárovat"
+          }
+        }
+      }
+    },
+    "Paired" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spárováno"
+          }
+        }
+      }
+    },
+    "Paired phones" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spárovaná zařízení"
+          }
+        }
+      }
+    },
+    "Paired phones…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spárovaná zařízení…"
+          }
+        }
+      }
+    },
+    "Pairing with %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Párování s %@"
+          }
+        }
+      }
+    },
+    "Pairing with %@ failed. Try again." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Párování s %@ se nepodařilo. Zkuste to znovu."
           }
         }
       }
@@ -15142,6 +15392,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Comando ligado: %@"
+          }
+        }
+      }
+    },
+    "Remote, paired %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ovladač, spárováno %@"
           }
         }
       }
@@ -21731,6 +21991,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "À espera da imagem…"
+          }
+        }
+      }
+    },
+    "Waiting for the remote…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Čeká se na ovladač…"
           }
         }
       }

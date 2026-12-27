@@ -617,7 +617,7 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     val tapGuard = remember { PinchTapGuard() }
     LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
 
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(3f / 4f, matchHeightConstraintsFirst = true).clipToBounds()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().graphicsLayer {

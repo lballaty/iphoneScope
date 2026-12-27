@@ -65,10 +65,14 @@ require_unlocked() {
 }
 
 # launch <device> <name> <args…>: starts justScope with diagnostics; stops the run on failure, with iOS's reason.
+# -diagPairWithAny YES (pairing, Design/Pairing.md): every test device counts as paired with the fixed test key and nothing
+# is kept, so the two devices connect without the code, and only with each other: a test camera never lets in the
+# operator's own remote, and a test remote never reaches the operator's camera. It is the default in a test run anyway;
+# said here so the scripts state it. A pairing test launches with devicectl itself and -diagPairWithAny NO.
 launch() {
   local dev=$1 name=$2; shift 2
   local out
-  out=$(xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES "$@" 2>&1) && return 0
+  out=$(xcrun devicectl device process launch --device "$dev" --terminate-existing "$B" -- -diagCapture YES -diagPairWithAny YES "$@" 2>&1) && return 0
   say "STOP: $name launch failed: $(echo "$out" | grep -m1 -o 'NSLocalizedFailureReason = .*')"
   exit 2
 }
@@ -76,7 +80,7 @@ launch() {
 # The test camera's name on the link (its model, e.g. "iPhone 12"): the remote tries it first, ahead of the camera it
 # used last. Without it the remote joined another phone in camera mode nearby (2026-12-18 14:22: the operator's iPhone
 # 13 was open in camera mode for manual testing, and the camera sweep's steps never reached the iPad). Pairing
-# (feat/pairing) makes this a hard rule; until then it is the preference -diagLinkPreferCamera.
+# (Design/Pairing.md) keeps the operator's own phones out; between two test devices this preference still picks the camera.
 camera_link_name() {
   xcrun devicectl list devices --json-output /dev/stdout 2>/dev/null | python3 -I -c 'import json,sys
 try: d=json.load(sys.stdin)

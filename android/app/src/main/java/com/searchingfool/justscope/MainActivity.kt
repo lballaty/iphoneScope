@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +55,13 @@ class MainActivity : ComponentActivity() {
         DiagnosticsLog.start(applicationContext)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         controller = CameraController(applicationContext)
+        // Intercept before focused views using the public Window callback. Delegate every other
+        // event to the original callback so AndroidX retains its normal key dispatch.
+        val original = window.callback
+        window.callback = object : Window.Callback by original {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                handleShutterKey(event) || original.dispatchKeyEvent(event)
+        }
         hasPermission.value = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (!hasPermission.value) requestCamera.launch(Manifest.permission.CAMERA)
         setContent {
@@ -140,7 +148,7 @@ class MainActivity : ComponentActivity() {
      * Bluetooth shutter clickers, before the screen's views see the key (so a focused button is not pressed too).
      * The volume keys stay in onKeyDown below, unchanged.
      */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    private fun handleShutterKey(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         when (ShutterKeys.action(event.keyCode, down, event.repeatCount, keyShutterAllowed)) {
             ShutterKeys.Action.SHUTTER -> { controller.shutter("key:${ShutterKeys.clickerKeyName(event.keyCode)}"); return true }
@@ -153,7 +161,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        return super.dispatchKeyEvent(event)
+        return false
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

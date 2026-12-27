@@ -40,6 +40,8 @@
 //               the shutter's hold opens the preset list (panel and full screen), All settings… opens the Settings sheet
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per state change)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
+//               the pairing Allow card above everything (mounting screen included); ⋯ → About and diagnostics → Paired phones…
 //
 
 import AVKit
@@ -87,6 +89,8 @@ struct CameraScreen: View {
     @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
     /// About: version, build and build date (AppVersion.swift).
     @State private var showAbout = false
+    /// ⋯ → About and diagnostics → Paired phones… (PairingViews.swift).
+    @State private var showPairedPhones = false
     @ObservedObject private var transfer = PhotoTransferService.shared
     @AppStorage("cameraFullScreen") private var fullScreen = false
     /// Focus peaking on this phone's screen (per phone, like the grid; not in configurations).
@@ -280,9 +284,10 @@ struct CameraScreen: View {
                 guard on else { return }
                 // Nothing of this screen stays over the mounting screen to take touches.
                 let open = [showSetups ? "Settings" : nil, showPhotoDestination ? "Save photos on" : nil, showAbout ? "About" : nil,
+                            showPairedPhones ? "Paired phones" : nil,
                             showAppearance ? "Appearance" : nil, showReviewModule ? "Review" : nil,
                             volumePreflight != nil ? "preflight question" : nil].compactMap { $0 }
-                showSetups = false; showPhotoDestination = false; showAbout = false
+                showSetups = false; showPhotoDestination = false; showAbout = false; showPairedPhones = false
                 showAppearance = false; showReviewModule = false; volumePreflight = nil
                 if !open.isEmpty { CaptureDiagnostics.mark("mounting: closed \(open.joined(separator: ", ")) (camera phone)") }
             }
@@ -322,6 +327,9 @@ struct CameraScreen: View {
             }
             .sheet(isPresented: $showAbout) {
                 AboutView(openedFrom: "camera phone")
+            }
+            .sheet(isPresented: $showPairedPhones) {
+                PairedPhonesSheet(link: link, openedFrom: "camera phone")
             }
             .fullScreenCover(isPresented: $showReviewModule) {
                 ReviewRootView(device: .cameraPhone, onClose: { showReviewModule = false })
@@ -372,6 +380,15 @@ struct CameraScreen: View {
         .overlay {
             if camera.screenDark {
                 ScreenOffOverlay(onWake: ControlProbe.action("Screen on") { camera.handle(.setScreenDark(false)) })
+            }
+        }
+        // A remote asks to pair: above everything, the mounting screen and the dark screen included, so the phone can be
+        // paired after it is on the scope (Design/Pairing.md → Mounting mode). Its two buttons take taps there.
+        .overlay {
+            if let prompt = link.pairingPrompt {
+                PairingAllowCard(prompt: prompt) { allow in
+                    link.answerPairing(allow, by: allow ? "the camera phone's Allow" : "the camera phone's Deny")
+                }
             }
         }
         // Field power saver dims the screen while it is on (PowerSaverPolicy); the person's brightness comes back when
@@ -929,6 +946,7 @@ struct CameraScreen: View {
                                        .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
                                        .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "camera phone") },
                                        .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
+                                       .action(String(localized: "Paired phones…"), image: "lock.shield", id: "menu.pairedPhones") { showPairedPhones = true },
                                        .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right") {
                                            switchToRemote()
                                        },
