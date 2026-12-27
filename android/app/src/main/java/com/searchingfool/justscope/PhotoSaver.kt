@@ -145,6 +145,30 @@ object PhotoSaver {
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withXmp) } ?: throw IOException("could not write the caption")
     }
 
+    /**
+     * Flip picture (FlipMode.kt, plan E13): composes the flip into the saved photo's EXIF orientation, in place (no
+     * re-encode, no pixel cost). Every photo goes through saveJpeg, so Single, Burst, Stack, Lucky and the remote's
+     * copies all follow the setting. A failure keeps the photo unflipped and is logged.
+     */
+    private fun applyFlip(context: Context, uri: Uri, name: String) {
+        val flip = FlipMode.current
+        if (flip == FlipMode.OFF) return
+        try {
+            context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                val exif = ExifInterface(pfd.fileDescriptor)
+                val was = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                val now = flip.composeExif(was)
+                exif.setAttribute(ExifInterface.TAG_ORIENTATION, now.toString())
+                exif.saveAttributes()
+                DiagnosticsLog.info("flip.photo", mapOf("name" to name, "from" to was, "to" to now, "mode" to flip.key,
+                    "line" to "flip: photo $name orientation $was -> $now (${flip.key}, EXIF only)"))
+            }
+        } catch (e: Exception) {
+            DiagnosticsLog.warn("flip.photo_failed", mapOf("name" to name, "mode" to flip.key, "error" to (e.message ?: e.javaClass.simpleName),
+                "line" to "flip: photo $name kept unflipped: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
     /** Saves [bytes] as [name] (PhotoNaming.next(…) + ".jpg") in the current album folder. */
     fun saveJpeg(context: Context, bytes: ByteArray, name: String): Uri {
         val resolver = context.contentResolver
@@ -158,6 +182,7 @@ object PhotoSaver {
         val uri = resolver.insert(collection, values) ?: throw IOException("gallery refused a new photo entry")
         try {
             resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("could not open the photo for writing")
+            applyFlip(context, uri, name)
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)

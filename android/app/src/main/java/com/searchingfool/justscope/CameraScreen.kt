@@ -414,6 +414,11 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                         tag == "menu-tips" -> MenuToggle(stringResource(R.string.tips), tipsOn, tag) {
                             pick { c.setTips(!tipsOn, "menu") }
                         }
+                        // Flip picture (FlipMode.kt, E13): Off, Mirror, Upside down, Turned round.
+                        tag.startsWith("flip-") -> {
+                            val mode = FlipMode.of(tag.removePrefix("flip-"))
+                            MenuToggle(flipName(mode), c.flip.value == mode, tag) { pick { c.setFlip(mode, "menu") } }
+                        }
                         tag.startsWith("power-auto-") -> PowerAutoChoiceRow(c, tag.removePrefix("power-auto-").toInt()) { closeMenu("chosen", tag) }
                         // Bright view: Off, +1 … +4 stops (the live picture only, never photos), as the iPhone's submenu.
                         tag.startsWith("bright-") -> {
@@ -446,6 +451,7 @@ private fun TopBar(ui: CameraUiState, c: CameraController, onScreenOff: () -> Un
                                 val value = when (page) {
                                     MenuPage.BRIGHT -> if (s.brightView > 0) "+${s.brightView}" else null
                                     MenuPage.POWER_AUTO -> powerAutoValue(c)
+                                    MenuPage.FLIP -> c.flip.value.takeIf { it != FlipMode.OFF }?.let { flipName(it) }
                                     else -> null
                                 }
                                 MenuSubmenu(menuPageTitle(page), tag, on = page == MenuPage.BRIGHT && s.brightView > 0, value = value) {
@@ -490,6 +496,7 @@ private fun menuPageTitle(page: MenuPage): String = when (page) {
     MenuPage.SCREEN_POWER -> stringResource(R.string.menu_screen_power)
     MenuPage.POWER_AUTO -> stringResource(R.string.power_auto)
     MenuPage.BRIGHT -> stringResource(R.string.bright_view)
+    MenuPage.FLIP -> stringResource(R.string.flip_picture)
     MenuPage.LANGUAGE -> stringResource(R.string.language)
     MenuPage.ABOUT_DIAGNOSTICS -> stringResource(R.string.menu_about_diagnostics)
 }
@@ -620,15 +627,20 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
     val currentView by rememberUpdatedState(view)
     val currentUi by rememberUpdatedState(ui)
     val tapGuard = remember { PinchTapGuard() }
+    // Flip picture (FlipMode.kt, E13): the preview and the overlay canvas get the same scale transform, so they agree;
+    // taps on the canvas come back through it, so the camera point needs no mapping.
+    val flip = c.flip.collectAsStateWithLifecycle().value
     LaunchedEffect(view) { c.visibleArea = floatArrayOf(view.x0, view.y0, view.x1, view.y1) }
 
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(3f / 4f, matchHeightConstraintsFirst = true).clipToBounds()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = view.scale; scaleY = view.scale
-                    translationX = -(view.cx - 0.5f) * size.width * view.scale
-                    translationY = -(view.cy - 0.5f) * size.height * view.scale
+                    // Scale about the centre, flipped per axis; the loupe's centre (cx, cy) is then shown at the
+                    // flipped place, so the shift that brings it to the middle uses the flipped offset.
+                    scaleX = view.scale * flip.scaleX; scaleY = view.scale * flip.scaleY
+                    translationX = -(view.cx - 0.5f) * size.width * view.scale * flip.scaleX
+                    translationY = -(view.cy - 0.5f) * size.height * view.scale * flip.scaleY
                 }.testTag("preview"),
                 factory = { ctx ->
                     TextureView(ctx).apply {
@@ -649,6 +661,8 @@ private fun Picture(ui: CameraUiState, c: CameraController, modifier: Modifier, 
             // Grid and the tapped-spot square in the theme's colours (the picture itself is never tinted).
             val gridColour = th.text.copy(alpha = 0.45f); val tapColour = th.on
             Canvas(Modifier.fillMaxSize()
+                // Flip picture: the overlays and the touches share the preview's flip (taps arrive un-flipped).
+                .graphicsLayer { scaleX = flip.scaleX; scaleY = flip.scaleY }
                 // First, so it sees the fingers before the tap and loupe-drag handlers and cancels them once a pinch starts.
                 .pinchControls(c, tapGuard) { currentUi }
                 // Hold (0.5 s, one finger, not moving): focus and expose there and lock both, "AE/AF LOCK" (as Apple's
@@ -1012,14 +1026,10 @@ private fun ControlPanel(ui: CameraUiState, caps: CameraCaps, c: CameraControlle
                         else stringResource(R.string.ring_fit_zoom, String.format(java.util.Locale.US, "%.1f", ring.fitZoom)), "fit-eyepiece") {
                         c.fitToEyepiece("screen")
                     }
-                    ring?.side?.let { side ->
-                        Note(stringResource(when (side) {
-                            EyepieceRing.Side.RIGHT -> R.string.ring_right
-                            EyepieceRing.Side.LEFT -> R.string.ring_left
-                            EyepieceRing.Side.LOW -> R.string.ring_low
-                            EyepieceRing.Side.HIGH -> R.string.ring_high
-                        }))
-                    }
+                    // Flip picture: the hint names the side the black shows on screen and keeps the turn that moves the
+                    // real image (FlipMode.hint).
+                    val flipMode = c.flip.collectAsStateWithLifecycle().value
+                    ring?.side?.let { side -> Note(stringResource(ringHintRes(flipMode.hint(side)))) }
                 }
             }
             "Focus" -> FocusPanel(ui, caps, c)
@@ -1781,4 +1791,21 @@ private fun LastPhotoThumb(uri: android.net.Uri, c: CameraController, onClick: (
         }
         LastPhotoHoldMenu(c, uri, holdMenu) { holdMenu = false }
     }
+}
+
+/** A Flip picture choice's name, in the phone's language. */
+@Composable
+internal fun flipName(mode: FlipMode): String = stringResource(when (mode) {
+    FlipMode.OFF -> R.string.off
+    FlipMode.MIRROR -> R.string.flip_mirror
+    FlipMode.UPSIDE_DOWN -> R.string.flip_upside_down
+    FlipMode.TURNED_ROUND -> R.string.flip_turned_round
+})
+
+/** The eyepiece hint's text for a flip-aware hint (FlipMode.hint): the side shown and the turn on the real image. */
+internal fun ringHintRes(h: FlipMode.Hint): Int = when (h.black) {
+    FlipMode.Black.LEFT -> if (h.clockwise == true) R.string.ring_black_left_cw else R.string.ring_right
+    FlipMode.Black.RIGHT -> if (h.clockwise == false) R.string.ring_black_right_acw else R.string.ring_left
+    FlipMode.Black.TOP -> R.string.ring_low
+    FlipMode.Black.BOTTOM -> R.string.ring_high
 }

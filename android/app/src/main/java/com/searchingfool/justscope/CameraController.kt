@@ -1499,6 +1499,21 @@ class CameraController(private val context: Context) {
         DiagnosticsLog.info("tips.turned_off", mapOf("tip" to tip.key, "off" to Tips.stored(_tipsOff.value)))
     }
 
+    private val flipPrefs = context.getSharedPreferences("flip", Context.MODE_PRIVATE)
+    private val _flip = MutableStateFlow(FlipMode.of(flipPrefs.getString("mode", null)).also { FlipMode.current = it })
+    /** ⋯ → Screen and power → Flip picture (plan E13, FlipMode.kt; this phone's choice, saved). */
+    val flip: StateFlow<FlipMode> = _flip
+
+    fun setFlip(mode: FlipMode, source: String) {
+        val old = _flip.value
+        if (old == mode) return
+        _flip.value = mode
+        FlipMode.current = mode
+        flipPrefs.edit().putString("mode", mode.key).apply()
+        DiagnosticsLog.info("flip.mode", mapOf("from" to old.key, "to" to mode.key, "source" to source,
+            "line" to "flip: picture ${old.key} -> ${mode.key} (asked by $source); preview and overlays by view transform, photos by EXIF orientation, no pixel cost"))
+    }
+
     fun setDriftArrow(on: Boolean, source: String) {
         _driftArrowOn.value = on
         driftPrefs.edit().putBoolean("on", on).apply()

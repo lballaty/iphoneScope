@@ -42,7 +42,7 @@ object RawSaver {
             ?: throw IOException("gallery refused a new RAW entry")
         try {
             DngCreator(chars, result).use { dng ->
-                dng.setOrientation(exifOrientation(orientation))
+                dng.setOrientation(FlipMode.current.composeExif(exifOrientation(orientation)))  // Flip picture (FlipMode.kt): EXIF only
                 // "Record location and direction": the DNG's own GPS position (DngCreator writes latitude,
                 // longitude and the fix time; the processed partner carries the direction and detail).
                 position?.let { p ->

@@ -72,13 +72,14 @@ fun DriftArrowBadge(reading: DriftArrowReading?, short: Boolean, modifier: Modif
     }
     reading ?: return
     val name = stringResource(R.string.drift_arrow)
-    val spoken = driftDirection(reading.degrees) + ", " + driftText(reading, short = false)
+    val spoken = driftDirection(FlipMode.current.shownDegrees(reading.degrees)) + ", " + driftText(reading, short = false)
     Row(modifier.background(th.chip, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
         .semantics { contentDescription = name; stateDescription = spoken }.testTag("drift-arrow"),
         verticalAlignment = Alignment.CenterVertically) {
         // The arrow points right at 0° and turns clockwise (degrees clockwise from right on the upright picture).
         @Suppress("DEPRECATION")
-        Icon(Icons.Filled.ArrowForward, null, tint = th.text, modifier = Modifier.size(16.dp).rotate(reading.degrees.toFloat()))
+        // Flip picture (FlipMode.kt): the heading is measured on the camera's picture and turned to the side shown.
+        Icon(Icons.Filled.ArrowForward, null, tint = th.text, modifier = Modifier.size(16.dp).rotate(FlipMode.current.shownDegrees(reading.degrees).toFloat()))
         Spacer(Modifier.size(6.dp))
         Text(driftText(reading, short), color = th.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }

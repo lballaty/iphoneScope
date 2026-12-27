@@ -139,6 +139,7 @@ Branch `feat/androidparity2`. Each row: what the iPhone does, what Android does,
 | QuickTime metadata in videos, `direction.facing` | Android's recorders cannot write QuickTime metadata items; the same record goes into MP4 XMP (section 2) |
 | Meter reading in manual exposure | Android's camera API reports none; estimated from the picture (section 3) |
 | Lucky frame size | During a run, the largest 4:3 live size up to 2016 × 1512 at 30 frames a second (`CameraMath.luckyStreamSize`), else 1280 × 960; iPhone 12 1504 × 1128 |
+| Flip picture (E13) | Same four choices and words as the iPhone (⋯ → Screen and power → Flip picture). The iPhone flips its live frames in the camera pipeline; Camera2 mirrors no capture, so Android flips the preview and its overlays by one view transform (taps come back through it), photos and RAW by EXIF orientation, and the browser remote by CSS; the analysis frames stay the camera's own and the ring hint and drift arrow are mapped to the side shown (`FlipMode.kt`) |
 | German | Not needed now (operator) |
 
 ## 7. Change log
