@@ -68,6 +68,8 @@ both   : show code;  each side's confirmation → pairConfirm;  with its own and
 - `code = SHA256("code" ‖ transcript)`, first 4 bytes as a big-endian `UInt32`, **mod 10 000**, 4 digits with leading zeros (`"0427"`)
 - `key = HKDF-SHA256(ECDH(P-256), salt = SHA256(transcript), info = "justScope pairing key v1", 32 bytes)`
 
+**Test vector** (checked by `PairingCryptoCheck`; Android must match): installID `BEEF0002`, cameraID `CAFE0001`, PKr = `04` then 64 bytes `11`, PKc = `04` then 64 bytes `22`, Nr = 32 bytes `33`, Nc = 32 bytes `44` → code **5817**.
+
 The camera commits to its random number before it sees the remote's. A device in the middle, with keys of its own, gets codes that differ on the two screens, and it matches by chance only once in 10 000 tries. Each try needs someone to tap Allow on a code that does not match.
 
 `PairingCryptoCheck` and `PairingHandshakeCheck` (Mac checks) cover the formulas, both state machines wired together, a device in the middle, a stranger, Don't pair, and a busy camera.
@@ -131,6 +133,7 @@ One Keychain item per paired device holds its ID, name, role, 32-byte key and th
 | `-diagPairWithAny YES` (**default YES when diagnostics are on**) | Every device counts as paired, with one fixed test key. Nothing is kept. Device tests and UI tests that are not about pairing work as before, and only with other test devices: a test camera never lets in the operator's own remote, and a test remote never reaches the operator's camera. `NO` turns real pairing on, for a pairing test. |
 | `-diagPairWithFirstCamera YES` | The remote pairs with the first unpaired camera it finds, once per launch. |
 | `-diagPairingAutoAnswer YES` | The code is confirmed after 1 s, so a test can pair both devices unattended. |
+| `-diagPairingPreview prompt\|nearby\|notice` | Shows the pairing screens with sample names and the code 0427, and starts no link at all, so a simulator layout check never reaches a real phone. Checked at 320 × 693 pt (`-diagScreenFrame 320x693`) in English and Czech on 2026-12-27: the Allow card, the code panel, and a notice with five cameras listed. |
 | `-diagPairingForgetTests YES` | At launch, empties the **tests'** Keychain service. It never touches the user's pairings. |
 
 Test runs keep their pairings in a separate Keychain service (`justScope pairing (tests)`), so a test never sees, changes or removes the user's pairings. `Tools/DeviceTests/lib.sh` passes `-diagPairWithAny YES` explicitly on every launch.

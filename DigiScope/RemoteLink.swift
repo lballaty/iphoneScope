@@ -33,6 +33,8 @@
 //               as connected only after the pairing handshake (PairingHandshake.swift) passes; until then nothing but
 //               handshake messages (and, on a remote, the "camera is busy" notice) is read. The remote connects only to
 //               paired cameras or the one the user chose to pair, and lists the cameras in view (nearbyCameras).
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
+//               the remote confirms its own pairing at once (the camera's Allow decides); first use pairs with the only camera in view; -diagPairingPreview
 //
 
 import CryptoKit
@@ -520,8 +522,10 @@ final class RemoteLink: NSObject, ObservableObject {
     private var refusedCameras: [String: AuthRefusal] = [:]
     /// Remote (main): the cameras in view (camera ID, name), whichever link found them.
     private var inView: [(name: String, id: String?)] = []
-    /// Test runs only: the remote pairs with the first camera it finds that it is not paired with (once a launch).
+    /// Remote: started pairing by itself this search (a test run's first camera, or the only camera in view on first use).
     private var autoPairDone = false
+    /// Remote: the first-use list ("no camera paired yet, N in view") was logged this search.
+    private var firstUseListLogged = false
     /// Remote (main): the key (camera ID, or name) of the camera the handshake is with.
     private var remoteCameraKey: String?
     /// Main: the device the current connection proved its pairing with (its ID).
@@ -639,6 +643,7 @@ final class RemoteLink: NSObject, ObservableObject {
         gate.setOpen(false)
         PairingStore.forgetTestPairingsIfRequested()
         CaptureDiagnostics.mark("pairing: \(PairingStore.pairsWithAnyForTests ? "test run: every device counts as paired" : "\(PairingStore.all().count) device(s) paired")")
+        if showPairingPreviewIfRequested(role: role) { return }
         LinkNetwork.shared.start()
         LinkNetwork.shared.onChange = { [weak self] text in
             guard let self, self.session != nil else { return }
@@ -801,6 +806,11 @@ final class RemoteLink: NSObject, ObservableObject {
         endHandshake()
         inView = []
         nearbyCameras = []
+        autoPairDone = false
+        firstUseListLogged = false
+        pairTarget = nil
+        refusedCameras.removeAll()
+        pairingNotice = nil
         nwLink?.stop()
         nwLink = nil
         advertiser?.stopAdvertisingPeer()
@@ -1717,6 +1727,22 @@ extension RemoteLink {
             autoPairDone = true
             CaptureDiagnostics.mark("pairing: test run pairs with the first camera found (\(c.name))")
             pair(with: c)
+            return
+        }
+        // First use: a remote paired with no camera yet, and exactly one camera that can pair in view, starts pairing with
+        // it by itself, once per search (the camera's person still checks the code and taps Allow). With several in view
+        // the person chooses from the list.
+        if !autoPairDone, !PairingStore.pairsWithAnyForTests, connectedPeer == nil, handshakePeer == nil, pairTarget == nil,
+           !PairingStore.all().contains(where: { $0.role == "camera" }) {
+            let pairable = nearbyCameras.filter { $0.cameraID != nil && refusedCameras[$0.id] == nil }
+            if pairable.count == 1, let only = pairable.first {
+                autoPairDone = true
+                CaptureDiagnostics.mark("pairing: no camera paired yet and one in view (\(only.name)); starting to pair with it")
+                pair(with: only)
+            } else if pairable.count > 1, !firstUseListLogged {
+                firstUseListLogged = true
+                CaptureDiagnostics.mark("pairing: no camera paired yet and \(pairable.count) in view; the remote lists them to choose")
+            }
         }
     }
 
@@ -1832,7 +1858,12 @@ extension RemoteLink {
                 let label = CaptureDiagnostics.isEnabled
                     ? " (code label \(SHA256.hash(data: Data(code.utf8)).prefix(2).map { String(format: "%02x", $0) }.joined()))" : ""
                 CaptureDiagnostics.mark("pairing: code shown; comparing it with \(name)\(label)")
-                if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagPairingAutoAnswer") {
+                if gate.remote {
+                    // The remote's person already chose this camera (Pair, or the first pairing started for them): its
+                    // confirmation goes at once, and the comparison and the decision are the camera's Allow or Deny
+                    // (operator 2026-12-27: "a matching code showing on each at pairing time should confirm").
+                    answerPairing(true, by: "the remote (it asked to pair)")
+                } else if CaptureDiagnostics.isEnabled, UserDefaults.standard.bool(forKey: "diagPairingAutoAnswer") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.answerPairing(true, by: "the test run") }
                 }
             case .keepPairing(let id, let name, let key):
@@ -1958,6 +1989,31 @@ extension RemoteLink {
 
     /// The screens' notice is dismissed.
     func clearPairingNotice() { pairingNotice = nil }
+
+    /// Diagnostics only (-diagPairingPreview prompt|nearby|notice): shows the pairing screens with sample names and code, and
+    /// starts no link at all (so a layout check on a simulator never reaches a real phone). For the 320 x 693 pt and
+    /// Czech layout checks of the Allow card, the code panel and the camera list (Design/Pairing.md → Screens).
+    fileprivate func showPairingPreviewIfRequested(role: Role) -> Bool {
+        guard CaptureDiagnostics.isEnabled, let what = UserDefaults.standard.string(forKey: "diagPairingPreview") else { return false }
+        CaptureDiagnostics.mark("pairing: preview \(what) (diagnostics; no link started)")
+        let sample = role == .camera ? "iPad Pro 12.9" : "iPhone 12 Pro Max"
+        switch what {
+        case "prompt":
+            pairingPrompt = PairingPrompt(code: "0427", peerName: sample)
+        case "notice":
+            pairingNotice = PairingNotice(peerName: sample, reason: .otherVersion, cameraKey: nil)
+            fallthrough
+        default:
+            nearbyCameras = [
+                NearbyCamera(id: "P1", name: "iPhone 12", cameraID: "P1", paired: true),
+                NearbyCamera(id: "P2", name: "iPhone 13 Pro Max", cameraID: "P2", paired: false),
+                NearbyCamera(id: "P3", name: "iPhone 15 Plus", cameraID: "P3", paired: false),
+                NearbyCamera(id: "iPhone", name: "iPhone", cameraID: nil, paired: false),
+                NearbyCamera(id: "P5", name: "iPhone 16 Pro Max", cameraID: "P5", paired: false),
+            ]
+        }
+        return true
+    }
 }
 
 /// What the panels show about the eyepiece ring (EyepieceRing.swift): the zoom that crops it, and how far off-centre

@@ -44,6 +44,8 @@
 //               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per live picture)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 run 4b Every menu): Settings and Appearance sheets presented through QuietSheet
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
+//               pairing: the code panel while pairing, the camera phones nearby with Pair / Connect, refusals; Paired phones…
 //
 
 import SwiftUI
@@ -106,6 +108,8 @@ struct RemoteScreen: View {
     @State private var showPhotoDestination = PhotoTransferService.diagOpenSheet
     /// About: version, build and build date (AppVersion.swift).
     @State private var showAbout = false
+    /// ⋯ → About and diagnostics → Paired phones… (PairingViews.swift).
+    @State private var showPairedPhones = false
     @ObservedObject private var transfer = PhotoTransferService.shared
     /// Full screen as chosen, saved between launches (operator, 2026-12-10).
     @AppStorage("remoteFullScreen") private var fullScreenChoice = false
@@ -186,6 +190,11 @@ struct RemoteScreen: View {
                             .padReadableWidth()
                     }
                 }
+            } else if link.pairingPrompt != nil {
+                // Pairing: only the code and its line, so it fits a 320 x 693 pt phone (Design/Pairing.md → Screens).
+                Spacer()
+                RemotePairingPanel(link: link)
+                Spacer()
             } else {
                 Spacer()
                 ProgressView()
@@ -241,6 +250,8 @@ struct RemoteScreen: View {
                         .foregroundStyle(.themeDim)
                         .padding()
                 }
+                // Checking a pairing, why a camera refused, and the camera phones nearby with Pair / Connect.
+                RemotePairingPanel(link: link)
                 if !DeviceKind.isPad, !DeviceKind.isMac {
                     // The way out for an iPhone that opened as remote by accident: the app keeps its last role, and
                     // the only switch was deep in the ⋯ menu (operator 2026-12-27).
@@ -281,6 +292,10 @@ struct RemoteScreen: View {
             let was = timerSeconds
             timerSeconds = load.seconds
             CaptureDiagnostics.mark("setups: timer \(CameraConfiguration.timerLabel(load.seconds)) set on the remote by a loaded configuration (was \(CameraConfiguration.timerLabel(was)))")
+        }
+        .sheet(isPresented: $showPairedPhones) {
+            PairedPhonesSheet(link: link, openedFrom: DeviceKind.isMac ? "Mac remote" : DeviceKind.isPad ? "iPad remote" : "remote")
+                .roomySheet()
         }
         .sheet(isPresented: $showAbout) {
             AboutView(openedFrom: DeviceKind.isMac ? "Mac remote" : DeviceKind.isPad ? "iPad remote" : "remote")
@@ -773,6 +788,7 @@ struct RemoteScreen: View {
                                    .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
                                    .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "remote") },
                                    .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
+                                   .action(String(localized: "Paired phones…"), image: "lock.shield", id: "menu.pairedPhones") { showPairedPhones = true },
                                ]
                                // An iPad is the remote only; a Mac switches to Review (MacRemote.swift), never to its
                                // camera: on the Mac that row stays on the top level (its window has room).
@@ -803,7 +819,7 @@ struct RemoteScreen: View {
 
     /// Any sheet or cover open on this screen (the Mac menu's keys then wait, except Escape).
     private var anySheetOpen: Bool {
-        showSetups || showAbout || showPhotoDestination || showReview || showReviewModule || showAppearance
+        showSetups || showAbout || showPairedPhones || showPhotoDestination || showReview || showReviewModule || showAppearance
             || transfer.showPhotosPrePrompt
     }
 
