@@ -787,9 +787,50 @@ extension XCUIApplication {
         return lists.firstMatch.exists ? lists.firstMatch : scrollViews.containing(has).firstMatch
     }
 
-    /// Closes an open menu with a touch at the top middle of the main window (above the menus, clear of the strip).
+    /// Closes an open menu with a touch at the top middle of the main window (above the menus, clear of the strip), and
+    /// waits until it is really gone (closeMenu).
     func closeMenuTap() {
-        mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        if let why = closeMenu() { print("UISIM menu: \(why)") }
+    }
+
+    /// Any ⋯ menu row on screen: the top level or a submenu (English or Czech).
+    var menuShown: Bool {
+        menuTopRow.exists
+            || buttons.matching(NSPredicate(format: "label IN %@", Self.menuSubmenus.flatMap(\.rows))).firstMatch.exists
+    }
+
+    /// Closes an open ⋯ menu (or one of its submenus) and waits until its rows are gone and the ⋯ button is back, up to
+    /// `timeout` seconds; when it is still open, one more touch at another empty spot, then the same wait. Nil when it
+    /// closed (or none was open), else why not; each wait that runs out is logged. Was one touch and a fixed 0.6 s: on
+    /// the iPhone 17 Pro and Pro Max simulators, with the Mac's load at 35–55, the menu was still open after 0.6 s and
+    /// every later menu, sheet and state entry of the layout matrix failed or was skipped (2026-12-27).
+    /// The touches land only while a menu is open, so the menu takes them (a touch outside an open menu only closes it):
+    /// first the top middle of the main window (above the menu, clear of the strip), then the left edge at mid-height
+    /// (the menu opens from the ⋯ button at the right; the strip is at the top or bottom left).
+    @discardableResult
+    func closeMenu(timeout: TimeInterval = 6) -> String? {
+        guard menuShown else { return nil }
+        let spots: [(name: String, offset: CGVector)] = [("top middle", CGVector(dx: 0.5, dy: 0.02)),
+                                                          ("left edge, mid-height", CGVector(dx: 0.03, dy: 0.5))]
+        let started = Date()
+        for (i, spot) in spots.enumerated() {
+            let window = mainWindow
+            window.coordinate(withNormalizedOffset: spot.offset).tap()
+            let end = Date().addingTimeInterval(timeout)
+            repeat {
+                if !menuShown, buttons["menu"].firstMatch.exists {
+                    if i > 0 {
+                        print(String(format: "UISIM menu: closed by the second touch (%@) %.1f s after the first", spot.name,
+                                     Date().timeIntervalSince(started)))
+                    }
+                    return nil
+                }
+                Thread.sleep(forTimeInterval: 0.25)
+            } while Date() < end
+            print("UISIM menu: still open \(Int(timeout)) s after a touch at the \(spot.name) of the main window "
+                  + "\(Int(window.frame.width))x\(Int(window.frame.height)) pt")
+        }
+        return "the ⋯ menu stayed open after touches at the top middle and the left edge (\(Int(Date().timeIntervalSince(started))) s)"
     }
 
     /// Taps the top bar's "Settings: …" button and opens the Settings sheet; nil when it opened, else why not.

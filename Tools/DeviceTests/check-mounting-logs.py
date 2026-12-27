@@ -8,7 +8,9 @@
 #                          commands; no "capture start" between mounting on and off; the restore self-check PASS; never a
 #                          block found only inside the capture code (source=unknown).
 #                touch     MountingUITests (taps, swipes, holds and pinches on the mounting screen): between on and off no
-#                          capture start and no command but setMounting (no setting changed); a "touches ignored" line; a
+#                          capture start and no command but setMounting (no setting changed), except a live-picture command
+#                          from the remote (MountingRules.remoteViewCommands: loupe crop, frame ack, live look), which is
+#                          noted; any camera change (zoom, focus, exposure, shutter, mode) still FAILs; a "touches ignored" line; a
 #                          short tap on Done logged and not leaving; off asked by "camera phone (Done held 1.5 s)"; the
 #                          restore self-check PASS.
 #              Every phase: the settings saved at "on" and restored at "off" are both logged; no "self-check FAILED"; both
@@ -19,8 +21,11 @@
 # Created: 2026-12-26
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 #               build 10 regression fixes): screen-switch freeze checks
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+#               batch fixes): touch phase accepts the remote's live-picture commands (test-mounting-touch-commands.sh)
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -33,6 +38,26 @@ SELFTEST_STEPS = [
 ]
 # Sources each must appear at least once in a blocked line during the self-test.
 SELFTEST_SOURCES = ["on-screen shutter", "side button (volume or Camera Control)", "remote", "Siri/Shortcuts", "motion trigger"]
+
+
+# The commands that only shape the remote's own live picture stream (loupe crop, frame ack, live look): read from
+# MountingRules.remoteViewCommands in the app source, so the list has one home. A remote left open may send them while
+# mounting (build 10 regression run 3: the iPad reconnected 1 s after on and sent setPreviewLoupeArea(on: false)).
+APP_RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "DigiScope", "MountingMode.swift")
+
+
+def remote_view_kinds(path=APP_RULES):
+    with open(path, encoding="utf-8") as f:
+        m = re.search(r"static let remoteViewCommands: Set<String> = \[(.*?)\]", f.read(), re.S)
+    if not m:
+        raise SystemExit(f"FAIL: MountingRules.remoteViewCommands not found in {path}")
+    return set(re.findall(r'"(\w+)"', m.group(1)))
+
+
+def is_remote_view_command(line, kinds):
+    """A carried-out command line ("command <kind>(…) (asked by remote…)") that only shapes the remote's stream."""
+    m = re.match(r"command (\w+)", line)
+    return bool(m) and m.group(1) in kinds and "(asked by remote" in line
 
 
 def events(path, since):
@@ -66,6 +91,7 @@ def main():
     ap.add_argument("--phase", required=True, choices=["selftest", "touch"])
     a = ap.parse_args()
     ev = events(a.log, a.since)
+    view_kinds = remote_view_kinds()
     problems, notes = [], []
     inside, after = window(ev)
     if inside is None:
@@ -130,9 +156,16 @@ def main():
         notes.append(f"{len(blocked)} captures blocked, {len(refused)} commands refused, "
                      f"{sum(1 for v in results.values() if v[0] == 'PASS')}/{len(SELFTEST_STEPS)} steps PASS")
     else:
-        commands = [e for e in inside if e.startswith("command ") and "setMounting" not in e]
+        commands, remote_view = [], []
+        for e in inside:
+            if not e.startswith("command ") or "setMounting" in e:
+                continue
+            (remote_view if is_remote_view_command(e, view_kinds) else commands).append(e)
         if commands:
             problems.append(f"{len(commands)} command(s) carried out while mounting (a touch changed something): {commands[0]}")
+        if remote_view:
+            notes.append(f"{len(remote_view)} remote live-picture command(s) accepted (MountingRules.remoteViewCommands): "
+                         f"{remote_view[0]}")
         if blocked:
             problems.append(f"{len(blocked)} capture attempt(s) while mounting from touches: {blocked[0]}")
         ignored = [e for e in inside if "[MOUNTING_TOUCH_IGNORED]" in e]

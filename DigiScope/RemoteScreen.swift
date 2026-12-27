@@ -43,6 +43,8 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): the keyboard no longer resizes the screen (it flipped the upright iPad to the
 //               wide layout and closed the More… card); a layout flip on a squeezed screen is logged as an error
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per live picture)
 //
 
 import SwiftUI
@@ -256,7 +258,9 @@ struct RemoteScreen: View {
         .statusBarHidden()
         .nightMode(nightMode)
         .sheet(isPresented: $showSetups) {
+            // .equatable(): not drawn again with every live picture (SetupsSheet's comment).
             SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode, timer: timerSeconds) { link.send(.setups($0)) }
+                .equatable()
                 .roomySheet()
         }
         .onChange(of: link.remoteState?.setups?.timerLoad) { _, load in
@@ -409,7 +413,9 @@ struct RemoteScreen: View {
             themes.follow(t)
         }
         .sheet(isPresented: $showAppearance) {
+            // .equatable(): not drawn again with every live picture (AppearanceSheet's comment).
             AppearanceSheet(night: nightMode, phone: "remote") { t in chooseTheme(t) }
+                .equatable()
                 .roomySheet()
         }
         .onChange(of: link.remoteState != nil && link.connectedPeer != nil) { _, ready in

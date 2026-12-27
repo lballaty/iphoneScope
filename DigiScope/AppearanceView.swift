@@ -15,6 +15,8 @@
 //               a refused Save scrolls the editor to its reason
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build10-verify): the theme editor page-sized on the iPad (roomySheet)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): AppearanceSheet Equatable (presented with .equatable()), redraw self-check APPEARANCE_SHEET_REDRAWS
 //
 
 import SwiftUI
@@ -72,7 +74,15 @@ extension ThemeGuard.Result {
     var ratioText: String { "\(ratio.formatted(.number.precision(.fractionLength(1)))):1" }
 }
 
-struct AppearanceSheet: View {
+/// Equatable (presented with .equatable()): drawn again only when night or the phone changes, or its own store and
+/// state do. The screens around it redraw with every live picture and camera state packet, and a view holding a
+/// closure is drawn again each time: each row's context menu was rebuilt while open (the Repeat sheet's cause, build
+/// 10 regression run 2; StableMenu.swift). `choose` is not compared: it calls into the same store or link every time.
+struct AppearanceSheet: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.night == b.night && a.phone == b.phone
+    }
+
     /// Night is in use (night mode on).
     let night: Bool
     /// "camera phone" or "remote", for the log.
@@ -85,10 +95,14 @@ struct AppearanceSheet: View {
     @State private var editing: ThemeDefinition?
     @State private var deleting: ThemeDefinition?
     @State private var notice: LocalizedStringResource?
+    /// Redraw self-check (StableMenu.swift SheetRedrawMeter).
+    @State private var redraws = SheetRedrawMeter(name: "Appearance sheet", code: "APPEARANCE_SHEET_REDRAWS")
 
     private var inUseID: String { night ? ThemeCatalog.nightID : store.applied.id }
 
     var body: some View {
+        // Self-check: every drawing, with what it shows (SheetRedrawMeter).
+        let _ = redraws.note("\(night)|\(phone)|\(inUseID)|\(store.library.all.map(\.id))|\(editing?.id ?? "")|\(deleting?.id ?? "")|\(notice != nil)")
         NavigationStack {
             ThemedList {
                 Section {
@@ -136,6 +150,7 @@ struct AppearanceSheet: View {
             }
         }
         .onAppear { CaptureDiagnostics.mark("theme: Appearance opened on the \(phone) (in use \(inUseID))") }
+        .onDisappear { redraws.closed() }
     }
 
     private func row(_ t: ThemeDefinition) -> some View {

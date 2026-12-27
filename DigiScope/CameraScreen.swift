@@ -38,6 +38,8 @@
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold):
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): keep-alive: battery re-read and state re-sent every 30 s while a remote is connected (E5)
 //               the shutter's hold opens the preset list (panel and full screen), All settings… opens the Settings sheet
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per state change)
 //
 
 import AVKit
@@ -296,19 +298,23 @@ struct CameraScreen: View {
                 Text("The phone may stop recording or fail to save.")
             }
             .sheet(isPresented: $showSetups) {
+                // .equatable(): not drawn again with every camera state change (SetupsSheet's comment).
                 SetupsSheet(state: camera.snapshot.setups, nightMode: camera.nightMode, timer: timerSeconds) {
                     camera.handle(.setups($0))
                 }
+                .equatable()
             }
             .sheet(isPresented: $showPhotoDestination) {
                 PhotoDestinationSheet(from: "camera phone")
             }
             .modifier(LastPhotoHoldMenu(model: lastPhotoHold))
             .sheet(isPresented: $showAppearance) {
+                // .equatable(): not drawn again with every camera state change (AppearanceSheet's comment).
                 AppearanceSheet(night: camera.nightMode, phone: "camera phone") { t in
                     themes.choose(t.id, night: camera.nightMode, from: "camera phone",
                                   setNight: { camera.handle(.setNightMode($0)) })
                 }
+                .equatable()
             }
             .onChange(of: themes.library) { _, _ in
                 // The remote follows this phone's theme: send the state now (a theme is not a camera change).

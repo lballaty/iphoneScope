@@ -16,6 +16,8 @@
 //              Run:   /tmp/MountingModeCheck DigiScope      (run by Tools/run-mac-checks.sh). Exit 1 on any failure.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): remoteViewCommands are allowed ones and change nothing on the camera
 //
 
 import Foundation
@@ -117,6 +119,13 @@ check("kind of a logged command", MountingRules.kind(ofLogText: "shutter(delay: 
       && MountingRules.kind(ofLogText: "setups(load “A”)") == "setups")
 check("allowed and refused lists do not overlap", MountingRules.allowedCommands.isDisjoint(with: MountingRules.refusedCommands))
 check("every capture command is refused", MountingRules.captureCommands.isSubset(of: MountingRules.refusedCommands))
+// The touch test accepts these from the remote (check-mounting-logs.py): each must be one the camera carries out, and
+// none may change the camera (build 10 regression run 3, setPreviewLoupeArea).
+check("remote live-picture commands are allowed ones", MountingRules.remoteViewCommands.isSubset(of: MountingRules.allowedCommands),
+      "\(MountingRules.remoteViewCommands.subtracting(MountingRules.allowedCommands))")
+for kind in ["setZoom", "setLensPosition", "focusAt", "setExposureBias", "setManualExposure", "shutter", "setCaptureMode", "setMounting"] {
+    check("not a remote live-picture command: \(kind)", !MountingRules.remoteViewCommands.contains(kind))
+}
 for kind in ["shutter", "record", "repeatRun", "darkFrames", "setZoom", "setLensPosition", "focusAt", "setManualExposure", "setArmed", "setups"] {
     check("refused while mounting: \(kind)", !MountingRules.allows(kind: kind))
 }

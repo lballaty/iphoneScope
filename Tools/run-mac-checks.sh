@@ -24,6 +24,9 @@
 # Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, presethold): QuickSettingsCheck covers the shutter hold's presets (needs ReadyMadeConfigurations.swift)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): RemoteBatteryCheck (battery rings on the remote, E5)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 regression fixes): DeviceTestScripts (lib.sh mounting_left_on)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 Repeat idle): RedrawRateWatchCheck (Repeat sheet drawn only when its values change)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): MountingTouchCommands (the touch test accepts the remote's live-picture commands, still fails camera changes)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -67,6 +70,7 @@ CHECKS=(
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
   "MacTests/RemoteBatteryCheck|$D/RemoteBattery.swift $D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
+  "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
 )
 WANT=("$@")
 wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }
@@ -84,7 +88,8 @@ for entry in $CHECKS; do
   if "$bin" ${=parts[3]} > "$OUT/$name.log" 2>&1; then report $name 1; else report $name 0 "exit $? ($OUT/$name.log)"; fi
 done
 for suite in "LogTests|Tools/LogTests/run.sh" "LocalConnector|Tools/LocalConnector/test.sh" "MacConnector|Tools/MacConnector/test.sh" \
-             "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh"; do
+             "DeviceTestScripts|Tools/DeviceTests/test-mounting-left-on.sh" \
+             "MountingTouchCommands|Tools/DeviceTests/test-mounting-touch-commands.sh"; do
   parts=("${(@s:|:)suite}"); wanted ${parts[1]} || continue
   if zsh ${parts[2]} > "$OUT/${parts[1]}.log" 2>&1; then report ${parts[1]} 1; else report ${parts[1]} 0 "exit $? ($OUT/${parts[1]}.log)"; fi
 done
@@ -101,6 +106,12 @@ fi
 if wanted CzechParity; then
   if python3 -I Tools/Localization/check-czech.py "$ROOT" > "$OUT/CzechParity.log" 2>&1; then report CzechParity 1
   else report CzechParity 0 "$(tail -1 "$OUT/CzechParity.log") ($OUT/CzechParity.log)"; sed -n '1,15p' "$OUT/CzechParity.log"; fi
+fi
+# RepeatGuard: the UI sweeps turn Repeat off before pressing the shutter by name, and ZoomShootScreen at its end and in
+# tearDown (build 10 regression: Repeat left on by one failed step broke HumanMistakes; check-repeat-guard.py).
+if wanted RepeatGuard; then
+  if python3 -I Tools/DeviceTests/check-repeat-guard.py "$ROOT" > "$OUT/RepeatGuard.log" 2>&1; then report RepeatGuard 1
+  else report RepeatGuard 0 "$(head -1 "$OUT/RepeatGuard.log") ($OUT/RepeatGuard.log)"; fi
 fi
 # ShownText: every on-screen text is translatable (Tools/Localization/check-shown-text.py). It was run by hand only,
 # so the build 10 Send feedback sheet reached feat/macremote with one text it flags (2026-12-26).

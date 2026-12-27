@@ -43,6 +43,11 @@
 //               are disabled and the shutter shows a lock (MountingScreen.swift); "Side buttons take a photo" (Shoot More…)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): ValueSlider's value on one line (a wrapped "1/2499" grew the panel and the photo)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 Repeat idle): RepeatPanel Equatable, drawn only when its values change; redraw self-check
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): the panel's menus (Stack frames, Dark frames, Burst Keep, Pre-capture) in StableMenu; the
+//               Repeat sheet's self-check is the shared SheetRedrawMeter
 //
 
 import SwiftUI
@@ -202,7 +207,10 @@ struct ControlPanel: View {
         // its note drew over the timer and shutter row.
         .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $showRepeat) {
+            // .equatable(): drawn again only when the Repeat settings or the lock change, never with each live
+            // picture or camera state packet (RepeatPanel's comment, build 10 regression 2026-12-27).
             RepeatPanel(settings: state.repeatSettings, locked: state.isRepeating, send: send)
+                .equatable()
                 .roomySheet()
         }
         // The card belongs to the tab it was opened on. The open tab is saved; it changed on both devices in a
@@ -1032,18 +1040,22 @@ struct ControlPanel: View {
                     .accessibilityIdentifier("fastShutterToggle")
                 }
                 if let preCapture = fast.preCaptureSeconds, state.captureMode == .single || state.captureMode == .burst {
-                    Picker("Pre-capture", selection: Binding(
-                        get: { preCapture }, set: { send(.setPreCapture($0)) }
-                    )) {
-                        ForEach(FrameBurstSettings.preCaptureChoices, id: \.self) { duration in
-                            if duration == 0 {
-                                Text("Off", comment: "Pre-capture: off").tag(duration)
-                            } else {
-                                Text("\(ShownNumber.fixed(duration, decimals: 1)) s", comment: "Pre-capture: seconds kept from before the press").tag(duration)
+                    // A menu picker: not rebuilt while open on the panel's per-picture redraws (StableMenu; stackRow's comment).
+                    StableMenu(key: "pre-capture \(preCapture)") {
+                        Picker("Pre-capture", selection: Binding(
+                            get: { preCapture }, set: { send(.setPreCapture($0)) }
+                        )) {
+                            ForEach(FrameBurstSettings.preCaptureChoices, id: \.self) { duration in
+                                if duration == 0 {
+                                    Text("Off", comment: "Pre-capture: off").tag(duration)
+                                } else {
+                                    Text("\(ShownNumber.fixed(duration, decimals: 1)) s", comment: "Pre-capture: seconds kept from before the press").tag(duration)
+                                }
                             }
                         }
+                        .accessibilityIdentifier("preCapturePicker")
                     }
-                    .accessibilityIdentifier("preCapturePicker")
+                    .stable()
                 }
             }
             Toggle(isOn: ControlProbe.binding("Stabilize video", scope: probeScope, enabled: !state.isRecording,
@@ -1087,32 +1099,40 @@ struct ControlPanel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 60, alignment: .leading)
+            // The panel is drawn again with every live picture on the remote: StableMenu keeps these menus from being
+            // rebuilt while open (the Repeat sheet's cause, build 10 regression run 2). The key holds what they show.
             if let frames = state.stackFrames {
-                Picker("Stack frames", selection: ControlProbe.binding("Stack frames", scope: probeScope, enabled: !state.isBusy,
-                                                                       Binding(get: { frames }, set: { send(.setStackFrames($0)) }))) {
-                    ForEach(CameraModel.stackFrameChoices, id: \.self) { Text("\($0)").tag($0) }
+                StableMenu(key: "stack frames \(frames) busy \(state.isBusy) \(probeScope)") {
+                    Picker("Stack frames", selection: ControlProbe.binding("Stack frames", scope: probeScope, enabled: !state.isBusy,
+                                                                           Binding(get: { frames }, set: { send(.setStackFrames($0)) }))) {
+                        ForEach(CameraModel.stackFrameChoices, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(state.isBusy)
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
-                .disabled(state.isBusy)
+                .stable()
             }
             Spacer(minLength: 4)
             Text("Dark")
                 .lineLimit(1)
-            Menu {
-                Button("Take dark frames (cap the scope first)", systemImage: "circle.slash",
-                       action: ControlProbe.action("Take dark frames", scope: probeScope, enabled: !state.isBusy) { send(.darkFrames(take: true)) })
-                if state.darkFrame != nil {
-                    Button("Remove dark frames", systemImage: "trash", role: .destructive,
-                           action: ControlProbe.action("Remove dark frames", scope: probeScope) { send(.darkFrames(take: false)) })
+            StableMenu(key: "dark \(String(describing: state.darkFrame)) busy \(state.isBusy) \(probeScope)") {
+                Menu {
+                    Button("Take dark frames (cap the scope first)", systemImage: "circle.slash",
+                           action: ControlProbe.action("Take dark frames", scope: probeScope, enabled: !state.isBusy) { send(.darkFrames(take: true)) })
+                    if state.darkFrame != nil {
+                        Button("Remove dark frames", systemImage: "trash", role: .destructive,
+                               action: ControlProbe.action("Remove dark frames", scope: probeScope) { send(.darkFrames(take: false)) })
+                    }
+                } label: {
+                    Text(state.darkFrame == nil ? "None ▾" : "Kept ▾", comment: "Dark frames menu: none kept or kept").lineLimit(1)
                 }
-            } label: {
-                Text(state.darkFrame == nil ? "None ▾" : "Kept ▾", comment: "Dark frames menu: none kept or kept").lineLimit(1)
+                .disabled(state.isBusy)
+                .accessibilityLabel("Dark frames")
+                .accessibilityValue(Text(state.darkFrame?.shownSummary ?? "None kept"))
             }
-            .disabled(state.isBusy)
-            .accessibilityLabel("Dark frames")
-            .accessibilityValue(Text(state.darkFrame?.shownSummary ?? "None kept"))
+            .stable()
         }
     }
 
@@ -1178,13 +1198,17 @@ struct ControlPanel: View {
                 Text("\(b.shots) shots").monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             }
             .accessibilityIdentifier("burstShotsStepper")
-            Picker("Keep", selection: Binding(get: { b.keepsAll ? BurstSettings.keepAll : b.keep },
-                                              set: { send(.setBurst(shots: b.shots, keep: $0)) })) {
-                ForEach(Array(BurstSettings.keepRange).filter { $0 < b.shots }, id: \.self) { Text("Keep \($0)").tag($0) }
-                Text("Keep all").tag(BurstSettings.keepAll)
+            // Not rebuilt while open on the panel's per-picture redraws (StableMenu; stackRow's comment).
+            StableMenu(key: "burst keep \(b.shots) \(b.keep) \(b.keepsAll)") {
+                Picker("Keep", selection: Binding(get: { b.keepsAll ? BurstSettings.keepAll : b.keep },
+                                                  set: { send(.setBurst(shots: b.shots, keep: $0)) })) {
+                    ForEach(Array(BurstSettings.keepRange).filter { $0 < b.shots }, id: \.self) { Text("Keep \($0)").tag($0) }
+                    Text("Keep all").tag(BurstSettings.keepAll)
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("burstKeepPicker")
             }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("burstKeepPicker")
+            .stable()
         }
         .controlSize(.small)
     }
@@ -1466,13 +1490,25 @@ struct ShutterButton: View {
 
 /// Repeat settings (sheet from the Shoot tab). Shows the camera's current settings and sends
 /// each change as a whole (set-style, so repeats are harmless). Read-only while a run is going.
-struct RepeatPanel: View {
+/// Equatable (used with .equatable()): drawn again only when the settings or the lock change. The screen around it
+/// redraws with every live picture and camera state packet; on the iPad remote that rebuilt the open Every menu about
+/// ten times a second, the app never went idle (each XCUITest action waited its full 60 s), the "30 s" choice never
+/// landed and Repeat was left on (build 10 regression run 2, 2026-12-27; StableMenu.swift has the same reason for the
+/// top-bar menus). `send` is not compared: it calls into the same camera or link every time. The self-check counts
+/// redraws with nothing changed and logs an error when they keep coming (RedrawRateWatch.swift).
+struct RepeatPanel: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        !StableMenu<EmptyView>.unstable && a.settings == b.settings && a.locked == b.locked
+    }
+
     let settings: RepeatSettings
     let locked: Bool
     let send: (RemoteCommand) -> Void
     @Environment(\.dismiss) private var dismiss
     /// The interval is a custom value rather than a preset (or the user chose Custom).
     @State private var custom = false
+    /// Redraw self-check (StableMenu.swift SheetRedrawMeter).
+    @State private var redraws = SheetRedrawMeter(name: "Repeat sheet", code: "REPEAT_SHEET_REDRAWS")
 
     private func update(_ change: (inout RepeatSettings) -> Void) {
         var next = settings
@@ -1489,6 +1525,8 @@ struct RepeatPanel: View {
     }
 
     var body: some View {
+        // Self-check: every drawing, with what it shows (SheetRedrawMeter).
+        let _ = redraws.note("\(settings)|\(locked)|\(custom)")
         NavigationStack {
             ThemedForm {
                 Section {
@@ -1597,6 +1635,7 @@ struct RepeatPanel: View {
             }
         }
         .onAppear { custom = !RepeatSettings.intervalPresets.contains(settings.interval) }
+        .onDisappear { redraws.closed() }
     }
 }
 

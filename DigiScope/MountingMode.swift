@@ -19,6 +19,8 @@
 // Created: 2026-12-26
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               build 10 regression fixes): MountingLog.screenSwitch (freeze self-check) and firstAsker
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               batch fixes): MountingRules.remoteViewCommands (the touch test accepts them from the remote)
 //
 
 import Foundation
@@ -143,6 +145,13 @@ enum MountingRules {
         "setMounting", "frameAck", "dismissWarning", "setPreviewLoupe", "setPreviewLoupeArea", "moveLoupe",
         "resetFocusBest", "logFocusReading", "setPreviewEnhanced", "setViewBoost", "setNightMode", "setScreenDark",
         "setFieldPowerSaver", "setFieldPowerThreshold", "controlsTestStep", "lastPhoto", "setTheme",
+    ]
+    /// The allowed commands that only shape the remote's own live picture stream (its loupe crop, the next frame,
+    /// the live pictures' look): a remote left open may send them at any time, so the mounting touch test
+    /// (check-mounting-logs.py reads this list) accepts them from the remote. Build 10 regression run 3: the iPad
+    /// reconnected 1 s after mounting turned on and sent setPreviewLoupeArea(on: false), which failed the test.
+    static let remoteViewCommands: Set<String> = [
+        "frameAck", "setPreviewLoupe", "setPreviewLoupeArea", "moveLoupe", "setPreviewEnhanced", "setViewBoost",
     ]
     /// Commands that take pictures: refused and logged as blocked captures.
     static let captureCommands: Set<String> = ["shutter", "record", "repeatRun", "darkFrames"]
