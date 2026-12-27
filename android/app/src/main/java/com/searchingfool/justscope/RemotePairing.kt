@@ -128,6 +128,12 @@ class RemotePairing(private val clock: () -> Long, private val random: Random) {
     }
 
     /** Disconnect (phone's button, or the browser's own): the token stops working at once. */
+    @Synchronized fun revokeRemembered(hash: String): Boolean {
+        if (session?.remembered != hash) return false
+        revoke()
+        return true
+    }
+
     @Synchronized fun revoke(): Session? = session.also { session = null; lastActivityMs = clock() }
 
     /** The phone's Disconnect: the token stops working and the old code too (the lock-out state is kept). */
@@ -305,27 +311,38 @@ class RememberedComputers(
     }
 
     /** Remembers a computer that just paired with the code; returns its new cookie token and its entry. */
-    @Synchronized fun add(name: String): Pair<String, Computer> {
+    @Synchronized fun add(name: String, ip: String, userAgent: String?): Pair<String, Computer> {
         val bytes = ByteArray(TOKEN_BYTES).also { random.nextBytes(it) }
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val now = wallClock()
-        val entry = Computer(hashOf(token), name, now, now)
+        val entry = Computer(boundHash(token, ip, userAgent), name, now, now)
         prune()
         list = (list + entry).sortedByDescending { it.lastUsedMs }.take(MAX)
         save(encode(list))
         return token to entry
     }
 
-    /** The remembered computer this cookie token belongs to (and marks it used), or null. */
-    @Synchronized fun match(token: String?): Computer? {
+    // Legacy token-only hashes require a fresh code. Keep address and browser details out of storage.
+    private fun boundHash(token: String, ip: String, userAgent: String?): String =
+        hashOf("$token\u0000$ip\u0000${userAgent.orEmpty()}")
+
+    /** Lookup alone does not count as a successful visit. */
+    @Synchronized fun match(token: String?, ip: String, userAgent: String?): Computer? {
         if (token.isNullOrEmpty()) return null
         prune()
-        val h = hashOf(token).toByteArray()
-        val found = list.firstOrNull { MessageDigest.isEqual(h, it.hash.toByteArray()) } ?: return null
+        val h = boundHash(token, ip, userAgent).toByteArray()
+        return list.firstOrNull { MessageDigest.isEqual(h, it.hash.toByteArray()) }
+    }
+
+    @Synchronized fun resume(pairing: RemotePairing, token: String, name: String, ip: String,
+                             userAgent: String?): RemotePairing.PairResult? {
+        val found = match(token, ip, userAgent) ?: return null
+        val result = pairing.resume(name, ip, found.hash)
+        if (result !is RemotePairing.PairResult.Ok) return result
         val used = found.copy(lastUsedMs = wallClock())
         list = list.map { if (it.hash == found.hash) used else it }
         save(encode(list))
-        return used
+        return result
     }
 
     /** Forgets one computer; true when it was remembered. */
@@ -349,3 +366,10 @@ class RememberedComputers(
         if (kept.size != list.size) { list = kept; save(encode(list)) }
     }
 }
+
+internal fun RemotePairing.PairResult.Locked.reply() =
+    HttpResponse.json(429, """{"error":"LOCKED","seconds":$secondsLeft}""", listOf("Retry-After" to secondsLeft.toString()))
+
+// otherName comes from RemoteAccess.browserName's fixed list of browser and OS labels.
+internal fun RemotePairing.PairResult.Busy.reply() =
+    HttpResponse.json(409, """{"error":"BUSY","other":"$otherName"}""")
