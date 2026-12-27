@@ -255,6 +255,16 @@ struct RemoteScreen: View {
                 }
                 // Checking a pairing, why a camera refused, and the camera phones nearby with Pair / Connect.
                 RemotePairingPanel(link: link)
+                if !DeviceKind.isPad, !DeviceKind.isMac {
+                    // The way out for an iPhone that opened as remote by accident: the app keeps its last role, and
+                    // the only switch was deep in the ⋯ menu (operator 2026-12-27).
+                    Button { switchRole(from: "waiting screen") } label: {
+                        Label("Use this phone as camera instead", systemImage: "camera")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("remote.switchToCamera")
+                    .padding(.top, 8)
+                }
                 Spacer()
             }
         }
@@ -809,7 +819,10 @@ struct RemoteScreen: View {
                                    rows.append(.action(String(localized: "Review and edit photos"), image: "photo.on.rectangle.angled",
                                                        id: "menu.macReview") { switchToCamera() })
                                } else if !DeviceKind.isPad {
-                                   about.append(.action(String(localized: "Use this phone as camera"), image: "camera") { switchToCamera() })
+                                   // On the top level, not inside About and diagnostics (operator 2026-12-27: an iPhone
+                                   // left as remote "seems unable to change that").
+                                   rows.append(.action(String(localized: "Use this phone as camera"), image: "camera",
+                                                       id: "menu.switchRole") { switchRole(from: "⋯ menu") })
                                }
                                rows.append(.submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", about))
                                done(rows)
@@ -819,6 +832,12 @@ struct RemoteScreen: View {
         }
         .padding(.horizontal)
         .holdHints([.livePicture, .settings, .more, .lastPhoto])
+    }
+
+    /// This iPhone becomes the camera phone (remembered as its role), logged with where it was asked from.
+    private func switchRole(from source: String) {
+        CaptureDiagnostics.mark("role: remote → camera (\(source)\(link.connectedPeer == nil ? ", not connected" : ", was connected"))")
+        switchToCamera()
     }
 
     /// Any sheet or cover open on this screen (the Mac menu's keys then wait, except Escape).

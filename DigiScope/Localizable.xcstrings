@@ -1,6 +1,48 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ask each time" : {
+      "comment" : "When justScope starts: show the start screen",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Zeptat se" } } }
+    },
+    "Camera" : {
+      "comment" : "Start screen and default role: this iPhone is the camera phone",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Kamera" } } }
+    },
+    "Default role" : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Výchozí role" } } }
+    },
+    "How will you use this iPhone?" : {
+      "comment" : "Start screen title: camera or remote",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Jak tento iPhone použijete?" } } }
+    },
+    "The ⋯ menu changes the role for now; this decides how justScope opens next time." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Menu ⋯ změní roli jen teď; tady určíte, jak se justScope otevře příště." } } }
+    },
+    "This iPhone" : {
+      "comment" : "Settings: section with settings of this iPhone only",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone" } } }
+    },
+    "This iPhone controls another iPhone that takes the photos." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone ovládá jiný iPhone, který fotí." } } }
+    },
+    "This iPhone takes the photos, on the scope or in your hand." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Tento iPhone fotí, na dalekohledu nebo v ruce." } } }
+    },
+    "To stop being asked, change Settings → When justScope starts." : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Aby se už neptal, změňte Nastavení → Při spuštění." } } }
+    },
+    "Use my default" : {
+      "comment" : "When justScope starts: open in the default role",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít výchozí" } } }
+    },
+    "Use the last one" : {
+      "comment" : "When justScope starts: open in the role last used",
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Použít poslední" } } }
+    },
+    "When justScope starts" : {
+      "localizations" : { "cs" : { "stringUnit" : { "state" : "translated", "value" : "Při spuštění" } } }
+    },
     "" : {
       "shouldTranslate" : false
     },
@@ -21530,6 +21572,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Usar este iPhone como câmara"
+          }
+        }
+      }
+    },
+    "Use this phone as camera instead" : {
+      "comment" : "Remote waiting screen: button that turns this iPhone into the camera phone (it opened as remote)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použít raději tento iPhone jako kameru"
           }
         }
       }

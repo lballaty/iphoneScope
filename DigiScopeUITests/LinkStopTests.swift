@@ -32,6 +32,24 @@ final class LinkStopTests: XCTestCase {
             sleep(3)
             let still = u.app.state == .runningForeground
             u.report("round \(round): still running 3 s later", ok: still, "state \(u.app.state.rawValue)")
+            // And back: the camera's ⋯ menu has the switch on its top level too (2026-12-27; it was inside About and
+            // diagnostics, where the operator could not find it). The remote screen must come back.
+            if camera {
+                let back = u.app.buttons["menu.switchRole"].firstMatch
+                u.tap("menu")
+                let found = back.waitForExistence(timeout: 5)
+                if found { back.tap() } else { u.app.closeMenuTap() }
+                // The remote screen: its waiting-screen button while it looks for the camera, or (already connected
+                // again) its own ⋯ top-level row "Use this phone as camera".
+                var remote = u.app.buttons["remote.switchToCamera"].firstMatch.waitForExistence(timeout: 10)
+                if !remote {
+                    u.tap("menu")
+                    remote = u.app.buttons["Use this phone as camera"].firstMatch.waitForExistence(timeout: 5)
+                    u.app.closeMenuTap()
+                }
+                u.report("round \(round): switched back to remote from the camera's ⋯ top level", ok: found && remote,
+                         "row \(found ? "found on the top level" : "NOT on the top level"), remote screen \(remote ? "shown" : "not shown")")
+            }
             u.app.terminate()
         }
         u.summary("link stop while connected")
