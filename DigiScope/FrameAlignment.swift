@@ -267,6 +267,77 @@ enum FrameAlignment {
         return Float(cov / (vf * vr).squareRoot())
     }
 
+    // MARK: - Weighted ±2 px search (the ring left out)
+
+    /// Zero mean, unit spread measured over the pixels whose weight is at least 0.5 (the eyepiece ring left out), so
+    /// the black ring does not set the window's brightness scale. Falls back to the plain normalisation when fewer
+    /// than 16 pixels count. Android's Registration.normalisedWeighted.
+    static func normalisedWeighted(_ g: [Float], weights wt: [Float]) -> [Float] {
+        guard g.count == wt.count else { return LuckyImaging.normalised(g) }
+        var n = 0, m = 0.0
+        for i in g.indices where wt[i] >= 0.5 { m += Double(g[i]); n += 1 }
+        guard n >= 16 else { return LuckyImaging.normalised(g) }
+        m /= Double(n)
+        var v = 0.0
+        for i in g.indices where wt[i] >= 0.5 { let d = Double(g[i]) - m; v += d * d }
+        let sd = max(1e-6, (v / Double(n)).squareRoot())
+        return g.map { Float((Double($0) - m) / sd) }
+    }
+
+    /// LuckyImaging.bestOffset, weighted: each pixel's squared difference counts by the reference's weight times the
+    /// frame's weight at the matched place, so neither window's eyepiece ring (fixed in the frame while the subject
+    /// drifts) votes for "no shift". A window placed on a crescent limb near the ring (M1) otherwise lands on the
+    /// search's edge and the frame is refused (re-review 2026-12-27). nil when the best match is on the edge of the
+    /// search or too few pixels count. Android's Registration.bestOffsetWeighted. Cost: one multiply-add more per
+    /// pixel than the unweighted search (25 offsets × n² pixels; about 1 ms more at n = 256 on a Mac).
+    static func bestOffsetWeighted(frame: [Float], reference: [Float], frameWeights: [Float], referenceWeights: [Float],
+                                   width w: Int, height h: Int, inset: Int, range: Int,
+                                   centre: (x: Int, y: Int)) -> CGPoint? {
+        guard w > 2 * inset + 4, h > 2 * inset + 4,
+              frame.count == w * h, reference.count == w * h,
+              frameWeights.count == w * h, referenceWeights.count == w * h else { return nil }
+        let side = 2 * range + 1
+        var cost = [Double](repeating: .infinity, count: side * side)
+        frame.withUnsafeBufferPointer { f in
+            reference.withUnsafeBufferPointer { r in
+                frameWeights.withUnsafeBufferPointer { fw in
+                    referenceWeights.withUnsafeBufferPointer { rw in
+                        for oy in -range...range {
+                            for ox in -range...range {
+                                let dx = centre.x + ox, dy = centre.y + oy
+                                var s = 0.0, ws = 0.0
+                                for y in inset..<(h - inset) {
+                                    let fy = y + dy
+                                    guard fy >= 0, fy < h else { continue }
+                                    let fr = fy * w, rr = y * w
+                                    for x in inset..<(w - inset) {
+                                        let fx = x + dx
+                                        guard fx >= 0, fx < w else { continue }
+                                        let wt = Double(rw[rr + x]) * Double(fw[fr + fx])
+                                        guard wt > 0 else { continue }
+                                        let d = Double(f[fr + fx] - r[rr + x])
+                                        s += wt * d * d; ws += wt
+                                    }
+                                }
+                                if ws > 16 { cost[(oy + range) * side + (ox + range)] = s / ws }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        guard let best = cost.indices.min(by: { cost[$0] < cost[$1] }), cost[best].isFinite else { return nil }
+        let bx = best % side, by = best / side
+        guard bx > 0, by > 0, bx < side - 1, by < side - 1 else { return nil }
+        func vertex(_ a: Double, _ b: Double, _ c: Double) -> Double {
+            let den = a - 2 * b + c
+            return den > 0 ? min(0.5, max(-0.5, 0.5 * (a - c) / den)) : 0
+        }
+        let fx = vertex(cost[best - 1], cost[best], cost[best + 1])
+        let fy = vertex(cost[best - side], cost[best], cost[best + side])
+        return CGPoint(x: CGFloat(centre.x + bx - range) + CGFloat(fx), y: CGFloat(centre.y + by - range) + CGFloat(fy))
+    }
+
     // MARK: - The drift line
 
     /// shift ≈ a + v·t over the accepted frames (Theil–Sen: the median of pairwise slopes, then the median intercept),
@@ -414,7 +485,7 @@ enum FrameAlignment {
             guard let sc = coarse.spectrum(rc, weights: coarseWeights), let sf = fine.spectrum(rw, weights: fineWeights) else { return nil }
             refCoarse = sc
             refFine = sf
-            refWindow = LuckyImaging.normalised(rw)
+            refWindow = FrameAlignment.normalisedWeighted(rw, weights: fineWeights)
         }
 
         enum Outcome {
@@ -477,10 +548,13 @@ enum FrameAlignment {
             if p.beyondRange { return .failed(why: "fine match beyond range", ncc: 0, psr: p.psr, edge: true) }
             if p.psr < minPSR { return .failed(why: "fine match weak", ncc: 0, psr: p.psr, edge: false) }
             let cx = Int(p.d.x.rounded()), cy = Int(p.d.y.rounded())
-            let frameWindow = LuckyImaging.normalised(g)
+            // Both the brightness scale and the ±2 px search leave the ring out (weights from each window's own place).
+            let frameWindow = FrameAlignment.normalisedWeighted(g, weights: frameWeights)
             let inset = max(abs(cx), abs(cy)) + 3
-            guard let d = LuckyImaging.bestOffset(frame: frameWindow, reference: refWindow, width: n, height: n,
-                                                  inset: inset, range: 2, centre: (cx, cy)) else {
+            guard let d = FrameAlignment.bestOffsetWeighted(frame: frameWindow, reference: refWindow,
+                                                            frameWeights: frameWeights, referenceWeights: fineWeights,
+                                                            width: n, height: n, inset: inset, range: 2,
+                                                            centre: (cx, cy)) else {
                 return .failed(why: "best match on the edge of the ±2 px search", ncc: 0, psr: p.psr, edge: true)
             }
             let score = ncc(frame: frameWindow, reference: refWindow, width: n, height: n, inset: inset,

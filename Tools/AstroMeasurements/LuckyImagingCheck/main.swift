@@ -822,6 +822,41 @@ func runReviewFixes() {
         } else { gate(false, "256² aligners made for the bird") }
     } else { gate(false, "off-centre bird stack ran") }
 
+    // Re-review follow-up: a crescent limb hugging the eyepiece ring (0.72–0.95 R on one side), drifting. The fine
+    // window lands on the limb, so it holds part of the fixed black ring: the ±2 px search must leave the ring out
+    // (weighted), or the ring pulls the match to zero shift and onto the search's edge and the frame is refused.
+    var limb = [Float](repeating: 0, count: W * H * 4)
+    let lcx = Double(W) / 2, lcy = Double(H) / 2
+    for y in 0..<H { for x in 0..<W {
+        let dx = Double(x) - lcx, dy = Double(y) - lcy
+        let d = hypot(dx, dy)
+        var v: Float = 0.02
+        if d > 0.72 * ringR, d < 0.95 * ringR, dx > 0.35 * ringR { v = Float(0.25 + 0.6 * rng.uniform()) }
+        let i = (y * W + x) * 4; limb[i] = v; limb[i + 1] = v; limb[i + 2] = v; limb[i + 3] = 1
+    } }
+    let limbOffsets = (0..<8).map { k in CGPoint(x: -2.0 * Double(k) + 0.5 * rng.normal(), y: 1.5 * Double(k) + 0.5 * rng.normal()) }
+    let limbs = ringFrames(limb, offsets: limbOffsets, noise: 0.01, seed: 408)
+    if let a = FrameAlignment.Aligner(reference: limbs[0], context: context, windowSide: 256) {
+        let ok = (1..<8).filter { i in
+            guard case .lined(let sh, _, _) = a.align(limbs[i]) else { return false }
+            return hypot(sh.x - (limbOffsets[0].x - limbOffsets[i].x), sh.y - (limbOffsets[0].y - limbOffsets[i].y)) < 1.5
+        }.count
+        gate(a.windowPlacement == "most detail" && ok >= 6,
+             "crescent limb at the ring, drifting: window \(a.windowPlacement), \(ok) of 7 lined up (weighted ±2 px search)")
+        // Cost of the weighted search against the plain one (25 offsets over a 256² window) on this Mac.
+        let n = 256
+        let f = (0..<(n * n)).map { _ in Float(rng.normal()) }, r = (0..<(n * n)).map { _ in Float(rng.normal()) }
+        let wts = [Float](repeating: 1, count: n * n)
+        let t0 = Date()
+        for _ in 0..<10 { _ = LuckyImaging.bestOffset(frame: f, reference: r, width: n, height: n, inset: 5, range: 2, centre: (0, 0)) }
+        let plainMs = Date().timeIntervalSince(t0) * 100
+        let t1 = Date()
+        for _ in 0..<10 { _ = FrameAlignment.bestOffsetWeighted(frame: f, reference: r, frameWeights: wts, referenceWeights: wts,
+                                                                width: n, height: n, inset: 5, range: 2, centre: (0, 0)) }
+        let weightedMs = Date().timeIntervalSince(t1) * 100
+        print(String(format: "  cost: ±2 px search on 256²: plain %.2f ms, weighted %.2f ms per frame", plainMs, weightedMs))
+    } else { gate(false, "aligner made for the crescent limb") }
+
     // M3: photos taken at uneven times while the sky drifts linearly in time.
     let lit = moonTruth(terminator: false)
     let photoTimes: [Double] = [0, 0.05, 0.1, 1.5, 1.55, 1.6, 3.0, 3.05]

@@ -27,7 +27,7 @@ The methods come from the research review (`RESEARCH-alignment-lucky-stacking.md
 | Coarse step | phase correlation (vDSP FFT) on a 256² copy of the region (512² when the region is wider than 1,600 px) | `Aligner.coarseShift` |
 | Coarse trust range | ±0.35 × n (beyond: "moved beyond the coarse range") | `reliableFraction` |
 | Fine step | phase correlation on a full-resolution window: Lucky 256², Stack 512² (never larger than the frame) | `LuckyImaging.windowSide`, `PhotoStacker.fineSide` |
-| Then | a ±2 px search with a sub-pixel (parabola) fit | `LuckyImaging.bestOffset` |
+| Then | a ±2 px search with a sub-pixel (parabola) fit, weighted by both windows' circle masks and normalised over pixels with weight ≥ 0.5, so the fixed ring does not vote for zero shift (same as Android's `bestOffsetWeighted`) | `FrameAlignment.bestOffsetWeighted`, `normalisedWeighted` |
 | PSR gate | peak-to-sidelobe ratio ≥ 7, with the sidelobe region outside an 11 × 11 box around the peak | `minPSR` |
 | NCC gate | normalised correlation ≥ 0.5 at the chosen shift | `minNCC` |
 | Search edge | a best match on the edge of any search is "not lined up", never used | `bestOffset` returns nil |
