@@ -29,6 +29,8 @@ final class NWLink {
         var name: String
         var id: String
         var role: String
+        /// The sender's test group tag (test runs with -diagPairGroup only; PairGroup.swift). Absent in older builds.
+        var g: String? = nil
     }
 
     struct FileHeader: Codable {
@@ -124,6 +126,15 @@ final class NWLink {
     private var ids: [String: String] = [:]
     private var order: [String] = []
     private var silentUntil: [String: Date] = [:]
+    /// A test run's group tag (-diagPairGroup; set by RemoteLink from PairingStore.testGroupTag, nil otherwise): with
+    /// one, only devices advertising or sending the same tag are connected to (PairGroup.swift explains; kept inline
+    /// here so the Mac connector and loopback tests build this file on its own).
+    var testGroupTag: String?
+    static let groupKey = "g"
+    private func sameTestGroup(_ theirs: String?) -> Bool {
+        guard let mine = testGroupTag else { return true }
+        return theirs == mine
+    }
     /// Main: the connected phone, and the remote's connection being made.
     private var active: Peer?
     private var attempt: Peer?
@@ -202,9 +213,12 @@ final class NWLink {
     private func startListener() {
         do {
             let listener = try NWListener(using: Self.parameters())
-            // The ID in the TXT record lets a remote find the camera it last used among several.
+            // The ID in the TXT record lets a remote find the camera it last used among several; a test run's group
+            // tag lets the other run's remotes skip this camera (PairGroup.swift).
+            var txt = ["id": installID]
+            if let tag = testGroupTag { txt[Self.groupKey] = tag }
             listener.service = NWListener.Service(name: name, type: LinkTuning.networkServiceType, domain: nil,
-                                                  txtRecord: NWTXTRecord(["id": installID]))
+                                                  txtRecord: NWTXTRecord(txt))
             listener.stateUpdateHandler = { state in
                 DispatchQueue.main.async { CaptureDiagnostics.mark("link (nw): listener \(state)") }
             }
@@ -237,10 +251,18 @@ final class NWLink {
             if case let .bonjour(txt) = result.metadata { return txt["id"] }
             return nil
         }
+        // Test runs with a group: a camera of another run's group (or with none) is not taken into the list at all.
+        func inMyGroup(_ result: NWBrowser.Result, _ found: String) -> Bool {
+            var theirs: String?
+            if case let .bonjour(txt) = result.metadata { theirs = txt[Self.groupKey] }
+            if sameTestGroup(theirs) { return true }
+            CaptureDiagnostics.mark("link (nw): skipped camera \(found): another test group (\(theirs ?? "none"), this remote \(testGroupTag ?? "none"))")
+            return false
+        }
         for change in changes {
             switch change {
             case .added(let result):
-                if case let .service(found, _, _, _) = result.endpoint {
+                if case let .service(found, _, _, _) = result.endpoint, inMyGroup(result, found) {
                     endpoints[found] = result.endpoint
                     ids[found] = id(result)
                     order.removeAll { $0 == found }
@@ -349,6 +371,13 @@ final class NWLink {
         // No ID in the log (operator rule: no device or install identifiers; lead CHECK 2026-12-12 01:14).
         CaptureDiagnostics.mark("link (nw): hello from \(hello.name) (\(hello.role), format v\(hello.v))")
         guard role == .camera else { return }
+        // Test runs with a group: a remote of another run (or with no group) is turned away before anything starts.
+        if !sameTestGroup(hello.g) {
+            CaptureDiagnostics.mark("link (nw): \(hello.name) turned away: another test group (\(hello.g ?? "none"), this camera \(testGroupTag ?? "none"))")
+            peer.reject()
+            peer.connection.cancel()
+            return
+        }
         if let current = active, current !== peer {
             if current.remoteID == hello.id {
                 // The same remote asking again: its old connection is stale (it restarted or dropped out).
@@ -402,7 +431,7 @@ final class NWLink {
             // "Answered": the camera accepted the TCP connection (Multipeer's "connecting"). "Preparing" is only
             // this phone resolving the address, so it no longer counts as an answer.
             peer.ready = true
-            let hello = Hello(name: name, id: installID, role: role == .camera ? "camera" : "remote")
+            let hello = Hello(name: name, id: installID, role: role == .camera ? "camera" : "remote", g: testGroupTag)
             if let data = try? JSONEncoder().encode(hello) { sendFrame(.hello, data, on: peer) }
             if role == .remote, peer === attempt {
                 attempts.stateChanged(.connecting, peer: peer.tag)
