@@ -15,6 +15,7 @@
 //                /tmp/focus-check
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): defocused donut stars (half-flux diameter) and its cost
 //
 
 import Foundation
@@ -171,6 +172,56 @@ gate(FocusReading(score: 42.4, best: 45.2, starSize: 3.14).text == "Focus 42 · 
      && FocusReading(score: 4.24, best: 4.5, starSize: nil).text == "Focus 4.2 · best 4.5", "shown text")
 gate(FocusReading(score: 43, best: 45, starSize: nil).atBest && !FocusReading(score: 40, best: 45, starSize: nil).atBest,
      "'at best' within 5%")
+
+print("\n== Defocused 'donut' stars: half-flux diameter (research 2026-12-27, live analysis item 6)")
+// A star well out of focus is a ring of light with a dark centre (the scope's central obstruction): outer radius R,
+// inner R/2, uniform light, lightly blurred, on a dark sky. True half-flux diameter: 2 sqrt((R² + a²) / 2).
+func donut(outer: Double) -> [Float] {
+    var g = [Float](repeating: 0.03, count: W * H)
+    let cx = 141.0, cy = 188.0, a = outer / 2
+    for y in 0..<H { for x in 0..<W {
+        // 4 × 4 samples per pixel, so the ring's edge is drawn smoothly.
+        var cover = 0.0
+        for sy in 0..<4 { for sx in 0..<4 {
+            let d = hypot(Double(x) - 0.375 + 0.25 * Double(sx) - cx, Double(y) - 0.375 + 0.25 * Double(sy) - cy)
+            if d <= outer && d >= a { cover += 1.0 / 16 }
+        } }
+        g[y * W + x] += Float(0.5 * cover)
+    } }
+    return g
+}
+var hfds: [Double] = [], gaussians: [Double] = []
+for (k, outer) in [3.0, 4.0, 5.0, 6.0, 7.0, 8.0].enumerated() {
+    let a = outer / 2
+    let want = 2 * ((outer * outer + a * a) / 2).squareRoot()
+    let img = observed(donut(outer: outer), sigma: 0.6, noise: 0.005, seed: UInt64(400 + k))
+    let got = Double(measure(img)?.starSize ?? -1)
+    let old = Double(FocusMeter.gaussianWidthReference(img, width: W, height: H, background: 0.03) ?? -1)
+    hfds.append(got); gaussians.append(old)
+    gate(abs(got / want - 1) <= 0.15, String(format: "donut R %.0f px: half-flux diameter %.2f px vs %.2f px (within 15%%; old Gaussian width %.2f px)", outer, got, want, old))
+}
+gate(zip(hfds, hfds.dropFirst()).allSatisfy { $1 > $0 }, "half-flux diameter grows with every step of defocus (" + hfds.map { String(format: "%.1f", $0) }.joined(separator: ", ") + ")")
+func donutTruth(_ outer: Double) -> Double { let a = outer / 2; return 2 * ((outer * outer + a * a) / 2).squareRoot() }
+let donutSizes: [Double] = [3, 4, 5, 6, 7, 8]
+var oldWorst = 0.0, newWorst = 0.0
+for i in donutSizes.indices {
+    let truth = donutTruth(donutSizes[i])
+    oldWorst = max(oldWorst, abs(gaussians[i] / truth - 1))
+    newWorst = max(newWorst, abs(hfds[i] / truth - 1))
+}
+print(String(format: "  info: worst error on the donuts: half-flux %.0f%%, old Gaussian width %.0f%%", newWorst * 100, oldWorst * 100))
+gate(newWorst < oldWorst, "half-flux diameter is closer to the truth on donuts than the old Gaussian width")
+// Cost of the star size on the loupe area (282 × 376), the 5 Hz focus aid's star part.
+let costImg = observed(starField(), sigma: 1.5, noise: 0.01, seed: 450)
+let bg = LuckyImaging.percentile(costImg, 0.2)
+let c0 = CFAbsoluteTimeGetCurrent()
+var cs: Float = 0
+for _ in 0..<50 { cs += FocusMeter.starSize(costImg, width: W, height: H, background: bg) ?? 0 }
+let hfdMs = (CFAbsoluteTimeGetCurrent() - c0) * 1000 / 50
+let c1 = CFAbsoluteTimeGetCurrent()
+for _ in 0..<50 { cs += FocusMeter.gaussianWidthReference(costImg, width: W, height: H, background: bg) ?? 0 }
+let oldMs = (CFAbsoluteTimeGetCurrent() - c1) * 1000 / 50
+print(String(format: "  info: star size on a 282 × 376 area: half-flux %.2f ms, old Gaussian width %.2f ms per reading (both include the smoothing and peak search; sink %.0f)", hfdMs, oldMs, cs))
 
 print(failures.isEmpty ? "\nALL GATES PASSED" : "\n\(failures.count) GATE(S) FAILED:\n  " + failures.joined(separator: "\n  "))
 exit(failures.isEmpty ? 0 : 1)
