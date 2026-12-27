@@ -23,8 +23,13 @@ final class LiveFrameStore: ObservableObject {
     @Published private(set) var image: UIImage?
     /// Exposure warnings worked out from a live picture (when enabled on this remote).
     @Published private(set) var exposure: ExposureAnalysis?
+    /// Focus peaking marks for the latest picture (remote peaking on), here so only the picture's view redraws for them
+    /// (review 2026-12-27: they were published on the screen and rebuilt it with every frame).
+    @Published private(set) var peakMarks: CGImage?
     /// Called with each picture while focus peaking is on (RemoteScreen sets it; nil: off).
     var peaking: ((UIImage) -> Void)?
+
+    func setPeakMarks(_ marks: CGImage?) { peakMarks = marks }
 
     /// Pictures shown and the decode time spent off the main thread, for the load line (main).
     private(set) var shown = 0
@@ -44,6 +49,7 @@ final class LiveFrameStore: ObservableObject {
     func clear() {
         image = nil
         exposure = nil
+        peakMarks = nil
     }
 }
 

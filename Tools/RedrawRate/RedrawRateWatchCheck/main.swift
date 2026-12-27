@@ -117,6 +117,26 @@ for (sheet, file, code) in [("SetupsSheet", "SetupsView.swift", "SETTINGS_SHEET_
     check("\(sheet) presented on both screens", sites >= 2, "\(sites) call sites")
 }
 
+// E21 (battery package review 2026-12-27): nothing that changes with every live picture may be observed by the whole
+// remote screen. Remote focus peaking's marks were an @Published value on a @StateObject of RemoteScreen, which rebuilt
+// the screen per frame with peaking on; they now go into LiveFrameStore, read only by the picture's LiveFrameReader.
+if let peaking = try? String(contentsOfFile: folder + "/PeakingOverlay.swift", encoding: .utf8),
+   let screen = try? String(contentsOfFile: folder + "/RemoteScreen.swift", encoding: .utf8),
+   let store = try? String(contentsOfFile: folder + "/LiveFrameStore.swift", encoding: .utf8) {
+    let remoteClass = peaking.components(separatedBy: "final class RemotePeaking").dropFirst().first?
+        .components(separatedBy: "\n}\n").first ?? ""
+    check("RemotePeaking publishes nothing (not an ObservableObject, no @Published)",
+          !remoteClass.isEmpty && !remoteClass.contains("@Published") && !peaking.contains("final class RemotePeaking: ObservableObject"))
+    check("RemoteScreen does not observe RemotePeaking", !screen.contains("@StateObject private var remotePeaking")
+          && !screen.contains("@ObservedObject private var remotePeaking"))
+    check("peaking marks live in LiveFrameStore and reach the picture from it",
+          store.contains("@Published private(set) var peakMarks") && screen.contains("peakMarks: peaking ? link.live.peakMarks : nil"))
+    check("RemoteScreen observes no other per-picture object", !screen.contains("@StateObject private var live")
+          && !screen.contains("@ObservedObject var live"))
+} else {
+    check("PeakingOverlay.swift, RemoteScreen.swift and LiveFrameStore.swift readable", false, folder)
+}
+
 // The presentations (build 10 run 4b, 62c4bd6): an Equatable sheet body was not enough. A .sheet on a view drawn again
 // with every live picture still handed the open sheet a new view each time, and with its Every menu open the iPad
 // remote never went idle. These sheets are presented through QuietSheet (StableMenu.swift), with its own self-check.

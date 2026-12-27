@@ -79,7 +79,8 @@ struct RemoteScreen: View {
     /// whenever the camera connection changes, so the remote is never stuck without its top bar.
     /// Focus peaking on this phone's live picture, computed here from the received frames (per phone).
     @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
-    @StateObject private var remotePeaking = RemotePeaking()
+    /// Not observed (E21, review 2026-12-27): its marks go into link.live, which only the picture's reader observes.
+    @State private var remotePeaking = RemotePeaking()
     /// Redraw self-check (E21, SheetRedrawMeter): the screen is redrawn when the camera's state or this screen's own
     /// settings change, no longer with every live picture; more than 3 a second with nothing changed for 3 s is an error.
     @State private var screenRedraws = SheetRedrawMeter(name: "Remote screen", code: "REMOTE_SCREEN_REDRAWS")
@@ -357,6 +358,8 @@ struct RemoteScreen: View {
                            quickCheck: ReviewRouting.moduleOffersQuickCheck(on: .remote, hasLastPhoto: link.review != nil)
                                ? link.review.map { AnyView(ReviewView(review: $0, nightMode: nightMode)) } : nil)
         }
+        // Review covers the live picture: none is asked for while it is open (battery package review 2026-12-27).
+        .onChange(of: showReviewModule) { _, covered in link.streamRater.setPictureCovered(covered) }
         // The Mac's Remote menu and its keys (MacRemote.swift): Space shutter, L loupe, ←/→ fine focus, ⇧⌘F full screen,
         // Escape closes a sheet. Unavailable while a sheet is open or no camera is connected.
         .macRemoteActions(macActions)
@@ -560,6 +563,7 @@ struct RemoteScreen: View {
     private func syncPeaking() {
         let rim = nightMode
         link.live.peaking = peaking ? { [remotePeaking] picture in remotePeaking.frame(picture, rim: rim) } : nil
+        remotePeaking.onMarks = { [weak live = link.live] marks in live?.setPeakMarks(marks) }
     }
 
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
@@ -568,7 +572,7 @@ struct RemoteScreen: View {
         RemotePreview(image: image, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
                       savedLoupeArea: loupeArea,
                       clipMask: exposureWarnings ? exposure?.clipMask : nil,
-                      peakMarks: peaking ? remotePeaking.marks : nil,
+                      peakMarks: peaking ? link.live.peakMarks : nil,
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
                       onLoupeDragEnded: { loupeMoveEnded(how: "moved") },
