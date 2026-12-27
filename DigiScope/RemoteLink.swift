@@ -616,6 +616,10 @@ final class RemoteLink: NSObject, ObservableObject {
     /// Remote side (main): each found camera's advertised ID, and cameras skipped until a time because they
     /// did not answer an invitation within LinkTuning.answerWait while another camera was in view.
     private var foundIDs: [MCPeerID: String] = [:]
+    /// Remote side (main): each found camera's test group tag (test runs with -diagPairGroup only), and the cameras
+    /// already logged as skipped for being in another group (logged once each).
+    private var foundGroups: [MCPeerID: String] = [:]
+    private var groupSkipLogged: Set<MCPeerID> = []
     private var silentUntil: [MCPeerID: Date] = [:]
     private var invitePendingUntil = Date.distantPast
     private var retryTimer: Timer?
@@ -653,7 +657,7 @@ final class RemoteLink: NSObject, ObservableObject {
         gate.setRole(remote: role == .remote)
         gate.setOpen(false)
         PairingStore.forgetTestPairingsIfRequested()
-        CaptureDiagnostics.mark("pairing: \(PairingStore.pairsWithAnyForTests ? "test run: every device counts as paired" : "\(PairingStore.all().count) device(s) paired")")
+        CaptureDiagnostics.mark("pairing: \(PairingStore.pairsWithAnyForTests ? "test run: every device counts as paired" : "\(PairingStore.all().count) device(s) paired")\(PairingStore.testGroupTag.map { "; test group \($0): only devices of this group are connected to" } ?? "")")
         if showPairingPreviewIfRequested(role: role) { return }
         LinkNetwork.shared.start()
         LinkNetwork.shared.onChange = { [weak self] text in
@@ -686,7 +690,10 @@ final class RemoteLink: NSObject, ObservableObject {
     /// (2026-12-10), so a turned-away remote is told directly instead (handleBusySession).
     private func advertise() {
         // The camera's ID lets a remote find the camera it last used among several (LinkTuning.pick).
-        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: ["id": LinkTuning.cameraID], serviceType: Self.serviceType)
+        // A test run's group tag too (PairGroup.swift), so the other run's remotes skip this camera.
+        var info = ["id": LinkTuning.cameraID]
+        if let tag = PairingStore.testGroupTag { info[PairGroup.discoveryKey] = tag }
+        let advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: info, serviceType: Self.serviceType)
         advertiser.delegate = self
         advertiser.startAdvertisingPeer()
         self.advertiser = advertiser
@@ -722,7 +729,7 @@ final class RemoteLink: NSObject, ObservableObject {
         // The camera last connected to first; cameras that recently didn't answer only if nothing else is in view.
         let now = Date()
         // Only paired cameras, or the one the user chose to pair with; never a stranger by itself.
-        let allowed = foundPeers.filter { mayConnect(name: $0.displayName, id: foundIDs[$0]) }
+        let allowed = foundPeers.filter { mayConnect(name: $0.displayName, id: foundIDs[$0]) && inMyTestGroup($0) }
         let answering = allowed.filter { (silentUntil[$0] ?? .distantPast) <= now }
         let pool = answering.isEmpty ? allowed : answering
         // All cameras in view, not the answering pool: a test camera in view that did not answer (link.sh's decoy) is
@@ -747,7 +754,8 @@ final class RemoteLink: NSObject, ObservableObject {
         attempts.begin(peer: LinkAttemptLog.tag(peer), detail: "inviting")
         connectingTo = peer.displayName
         connectAttempt = attempts.number
-        browser.invitePeer(peer, to: session, withContext: Data(Self.installID.utf8), timeout: Self.inviteTimeout)
+        browser.invitePeer(peer, to: session, withContext: PairGroup.inviteContext(installID: Self.installID, tag: PairingStore.testGroupTag),
+                           timeout: Self.inviteTimeout)
         // Another camera in view: don't wait out one that doesn't answer (a silent "iPhone" cost ~10.6 s per launch,
         // 2026-12-12 00:57–01:01). Skipped for LinkTuning.silentSkip, then tried again like any other.
         if pool.count > 1 {
@@ -808,6 +816,8 @@ final class RemoteLink: NSObject, ObservableObject {
         lastCommand = nil
         foundPeers.removeAll()
         foundIDs.removeAll()
+        foundGroups.removeAll()
+        groupSkipLogged.removeAll()
         silentUntil.removeAll()
         invitePendingUntil = .distantPast
         connectedRemote = nil
@@ -1529,9 +1539,15 @@ extension RemoteLink: MCNearbyServiceAdvertiserDelegate {
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
                     withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
         let name = peerID.displayName
-        let id = context.flatMap { String(data: $0, encoding: .utf8) }
+        let (id, remoteGroup) = PairGroup.parseInviteContext(context)
         DispatchQueue.main.async {
             guard let current = self.session else {
+                invitationHandler(false, nil)
+                return
+            }
+            // Test runs with a group: a remote of another run (or with no group) is declined before anything starts.
+            if !PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: remoteGroup) {
+                CaptureDiagnostics.mark("link: invitation from \(name) declined: another test group (\(remoteGroup ?? "none"), this camera \(PairingStore.testGroupTag ?? "none"))")
                 invitationHandler(false, nil)
                 return
             }
@@ -1602,12 +1618,17 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
             self.lookingFailedCode = nil
             for old in self.foundPeers where old.displayName == peerID.displayName {
                 self.foundIDs[old] = nil
+                self.foundGroups[old] = nil
+                self.groupSkipLogged.remove(old)
                 self.silentUntil[old] = nil
             }
             self.foundPeers.removeAll { $0.displayName == peerID.displayName }
             self.foundPeers.append(peerID)
             if let id = info?["id"] { self.foundIDs[peerID] = id }
-            self.camerasInView(self.foundPeers.map { ($0.displayName, self.foundIDs[$0]) })
+            self.foundGroups[peerID] = info?[PairGroup.discoveryKey]
+            // Cameras of another test run's group are not listed either (only test runs with -diagPairGroup).
+            self.camerasInView(self.foundPeers.filter { PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: self.foundGroups[$0]) }
+                .map { ($0.displayName, self.foundIDs[$0]) })
             self.inviteIfNeeded()
         }
     }
@@ -1617,9 +1638,13 @@ extension RemoteLink: MCNearbyServiceBrowserDelegate {
             CaptureDiagnostics.mark("link: lost \(peerID.displayName)")
             self.foundPeers.removeAll { $0 == peerID }
             self.foundIDs[peerID] = nil
+            self.foundGroups[peerID] = nil
+            self.groupSkipLogged.remove(peerID)
             self.silentUntil[peerID] = nil
             if self.foundPeers.isEmpty { self.cameraBusyWith = nil }
-            self.camerasInView(self.foundPeers.map { ($0.displayName, self.foundIDs[$0]) })
+            // Cameras of another test run's group are not listed either (only test runs with -diagPairGroup).
+            self.camerasInView(self.foundPeers.filter { PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: self.foundGroups[$0]) }
+                .map { ($0.displayName, self.foundIDs[$0]) })
         }
     }
 
@@ -1645,6 +1670,7 @@ extension RemoteLink {
         // "linkInstallID" setting, which a camera phone never had on Multipeer (found-state diff failed, 01:05).
         let link = NWLink(role: role == .camera ? .camera : .remote, name: LinkTuning.peerName,
                           installID: role == .camera ? LinkTuning.cameraID : Self.installID, attempts: attempts)
+        link.testGroupTag = PairingStore.testGroupTag
         link.onConnecting = { [weak self] name, number in
             self?.connectingTo = name
             self?.connectAttempt = number
@@ -1765,6 +1791,16 @@ extension RemoteLink {
     }
 
     /// Main, remote: whether to connect to this camera by itself: paired and not refused, or the one being paired.
+    /// Remote (main): is this found camera in this test run's group (always true without a group)? Logs a skip once.
+    private func inMyTestGroup(_ peer: MCPeerID) -> Bool {
+        let theirs = foundGroups[peer]
+        if PairGroup.sameGroup(mine: PairingStore.testGroupTag, theirs: theirs) { return true }
+        if groupSkipLogged.insert(peer).inserted {
+            CaptureDiagnostics.mark("link: skipped camera \(peer.displayName): another test group (\(theirs ?? "none"), this remote \(PairingStore.testGroupTag ?? "none"))")
+        }
+        return false
+    }
+
     fileprivate func mayConnect(name: String, id: String?) -> Bool {
         let key = id ?? name
         if let target = pairTarget { return target == key }
