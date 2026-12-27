@@ -19,6 +19,23 @@
         <item>Lucky a Skládání řeknou, když se srovnala méně než polovina snímků, takže víte, že máte dalekohled držet v klidu.</item>
         <item>Úspora energie v terénu šetří víc: když se nefotí, kamera běží pomaleji, pohybový senzor se čte méně často a displej se ztlumí na 60 % vašeho jasu. Vše se vrátí, když ji vypnete nebo aplikaci opustíte.</item>
         <item>Šipka pohybu: při velkém zvětšení bez montáže s pointací ukazuje malá šipka dole na obrazu, kterým směrem se objekt posouvá a za jak dlouho opustí záběr. ⋯ → Displej a napájení → Šipka pohybu; ukazuje ji i stránka na počítači.</item>
+        <item>Stránka na počítači ukazuje v záhlaví baterii telefonu na dalekohledu, nebo \'nedostupná\', když ji telefon nehlásí.</item>
+        <item>Zapamatované počítače: počítač, který se připojil s kódem tohoto telefonu, se příště připojí bez něj, i když byl ovladač mezitím vypnutý. Každý jiný počítač kód potřebuje dál. Panel ovladače je ukazuje s volbou Zapomenout; Odpojit daný počítač také zapomene.</item>
+    </string-array>
+
+    <string-array name="release_0_4_0">
+        <item>Poslat zpětnou vazbu (nabídka ⋯ a O aplikaci): napište nám návrh nebo problém, vedle Odeslat diagnostiku.</item>
+        <item>Nabídka ⋯ je rozdělená do skupin a vejde se i na malé displeje bez posouvání.</item>
+        <item>Podržením spouště otevřete předvolby: připnuté konfigurace, připravené a naposledy použité. Jedním klepnutím předvolbu načtete; podržení nikdy nevyfotí. Funguje i ze stránky na počítači.</item>
+        <item>Režim upevnění (tlačítko se zámkem vedle spouště): zatímco telefon upevňujete na dalekohled, je spoušť vypnutá, zoom je 1× a ostření na nekonečno a dotyky nic nedělají. Ukončíte ho podržením tlačítka Hotovo; zoom, ostření a expozice se vrátí. Zapnout a vypnout ho jde i ze stránky na počítači. Volbu Focení → Více… → Fotit bočními tlačítky můžete vypnout kvůli držáku, který je tiskne.</item>
+        <item>Kontrola: přejetím prstem po fotce doleva nebo doprava přejdete na další nebo předchozí; fotka se posouvá s prstem, stejně jako na iPhonu.</item>
+        <item>Ostření zamčené klepnutím zůstane, kde bylo, i když přepnete do jiné aplikace a zpět (dřív se objektiv mohl posunout, i když displej ukazoval zámek).</item>
+        <item>Zvednutí prstů po roztažení nebo stažení už nezaostří na místo, kde byl poslední prst.</item>
+        <item>Lucky a Skládání řeknou, když se srovnala méně než polovina snímků, takže víte, že máte dalekohled držet v klidu.</item>
+        <item>Úspora energie v terénu šetří víc: když se nefotí, kamera běží pomaleji, pohybový senzor se čte méně často a displej se ztlumí na 60 % vašeho jasu. Vše se vrátí, když ji vypnete nebo aplikaci opustíte.</item>
+        <item>Šipka pohybu: při velkém zvětšení bez montáže s pointací ukazuje malá šipka dole na obrazu, kterým směrem se objekt posouvá a za jak dlouho opustí záběr. ⋯ → Displej a napájení → Šipka pohybu; ukazuje ji i stránka na počítači.</item>
+        <item>Stránka na počítači ukazuje v záhlaví baterii telefonu na dalekohledu, nebo \'nedostupná\', když ji telefon nehlásí.</item>
+        <item>Zapamatované počítače: počítač, který se připojil s kódem tohoto telefonu, se příště připojí bez něj, i když byl ovladač mezitím vypnutý. Každý jiný počítač kód potřebuje dál. Panel ovladače je ukazuje s volbou Zapomenout; Odpojit daný počítač také zapomene.</item>
     </string-array>
 
     <string-array name="release_0_3_0">
