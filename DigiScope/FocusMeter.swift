@@ -17,7 +17,8 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-astro, 2026-12-11-worker-astro-01)
 // Created: 2026-12-11
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
-//              star size as the half-flux diameter (research live analysis item 6)
+//              star size as the half-flux diameter (research live analysis item 6); the area read back as one float
+//              channel (linearLuma, item 8)
 //
 
 import CoreImage
@@ -49,15 +50,39 @@ enum FocusMeter {
     /// The star must stand out from the sky by at least this much (0...1).
     static let minStarContrast: Float = 0.08
 
+    /// One reading: sharpness, star size (live-frame pixels) and mean brightness.
+    typealias Sample = (score: Float, starSize: Float?, brightness: Float)
+
     /// Sharpness and star size of an area (any extent; it is measured at its own resolution, at most 512 px).
-    static func measure(_ area: CIImage, context: CIContext) -> (score: Float, starSize: Float?, brightness: Float)? {
+    static func measure(_ area: CIImage, context: CIContext) -> Sample? {
         let e = area.extent
         guard e.width >= 8, e.height >= 8, e.width.isFinite, e.height.isFinite else { return nil }
         let scale = min(1, 512 / max(e.width, e.height))
         let w = Int(e.width * scale), h = Int(e.height * scale)
-        let g = LuckyImaging.grey(area, rect: e, scale: scale, width: w, height: h, context: context)
+        let g = linearLuma(area, rect: e, scale: scale, width: w, height: h, context: context)
         guard let reading = measureGrey(g, width: w, height: h) else { return nil }
         return (reading.score, reading.starSize.map { $0 / Float(scale) }, reading.brightness)
+    }
+
+    /// The area's linear-light luminance, top row first (research 2026-12-27, live analysis item 8): the same numbers
+    /// as LuckyImaging.grey (0.299 R + 0.587 G + 0.114 B in Core Image's linear working space), but the mix is done on
+    /// the GPU and only one float channel is read back (.Rf) instead of four (.RGBAf): a quarter of the read back (up
+    /// to 1 MB instead of 4 MB for a 512 × 512 area) and no per-pixel loop on the CPU. The focus number is unchanged
+    /// (research item 10: keep the metric), which is why the focus readers do not use the camera's Y plane: its
+    /// values are gamma-encoded, and the metric (gradient energy over the squared mean) is defined on linear light.
+    static func linearLuma(_ image: CIImage, rect: CGRect, scale: CGFloat, width: Int, height: Int, context: CIContext) -> [Float] {
+        let zero = CIVector(x: 0, y: 0, z: 0, w: 0)
+        let placed = image.clampedToExtent().cropped(to: rect)
+            .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 0.299, y: 0.587, z: 0.114, w: 0), "inputGVector": zero, "inputBVector": zero,
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1), "inputBiasVector": zero,
+            ])
+        var out = [Float](repeating: 0, count: width * height)
+        context.render(placed, toBitmap: &out, rowBytes: width * 4,
+                       bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .Rf, colorSpace: nil)
+        return out
     }
 
     /// The same measurement for already-linear grayscale pixels, including synthetic Mac frames.

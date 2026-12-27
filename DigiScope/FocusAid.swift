@@ -12,6 +12,8 @@
 //               (RemoteCommand.logFocusReading), or "no reading" without a loupe
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
 //               themes-everywhere): the badge on the theme's chip, On at its best (Design/Themes.md)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
+//              one measurement shared with the scope focus helper when both read the same area (research item 8)
 //
 
 import CoreImage
@@ -55,7 +57,9 @@ final class FocusAid {
     }
 
     /// Frame queue: whether to measure this frame, and which area. The remote's loupe wins while it is on.
-    func area(remoteLoupe: Bool, remoteArea: LoupeArea, now: Date) -> (area: LoupeArea, whose: String)? {
+    /// `ignoringRate`: give the area even if a reading was taken within the last 1/rate s (the camera measures the
+    /// focus aid together with the scope focus helper when both read the same area: one measurement serves both).
+    func area(remoteLoupe: Bool, remoteArea: LoupeArea, now: Date, ignoringRate: Bool = false) -> (area: LoupeArea, whose: String)? {
         let mine = local.withLock { $0 }
         let pick: (LoupeArea, String)? = remoteLoupe ? (remoteArea, "remote's loupe") : (mine.on ? (mine.area, "camera phone's loupe") : nil)
         if pick?.1 != lastWhose {
@@ -79,19 +83,22 @@ final class FocusAid {
             firstReadingChecked = true
             CaptureDiagnostics.mark(String(format: "focus aid SELF-CHECK FAIL: no reading %.0f s after the loupe opened", Self.firstReadingLimit), level: .error)
         }
-        guard now.timeIntervalSince(lastReading) >= 1 / Self.rate else { return nil }
+        guard ignoringRate || now.timeIntervalSince(lastReading) >= 1 / Self.rate else { return nil }
         return pick
     }
 
     /// Frame queue: measures the area of a portrait frame. Returns the reading to publish (nil if unreadable).
-    func measure(_ frame: CIImage, area: LoupeArea, whose: String, zoom: Double, now: Date) -> FocusReading? {
+    /// `meter`: measures a crop of the frame (the camera shares one measurement with the scope focus helper when both
+    /// read the same area); by default this aid's own FocusMeter.measure.
+    func measure(_ frame: CIImage, area: LoupeArea, whose: String, zoom: Double, now: Date,
+                 meter: ((CGRect) -> FocusMeter.Sample?)? = nil) -> FocusReading? {
         lastReading = now
         if let source = resetAsked.withLock({ value -> String? in defer { value = nil }; return value }) {
             tracker.reset()
             CaptureDiagnostics.mark("focus aid: best started again (asked by \(source))")
         }
         let crop = area.cropRect(in: frame.extent).intersection(frame.extent)
-        guard !crop.isEmpty, let m = FocusMeter.measure(frame.cropped(to: crop), context: context) else { return nil }
+        guard !crop.isEmpty, let m = meter?(crop) ?? FocusMeter.measure(frame.cropped(to: crop), context: context) else { return nil }
         let update = tracker.update(score: m.score, starSize: m.starSize, area: (area.x, area.y), zoom: zoom)
         if let reason = update.reset {
             CaptureDiagnostics.mark("focus aid: best started again (\(reason))")

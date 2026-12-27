@@ -45,6 +45,7 @@
 //               to the remote; -diagFakeDrift for tests
 // Last Updated: 2026-12-26 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, mountingmode):
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, remotebattery): batteryPercent kept current at all times for the remote's battery ring (E5)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): one shared grey copy from the Y plane for the ring, trigger and exposure (LiveLuma); the loupe aid and the focus helper share one measurement; their costs in the load line (research live analysis items 3, 8)
 //               mounting mode (MountingCapture.swift): every capture path asks mountingBlocks first; commands that change
 //               the camera are refused while mounting; no settings saved while mounting; shutter commands log their source
 //
@@ -543,6 +544,13 @@ final class CameraModel: NSObject, ObservableObject {
         var pictureCPU = 0.0
         /// Focus peaking on this phone's screen.
         var peaking = 0.0, peakingCount = 0
+        /// The shared upright grey copy (LiveLuma) and the readers that use it (research 2026-12-27, item 3); copies the
+        /// Y plane could not give (not 4:2:0) fall back to Core Image.
+        var luma = 0.0, lumaCount = 0, lumaFallback = 0
+        var ring = 0.0, ringCount = 0
+        var exposure = 0.0, exposureCount = 0
+        /// Focus measurements (loupe aid and scope focus helper), and how many served both at once (item 8).
+        var focus = 0.0, focusCount = 0, focusShared = 0
     }
 
     // Picture steadiness (ImageMotionMeter): movement measured from the live picture, alongside
@@ -1166,7 +1174,7 @@ final class CameraModel: NSObject, ObservableObject {
             let w = self.frameWork
             self.frameWork = FrameWork()
             func ms(_ total: Double, _ count: Int) -> Double { count > 0 ? total / Double(count) * 1000 : 0 }
-            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps, peaking %d x %.2f ms",
+            CaptureDiagnostics.mark(String(format: "load: CPU %.0f%% (100%% = one core), enhanced view %@, remote stream %@, picture %@ (haze %@), trigger %@, recording %@, thermal %@, battery %d%%%@; live view %d frames %.1f ms, stream %d frames %.1f ms, haze measure %d x %.1f ms, trigger %d checks grid %.1f ms + compare %.1f ms, picture steadiness %d x %.2f ms (CPU %.2f ms, %d by the slow path), live picture %.1f fps, peaking %d x %.2f ms, grey copy %d x %.2f ms (%d by Core Image), ring %d x %.2f ms, exposure %d x %.2f ms, focus %d x %.2f ms (%d shared by the loupe and the focus helper)",
                                            percent, self.localEnhanced ? "on" : "off", self.streamEnabled ? "on" : "off",
                                            neutral ? "neutral" : "adjusted", haze,
                                            self.detectSensitivity == .off ? "off" : "on", self.recordingActive ? "yes" : "no",
@@ -1176,7 +1184,10 @@ final class CameraModel: NSObject, ObservableObject {
                                            w.detectCount, ms(w.detectGrid, w.detectCount), ms(w.detectFeed, w.detectCount),
                                            w.pictureCount, ms(w.picture, w.pictureCount), ms(w.pictureCPU, w.pictureCount),
                                            w.pictureSlowPath, self.liveFrameRate,
-                                           w.peakingCount, ms(w.peaking, w.peakingCount)))
+                                           w.peakingCount, ms(w.peaking, w.peakingCount),
+                                           w.lumaCount, ms(w.luma, w.lumaCount), w.lumaFallback, w.ringCount, ms(w.ring, w.ringCount),
+                                           w.exposureCount, ms(w.exposure, w.exposureCount),
+                                           w.focusCount, ms(w.focus, w.focusCount), w.focusShared))
             // Self-check (build 4): the picture check must stay a small part of a core. Once per launch.
             let share = w.pictureCPU / max(now.timeIntervalSince(last.wall), 1) * 100
             if share > PictureSteadiness.cpuBudgetPercent, !self.pictureBudgetLogged {
@@ -2098,7 +2109,8 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func measureScopeFocus(_ frame: CIImage, at now: Date) {
+    /// `meter`: measures a crop of the frame (shared with the loupe's focus aid on the same frame and area).
+    private func measureScopeFocus(_ frame: CIImage, at now: Date, meter: (CGRect) -> FocusMeter.Sample?) {
         guard let active = scopeFocusFrames else { return }
         scopeFocusFrameAt = now
         let area = active.owner == .remote ? streamLoupeArea : scopeFocusCameraArea
@@ -2107,8 +2119,7 @@ final class CameraModel: NSObject, ObservableObject {
             scopeFocusMeasuredArea = nil
         }
         if scopeFocusMeasuredArea == nil { scopeFocusMeasuredArea = area }
-        guard let sample = FocusMeter.measure(frame.cropped(to: area.cropRect(in: frame.extent)), context: ciContext)
-        else { return }
+        guard let sample = meter(area.cropRect(in: frame.extent).intersection(frame.extent)) else { return }
         let previousBest = scopeFocusTracker.best
         let reading = scopeFocusTracker.add(score: Double(sample.score), starSize: sample.starSize.map(Double.init),
                                             brightness: Double(sample.brightness))
@@ -4232,7 +4243,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             && sinceLast >= 1.0 / streamFPS
         let frameTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         let wantPicture = pictureCadence.take(frameTime, rate: PictureSteadiness.rate(hot: hot))
-        let focusPick = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now)
+        var focusPick = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now)
         if focusShown, !focusAid.isOn {
             focusShown = false
             DispatchQueue.main.async { self.focusReading = nil }
@@ -4242,7 +4253,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         let wantPeaking = peaking != nil && frameTime.isFinite
             && frameTime - lastPeaking >= 1 / (FocusPeaking.rate / (hot ? 2 : 1)) - 0.005
         // Scope focus helper: 5 readings a second while it runs (ScopeFocus / FocusHelper.swift).
-        let wantScopeFocus = scopeFocusFrames != nil && now.timeIntervalSince(scopeFocusFrameAt) >= 0.2
+        var wantScopeFocus = scopeFocusFrames != nil && now.timeIntervalSince(scopeFocusFrameAt) >= 0.2
         let wantRing = now.timeIntervalSince(lastRingCheck) >= 0.5
         guard wantAnalysis || wantLocal || wantStream || wantDetect || wantPicture || focusPick != nil || wantPeaking
                 || wantScopeFocus || wantRing,
@@ -4250,6 +4261,45 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         // Sensor frames are landscape; rotate to the portrait the app uses.
         let frame = CIImage(cvPixelBuffer: pixelBuffer).oriented(.right)
+
+        // One upright grey copy of the frame from its own Y plane, shared by the ring, the Armed trigger and the exposure
+        // histogram (LiveLuma; research 2026-12-27, live analysis item 3), made only when one of them runs on this frame.
+        // Up to build 11 each ran its own Core Image render (colour conversion, GPU submit, blocking read back).
+        let triggerRuns = wantDetect && frameShakeStill && now >= frameMotionHoldUntil
+        var sharedLuma: LumaImage?
+        if wantRing || triggerRuns || wantAnalysis {
+            let t0 = CACurrentMediaTime()
+            sharedLuma = LiveLuma.upright(pixelBuffer)
+            frameWork.luma += CACurrentMediaTime() - t0
+            frameWork.lumaCount += 1
+            if sharedLuma == nil { frameWork.lumaFallback += 1 }
+        }
+
+        // The loupe's focus aid and the scope focus helper on the same area: one measurement serves both (item 8). When
+        // one of them is due and the other reads the same area, the other is measured now too, so the two stay in step
+        // and the area is measured once per frame instead of twice.
+        let scopeArea = scopeFocusFrames.map { $0.owner == .remote ? streamLoupeArea : scopeFocusCameraArea }
+        func sameArea(_ a: LoupeArea, _ b: LoupeArea) -> Bool { abs(a.x - b.x) <= 0.01 && abs(a.y - b.y) <= 0.01 }
+        if wantScopeFocus, focusPick == nil, let scopeArea,
+           let forced = focusAid.area(remoteLoupe: streamEnabled && streamLoupe, remoteArea: streamLoupeArea, now: now, ignoringRate: true),
+           sameArea(forced.area, scopeArea) {
+            focusPick = forced
+        }
+        if let pick = focusPick, !wantScopeFocus, let scopeArea, sameArea(pick.area, scopeArea) { wantScopeFocus = true }
+        var focusCache: (rect: CGRect, sample: FocusMeter.Sample?)?
+        let meterFocus: (CGRect) -> FocusMeter.Sample? = { [self] rect in
+            if let cached = focusCache, abs(cached.rect.minX - rect.minX) <= 1, abs(cached.rect.minY - rect.minY) <= 1,
+               abs(cached.rect.width - rect.width) <= 1, abs(cached.rect.height - rect.height) <= 1 {
+                frameWork.focusShared += 1
+                return cached.sample
+            }
+            let t0 = CACurrentMediaTime()
+            let sample = FocusMeter.measure(frame.cropped(to: rect), context: ciContext)
+            frameWork.focus += CACurrentMediaTime() - t0
+            frameWork.focusCount += 1
+            focusCache = (rect, sample)
+            return sample
+        }
 
         if wantPicture {
             let frameLong = Float(max(CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer)))
@@ -4297,13 +4347,13 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
         }
 
-        if wantScopeFocus { measureScopeFocus(frame, at: now) }
+        if wantScopeFocus { measureScopeFocus(frame, at: now, meter: meterFocus) }
 
         if wantDetect {
             lastDetect = now
             if frameShakeStill && now >= frameMotionHoldUntil {
                 let t0 = CACurrentMediaTime()
-                let grid = SceneMotionDetector.grid(from: frame, context: ciContext)
+                let grid = sharedLuma.map { SceneMotionDetector.grid(from: $0) } ?? SceneMotionDetector.grid(from: frame, context: ciContext)
                 let t1 = CACurrentMediaTime()
                 let result = detector.feed(grid, sensitivity: detectSensitivity)
                 frameWork.detectGrid += t1 - t0
@@ -4344,7 +4394,7 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         if let pick = focusPick,
            let reading = focusAid.measure(frame, area: pick.area, whose: pick.whose,
-                                          zoom: Double(device?.videoZoomFactor ?? 1), now: now) {
+                                          zoom: Double(device?.videoZoomFactor ?? 1), now: now, meter: meterFocus) {
             focusShown = true
             DispatchQueue.main.async {
                 // Published when what is shown changes, not on every reading (the state goes to the remote).
@@ -4357,15 +4407,21 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         // The eyepiece ring, twice a second (EyepieceRing.swift): cheap (a 120 px wide grey copy).
         if wantRing {
             lastRingCheck = now
-            checkRing(frame, frameTime: frameTime)
+            let t0 = CACurrentMediaTime()
+            checkRing(frame, frameTime: frameTime, luma: sharedLuma)
+            frameWork.ring += CACurrentMediaTime() - t0
+            frameWork.ringCount += 1
         }
 
         if wantAnalysis {
             lastAnalysis = now
             // Inside the eyepiece's circle only, when there is one: the black edge is not part of the picture.
-            let analysis = ExposureAnalysis.analyze(frame, context: ciContext, circle: frameRing.map {
-                ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius)
-            })
+            let circle = frameRing.map { ExposureAnalysis.Circle(centreX: $0.centreX, centreY: $0.centreY, radius: $0.radius) }
+            let t0 = CACurrentMediaTime()
+            let analysis = sharedLuma.flatMap { ExposureAnalysis.analyze(pixelBuffer: pixelBuffer, luma: $0, circle: circle) }
+                ?? ExposureAnalysis.analyze(frame, context: ciContext, circle: circle)
+            frameWork.exposure += CACurrentMediaTime() - t0
+            frameWork.exposureCount += 1
             DispatchQueue.main.async {
                 if self.analysisEnabled { self.exposure = analysis }
             }
@@ -4491,7 +4547,8 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
 extension CameraModel {
     /// Frame queue: looks for the ring in a frame whose zoom has settled, keeps a ring seen at a lower zoom while too
     /// little of it is in view (RingKeeper), and hands the reading to the main queue.
-    private func checkRing(_ frame: CIImage, frameTime: Double) {
+    /// `luma`: the frame's shared upright grey copy (LiveLuma), halved to the ring's 120 px; nil: Core Image's copy.
+    private func checkRing(_ frame: CIImage, frameTime: Double, luma: LumaImage?) {
         // The zoom this frame was taken at: the device's, once a change has had time to reach the picture. Frame times
         // are host seconds (CACurrentMediaTime's clock); an unreadable one counts as now.
         let host = CACurrentMediaTime()
@@ -4517,7 +4574,10 @@ extension CameraModel {
             peak = 0
             return v
         }
-        guard let small = Self.eyepieceLuma(frame, context: ciContext) else { return }
+        guard let small = luma.map({ l -> (luma: [UInt8], width: Int, height: Int) in
+            let half = LiveLuma.halved(l)
+            return (half.pixels, half.width, half.height)
+        }) ?? Self.eyepieceLuma(frame, context: ciContext) else { return }
         let found = EyepieceRing.find(luma: small.luma, width: small.width, height: small.height)
         let reading = ringKeeper.next(found, frameZoom: deviceZoom, now: host, rotation: rotation,
                                       luma: small.luma, width: small.width, height: small.height)

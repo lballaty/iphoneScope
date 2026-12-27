@@ -11,6 +11,7 @@
 //              Core Image only, so it can be tested on a Mac.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-7fdc9f)
 // Created: 2026-12-10
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): grid(from: LumaImage), the grid from the shared grey copy
 //
 
 import CoreImage
@@ -217,6 +218,13 @@ struct SceneMotionDetector {
             }
         }
         return (Float(solid) / Float(total), changed)
+    }
+
+    /// Brightness grid of the centre of the frame from its shared upright grey copy (LiveLuma; research 2026-12-27,
+    /// live analysis item 3): the same cells as the Core Image version below, area averages of the copy, with no
+    /// render of its own.
+    static func grid(from luma: LumaImage) -> [Float] {
+        LiveLuma.centreGrid(luma, fraction: Double(centreFraction), gridWidth: gridWidth, gridHeight: gridHeight)
     }
 
     /// Brightness grid of the centre of a (portrait) frame.
