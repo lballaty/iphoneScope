@@ -346,6 +346,7 @@ final class DiagnosticsSender: NSObject, ObservableObject {
 
                 ---
                 Diagnostics from \(DiagnosticsSupport.appName) \(log.appVersion) on \(log.deviceModel), iOS \(log.systemVersion) (\(log.role)).
+                Free storage on this device: \(DiagnosticsLog.freeStorageText())
                 The attached file holds the app's log and settings summary; no photos.
                 """, isHTML: false)
             mail.addAttachmentData(data, mimeType: "application/zip", fileName: package.lastPathComponent)
@@ -357,7 +358,9 @@ final class DiagnosticsSender: NSObject, ObservableObject {
             let log = DiagnosticsLog.shared
             let message = DiagnosticsShareMessage(
                 subject: "\(DiagnosticsSupport.appName) diagnostics – \(log.appVersion) – \(log.deviceModel)",
-                body: "To: \(DiagnosticsSupport.supportAddress)\n\nWhat happened, and roughly when:\n\(note.isEmpty ? "(no note)" : note)\n")
+                // Free storage shown in the message itself: the privacy manifest's reason 7D9E.1 (optional bug report)
+                // requires the person to see it as part of the report (it is also in the attached summary).
+                body: "To: \(DiagnosticsSupport.supportAddress)\n\nWhat happened, and roughly when:\n\(note.isEmpty ? "(no note)" : note)\n\nFree storage on this device: \(DiagnosticsLog.freeStorageText())\n")
             let share = UIActivityViewController(activityItems: [message, package], applicationActivities: nil)
             share.completionWithItemsHandler = { activity, completed, _, error in
                 CaptureDiagnostics.mark("diagnostics: share sheet closed: \(completed ? "sent via \(activity?.rawValue ?? "?")" : "not sent")\(error.map { ", error \($0.localizedDescription)" } ?? "")",
