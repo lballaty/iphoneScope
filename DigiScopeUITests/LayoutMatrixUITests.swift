@@ -183,7 +183,14 @@ final class LayoutMatrixUITests: XCTestCase {
                 if app.buttons["more.done"].waitForExistence(timeout: 3) {
                     inspect("\(p)-TAB-\(tab)-MORE", "\(tab.capitalized) More… page")
                     app.buttons["more.done"].firstMatch.tap(); pause(0.6)
-                } else { report("\(p)-TAB-\(tab)-MORE", "open", "FAIL", "More… did not open its page") }
+                } else {
+                    // Build 10 regression runs 1 and 2 (iPad remote, every More… in every language and orientation): the
+                    // camera phone was left in mounting mode, which disables the remote's panel; the reason was not said.
+                    let mounting = app.descendants(matching: .any)["mounting.banner"].firstMatch.exists
+                    report("\(p)-TAB-\(tab)-MORE", "open", "FAIL", "More… did not open its page"
+                           + (mounting ? " (the camera phone is in mounting mode: the panel is disabled)"
+                              : more.exists && !more.isEnabled ? " (the More… button is disabled)" : ""))
+                }
             }
             if tab == "SHOOT" {
                 let repeatRow = app.buttons[L("Repeat")].firstMatch
@@ -354,11 +361,13 @@ final class LayoutMatrixUITests: XCTestCase {
         return app.menuTopRow.waitForExistence(timeout: 4)
     }
 
+    /// Closes the ⋯ menu (or a submenu) when one is open and waits until it is gone (UserSimulation.swift closeMenu: a
+    /// second touch elsewhere when the first did not close it). Was one touch at 2 % down in app.frame (the test strip's
+    /// own small window in a UI-test launch, not the screen) and a fixed 0.6 s: on the iPhone 17 Pro and Pro Max
+    /// simulators the menu stayed open and every later entry failed or was skipped (2026-12-27). A menu that stays open
+    /// is a FAIL line of its own, so the entries after it are not blamed.
     private func dismissMenu() {
-        // Open when any of its rows shows (the top level or a submenu).
-        if app.menuTopRow.exists || app.buttons[L("Send diagnostics")].exists || app.buttons[L("Field power saver")].exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap(); pause(0.6)
-        }
+        if let why = app.closeMenu() { report("menu", "close", "FAIL", why) }
     }
 
     @discardableResult
