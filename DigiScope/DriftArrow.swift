@@ -22,6 +22,10 @@
 //              10 s while shown).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
+//              the arrow shows only while the least-squares drift is sure (±33 %); the log gives the time to leave with
+//              its uncertainty. Review 2026-12-27: each earlier reading keeps its own confidence, only confident ones
+//              confirm, and both earlier readings (about 5 and 11 s) are always needed (the one-reading early show is gone).
 //
 
 import Foundation
@@ -62,6 +66,9 @@ enum DriftArrow {
     /// would take longer than `hideBeyond`.
     static let showWithin = 1800.0
     static let hideBeyond = 2400.0
+    /// The arrow shows only while the least-squares drift is this sure: its standard error at most this share of the
+    /// speed, so the time to leave is good to about ±33 % (research 2026-12-27, live analysis item 7).
+    static let maximumRelativeError: Float = 0.33
     /// Disagreeing readings in a row before a shown arrow hides (one odd reading does not hide it).
     static let missesToHide = 2
     /// The arrow turns in these steps (degrees), so the camera phone sends a new state only when what is shown changes.
@@ -97,6 +104,8 @@ enum DriftArrow {
         case trembling(speed: Float, floor: Float)
         /// Steady, but the subject would take longer than the limit to reach the edge.
         case slow(seconds: Int)
+        /// The least-squares drift is not sure enough (relative error of its speed, 0.5 = ±50 %).
+        case uncertain(relative: Float)
 
         var kind: String {
             switch self {
@@ -106,6 +115,7 @@ enum DriftArrow {
             case .still: return "still"
             case .trembling: return "trembling"
             case .slow: return "slow"
+            case .uncertain: return "uncertain"
             }
         }
 
@@ -123,6 +133,9 @@ enum DriftArrow {
                 return String(format: "trembling too much to tell (%.1f photo px/s, under the tremor floor %.1f)", speed, floor)
             case .slow(let seconds):
                 return "too slow to show (centre to edge in \(seconds) s, over \(Int(DriftArrow.showWithin)) s)"
+            case .uncertain(let relative):
+                return String(format: "drift not sure enough (speed ±%.0f %%, needs ±%.0f %% or better)", relative * 100,
+                              DriftArrow.maximumRelativeError * 100)
             }
         }
     }
@@ -220,7 +233,9 @@ enum DriftArrow {
 /// camera; used on one queue.
 struct DriftArrowTracker {
     private(set) var shown: DriftArrowReading?
-    private var history: [(time: Double, x: Float, y: Float)] = []
+    /// Earlier readings, each with whether it passed the speed, tremor-floor and certainty gates itself: only a
+    /// confident reading may confirm a later one (review 2026-12-27: a rejected reading could confirm the next).
+    private var history: [(time: Double, x: Float, y: Float, confident: Bool)] = []
     /// When the measurement behind the current readings started (the subject is taken to have been centred then).
     private var startedAt: Double?
     private var misses = 0
@@ -234,27 +249,41 @@ struct DriftArrowTracker {
             return .hidden(.notMeasured)
         }
         if startedAt == nil { startedAt = now - r.seconds }
-        history.append((now, r.x, r.y))
         history.removeAll { now - $0.time > DriftArrow.historySeconds }
         let speed = r.speed
+        let floor = max(DriftArrow.minimumSpeed, DriftArrow.spreadShare * r.spread)
+        let relative = r.relativeError
+        // This reading's own confidence, kept with it in the history before any early return.
+        let confident = speed >= floor && !(relative.map { $0 > DriftArrow.maximumRelativeError } ?? false)
+        history.append((now, r.x, r.y, confident))
         guard speed >= DriftArrow.minimumSpeed else {
             shown = nil
             misses = 0
             return .hidden(.still(speed: speed))
         }
-        let floor = max(DriftArrow.minimumSpeed, DriftArrow.spreadShare * r.spread)
         guard speed >= floor else {
             misses += 1
             if let kept = keptOnce(speed, r, now, field) { return kept }
             shown = nil
             return .hidden(.trembling(speed: speed, floor: floor))
         }
-        // The readings about 5 and 11 s earlier (windows that do not overlap this one's, at lags with no common sway period).
-        var earlier: [(time: Double, x: Float, y: Float)] = []
+        // The least-squares drift must be sure enough (its standard error a small share of the speed).
+        if let relative, relative > DriftArrow.maximumRelativeError {
+            misses += 1
+            if let kept = keptOnce(speed, r, now, field) { return kept }
+            shown = nil
+            return .hidden(.uncertain(relative: relative))
+        }
+        // The readings about 5 and 11 s earlier (windows that do not overlap this one's, at lags with no common sway
+        // period). Both must be present and confident (review 2026-12-27: the early path accepted one window while the
+        // second was missing, and a rejected reading could confirm a later one).
+        var earlier: [(time: Double, x: Float, y: Float, confident: Bool)] = []
         for lag in DriftArrow.compareAfter {
-            let e = history.filter { abs(now - $0.time - lag) <= DriftArrow.compareTolerance }
+            let e = history.filter { $0.confident && abs(now - $0.time - lag) <= DriftArrow.compareTolerance }
                 .min { abs(now - $0.time - lag) < abs(now - $1.time - lag) }
-            guard let e else { return shown == nil ? .hidden(.confirming(speed: speed)) : keepShown(speed, r, now, field) }
+            guard let e else {
+                return shown == nil ? .hidden(.confirming(speed: speed)) : keepShown(speed, r, now, field)
+            }
             earlier.append(e)
         }
         var turn = 0.0, ratio: Float = 1, slowest = Float.infinity
@@ -305,17 +334,23 @@ struct DriftArrowLog {
     private var lastKind = ""
     private var lastReadingAt = -Double.infinity
 
-    mutating func line(_ status: DriftArrow.Status, now: Double) -> String? {
+    /// `drift`: the reading behind the status, for the confidence of the time to leave (least-squares error) and the
+    /// old plain-mean velocity beside the fitted one.
+    mutating func line(_ status: DriftArrow.Status, now: Double, drift: PictureDrift.Reading? = nil) -> String? {
         switch status {
         case let .shown(r, speed, fromCentre, elapsed):
             let first = lastKind != "shown"
             lastKind = "shown"
             guard first || now - lastReadingAt >= Self.interval else { return nil }
             lastReadingAt = now
-            return String(format: "drift arrow: %@ heading %d° (%@), %.1f photo px/s, centre to edge %.0f s, %.0f s since the measurement started, %@",
+            let sure = drift.flatMap { d in d.relativeError.map { rel in
+                String(format: ", speed ±%.0f %% (leaves view in %d ±%d s), plain mean %.1f, %.1f photo px/s", rel * 100, r.leavesIn,
+                       Int((Double(rel) * Double(r.leavesIn)).rounded()), d.meanX, d.meanY)
+            } } ?? ""
+            return String(format: "drift arrow: %@ heading %d° (%@), %.1f photo px/s, centre to edge %.0f s, %.0f s since the measurement started, %@%@",
                           first ? "shown," : "reading:", r.degrees, DriftArrow.compass(r.degrees).rawValue, speed,
                           fromCentre, elapsed,
-                          r.leavesIn > 0 ? "leaves view in \(r.leavesIn) s" : "time run out: re-centre")
+                          r.leavesIn > 0 ? "leaves view in \(r.leavesIn) s" : "time run out: re-centre", sure)
         case .hidden(let why):
             guard why.kind != lastKind else { return nil }
             lastKind = why.kind

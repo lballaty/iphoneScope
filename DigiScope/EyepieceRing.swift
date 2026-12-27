@@ -7,7 +7,7 @@
 //                2. the rays start from the middle of the bright area, wherever it is, not from the frame's centre;
 //                3. along each of 72 rays the edge is where the picture turns dark for good (dark from there to the
 //                   frame's edge); the circle is chosen by consensus (the circle through three edges that most edges
-//                   agree with) and fitted by least squares to the edges on it;
+//                   agree with) and fitted to the edges on it (Taubin's algebraic fit);
 //                4. a ring counts only when the corners are dark, enough rays found an edge, the edges lie on a
 //                   circle whose centre is in the frame and they cover at least 150° of it (a circle cut by the
 //                   frame's edges is found from its visible arcs); a dark subject or a picture with no ring gives "none".
@@ -23,6 +23,8 @@
 // Created: 2026-12-19
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes):
 //              partial circles, ring kept while zoomed in, each frame read with its own zoom
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis):
+//              Taubin circle fit in place of Kåsa (less pull towards small circles on partial rings)
 //
 
 import Foundation
@@ -60,6 +62,78 @@ enum EyepieceRing {
     /// The smallest image circle taken for an eyepiece's (fraction of the frame's height), and the most zoom a fit may ask.
     static let minRadius = 0.2
     static let maxFit = 8.0
+
+    /// Taubin's algebraic circle fit (research 2026-12-27, live analysis item 9; Al-Sharadqah & Chernov,
+    /// https://arxiv.org/abs/0907.0421, after Chernov's CircleFitByTaubin): the same cost as the Kåsa fit used up to
+    /// build 11, but without Kåsa's pull towards smaller circles on short arcs. A radius read too small made Fit
+    /// under-zoom and leave black corners on a partial ring. Non-iterative apart from a few Newton steps on a cubic;
+    /// about 72 points at 2 Hz, so its cost is negligible (well under 0.01 ms). Returns centre x, y and radius.
+    static func taubinFit(_ p: [(Double, Double)]) -> (Double, Double, Double)? {
+        guard p.count >= 3 else { return nil }
+        let n = Double(p.count)
+        var mx = 0.0, my = 0.0
+        for (x, y) in p { mx += x; my += y }
+        mx /= n; my /= n
+        var mxx = 0.0, myy = 0.0, mxy = 0.0, mxz = 0.0, myz = 0.0, mzz = 0.0
+        for (x0, y0) in p {
+            let x = x0 - mx, y = y0 - my, z = x * x + y * y
+            mxx += x * x; myy += y * y; mxy += x * y; mxz += x * z; myz += y * z; mzz += z * z
+        }
+        mxx /= n; myy /= n; mxy /= n; mxz /= n; myz /= n; mzz /= n
+        let mz = mxx + myy
+        let covXY = mxx * myy - mxy * mxy
+        let varZ = mzz - mz * mz
+        let a3 = 4 * mz
+        let a2 = -3 * mz * mz - mzz
+        let a1 = varZ * mz + 4 * covXY * mz - mxz * mxz - myz * myz
+        let a0 = mxz * (mxz * myy - myz * mxy) + myz * (myz * mxx - mxz * mxy) - varZ * covXY
+        let a22 = a2 + a2, a33 = 3 * a3
+        var x = 0.0, y = a0
+        for _ in 0..<99 {
+            let dy = a1 + x * (a22 + a33 * x)
+            guard dy != 0 else { break }
+            let xNew = x - y / dy
+            if xNew == x || !xNew.isFinite { break }
+            let yNew = a0 + xNew * (a1 + xNew * (a2 + xNew * a3))
+            if abs(yNew) >= abs(y) { break }
+            x = xNew; y = yNew
+        }
+        let det = x * x - x * mz + covXY
+        guard abs(det) > 1e-12 else { return nil }
+        let cx = (mxz * (myy - x) - myz * mxy) / det / 2
+        let cy = (myz * (mxx - x) - mxz * mxy) / det / 2
+        let r2 = cx * cx + cy * cy + mz
+        guard r2 > 0, cx.isFinite, cy.isFinite else { return nil }
+        return (cx + mx, cy + my, r2.squareRoot())
+    }
+
+    /// The Kåsa least-squares circle fit used up to build 11. It is kept so the Mac check can show the Taubin fit's
+    /// smaller bias on partial arcs; the finder no longer uses it.
+    static func kasaFit(_ p: [(Double, Double)]) -> (Double, Double, Double)? {
+        var sx = 0.0, sy = 0.0, sxx = 0.0, syy = 0.0, sxy = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0
+        let m = Double(p.count)
+        for (x, y) in p {
+            let z = x * x + y * y
+            sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; sz += z
+        }
+        let a = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, m]], b = [sxz, syz, sz]
+        func det(_ q: [[Double]]) -> Double {
+            q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0])
+                + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0])
+        }
+        let d = det(a)
+        guard abs(d) > 1e-9 else { return nil }
+        var sol = [0.0, 0.0, 0.0]
+        for i in 0..<3 {
+            var q = a
+            for r in 0..<3 { q[r][i] = b[r] }
+            sol[i] = det(q) / d
+        }
+        let ccx = sol[0] / 2, ccy = sol[1] / 2
+        let rr = sol[2] + ccx * ccx + ccy * ccy
+        guard rr > 0 else { return nil }
+        return (ccx, ccy, rr.squareRoot())
+    }
 
     /// `luma`: width × height, rows top first, 0...255.
     static func find(luma: [UInt8], width w: Int, height h: Int) -> Result {
@@ -120,33 +194,8 @@ enum EyepieceRing {
         }
         guard edges.count >= 12 else { return .none("edge found on \(edges.count) of \(rays) rays") }
 
-        // Circle fit (Kåsa least squares), outliers dropped, refitted.
-        func fit(_ p: [(Double, Double)]) -> (Double, Double, Double)? {
-            var sx = 0.0, sy = 0.0, sxx = 0.0, syy = 0.0, sxy = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0
-            let m = Double(p.count)
-            for (x, y) in p {
-                let z = x * x + y * y
-                sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; sz += z
-            }
-            // Solve [sxx sxy sx; sxy syy sy; sx sy m] [A B C] = [sxz syz sz]; centre (A/2, B/2).
-            let a = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, m]], b = [sxz, syz, sz]
-            func det(_ q: [[Double]]) -> Double {
-                q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0])
-                    + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0])
-            }
-            let d = det(a)
-            guard abs(d) > 1e-9 else { return nil }
-            var sol = [0.0, 0.0, 0.0]
-            for i in 0..<3 {
-                var q = a
-                for r in 0..<3 { q[r][i] = b[r] }
-                sol[i] = det(q) / d
-            }
-            let ccx = sol[0] / 2, ccy = sol[1] / 2
-            let rr = sol[2] + ccx * ccx + ccy * ccy
-            guard rr > 0 else { return nil }
-            return (ccx, ccy, rr.squareRoot())
-        }
+        // Circle fit (Taubin, EyepieceRing.taubinFit), outliers dropped, refitted.
+        func fit(_ p: [(Double, Double)]) -> (Double, Double, Double)? { EyepieceRing.taubinFit(p) }
         // Which edges lie on a circle: within 6% of its radius (2 px at least).
         func onCircle(_ c: (Double, Double, Double)) -> [(Double, Double)] {
             edges.filter { abs(hypot($0.0 - c.0, $0.1 - c.1) - c.2) < max(2, c.2 * 0.06) }

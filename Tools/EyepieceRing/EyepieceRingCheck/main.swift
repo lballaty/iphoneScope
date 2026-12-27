@@ -19,6 +19,7 @@
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope-worker-stabilize session, operator 2026-12-19)
 // Created: 2026-12-19
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, ringfixes): on-scope cases
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): Taubin fit bias and cost
 //
 
 import Foundation
@@ -318,6 +319,45 @@ check("circle high: black at the bottom, slide", EyepieceRing.side(offsetX: 0, o
       && EyepieceRing.hintEnglish(.blackBottom) == "Black at the bottom: slide the phone in the adapter")
 check("within 0.05: no hint", EyepieceRing.side(offsetX: 0.04, offsetY: -0.05) == nil)
 if case .ring(let g60) = sixty { check("today's 60× circle (0.10 low): black at the top", EyepieceRing.side(offsetX: g60.offsetX, offsetY: g60.offsetY) == .blackTop) }
+
+// ---- Taubin fit (research 2026-12-27, live analysis item 9): less pull towards small circles on partial arcs ----------
+// Edge points on a 150° arc of a circle of radius 80 px, with 1 px of noise, 400 trials: the mean radius error of each fit.
+var seedT: UInt64 = 12345
+func noiseT() -> Double {
+    seedT = seedT &* 6364136223846793005 &+ 1442695040888963407
+    let u1 = max(1e-12, Double(seedT >> 11) / Double(1 << 53))
+    seedT = seedT &* 6364136223846793005 &+ 1442695040888963407
+    let u2 = Double(seedT >> 11) / Double(1 << 53)
+    return (-2 * log(u1)).squareRoot() * cos(2 * .pi * u2)
+}
+var kasaBias = 0.0, taubinBias = 0.0, trials = 0
+for _ in 0..<400 {
+    var pts: [(Double, Double)] = []
+    for k in 0..<22 {
+        let a = (-75.0 + 150.0 * Double(k) / 21.0) * .pi / 180
+        let rr = 80 + noiseT()
+        pts.append((60 + rr * cos(a), 70 + rr * sin(a)))
+    }
+    guard let k = EyepieceRing.kasaFit(pts), let tb = EyepieceRing.taubinFit(pts) else { continue }
+    kasaBias += k.2 - 80; taubinBias += tb.2 - 80; trials += 1
+}
+kasaBias /= Double(max(1, trials)); taubinBias /= Double(max(1, trials))
+check("Taubin fit: radius bias on a 150° arc with 1 px noise smaller than Kåsa's (400 trials)",
+      trials == 400 && abs(taubinBias) < abs(kasaBias), String(format: "Taubin %+.3f px, Kåsa %+.3f px", taubinBias, kasaBias))
+print(String(format: "info: radius bias on a 150° arc, 1 px noise: Taubin %+.3f px, Kåsa %+.3f px", taubinBias, kasaBias))
+let exact = (0..<36).map { k -> (Double, Double) in let a = Double(k) * 10 * .pi / 180; return (50 + 40 * cos(a), 45 + 40 * sin(a)) }
+if let e = EyepieceRing.taubinFit(exact) {
+    check("Taubin fit: an exact full circle is recovered", abs(e.0 - 50) < 1e-6 && abs(e.1 - 45) < 1e-6 && abs(e.2 - 40) < 1e-6, "\(e)")
+} else { check("Taubin fit: an exact full circle is recovered", false, "nil") }
+check("Taubin fit: fewer than 3 points gives nil", EyepieceRing.taubinFit([(0, 0), (1, 1)]) == nil)
+let tStart = CFAbsoluteTimeGetCurrent()
+var tSink = 0.0
+for _ in 0..<10_000 { tSink += EyepieceRing.taubinFit(exact)?.2 ?? 0 }
+let tMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000 / 10_000
+let kStart = CFAbsoluteTimeGetCurrent()
+for _ in 0..<10_000 { tSink += EyepieceRing.kasaFit(exact)?.2 ?? 0 }
+let kMs = (CFAbsoluteTimeGetCurrent() - kStart) * 1000 / 10_000
+print(String(format: "info: fit of 36 points: Taubin %.4f ms, Kåsa (before) %.4f ms (sink %.0f)", tMs, kMs, tSink))
 
 print(failures == 0 ? "EyepieceRingCheck: all passed" : "EyepieceRingCheck: \(failures) failed")
 exit(failures == 0 ? 0 : 1)
