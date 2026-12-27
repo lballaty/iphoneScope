@@ -1281,7 +1281,7 @@ final class CameraModel: NSObject, ObservableObject {
         let field = DriftArrow.Field(width: Double(framePhotoShortSide), height: Double(framePhotoLongSide),
                                      circle: ring.map { ($0.centreX, $0.centreY, $0.radius) })
         let status = driftTracker.update(reading, now: now, field: field)
-        if let line = driftLog.line(status, now: now) {
+        if let line = driftLog.line(status, now: now, drift: reading) {
             CaptureDiagnostics.mark(line + (ring.map { String(format: "; field cut by the eyepiece circle (radius %.2f of the height)", $0.radius) } ?? ""))
         }
         // A fake drift (diagnostics) keeps its start-up arrow while the rules confirm it.

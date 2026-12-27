@@ -17,6 +17,7 @@
 //              (run by Tools/run-mac-checks.sh).
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb driftarrow worker)
 // Created: 2026-12-26
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, iosanalysis): least-squares drift scatter against the plain mean, standard-error coverage, early show for a sure drift, uncertain hiding, log line
 //
 
 import Foundation
@@ -333,6 +334,65 @@ let wire = try! JSONEncoder().encode(DriftArrowReading(degrees: 325, leavesIn: 3
 let wireText = String(data: wire, encoding: .utf8) ?? ""
 check("wire: keys degrees and leavesIn", wireText.contains("\"degrees\":325") && wireText.contains("\"leavesIn\":38"), wireText)
 check("wire: reads back equal", (try? JSONDecoder().decode(DriftArrowReading.self, from: wire)) == DriftArrowReading(degrees: 325, leavesIn: 38))
+
+// MARK: Least-squares drift (research 2026-12-27, live analysis item 7)
+// The same noisy drift track (10 px/s right, tremor 40 px/s at 1.3 Hz with a wandering phase, check noise 5 px/s),
+// 200 seeds: the scatter of the fitted velocity against the plain mean's, from 5 s windows.
+var lsErr: [Double] = [], meanErr: [Double] = [], covered = 0, withError = 0
+for seed in 1...200 {
+    var g = Random(state: UInt64(seed * 7919))
+    var phase = 2 * .pi * g.next()
+    let meter = PictureDrift()
+    for i in 0..<50 {
+        let t = Double(i) / 10
+        phase += 0.5 * 0.316 * g.gaussian()
+        let vx = 10 + 40 * sin(2 * .pi * 1.3 * t + phase) + 5 * g.gaussian()
+        let vy = 40 * cos(2 * .pi * 1.3 * t + phase) + 5 * g.gaussian()
+        meter.add(PictureSteadiness.Sample(time: t, speed: Float((vx * vx + vy * vy).squareRoot()), confirmedSpeed: 0,
+                                           velocity: (Float(vx), Float(vy)), shimmer: 0, tiles: 16, cost: 0))
+    }
+    guard let r = meter.reading() else { continue }
+    lsErr.append(hypot(Double(r.x) - 10, Double(r.y)))
+    meanErr.append(hypot(Double(r.meanX) - 10, Double(r.meanY)))
+    if r.slopeError > 0 { withError += 1; if hypot(Double(r.x) - 10, Double(r.y)) <= 3 * Double(r.slopeError) { covered += 1 } }
+}
+func rms(_ v: [Double]) -> Double { (v.reduce(0) { $0 + $1 * $1 } / Double(max(1, v.count))).squareRoot() }
+print(String(format: "info: 5 s window, 10 px/s drift in a 40 px/s tremor: velocity error RMS least squares %.2f, plain mean %.2f photo px/s", rms(lsErr), rms(meanErr)))
+check("least-squares drift scatters less than the plain mean (200 seeds)", rms(lsErr) < rms(meanErr),
+      String(format: "%.2f vs %.2f", rms(lsErr), rms(meanErr)))
+check("every reading carries a standard error", withError == lsErr.count && withError == 200, "\(withError) of \(lsErr.count)")
+check("the true velocity is within 3 standard errors in most readings (at least 70 %; tremor makes the error optimistic)",
+      Double(covered) >= 0.7 * Double(withError), "\(covered) of \(withError)")
+print("info: true velocity within 3 standard errors in \(covered) of \(withError) readings")
+
+// Time to show on the steady drift above (8, -6 px/s with 30 px/s tremor): with the least-squares rule a very sure drift
+// needs one earlier reading, not two.
+print("info: steady drift arrow first shown at \(firstShown.map(String.init) ?? "never") s (needed under 15 s; 13 s with the two-reading rule)")
+// A clean, fast drift (20 px/s, little tremor) is very sure, so it shows on the 5 s comparison alone.
+tracker = DriftArrowTracker()
+var gClean = Random(state: 4242)
+let clean = run(seconds: 30, tracker: &tracker) { _ in (20 + 2 * gClean.gaussian(), 2 * gClean.gaussian()) }
+let cleanFirst = clean.firstIndex { $0.reading != nil }
+check("clean fast drift: shown before the 11 s comparison exists (by 9 s)", (cleanFirst ?? 99) <= 9, "first at \(cleanFirst.map(String.init) ?? "never") s")
+// A drift too uncertain is hidden as uncertain, not shown.
+var unsure = DriftArrowTracker()
+var lastUnsure = DriftArrow.Status.hidden(.notMeasured)
+for s in 0..<20 {
+    lastUnsure = unsure.update(PictureDrift.Reading(x: 10, y: 0, seconds: 5, checks: 50, spread: 1, slopeError: 6), now: Double(s), field: photo)
+}
+if case .hidden(.uncertain(let rel)) = lastUnsure {
+    check("a drift known only to ±60 % is hidden as uncertain", abs(rel - 0.6) < 0.01, "\(rel)")
+} else { check("a drift known only to ±60 % is hidden as uncertain", false, "\(lastUnsure)") }
+var logged = DriftArrowLog()
+let line = logged.line(.shown(DriftArrowReading(degrees: 0, leavesIn: 100), speed: 10, fromCentre: 150, elapsed: 50), now: 0,
+                       drift: PictureDrift.Reading(x: 10, y: 0, seconds: 5, checks: 50, spread: 1, slopeError: 1, meanX: 9.5, meanY: 0.2))
+check("log line gives the time to leave with its uncertainty", line?.contains("speed ±10 % (leaves view in 100 ±10 s)") == true, line ?? "nil")
+let t0 = CFAbsoluteTimeGetCurrent()
+let costMeter = PictureDrift()
+for i in 0..<50 { let t = Double(i) / 10; costMeter.add(PictureSteadiness.Sample(time: t, speed: 10, confirmedSpeed: 10, velocity: (10, 0), shimmer: 0, tiles: 16, cost: 0)) }
+var sinkR: Float = 0
+for _ in 0..<2000 { sinkR += costMeter.reading()?.x ?? 0 }
+print(String(format: "info: one drift reading (50 checks, least squares): %.4f ms (sink %.0f)", (CFAbsoluteTimeGetCurrent() - t0) * 1000 / 2000, sinkR))
 
 print(failures == 0 ? "DriftArrowCheck: all checks PASS" : "DriftArrowCheck: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
