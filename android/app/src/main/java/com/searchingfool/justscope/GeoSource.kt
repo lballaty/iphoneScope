@@ -60,6 +60,17 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     /** "Once per session": when updates started this session, and whether the session fix is in. */
     private var onceStartMs = 0L
     private var onceDone = false
+    /**
+     * "When I move": when the 30 m movement-filtered updates were registered (cleared when they stop). A fix made since
+     * then that no newer update replaced is one the phone has not moved away from (LocationPlan.stationaryFixGood;
+     * parity with the iPhone's trackingSince).
+     */
+    @Volatile private var trackingSinceMs: Long? = null
+
+    /** [p] is a "When I move" fix the phone has not moved away from, however old. */
+    private fun stationary(p: GeoPosition?): Boolean =
+        p != null && _mode.value == LocationMode.WHEN_MOVING &&
+            LocationPlan.stationaryFixGood(p.timeMs, trackingSinceMs, p.horizontalAccuracyM)
     private val main = android.os.Handler(Looper.getMainLooper())
     /**
      * Review 2026-12-27: every start, stop, mode change and opt-out moves the generation on; the continuous listener
@@ -125,7 +136,10 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
         if (!running || _mode.value != LocationMode.WHEN_MOVING) return g
         val (pos, _) = cache.current()
         val age = pos?.let { nowMs - it.timeMs }
-        if (LocationPlan.refixAtPhoto(_mode.value, age, pos?.horizontalAccuracyM)) {
+        if (stationary(pos)) {
+            DiagnosticsLog.info("location.shot_fix", mapOf("result" to "stationary fix kept (no movement since it was made)",
+                "ageS" to age?.div(1000), "accuracyM" to pos?.horizontalAccuracyM))
+        } else if (LocationPlan.refixAtPhoto(_mode.value, age, pos?.horizontalAccuracyM)) {
             synchronized(shotLock) {
                 if (pendingShots.size > 32) pendingShots.clear()   // never grows: a press's entry is read once
                 pendingShots[g] = nowMs
@@ -158,7 +172,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
                 shotLock.wait(left)
             }
         }
-        val kept = g.position?.let { LocationPlan.shotFixGood(pressMs - it.timeMs, it.horizontalAccuracyM) } == true
+        val kept = g.position?.let { LocationPlan.shotFixGood(pressMs - it.timeMs, it.horizontalAccuracyM) || stationary(it) } == true
         DiagnosticsLog.info("location.shot_fix", mapOf("result" to if (kept) "press fix kept" else "position left out (no fix within 1 min and 50 m)",
             "waitedMs" to System.currentTimeMillis() - pressMs, "onMainThread" to !mayWait))
         return if (kept) g else g.copy(position = null, omitted = g.omitted + "location: no fix within 1 min and 50 m of the photo")
@@ -303,6 +317,8 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             for (p in providers) lm.getLastKnownLocation(p)?.let { accept(it, gen, "last known ($p)") }
             val plan = LocationPlan.request(mode, onceDone)
             val l = SessionListener(gen).also { listener = it }
+            // Set before registering, so the first filtered update already counts as made after it.
+            trackingSinceMs = if (mode == LocationMode.WHEN_MOVING && plan != null && providers.isNotEmpty()) System.currentTimeMillis() else null
             if (plan != null) for (p in providers) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     val req = android.location.LocationRequest.Builder(plan.intervalMs)
@@ -326,6 +342,7 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
     }
 
     private fun stopUpdates() {
+        trackingSinceMs = null
         main.removeCallbacks(refreshTick)
         main.removeCallbacks(onceDeadline)
         generation.next()
@@ -530,6 +547,9 @@ class GeoSource(private val context: Context) : SensorEventListener, LocationLis
             } else magHeading to "M"
             aim = GeoAim(elev, heading, ref, calibration, axisMs, cal)
         }
-        return CaptureGeo(pos, aim, omitted).validated(nowMs, LocationPlan.maxFixAgeMs(_mode.value))
+        // A "When I move" fix the phone has not moved away from has no age limit (parity with the iPhone's
+        // positionMaxAge: never dropped right at the shutter while standing still).
+        val maxAge = if (stationary(pos)) Long.MAX_VALUE / 2 else LocationPlan.maxFixAgeMs(_mode.value)
+        return CaptureGeo(pos, aim, omitted).validated(nowMs, maxAge)
     }
 }
