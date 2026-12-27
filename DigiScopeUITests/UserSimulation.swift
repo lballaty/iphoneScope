@@ -360,8 +360,20 @@ final class UserSimulation {
 
     func segment(_ label: String, in member: String) {
         guard let c = segmented(containing: member) else { return report(stepName, ok: false, "segmented control with “\(member)” not on screen") }
-        waitUncovered(c.buttons[label], "segment “\(label)”")
-        c.buttons[label].tap()
+        let b = c.buttons[label]
+        waitUncovered(b, "segment “\(label)”")
+        let before = b.frame
+        b.tap()
+        // The segment must end selected. Upright iPad Pro remote, build 10 run 9 (2026-12-27, UR28): the tap meant for
+        // "20%" landed at 512,1037, the app set 30 (the row had moved under the finger after the frames were read), and
+        // the step failed "battery stop: expected 20, got 30". Not selected 1.5 s later: logged with both frames and
+        // touched once more at its current place.
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: b)
+        if XCTWaiter.wait(for: [selected], timeout: 1.5) != .completed, b.exists {
+            print("UISIM \(role.rawValue) segment “\(label)” not selected 1.5 s after the touch (frame then \(before), now \(b.frame)); touched again")
+            pause(0.4)
+            b.tap()
+        }
     }
 
     /// Shows a panel tab and waits until it is selected; FAIL with the reason when it is not (build 7 device run
@@ -501,7 +513,20 @@ final class UserSimulation {
             if container.exists, !container.frame.insetBy(dx: -1, dy: -1).contains(f) { return false }
             return e.isHittable
         }
-        if shown() { return true }
+        // Shown, and no longer moving: a list still settling after a drag (or after a row above it changed) moves the
+        // element between reading its frame and the touch (run 9, UR28). Up to 2 s for two equal frames 0.25 s apart.
+        func settled() -> Bool {
+            var last = e.frame
+            for _ in 0..<8 {
+                pause(0.25)
+                let now = e.frame
+                if now == last { return true }
+                last = now
+            }
+            print("UISIM \(role.rawValue) \(what) still moving 2 s after it came into view (now \(last)); touched anyway")
+            return true
+        }
+        if shown() { return settled() }
         guard container.exists else {
             report(stepName, ok: false, "\(what) not reachable: \(e.exists ? "at \(e.frame), not hittable" : "not on screen"), and no scroll view to bring it into view")
             return false
@@ -515,7 +540,7 @@ final class UserSimulation {
             let high = container.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.38))
             (up ? low : high).press(forDuration: 0.05, thenDragTo: up ? high : low, withVelocity: .slow, thenHoldForDuration: 0.1)
             pause(0.3)
-            if shown() { return true }
+            if shown() { return settled() }
         }
         report(stepName, ok: false, "\(what) could not be scrolled fully into view (\(e.exists ? "at \(e.frame)" : "not on screen"), container \(container.frame))")
         return false
