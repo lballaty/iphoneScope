@@ -9512,6 +9512,39 @@
         }
       }
     },
+    "Location: always precise" : {
+      "comment" : "Settings sheet, Location: the most accurate position all the time (most battery)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha: vždy přesně"
+          }
+        }
+      }
+    },
+    "Location: once per session" : {
+      "comment" : "Settings sheet, Location: one position when the camera starts, then location stops",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha: jednou za relaci"
+          }
+        }
+      }
+    },
+    "Location: when I move" : {
+      "comment" : "Settings sheet, Location: keep the position updated as the person walks, precise around each photo (default)",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha: když se pohybuji"
+          }
+        }
+      }
+    },
     "Lock" : {
       "comment" : "White balance mode: keep the current value (verb, short)",
       "localizations" : {
@@ -9979,6 +10012,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Posição da lupa"
+          }
+        }
+      }
+    },
+    "Low Power Mode is on, so Field power saver is on too" : {
+      "comment" : "Message (2 s): iOS Low Power Mode turned the app's Field power saver on",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Režim nízké spotřeby je zapnutý, proto je zapnutá i úspora energie v terénu"
           }
         }
       }
@@ -12953,6 +12997,17 @@
         }
       }
     },
+    "One position when the camera starts, then location stops. Best on a tripod." : {
+      "comment" : "Settings sheet, Location: what 'once per session' does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedna poloha po spuštění fotoaparátu, pak se poloha vypne. Nejlepší na stativu."
+          }
+        }
+      }
+    },
     "Only photos taken with justScope can be deleted here." : {
       "localizations" : {
         "cs" : {
@@ -13243,6 +13298,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "iPhone quente – vista melhorada desativada para arrefecer; fotografias continuam melhoradas"
+          }
+        }
+      }
+    },
+    "Phone hot – waiting a moment before the next run to let it cool" : {
+      "comment" : "Message (2 s): Lucky or Stack waits up to a minute before starting because the phone is hot",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon je horký – další snímání začne za chvíli, až trochu vychladne"
           }
         }
       }
@@ -20288,6 +20354,17 @@
         }
       }
     },
+    "The most accurate position all the time. Uses the most battery." : {
+      "comment" : "Settings sheet, Location: what 'always precise' does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejpřesnější poloha po celou dobu. Spotřebuje nejvíc baterie."
+          }
+        }
+      }
+    },
     "The newest justScope photo. Delete asks to confirm; deleted photos stay in Recently Deleted for 30 days." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -21677,6 +21754,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Podem ser afixadas até 5. Desafixe uma primeiro."
+          }
+        }
+      }
+    },
+    "Updates as you walk; precise around each photo. Saves battery." : {
+      "comment" : "Settings sheet, Location: what 'when I move' does",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mění se, jak chodíte; u každé fotky přesná. Šetří baterii."
           }
         }
       }
