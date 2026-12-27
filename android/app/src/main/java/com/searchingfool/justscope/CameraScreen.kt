@@ -163,6 +163,28 @@ fun CameraScreen(controller: CameraController, onKeyShutterAllowed: (Boolean) ->
             }
         }
     }
+    // Battery package: while the screen is dark the window goes to its lowest brightness too (the camera has already
+    // dropped the preview from its request, CameraController.updateRepeating); lit again, the saver's dim or the
+    // person's own brightness comes back.
+    // Keyed on the saver too, so the saver switching while dark (its own effect restores brightness) re-applies the dark.
+    androidx.compose.runtime.DisposableEffect(screenOff, saver.on) {
+        val w = activity?.window
+        if (screenOff && w != null) {
+            w.attributes = w.attributes.apply { screenBrightness = PreviewPower.DARK_BRIGHTNESS }
+            DiagnosticsLog.info("battery.screen", mapOf("action" to "dark", "brightness" to PreviewPower.DARK_BRIGHTNESS))
+        }
+        onDispose {
+            if (screenOff && w != null) {
+                val back = if (controller.powerSaver.state.value.on) {
+                    val setting = runCatching { android.provider.Settings.System.getInt(activity.contentResolver,
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()
+                    PowerSaverPolicy.dimmedBrightness(setting?.let { PowerSaverPolicy.userBrightness(it) } ?: 0.5f)
+                } else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                w.attributes = w.attributes.apply { screenBrightness = back }
+                DiagnosticsLog.info("battery.screen", mapOf("action" to "lit", "brightness" to back))
+            }
+        }
+    }
     var moreCard by remember { mutableStateOf(false) }
     var repeatCard by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<android.net.Uri?>(null) }

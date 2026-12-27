@@ -14,6 +14,10 @@
 //                measured and logged; if it averages more than 55 ms the whole picture steps down to 720, then 480 px
 //                so the remote keeps ~10 frames a second.
 //              - Field power saver on (powerSaver): at most 6 frames a second and no Enhanced look (iPhone 3d966a3).
+//              - Battery package (2026-12-27, BatteryPolicy.kt StreamPolicy): the page asks for a rate with each frame
+//                request (active 12/s, idle 4/s, resting 1/s, nothing while its tab is hidden); the saver and the
+//                phone's heat cap it at 6/s; a Lucky or long-stack run pauses it. Smaller frames and lower JPEG
+//                quality go with the slower rates. Logged as remote.stream_rate on every change.
 //              - await(): the page asks for "a frame newer than N" and waits up to a moment for it, so a slow
 //                browser simply gets fewer frames and nothing queues up.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-remote)
@@ -173,6 +177,15 @@ class RemoteFrames {
      * Set by RemoteControl whenever the saver switches.
      */
     @Volatile var powerSaver = false
+    /**
+     * Battery package (BatteryPolicy.kt StreamPolicy): what the page asked for with its last frame request (null: an
+     * older page, ~10 a second as before), whether the phone is warm (CameraController's heat rule), and whether a
+     * Lucky or long-stack run is using every frame (the stream pauses).
+     */
+    @Volatile var demand: StreamDemand? = null
+    @Volatile var warm = false
+    @Volatile var runActive = false
+    @Volatile private var planLogged: String? = null
     // Written on the encoder thread (reset by stop()): the measured cost of the look and the size it is applied at.
     @Volatile private var adjustMs = 0.0
     @Volatile private var adjustSizeIndex = 0
@@ -216,8 +229,11 @@ class RemoteFrames {
      */
     fun offer(image: Image, orientation: Int, softwareZoom: Float): Boolean {
         val now = SystemClock.elapsedRealtime()
+        if (now >= watchedUntilMs) return false
         val saving = powerSaver
-        if (now >= watchedUntilMs || encoding || now - lastOfferMs < FieldPowerRules.remoteIntervalMs(INTERVAL_MS, saving)) return false
+        val plan = StreamPolicy.plan(demand, saving, warm, runActive)
+        logPlan(plan)
+        if (plan.paused || encoding || now - lastOfferMs < maxOf(INTERVAL_MS / 2, plan.intervalMs)) return false
         val sensorNs = image.timestamp
         lastOfferMs = now
         encoding = true
@@ -236,13 +252,13 @@ class RemoteFrames {
             try {
                 val maxLong = when {
                     loupe -> Int.MAX_VALUE
-                    look != null -> ADJUST_SIZES[adjustSizeIndex]
-                    else -> WHOLE_MAX_LONG
+                    look != null -> minOf(ADJUST_SIZES[adjustSizeIndex], plan.maxLong)
+                    else -> plan.maxLong
                 }
                 val r = UprightFrame.convert(nv21, w, h, orientation, region, maxLong)
                 if (look != null) adjust(r, look, loupe)
                 val out = ByteArrayOutputStream(64 * 1024)
-                YuvImage(r.nv21, ImageFormat.NV21, r.w, r.h, null).compressToJpeg(Rect(0, 0, r.w, r.h), JPEG_QUALITY, out)
+                YuvImage(r.nv21, ImageFormat.NV21, r.w, r.h, null).compressToJpeg(Rect(0, 0, r.w, r.h), plan.quality, out)
                 val f = Frame(seq.incrementAndGet(), out.toByteArray(), region, SystemClock.elapsedRealtime())
                 seen.record(f.seq, sensorNs, now)
                 synchronized(lock) { latest = f; lock.notifyAll() }
@@ -278,6 +294,15 @@ class RemoteFrames {
                 "budgetMs" to ADJUST_BUDGET_MS, "from" to ADJUST_SIZES[adjustSizeIndex - 1], "to" to ADJUST_SIZES[adjustSizeIndex]))
             adjustedFrames = 0   // measure afresh at the new size
         }
+    }
+
+    /** Logs the stream's rate, size and quality whenever they change (with why: the page, the saver, the heat, a run). */
+    private fun logPlan(p: StreamPolicy.Plan) {
+        val text = if (p.paused) p.reason else "${p.fps}/s, ${p.maxLong} px, quality ${p.quality} (${p.reason})"
+        if (text == planLogged) return
+        planLogged = text
+        DiagnosticsLog.info("remote.stream_rate", mapOf("line" to text, "fps" to p.fps, "maxLong" to p.maxLong,
+            "quality" to p.quality, "paused" to p.paused))
     }
 
     /** The newest frame after [afterSeq], waiting up to [timeoutMs] for one; null if none came. */

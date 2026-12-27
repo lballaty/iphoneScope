@@ -92,7 +92,14 @@ fun PhotoNamesDialog(onClose: () -> Unit) {
 @Composable
 fun PowerSaverMenuRow(c: CameraController, close: () -> Unit) {
     val saver by c.powerSaver.state.collectAsStateWithLifecycle()
-    DropdownMenuItem(text = { Text((if (saver.on) "✓  " else "     ") + stringResource(R.string.power_saver)) },
+    DropdownMenuItem(text = {
+            androidx.compose.foundation.layout.Column {
+                Text((if (saver.on) "✓  " else "     ") + stringResource(R.string.power_saver))
+                // Battery package: Android's own Battery saver switched it on; say so, so it is not a mystery.
+                if (saver.systemSaver && saver.on) Text("     " + stringResource(R.string.power_saver_system_note), color = th.dim,
+                    fontSize = 12.sp, modifier = Modifier.testTag("menu-power-saver-system"))
+            }
+        },
         modifier = Modifier.testTag("menu-power-saver"),
         onClick = { close(); c.powerSaver.setOn(!saver.on, "menu") })
 }
