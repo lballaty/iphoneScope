@@ -42,6 +42,8 @@
 //               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per state change)
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
 //               the pairing Allow card above everything (mounting screen included); ⋯ → About and diagnostics → Paired phones…
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): the preview stops drawing while the screen is dark
 //
 
 import AVKit
@@ -146,6 +148,7 @@ struct CameraScreen: View {
                     ScreenOffOverlay.restoreBrightness(reason: "app opened with the screen on")
                 }
                 ScreenOffOverlay.setPowerSaverDim(camera.fieldPowerSaver, reason: "camera screen shown")
+                SharedPreview.setRendering(!camera.screenDark, session: camera.session, reason: "camera screen shown")
                 LoupeSelfTest.runIfRequested()
                 // -diagCameraControlsTest: the all-controls (or fast-shutter) sweep from this phone's
                 // own controls. Was never called before 2026-12-11 21:40: the camera-side sweep did not run.
@@ -373,6 +376,11 @@ struct CameraScreen: View {
         .themeColorScheme()
         .statusBarHidden()
         .nightMode(camera.nightMode)
+        // On the whole screen, mounting mode included (review 2026-12-27: on the camera screen only, a Screen off or the
+        // power saver darkening during mounting never stopped the preview drawing).
+        .onChange(of: camera.screenDark) { _, dark in
+            SharedPreview.setRendering(!dark, session: camera.session, reason: dark ? "screen dark" : "screen on")
+        }
         .overlay(alignment: .topLeading) {
             UITestBridge(prefix: "UC", readback: camera.controlsReadback, shown: camera.snapshot,
                          extra: "screen.loupe=\(loupe);screen.loupeX=\(String(format: "%.3f", loupeArea.x));screen.loupeY=\(String(format: "%.3f", loupeArea.y));screen.fullScreen=\(fullScreen)") { id, check in
@@ -960,15 +968,20 @@ struct CameraScreen: View {
                                    .action(String(localized: "Save photos on: \(String(localized: transfer.status.settings.destination.shownName))"), image: "square.and.arrow.down.on.square") {
                                        showPhotoDestination = true
                                    },
+                                   // On the top level (operator 2026-12-27: an iPhone left as remote "seems unable to
+                                   // change that" while this row was inside About and diagnostics). Eight rows still fit
+                                   // a 320 x 693 pt phone in Czech (thirteen did not, build 9).
+                                   .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right",
+                                           id: "menu.switchRole") {
+                                       CaptureDiagnostics.mark("role: camera → remote (⋯ menu, camera phone)")
+                                       switchToRemote()
+                                   },
                                    .submenu(MenuGroups.aboutAndDiagnostics, image: "info.circle", [
                                        .action(String(localized: "About justScope"), image: "info.circle") { showAbout = true },
                                        .action(String(localized: "Send diagnostics"), image: "stethoscope") { sendDiagnostics() },
                                        .action(String(localized: "Send feedback"), image: "envelope") { FeedbackSender.shared.start(from: "camera phone") },
                                        .action(String(localized: "View the log"), image: "doc.text.magnifyingglass") { viewDiagnostics() },
                                        .action(String(localized: "Paired phones…"), image: "lock.shield", id: "menu.pairedPhones") { showPairedPhones = true },
-                                       .action(String(localized: "Use this phone as remote"), image: "iphone.radiowaves.left.and.right") {
-                                           switchToRemote()
-                                       },
                                    ]),
                                ])
                            },

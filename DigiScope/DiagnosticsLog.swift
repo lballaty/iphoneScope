@@ -25,6 +25,8 @@
 //              file) and named in the next launch's "previous session … ended UNEXPECTEDLY" line (iPhone 13 crash, build 8)
 // Last Updated: 2026-12-25 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, Mac remote):
 //               Mac: model identifier, role "Mac", battery from macOS
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): setLocationMode in the log
 //
 
 import AVFoundation
@@ -661,6 +663,7 @@ extension SetupAction {
         case .setFieldLabels(let labels): return "setFieldLabels \(labels.map(q))"
         case .setRecordInPhotos(let on): return "setRecordInPhotos \(on)"
         case .setRecordLocation(let on): return "setRecordLocation \(on)"
+        case .setLocationMode(let raw): return "setLocationMode \(raw)"
         case .calibrateAim(let bearing, let elevation):
             return "calibrateAim \(bearing.map { "bearing \(SetupRecord.number($0))°" } ?? "level") elevation \(SetupRecord.number(elevation))°"
         case .clearAimCalibration: return "clearAimCalibration"
