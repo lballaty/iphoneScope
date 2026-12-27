@@ -561,7 +561,8 @@ final class UserSimulation {
             b.tap()
             return
         }
-        // The switch itself is at the right end of the row.
+        // The switch itself is at the right end of the row. On a switch that is ON this is its knob: the regression
+        // case for iOS 26 ignoring knob taps (build 10, UC14/UC16; fixed by WholeRowSwitch.swift), so keep 0.95.
         t.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     }
 

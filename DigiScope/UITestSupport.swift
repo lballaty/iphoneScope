@@ -46,6 +46,12 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): the strip kept inside the safe area of every window (strip:away on the iPhone Air simulator
 //               put its field in the home indicator's band); self-check TEST_STRIP_OUTSIDE
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               test strip contents): the strip's contents ignore the safe area inside its own window (they were drawn
+//               46–62 pt below it); TEST_STRIP_OUTSIDE also compares the diag.set field's frame with the window's
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               strip and keyboard): the strip moves above the keyboard while it is up and dismisses it on Return (the
+//               keyboard covered diag.check on the upright iPad remote, whose screen ignores the keyboard)
 //
 
 import SwiftUI
@@ -233,6 +239,12 @@ final class UITestBridgeModel: ObservableObject {
     /// screen's Cancel landed on the strip, the screen stayed open, and every later entry was SKIP (iPhone 12 run
     /// 2026-12-26, touch trace "tap 28,24 on _UIHostingView<UITestBridgeStrip>").
     private var movedAway = false
+    /// The diag.set field's frame in the strip window's coordinates, as last laid out (UITestBridgeStrip).
+    private var fieldInWindow = CGRect.null
+    /// The last TEST_STRIP_OUTSIDE field message logged, so a layout pass repeating it does not log it again.
+    private var lastFieldMessage: String?
+    /// The keyboard's frame in the strip window's scene coordinates while it is up; nil when it is down.
+    private var keyboardFrame: CGRect?
 
     var id: String { "\(prefix)\(step)" }
 
@@ -303,7 +315,12 @@ final class UITestBridgeModel: ObservableObject {
                                     level: .error)
         }
         if let w = window, let scene = w.windowScene {
+            // The keyboard goes once the value is in (Return submits: no Check press needed). The field's focus alone did
+            // not always take it down, and the screens ignore the keyboard, so it covered the strip's Check button on the
+            // upright iPad remote (2026-12-27, "diag.check covered for 10 s at (52, 1296)").
+            w.endEditing(true)
             scene.windows.filter { $0 !== w }.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }?.makeKey()
+            CaptureDiagnostics.mark("ui test step \(id) diag.set submitted (Return): keyboard dismissed\(keyboardFrame == nil ? "" : ", strip above it until it goes")")
         }
     }
 
@@ -325,6 +342,10 @@ final class UITestBridgeModel: ObservableObject {
         let w = UIWindow(windowScene: scene)
         w.windowLevel = .alert + 1
         let host = UIHostingController(rootView: UITestBridgeStrip(model: self))
+        // The window is already placed inside the safe area (place()); the hosting view must not add the screen's insets
+        // (or the keyboard's) again inside it. iPhone Air simulator 2026-12-27: window at y 818–878, its diag.set field
+        // drawn at y 879.7–892; at the top, controls at 114–158 in a window at 68–128.
+        host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         w.rootViewController = host
         window = w
@@ -337,6 +358,30 @@ final class UITestBridgeModel: ObservableObject {
                 MainActor.assumeIsolated { UITestBridgeModel.shared.place() }
             }
         }
+        // The screens ignore the keyboard (RemoteScreen since 7cb4046), so the strip itself moves above it while it is up
+        // and back when it goes (place()).
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { note in
+            let screenFrame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+            MainActor.assumeIsolated { UITestBridgeModel.shared.keyboardMoved(to: screenFrame) }
+        }
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { UITestBridgeModel.shared.keyboardMoved(to: nil) }
+        }
+    }
+
+    /// The keyboard's new frame (screen coordinates; nil or off screen: down), converted to the strip window's scene
+    /// coordinates; the strip is placed again when it changes.
+    fileprivate func keyboardMoved(to screenFrame: CGRect?) {
+        guard let w = window, let scene = w.windowScene else { return }
+        var frame: CGRect?
+        if let screenFrame, screenFrame.height > 0 {
+            let inScene = scene.screen.coordinateSpace.convert(screenFrame, to: scene.coordinateSpace)
+            frame = inScene.intersects(scene.coordinateSpace.bounds) ? inScene : nil
+        }
+        guard frame != keyboardFrame else { return }
+        keyboardFrame = frame
+        CaptureDiagnostics.mark("ui test bridge: keyboard \(frame.map { "up, top at y \(Int($0.minY)), \(Int($0.height)) pt tall" } ?? "down"): strip placed again")
+        place()
     }
 
     /// iPhone: the top left, inside the safe area. iPad: the bottom left, just above the home indicator. Build 7 device
@@ -365,17 +410,45 @@ final class UITestBridgeModel: ObservableObject {
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         let bottom = pad != movedAway
         let origin = bottom ? CGPoint(x: safe.minX, y: safe.maxY - size.height) : CGPoint(x: safe.minX, y: safe.minY)
-        let frame = CGRect(origin: origin, size: size)
-        guard frame != w.frame else { return }
+        let usual = CGRect(origin: origin, size: size)
+        // With the keyboard up the strip sits just above it (the screens ignore the keyboard, so it would cover the
+        // strip's Check button: upright iPad remote 2026-12-27, "diag.check covered for 10 s at (52, 1296)").
+        let frame = TestStripLayout.avoidingKeyboard(usual, keyboard: keyboardFrame, safeTop: safe.minY)
+        guard frame != w.frame else { checkField(); return }
         w.frame = frame
+        let where_ = frame == usual ? (bottom ? "bottom left" : "top left")
+            : "moved above the keyboard (top \(Int(keyboardFrame?.minY ?? 0))) from \(bottom ? "the bottom left" : "the top left")"
         CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(frame.minX)),\(Int(frame.minY))"
-                                + " (\(bottom ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)),"
+                                + " (\(where_) of \(Int(bounds.width))x\(Int(bounds.height)),"
                                 + " safe area insets \(Int(inset.top)),\(Int(inset.left)),\(Int(inset.bottom)),\(Int(inset.right)))")
         // Self-check: the whole strip (its buttons and the diag.set field) inside the screen's safe rectangle.
         if !safe.insetBy(dx: -0.5, dy: -0.5).contains(frame) {
             CaptureDiagnostics.mark("ui test bridge SELF-CHECK FAIL [TEST_STRIP_OUTSIDE]: strip \(Int(frame.minX)),\(Int(frame.minY))"
                                     + " \(Int(frame.width))x\(Int(frame.height)) not inside the safe area \(Int(safe.minX)),\(Int(safe.minY))"
                                     + " \(Int(safe.width))x\(Int(safe.height)): the UI tests may not reach its field", level: .error)
+        }
+        checkField()
+    }
+
+    /// The strip reports where its diag.set field was laid out (in its window's coordinates).
+    fileprivate func fieldLaidOut(_ rect: CGRect) {
+        fieldInWindow = rect
+        checkField()
+    }
+
+    /// Self-check: the diag.set field (in screen coordinates) inside the strip's own window. A window placed correctly
+    /// with its contents drawn below it (the hosting view adding the safe area again, 2026-12-27) is logged as an error
+    /// [TEST_STRIP_OUTSIDE]; the same message is logged once until the layout changes.
+    private func checkField() {
+        guard let w = window, !fieldInWindow.isNull else { return }
+        let field = TestStripLayout.screenRect(fieldInWindow, windowFrame: w.frame)
+        let message = TestStripLayout.outsideMessage(field: field, windowFrame: w.frame)
+        guard message != lastFieldMessage else { return }
+        lastFieldMessage = message
+        if let message {
+            CaptureDiagnostics.mark("ui test bridge SELF-CHECK FAIL [TEST_STRIP_OUTSIDE]: \(message)"
+                                    + " (hosting view safe area insets \(Int(w.rootViewController?.view.safeAreaInsets.top ?? -1)),"
+                                    + "\(Int(w.rootViewController?.view.safeAreaInsets.bottom ?? -1)))", level: .error)
         }
     }
 }
@@ -414,6 +487,8 @@ private struct UITestBridgeStrip: View {
                 .textInputAutocapitalization(.never)
                 .keyboardType(.asciiCapable)
                 .focused($typing)
+                // Where the field is drawn, for the TEST_STRIP_OUTSIDE self-check (.global is the window's coordinates).
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.fieldLaidOut($0) }
                 .onSubmit {
                     typing = false
                     model.applyCommand()

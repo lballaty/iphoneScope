@@ -45,6 +45,8 @@
 //               wide layout and closed the More… card); a layout flip on a squeezed screen is logged as an error
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): Settings and Appearance sheets presented with .equatable() (not redrawn per live picture)
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               build 10 run 4b Every menu): Settings and Appearance sheets presented through QuietSheet
 //
 
 import SwiftUI
@@ -257,12 +259,14 @@ struct RemoteScreen: View {
         .themeColorScheme()
         .statusBarHidden()
         .nightMode(nightMode)
-        .sheet(isPresented: $showSetups) {
-            // .equatable(): not drawn again with every live picture (SetupsSheet's comment).
+        // QuietSheet: this screen is drawn again with every live picture, and a .sheet here handed the open sheet a
+        // new view each time (QuietSheet's comment, build 10 run 4b). .equatable(): its own body only on a change.
+        .background(QuietSheet(isPresented: $showSetups, key: SheetKey(link.remoteState?.setups, SheetKey(nightMode, timerSeconds)),
+                               name: "Settings sheet presentation", code: "SETTINGS_SHEET_UPDATES") {
             SetupsSheet(state: link.remoteState?.setups, nightMode: nightMode, timer: timerSeconds) { link.send(.setups($0)) }
                 .equatable()
                 .roomySheet()
-        }
+        }.quiet())
         .onChange(of: link.remoteState?.setups?.timerLoad) { _, load in
             // A configuration loaded from this phone carries a timer: set this phone's, once per load.
             guard let load, load.id != appliedTimerLoad else { return }
@@ -412,12 +416,13 @@ struct RemoteScreen: View {
         .onChange(of: link.connectedPeer == nil ? nil : link.remoteState?.theme, initial: true) { _, t in
             themes.follow(t)
         }
-        .sheet(isPresented: $showAppearance) {
-            // .equatable(): not drawn again with every live picture (AppearanceSheet's comment).
+        // QuietSheet: not updated with every live picture (QuietSheet's comment). .equatable(): AppearanceSheet's comment.
+        .background(QuietSheet(isPresented: $showAppearance, key: nightMode,
+                               name: "Appearance sheet presentation", code: "APPEARANCE_SHEET_UPDATES") {
             AppearanceSheet(night: nightMode, phone: "remote") { t in chooseTheme(t) }
                 .equatable()
                 .roomySheet()
-        }
+        }.quiet())
         .onChange(of: link.remoteState != nil && link.connectedPeer != nil) { _, ready in
             if ready, !Self.macKeysTestStarted {
                 Self.macKeysTestStarted = true
