@@ -11,6 +11,8 @@
 //              Logged: power_saver.change (on/off, why), power_saver.threshold, power_saver.remote_preview.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-photos)
 // Created: 2026-12-25
+// Last Updated: 2026-12-27 (batterypackageandroid): Android's Battery saver switches it on too (power_saver.system_saver);
+//               onScreenDarkChange tells the camera to drop or restore its preview.
 
 package com.searchingfool.justscope
 
@@ -26,9 +28,12 @@ object FieldPowerRules {
     /** The remote's live picture while saving power (the iPhone caps its remote stream at 6 frames a second). */
     const val REMOTE_MAX_FPS = 6
 
-    /** Whether the battery alone switches it on: a threshold is set, the phone is unplugged and at or below it. */
-    fun automatic(threshold: Int, unpluggedPercent: Int?): Boolean =
-        threshold > 0 && unpluggedPercent != null && unpluggedPercent <= threshold
+    /**
+     * Whether the battery alone switches it on: a threshold is set, the phone is unplugged and at or below it; or
+     * Android's own Battery saver is on ([systemSaver], battery package 2026-12-27, research recommendation 7).
+     */
+    fun automatic(threshold: Int, unpluggedPercent: Int?, systemSaver: Boolean = false): Boolean =
+        systemSaver || (threshold > 0 && unpluggedPercent != null && unpluggedPercent <= threshold)
 
     /** The person's own switch: kept only while it differs from what the battery would choose (as the iPhone). */
     fun manualAfterSwitch(on: Boolean, automaticNow: Boolean): Boolean? = if (on || automaticNow) on else null
@@ -57,6 +62,8 @@ class FieldPowerSaver(context: Context) {
         val threshold: Int = 0,
         /** A paired browser is watching the live picture. */
         val remoteWatching: Boolean = false,
+        /** Android's Battery saver is on (it switches the field power saver on; the ⋯ menu says so). */
+        val systemSaver: Boolean = false,
     )
 
     private val prefs = context.getSharedPreferences("field_power", Context.MODE_PRIVATE)
@@ -70,7 +77,19 @@ class FieldPowerSaver(context: Context) {
     /** Called with the new on/off for the camera (frame rate, motion sensor; PowerSaverPolicy.kt). */
     @Volatile var onCameraChange: ((Boolean) -> Unit)? = null
 
-    private val automaticNow get() = FieldPowerRules.automatic(_state.value.threshold, unpluggedPercent)
+    /** Called when the phone's screen goes dark or lights up because of the saver or the remote (CameraController drops the preview). */
+    @Volatile var onScreenDarkChange: (() -> Unit)? = null
+
+    private val automaticNow get() = FieldPowerRules.automatic(_state.value.threshold, unpluggedPercent, _state.value.systemSaver)
+
+    /** Android's Battery saver switched (PowerManager.isPowerSaveMode, read at start and on ACTION_POWER_SAVE_MODE_CHANGED). */
+    @Synchronized fun onSystemPowerSave(on: Boolean) {
+        if (on == _state.value.systemSaver) return
+        _state.update { it.copy(systemSaver = on) }
+        DiagnosticsLog.info("power_saver.system_saver", mapOf("on" to on))
+        manual = FieldPowerRules.manualAfterBattery(manual, automaticNow)
+        refresh(if (on) "Android Battery saver on" else "Android Battery saver off")
+    }
 
     /** The person's switch (⋯ menu, the remote page, a tap on the darkened screen). */
     @Synchronized fun setOn(on: Boolean, source: String) {
@@ -99,6 +118,7 @@ class FieldPowerSaver(context: Context) {
         if (watching == _state.value.remoteWatching) return
         _state.update { it.copy(remoteWatching = watching) }
         DiagnosticsLog.info("power_saver.remote_preview", mapOf("watching" to watching, "saverOn" to _state.value.on))
+        onScreenDarkChange?.invoke()
     }
 
     private fun refresh(why: String) {
@@ -110,6 +130,7 @@ class FieldPowerSaver(context: Context) {
             "manual" to manual, "threshold" to _state.value.threshold))
         onChange?.invoke(enabled)
         onCameraChange?.invoke(enabled)
+        onScreenDarkChange?.invoke()
     }
 
     companion object { private const val KEY_THRESHOLD = "threshold" }
