@@ -26,6 +26,7 @@
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): MountingTouchCommands (the touch test accepts the remote's live-picture commands, still fails camera changes)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, batch fixes): RepeatGuard (UI sweeps turn Repeat off before the shutter)
 # Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, build 10 knob taps): SwitchRows (panel switches toggle on a tap anywhere on the row)
+# Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, test strip contents): TestStripLayoutCheck (the test strip's field inside its own window)
 ROOT="${0:A:h:h}"
 cd "$ROOT" || exit 2
 OUT="$(mktemp -d /tmp/justscope-mac-checks-XXXXXX)"
@@ -68,6 +69,7 @@ CHECKS=(
   "MacTests/MacRemoteCheck|$D/MacRemoteRules.swift|"
   "MountingMode/MountingModeCheck|$D/MountingMode.swift|$D"
   "RedrawRate/RedrawRateWatchCheck|$D/RedrawRateWatch.swift|$D"
+  "TestStrip/TestStripLayoutCheck|$D/TestStripLayout.swift|$ROOT"
 )
 WANT=("$@")
 wanted() { [[ ${#WANT} -eq 0 || ${WANT[(Ie)$1]} -gt 0 ]]; }

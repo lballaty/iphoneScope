@@ -46,6 +46,9 @@
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
 //               batch fixes): the strip kept inside the safe area of every window (strip:away on the iPhone Air simulator
 //               put its field in the home indicator's band); self-check TEST_STRIP_OUTSIDE
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               test strip contents): the strip's contents ignore the safe area inside its own window (they were drawn
+//               46–62 pt below it); TEST_STRIP_OUTSIDE also compares the diag.set field's frame with the window's
 //
 
 import SwiftUI
@@ -233,6 +236,10 @@ final class UITestBridgeModel: ObservableObject {
     /// screen's Cancel landed on the strip, the screen stayed open, and every later entry was SKIP (iPhone 12 run
     /// 2026-12-26, touch trace "tap 28,24 on _UIHostingView<UITestBridgeStrip>").
     private var movedAway = false
+    /// The diag.set field's frame in the strip window's coordinates, as last laid out (UITestBridgeStrip).
+    private var fieldInWindow = CGRect.null
+    /// The last TEST_STRIP_OUTSIDE field message logged, so a layout pass repeating it does not log it again.
+    private var lastFieldMessage: String?
 
     var id: String { "\(prefix)\(step)" }
 
@@ -325,6 +332,10 @@ final class UITestBridgeModel: ObservableObject {
         let w = UIWindow(windowScene: scene)
         w.windowLevel = .alert + 1
         let host = UIHostingController(rootView: UITestBridgeStrip(model: self))
+        // The window is already placed inside the safe area (place()); the hosting view must not add the screen's insets
+        // (or the keyboard's) again inside it. iPhone Air simulator 2026-12-27: window at y 818–878, its diag.set field
+        // drawn at y 879.7–892; at the top, controls at 114–158 in a window at 68–128.
+        host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         w.rootViewController = host
         window = w
@@ -366,7 +377,7 @@ final class UITestBridgeModel: ObservableObject {
         let bottom = pad != movedAway
         let origin = bottom ? CGPoint(x: safe.minX, y: safe.maxY - size.height) : CGPoint(x: safe.minX, y: safe.minY)
         let frame = CGRect(origin: origin, size: size)
-        guard frame != w.frame else { return }
+        guard frame != w.frame else { checkField(); return }
         w.frame = frame
         CaptureDiagnostics.mark("ui test bridge: strip shown in its own window at \(Int(frame.minX)),\(Int(frame.minY))"
                                 + " (\(bottom ? "bottom left" : "top left") of \(Int(bounds.width))x\(Int(bounds.height)),"
@@ -376,6 +387,29 @@ final class UITestBridgeModel: ObservableObject {
             CaptureDiagnostics.mark("ui test bridge SELF-CHECK FAIL [TEST_STRIP_OUTSIDE]: strip \(Int(frame.minX)),\(Int(frame.minY))"
                                     + " \(Int(frame.width))x\(Int(frame.height)) not inside the safe area \(Int(safe.minX)),\(Int(safe.minY))"
                                     + " \(Int(safe.width))x\(Int(safe.height)): the UI tests may not reach its field", level: .error)
+        }
+        checkField()
+    }
+
+    /// The strip reports where its diag.set field was laid out (in its window's coordinates).
+    fileprivate func fieldLaidOut(_ rect: CGRect) {
+        fieldInWindow = rect
+        checkField()
+    }
+
+    /// Self-check: the diag.set field (in screen coordinates) inside the strip's own window. A window placed correctly
+    /// with its contents drawn below it (the hosting view adding the safe area again, 2026-12-27) is logged as an error
+    /// [TEST_STRIP_OUTSIDE]; the same message is logged once until the layout changes.
+    private func checkField() {
+        guard let w = window, !fieldInWindow.isNull else { return }
+        let field = TestStripLayout.screenRect(fieldInWindow, windowFrame: w.frame)
+        let message = TestStripLayout.outsideMessage(field: field, windowFrame: w.frame)
+        guard message != lastFieldMessage else { return }
+        lastFieldMessage = message
+        if let message {
+            CaptureDiagnostics.mark("ui test bridge SELF-CHECK FAIL [TEST_STRIP_OUTSIDE]: \(message)"
+                                    + " (hosting view safe area insets \(Int(w.rootViewController?.view.safeAreaInsets.top ?? -1)),"
+                                    + "\(Int(w.rootViewController?.view.safeAreaInsets.bottom ?? -1)))", level: .error)
         }
     }
 }
@@ -414,6 +448,8 @@ private struct UITestBridgeStrip: View {
                 .textInputAutocapitalization(.never)
                 .keyboardType(.asciiCapable)
                 .focused($typing)
+                // Where the field is drawn, for the TEST_STRIP_OUTSIDE self-check (.global is the window's coordinates).
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.fieldLaidOut($0) }
                 .onSubmit {
                     typing = false
                     model.applyCommand()
