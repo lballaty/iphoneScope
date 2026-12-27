@@ -52,6 +52,7 @@ struct CameraScreen: View {
     @AppStorage("timerSeconds") private var timerSeconds = 2
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this phone's screen (DriftArrowView.swift; on by default).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
     @AppStorage(Tips.enabledKey) private var tipsOn = true
@@ -613,7 +614,9 @@ struct CameraScreen: View {
                                   lift: loupe ? DriftArrow.loupeLift(mapWidth: LoupeMiniMap.phoneWidth) : 0,
                                   phone: "camera phone")
                 // The "!" tips (TipsView.swift, plan E16): top right of the photo.
-                TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize), phone: "camera phone")
+                TipOverlay(inputs: tipInputs, pictureRect: LoupeView.pictureRect(in: previewSize),
+                           histogramHeight: exposureWarnings && camera.exposure != nil ? histogramHeight : 0,
+                           phone: "camera phone")
                 // Status row over the photo only in full screen (no room elsewhere): small, top left,
                 // warnings as icons. Otherwise it is in the strip below the photo (operator 23:34).
                 if fullScreen {
@@ -630,6 +633,7 @@ struct CameraScreen: View {
                         HStack {
                             Spacer()
                             HistogramView(analysis: analysis)
+                                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { histogramHeight = $0 }
                                 .photoOverlay("histogram", userOpened: true)
                         }
                         Spacer()

@@ -49,6 +49,7 @@ struct RemotePreview: View {
     var driftArrow: DriftArrowReading? = nil
     /// What the "!" tips judge (TipsView.swift, plan E16); nil: no tips (not connected, or an older camera phone).
     var tipInputs: TipInputs? = nil
+    var histogramHeight: CGFloat = 0
     /// What the screen's layout is (tab, full screen, panel, screen): with the photo's place, one
     /// always-on log line whenever any of it changes (LayoutLog).
     var layoutContext: [String] = []
@@ -113,7 +114,7 @@ struct RemotePreview: View {
                 }
                 // The drift arrow (DriftArrowView.swift): bottom middle of the photo, above the full-screen buttons.
                 if image != nil, let tipInputs {
-                    TipOverlay(inputs: tipInputs, pictureRect: rect, phone: "remote")
+                    TipOverlay(inputs: tipInputs, pictureRect: rect, histogramHeight: histogramHeight, phone: "remote")
                 }
                 DriftArrowOverlay(reading: image != nil ? driftArrow : nil, pictureRect: rect, containerSize: geo.size,
                                   bottomInset: bottomInset,

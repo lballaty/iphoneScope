@@ -41,6 +41,7 @@ enum TipsSetting {
 struct TipOverlay: View {
     let inputs: TipInputs
     let pictureRect: CGRect
+    let histogramHeight: CGFloat
     /// "camera phone" or "remote", for the log.
     let phone: String
 
@@ -71,7 +72,7 @@ struct TipOverlay: View {
                 .accessibilityLabel(Text("Tip", comment: "VoiceOver: the ! button on the picture that opens a tip"))
                 .accessibilityIdentifier("tip.badge")
                 .popover(isPresented: $card) { TipCard(tip: tip, phone: phone, close: { card = false }) }
-                .position(x: pictureRect.maxX - 26, y: pictureRect.minY + 26)
+                .position(Tips.badgeCenter(picture: pictureRect, histogramHeight: histogramHeight))
             }
         }
         // A short exposure can start and finish between timer ticks. Reset the hold on entry

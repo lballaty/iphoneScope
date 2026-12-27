@@ -41,6 +41,12 @@ struct TipInputs: Equatable {
 }
 
 enum Tips {
+    /// Keep the entire 44 pt hit target below the histogram, including its clipping label.
+    static func badgeCenter(picture: CGRect, histogramHeight: CGFloat) -> CGPoint {
+        let top = histogramHeight > 0 ? max(picture.minY, 8 + histogramHeight) : picture.minY
+        return CGPoint(x: picture.maxX - 26, y: top + 26)
+    }
+
     static let enabledKey = "tipsEnabled"
     static let offKey = "tipsTurnedOff"
     /// A condition must hold this long before the "!" shows.

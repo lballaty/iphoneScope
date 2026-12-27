@@ -59,6 +59,7 @@ struct RemoteScreen: View {
     @AppStorage("remoteTimerLoadApplied") private var appliedTimerLoad = ""
     @AppStorage("showGrid") private var showGrid = true
     @AppStorage("exposureWarnings") private var exposureWarnings = false
+    @State private var histogramHeight: CGFloat = 0
     /// The drift arrow on this device's screen (DriftArrowView.swift; on by default; the camera phone measures it).
     @AppStorage(DriftArrowSetting.key) private var driftArrow = true
     @AppStorage(Tips.enabledKey) private var tipsOn = true
@@ -548,6 +549,7 @@ struct RemoteScreen: View {
                       aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
                       driftArrow: driftArrow ? state.driftArrow : nil,
                       tipInputs: link.connectedPeer != nil ? remoteTipInputs(state) : nil,
+                      histogramHeight: exposureWarnings && link.exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext)
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
@@ -609,6 +611,7 @@ struct RemoteScreen: View {
         .overlay(alignment: .topTrailing) {
             if exposureWarnings, let analysis = link.exposure {
                 HistogramView(analysis: analysis)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { histogramHeight = $0 }
                     .padding(8)
                     .allowsHitTesting(false)
                     .photoOverlay("histogram", userOpened: true)

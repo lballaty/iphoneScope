@@ -41,6 +41,14 @@ check("remote (no measures): ISO alone decides dark", Tips.applicable(remote, en
 remote.iso = 400
 check("remote at low ISO: nothing", Tips.applicable(remote, enabled: true, off: []) == nil)
 
+for width in [320.0, 390, 768, 1024, 1440] {
+    let photo = CGRect(x: 0, y: 0, width: width, height: width * 4 / 3)
+    for height in [56.0, 80, 120] {
+        let badge = Tips.badgeCenter(picture: photo, histogramHeight: height)
+        check("badge clears histogram at \(width) × \(height)", badge.y - 22 > 8 + height && photo.contains(badge))
+    }
+}
+
 let t0 = Date(timeIntervalSince1970: 1000)
 var s = Tips.settle(now: t0, applies: .dark, candidate: nil, since: nil)
 check("settle: not shown at once", s.shown == nil && s.candidate == .dark)
