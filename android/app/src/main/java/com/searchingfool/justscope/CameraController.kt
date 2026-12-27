@@ -93,6 +93,8 @@ data class CameraCaps(
     val timestampSource: Int? = null,
     /** The auto-exposure frame-rate ranges the camera offers (Field power saver's 15 fps cap, PowerSaverPolicy.kt). */
     val fpsRanges: List<Pair<Int, Int>> = emptyList(),
+    /** Larger live-frame size used during Lucky runs (CameraMath.luckyStreamSize); null: Lucky uses [analysisSize]. */
+    val luckySize: Size? = null,
 )
 
 /** "Repeat 3 of 30 · next 0:07 · 82 %": photos taken, limit (0 = none), seconds to the next, battery (−1 unknown). */
@@ -340,7 +342,8 @@ class CameraController(private val context: Context) {
      * (Re)builds the capture session: preview + analysis, plus either the photo outputs (JPEG, and RAW where the
      * camera supports that combination) or, while recording, the video surface. [onReady] runs once configured.
      */
-    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, onReady: (() -> Unit)? = null) {
+    private fun configureSession(camera: CameraDevice, caps: CameraCaps, videoSurface: Surface?, photoRaw: Boolean = true,
+                                 onReady: (() -> Unit)? = null) {
         val preview = previewSurface ?: return
         val analysis = analysisReader ?: return
         fun build(withRaw: Boolean): SessionConfiguration {
@@ -368,9 +371,9 @@ class CameraController(private val context: Context) {
                 })
         }
         try {
-            var config = build(withRaw = true)
+            var config = build(withRaw = photoRaw)
             // RAW only where the camera confirms this combination of streams works; otherwise photos go without it.
-            if (videoSurface == null && rawReader != null && !runCatching { camera.isSessionConfigurationSupported(config) }.getOrDefault(false)) {
+            if (photoRaw && videoSurface == null && rawReader != null && !runCatching { camera.isSessionConfigurationSupported(config) }.getOrDefault(false)) {
                 DiagnosticsLog.warn("raw.combination_unsupported", mapOf("raw" to caps.rawSize.toString(), "analysis" to caps.analysisSize.toString()))
                 rawReader?.close(); rawReader = null
                 _state.update { it.copy(caps = it.caps?.copy(raw = false)) }
@@ -546,6 +549,10 @@ class CameraController(private val context: Context) {
         val jpeg = pickFourByThree(jpegSizes, Int.MAX_VALUE)
         val preview = pickFourByThree(previewSizes, 1440 * 1080)
         val analysis = pickFourByThree(map.getOutputSizes(ImageFormat.YUV_420_888).toList(), 1280 * 960)
+        val lucky = CameraMath.luckyStreamSize(
+            map.getOutputSizes(ImageFormat.YUV_420_888).map {
+                CameraMath.StreamSize(it.width, it.height, runCatching { map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, it) }.getOrDefault(0L))
+            }, analysis.width to analysis.height)?.let { Size(it.width, it.height) }
         val focalMm = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
         val sensorMm = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
         // Without lens data, assume a typical phone main camera (~26 mm equivalent: focal = 0.8 x photo width).
@@ -581,6 +588,7 @@ class CameraController(private val context: Context) {
             jpegSize = jpeg,
             zsl = c.availableCaptureRequestKeys.contains(CaptureRequest.CONTROL_ENABLE_ZSL),
             timestampSource = c.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),
+            luckySize = lucky,
         )
     }
 
@@ -2237,13 +2245,61 @@ class CameraController(private val context: Context) {
         }
         warnings.checkStorage()
         val held = holdCameraSettings()
-        val state = LuckyRunState(run, SystemClock.elapsedRealtime(), System.currentTimeMillis(), exposureNs, iso, s.zoom, held)
-        lucky = state
         _state.update { it.copy(capturing = true, astroRunning = true, progress = "0/${run.frames}") }
-        val h = handler ?: return
-        h.postDelayed({
-            if (lucky === state) finishLucky(String.format(java.util.Locale.US, "time limit %.0f s", run.timeLimitSeconds))
-        }, (run.timeLimitSeconds * 1000).toLong())
+        val begin: () -> Unit = {
+            val state = LuckyRunState(run, SystemClock.elapsedRealtime(), System.currentTimeMillis(), exposureNs, iso, s.zoom, held)
+            lucky = state
+            handler?.postDelayed({
+                if (lucky === state) finishLucky(String.format(java.util.Locale.US, "time limit %.0f s", run.timeLimitSeconds))
+            }, (run.timeLimitSeconds * 1000).toLong())
+            Unit
+        }
+        // Larger live frames for the run where the camera delivers them at 30 a second (iPhone 12: 1504 x 1128).
+        val big = st.caps?.luckySize
+        if (big == null || recording || !switchAnalysisSize(big, "lucky start", photoRaw = false, onReady = begin)) {
+            DiagnosticsLog.info("lucky.frame_size", mapOf("size" to st.caps?.analysisSize?.let { "${it.width}x${it.height}" },
+                "why" to if (big == null) "no larger size at 30 frames a second" else "normal size kept"))
+            begin()
+        }
+    }
+
+    /**
+     * Camera thread: the live-frame reader at [size] (Lucky's larger frames, or back to the normal size after the run),
+     * then the session rebuilt with it; [onReady] runs once configured. False (nothing changed) when the camera isn't
+     * open or doesn't support that combination of streams, so the caller carries on at the normal size.
+     */
+    private fun switchAnalysisSize(size: Size, why: String, photoRaw: Boolean, onReady: () -> Unit): Boolean {
+        val camera = device ?: return false
+        val caps = _state.value.caps ?: return false
+        val h = analysisHandler ?: return false
+        val old = analysisReader ?: return false
+        if (old.width == size.width && old.height == size.height) { onReady(); return true }
+        val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 3)
+        val preview = previewSurface ?: run { reader.close(); return false }
+        val outs = mutableListOf(OutputConfiguration(preview), OutputConfiguration(reader.surface))
+        jpegReader?.let { outs += OutputConfiguration(it.surface) }
+        if (photoRaw) rawReader?.let { outs += OutputConfiguration(it.surface) }
+        val probe = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, executor!!,
+            object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {}
+                override fun onConfigureFailed(s: CameraCaptureSession) {}
+            })
+        if (!runCatching { camera.isSessionConfigurationSupported(probe) }.getOrDefault(false)) {
+            reader.close()
+            DiagnosticsLog.warn("lucky.frame_size_unsupported", mapOf("size" to "${size.width}x${size.height}", "why" to why))
+            return false
+        }
+        reader.setOnImageAvailableListener({ r -> onAnalysisFrame(r, caps) }, h)
+        analysisReader = reader
+        prevGrid = null
+        val started = SystemClock.elapsedRealtime()
+        configureSession(camera, caps, null, photoRaw = photoRaw) {
+            old.close()
+            DiagnosticsLog.info("lucky.frame_size", mapOf("size" to "${size.width}x${size.height}", "why" to why,
+                "switchMs" to (SystemClock.elapsedRealtime() - started)))
+            onReady()
+        }
+        return true
     }
 
     /** Analysis thread: offers one live frame to the run. [y] is the brightness plane with its row stride. */
@@ -2283,6 +2339,13 @@ class CameraController(private val context: Context) {
         val (q, kept) = synchronized(run) { run.finish(reason); Pair(run.qualities.sorted(), run.kept) }
         val spareFrames = synchronized(run) { run.spareFrames }
         releaseCameraSettings()
+        // Back to the normal live-frame size (and RAW for photos) once the run's frames are in.
+        _state.value.caps?.let { c ->
+            val r = analysisReader
+            if (r != null && (r.width != c.analysisSize.width || r.height != c.analysisSize.height)) {
+                switchAnalysisSize(c.analysisSize, "lucky end", photoRaw = true) {}
+            }
+        }
         val seconds = maxOf(0.001, (SystemClock.elapsedRealtime() - state.startMs) / 1000.0)
         DiagnosticsLog.info("lucky.frames", mapOf("stop" to run.stopReason, "seconds" to "%.1f".format(java.util.Locale.US, seconds),
             "received" to run.received, "receivedPerS" to "%.1f".format(java.util.Locale.US, run.received / seconds),

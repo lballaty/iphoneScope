@@ -72,7 +72,7 @@ Branch `feat/androidparity2`. Each row: what the iPhone does, what Android does,
 | Single, Burst (ranking, keep), 12-frame Stack (averaged in linear light), Video with stabilization, RAW (DNG), Fast shutter, Slowest, pre-capture, high-speed burst, timer and Steady, volume-button shutter, Moved-during-shot warning | **Same** |
 | **Bluetooth shutter clicker** (AB Shutter3 type: Volume up from its iOS button; Camera, Enter, D-pad centre, Play/pause, headset hook or Space from its Android button) | **Differs**: on Android every one of those keys takes a photo (`ShutterKeys.kt`, logged `shutter` with source `key:<name>`), on the camera screen with nothing open over it (with a sheet open the key is left alone and logged `shutter.key_ignored`), first press only (a held key takes one photo). The iPhone takes only the volume keys, so its clickers work only through the iOS button. Not yet tried with a real clicker (JVM test and emulator `input keyevent` only) |
 | Repeat with timelapse; motion trigger (same detector tuning) | **Same**. The timelapse is upright also for photos stored in sensor orientation with a rotation tag (fixed 2026-12-25, regression test) |
-| **Lucky mode** (Moon, Planet): hundreds of live frames, keep the sharpest, align and average | **Same**, with differences: the frames come from the live stream at up to 1280 × 960 (iPhone 12: 1504 × 1128, the largest live size each camera gives); a second shutter press stops the run and combines the frames so far (the iPhone the same, kept here for clarity) |
+| **Lucky mode** (Moon, Planet): hundreds of live frames, keep the sharpest, align and average | **Same**, with differences: the frames come from the live stream, which during a run switches to the largest 4:3 size up to 2016 × 1512 that the camera delivers at 30 frames a second (log `lucky.frame_size`; it stays at 1280 × 960 where none is larger or the combination of streams isn't supported; iPhone 12: 1504 × 1128). Not yet checked on a real phone; a second shutter press stops the run and combines the frames so far (the iPhone the same, kept here for clarity) |
 | **Long Stack** 50/100/200/300 frames, aligned on the stars or the picture | **Same** |
 | **Dark frames** for Stack | **Same**: averaged and subtracted in linear light (a level-10 dark from a level-100 pixel gives 99, as the iPhone), kept as a 16-bit linear TIFF plus JSON with the iPhone's keys. **Differs**: the master is stored in the sensor's orientation (the iPhone's upright); it is only used on this phone, so this is not visible |
 | **Star trails** (Repeat option) | **Same**, brightness measured in linear light. **Differs**: the trail is built from the saved photos after the run ends (the iPhone builds it as the photos come in); the result is the same photo |
@@ -138,7 +138,7 @@ Branch `feat/androidparity2`. Each row: what the iPhone does, what Android does,
 | Mac app and the AI-assistant connector | Mac only |
 | QuickTime metadata in videos, `direction.facing` | Android's recorders cannot write QuickTime metadata items; the same record goes into MP4 XMP (section 2) |
 | Meter reading in manual exposure | Android's camera API reports none; estimated from the picture (section 3) |
-| Lucky frame size | Each camera's largest live stream size (Pixel/emulator 1280 × 960, iPhone 12 1504 × 1128) |
+| Lucky frame size | During a run, the largest 4:3 live size up to 2016 × 1512 at 30 frames a second (`CameraMath.luckyStreamSize`), else 1280 × 960; iPhone 12 1504 × 1128 |
 | German | Not needed now (operator) |
 
 ## 7. Change log
