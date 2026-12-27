@@ -2,9 +2,10 @@
 // File: DigiScope/Connector/ConnectorCenter.swift
 // Description: The app's one place for the local connector (Design/Mac-Local-Connector.md §2, §4.2), shared by the
 //              connector screen, the approval card and the review screen:
-//              - On / off ("connectorEnabled", default on): on a Mac the app listens on the app-group socket only
-//                while on. The state says why it isn't listening (off, not a Mac, no app group in this build, or
-//                the socket failed).
+//              - On / off ("connectorEnabled"): OFF until the person turns it on (ConnectorSwitch, operator
+//                2026-12-27); on a Mac the app listens on the app-group socket only while on. The state says why it
+//                isn't listening (off, not a Mac, no app group in this build, or the socket failed). "connectorUsed"
+//                is set when an assistant's request arrives or setup text is copied.
 //              - Stop ("connectorStopped"): refuses every call at once (ConnectorPolicy), answers every waiting
 //                approval as refused, survives a relaunch, and is undone with Resume. Logged.
 //              - The last 20 calls (time, assistant, tool, decision; no photo ids), from ConnectorServer.onCall.
@@ -15,6 +16,9 @@
 //              -diagConnectorApprovalDemo YES puts two revert_edit requests to the user through the real server.
 // Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope worker-b6review, 2026-12-15-worker-b6review-06)
 // Created: 2026-12-15
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb,
+//               assistants-off-by-default): off until turned on, the start reason logged, use recorded; listening
+//               through ConnectorListenGate
 //
 
 import Foundation
@@ -36,7 +40,7 @@ enum ConnectorListenState: Equatable {
 final class ConnectorCenter: ObservableObject {
     static let shared = ConnectorCenter()
 
-    static let enabledKey = "connectorEnabled"
+    static let enabledKey = ConnectorSwitch.enabledKey
     static let stoppedKey = "connectorStopped"
 
     @Published private(set) var enabled: Bool
@@ -56,7 +60,9 @@ final class ConnectorCenter: ObservableObject {
     @Published private(set) var demoResult = ""
 
     let approvals: ConnectorApprovalQueue
-    private var host: ConnectorSocketHost?
+    /// Why Assistants started on or off this launch (logged once at start).
+    private let startReason: String
+    private var gate: ConnectorListenGate<ConnectorSocketHost>?
 
     /// Stop as the server reads it, from any thread. Kept here rather than read back from UserDefaults, where a
     /// launch argument for the same key would hide a Stop pressed during that launch.
@@ -70,7 +76,9 @@ final class ConnectorCenter: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        enabled = d.object(forKey: Self.enabledKey) as? Bool ?? true
+        let start = ConnectorSwitch.initial(d)
+        enabled = start.on
+        startReason = start.reason
         let wasStopped = d.bool(forKey: Self.stoppedKey)
         stopped = wasStopped
         Self.isStopped = wasStopped
@@ -113,16 +121,17 @@ final class ConnectorCenter: ObservableObject {
         if UserDefaults.standard.bool(forKey: "diagConnectorScreen") { showScreen = true }
         if UserDefaults.standard.bool(forKey: "diagConnectorApprovalDemo") { runApprovalDemo() }
         if stopped { CaptureDiagnostics.mark("connector: assistants stopped (from an earlier run); Resume on the connector screen") }
+        if DeviceKind.isMac { CaptureDiagnostics.mark("connector: Assistants \(startReason)") }
         listen()
     }
 
     private func listen() {
-        guard host == nil else { return }
+        guard gate?.isListening != true else { return }
         let testPath = UserDefaults.standard.string(forKey: "diagConnectorSocket")
         guard DeviceKind.isMac || testPath != nil else { state = .notMac; return }
         guard enabled else {
             state = .off
-            CaptureDiagnostics.mark("connector: off (switched off on the connector screen); not listening")
+            CaptureDiagnostics.mark("connector: off; not listening (no program on this Mac can reach justScope until Assistants is turned on)")
             return
         }
         guard let path = testPath ?? ConnectorSocket.defaultPath() else {
@@ -130,12 +139,15 @@ final class ConnectorCenter: ObservableObject {
             CaptureDiagnostics.mark("connector: not listening: no app-group container for \(ConnectorSocket.appGroup() ?? "no bundle id") (App Groups comes with a signed build)", level: .warning)
             return
         }
-        let h = ConnectorSocketHost(path: path, server: makeServer(), log: { text in
-            Task { @MainActor in CaptureDiagnostics.mark(text) }
-        })
+        let server = makeServer()
+        let g = ConnectorListenGate(makeHost: {
+            ConnectorSocketHost(path: path, server: server, log: { text in
+                Task { @MainActor in CaptureDiagnostics.mark(text) }
+            })
+        }, start: { try $0.start() }, stop: { $0.stop() })
         do {
-            try h.start()
-            host = h
+            try g.apply(on: true)
+            gate = g
             state = .listening
         } catch {
             state = .failed("\(error)")
@@ -143,16 +155,16 @@ final class ConnectorCenter: ObservableObject {
         }
     }
 
-    func setEnabled(_ on: Bool) {
+    func setEnabled(_ on: Bool, from place: String = "the Assistants switch") {
         guard on != enabled else { return }
         enabled = on
         UserDefaults.standard.set(on, forKey: Self.enabledKey)
-        CaptureDiagnostics.mark("connector: switched \(on ? "on" : "off") on the connector screen")
+        CaptureDiagnostics.mark("connector: Assistants turned \(on ? "on" : "off") from \(place)")
         if on {
             listen()
         } else {
-            host?.stop()
-            host = nil
+            try? gate?.apply(on: false)
+            gate = nil
             approvals.stopAll()
             if state == .listening || DeviceKind.isMac { state = .off }
         }
@@ -201,6 +213,15 @@ final class ConnectorCenter: ObservableObject {
     private func add(_ record: ConnectorCallRecord) {
         recentCalls.add(record)
         recent = recentCalls.items
+        noteUsed("an assistant's request reached the app")
+    }
+
+    /// Records that Assistants was set up or used, once (ConnectorSwitch keeps such a person's Assistants on).
+    func noteUsed(_ why: String) {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: ConnectorSwitch.usedKey) else { return }
+        d.set(true, forKey: ConnectorSwitch.usedKey)
+        CaptureDiagnostics.mark("connector: Assistants marked as used (\(why))")
     }
 
     // MARK: UI-test demo
