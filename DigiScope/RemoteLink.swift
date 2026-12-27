@@ -36,6 +36,8 @@
 //               paired cameras or the one the user chose to pair, and lists the cameras in view (nearbyCameras).
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
 //               the remote confirms its own pairing at once (the camera's Allow decides); first use pairs with the only camera in view; -diagPairingPreview
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): the live picture in its own store (E21), decoded once off the main thread; setStreamRate and acknowledgements paced to the asked rate
 //
 
 import CryptoKit
@@ -96,6 +98,11 @@ enum RemoteCommand: Codable, Equatable {
     case moveLoupe(x: Double, y: Double)
     /// Remote received a preview frame; camera may send the next one.
     case frameAck
+    /// Remote → camera (battery package 2026-12-27): live pictures a second the remote wants now, 0 = none (its screen is
+    /// off or the app is in the background). The camera sends at most this, under its own heat, camera-pressure and
+    /// power-saver caps (StreamRate). An older camera can't read it and keeps pacing by the acknowledgement, which the
+    /// remote paces to the same rate.
+    case setStreamRate(Double)
     case setRaw(Bool)
     case setCaptureMode(CaptureMode)
     /// Lucky mode: Moon or planet. Sent only to a camera phone whose state has luckyTarget.
@@ -440,10 +447,19 @@ final class RemoteLink: NSObject, ObservableObject {
     /// check joined the iPhone 12 mid-test).
     static var serviceType: String { LinkTuning.serviceType }
 
-    @Published private(set) var connectedPeer: String?
-    @Published var remoteState: RemoteState? {
-        didSet { stateReceivedAt = remoteState == nil ? nil : Date() }
+    @Published private(set) var connectedPeer: String? {
+        didSet { if connectedPeer != oldValue, connectedPeer != nil { DispatchQueue.main.async { self.streamRater.connectionChanged() } } }
     }
+    /// Remote side: the live-picture rate this remote asks for (RemoteStreamRate.swift, battery package).
+    let streamRater = StreamRateRequester()
+    @Published var remoteState: RemoteState? {
+        didSet {
+            stateReceivedAt = remoteState == nil ? nil : Date()
+            if remoteState != oldValue { stateSerial &+= 1 }
+        }
+    }
+    /// Counts changes of the camera's state, for the remote screen's redraw self-check (main).
+    private(set) var stateSerial = 0
     /// Remote side: when the camera phone's state last arrived (nil: none). The camera phone sends it at least every
     /// RemoteBattery.keepAliveSeconds; the Scope phone battery ring shows "unavailable" once it is older than
     /// RemoteBattery.staleAfter instead of the last percentage (E5).
@@ -464,15 +480,26 @@ final class RemoteLink: NSObject, ObservableObject {
                                        : String(format: "1/%.0f s", 1 / max(s.exposureDuration, 1e-6)),
                s.iso, s.exposureBias, s.zoom)
     }
-    /// Remote side: latest live picture from the camera phone.
-    @Published private(set) var frame: UIImage?
+    /// Remote side: the live picture, in its own store (LiveFrameStore.swift, plan E21): only the picture's view observes
+    /// it, so a new picture no longer rebuilds the whole remote screen.
+    let live = LiveFrameStore()
+    /// Remote side: a live picture has arrived. Changes only between none and some, never per picture.
+    @Published private(set) var hasFrame = false
+    /// Remote side: the latest live picture (not observed: read through `live` to follow it).
+    var frame: UIImage? {
+        get { live.image }
+        set {
+            if let newValue { live.publish(newValue) } else { live.clear() }
+            if hasFrame != (newValue != nil) { hasFrame = newValue != nil }
+        }
+    }
     /// Remote side: the last photo taken (overview + full-resolution centre).
     @Published private(set) var review: ReviewImages?
-    /// Remote side: exposure warnings computed from the live picture (when enabled).
-    @Published private(set) var exposure: ExposureAnalysis?
+    /// Remote side: exposure warnings computed from the live picture (when enabled), kept with the picture (E21).
+    var exposure: ExposureAnalysis? { live.exposure }
     /// Remote side: whether to compute exposure warnings for incoming frames. Any thread.
     var exposureAnalysisEnabled = false {
-        didSet { if !exposureAnalysisEnabled { DispatchQueue.main.async { self.exposure = nil } } }
+        didSet { if !exposureAnalysisEnabled { DispatchQueue.main.async { self.live.setExposure(nil) } } }
     }
     private let analysisContext = CIContext()
     private var lastAnalysis = Date.distantPast
@@ -672,6 +699,7 @@ final class RemoteLink: NSObject, ObservableObject {
         CaptureDiagnostics.mark("link: starting as \(role == .camera ? "camera" : "remote") \"\(LinkTuning.peerName)\" on link name \"\(Self.serviceType)\", \(LinkTuning.summary), network \(LinkNetwork.shared.summary)")
         PhotoTransferService.shared.attach(self, role: role)
         if LinkTuning.transport == .network {
+            if role == .remote { streamRater.start(link: self) }
             startNetworkLink(role: role)
             return
         }
@@ -680,6 +708,7 @@ final class RemoteLink: NSObject, ObservableObject {
         case .camera:
             advertise()
         case .remote:
+            streamRater.start(link: self)
             let browser = MCNearbyServiceBrowser(peer: peerID, serviceType: Self.serviceType)
             browser.delegate = self
             browser.startBrowsingForPeers()
@@ -812,6 +841,7 @@ final class RemoteLink: NSObject, ObservableObject {
     }
 
     func stop() {
+        streamRater.stop()
         attempts.end("link stopped")
         connectingTo = nil
         connectAttempt = 0
@@ -922,6 +952,7 @@ final class RemoteLink: NSObject, ObservableObject {
             loopback(command)
             return
         }
+        streamRater.noteUse(command)
         if let key = command.sliderKey {
             if pendingSliders[key] == nil { pendingSliderOrder.append(key) }
             pendingSliders[key] = command
@@ -970,6 +1001,13 @@ final class RemoteLink: NSObject, ObservableObject {
         lastCommandTime = Date()
         CaptureDiagnostics.mark("link sent \(command.logText) (asked by \(source))")
         send(Packet(command: command, state: nil, source: source))
+    }
+
+    /// Remote side (main): the live-picture rate for the camera phone (StreamRateRequester logs changes; this is silent,
+    /// since the same rate is sent again every 10 s so a lost message heals).
+    func sendStreamRate(_ fps: Double) {
+        guard !showingDiagnosticsSample else { return }
+        send(Packet(command: .setStreamRate(fps), state: nil))
     }
 
     /// Repeats of the same command within this many seconds are dropped (sender and camera).
@@ -1151,27 +1189,37 @@ extension RemoteLink: MCSessionDelegate {
         let payload = data.dropFirst()
         switch kind {
         case .jpegFrame:
-            // Acknowledge straight away so the camera can send the next frame; a light remote (older phone) waits so
-            // pictures come at most LightRemote.framesPerSecond a second (the camera waits for the acknowledgement).
+            // Acknowledged at the rate this remote asks for (StreamRate.ackDelay), so an older camera phone that only waits
+            // for the acknowledgement (or 1 s) sends no more than that either; a light remote (older phone) asks for at
+            // most LightRemote.framesPerSecond. Paced on a background queue, not the main one: a busy main thread must not
+            // slow the stream further (research 2026-12-27, feat/lightremote review).
             let now = Date()
             let light = LightRemote.isOn
-            let delay = LightRemote.ackDelay(light: light, sinceLastAck: now.timeIntervalSince(lastFrameAck))
-            lastFrameAck = now.addingTimeInterval(delay)
-            if delay > 0 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.send(.frameAck) }
-            } else {
-                send(.frameAck)
+            let requested = streamRater.ackRate.withLock { $0 }
+            if let delay = StreamRate.ackDelay(requested: requested, sinceLastAck: now.timeIntervalSince(lastFrameAck)) {
+                lastFrameAck = now.addingTimeInterval(delay)
+                if delay > 0 {
+                    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay) { [weak self] in self?.send(.frameAck) }
+                } else {
+                    send(.frameAck)
+                }
             }
-            let image = UIImage(data: payload)
+            // Decoded once, here and not on the main thread at its first draw (E21); the exposure warnings and peaking
+            // use this decoded picture instead of decoding the JPEG again.
+            guard let picture = LiveFrameDecode.decoded(Data(payload)) else {
+                CaptureDiagnostics.mark("link: live picture from \(peerName) could not be decoded (\(payload.count) bytes)", level: .warning)
+                return
+            }
             var analysis: ExposureAnalysis?
             if exposureAnalysisEnabled, now.timeIntervalSince(lastAnalysis) >= LightRemote.analysisInterval(light: light),
-               let ciImage = CIImage(data: payload) {
+               let cg = picture.image.cgImage {
                 lastAnalysis = now
-                analysis = ExposureAnalysis.analyze(ciImage, context: analysisContext)
+                analysis = ExposureAnalysis.analyze(CIImage(cgImage: cg), context: analysisContext)
             }
             DispatchQueue.main.async {
-                self.frame = image
-                if let analysis, self.exposureAnalysisEnabled { self.exposure = analysis }
+                self.live.publish(picture.image, decodeSeconds: picture.seconds)
+                if !self.hasFrame { self.hasFrame = true }
+                if let analysis, self.exposureAnalysisEnabled { self.live.setExposure(analysis) }
             }
             return
         case .review:
@@ -1250,7 +1298,9 @@ extension RemoteLink: MCSessionDelegate {
                 self.busyRetryAfter = .distantPast
             }
             if let command = packet.command {
-                if command != .frameAck { CaptureDiagnostics.mark("link received \(command.logText)\(packet.source.map { " (asked by \($0))" } ?? "")") }
+                if command != .frameAck, !command.isStreamRate {
+                    CaptureDiagnostics.mark("link received \(command.logText)\(packet.source.map { " (asked by \($0))" } ?? "")")
+                }
                 self.onCommand?(command, packet.source)
             }
             if let state = packet.state {

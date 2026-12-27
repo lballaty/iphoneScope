@@ -49,6 +49,8 @@
 //               build 10 run 4b Every menu): Settings and Appearance sheets presented through QuietSheet
 // Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker, feat/pairing):
 //               pairing: the code panel while pairing, the camera phones nearby with Pair / Connect, refusals; Paired phones…
+// Last Updated: 2026-12-27 by Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb worker,
+//               feat/batterypackage): only the picture's reader follows the live picture (E21); the screen's redraw self-check
 //
 
 import SwiftUI
@@ -80,6 +82,9 @@ struct RemoteScreen: View {
     /// Focus peaking on this phone's live picture, computed here from the received frames (per phone).
     @AppStorage(FocusPeaking.defaultsKey) private var peaking = false
     @StateObject private var remotePeaking = RemotePeaking()
+    /// Redraw self-check (E21, SheetRedrawMeter): the screen is redrawn when the camera's state or this screen's own
+    /// settings change, no longer with every live picture; more than 3 a second with nothing changed for 3 s is an error.
+    @State private var screenRedraws = SheetRedrawMeter(name: "Remote screen", code: "REMOTE_SCREEN_REDRAWS")
     /// The loupe as chosen; the scope focus helper holds it on while it runs here (`loupe` below).
     @AppStorage("remoteLoupe") private var savedLoupe = false
     @Environment(\.scenePhase) private var scenePhase
@@ -136,6 +141,7 @@ struct RemoteScreen: View {
     @StateObject private var battery = OwnBatteryMonitor()
 
     var body: some View {
+        let _ = screenRedraws.note("\(link.stateSerial)|\(link.connectedPeer ?? "")|\(link.hasFrame)|\(fullScreen)|\(loupe)|\(peaking)|\(exposureWarnings)|\(nightMode)")
         GeometryReader { geo in
             // iPad on its side: picture on the left, controls on the right (operator,
             // 2026-12-10: both orientations on the iPad). Upright: picture above the controls.
@@ -311,16 +317,18 @@ struct RemoteScreen: View {
         .onChange(of: showSetups) { _, open in
             CaptureDiagnostics.mark("setups sheet \(open ? "opened" : "closed") (remote)")
         }
-        .onChange(of: link.frame) { _, frame in
-            if peaking { remotePeaking.frame(frame, rim: nightMode) }
-        }
+        // Peaking follows the live picture through its store (E21), not through a screen redraw per picture.
         .onChange(of: peaking) { _, on in
             CaptureDiagnostics.mark("peaking \(on ? "on" : "off") (remote\(loupe ? ", loupe" : ""))")
             if !on { remotePeaking.clear() }
+            syncPeaking()
         }
+        .onChange(of: nightMode) { _, _ in syncPeaking() }
         .onAppear {
             if peaking { CaptureDiagnostics.mark("peaking on (remote, restored at launch)") }
+            syncPeaking()
         }
+        .onDisappear { screenRedraws.closed() }
         .onChange(of: link.connectedPeer) { _, peer in
             // The sheet shows the camera phone's lists; without a camera there is nothing to show.
             if peer == nil, showSetups {
@@ -540,22 +548,30 @@ struct RemoteScreen: View {
         link.send(.setPreviewEnhanced(!state.viewEnhanced))
     }
 
+    /// Focus peaking on the remote: the live picture's store hands each picture to it while it is on (main).
+    private func syncPeaking() {
+        let rim = nightMode
+        link.live.peaking = peaking ? { [remotePeaking] picture in remotePeaking.frame(picture, rim: rim) } : nil
+    }
+
     /// Use the camera's grid readings. Older peers can still use the remote's optional histogram.
-    private func remoteTipInputs(_ s: RemoteState) -> TipInputs {
+    private func remoteTipInputs(_ s: RemoteState, exposure: ExposureAnalysis?) -> TipInputs {
         TipInputs(singleMode: s.captureMode == .single, videoMode: s.captureMode == .video, mounting: s.mounting == true,
                   // The camera phone may turn its own screen off while the remote stays lit.
                   // The person looking at this remote still needs its tips.
                   screenDark: false, busy: s.isCapturing || s.isRepeating || s.isRecording,
                   autoExposure: !s.isManualExposure, iso: s.iso,
-                  meanBrightness: s.tipMean ?? link.exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
-                  clippedFraction: s.tipClipped ?? link.exposure.map { Double($0.clippedFraction) },
+                  meanBrightness: s.tipMean ?? exposure.flatMap { Tips.meanBrightness(histogram: $0.histogram) },
+                  clippedFraction: s.tipClipped ?? exposure.map { Double($0.clippedFraction) },
                   shaking: s.shake == .shaking)
     }
 
     private func pictureWithOverlays(_ state: RemoteState) -> some View {
-        RemotePreview(image: link.frame, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
+        // Only this reader follows the live picture (E21): a new picture redraws the picture and its marks, not the screen.
+        LiveFrameReader(store: link.live) { image, exposure in
+        RemotePreview(image: image, showGrid: showGrid, loupeArea: loupe ? shownLoupeArea : nil,
                       savedLoupeArea: loupeArea,
-                      clipMask: exposureWarnings ? link.exposure?.clipMask : nil,
+                      clipMask: exposureWarnings ? exposure?.clipMask : nil,
                       peakMarks: peaking ? remotePeaking.marks : nil,
                       bottomInset: fullScreen ? 96 : 8,
                       onMoveLoupe: moveLoupe(by:),
@@ -565,9 +581,10 @@ struct RemoteScreen: View {
                       onHold: link.connectedPeer != nil ? pictureHold : nil,
                       aeafLabel: link.remoteState?.aeafLock.flatMap(HoldLockPlan.init(rawValue:))?.label,
                       driftArrow: driftArrow ? state.driftArrow : nil,
-                      tipInputs: link.connectedPeer != nil ? remoteTipInputs(state) : nil,
-                      histogramHeight: exposureWarnings && link.exposure != nil ? histogramHeight : 0,
+                      tipInputs: link.connectedPeer != nil ? remoteTipInputs(state, exposure: exposure) : nil,
+                      histogramHeight: exposureWarnings && exposure != nil ? histogramHeight : 0,
                       layoutContext: layoutContext)
+        }
         // Two fingers zoom, three focus (PinchGestures.swift), sent to the camera phone like the sliders.
         .background(PinchControls(phone: "remote", current: { link.remoteState }, send: { link.send($0) }))
         .overlay(alignment: .top) {
@@ -626,12 +643,16 @@ struct RemoteScreen: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if exposureWarnings, let analysis = link.exposure {
-                HistogramView(analysis: analysis)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { histogramHeight = $0 }
-                    .padding(8)
-                    .allowsHitTesting(false)
-                    .photoOverlay("histogram", userOpened: true)
+            if exposureWarnings {
+                LiveFrameReader(store: link.live) { _, exposure in
+                    if let analysis = exposure {
+                        HistogramView(analysis: analysis)
+                            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { histogramHeight = $0 }
+                            .padding(8)
+                            .allowsHitTesting(false)
+                            .photoOverlay("histogram", userOpened: true)
+                    }
+                }
             }
         }
         .overlay(alignment: .bottom) {
