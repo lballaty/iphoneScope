@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   File: android/app/src/main/res/xml/file_paths.xml
-  Description: Folders the FileProvider may share: only the diagnostics folder (log and camera report).
+  Description: Folders the FileProvider may share: the diagnostics folder (log and camera report) and Review's
+               session log files (plan E18).
   Author: Libor Ballaty <liborballaty@gmail.com>, with Claude Opus 5.5 (iphonescope lead-f11abb, android-pixel)
   Created: 2026-12-24
 -->
 <paths>
     <files-path name="diagnostics" path="diagnostics/" />
+    <!-- Review's session log (plan E18): the CSV and text summary being shared. -->
+    <cache-path name="session-log" path="session-log/" />
 </paths>

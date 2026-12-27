@@ -360,4 +360,22 @@
         <item quantity="many">Uloženo %1$d fotky z doby před stiskem</item>
         <item quantity="other">Uloženo %1$d fotek z doby před stiskem</item>
     </plurals>
+    <!-- Záznam relace v Prohlížení (plán E18, SessionLog.kt). -->
+    <string name="session_log">Záznam relace</string>
+    <string name="session_log_share_photos">Fotky</string>
+    <string name="session_log_title">Záznam relace justScope</string>
+    <plurals name="session_log_photos">
+        <item quantity="one">%d fotka</item>
+        <item quantity="few">%d fotky</item>
+        <item quantity="many">%d fotky</item>
+        <item quantity="other">%d fotek</item>
+    </plurals>
+    <string name="session_log_from">Od</string>
+    <string name="session_log_to">do</string>
+    <string name="session_log_flagged">Označeno: %d</string>
+    <string name="session_log_places">Míst: %d</string>
+    <string name="session_log_no_place">Fotky s místem: žádné (místo mají jen fotky pořízené se zapnutým Zaznamenat polohu a směr)</string>
+    <string name="session_log_bearing">směr</string>
+    <string name="session_log_elevation">výška</string>
+    <string name="session_log_failed">Záznam relace se nepodařilo vytvořit. (%1$s)</string>
 </resources>
