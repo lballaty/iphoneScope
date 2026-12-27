@@ -29,6 +29,11 @@ check("share failure exposes only a count and fixed code",
 check("write failure uses a fixed code", SessionLog.writeFailure(photoCount: 3) == "select: session log FAILED: 3 photo(s) [SESSION_LOG_NOT_WRITTEN]")
 check("share completion omits destination", SessionLog.shareResult(fileCount: 2, completed: true, error: nil) == "share 2 file(s): done")
 
+for separator in ["\r", "\n", "\r\n"] {
+    let pasted = "first" + separator + "second"
+    check("pasted two-line session is one quoted cell", SessionLog.field(pasted) == "\"" + pasted + "\"")
+}
+
 let csv = SessionLog.csv([a, c, b])
 let lines = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
 check("header first", lines.first == "Time (UTC),File,Session,Framing,Configuration,Mode,Marked,Latitude,Longitude,Elevation angle (deg),Bearing (deg)",

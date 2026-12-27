@@ -59,7 +59,8 @@ enum SessionLog {
 
     /// RFC 4180: a field with a comma, quote, or line break is quoted, and quotes inside are doubled.
     static func field(_ s: String) -> String {
-        guard s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return s }
+        // Swift treats CRLF as a single Character. Inspect both line-break scalars independently.
+        guard s.unicodeScalars.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return s }
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
