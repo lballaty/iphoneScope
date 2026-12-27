@@ -129,10 +129,9 @@ class RemoteControl(private val context: Context, private val controller: Camera
     /** The sheet's Forget: the computer needs the code again; if it is the one connected, its session ends now. */
     fun forget(computer: RememberedComputers.Computer) {
         val had = remembered.forget(computer.hash)
-        val s = pairing.connected()
-        val endedSession = s?.remembered == computer.hash
+        val endedSession = pairing.revokeRemembered(computer.hash)
         if (endedSession) {
-            pairing.revoke(); frames.stop()
+            frames.stop()
             lastConnected = null
             controller.powerSaver.setRemoteWatching(false)
             _ui.update { it.copy(client = null, clientIp = null) }

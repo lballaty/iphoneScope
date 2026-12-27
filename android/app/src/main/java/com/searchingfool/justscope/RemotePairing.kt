@@ -128,6 +128,12 @@ class RemotePairing(private val clock: () -> Long, private val random: Random) {
     }
 
     /** Disconnect (phone's button, or the browser's own): the token stops working at once. */
+    @Synchronized fun revokeRemembered(hash: String): Boolean {
+        if (session?.remembered != hash) return false
+        revoke()
+        return true
+    }
+
     @Synchronized fun revoke(): Session? = session.also { session = null; lastActivityMs = clock() }
 
     /** The phone's Disconnect: the token stops working and the old code too (the lock-out state is kept). */

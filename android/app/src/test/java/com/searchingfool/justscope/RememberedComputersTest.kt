@@ -18,6 +18,16 @@ import org.junit.Test
 import java.util.Random
 
 class RememberedComputersTest {
+    @Test fun forgettingRevokesOnlyTheMatchingIdleSession() {
+        val p = pairing()
+        val ok = p.resume("Edge", "192.168.1.20", "mine") as RemotePairing.PairResult.Ok
+        now += RemotePairing.ACTIVE_MS + 1
+        assertNull(p.connected())
+        assertFalse(p.revokeRemembered("other"))
+        assertTrue(p.revokeRemembered("mine"))
+        assertNull(p.check(ok.token))
+    }
+
     private var wall = 1_700_000_000_000L
     private var stored: String? = null
     private fun store(seed: Long = 3) = RememberedComputers({ stored }, { stored = it }, { wall }, Random(seed))
