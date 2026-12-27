@@ -366,7 +366,7 @@
     <string name="session_log_from">From</string>
     <string name="session_log_to">to</string>
     <string name="session_log_flagged">Flagged: %d</string>
-    <string name="session_log_places">Places: %d</string>
+    <string name="session_log_places">Estimated places (0.001° grid): %d</string>
     <string name="session_log_no_place">Photos with a place: none (the place is only in photos taken with Record location and direction on)</string>
     <string name="session_log_bearing">bearing</string>
     <string name="session_log_elevation">elevation</string>

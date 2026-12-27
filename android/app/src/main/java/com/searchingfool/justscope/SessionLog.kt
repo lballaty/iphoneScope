@@ -32,6 +32,16 @@ data class SessionLogRow(
 }
 
 object SessionLog {
+    fun failureCounts(photos: Int): Map<String, Any> =
+        mapOf("code" to "SESSION_LOG_NOT_WRITTEN", "photos" to photos)
+
+    fun exportDirectory(cache: java.io.File): java.io.File {
+        val root = java.io.File(cache, "session-log/exports")
+        val dir = java.io.File(root, java.util.UUID.randomUUID().toString())
+        check(dir.mkdirs()) { "SESSION_LOG_NOT_WRITTEN" }
+        return dir
+    }
+
     val HEADER = listOf("Time (UTC)", "File", "Session", "Framing", "Configuration", "Mode", "Marked",
         "Latitude", "Longitude", "Elevation angle (deg)", "Bearing (deg)")
 
@@ -72,13 +82,13 @@ object SessionLog {
         val from: String = "From",
         val to: String = "to",
         val flagged: (Int) -> String = { "Flagged: $it" },
-        val places: (Int) -> String = { "Places: $it" },
+        val places: (Int) -> String = { "Estimated places (0.001° grid): $it" },
         val noPlace: String = "Photos with a place: none (the place is only in photos taken with Record location and direction on)",
         val bearing: String = "bearing",
         val elevation: String = "elevation",
     )
 
-    /** Places closer than about 100 m count as one. */
+    /** Count occupied grid cells. Nearby photos may straddle a boundary. */
     fun placeCount(rows: List<SessionLogRow>): Int =
         rows.mapNotNull { r -> if (r.latitude != null && r.longitude != null) number(r.latitude, 3) + "," + number(r.longitude, 3) else null }
             .toSet().size

@@ -373,7 +373,7 @@
     <string name="session_log_from">Od</string>
     <string name="session_log_to">do</string>
     <string name="session_log_flagged">Označeno: %d</string>
-    <string name="session_log_places">Míst: %d</string>
+    <string name="session_log_places">Odhad počtu míst (mřížka 0,001°): %d</string>
     <string name="session_log_no_place">Fotky s místem: žádné (místo mají jen fotky pořízené se zapnutým Zaznamenat polohu a směr)</string>
     <string name="session_log_bearing">směr</string>
     <string name="session_log_elevation">výška</string>

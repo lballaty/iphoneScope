@@ -34,11 +34,34 @@ class SessionLogTest {
         assertEquals(SessionLog.HEADER.joinToString(",") + "\r\n", SessionLog.csv(emptyList()))
     }
 
+    @Test fun exportPrivacyAndLineBreaks() {
+        for (sep in listOf("\r", "\n", "\r\n")) {
+            val pasted = "first" + sep + "second"
+            assertEquals("\"$pasted\"", SessionLog.field(pasted))
+        }
+        assertEquals(mapOf("code" to "SESSION_LOG_NOT_WRITTEN", "photos" to 3), SessionLog.failureCounts(3))
+        assertEquals(2, SessionLog.placeCount(listOf(a.copy(latitude = 49.00049), a.copy(latitude = 49.00051))))
+    }
+
+    @Test fun aSecondExportCannotReplaceAnAlreadySharedFile() {
+        val cache = java.nio.file.Files.createTempDirectory("session-log-test").toFile()
+        try {
+            val first = SessionLog.exportDirectory(cache).resolve("same.csv")
+            first.writeText("first")
+            val second = SessionLog.exportDirectory(cache).resolve("same.csv")
+            second.writeText("second")
+            assertEquals("first", first.readText())
+            assertEquals(cache.resolve("session-log/exports"), second.parentFile.parentFile)
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
     @Test fun summaryAndName() {
         val tl = SessionLog.summary(listOf(a, b, c)).split("\n")
         assertEquals("justScope session log", tl[0]); assertEquals("3 photos", tl[1])
         assertEquals("From 2025-12-29T09:20:00Z to 2025-12-29T09:22:00Z", tl[2])
-        assertEquals("Flagged: 1", tl[3]); assertEquals("Places: 1", tl[4])
+        assertEquals("Flagged: 1", tl[3]); assertEquals("Estimated places (0.001° grid): 1", tl[4])
         assertTrue(tl.any { it.contains("38.69083, -9.21667 · bearing 271° · elevation 12°") })
         assertTrue(SessionLog.summary(listOf(b)).contains("Photos with a place: none"))
         assertEquals(1, SessionLog.placeCount(listOf(a.copy(latitude = 38.6902), SessionLogRow(latitude = 38.6903, longitude = -9.2168))))

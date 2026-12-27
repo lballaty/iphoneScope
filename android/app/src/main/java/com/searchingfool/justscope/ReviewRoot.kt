@@ -402,7 +402,8 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
             bearing = context.getString(R.string.session_log_bearing), elevation = context.getString(R.string.session_log_elevation))
         val local = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM)
         try {
-            val dir = java.io.File(context.cacheDir, "session-log").apply { deleteRecursively(); mkdirs() }
+            // Never reuse a granted URI. A previous recipient may still be reading its own export.
+            val dir = SessionLog.exportDirectory(context.cacheDir)
             val name = SessionLog.baseName(rows, System.currentTimeMillis())
             val csv = java.io.File(dir, "$name.csv").apply { writeText(SessionLog.csv(rows)) }
             val txt = java.io.File(dir, "$name.txt").apply { writeText(SessionLog.summary(rows, words) { local.format(java.util.Date(it)) }) }
@@ -414,9 +415,10 @@ fun ReviewRoot(startUri: Uri?, onClose: () -> Unit) {
                 .setType("text/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = android.content.ClipData.newRawUri(null, uris[0]).apply { addItem(android.content.ClipData.Item(uris[1])) }
             context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: Exception) {
+        } catch (_: Exception) {
+            // Exception messages can contain a path or a provider's private details.
             problem = context.getString(R.string.session_log_failed,
-                DiagnosticsLog.error("review.session_log_failed", mapOf("code" to "SESSION_LOG_NOT_WRITTEN", "photos" to list.size), e))
+                DiagnosticsLog.error("review.session_log_failed", SessionLog.failureCounts(list.size)))
         }
     }
 

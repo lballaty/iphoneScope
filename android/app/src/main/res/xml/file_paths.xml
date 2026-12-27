@@ -9,5 +9,5 @@
 <paths>
     <files-path name="diagnostics" path="diagnostics/" />
     <!-- Review's session log (plan E18): the CSV and text summary being shared. -->
-    <cache-path name="session-log" path="session-log/" />
+    <cache-path name="session-log" path="session-log/exports/" />
 </paths>
